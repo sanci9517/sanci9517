@@ -387,8 +387,17 @@
     },
     {
       "id": "EDT-024",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "VERIFIED",
+      "evidence": [
+        "docs/evidence/editor-edt024-responsive-override-reset-2026-12-19.md"
+      ],
+      "verification": {
+        "source_sha": "3fcd572650953ab7ec5a815578b172b987fe7237",
+        "positive_test": "docs/evidence/editor-edt024-responsive-override-reset-2026-12-19.md",
+        "negative_test": "docs/evidence/editor-edt024-responsive-override-reset-2026-12-19.md",
+        "release_evidence": "docs/evidence/editor-edt024-responsive-override-reset-2026-12-19.md",
+        "release_kind": "PRODUCTION"
+      }
     },
     {
       "id": "EDT-025",

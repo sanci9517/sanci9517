@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219174801-3b53f6ec",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T17:48:01.906Z",
+  "finished_at": "2026-12-19T17:48:45.629Z",
+  "wall_seconds": 44,
+  "paused_seconds": 0,
+  "measured_seconds": 44,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-024 responsive override, inheritance, reset acceptance recorded using shared exact-SHA unit/browser, production asset, health, CI, and plan validation evidence.",
+  "evidence": [
+    "docs/evidence/editor-edt024-responsive-override-reset-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "49682525334c2b16800ff03601bae82d27b26e85",
+  "finished_revision": "49682525334c2b16800ff03601bae82d27b26e85",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
