@@ -19,6 +19,7 @@ Cloudflare D1 Studio used read-only statements only. `d1_migrations` has `id`, `
 - `CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium npm run test:admin-home:browser` — **5/5 PASS**; mobile Home navigation, theme persistence, role-aware search and visible capability boundary.
 - `CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/admin-shell.test.js` — **13/13 PASS**; shared navigation, role filtering, keyboard search, history, responsive drawer, and account/workspace theme preferences.
 - The W13-01 case in `creator-workspace.test.mjs` verifies immediate Save→bound Preview at the saved revision, popup-blocked recovery, unpublished public-route behavior and stale binding rejection with 409. The full two-Creator test passed in this review; it still does not recreate the original owner-reported one-time manual 409.
+- `CHROMIUM_PATH=/usr/bin/chromium python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-public-parity-compare.test.js tests/browser/editor-design-audit.test.js` — **3/3 PASS**; separate bound-draft preview, read-only geometry report, stale-page response rejection, and Design Audit navigation without Page Model writes.
 - `git diff --check` — **PASS**.
 
 ## Remaining blocker and next verification

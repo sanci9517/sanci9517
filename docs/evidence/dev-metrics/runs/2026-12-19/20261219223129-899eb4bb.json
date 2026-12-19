@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219223129-899eb4bb",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T22:31:29.316Z",
+  "finished_at": "2026-12-19T22:32:28.367Z",
+  "wall_seconds": 59,
+  "paused_seconds": 0,
+  "measured_seconds": 59,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Current W2-03 read-only Preview/Canvas parity and Design Audit browser cases pass 3/3; historical geometry cannot be classified without the original v102 snapshot.",
+  "evidence": [
+    "docs/evidence/48a-current-runtime-schema-and-admin-review-2026-12-19.md"
+  ],
+  "checks": "Editor parity 1/1; Design Audit 2/2; canonical plan and 396-ID audit pass",
+  "started_revision": "4302b4d6a989b16117c509fca494b8325c890ea8",
+  "finished_revision": "4302b4d6a989b16117c509fca494b8325c890ea8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
