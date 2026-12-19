@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219182723-25df4fd6",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T18:27:23.703Z",
+  "finished_at": "2026-12-19T18:28:34.737Z",
+  "wall_seconds": 71,
+  "paused_seconds": 0,
+  "measured_seconds": 71,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-035/036 mobile Chromium focus, viewport, panel and Save boundary test PASS; physical IME/safe-area and live two-Creator route acceptance remain open.",
+  "evidence": [
+    "docs/evidence/editor-edt035-036-mobile-workspace-partial-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "511f575536447f22161a16bda684709943d0318d",
+  "finished_revision": "511f575536447f22161a16bda684709943d0318d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

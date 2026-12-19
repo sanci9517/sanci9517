@@ -461,13 +461,13 @@
     },
     {
       "id": "EDT-035",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": ["docs/evidence/editor-edt035-036-mobile-workspace-partial-2026-12-19.md"]
     },
     {
       "id": "EDT-036",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": ["docs/evidence/editor-edt035-036-mobile-workspace-partial-2026-12-19.md"]
     },
     {
       "id": "EDT-037",
