@@ -105,6 +105,14 @@ test('EDT-010 grid, smart guides, snapping, resize, preferences, undo/save and v
   await target.evaluate(el=>{const rect=el.getBoundingClientRect(),pointerId=991;el.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:rect.left,clientY:rect.top}))});
   await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='220px',moving.id);
   assert.deepEqual(await target.evaluate(el=>({left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height})),beforeCancel,'pointercancel restores the canonical Page Model position and resize geometry without a command');
+  await editor.evaluate(()=>{window.__canvasDragError=null;window.alert=message=>{window.__canvasDragError=String(message)}});
+  const rejectedPreview=await target.evaluate(el=>{const rect=el.getBoundingClientRect(),pointerId=992,base={bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2},farX=Number.MAX_VALUE;el.dispatchEvent(new PointerEvent('pointerdown',base));el.dispatchEvent(new PointerEvent('pointermove',{...base,clientX:farX,clientY:base.clientY+80}));return {left:el.style.left,top:el.style.top}});
+  assert.notDeepEqual(rejectedPreview,{left:beforeCancel.left,top:beforeCancel.top},'the invalid finite-coordinate gesture first creates only a transient DOM preview');
+  await target.evaluate(el=>el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:992,pointerType:'mouse',button:0,clientX:0,clientY:0})));
+  assert.match(await editor.evaluate(()=>window.__canvasDragError||''),/érvényes méret/u,'an invalid finite-coordinate command reports its validation error');
+  assert.deepEqual(await target.evaluate(el=>({left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height})),beforeCancel,'a rejected responsive.set restores the canonical Canvas geometry instead of leaving the transient drag preview');
+  assert.equal(writes.length,0,'a rejected responsive.set never reaches the Save API');
+  assert.equal((await editor.evaluate(()=>fetch('/api/public/pages').then(response=>response.json()))).data.content.nodes[moving.id].responsive.desktop.x,'13px','a rejected draft mutation never changes the published Page Model');
   await editor.evaluate(()=>document.querySelector('[data-device="mobile"]')?.click());
   await editor.locator(`.node[data-node-id="${moving.id}"][data-device="mobile"]`).waitFor();await editor.mouse.up();
   await editor.evaluate(()=>document.querySelector('[data-device="desktop"]')?.click());await editor.locator(`.node[data-node-id="${moving.id}"][data-device="desktop"]`).waitFor();
