@@ -113,7 +113,8 @@ for(const width of [390,1366])test(`group and ungroup retain save/publish separa
   const document=createDocument(),pageId=document.activePageId,page=document.pages[pageId],rootId=page.rootId;
   const first=createNode(NODE_TYPES.TEXT,{name:'Első csoporttag',parentId:rootId,props:{text:'Első publikus szöveg'}});
   const second=createNode(NODE_TYPES.TEXT,{name:'Második csoporttag',parentId:rootId,props:{text:'Második publikus szöveg'}});
-  page.nodes[first.id]=first;page.nodes[second.id]=second;page.nodes[rootId].children.push(first.id,second.id);
+  const third=createNode(NODE_TYPES.TEXT,{name:'Harmadik csoporttag',parentId:rootId,props:{text:'Harmadik publikus szöveg'}});
+  page.nodes[first.id]=first;page.nodes[second.id]=second;page.nodes[third.id]=third;page.nodes[rootId].children.push(first.id,second.id,third.id);
   let draft=structuredClone(document),published=structuredClone(document),version=1;
   const posts=[],errors=[],publicRoot=resolve(import.meta.dirname,'../../public');
   const server=createServer(async(req,res)=>{
@@ -140,8 +141,12 @@ for(const width of [390,1366])test(`group and ungroup retain save/publish separa
   editor.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push(error.message));
   const openLayers=async(reload=false)=>{if(reload)await editor.reload();await editor.waitForFunction(()=>typeof window.sanciEditor?.showLeftTab==='function');await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));};
   await editor.goto(`${base}/editor-v2/index.html?pageId=${pageId}`);await openLayers();
-  const firstRow=editor.locator(`.layer-row[data-node-id="${first.id}"]`),secondRow=editor.locator(`.layer-row[data-node-id="${second.id}"]`);
-  await firstRow.click();await firstRow.focus();await editor.keyboard.press('Shift+ArrowDown');
+  const firstRow=editor.locator(`.layer-row[data-node-id="${first.id}"]`),secondRow=editor.locator(`.layer-row[data-node-id="${second.id}"]`),thirdRow=editor.locator(`.layer-row[data-node-id="${third.id}"]`);
+  await firstRow.click();await thirdRow.press('Control+Space');
+  await editor.waitForFunction(id=>document.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`)?.getAttribute('aria-selected')==='true',third.id);
+  assert.equal(await editor.locator('#groupSelection').isDisabled(),true,'non-adjacent layers cannot be grouped because that would change public stacking order');
+  assert.equal(await editor.locator('#mobileGroup').isDisabled(),true,'the mobile group action follows the same layer-order guard');
+  await thirdRow.press('Control+Space');await secondRow.press('Control+Space');
   await editor.waitForFunction(id=>document.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`)?.getAttribute('aria-selected')==='true',second.id);
   const groupButton=editor.locator('#groupSelection');assert.equal(await groupButton.isEnabled(),true);
   await groupButton.click();

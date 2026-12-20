@@ -1218,7 +1218,22 @@ async function loadPaletteFavorites(){
  }catch{paletteFavoritesUserId=null;paletteFavoriteTypes=[];templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;renderCanvasDevicePresetOptions();canvasAlignmentAccount.invalidate();if(status)status.textContent='A kedvencek betöltése most nem érhető el.'}
  paletteFavoritesReady=true;renderPalette($('#elementSearch')?.value||'');renderPageStartCards();
 }
-function syncHierarchyActions(){const current=page();const ids=state?.selection?.ids||[];const nodes=current?ids.map(id=>getNode(current,id)).filter(Boolean):[];const sameParent=nodes.length>=2&&nodes.every(node=>node.parentId===nodes[0].parentId);const groupLocked=nodes.some(node=>node.locked||isLockedParent(current,node));const groupButton=$('#groupSelection');if(groupButton){groupButton.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId)}const bulkRename=$('#bulkRenameSelection');if(bulkRename)bulkRename.disabled=nodes.length<2||nodes.length>500||nodes.length!==ids.length||nodes.some(node=>node.id===current?.rootId||node.locked||isLockedParent(current,node));const primary=current&&state?.selection?.primaryId?getNode(current,state.selection.primaryId):null;const ungroupButton=$('#ungroupSelection');if(ungroupButton)ungroupButton.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));const mobileGroup=$('#mobileGroup');if(mobileGroup)mobileGroup.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId);const mobileUngroup=$('#mobileUngroup');if(mobileUngroup)mobileUngroup.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));for(const [id,kind] of [['moveLayerUp','up'],['moveLayerDown','down'],['indentLayer','indent'],['outdentLayer','outdent']]){const button=$('#'+id);if(button)button.disabled=ids.length!==1||!primary||!getLayerMoveAction(current,primary.id,kind)}}
+function syncHierarchyActions(){
+ const current=page(),ids=state?.selection?.ids||[],nodes=current?ids.map(id=>getNode(current,id)).filter(Boolean):[];
+ const sameParent=nodes.length>=2&&nodes.every(node=>node.parentId===nodes[0].parentId);
+ const siblings=sameParent&&Array.isArray(current?.nodes?.[nodes[0].parentId]?.children)?current.nodes[nodes[0].parentId].children:[];
+ const selectedSiblingIndexes=nodes.map(node=>siblings.indexOf(node.id)).sort((a,b)=>a-b);
+ const groupContiguous=sameParent&&nodes.length===ids.length&&selectedSiblingIndexes[0]>=0&&selectedSiblingIndexes.every((index,position)=>index===selectedSiblingIndexes[0]+position);
+ const groupLocked=nodes.some(node=>node.locked||isLockedParent(current,node)),groupDisabled=!groupContiguous||groupLocked||nodes.some(node=>node.id===current?.rootId);
+ const groupButton=$('#groupSelection');if(groupButton)groupButton.disabled=groupDisabled;
+ const bulkRename=$('#bulkRenameSelection');if(bulkRename)bulkRename.disabled=nodes.length<2||nodes.length>500||nodes.length!==ids.length||nodes.some(node=>node.id===current?.rootId||node.locked||isLockedParent(current,node));
+ const primary=current&&state?.selection?.primaryId?getNode(current,state.selection.primaryId):null;
+ const ungroupDisabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));
+ const ungroupButton=$('#ungroupSelection');if(ungroupButton)ungroupButton.disabled=ungroupDisabled;
+ const mobileGroup=$('#mobileGroup');if(mobileGroup)mobileGroup.disabled=groupDisabled;
+ const mobileUngroup=$('#mobileUngroup');if(mobileUngroup)mobileUngroup.disabled=ungroupDisabled;
+ for(const [id,kind] of [['moveLayerUp','up'],['moveLayerDown','down'],['indentLayer','indent'],['outdentLayer','outdent']]){const button=$('#'+id);if(button)button.disabled=ids.length!==1||!primary||!getLayerMoveAction(current,primary.id,kind)}
+}
 function updateBulkRenamePreview(){
  const dialog=$('#bulkRenameDialog'),list=$('#bulkRenamePreview'),status=$('#bulkRenameStatus'),apply=$('#applyBulkRename'),error=$('#bulkRenameError');if(!dialog||!list||!status||!apply||!bulkRenameScope)return;
  list.replaceChildren();error.hidden=true;error.textContent='';apply.disabled=true;
