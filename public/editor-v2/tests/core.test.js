@@ -28,6 +28,30 @@ import { validatePublishDocument } from '../../../src/core/editor-validation.ts'
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-anchor-deletion-v1';
 import {collectPageAnchorReferences} from '../core/page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
+import {collectPageReferenceUsages} from '../core/page-reference-usages.js?v=20261220-edt011-reference-usage-v1';
+
+test('selected layer reference inventory lists Page Actions and same-page anchors without changing the model',()=>{
+  const document=createDocument(),page=document.pages[document.activePageId],root=page.nodes[page.rootId];
+  const target=createNode(NODE_TYPES.TABS,{parentId:root.id,name:'Cél fülek',accessibility:{id:'usage-anchor'}});
+  const action=createNode(NODE_TYPES.BUTTON,{parentId:root.id,name:'Ugrás gomb'});
+  action.interactions=[{schemaVersion:1,event:'click',action:'select-tab',targetId:target.id,itemIndex:0}];
+  const link=createNode(NODE_TYPES.LINK,{parentId:root.id,name:'Fejezet link',props:{text:'Tovább',href:'#usage-anchor'}});
+  for(const node of [target,action,link]){page.nodes[node.id]=node;root.children.push(node.id)}
+  const before=JSON.stringify(page),inventory=collectPageReferenceUsages(page,target.id);
+  assert.equal(inventory.complete,true);
+  assert.equal(inventory.targetName,'Cél fülek');
+  assert.deepEqual(inventory.references.map(({kind,sourceId,sourceName,targetId,anchorId,action:label})=>({kind,sourceId,sourceName,targetId,anchorId,label})),[
+    {kind:'anchor',sourceId:link.id,sourceName:'Fejezet link',targetId:target.id,anchorId:'usage-anchor',label:undefined},
+    {kind:'page-action',sourceId:action.id,sourceName:'Ugrás gomb',targetId:target.id,anchorId:undefined,label:'Fül kiválasztása'}
+  ]);
+  assert.equal(JSON.stringify(page),before,'reference inspection does not mutate the Page Model');
+  action.interactions={targetId:target.id};
+  assert.equal(collectPageReferenceUsages(page,target.id).complete,false,'malformed interaction data cannot produce a partial usage list');
+  action.interactions=Array.from({length:50001},()=>({targetId:target.id}));
+  const oversized=collectPageReferenceUsages(page,target.id);
+  assert.equal(oversized.complete,false,'bounded traversal rejects an oversized Page Action inventory');
+  assert.match(oversized.reason,/korlát/);
+});
 
 test('page child-reference budget accepts its exact aggregate boundary and rejects overflow before traversal',()=>{
   const document=createDocument(),page=document.pages[document.activePageId],root=page.nodes[page.rootId];

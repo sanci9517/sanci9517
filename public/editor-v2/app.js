@@ -9,6 +9,7 @@ import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261209-editor-text-replace-name-safety-v2';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261214-editor-media-search-v3';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-anchor-deletion-v1';
+import {collectPageReferenceUsages} from './core/page-reference-usages.js?v=20261220-edt011-reference-usage-v1';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261209-conflict-copy-v1';
@@ -134,6 +135,7 @@ let statePreview='none';
 let activeMotionPreview=null,sharedMotionTimeline=null;
 let pendingLayerRename=null;
 let bulkRenameScope=null;
+let layerReferenceScope=null;
 const MAX_ACCOUNT_LAYER_TREE_PAGES=24;
 const MAX_ACCOUNT_COLLAPSED_LAYER_NODES=96;
 let collapsedLayerNodesByPage=new Map();
@@ -1240,6 +1242,46 @@ function mountBulkRename(){
  $('#bulkRenameSearch').addEventListener('input',updateBulkRenamePreview);$('#bulkRenameReplace').addEventListener('input',updateBulkRenamePreview);
  form.addEventListener('submit',event=>{event.preventDefault();event.stopPropagation();if(!bulkRenameScope)return;updateBulkRenamePreview();if($('#applyBulkRename').disabled)return;const scope=bulkRenameScope;if(page()?.id!==scope.pageId){updateBulkRenamePreview();return}const search=$('#bulkRenameSearch').value,replace=$('#bulkRenameReplace').value;if(command('hierarchy.rename',{nodeIds:scope.ids,search,replace})){bulkRenameScope=null;dialog.close();render();setStatus('A kijelölt rétegek átnevezve a piszkozatban — Mentés szükséges.');syncPublishControls();$('#bulkRenameSelection').focus()}});
  dialog.addEventListener('close',()=>{bulkRenameScope=null});
+}
+function renderLayerReferenceUsages(){
+ const list=$('#layerReferenceList'),status=$('#layerReferenceStatus');if(!list||!status||!layerReferenceScope)return;
+ list.replaceChildren();const current=page();
+ if(!current||current.id!==layerReferenceScope.pageId){status.setAttribute('role','alert');status.textContent='Az aktív oldal megváltozott; a korábbi hivatkozáslista nem használható.';return}
+ const result=collectPageReferenceUsages(current,layerReferenceScope.targetId);
+ if(!result.complete){status.setAttribute('role','alert');status.textContent=result.reason||'A hivatkozáslista nem teljes; nem jeleníthető meg részleges eredmény.';return}
+ status.setAttribute('role','status');status.textContent=result.references.length?result.targetName+': '+result.references.length+' hivatkozás az aktív oldalon.':result.targetName+': nincs támogatott Page Action vagy azonos oldali horgonyhivatkozás ezen az oldalon.';
+ for(const reference of result.references){
+  const item=document.createElement('li'),copy=document.createElement('div'),source=document.createElement('strong'),detail=document.createElement('span'),open=document.createElement('button');
+  source.textContent=reference.sourceName;
+  detail.textContent=reference.kind==='page-action'?'Oldalinterakció: '+reference.action+' · '+reference.event:'Azonos oldali hivatkozás: #'+reference.anchorId+' · '+reference.location;
+  open.type='button';open.className='subtle-btn';open.dataset.referenceSourceId=reference.sourceId;open.textContent='Hivatkozó réteg megnyitása';open.setAttribute('aria-label','Hivatkozó réteg megnyitása: '+reference.sourceName);
+  copy.append(source,detail);item.append(copy,open);list.append(item);
+ }
+}
+function mountLayerReferenceUsages(){
+ const dialog=$('#layerReferenceDialog'),trigger=$('#showLayerReferences'),list=$('#layerReferenceList');if(!dialog||!trigger||!list||trigger.dataset.referenceUsageReady)return;
+ trigger.dataset.referenceUsageReady='true';let focusSourceId=null;
+ trigger.addEventListener('click',()=>{
+  if(trigger.disabled||!flushLayerRename())return;
+  const current=page(),targetId=state?.selection?.primaryId;
+  if(!current||!targetId||!getNode(current,targetId))return;
+  layerReferenceScope={pageId:current.id,targetId};renderLayerReferenceUsages();dialog.showModal();$('#closeLayerReferenceDialog')?.focus();
+ });
+ $('#closeLayerReferenceDialog')?.addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('close',()=>{
+  layerReferenceScope=null;
+  if(focusSourceId){const id=focusSourceId;focusSourceId=null;requestAnimationFrame(()=>focusVisibleLayer($('#layersTree'),page(),id))}
+  else trigger.focus();
+ });
+ list.addEventListener('click',event=>{
+  const button=event.target.closest?.('[data-reference-source-id]');if(!button||!layerReferenceScope)return;
+  const current=page(),sourceId=button.dataset.referenceSourceId,scope=layerReferenceScope;
+  if(!current||current.id!==scope.pageId){renderLayerReferenceUsages();return}
+  const latest=collectPageReferenceUsages(current,scope.targetId);
+  if(!latest.complete||!latest.references.some(reference=>reference.sourceId===sourceId)){renderLayerReferenceUsages();if(latest.complete)$('#layerReferenceStatus').textContent='A hivatkozás közben megváltozott. Ellenőrizd a friss listát.';return}
+  if(!getNode(current,sourceId)||!prepareSelectionChange())return;
+  focusSourceId=sourceId;setSelection(state,[sourceId],sourceId);dialog.close();render();
+ });
 }
 function syncMobileMultiSelectUI(){const bar=$('#mobileMultiSelectBar');if(!bar)return;bar.hidden=!mobileTouch.active;const count=$('#mobileSelectionCount');if(count)count.textContent=`${state?.selection?.ids?.length||0} elem kijelölve`;syncHierarchyActions()}
 // Guard the live draft before changing the model selection, selection range,
@@ -4106,6 +4148,8 @@ function renderLayers({focusId=null}={}){
   $('#leftPanelLayers')?.querySelector('[data-validation-kind="publication"][data-recovery-kind="unsupported-node"]')?.remove();
   const root=$('#layersTree');
   const current=page();
+  const referenceButton=$('#showLayerReferences'),selectedIds=state?.selection?.ids||[];
+  if(referenceButton)referenceButton.disabled=selectedIds.length!==1||!current||!current.nodes?.[selectedIds[0]];
   if(!root||!current){mediaReferenceReplacement?.dispose();mediaReferenceReplacement=null;return;}
   if(layerPointerDrag.nodeId!==null){layerPointerDrag.handle?.closest('.layer-row')?.classList.remove('dragging');layerPointerDrag={active:false,nodeId:null,pointerId:null,startX:0,startY:0,handle:null,overId:null,placement:null};paintLayerDrop(null,null)}
   if(hierarchyDrag.nodeId)clearHierarchyDrag();
@@ -4147,7 +4191,7 @@ function renderLayers({focusId=null}={}){
   const searchStatus=$('#layerSearchStatus');
   if(searchStatus){searchStatus.hidden=!searching;searchStatus.textContent=searching?(displayedMatchCount?`${displayedMatchCount} találat — a szülőrétegekkel együtt.`:'Nincs egyező réteg.'):''}
   const childrenFor=id=>getChildren(current,id).filter(child=>(!searching||visibleIds.has(child.id))&&(!isolationVisibleIds||isolationVisibleIds.has(child.id)));
-  mountLayerTreeViewControls(root);mountLayerWorkControls(root);mountTextReplace();syncTextReplacePage(current);mountMediaReferenceReplacement();
+  mountLayerTreeViewControls(root);mountLayerWorkControls(root);mountTextReplace();syncTextReplacePage(current);mountMediaReferenceReplacement();mountLayerReferenceUsages();
   const oldActive=root.dataset.pageId===current.id&&root.contains(document.activeElement)?document.activeElement:null;
   const oldId=oldActive?.dataset.nodeId;
   const oldControl=['layer-rename','layer-visibility-toggle','layer-lock-toggle','layer-duplicate'].find(name=>oldActive?.classList.contains(name));
