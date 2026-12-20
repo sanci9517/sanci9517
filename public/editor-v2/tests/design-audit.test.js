@@ -37,6 +37,33 @@ test('canonical effective anchor precedence, duplicate IDs and device visibility
   assert.deepEqual(auditPageDesign(page),report);
 });
 
+test('cross-page route anchors are checked against a complete tenant draft catalog without exposing URL data',()=>{
+  const source=createPage({id:'source-page',name:'Forrás',slug:'forras'}),targetPage=createPage({id:'target-page',name:'Cél',slug:'cel'});
+  const target=authored(targetPage,'heading',{text:'Fejezet',level:'2'},{accessibility:{id:'shared-anchor'}});
+  const valid=authored(source,'link',{text:'Fejezet',href:'/p/cel?view=draft#shared-anchor'});
+  const missingAnchor=authored(source,'button',{text:'Hiányzó fejezet',href:'/p/cel#missing-anchor'});
+  const missingPage=add(source,'richtext',{props:{richText:richText({type:'paragraph',children:[run('Másik oldal','/p/ghost?token=private#intro')]})}});
+  const catalog=[{id:source.id,slug:source.slug,title:source.name,page:source},{id:targetPage.id,slug:targetPage.slug,title:targetPage.name,page:targetPage}];
+  const before=JSON.stringify([source,targetPage]),report=auditPageDesign(source,{pageCatalog:catalog});
+  assert.equal(report.complete,true);
+  assert.equal(find(report,valid,'missing-route-anchor'),undefined);
+  assert.ok(find(report,missingAnchor,'missing-route-anchor'));
+  assert.ok(find(report,missingPage,'missing-route-page'));
+  assert.equal(JSON.stringify(report).includes('token=private'),false,'private query details are not copied into diagnostics');
+  assert.equal(JSON.stringify([source,targetPage]),before,'cross-page validation is read-only');
+  const duplicateAnchor=authored(targetPage,'heading',{text:'Másik fejezet',level:'3'},{accessibility:{id:'shared-anchor'}});
+  const ambiguousAnchor=auditPageDesign(source,{pageCatalog:catalog});
+  assert.equal(find(ambiguousAnchor,valid,'ambiguous-route-anchor').severity,'error');
+  assert.equal(find(auditPageDesign(targetPage),duplicateAnchor,'duplicate-anchor').severity,'error');
+  const duplicate={...targetPage,id:'duplicate-page',nodes:structuredClone(targetPage.nodes)};
+  const ambiguous=auditPageDesign(source,{pageCatalog:[...catalog,{id:duplicate.id,slug:targetPage.slug,title:'Duplikált útvonal',page:duplicate}]});
+  assert.equal(find(ambiguous,valid,'ambiguous-route-page').severity,'error');
+  const incomplete=auditPageDesign(source,{pageCatalog:catalog.slice(1)});
+  assert.equal(incomplete.complete,false);
+  assert.ok(incomplete.issues.some(issue=>issue.code==='route-catalog-unavailable'));
+  assert.equal(incomplete.issues.some(issue=>issue.code==='missing-route-anchor'),false,'an incomplete catalog cannot produce a false missing-anchor result');
+});
+
 test('publication guidance, legacy media fallback and actual control names distinguish warnings from errors',()=>{
   const page=createPage(),missingAlt=authored(page,'image',{src:'https://example.test/picture.png'});
   const missingSource=authored(page,'image',{src:''});

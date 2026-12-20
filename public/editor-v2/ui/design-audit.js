@@ -1,4 +1,4 @@
-import {auditPageDesign} from '../core/design-audit.js?v=20261209-editor-qa-fix-v1';
+import {auditPageDesign} from '../core/design-audit.js?v=20261220-d06-cross-page-anchor-audit-v1';
 
 const LABELS=Object.freeze({error:'Hiba',warning:'Figyelmeztetés',info:'Tájékoztatás'});
 const DEVICES=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'});
@@ -6,7 +6,7 @@ const el=(tag,text,className)=>{const node=document.createElement(tag);if(text!=
 
 /** A standalone, manual-refresh analysis panel; callers own the editor jump
  * lifecycle, selection draft guards and the enclosing panel/modal mechanics. */
-export function createDesignAuditPanel({getPage=()=>null,getViewportWidths=()=>undefined,getFormReadiness=null,onCompare=null,onJump=()=>false}={}){
+export function createDesignAuditPanel({getPage=()=>null,getPageCatalog=null,getViewportWidths=()=>undefined,getFormReadiness=null,onCompare=null,onJump=()=>false}={}){
   const element=el('section',undefined,'design-audit');element.id='designAudit';element.setAttribute('aria-label','Design Check – oldalellenőrzés');
   const heading=el('h3','Design Check – oldalellenőrzés');
   const help=el('p','Az aktuális piszkozat helyi, csak olvasó modellvizsgálata. Nem ellenőrzi a külső URL-eket, a valódi betöltést vagy minden akadálymentességi feltételt; nem ment és nem publikál.','design-audit-help');
@@ -57,7 +57,7 @@ export function createDesignAuditPanel({getPage=()=>null,getViewportWidths=()=>u
   }
   function refresh(){
     const page=getPage();currentPageId=page?.id??null;
-    try{current=auditPageDesign(page,{viewportWidths:getViewportWidths(),getFormReadiness});renderRows();return current}
+    try{current=auditPageDesign(page,{viewportWidths:getViewportWidths(),getFormReadiness,pageCatalog:typeof getPageCatalog==='function'?getPageCatalog():null});renderRows();return current}
     catch{current=null;list.replaceChildren();note.hidden=true;status.textContent='Az oldalellenőrzés nem futtatható. A piszkozat változatlan.';return null}
   }
   refreshButton.addEventListener('click',refresh);filter.addEventListener('change',renderRows);

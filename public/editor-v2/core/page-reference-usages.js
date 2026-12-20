@@ -29,17 +29,18 @@ function routeAnchor(href){
  */
 export function collectPageRouteAnchorUsages(page,targetSlug,targetAnchorId,budget={scanned:0}){
   if(!page||!isRecord(page.nodes)||Object.keys(page.nodes).length>MAX_PAGE_NODE_COUNT)return failure('Az oldalbeli útvonalhivatkozások nem vizsgálhatók teljesen.');
-  if(typeof targetSlug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetSlug))return failure('A céloldal útvonala hibás.');
-  if(typeof targetAnchorId!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(targetAnchorId))return failure('A célhorgony hibás.');
+  const inventoryAll=targetSlug===null&&targetAnchorId===null;
+  if(!inventoryAll&&(typeof targetSlug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetSlug)))return failure('A céloldal útvonala hibás.');
+  if(!inventoryAll&&(typeof targetAnchorId!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(targetAnchorId)))return failure('A célhorgony hibás.');
   if(!budget||!Number.isSafeInteger(budget.scanned)||budget.scanned<0)return failure('A hivatkozásvizsgálati számláló hibás.');
   const references=[];
   const inspect=(source,href,path)=>{
     budget.scanned++;
     if(budget.scanned>MAX_REFERENCE_SCAN)return 'A hivatkozásvizsgálati korlát túllépve.';
     const target=routeAnchor(href);
-    if(target?.slug!==targetSlug||target.anchorId!==targetAnchorId)return null;
+    if(!target||(!inventoryAll&&(target.slug!==targetSlug||target.anchorId!==targetAnchorId)))return null;
     if(references.length>=MAX_REFERENCES)return 'Túl sok útvonalhivatkozás van az előnézet korlátjához.';
-    references.push({sourceId:source.id,sourceName:nodeName(source),targetAnchorId,href,path,
+    references.push({sourceId:source.id,sourceName:nodeName(source),targetSlug:target.slug,targetAnchorId:target.anchorId,href,path,
       location:path.join('.').replaceAll('.href','.hivatkozás').replaceAll('.url','.hivatkozás')});
     return null;
   };
@@ -90,6 +91,12 @@ export function collectPageRouteAnchorUsages(page,targetSlug,targetAnchorId,budg
     }
   }
   return {complete:true,references};
+}
+
+/** Read-only, bounded inventory used by the page audit to validate internal
+ * route anchors against the tenant's complete draft-page catalog. */
+export function collectPageRouteAnchorLinks(page,budget={scanned:0}){
+  return collectPageRouteAnchorUsages(page,null,null,budget);
 }
 
 /** Read-only inventory of Page Actions and anchors to one layer on one page. */

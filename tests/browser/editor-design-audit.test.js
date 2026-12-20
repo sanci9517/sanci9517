@@ -70,17 +70,22 @@ test('real Chromium design-check panel announces counts, filters, keyboard jumps
 
 test('actual Visual Editor audit opens from the action palette and jumps to a draft layer without writing',async t=>{
   const model=createPage();
+  model.slug='audit';
   const link=createNode('link',{name:'Broken target',parentId:model.rootId,props:{text:'Target',href:'#missing'},metadata:{contentVersion:1}});
+  const routeLink=createNode('link',{name:'Broken cross-page target',parentId:model.rootId,props:{text:'Broken cross-page target',href:'/p/destination#missing-route-anchor'},metadata:{contentVersion:1}});
   const overflowProbe=createNode('text',{name:'Overflow probe',parentId:model.rootId,props:{text:'Probe'}});
-  model.nodes[link.id]=link;model.nodes[overflowProbe.id]=overflowProbe;model.nodes[model.rootId].children.push(link.id,overflowProbe.id);
-  const documentModel={type:'sanci-page-document',schemaVersion:1,siteId:'site',activePageId:model.id,revision:1,pages:{[model.id]:model}};
+  const routeTarget=createPage({id:'route-target',name:'Céloldal',slug:'destination'});
+  const routeAnchor=createNode('heading',{name:'Célhorgony',parentId:routeTarget.rootId,props:{text:'Cél',level:'2'},accessibility:{id:'present-anchor'},metadata:{contentVersion:1}});
+  routeTarget.nodes[routeAnchor.id]=routeAnchor;routeTarget.nodes[routeTarget.rootId].children.push(routeAnchor.id);
+  model.nodes[link.id]=link;model.nodes[routeLink.id]=routeLink;model.nodes[overflowProbe.id]=overflowProbe;model.nodes[model.rootId].children.push(link.id,routeLink.id,overflowProbe.id);
+  const documentModel={type:'sanci-page-document',schemaVersion:1,siteId:'site',activePageId:model.id,revision:1,pages:{[model.id]:model,[routeTarget.id]:routeTarget}};
   const writes=[];
   const server=createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     const json=data=>{res.setHeader('content-type','application/json');return res.end(JSON.stringify(data))};
     if(req.method!=='GET')writes.push([req.method,path]);
     if(path==='/api/admin/editor')return json({ok:true,data:{page:{id:model.id,document:documentModel,publishedRevisionId:'existing'},revisions:[{id:'revision-1',version:1}]}});
-    if(path==='/api/admin/pages')return json({ok:true,data:[{id:model.id,slug:'audit',title:'Audit',revision:1,isPublished:true}]});
+    if(path==='/api/admin/pages')return json({ok:true,data:[{id:model.id,slug:'audit',title:'Audit',revision:1,isPublished:true,content:documentModel},{id:routeTarget.id,slug:'destination',title:'Céloldal',revision:1,isPublished:true,content:documentModel}]});
     if(path.startsWith('/api/'))return json({ok:true,data:{}});
     const file=resolve(publicRoot,'.'+path);
     if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -100,7 +105,8 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   await page.keyboard.press('Enter');
   const dialog=page.locator('#designAuditDialog');
   await dialog.waitFor({state:'visible'});
-  assert.match(await dialog.locator('#designAuditStatus').textContent(),/1 figyelmeztetés/);
+  assert.match(await dialog.locator('#designAuditStatus').textContent(),/2 figyelmeztetés/);
+  assert.match(await dialog.locator('#designAuditResults').textContent(),/céloldalon nincs a #missing-route-anchor horgony/);
   await dialog.getByRole('button',{name:'Ugrás az elemhez: Broken target'}).click();
   await dialog.waitFor({state:'hidden'});
   await node.waitFor({state:'attached'});

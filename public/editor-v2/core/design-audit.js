@@ -1,6 +1,6 @@
-/* Page-local, read-only design diagnostics. A Page Model audit cannot replace
- * a rendered DOM, network, assistive-technology, or site-wide accessibility audit. */
-import {validateHierarchy} from './validation.js?v=20261208-editor-d-function-v3';
+/* Read-only draft diagnostics. A Page Model audit cannot replace a rendered
+ * DOM, network, assistive-technology, or site-wide accessibility audit. */
+import {findReachableNodeIds,validateHierarchy} from './validation.js?v=20261208-editor-d-function-v3';
 import {effectiveAnchorId,opaqueContrast} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {VISIBILITY_DEVICES,isVisibleOnDevice} from './visibility.js?v=20261112-safe-node-children';
 import {resolveNodeStyle} from './canvas-engine.js?v=20261208-editor-d-function-v3';
@@ -11,8 +11,10 @@ import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-functio
 import {normalizePageInteractions} from './page-interactions.js?v=20261208-editor-d-function-v3';
 import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-function-v3';
 import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-function-v3';
+import {collectPageRouteAnchorLinks} from './page-reference-usages.js?v=20261220-d06-cross-page-anchor-audit-v1';
+import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
-export const DESIGN_AUDIT_LIMITS=Object.freeze({issueRows:200,modelChars:1000000,richTextParts:10000});
+export const DESIGN_AUDIT_LIMITS=Object.freeze({issueRows:200,modelChars:1000000,richTextParts:10000,catalogPages:1000});
 const DEVICES=VISIBILITY_DEVICES;
 const SHELL_ANCHORS=new Set(['public-menu','page-title','page-description','content-canvas']);
 const SEVERITIES=['error','warning','info'];
@@ -125,7 +127,7 @@ function inspectContent(node,budget){
  * bounded issue rows were omitted; totals count all emitted issues.
  * `viewportWidths` optionally uses the account's representative device widths.
  */
-export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormReadiness=null}={}){
+export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormReadiness=null,pageCatalog=null}={}){
   const counts={error:0,warning:0,info:0},rows={error:[],warning:[],info:[]};let checkedNodeCount=0,complete=true,sequence=0;
   const add=(code,severity,node,mask,message,field=null)=>{
     counts[severity]++;
@@ -160,6 +162,37 @@ export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormRead
     if(SHELL_ANCHORS.has(anchor))for(const {node,mask} of targets)add('reserved-anchor','warning',node,mask,'Az azonosító ütközik a nyilvános oldal egy technikai azonosítójával.','accessibility.id');
   }
   const visibilityById=new Map(ordered.map(({node,mask})=>[node.id,mask]));
+  if(pageCatalog!==null){
+    const catalogIsValid=Array.isArray(pageCatalog)&&pageCatalog.length>0&&pageCatalog.length<=DESIGN_AUDIT_LIMITS.catalogPages;
+    const bySlug=new Map(),pageIds=new Set();let activePageCount=0;
+    if(catalogIsValid)for(const entry of pageCatalog){
+      if(!record(entry)||typeof entry.id!=='string'||typeof entry.slug!=='string'||!entry.slug||!record(entry.page)||entry.page.id!==entry.id||!record(entry.page.nodes)||
+        !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.slug)||pageIds.has(entry.id)||Object.keys(entry.page.nodes).length>MAX_PAGE_NODE_COUNT||validateHierarchy(entry.page).length||Object.entries(entry.page.nodes).some(([id,node])=>!record(node)||node.id!==id)){
+        complete=false;continue;
+      }
+      pageIds.add(entry.id);
+      if(entry.id===page.id){activePageCount++;if(entry.page!==page)complete=false}
+      const values=bySlug.get(entry.slug)||[];values.push(entry);bySlug.set(entry.slug,values);
+    }
+    if(!catalogIsValid||activePageCount!==1||!complete){
+      complete=false;add('route-catalog-unavailable','info',null,0,'A keresztoldali horgonyok vizsgálatához az oldalkatalógus nem teljes vagy nem egyezik az aktív piszkozattal.');
+    }else{
+      const routeLinks=collectPageRouteAnchorLinks(page);
+      if(!routeLinks.complete){complete=false;add('route-links-unavailable','info',null,0,'A keresztoldali hivatkozások szerkezete nem vizsgálható teljesen.');}
+      else for(const reference of routeLinks.references){
+        const source=page.nodes[reference.sourceId],sourceMask=visibilityById.get(reference.sourceId)||0,targets=bySlug.get(reference.targetSlug)||[];
+        if(!source||!sourceMask)continue;
+        if(targets.length!==1){
+          const code=targets.length?'ambiguous-route-page':'missing-route-page';
+          add(code,targets.length?'error':'warning',source,sourceMask,targets.length?'A /p/'+reference.targetSlug+' útvonal több piszkozatoldalhoz tartozik. Javítsd az oldalútvonalat.':'A /p/'+reference.targetSlug+' céloldal nem található a webhely piszkozatoldalai között. Ellenőrizd az útvonalat.','href');
+          continue;
+        }
+        const target=targets[0].page,reachable=findReachableNodeIds(target),matching=[...reachable].map(id=>target.nodes[id]).filter(node=>effectiveAnchorId(node)===reference.targetAnchorId);
+        if(!matching.length)add('missing-route-anchor','warning',source,sourceMask,'A /p/'+reference.targetSlug+' céloldalon nincs a #'+reference.targetAnchorId+' horgony. Ellenőrizd a céloldal piszkozatát.','href');
+        else if(matching.length>1)add('ambiguous-route-anchor','error',source,sourceMask,'A /p/'+reference.targetSlug+' céloldalon több réteg használja a #'+reference.targetAnchorId+' horgonyt.','href');
+      }
+    }
+  }
   const budget={remaining:DESIGN_AUDIT_LIMITS.richTextParts,incomplete:false};
   const headingOrders=DEVICES.map(()=>[]);
   for(const {node,mask,parentMask,ownMask} of ordered){
