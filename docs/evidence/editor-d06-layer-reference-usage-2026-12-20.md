@@ -1,0 +1,26 @@
+# D-06 réteghivatkozás-használati lista
+
+Scope: `77.44.7.D` / WEB-011, a Creator Master 38.4 szerinti kiválasztott réteghez tartozó referenciahasználat.
+
+## Eredmény
+
+- Az Editor a kijelölt réteg Page Action céljait és az ugyanazon aktív oldali támogatott horgonyhivatkozásokat listázza. A sor a forrásréteget, műveletet vagy horgonymezőt mutatja; a hivatkozó réteghez lehet navigálni.
+- A vizsgálat csak olvasó, korlátozott és fail-closed. Hibás vagy túlméretes Page Model esetén nem jelenít meg részleges listát. A navigáció a használat előtt frissen újraellenőrzi a referenciát. Keresztoldali és teljes Designer erőforrás-katalógust ez a szelet nem állít.
+- A lista nem ment és nem publikál. A teszt ellenőrzi a Page Action és horgony közös leltárát, a forrásréteg megnyitását és a változatlan mentésszámot.
+
+## Ellenőrzés
+
+- `node --experimental-vm-modules --test public/editor-v2/tests/core.test.js`: **109/109 PASS**, beleértve a negatív malformed/scan-limit eseteket és a modell változatlanságát.
+- `node --test tests/editor-public-asset-cache-bust.test.js`: **19/19 PASS**.
+- Valós Chromium, `tests/browser/editor-page-interactions.test.js` célzott EDT-039/040 teszt: **1/1 PASS**, 166.97 s; két referencia, navigáció a hivatkozó réteghez, nincs Save, a meglévő mentés/preview/Publish ellenőrzés sikeres.
+- `npm run test:editor`: **752/752 PASS**; `npm run typecheck`: **PASS**; `git diff --check`: **PASS**.
+- `python3 scripts/build-feature-traceability.py --check`: **396/396 PASS**; `python3 tests/plan-contract.test.py`: **22/22 PASS**; aktívpont-audit: **77.44.7.D / NOT_CERTIFIED**, a kanonikus teljes elfogadás megőrzésével.
+- `npm run deploy:safe -- --dry-run`: **PASS**, Wrangler 4.130.0, 560 asset, 3326.72 KiB / 722.81 KiB gzip; migráció nem futott.
+
+## Kiadás és adatvédelem
+
+- Runtime: `2dde65c224cdb8914e6c9e78de17fa7b2f271ab4`, normál fast-forward a `v2/foundation` ágra.
+- Cloudflare deployment `e21b6eef-3550-4ab8-8861-7d8b55d17a58`, Worker version `647528ea-41c2-4cfb-999a-177f3e62fba8`, **100%**. Az éles `/editor-v2/` HTTP 200; `app.js` SHA-256 `5b3d134d001abeb7e9f6bfdb02ec34918060dfeb6531b2bbc2e6f586862b480a`, új `core/page-reference-usages.js` SHA-256 `8b6244d4c466b9c49f9fcd8f36fc89f90f8db143f6c6b4bc40c23663d735ef12`; mindkettő egyezik a commit lokális fájljaival. Production Worker source smoke run [50618860719](https://github.com/sanci9517/sanci9517/actions/runs/50618860719) **PASS**.
+- Kiadás előtti és utáni remote D1 SELECT preflight/postflight azonos: pages **46**, editor_revisions **793**, media **42**, utolsó migráció `0078_media_asset_caption.sql`; mindkét lekérés `rows_written=0`, `changed_db=false`.
+- Exact-SHA Canonical Plan [50618860531](https://github.com/sanci9517/sanci9517/actions/runs/50618860531), Active Point Audit [50618860575](https://github.com/sanci9517/sanci9517/actions/runs/50618860575), F0 [50618860636](https://github.com/sanci9517/sanci9517/actions/runs/50618860636), Twitch Integration [50618860614](https://github.com/sanci9517/sanci9517/actions/runs/50618860614), Production Worker source smoke [50618860719](https://github.com/sanci9517/sanci9517/actions/runs/50618860719) és Editor Core [50618860558](https://github.com/sanci9517/sanci9517/actions/runs/50618860558) (**12/12 coverage-checked layout sharddal**) **PASS**.
+- A teljes D-06, a keresztoldali/teljes referencia-mátrix és a teljes Editor acceptance továbbra **OPEN / NOT CERTIFIED**; két tenantos kézi/fizikai elfogadás a teljes Editor kapunál esedékes. Nem történt D1/R2 adatírás vagy fizetős szolgáltatás/upgrade/overage.

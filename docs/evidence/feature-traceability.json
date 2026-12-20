@@ -127,6 +127,7 @@
     "public/editor-v2/core/page-catalog-filter.js": "e6b3cd7822311f95eca4b18246d88322ea39a76c9982e2331891eea23094ec81",
     "public/editor-v2/core/page-interactions.js": "b13cd395d8c382284a1864bf8fb30144c433751e36cbaf792ddd35b2adfdab47",
     "public/editor-v2/core/page-lifecycle-token.js": "957b0a7168bf1c62e5e489ac47122ed4eda21686e34252ddd93cc49487b5f44e",
+    "public/editor-v2/core/page-reference-usages.js": "8b6244d4c466b9c49f9fcd8f36fc89f90f8db143f6c6b4bc40c23663d735ef12",
     "public/editor-v2/core/page-text-replace.js": "b87d1bd671644912cb247a7012a4fbba21622853e9858845bef863e9d45d8586",
     "public/editor-v2/core/persistence-recovery.js": "6e0fc6ec64412804fbed460075191996e16be0b2c2af55d99a128ceec187d527",
     "public/editor-v2/core/property-registry.js": "51c9334c136284605b7efd2eee3cc9325afa13ce2c59f6ea2d4f216efc16c234",
@@ -1296,6 +1297,7 @@
         "public/assets/page-renderer.js",
         "src/core/editor-validation.ts",
         "src/core/editor-publication.ts",
+        "public/editor-v2/core/page-reference-usages.js",
         "public/editor-v2/core/sanci-brand-routes.js",
         "public/editor-v2/core/sanci-site-shell.js",
         "public/editor-v2/sanci-site-shell.css",
@@ -1333,6 +1335,7 @@
         "tests/f1-1-public-route.test.js",
         "tests/web013-runtime.test.js",
         "public/editor-v2/tests/core.test.js",
+        "tests/browser/editor-page-interactions.test.js",
         "public/editor-v2/tests/editor-templates.test.js",
         "public/editor-v2/tests/sanci-site-shell.test.js",
         "tests/sanci-canonical-routes.test.js",
@@ -4593,7 +4596,8 @@
         "src/core/editor-publication.ts",
         "public/editor-v2/core/layer-drop.js",
         "public/editor-v2/core/layer-search.js",
-        "public/editor-v2/core/layer-isolation.js"
+        "public/editor-v2/core/layer-isolation.js",
+        "public/editor-v2/core/page-reference-usages.js"
       ],
       "test_candidates": [
         "public/editor-v2/tests/authored-community-state.test.js",

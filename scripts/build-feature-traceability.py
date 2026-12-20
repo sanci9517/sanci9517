@@ -213,6 +213,10 @@ add_editor_scope(['EDT-007','EDT-008','EDT-009','EDT-010','EDT-037'],
 add_editor_scope(['EDT-011','EDT-012'],
     ['public/editor-v2/core/layer-drop.js','public/editor-v2/core/layer-search.js','public/editor-v2/core/layer-isolation.js','public/editor-v2/core/commands.js'],
     ['public/editor-v2/tests/layer-drop.test.js','public/editor-v2/tests/layer-search.test.js','public/editor-v2/tests/layer-isolation.test.js','tests/browser/editor-element-insertion.test.js','tests/browser/editor-layer-tree-persistence.test.js'])
+# 2026-12-20 current-page Page Action and same-page anchor usage inventory.
+add_editor_scope(['EDT-011','WEB-011'],
+    ['public/editor-v2/core/page-reference-usages.js'],
+    ['public/editor-v2/tests/core.test.js','tests/browser/editor-page-interactions.test.js'])
 add_editor_scope(['EDT-015','EDT-038','DSN-010','DSN-011'],
     ['src/routes/admin/editor-components.ts','src/core/auth/tenant-mutation-fence.ts'],
     ['tests/editor-components-routes.test.js'])
