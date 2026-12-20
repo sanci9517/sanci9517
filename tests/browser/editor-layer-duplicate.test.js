@@ -109,6 +109,75 @@ test('Layers exposes one-step subtree duplication as an undoable draft action',a
   assert.deepEqual(errors,[]);
 });
 
+for(const width of [390,1366])test(`group and ungroup retain save/publish separation at ${width}px`,async t=>{
+  const document=createDocument(),pageId=document.activePageId,page=document.pages[pageId],rootId=page.rootId;
+  const first=createNode(NODE_TYPES.TEXT,{name:'Első csoporttag',parentId:rootId,props:{text:'Első publikus szöveg'}});
+  const second=createNode(NODE_TYPES.TEXT,{name:'Második csoporttag',parentId:rootId,props:{text:'Második publikus szöveg'}});
+  page.nodes[first.id]=first;page.nodes[second.id]=second;page.nodes[rootId].children.push(first.id,second.id);
+  let draft=structuredClone(document),published=structuredClone(document),version=1;
+  const posts=[],errors=[],publicRoot=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'hierarchy-group',title:'Hierarchy group',content:draft,revision:version,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(request.document);
+      return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'hierarchy-group',title:'Hierarchy group',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Hierarchy group test'}});
+    const asset=url.pathname==='/p/hierarchy-group'?'/visual-page.html':url.pathname,file=resolve(publicRoot,'.'+asset);
+    if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const base=`http://127.0.0.1:${server.address().port}`,mobile=width<=850,editor=await browser.newPage({viewport:{width,height:900},isMobile:mobile,hasTouch:mobile});
+  editor.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push(error.message));
+  const openLayers=async(reload=false)=>{if(reload)await editor.reload();await editor.waitForFunction(()=>typeof window.sanciEditor?.showLeftTab==='function');await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));};
+  await editor.goto(`${base}/editor-v2/index.html?pageId=${pageId}`);await openLayers();
+  const firstRow=editor.locator(`.layer-row[data-node-id="${first.id}"]`),secondRow=editor.locator(`.layer-row[data-node-id="${second.id}"]`);
+  await firstRow.click();await firstRow.focus();await editor.keyboard.press('Shift+ArrowDown');
+  await editor.waitForFunction(id=>document.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`)?.getAttribute('aria-selected')==='true',second.id);
+  const groupButton=editor.locator('#groupSelection');assert.equal(await groupButton.isEnabled(),true);
+  await groupButton.click();
+  const groupRow=editor.locator('.layer-row.active'),groupId=await groupRow.getAttribute('data-node-id');
+  assert.ok(groupId&&groupId!==first.id&&groupId!==second.id);assert.equal(posts.length,0,'grouping is a local draft edit');
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.deepEqual(draft.pages[pageId].nodes[groupId].children,[first.id,second.id]);
+  assert.equal(published.pages[pageId].nodes[groupId],undefined,'Save does not change the public snapshot');
+  await openLayers(true);await editor.locator(`.layer-row[data-node-id="${groupId}"]`).waitFor();
+  assert.deepEqual(draft.pages[pageId].nodes[groupId].children,[first.id,second.id],'reload restores the saved group and exact child order');
+  let publicPage=await browser.newPage({viewport:{width,height:900}});publicPage.on('pageerror',error=>errors.push(error.message));
+  await publicPage.goto(`${base}/p/hierarchy-group`);
+  const publicFirst=publicPage.getByText('Első publikus szöveg',{exact:true}),publicSecond=publicPage.getByText('Második publikus szöveg',{exact:true});
+  await publicFirst.waitFor();await publicSecond.waitFor();
+  assert.equal(await publicFirst.evaluate(el=>el.parentElement.classList.contains('visual-card')),false,'the public page remains ungrouped until Publish');
+  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
+  await publicPage.reload();await publicPage.waitForFunction(()=>document.querySelectorAll('.visual-editor-node').length>=3);
+  assert.equal(await publicFirst.evaluate(el=>el.parentElement.classList.contains('visual-card')),true,'explicit Publish renders children inside the new public group');
+  assert.equal(posts.length,2);assert.equal(posts[1].publish,true);
+
+  await editor.locator(`.layer-row[data-node-id="${groupId}"]`).click();
+  const ungroupButton=editor.locator('#ungroupSelection');assert.equal(await ungroupButton.isEnabled(),true);
+  await ungroupButton.click();assert.equal(await editor.locator(`.layer-row[data-node-id="${groupId}"]`).count(),0);assert.equal(posts.length,2,'ungroup is a local draft edit');
+  await editor.locator(mobile?'#mobileUndo':'#undo').click();await editor.locator(`.layer-row[data-node-id="${groupId}"]`).waitFor();
+  await editor.locator(mobile?'#mobileRedo':'#redo').click();await editor.locator(`.layer-row[data-node-id="${groupId}"]`).waitFor({state:'detached'});
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.length,3);assert.equal(posts[2].publish,false);assert.equal(draft.pages[pageId].nodes[groupId],undefined);assert.ok(published.pages[pageId].nodes[groupId],'Save of ungroup remains private');
+  await openLayers(true);
+  await editor.locator(`.layer-row[data-node-id="${first.id}"]`).waitFor();assert.equal(await editor.locator(`.layer-row[data-node-id="${groupId}"]`).count(),0,'reload retains the saved ungroup');
+  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
+  assert.equal(posts.length,4);assert.equal(posts[3].publish,true);assert.equal(published.pages[pageId].nodes[groupId],undefined);
+  await publicPage.reload();await publicPage.waitForFunction(()=>document.querySelectorAll('.visual-editor-node').length>=2);
+  assert.equal(await publicFirst.evaluate(el=>el.parentElement.classList.contains('visual-card')),false,'published ungroup renders the children as siblings');
+  assert.deepEqual(errors,[]);
+});
+
 test('layer lock control uses canonical draft lock, ancestor guard, history and accessible focus',async t=>{
   const document=createDocument(),pageId=document.activePageId,page=document.pages[pageId],rootId=page.rootId;
   const section=createNode(NODE_TYPES.SECTION,{name:'Zárolható csoport',parentId:rootId});

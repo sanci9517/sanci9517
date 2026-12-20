@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261220083612-4e8d690c",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T08:36:12.062Z",
+  "finished_at": "2026-12-20T08:48:22.107Z",
+  "wall_seconds": 730,
+  "paused_seconds": 0,
+  "measured_seconds": 730,
+  "status": "pass",
+  "kind": "test",
+  "summary": "Added and passed full group/ungroup Save-reload-Publish browser coverage at mobile and desktop; core, plan contract, traceability checks passed.",
+  "evidence": [
+    "docs/evidence/editor-d06-group-lifecycle-2026-12-20.md"
+  ],
+  "checks": "browser 5/5; core 100/100; plan 22/22; traceability 396/396; diff check",
+  "started_revision": "37fd38a3b20cceaeb35c5b8d2fd575bcc439ad24",
+  "finished_revision": "37fd38a3b20cceaeb35c5b8d2fd575bcc439ad24",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
