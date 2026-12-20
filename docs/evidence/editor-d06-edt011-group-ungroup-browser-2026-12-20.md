@@ -12,6 +12,8 @@ Ez tesztstabilizálás. A Page Model, Editor runtime, API, Worker, D1 és R2 nem
 - `python3 scripts/run-with-linux-subreaper.py --test-files node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/editor-element-insertion.test.js`: **10/10 PASS**; desktop/touch reparent és átrendezés, zárolási/gyökér-elutasítás, Save/reload/külön Publish.
 - `python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-layer-duplicate.test.js`: **7/7 PASS**; duplikálás, csoport/felbontás 390 px és 1366 px-en, lock, native drag, tömeges átnevezés, külön Save/Publish.
 - `python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-layout.test.js tests/browser/editor-node-clipboard.test.js`: layout **5/5 PASS** (az overflow/layout eset 123.8 s), clipboard/tenant-izoláció **3/3 PASS**.
+- Teljes `npm run test:editor`: **758/758 PASS**, benne a korábbi Editor Core regressziókkal.
+- `tests/browser/editor-richtext-save-publish.test.js`, `tests/browser/editor-richtext-selection.test.js`, `tests/browser/editor-richtext-nested-links.test.js`: **4/4 PASS**; formázás/link kiválasztása, mentés, újratöltés, külön publikálás, listák és táblázatcellák mobil/desktop paritása.
 
 ## Kiadási kapuk
 

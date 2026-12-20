@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261220214524-fa42f1eb",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-20T21:45:24.482Z",
+  "finished_at": "2026-12-20T21:47:47.843Z",
+  "wall_seconds": 143,
+  "paused_seconds": 0,
+  "measured_seconds": 143,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Full Editor core 758/758 and hierarchy/Rich Text browser lifecycle suites pass; overall D-06 and pointer hit-target acceptance remain open",
+  "evidence": [
+    "docs/evidence/editor-d06-edt011-group-ungroup-browser-2026-12-20.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "602024b6fe62dcf0393b553d0ac87727083447b3",
+  "finished_revision": "602024b6fe62dcf0393b553d0ac87727083447b3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
