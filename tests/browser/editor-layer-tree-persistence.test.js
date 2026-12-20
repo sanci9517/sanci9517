@@ -276,7 +276,7 @@ test('layer isolation is volatile, saves no page state and stays separate across
  const first=await openPage(t,fixture,fixture.first.page.id,'user-a'),second=await openPage(t,fixture,fixture.first.page.id,'user-b');
  const row=id=>first.page.locator(`.layer-row[data-node-id="${id}"]`),leaf=row(fixture.first.leaf.id),empty=row(fixture.first.empty.id);
  assert.equal(await second.page.locator(`.layer-row[data-node-id="${fixture.first.empty.id}"]`).count(),1,'the second Creator starts with its full, independent tree view');
- await leaf.click();await first.page.getByRole('button',{name:'Kijelöltek elkülönítése'}).click();
+ await leaf.click();await first.page.locator('#layerTreeIsolationControls > summary').click();await first.page.getByRole('button',{name:'Kijelöltek elkülönítése'}).click();
  assert.deepEqual(await first.page.locator('#layersTree .layer-row').evaluateAll(rows=>rows.map(item=>item.dataset.nodeId)),[fixture.first.page.rootId,fixture.first.section.id,fixture.first.leaf.id]);
  assert.equal(await leaf.getAttribute('aria-selected'),'true');assert.equal(await empty.count(),0,'siblings outside the selected layer are temporarily hidden');
  assert.match(await first.page.locator('#layerTreeViewStatus').textContent(),/ideiglenes és nem mentődik/);

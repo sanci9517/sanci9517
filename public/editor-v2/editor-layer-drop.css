@@ -38,6 +38,9 @@
   margin: 0;
 }
 .layer-tree-view-controls .element-palette-status:empty { display: none; }
+.layer-tree-isolation-tools { flex-basis: 100%; margin-top: 2px; }
+.layer-tree-isolation-tools > summary { cursor: pointer; font-size: .75rem; padding: 4px 2px; }
+.layer-tree-isolation-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 5px; }
 @media (pointer: coarse) {
   .layer-tree-view-controls button { min-height: 44px; }
 }

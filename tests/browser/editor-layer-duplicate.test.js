@@ -235,11 +235,13 @@ test('native HTML5 layer drag reorders the draft and only Publish changes the pu
   const orderedRows=async()=>await tab.locator('#layersTree .layer-row').evaluateAll(rows=>rows.map(item=>item.dataset.nodeId));
   assert.equal(await row(second.id).getAttribute('draggable'),'true');
   assert.equal(await row(locked.id).getAttribute('draggable'),'false','locked layers reject the native drag source');
+  await row(second.id).scrollIntoViewIfNeeded();
+  await row(first.id).scrollIntoViewIfNeeded();
   await tab.evaluate(()=>{window.__nativeDndEvents=[];for(const type of ['dragstart','dragover','drop'])document.addEventListener(type,event=>window.__nativeDndEvents.push({type,nodeId:event.target.closest?.('.layer-row')?.dataset.nodeId}),true)});
   await row(first.id).dragTo(row(second.id),{targetPosition:{x:15,y:40},steps:8});
   const afterDrag=await orderedRows();
-  assert.ok(afterDrag.indexOf(second.id)<afterDrag.indexOf(first.id),'native drag places the source before the target');
   const nativeEvents=await tab.evaluate(()=>window.__nativeDndEvents.map(event=>event.type));
+  assert.ok(afterDrag.indexOf(second.id)<afterDrag.indexOf(first.id),'native drag places the source before the target');
   assert.ok(nativeEvents.includes('dragstart')&&nativeEvents.includes('dragover')&&nativeEvents.includes('drop'),`the real HTML5 drag lifecycle completes: ${nativeEvents.join(', ')}`);
   assert.equal(posts.length,0,'native drag edits the local draft without saving');
   await tab.locator('#undo').click();

@@ -30,7 +30,7 @@ import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
 import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261208-editor-d-function-v3';
 import {matchesLayerSearch} from './core/layer-search.js?v=20261220-layer-content-search-v1';
-import {layerIsolationScope} from './core/layer-isolation.js?v=20261220-layer-ui-isolation-v1';
+import {layerIsolationScope} from './core/layer-isolation.js?v=20261220-edt011-layer-isolation-v1';
 import {renderSchedulePreview} from './core/schedule-preview.js?v=20261215-creator-schedule-source-v1';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-function-v3';
@@ -3914,10 +3914,14 @@ function mountLayerTreeViewControls(root){
     const button=document.createElement('button');button.type='button';button.id=id;button.textContent=label;button.setAttribute('aria-controls',root.id);
     button.addEventListener('click',()=>changeLayerTreeView(kind));group.append(button);
   }
+  const isolation=document.createElement('details');isolation.id='layerTreeIsolationControls';isolation.className='layer-tree-isolation-tools';
+  const isolationSummary=document.createElement('summary');isolationSummary.textContent='Rétegek ideiglenes elkülönítése';isolation.append(isolationSummary);
+  const isolationActions=document.createElement('div');isolationActions.className='layer-tree-isolation-actions';isolationActions.setAttribute('role','group');isolationActions.setAttribute('aria-label','Rétegek ideiglenes elkülönítése');
   for(const [id,label,enabled] of [['isolateSelectedLayers','Kijelöltek elkülönítése',true],['clearLayerIsolation','Teljes rétegfa visszaállítása',false]]){
     const button=document.createElement('button');button.type='button';button.id=id;button.textContent=label;button.setAttribute('aria-controls',root.id);
-    button.addEventListener('click',()=>setLayerTreeIsolation(enabled));group.append(button);
+    button.addEventListener('click',()=>setLayerTreeIsolation(enabled));isolationActions.append(button);
   }
+  isolation.append(isolationActions);group.append(isolation);
   const status=document.createElement('p');status.id='layerTreeViewStatus';status.className='element-palette-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   group.append(status);tools.after(group);
 }
