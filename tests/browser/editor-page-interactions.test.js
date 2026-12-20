@@ -411,7 +411,10 @@ test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and
   const requestsBeforeDelete=posts.length;
   const dismissDeletion=editor.waitForEvent('dialog').then(async dialog=>{deletionPrompt=dialog.message();await dialog.dismiss()});
   await deleteTarget.click();await dismissDeletion;
-  assert.match(deletionPrompt,/1 elem.*piszkozat.*külön Publish/s,'Inspector deletion explains the draft-only effect before changing the page');
+  assert.match(deletionPrompt,/1 réteg kerül törlésre/,'the preview starts with the exact hierarchy impact');
+  assert.match(deletionPrompt,/1 oldalinterakció-hivatkozás változik/,'the preview counts dependent actions');
+  assert.match(deletionPrompt,/Ugrás → Bemutató fülek: Fül kiválasztása/,'the preview names the source, target and action before deletion');
+  assert.match(deletionPrompt,/külön Publish után változik/,'Inspector deletion explains the draft-only effect before changing the page');
   await editorNode(tabsId).waitFor({state:'attached'});
   assert.equal(posts.length,requestsBeforeDelete,'canceling Inspector deletion performs no draft or publish request');
   const acceptDeletion=editor.waitForEvent('dialog').then(dialog=>dialog.accept());

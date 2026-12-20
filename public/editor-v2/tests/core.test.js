@@ -26,6 +26,7 @@ import {legacyBackgroundGradient,legacyBackgroundCompound} from '../core/backgro
 import {tokenReference} from '../core/design-tokens.js';
 import { validatePublishDocument } from '../../../src/core/editor-validation.ts';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
+import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-preview-v1';
 
 test('page child-reference budget accepts its exact aggregate boundary and rejects overflow before traversal',()=>{
   const document=createDocument(),page=document.pages[document.activePageId],root=page.nodes[page.rootId];
@@ -40,6 +41,31 @@ test('page child-reference budget accepts its exact aggregate boundary and rejec
   assert.match(validateEditorDocument(document).join('; '),/maximum page child reference count exceeded \(999\)/);
   assert.throws(()=>assertValidEditorDocument(document),/maximum page child reference count exceeded \(999\)/);
   assert.equal(JSON.stringify(document),before,'rejecting malformed persisted edges does not rewrite them');
+});
+
+test('layer deletion preview lists page-action dependants and fails closed on incomplete hierarchy',()=>{
+  const document=createDocument(),page=document.pages[document.activePageId],root=page.nodes[page.rootId];
+  const source=createNode(NODE_TYPES.BUTTON,{parentId:root.id,name:'Forrás gomb'});
+  const group=createNode(NODE_TYPES.GROUP,{parentId:root.id,name:'Eltávolítandó csoport'});
+  const target=createNode(NODE_TYPES.TABS,{parentId:group.id,name:'Cél fülek'});
+  const nested=createNode(NODE_TYPES.HEADING,{parentId:group.id,name:'Belső címsor'});
+  source.interactions=[{schemaVersion:1,event:'click',action:'select-tab',targetId:target.id,itemIndex:0}];
+  page.nodes[source.id]=source;page.nodes[group.id]=group;page.nodes[target.id]=target;page.nodes[nested.id]=nested;
+  root.children.push(source.id,group.id);group.children.push(target.id,nested.id);
+  const before=JSON.stringify(page);
+  const preview=buildHierarchyDeletionPreview(page,[group.id]);
+  assert.equal(preview.complete,true);
+  assert.deepEqual(new Set(preview.nodeIds),new Set([group.id,target.id,nested.id]));
+  assert.deepEqual(preview.references,[{sourceId:source.id,sourceName:'Forrás gomb',targetId:target.id,targetName:'Cél fülek',actionLabel:'Fül kiválasztása',event:'click'}]);
+  const message=formatHierarchyDeletionPreview(preview);
+  assert.match(message,/3 réteg kerül törlésre/);
+  assert.match(message,/Forrás gomb → Cél fülek: Fül kiválasztása/);
+  assert.match(message,/külön Publish után változik/);
+  assert.equal(JSON.stringify(page),before,'the preview is read-only');
+  const broken=structuredClone(page);broken.nodes[group.id].children.push('missing-node');
+  const incomplete=buildHierarchyDeletionPreview(broken,[group.id]);
+  assert.equal(incomplete.complete,false);
+  assert.match(formatHierarchyDeletionPreview(incomplete),/hiányzik/);
 });
 
 test('page node-count limit accepts its exact boundary and rejects overflow before tree/content traversal',()=>{

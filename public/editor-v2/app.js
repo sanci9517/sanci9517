@@ -8,6 +8,7 @@ import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-dr
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261208-editor-d-function-v3';
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261209-editor-text-replace-name-safety-v2';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261214-editor-media-search-v3';
+import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-preview-v1';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261209-conflict-copy-v1';
@@ -621,19 +622,11 @@ function isCanvasDeleteShortcut(event){
  if(active?.closest('a,button,summary,video,audio,[role="button"]')&&!active.closest('.layer-row,.canvas-keyboard-move,.canvas-resize-handle'))return false;
  return Boolean(state?.selection?.ids?.length&&(document.activeElement===document.body||active?.closest('#canvas,#layersTree')));
 }
-function nodeDeletionCount(current,rootIds){
- const pending=[...rootIds],visited=new Set();
- while(pending.length){
-  const id=pending.pop();if(visited.has(id))continue;
-  const node=current?.nodes?.[id];if(!node)continue;
-  visited.add(id);pending.push(...(Array.isArray(node.children)?node.children:[]));
- }
- return visited.size;
-}
 function confirmNodeDeletion(current,rootIds){
- const count=nodeDeletionCount(current,rootIds);if(!count)return false;
+ const preview=buildHierarchyDeletionPreview(current,rootIds);if(!preview.complete){setStatus(preview.reason||'A réteghivatkozások teljes listája nem ellenőrizhető; a törlés megszakadt.');return false}
+ const count=preview.nodeIds.length;if(!count)return false;
  const target=rootIds.length===1?'kijelölt elemet':'kijelölt elemeket';
- return window.confirm(`Biztosan törlöd a ${target} és a teljes al-fájukat? (${count} elem)\n\nA törlés a piszkozatot módosítja. A nyilvános oldal csak külön Publish után változik.`);
+ return window.confirm(`Biztosan törlöd a ${target} és a teljes al-fájukat?\n\n${formatHierarchyDeletionPreview(preview)}`);
 }
 function deleteSelectedNodes(){
  if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
