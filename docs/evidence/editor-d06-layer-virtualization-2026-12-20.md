@@ -13,19 +13,22 @@
 
 ## Ellenőrzés
 
-Release előtti munkafán ellenőrizve; runtime commit, exact-SHA CI és deploy utáni forrás-egyeztetés még hátravan.
+Runtime commit és kiadás ellenőrizve; a feature teljes elfogadása továbbra is nyitott.
 
 - Helyi Editor Core (`npm run test:editor`): 743/743 PASS.
 - Rétegfa és duplikálás böngészőteszt: 19/19 PASS; a 900 testvérelemes próba igazolja a korlátozott DOM-ablakot, billentyűzetes elérést, keresést, fókuszmegőrzést és aktív drag alatti görgetést.
+- A rétegreparentálást, drag/touch és Save/Publish izolációt fedő `editor-element-insertion.test.js`: 10/10 PASS; a teljes `editor-layout.test.js`: 5/5 PASS.
 - Rétegfához tartozó magtesztek (keresés, izoláció, kijelölés, drag/drop, Page Model): 123/123 PASS.
 - Cache/asset verziószerződés: 19/19 PASS.
-- TypeScript: `npm run typecheck` PASS; `node --check public/editor-v2/app.js` és `git diff --check` PASS.
+- TypeScript, `node --check public/editor-v2/app.js`, feature crosswalk, tervszerződés 22/22, aktívpont-audit és `git diff --check`: PASS.
 - Migration safety gate PASS; Wrangler deploy dry-run PASS (557 asset, 3326.72 KiB teljes / 722.81 KiB gzip).
 - Production D1 csak olvasó előellenőrzés: `pages` 46, `editor_revisions` 793, `media` 42; legújabb ledger-sor a 80. `0078_media_asset_caption.sql`. A SELECT-ek összesen 882 sort olvastak, 0 sort írtak; nincs séma- vagy adatváltozás.
-- Éles Worker állapot a változás előtt: `8aeeb0c0-b3ce-4839-b1c6-9a12847c4972`, 100%; `/api/health` HTTP 200. A változás éles forrás- és kiadási ellenőrzése még hátravan.
+- Runtime commit: `c18f991cabd75cb2a985f628171b2faecaf4c483`; teszt-only korrekciós HEAD: `a6e35680eb6c2ef14d684b0667a475d6ebc0b414`. A második commit nem változtatott runtime fájlt.
+- Exact-HEAD `a6e3568` GitHub Actions: Editor Core **#4445 PASS**, Twitch Integration **#3816 PASS**, Canonical Plan **#1714 PASS**, Active Point Audit **#1269 PASS**, F0 **#2719 PASS**. A shard 4 első próbája terheléses timeouttal leállt, az elkülönített job újrafuttatása **PASS**; a teljes workflow sikeres. A korábbi `c18f991` Editor Core #4444 a régi beágyazott-DOM tesztelvárás miatt hibázott; ezt a tesztet a flat tree `data-parent-id`/`aria-level` szerződésére állítottuk át.
+- Automatikus Cloudflare deployment `ae7636d2-72a7-4a44-ba3a-e741e7f8d00f`, 2026-12-20 07:33 UTC; Worker version `cc1743e7-61a3-4c76-ae14-f5f1bd55e6c1` (#4871), **100%**. `/api/health` HTTP 200. A production source smoke **#983 PASS** a runtime commitre.
+- Éles asset SHA-256 egyezés: `app.js` `7dba90e896d915baa414f7d0214f835ded78401479ed475be6f84b82859eadb0`; `editor-refresh.css` `2051aeaf1de76165223f2f56055541868d3cfcb09bb56f51b27ce0f6df412047`. Bejelentkezés nélküli `/editor-v2/index.html` GET 410-et ad; az HTML/route ellenőrzést az exact-source smoke végezte.
 
 ## Nyitott elfogadási kapuk
 
-- Exact-SHA GitHub CI, éles asset/health/SHA egyeztetés és kiadás.
 - Bejelentkezett, kézi desktop/mobil acceptance; hosszú drag-görgetés utáni tényleges drop még külön nincs igazolva.
 - A 38.4 többi nyitott része: grouping/wrapping teljes folyamata, bulk rename és dependency preview; a teljes Editor-funkcióparitás, két tenantos acceptance és D-06 zárás.
