@@ -9,7 +9,7 @@ import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261209-editor-text-replace-name-safety-v2';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261214-editor-media-search-v3';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-anchor-deletion-v1';
-import {collectPageReferenceUsages,collectPageRouteAnchorUsages} from './core/page-reference-usages.js?v=20261220-edt011-cross-page-anchor-usages-v1';
+import {collectPageReferenceUsages,collectPageRouteAnchorUsages} from './core/page-reference-usages.js?v=20261220-d06-cross-page-anchor-audit-v2';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261209-conflict-copy-v1';
@@ -38,7 +38,7 @@ import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-function-v3';
 import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-function-v3';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261208-editor-d-function-v3';
-import {createDesignAuditPanel} from './ui/design-audit.js?v=20261220-d06-cross-page-anchor-audit-v1';
+import {createDesignAuditPanel} from './ui/design-audit.js?v=20261220-d06-cross-page-anchor-audit-v2';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
 import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261208-editor-d-function-v3';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';

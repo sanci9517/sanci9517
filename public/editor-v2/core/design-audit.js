@@ -11,7 +11,7 @@ import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-functio
 import {normalizePageInteractions} from './page-interactions.js?v=20261208-editor-d-function-v3';
 import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-function-v3';
 import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-function-v3';
-import {collectPageRouteAnchorLinks} from './page-reference-usages.js?v=20261220-d06-cross-page-anchor-audit-v1';
+import {collectPageRouteLinks} from './page-reference-usages.js?v=20261220-d06-cross-page-anchor-audit-v2';
 import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const DESIGN_AUDIT_LIMITS=Object.freeze({issueRows:200,modelChars:1000000,richTextParts:10000,catalogPages:1000});
@@ -175,9 +175,9 @@ export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormRead
       const values=bySlug.get(entry.slug)||[];values.push(entry);bySlug.set(entry.slug,values);
     }
     if(!catalogIsValid||activePageCount!==1||!complete){
-      complete=false;add('route-catalog-unavailable','info',null,0,'A keresztoldali horgonyok vizsgálatához az oldalkatalógus nem teljes vagy nem egyezik az aktív piszkozattal.');
+      complete=false;add('route-catalog-unavailable','info',null,0,'A keresztoldali útvonalak/horgonyok vizsgálatához az oldalkatalógus nem teljes vagy nem egyezik az aktív piszkozattal.');
     }else{
-      const routeLinks=collectPageRouteAnchorLinks(page);
+      const routeLinks=collectPageRouteLinks(page);
       if(!routeLinks.complete){complete=false;add('route-links-unavailable','info',null,0,'A keresztoldali hivatkozások szerkezete nem vizsgálható teljesen.');}
       else for(const reference of routeLinks.references){
         const source=page.nodes[reference.sourceId],sourceMask=visibilityById.get(reference.sourceId)||0,targets=bySlug.get(reference.targetSlug)||[];
@@ -187,6 +187,7 @@ export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormRead
           add(code,targets.length?'error':'warning',source,sourceMask,targets.length?'A /p/'+reference.targetSlug+' útvonal több piszkozatoldalhoz tartozik. Javítsd az oldalútvonalat.':'A /p/'+reference.targetSlug+' céloldal nem található a webhely piszkozatoldalai között. Ellenőrizd az útvonalat.','href');
           continue;
         }
+        if(!reference.targetAnchorId)continue;
         const target=targets[0].page,reachable=findReachableNodeIds(target),matching=[...reachable].map(id=>target.nodes[id]).filter(node=>effectiveAnchorId(node)===reference.targetAnchorId);
         if(!matching.length)add('missing-route-anchor','warning',source,sourceMask,'A /p/'+reference.targetSlug+' céloldalon nincs a #'+reference.targetAnchorId+' horgony. Ellenőrizd a céloldal piszkozatát.','href');
         else if(matching.length>1)add('ambiguous-route-anchor','error',source,sourceMask,'A /p/'+reference.targetSlug+' céloldalon több réteg használja a #'+reference.targetAnchorId+' horgonyt.','href');

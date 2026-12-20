@@ -12,22 +12,23 @@ function failure(reason){return {complete:false,reason,references:[]}}
 function pageName(page){return typeof page?.name==='string'&&page.name.trim()?page.name.trim():'Névtelen oldal'}
 function nodeName(node){return typeof node?.name==='string'&&node.name.trim()?node.name.trim():'Névtelen réteg'}
 
-function routeAnchor(href){
+function routeTarget(href,allowPageOnly=false){
   if(typeof href!=='string')return null;
-  const hash=href.indexOf('#');if(hash<1||hash===href.length-1)return null;
-  const route=href.slice(0,hash),query=route.indexOf('?'),path=query<0?route:route.slice(0,query);
+  const hash=href.indexOf('#');if(hash===0||hash===href.length-1||(!allowPageOnly&&hash<1))return null;
+  const route=hash<0?href:href.slice(0,hash),query=route.indexOf('?'),path=query<0?route:route.slice(0,query);
   if(!path.startsWith('/p/'))return null;
-  let slug,anchorId;try{slug=decodeURIComponent(path.slice(3));anchorId=decodeURIComponent(href.slice(hash+1))}catch{return null}
-  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(anchorId))return null;
+  let slug,anchorId=null;try{slug=decodeURIComponent(path.slice(3));if(hash>=0)anchorId=decodeURIComponent(href.slice(hash+1))}catch{return null}
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||(anchorId!==null&&!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(anchorId)))return null;
   return {slug,anchorId};
 }
+function routeAnchor(href){const target=routeTarget(href);return target?.anchorId?target:null}
 
 /**
  * Read-only inventory of typed links from every supported href field to one
- * canonical /p/<slug>#<anchor> route. The shared counter bounds all pages and
+ * canonical /p/<slug> route, optionally with an anchor. The shared counter bounds all pages and
  * rich-text trees together. Malformed or incomplete snapshots fail closed.
  */
-export function collectPageRouteAnchorUsages(page,targetSlug,targetAnchorId,budget={scanned:0}){
+function collectPageRouteUsages(page,targetSlug,targetAnchorId,budget,includePageOnly){
   if(!page||!isRecord(page.nodes)||Object.keys(page.nodes).length>MAX_PAGE_NODE_COUNT)return failure('Az oldalbeli útvonalhivatkozások nem vizsgálhatók teljesen.');
   const inventoryAll=targetSlug===null&&targetAnchorId===null;
   if(!inventoryAll&&(typeof targetSlug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetSlug)))return failure('A céloldal útvonala hibás.');
@@ -37,7 +38,7 @@ export function collectPageRouteAnchorUsages(page,targetSlug,targetAnchorId,budg
   const inspect=(source,href,path)=>{
     budget.scanned++;
     if(budget.scanned>MAX_REFERENCE_SCAN)return 'A hivatkozásvizsgálati korlát túllépve.';
-    const target=routeAnchor(href);
+    const target=includePageOnly?routeTarget(href,true):routeAnchor(href);
     if(!target||(!inventoryAll&&(target.slug!==targetSlug||target.anchorId!==targetAnchorId)))return null;
     if(references.length>=MAX_REFERENCES)return 'Túl sok útvonalhivatkozás van az előnézet korlátjához.';
     references.push({sourceId:source.id,sourceName:nodeName(source),targetSlug:target.slug,targetAnchorId:target.anchorId,href,path,
@@ -93,10 +94,20 @@ export function collectPageRouteAnchorUsages(page,targetSlug,targetAnchorId,budg
   return {complete:true,references};
 }
 
+export function collectPageRouteAnchorUsages(page,targetSlug,targetAnchorId,budget={scanned:0}){
+  return collectPageRouteUsages(page,targetSlug,targetAnchorId,budget,false);
+}
+
 /** Read-only, bounded inventory used by the page audit to validate internal
  * route anchors against the tenant's complete draft-page catalog. */
 export function collectPageRouteAnchorLinks(page,budget={scanned:0}){
   return collectPageRouteAnchorUsages(page,null,null,budget);
+}
+
+/** Read-only inventory of canonical internal page routes, including links
+ * without a fragment. Used to check page targets independently of anchors. */
+export function collectPageRouteLinks(page,budget={scanned:0}){
+  return collectPageRouteUsages(page,null,null,budget,true);
 }
 
 /** Read-only inventory of Page Actions and anchors to one layer on one page. */

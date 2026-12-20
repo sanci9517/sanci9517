@@ -72,7 +72,7 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   const model=createPage();
   model.slug='audit';
   const link=createNode('link',{name:'Broken target',parentId:model.rootId,props:{text:'Target',href:'#missing'},metadata:{contentVersion:1}});
-  const routeLink=createNode('link',{name:'Broken cross-page target',parentId:model.rootId,props:{text:'Broken cross-page target',href:'/p/destination#missing-route-anchor'},metadata:{contentVersion:1}});
+  const routeLink=createNode('link',{name:'Broken page-only target',parentId:model.rootId,props:{text:'Broken page-only target',href:'/p/not-in-catalog?private=never-display'},metadata:{contentVersion:1}});
   const overflowProbe=createNode('text',{name:'Overflow probe',parentId:model.rootId,props:{text:'Probe'}});
   const routeTarget=createPage({id:'route-target',name:'Céloldal',slug:'destination'});
   const routeAnchor=createNode('heading',{name:'Célhorgony',parentId:routeTarget.rootId,props:{text:'Cél',level:'2'},accessibility:{id:'present-anchor'},metadata:{contentVersion:1}});
@@ -106,7 +106,8 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   const dialog=page.locator('#designAuditDialog');
   await dialog.waitFor({state:'visible'});
   assert.match(await dialog.locator('#designAuditStatus').textContent(),/2 figyelmeztetés/);
-  assert.match(await dialog.locator('#designAuditResults').textContent(),/céloldalon nincs a #missing-route-anchor horgony/);
+  assert.match(await dialog.locator('#designAuditResults').textContent(),/\/p\/not-in-catalog céloldal nem található/);
+  assert.equal((await dialog.locator('#designAuditResults').textContent()).includes('private=never-display'),false,'private query values are not exposed in findings');
   await dialog.getByRole('button',{name:'Ugrás az elemhez: Broken target'}).click();
   await dialog.waitFor({state:'hidden'});
   await node.waitFor({state:'attached'});

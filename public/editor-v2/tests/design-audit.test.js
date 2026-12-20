@@ -41,14 +41,18 @@ test('cross-page route anchors are checked against a complete tenant draft catal
   const source=createPage({id:'source-page',name:'Forrás',slug:'forras'}),targetPage=createPage({id:'target-page',name:'Cél',slug:'cel'});
   const target=authored(targetPage,'heading',{text:'Fejezet',level:'2'},{accessibility:{id:'shared-anchor'}});
   const valid=authored(source,'link',{text:'Fejezet',href:'/p/cel?view=draft#shared-anchor'});
+  const validPageOnly=authored(source,'link',{text:'Céloldal',href:'/p/cel?view=draft'});
   const missingAnchor=authored(source,'button',{text:'Hiányzó fejezet',href:'/p/cel#missing-anchor'});
   const missingPage=add(source,'richtext',{props:{richText:richText({type:'paragraph',children:[run('Másik oldal','/p/ghost?token=private#intro')]})}});
+  const missingPageOnly=authored(source,'link',{text:'Hiányzó céloldal',href:'/p/ghost?token=private'});
   const catalog=[{id:source.id,slug:source.slug,title:source.name,page:source},{id:targetPage.id,slug:targetPage.slug,title:targetPage.name,page:targetPage}];
   const before=JSON.stringify([source,targetPage]),report=auditPageDesign(source,{pageCatalog:catalog});
   assert.equal(report.complete,true);
   assert.equal(find(report,valid,'missing-route-anchor'),undefined);
+  assert.equal(find(report,validPageOnly,'missing-route-page'),undefined,'a canonical page-only route resolves without requiring an anchor');
   assert.ok(find(report,missingAnchor,'missing-route-anchor'));
   assert.ok(find(report,missingPage,'missing-route-page'));
+  assert.ok(find(report,missingPageOnly,'missing-route-page'),'page-only routes are checked against the tenant page catalog');
   assert.equal(JSON.stringify(report).includes('token=private'),false,'private query details are not copied into diagnostics');
   assert.equal(JSON.stringify([source,targetPage]),before,'cross-page validation is read-only');
   const duplicateAnchor=authored(targetPage,'heading',{text:'Másik fejezet',level:'3'},{accessibility:{id:'shared-anchor'}});
@@ -61,7 +65,7 @@ test('cross-page route anchors are checked against a complete tenant draft catal
   const incomplete=auditPageDesign(source,{pageCatalog:catalog.slice(1)});
   assert.equal(incomplete.complete,false);
   assert.ok(incomplete.issues.some(issue=>issue.code==='route-catalog-unavailable'));
-  assert.equal(incomplete.issues.some(issue=>issue.code==='missing-route-anchor'),false,'an incomplete catalog cannot produce a false missing-anchor result');
+  assert.equal(incomplete.issues.some(issue=>['missing-route-anchor','missing-route-page'].includes(issue.code)),false,'an incomplete catalog cannot produce partial missing-target findings');
 });
 
 test('publication guidance, legacy media fallback and actual control names distinguish warnings from errors',()=>{
