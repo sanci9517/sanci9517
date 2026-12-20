@@ -269,7 +269,7 @@ Minden presethez, ahol értelmezhető, kötelező:
 - Page → template/section → container/layout → element hierarchia, stabil node ID-val.
 - Layers fa: keresés, név, ikon/típus, collapse/expand, drag reorder, reparent, rename, duplicate, delete, hide, lock, unlock, multi-select.
 - Layer visibility és lock állapota külön kezelendő a public visibility/conditional rendering szabálytól.
-- Csoportosítás/felbontás; wrapper létrehozása; groupból kiemelés; több node együttes igazítása és elosztása.
+- Csoportosítás/felbontás, wrapper, groupból kiemelés, multi-node igazítás/elosztás. Csoport csak szomszédos testvérekből képezhető; a közbeeső, ki nem jelölt réteg sorrendje nem változhat.
 - Parent/child breadcrumb; hierarchy outline; node típus és megengedett gyermekek; invalid nesting és circular parent tiltása.
 - Üres container, section és page drop-target; üres állapotból elem hozzáadása.
 - Copy/cut/paste azonos oldalon és később oldalak között, ID-regenerálással és resource/binding reference-ek biztonságos rendezésével.
@@ -277,7 +277,7 @@ Minden presethez, ahol értelmezhető, kötelező:
 - Több node property-szerkesztése csak közös, kompatibilis property-kre; eltérő értékek mixed-state megjelenítése.
 - Reusable component instance és belső child szerkesztésének egyértelmű módja; instance override vs. main definition.
 
-**2026-12-05 — Struktúra és nagy oldalak (EDT-007/011/012/016/017/038): OPEN.** Rétegsorrendből vezérelt atomikus tömeges parancsok, group/ungroup és wrapping, helyi/oldalak közti paste csak érvényes scope-pal. További nagy oldalas elfogadás: virtuális rétegfák, szűrt/láthatatlan kijelölés megtartása, nagy node-számnál bounded munka drag/resize/fókusz alatt a schema limitjein belül; név- és tartalmi kereső, UI-only izoláció, node/page/anchor referenciák usage listája, bulk átnevezés, törlés/replace dependency preview, locked/invalid elem kihagyása vagy atomikus elutasítás. Nincs elhallgatott részleges módosítás; minden változás Undo/Redo és Save≠Publish.
+**2026-12-05 — Struktúra és nagy oldalak (EDT-007/011/012/016/017/038): OPEN.** Atomikus batch, group/ungroup, wrapping és scope-olt helyi/cross-page paste. Nagy oldalon bounded virtuális rétegfa, drag/resize/fókusz; filter mellett kijelölésmegőrzés. Név/tartalomkereső, UI-only izoláció, node/page/anchor usage, bulk rename és delete/replace dependency preview. Locked/invalid esetén nincs csendes részleges módosítás; minden változás Undo/Redo és Save≠Publish.
 
 ### 38.5 — Layout, geometry és CSS-szintű vizuális tulajdonságok
 
