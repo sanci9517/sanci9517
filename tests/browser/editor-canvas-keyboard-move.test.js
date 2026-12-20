@@ -217,7 +217,9 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   let deletePrompt='';
   const dismissSingleDelete=editor.waitForEvent('dialog').then(async dialog=>{deletePrompt=dialog.message();await dialog.dismiss()});
   await editor.keyboard.press('Backspace');await dismissSingleDelete;
-  assert.match(deletePrompt,/1 elem.*piszkozat.*külön Publish/s,'keyboard deletion explains the draft-only effect before changing the page');
+  assert.match(deletePrompt,/1 réteg kerül törlésre/,'keyboard deletion previews the exact layer impact');
+  assert.match(deletePrompt,/nincs hivatkozás a törölt rétegekre/,'keyboard deletion reports that no Page Action dependants will change');
+  assert.match(deletePrompt,/külön Publish után változik/,'keyboard deletion explains the draft-only effect before changing the page');
   await backspaceRow.waitFor({state:'visible'});
   assert.equal(writes.length,2,'dismissing the destructive confirmation leaves the draft unchanged');
   const acceptSingleDelete=editor.waitForEvent('dialog').then(dialog=>dialog.accept());
@@ -243,7 +245,9 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   let multiDeletePrompt='';
   const dismissMultiDelete=editor.waitForEvent('dialog').then(async dialog=>{multiDeletePrompt=dialog.message();await dialog.dismiss()});
   await editor.keyboard.press('Delete');await dismissMultiDelete;
-  assert.match(multiDeletePrompt,/3 elem.*piszkozat.*külön Publish/s,'multi-delete confirmation includes selected roots and their complete subtree');
+  assert.match(multiDeletePrompt,/3 réteg kerül törlésre/,'multi-delete confirmation includes selected roots and their complete subtree');
+  assert.match(multiDeletePrompt,/nincs hivatkozás a törölt rétegekre/,'multi-delete dependency preview reports the complete no-reference result');
+  assert.match(multiDeletePrompt,/külön Publish után változik/,'multi-delete preview preserves the draft-only warning');
   assert.equal(await movableRow.count(),1);assert.equal(await deleteRow.count(),1);assert.equal(await editor.locator(`.layer-row[data-node-id="${deleteChildId}"]`).count(),1);
   assert.equal(writes.length,2,'canceling a multi-delete does not mutate or persist the draft');
   const acceptMultiDelete=editor.waitForEvent('dialog').then(dialog=>dialog.accept());
