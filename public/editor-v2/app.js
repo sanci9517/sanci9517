@@ -3852,10 +3852,15 @@ function beginLayerRename(id){
   return true;
 }
 // Keep roving focus on an exposed treeitem, independently of Page Model selection.
-function visibleLayerRows(root){return root?[...root.querySelectorAll('.layer-row')].filter(row=>!row.closest('.layer-children[hidden]')):[]}
+const LAYER_VIRTUAL_ROW_HEIGHT=92,LAYER_VIRTUAL_OVERSCAN=16,LAYER_VIRTUAL_VIEWPORT_MAX=580,LAYER_VIRTUALIZE_AFTER=120;
+let layerVirtualState=null;
+function visibleLayerRows(root){return root?[...root.querySelectorAll('.layer-row')]:[]}
 function setLayerTabStop(root,row){for(const item of root.querySelectorAll('.layer-row'))item.tabIndex=item===row?0:-1}
 function layerSelectionPath(current,id){return selectionBreadcrumbModel(current,{ids:id?[id]:[],primaryId:id}).items}
 function visibleLayerRow(root,current,id,{rows=visibleLayerRows(root),fallback=true}={}){
+  if(layerVirtualState?.root===root&&layerVirtualState.indexById.has(id)&&!rows.some(row=>row.dataset.nodeId===id)){
+    layerVirtualState.mount(id,{scroll:true});rows=visibleLayerRows(root);
+  }
   const byId=new Map(rows.map(row=>[row.dataset.nodeId,row]));
   if(byId.has(id))return byId.get(id);
   for(const item of layerSelectionPath(current,id).reverse())if(byId.has(item.id))return byId.get(item.id);
@@ -3923,7 +3928,7 @@ function mountLayerTreeViewControls(root){
   }
   isolation.append(isolationActions);group.append(isolation);
   const status=document.createElement('p');status.id='layerTreeViewStatus';status.className='element-palette-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
-  group.append(status);tools.after(group);
+  group.append(status);root.after(group);
 }
 // Bulk selection is UI state only. Explicit edits still use a single atomic
 // canonical transaction; a rejected action leaves every selected node intact.
@@ -4087,6 +4092,7 @@ function renderLayers({focusId=null}={}){
   if(layerPointerDrag.nodeId!==null){layerPointerDrag.handle?.closest('.layer-row')?.classList.remove('dragging');layerPointerDrag={active:false,nodeId:null,pointerId:null,startX:0,startY:0,handle:null,overId:null,placement:null};paintLayerDrop(null,null)}
   if(hierarchyDrag.nodeId)clearHierarchyDrag();
   if(mobileHierarchyDrag.nodeId)clearMobileHierarchyDrag();
+  if(layerVirtualState?.root===root&&layerVirtualState.frame)cancelAnimationFrame(layerVirtualState.frame);
   const searchInput=$('#leftPanelLayers .layers-tools > input');
   if(searchInput&&!searchInput.dataset.layerSearchReady){
     searchInput.dataset.layerSearchReady='true';
@@ -4127,13 +4133,23 @@ function renderLayers({focusId=null}={}){
   const oldActive=root.dataset.pageId===current.id&&root.contains(document.activeElement)?document.activeElement:null;
   const oldId=oldActive?.dataset.nodeId;
   const oldControl=['layer-rename','layer-visibility-toggle','layer-lock-toggle','layer-duplicate'].find(name=>oldActive?.classList.contains(name));
-  root.replaceChildren();root.dataset.pageId=current.id;
+  if(layerVirtualState?.root===root&&layerVirtualState.onScroll)root.removeEventListener('scroll',layerVirtualState.onScroll);
+  if(layerVirtualState?.root===root&&layerVirtualState.onResize)window.removeEventListener('resize',layerVirtualState.onResize);
+  const previousScrollTop=root.dataset.pageId===current.id?root.scrollTop:0;
+  root.replaceChildren();root.dataset.pageId=current.id;root.classList.add('layers-tree-virtual');
   const collapsedLayerNodes=collapsedLayerNodesByPage.get(current.id)||new Set();
   collapsedLayerNodesByPage.set(current.id,collapsedLayerNodes);
   let pruned=false;
   for(const nodeId of [...collapsedLayerNodes])if(!getNode(current,nodeId)||getChildren(current,nodeId).length===0){collapsedLayerNodes.delete(nodeId);pruned=true}
   if(pruned&&paletteFavoritesUserId&&accountWorkspaceReady){touchedLayerTreePages.add(current.id);queueAccountLayerTreeWrite()}
-  let layerGroupSequence=0;
+  const visibleDescriptors=[];
+  const collectVisible=(id,depth=0,siblingIndex=0,siblingCount=1)=>{
+    const node=getNode(current,id);if(!node)return;
+    const children=childrenFor(id),collapsed=children.length>0&&!searching&&collapsedLayerNodes.has(id);
+    visibleDescriptors.push({id,depth,siblingIndex,siblingCount});
+    if(!collapsed)children.forEach((child,index)=>collectVisible(child.id,depth+1,index,children.length));
+  };
+  if((!searching||visibleIds.has(current.rootId))&&(!isolationVisibleIds||isolationVisibleIds.has(current.rootId)))collectVisible(current.rootId,0,0,1);
   const walk=(id,depth=0,siblingIndex=0,siblingCount=1)=>{
     const node=getNode(current,id);
     if(!node)return;
@@ -4142,6 +4158,7 @@ function renderLayers({focusId=null}={}){
     const entry=document.createElement('div');
     entry.className='layer-entry';
     entry.dataset.nodeId=id;
+    entry.dataset.parentId=node.parentId||'';
     entry.setAttribute('role','none');
     const row=document.createElement('button');
     row.type='button';
@@ -4160,17 +4177,8 @@ function renderLayers({focusId=null}={}){
     row.style.paddingLeft=`${8+depth*14}px`;
     const children=childrenFor(id);
     const collapsed=children.length>0&&!searching&&collapsedLayerNodes.has(id);
-    if(children.length)row.setAttribute('aria-expanded',String(!collapsed));
     row.innerHTML=`<span class="layer-caret" aria-hidden="true">${children.length?(collapsed?'▸':'▾'):'·'}</span><strong>${escapeHtml(node.name||node.type)}</strong><small>${escapeHtml(node.type)}</small><span class="layer-drag-handle" aria-hidden="true">⠿</span>${locked?`<span class="layer-lock" title="${node.locked?'Zárolt elem':'Zárolt tároló része'}" aria-label="${node.locked?'Zárolt elem':'Zárolt tároló része'}">🔐</span>`:''}`;
-    let childGroup=null;
-    if(children.length){
-      childGroup=document.createElement('div');
-      childGroup.className='layer-children';
-      childGroup.id=`layer-children-${++layerGroupSequence}`;
-      childGroup.setAttribute('role','group');
-      childGroup.hidden=collapsed;
-      row.setAttribute('aria-owns',childGroup.id);
-    }
+    if(children.length)row.setAttribute('aria-expanded',String(!collapsed));
     row.addEventListener('keydown',event=>{
       if(event.key==='F2'&&node.id!==current.rootId&&!locked){event.preventDefault();event.stopPropagation();beginLayerRename(id)}
       if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)){
@@ -4197,22 +4205,27 @@ function renderLayers({focusId=null}={}){
         event.preventDefault();event.stopPropagation();
         if(node.id===current.rootId)return;
         if(!selectNodeInteraction(id,event,{keyboardAnchorId:layerKeyboardRangeAnchorId||state.selection.primaryId||id}))return;
-        const target=root.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`);
+        const target=layerVirtualState?.root===root?layerVirtualState.mount(id,{scroll:true}):root.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`);
         if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'})}
         return;
       }
       if(event.altKey||modifier||!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
-      const rows=[...root.querySelectorAll('.layer-row')].filter(candidate=>!candidate.closest('.layer-children[hidden]')),index=rows.indexOf(row);
+      const rows=layerVirtualState?.root===root?layerVirtualState.descriptors:visibleLayerRows(root),index=layerVirtualState?.root===root?layerVirtualState.indexById.get(id):rows.findIndex(candidate=>candidate===row);
       if(index<0||rows.length===0)return;
       const nextIndex=event.key==='Home'?0:event.key==='End'?rows.length-1:index+(event.key==='ArrowDown'?1:-1);
       event.preventDefault();event.stopPropagation();
-      const targetId=rows[Math.max(0,Math.min(rows.length-1,nextIndex))]?.dataset.nodeId;
+      const bounded=Math.max(0,Math.min(rows.length-1,nextIndex)),targetId=layerVirtualState?.root===root?rows[bounded]?.id:rows[bounded]?.dataset.nodeId;
       if(!targetId||targetId===id)return;
       const anchorId=event.shiftKey?(layerKeyboardRangeAnchorId||state.selection.primaryId||id):null;
-      if(!selectNodeInteraction(targetId,event,{anchorId}))return;
+      if(!selectNodeInteraction(targetId,event,{anchorId,focusLayerRow:true}))return;
       if(state.selection.primaryId!==targetId)return;
-      const target=root.querySelector(`.layer-row[data-node-id="${CSS.escape(targetId)}"]`);
-      if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'})}
+      const target=layerVirtualState?.root===root?layerVirtualState.mount(targetId,{scroll:true}):root.querySelector(`.layer-row[data-node-id="${CSS.escape(targetId)}"]`);
+      const restoreFocus=()=>{
+        if(state.selection.primaryId!==targetId||!root.isConnected)return;
+        const mounted=layerVirtualState?.root===root?layerVirtualState.mount(targetId,{scroll:true}):root.querySelector(`.layer-row[data-node-id="${CSS.escape(targetId)}"]`);
+        if(mounted){setLayerTabStop(root,mounted);mounted.focus({preventScroll:true});mounted.scrollIntoView({block:'nearest'})}
+      };
+      if(target){setLayerTabStop(root,target);target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});requestAnimationFrame(restoreFocus)}
     });
     const handle=row.querySelector('.layer-drag-handle');
     row.ondragstart=event=>handleLayerDragStart(id,event,row);
@@ -4295,14 +4308,49 @@ function renderLayers({focusId=null}={}){
       duplicate.onclick=event=>{event.preventDefault();event.stopPropagation();if(!duplicate.disabled)duplicateLayer(id)};
       entry.append(duplicate);
     }
-    if(childGroup){
-      entry.append(childGroup);
-      children.forEach((child,index)=>childGroup.append(walk(child.id,depth+1,index,children.length)));
-    }
-    root.append(entry);
     return entry;
   };
-  if((!searching||visibleIds.has(current.rootId))&&(!isolationVisibleIds||isolationVisibleIds.has(current.rootId)))walk(current.rootId,0,0,1);
+  const virtualContent=document.createElement('div');virtualContent.className='layer-virtual-content';virtualContent.setAttribute('role','presentation');
+  let viewportMax=Math.min(LAYER_VIRTUAL_VIEWPORT_MAX,Math.max(160,Math.floor(window.innerHeight*.58)));
+  root.style.height=`${Math.min(visibleDescriptors.length*LAYER_VIRTUAL_ROW_HEIGHT,viewportMax)}px`;
+  root.replaceChildren(virtualContent);
+  const indexById=new Map(visibleDescriptors.map((item,index)=>[item.id,index]));
+  const renderWindow=(forcedIndex=null)=>{
+    const activeNodeId=document.activeElement?.dataset?.nodeId,activeClass=document.activeElement?.classList?.contains('layer-row')?'layer-row':
+      ['layer-rename','layer-visibility-toggle','layer-lock-toggle','layer-duplicate'].find(name=>document.activeElement?.classList?.contains(name));
+    const count=visibleDescriptors.length,visibleCount=Math.max(1,Math.ceil((root.clientHeight||viewportMax)/LAYER_VIRTUAL_ROW_HEIGHT));
+    if(forcedIndex!==null){const maxScroll=Math.max(0,count*LAYER_VIRTUAL_ROW_HEIGHT-(root.clientHeight||viewportMax));root.scrollTop=Math.max(0,Math.min(maxScroll,forcedIndex*LAYER_VIRTUAL_ROW_HEIGHT-(root.clientHeight||viewportMax)/2));}
+    const first=count<=LAYER_VIRTUALIZE_AFTER?0:Math.max(0,Math.floor(root.scrollTop/LAYER_VIRTUAL_ROW_HEIGHT)-LAYER_VIRTUAL_OVERSCAN);
+    const last=count<=LAYER_VIRTUALIZE_AFTER?count:Math.min(count,first+visibleCount+LAYER_VIRTUAL_OVERSCAN*2);
+    virtualContent.style.height=`${count*LAYER_VIRTUAL_ROW_HEIGHT}px`;
+    const mountedIndexes=Array.from({length:Math.max(0,last-first)},(_,offset)=>first+offset);
+    if(activeNodeId&&activeClass&&indexById.has(activeNodeId)){
+      const focusedIndex=indexById.get(activeNodeId);
+      if(focusedIndex<first||focusedIndex>=last)mountedIndexes.push(focusedIndex);
+    }
+    const draggingId=[layerPointerDrag.nodeId,hierarchyDrag.nodeId,mobileHierarchyDrag.nodeId].find(id=>id!==null&&id!==undefined);
+    if(draggingId&&indexById.has(draggingId))mountedIndexes.push(indexById.get(draggingId));
+    mountedIndexes.sort((a,b)=>a-b);
+    const wanted=new Set(mountedIndexes),existing=new Map();
+    for(const entry of [...virtualContent.children]){
+      const index=Number(entry.dataset.virtualIndex);
+      if(wanted.has(index))existing.set(index,entry);else entry.remove();
+    }
+    for(const index of mountedIndexes){
+      let entry=existing.get(index);
+      if(!entry){const item=visibleDescriptors[index];entry=walk(item.id,item.depth,item.siblingIndex,item.siblingCount);entry.dataset.virtualIndex=String(index);}
+      entry.style.top=`${index*LAYER_VIRTUAL_ROW_HEIGHT}px`;entry.style.height=`${LAYER_VIRTUAL_ROW_HEIGHT}px`;
+      const next=[...virtualContent.children].find(candidate=>Number(candidate.dataset.virtualIndex)>index);
+      if(next&&entry.nextSibling!==next)virtualContent.insertBefore(entry,next);
+      else if(!next&&virtualContent.lastElementChild!==entry)virtualContent.append(entry);
+    }
+    if(activeNodeId&&activeClass){const active=virtualContent.querySelector(`.${activeClass}[data-node-id="${CSS.escape(activeNodeId)}"]`);if(active&&active!==document.activeElement)active.focus({preventScroll:true})}
+  };
+  const onScroll=()=>{if(layerVirtualState?.root!==root)return;if(layerVirtualState.frame)return;layerVirtualState.frame=requestAnimationFrame(()=>{if(layerVirtualState?.root!==root)return;layerVirtualState.frame=0;renderWindow()})};
+  const onResize=()=>{if(layerVirtualState?.root!==root||layerVirtualState.frame)return;layerVirtualState.frame=requestAnimationFrame(()=>{if(layerVirtualState?.root!==root)return;layerVirtualState.frame=0;viewportMax=Math.min(LAYER_VIRTUAL_VIEWPORT_MAX,Math.max(160,Math.floor(window.innerHeight*.58)));root.style.height=`${Math.min(visibleDescriptors.length*LAYER_VIRTUAL_ROW_HEIGHT,viewportMax)}px`;renderWindow()})};
+  layerVirtualState={root,current,descriptors:visibleDescriptors,indexById,renderWindow,onScroll,onResize,frame:0,mount(id,{scroll=false}={}){const index=indexById.get(id);if(index===undefined)return null;if(scroll)renderWindow(index);else renderWindow();return root.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`)}};
+  root.scrollTop=previousScrollTop;renderWindow();root.addEventListener('scroll',onScroll,{passive:true});
+  window.addEventListener('resize',onResize,{passive:true});
   const rows=visibleLayerRows(root),primaryId=state.selection.primaryId,selected=rows.find(row=>row.dataset.nodeId===primaryId);
   const preferred=focusId||oldId;
   const tabStop=preferred?visibleLayerRow(root,current,preferred,{rows}):selected||
@@ -4321,7 +4369,8 @@ function renderLayers({focusId=null}={}){
   if(clearIsolation)clearIsolation.disabled=!isolationVisibleIds;
   if(expand)expand.disabled=searching||collapsedLayerNodes.size===0;
   if(collapse)collapse.disabled=searching||(!collapsedLayerNodes.has(current.rootId)&&layerTreeTopBranches(current).every(node=>collapsedLayerNodes.has(node.id)));
-  if(viewStatus)viewStatus.textContent=isolationVisibleIds?'Csak a kijelöltek, leszármazottaik és szülőútvonaluk látható. Ez a nézet ideiglenes és nem mentődik.':primaryId&&!selected?'A kijelölt réteg rejtve van a rétegfában.':'';
+  const primaryVisible=Boolean(primaryId&&layerVirtualState?.root===root&&layerVirtualState.indexById.has(primaryId));
+  if(viewStatus)viewStatus.textContent=isolationVisibleIds?'Csak a kijelöltek, leszármazottaik és szülőútvonaluk látható. Ez a nézet ideiglenes és nem mentődik.':primaryId&&!primaryVisible?'A kijelölt réteg rejtve van a rétegfában.':'';
   syncLayerWorkControls(current,searching,matchingIds,isolationVisibleIds);
 }
 function toggleLayerCollapsed(nodeId){

@@ -27,8 +27,12 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom'}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom'}={}){
   const first=treePage('page_first','Első oldal',{deep});
+  for(let index=0;index<firstSiblings;index++){
+    const node=createNode(NODE_TYPES.TEXT,{name:`Lista elem ${String(index+1).padStart(4,'0')}`,parentId:first.page.rootId,props:{text:`Elem ${index+1}`}});
+    first.page.nodes[node.id]=node;first.page.nodes[first.page.rootId].children.push(node.id);
+  }
   if(firstLeafId){const oldId=first.leaf.id;delete first.page.nodes[oldId];first.leaf.id=firstLeafId;first.page.nodes[firstLeafId]=first.leaf;first.section.children=first.section.children.map(id=>id===oldId?firstLeafId:id)}
   first.leaf.props.text=firstLeafText;
   const second=treePage('page_second','Második oldal',{deep:secondDeep});
@@ -130,7 +134,7 @@ test('layer expansion persists per page and account, filters stale IDs and stays
   await firstTab.page.reload({waitUntil:'load'});await firstTab.page.locator('.rail-btn[data-tab="layers"]').click();
   const restored=firstTab.page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`);
   assert.equal(await restored.getAttribute('aria-expanded'),'false','the same account and page restore its collapsed branch after reload');
-  assert.equal(await firstTab.page.locator('.layer-row').count(),fixture.first.deep+4,'bounded deep hierarchy remains navigable after restore');
+  assert.equal(await firstTab.page.locator('.layer-row').count(),3,'collapsed descendants stay out of the virtual accessibility tree');
   assert.deepEqual(fixture.saveWrites,[],'only the preference endpoint changes; Save and Publish are untouched');
   assert.deepEqual(firstTab.errors,[]);assert.deepEqual(secondTab.errors,[]);assert.deepEqual(otherUser.errors,[]);
 });
@@ -251,7 +255,7 @@ test('hidden selection keeps one visible tree tab stop and can be revealed witho
   const tabStops=()=>page.locator('#layersTree .layer-row[tabindex="0"]').evaluateAll(rows=>rows.map(row=>({id:row.dataset.nodeId,hidden:!!row.closest('.layer-children[hidden]')})));
   const reveal=page.getByRole('button',{name:'Kijelölt megkeresése'}),expand=page.getByRole('button',{name:'Mind kinyit'}),collapse=page.getByRole('button',{name:'Fő ágak összecsukása'});
   await search.fill('elso oldal szoveg');await leaf.click();await search.press('Escape');
-  assert.equal(await leaf.getAttribute('aria-selected'),'true');assert.equal(await leaf.isVisible(),false);
+  assert.equal(await leaf.count(),0,'a filtered or collapsed selection is retained in editor state without mounting an inaccessible row');
   assert.deepEqual(await tabStops(),[{id:sectionId,hidden:false}]);
   assert.match(await page.locator('#layerTreeViewStatus').textContent(),/rejtve/);
   await search.fill('nincs ilyen reteg');
@@ -261,7 +265,7 @@ test('hidden selection keeps one visible tree tab stop and can be revealed witho
   assert.deepEqual(await tabStops(),[{id:leafId,hidden:false}]);
   await until(()=>!preferences.layerTreeByPage.page_first?.includes(sectionId),'reveal should persist the necessary expansion');
   await collapse.click();
-  assert.equal(await leaf.getAttribute('aria-selected'),'true');assert.equal(await section.getAttribute('aria-expanded'),'false');
+  assert.equal(await leaf.count(),0);assert.equal(await section.getAttribute('aria-expanded'),'false');
   assert.deepEqual(await tabStops(),[{id:sectionId,hidden:false}]);assert.equal(await section.evaluate(el=>el===document.activeElement),true);
   await until(()=>preferences.layerTreeByPage.page_first?.includes(sectionId),'bulk collapse should persist');
   await expand.click();assert.equal(await leaf.isVisible(),true);assert.equal(await leaf.evaluate(el=>el===document.activeElement),true);
@@ -299,13 +303,12 @@ test('Alt left and right move a selected layer across parents and keep visible f
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
   const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
   const id=fixture.first.empty.id,section=page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`),row=page.locator(`.layer-row[data-node-id="${id}"]`);
-  const parent=()=>row.evaluate(node=>node.closest('.layer-entry').parentElement.closest('.layer-entry')?.dataset.nodeId);
+  const parent=()=>row.evaluate(node=>node.closest('.layer-entry').dataset.parentId);
   await row.click();await page.keyboard.press('Alt+ArrowRight');
-  assert.equal(await parent(),fixture.first.section.id);assert.equal(await row.isVisible(),false);
+  assert.equal(await row.count(),0,'reparenting under a collapsed container keeps the selected layer unmounted');
   assert.equal(await section.evaluate(el=>el===document.activeElement),true);
-  assert.equal(await row.getAttribute('aria-selected'),'true');
   await page.getByRole('button',{name:'Kijelölt megkeresése'}).click();
-  assert.equal(await row.evaluate(el=>el===document.activeElement),true);
+  assert.equal(await parent(),fixture.first.section.id);assert.equal(await row.evaluate(el=>el===document.activeElement),true);
   await page.keyboard.press('Alt+ArrowLeft');assert.equal(await parent(),fixture.first.page.rootId);
   assert.equal(await row.getAttribute('aria-selected'),'true');
   await page.locator('#undo').click();assert.equal(await parent(),fixture.first.section.id);
@@ -338,7 +341,8 @@ test('bulk layer selection, per-device visibility, locking and undo use atomic p
   const section=fixture.first.section,leaf=fixture.first.leaf,other=section.children.map(id=>fixture.first.page.nodes[id]).find(node=>node.type===NODE_TYPES.CONTAINER);
   const row=id=>page.locator(`.layer-row[data-node-id="${id}"]`),toggle=(id,kind)=>page.locator(`.layer-${kind}-toggle[data-node-id="${id}"]`);
   const select=kind=>page.locator(`#layerWorkControls [data-layer-select="${kind}"]`),bulk=kind=>page.locator(`#layerWorkControls [data-layer-bulk="${kind}"]`);
-  await page.locator('#layerWorkControls > summary').click();await row(section.id).click();await select('children').click();
+  if(!(await row(leaf.id).count()))await page.getByRole('button',{name:'Mind kinyit'}).click();
+  await page.locator('#layerWorkControls > summary').click();await row(section.id).locator('strong').click();await select('children').click();
   assert.equal(await row(leaf.id).getAttribute('aria-selected'),'true');assert.equal(await row(other.id).getAttribute('aria-selected'),'true');
   await bulk('hide').click();
   assert.equal(await toggle(leaf.id,'visibility').getAttribute('aria-pressed'),'false');assert.equal(await toggle(other.id,'visibility').getAttribute('aria-pressed'),'false');
@@ -458,4 +462,41 @@ test('text replacement whole-word and layer-name options are explicit, undoable 
   assert.match(fixture.saveWrites[0].document.pages[fixture.first.page.id].nodes[id].name,/felirat/);
   assert.equal(fixture.saveWrites[0].document.pages[fixture.first.page.id].nodes[id].props.text,'Tartalom');
   assert.equal(Boolean(fixture.saveWrites[0].publish),false);assert.deepEqual(errors,[]);
+});
+
+test('large layer tree mounts a bounded row window and keeps keyboard, search and focus on offscreen nodes',async t=>{
+  const fixture=startServer({deep:1,firstSiblings:900});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const root=page.locator('#layersTree'),last=fixture.first.page.nodes[fixture.first.page.nodes[fixture.first.page.rootId].children.at(-1)];
+  assert.equal(await root.getAttribute('role'),'tree');
+  assert.ok(await root.locator('.layer-row').count()<=56,'the 900 sibling rows are represented by a bounded visible window');
+  assert.ok(await root.locator('.layer-row').count()<fixture.first.page.nodes[fixture.first.page.rootId].children.length);
+  assert.equal(await root.locator('.layer-row').first().getAttribute('aria-level'),'1');
+  await root.locator(`.layer-row[data-node-id="${fixture.first.page.rootId}"]`).focus();
+  await page.keyboard.press('End');
+  await page.waitForFunction(id=>document.activeElement?.dataset?.nodeId===id,last.id);
+  const lastRow=root.locator(`.layer-row[data-node-id="${last.id}"]`);
+  await lastRow.waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.nodeId),last.id,'End reaches and mounts an offscreen final sibling');
+  assert.equal(await lastRow.getAttribute('aria-posinset'),String(fixture.first.page.nodes[fixture.first.page.rootId].children.length));
+  await root.evaluate(el=>{el.scrollTop=el.scrollHeight;el.dispatchEvent(new Event('scroll'))});
+  await delay(80);
+  assert.equal(await page.evaluate(()=>document.activeElement?.dataset.nodeId),last.id,'manual scrolling preserves keyboard focus on a pinned offscreen row');
+  assert.ok(await root.locator('.layer-row').count()<=56,'scrolling does not grow the mounted DOM');
+  const firstSibling=fixture.first.page.nodes[fixture.first.page.nodes[fixture.first.page.rootId].children[0]];
+  await root.evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new Event('scroll'))});await delay(60);
+  const dragBox=await root.locator(`.layer-row[data-node-id="${firstSibling.id}"] .layer-drag-handle`).boundingBox();
+  assert.ok(dragBox,'the off-window drag source mounts when its row is scrolled into view');
+  await page.mouse.move(dragBox.x+dragBox.width/2,dragBox.y+dragBox.height/2);await page.mouse.down();
+  await page.mouse.move(dragBox.x+dragBox.width/2+12,dragBox.y+dragBox.height/2);
+  await root.evaluate(el=>{el.scrollTop=el.scrollHeight;el.dispatchEvent(new Event('scroll'))});await delay(80);
+  assert.equal(await root.locator(`.layer-row[data-node-id="${firstSibling.id}"]`).getAttribute('class').then(value=>value.includes('dragging')),true,'scrolling a live drag keeps its captured source row mounted');
+  await page.mouse.move(10,10);await page.mouse.up();
+  assert.deepEqual(fixture.saveWrites,[],'cancelling the out-of-tree drag does not save or publish');
+  const search=page.getByRole('searchbox',{name:'Réteg keresése név, típus vagy tartalom alapján'});
+  await search.fill(last.name);
+  assert.equal(await root.locator('.layer-row').count(),2,'search resolves a node outside the previously mounted window');
+  assert.equal(await root.locator(`.layer-row[data-node-id="${last.id}"]`).count(),1);
+  assert.deepEqual(errors,[]);
 });

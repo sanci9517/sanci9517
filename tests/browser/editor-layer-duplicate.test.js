@@ -153,6 +153,7 @@ test('layer lock control uses canonical draft lock, ancestor guard, history and 
   assert.equal(await lock(section.id).getAttribute('aria-pressed'),'true');
   assert.equal(await lock(section.id).evaluate(el=>document.activeElement===el),true,'keyboard focus is restored to the toggled control');
   assert.equal(await row(section.id).getAttribute('draggable'),'false');
+  if(!(await row(child.id).count()))await tab.getByRole('button',{name:'Mind kinyit'}).click();
   assert.equal(await row(child.id).getAttribute('draggable'),'false');
   assert.equal(await lock(child.id).isDisabled(),true,'an ancestor lock cannot be overridden by a child action');
   assert.equal(await inspectorLock.isChecked(),true,'Inspector reflects the same canonical lock');
@@ -172,6 +173,7 @@ test('layer lock control uses canonical draft lock, ancestor guard, history and 
   assert.equal(await tab.locator('.inspector-actions .danger-action').isDisabled(),true,'an unlocked parent with a locked descendant cannot delete');
   assert.equal(await tab.locator('#copyNodes').isDisabled(),true,'clipboard affordance follows the same subtree lock');
   await lock(section.id).click();
+  if(!(await lock(child.id).count()))await tab.getByRole('button',{name:'Mind kinyit'}).click();
   assert.equal(await lock(child.id).getAttribute('aria-pressed'),'true');
   assert.equal(await lock(child.id).isDisabled(),true,'explicit child lock remains set under a locked ancestor');
   assert.equal(posts.length,0,'lock/undo/redo only edit the local draft');
