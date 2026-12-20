@@ -1,13 +1,15 @@
 import {PAGE_ACTIONS} from './page-interactions.js?v=20261208-editor-d-function-v3';
 import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
+import {collectPageAnchorReferences} from './page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
 
 const MAX_REFERENCES=5000;
 const MAX_PREVIEW_LINES=8;
 
 /**
  * Read-only plan for deleting one or more layer roots. The current Page Model
- * dependency that element.delete cleans up is Page Actions' node target ID.
- * A malformed tree or unbounded reference set is deliberately not previewable.
+ * dependencies that structural deletion cleans up are Page Action node IDs
+ * and supported same-page anchor links. Malformed or unbounded references are
+ * deliberately not previewable.
  */
 export function buildHierarchyDeletionPreview(page,rootIds){
   if(!page||typeof page!=='object'||!page.nodes||typeof page.nodes!=='object'||Array.isArray(page.nodes)||
@@ -40,7 +42,15 @@ export function buildHierarchyDeletionPreview(page,rootIds){
       });
     }
   }
-  return {complete:true,nodeIds:[...nodeIds],references};
+  const anchors=collectPageAnchorReferences(page,nodeIds);
+  if(!anchors.complete)return {complete:false,reason:anchors.reason,nodeIds:[...nodeIds],references:[],anchorReferences:[]};
+  const anchorReferences=anchors.references.map(reference=>({
+    ...reference,
+    sourceName:typeof page.nodes[reference.sourceId]?.name==='string'&&page.nodes[reference.sourceId].name.trim()?page.nodes[reference.sourceId].name:'Névtelen réteg',
+    targetName:typeof page.nodes[reference.targetId]?.name==='string'&&page.nodes[reference.targetId].name.trim()?page.nodes[reference.targetId].name:'Névtelen réteg',
+    location:reference.path.join('.').replaceAll('.href','.hivatkozás').replaceAll('.url','.hivatkozás')
+  }));
+  return {complete:true,nodeIds:[...nodeIds],references,anchorReferences};
 }
 
 export function formatHierarchyDeletionPreview(preview){
@@ -53,6 +63,13 @@ export function formatHierarchyDeletionPreview(preview){
       lines.push(`• ${reference.sourceName} → ${reference.targetName}: ${reference.actionLabel}`);
     if(preview.references.length>MAX_PREVIEW_LINES)lines.push(`… és további ${preview.references.length-MAX_PREVIEW_LINES} hivatkozás.`);
   }
-  lines.push('A hivatkozó műveletek a piszkozatból eltávolításra kerülnek. A nyilvános oldal csak külön Publish után változik.');
+  const anchorReferences=preview.anchorReferences||[];
+  if(!anchorReferences.length)lines.push('A vizsgált azonos oldali horgonyhivatkozások között nincs cél a törölt rétegekre.');
+  else{
+    lines.push(`${anchorReferences.length} azonos oldali horgonyhivatkozás célja törlődik:`);
+    for(const reference of anchorReferences.slice(0,MAX_PREVIEW_LINES))lines.push(`• ${reference.sourceName} → ${reference.targetName} (#${reference.anchorId})`);
+    if(anchorReferences.length>MAX_PREVIEW_LINES)lines.push(`… és további ${anchorReferences.length-MAX_PREVIEW_LINES} horgonyhivatkozás.`);
+  }
+  lines.push('A Page Action célok és az érintett piszkozatbeli horgonyhivatkozások atomikusan feloldódnak. A nyilvános oldal csak külön Publish után változik.');
   return lines.join('\n');
 }

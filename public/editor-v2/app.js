@@ -8,7 +8,7 @@ import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-dr
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261208-editor-d-function-v3';
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261209-editor-text-replace-name-safety-v2';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261214-editor-media-search-v3';
-import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-preview-v1';
+import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-anchor-deletion-v1';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261209-conflict-copy-v1';
@@ -16,7 +16,7 @@ import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-function-v3';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-function-v3';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261220-bulk-layer-rename-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261220-edt011-anchor-deletion-v1';
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261208-editor-d-function-v3';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261208-editor-d-function-v3';

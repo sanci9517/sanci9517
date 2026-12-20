@@ -26,7 +26,8 @@ import {legacyBackgroundGradient,legacyBackgroundCompound} from '../core/backgro
 import {tokenReference} from '../core/design-tokens.js';
 import { validatePublishDocument } from '../../../src/core/editor-validation.ts';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
-import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-preview-v1';
+import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-anchor-deletion-v1';
+import {collectPageAnchorReferences} from '../core/page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
 
 test('page child-reference budget accepts its exact aggregate boundary and rejects overflow before traversal',()=>{
   const document=createDocument(),page=document.pages[document.activePageId],root=page.nodes[page.rootId];
@@ -66,6 +67,111 @@ test('layer deletion preview lists page-action dependants and fails closed on in
   const incomplete=buildHierarchyDeletionPreview(broken,[group.id]);
   assert.equal(incomplete.complete,false);
   assert.match(formatHierarchyDeletionPreview(incomplete),/hiányzik/);
+});
+
+test('layer deletion preview finds typed same-page anchor links and rejects ambiguous surviving targets',()=>{
+  const document=createDocument(),page=document.pages[document.activePageId],root=page.nodes[page.rootId];
+  const target=createNode(NODE_TYPES.TEXT,{parentId:root.id,name:'Anchor target',accessibility:{id:'feature-start'}});
+  const direct=createNode(NODE_TYPES.LINK,{parentId:root.id,name:'Direct link',props:{text:'Ugrás',href:'#feature%2Dstart'}});
+  const repeated=createNode(NODE_TYPES.TABS,{parentId:root.id,name:'CTA link',props:{items:[{title:'Kapcsolat',href:'#feature-start',ctaLabel:'Részletek'}]}});
+  const rich=createNode(NODE_TYPES.TEXT,{parentId:root.id,name:'Rich text',props:{richText:{type:'paragraph',children:[{type:'text',text:'Részletek',link:{href:'#feature-start'}}]}}});
+  const card=createNode(NODE_TYPES.CARD,{parentId:root.id,name:'Card CTA',props:{cardContent:{actionLabel:'Megnyitás',actionHref:'#feature-start'}}});
+  const url=createNode(NODE_TYPES.EMBED,{parentId:root.id,name:'Typed URL',props:{url:'#feature-start'}});
+  const literal=createNode(NODE_TYPES.TEXT,{parentId:root.id,name:'Literal text',props:{text:'A #feature-start csak szöveg.'}});
+  for(const node of [target,direct,repeated,rich,card,url,literal]){page.nodes[node.id]=node;root.children.push(node.id)}
+  const preview=buildHierarchyDeletionPreview(page,[target.id]);
+  assert.equal(preview.complete,true);
+  assert.deepEqual(preview.anchorReferences.map(({sourceId,targetId,anchorId,kind})=>({sourceId,targetId,anchorId,kind})),[
+    {sourceId:direct.id,targetId:target.id,anchorId:'feature-start',kind:'field'},
+    {sourceId:repeated.id,targetId:target.id,anchorId:'feature-start',kind:'field'},
+    {sourceId:rich.id,targetId:target.id,anchorId:'feature-start',kind:'richtext'},
+    {sourceId:card.id,targetId:target.id,anchorId:'feature-start',kind:'field'},
+    {sourceId:url.id,targetId:target.id,anchorId:'feature-start',kind:'field'}
+  ]);
+  assert.match(formatHierarchyDeletionPreview(preview),/5 azonos oldali horgonyhivatkozás célja törlődik/);
+  assert.match(formatHierarchyDeletionPreview(preview),/Direct link → Anchor target \(#feature-start\)/);
+  assert.equal(collectPageAnchorReferences(page,new Set([target.id])).references.length,5);
+  const duplicate=createNode(NODE_TYPES.TEXT,{parentId:root.id,name:'Duplicate anchor',accessibility:{id:'feature-start'}});
+  page.nodes[duplicate.id]=duplicate;root.children.push(duplicate.id);
+  const ambiguous=buildHierarchyDeletionPreview(page,[target.id]);
+  assert.equal(ambiguous.complete,false,'a surviving duplicate anchor makes dependent href resolution ambiguous');
+  assert.match(ambiguous.reason,/duplikált cél/);
+});
+
+test('anchor reference inspection fails closed on cyclic rich text and oversized link inventories',()=>{
+  const document=createDocument(),page=document.pages[document.activePageId],root=page.nodes[page.rootId];
+  const target=createNode(NODE_TYPES.TEXT,{parentId:root.id,name:'Anchor target',accessibility:{id:'bounded-target'}});
+  const rich=createNode(NODE_TYPES.RICHTEXT,{parentId:root.id,name:'Malformed Rich Text',props:{}});
+  rich.props.richText={type:'paragraph'};rich.props.richText.self=rich.props.richText;
+  page.nodes[target.id]=target;page.nodes[rich.id]=rich;root.children.push(target.id,rich.id);
+  const cyclic=buildHierarchyDeletionPreview(page,[target.id]);
+  assert.equal(cyclic.complete,false);
+  assert.match(cyclic.reason,/nem vizsgálhatók teljesen/);
+  rich.props.richText={type:'paragraph'};
+  rich.props.items=Array.from({length:5001},(_,index)=>({title:`Tétel ${index}`,href:'#bounded-target'}));
+  const oversized=buildHierarchyDeletionPreview(page,[target.id]);
+  assert.equal(oversized.complete,false);
+  assert.match(oversized.reason,/előnézet korlát/);
+});
+
+test('element deletion atomically detaches anchor links, preserves rich text and restores them through history',()=>{
+  const state=createEditorState(),page=activePage(state),root=page.nodes[page.rootId],current=()=>activePage(state);
+  const target=createNode(NODE_TYPES.TEXT,{parentId:root.id,name:'Anchor target',accessibility:{id:'delete-anchor'}});
+  const direct=createNode(NODE_TYPES.LINK,{parentId:root.id,name:'Direct link',props:{text:'Ugrás',href:'#delete-anchor'}});
+  const repeated=createNode(NODE_TYPES.TABS,{parentId:root.id,name:'Item link',props:{items:[{title:'Kapcsolat',ctaLabel:'Megnyitás',href:'#delete-anchor'}]}});
+  const card=createNode(NODE_TYPES.CARD,{parentId:root.id,name:'Card CTA',props:{cardContent:{actionLabel:'Megnyitás',actionHref:'#delete-anchor'}}});
+  const url=createNode(NODE_TYPES.EMBED,{parentId:root.id,name:'Typed URL',props:{url:'#delete-anchor'}});
+  const rich=createNode(NODE_TYPES.TEXT,{parentId:root.id,name:'Rich text',props:{richText:{type:'paragraph',children:[{type:'text',text:'Ugrás',link:{href:'#delete-anchor'}}]}}});
+  for(const node of [target,direct,repeated,card,url,rich]){page.nodes[node.id]=node;root.children.push(node.id)}
+  execute(state,{type:'element.delete',payload:{nodeId:target.id}});
+  assert.equal(current().nodes[target.id],undefined);
+  assert.equal(current().nodes[direct.id].type,NODE_TYPES.TEXT,'a required link node becomes plain text when its only link target is removed');
+  assert.equal(current().nodes[direct.id].props.href,'');
+  assert.equal(current().nodes[repeated.id].props.items[0].href,'');
+  assert.equal(current().nodes[repeated.id].props.items[0].ctaLabel,'','paired CTA labels are removed together with their missing target');
+  assert.equal(current().nodes[card.id].props.cardContent.actionHref,'');
+  assert.equal(current().nodes[card.id].props.cardContent.actionLabel,'');
+  assert.equal(current().nodes[url.id].props.url,'');
+  assert.equal(current().nodes[rich.id].props.richText.children[0].text,'Ugrás');
+  assert.equal(current().nodes[rich.id].props.richText.children[0].link,undefined,'rich text keeps its text and formatting, removing only the broken link');
+  execute(state,{type:'history.undo'});
+  assert.equal(current().nodes[direct.id].type,NODE_TYPES.LINK);
+  assert.equal(current().nodes[direct.id].props.href,'#delete-anchor');
+  assert.equal(current().nodes[repeated.id].props.items[0].href,'#delete-anchor');
+  assert.equal(current().nodes[repeated.id].props.items[0].ctaLabel,'Megnyitás');
+  assert.equal(current().nodes[card.id].props.cardContent.actionHref,'#delete-anchor');
+  assert.equal(current().nodes[card.id].props.cardContent.actionLabel,'Megnyitás');
+  assert.equal(current().nodes[url.id].props.url,'#delete-anchor');
+  assert.equal(current().nodes[rich.id].props.richText.children[0].link.href,'#delete-anchor');
+  execute(state,{type:'history.redo'});
+  assert.equal(current().nodes[direct.id].type,NODE_TYPES.TEXT);
+  assert.equal(current().nodes[direct.id].props.href,'');
+});
+
+test('anchor cleanup rejects locked surviving references without partially deleting the target',()=>{
+  const state=createEditorState(),page=activePage(state),root=page.nodes[page.rootId];
+  const target=createNode(NODE_TYPES.TEXT,{parentId:root.id,accessibility:{id:'locked-anchor'}});
+  const source=createNode(NODE_TYPES.LINK,{parentId:root.id,locked:true,props:{text:'Ugrás',href:'#locked-anchor'}});
+  for(const node of [target,source]){page.nodes[node.id]=node;root.children.push(node.id)}
+  const before=JSON.stringify(state.document);
+  assert.throws(()=>execute(state,{type:'element.delete',payload:{nodeId:target.id}}),/locked node/);
+  assert.equal(JSON.stringify(state.document),before,'locked dependency failure leaves target and every reference unchanged');
+});
+
+test('ungroup resolves links to the removed group anchor within the same undoable command',()=>{
+  const state=createEditorState(),page=activePage(state),root=page.nodes[page.rootId];
+  const group=createNode(NODE_TYPES.GROUP,{parentId:root.id,name:'Csoport',accessibility:{id:'group-anchor'}});
+  const child=createNode(NODE_TYPES.TEXT,{parentId:group.id,props:{text:'Tartalom'}});
+  const link=createNode(NODE_TYPES.LINK,{parentId:root.id,props:{text:'Ugrás',href:'#group-anchor'}});
+  page.nodes[group.id]=group;page.nodes[child.id]=child;page.nodes[link.id]=link;
+  root.children.push(group.id,link.id);group.children.push(child.id);
+  execute(state,{type:'hierarchy.ungroup',payload:{nodeId:group.id}});
+  assert.equal(activePage(state).nodes[group.id],undefined);
+  assert.equal(activePage(state).nodes[child.id].parentId,root.id);
+  assert.equal(activePage(state).nodes[link.id].type,NODE_TYPES.TEXT);
+  execute(state,{type:'history.undo'});
+  assert.equal(activePage(state).nodes[group.id].accessibility.id,'group-anchor');
+  assert.equal(activePage(state).nodes[link.id].props.href,'#group-anchor');
 });
 
 test('page node-count limit accepts its exact boundary and rejects overflow before tree/content traversal',()=>{
