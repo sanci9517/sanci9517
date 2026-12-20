@@ -211,8 +211,8 @@ add_editor_scope(['EDT-007','EDT-008','EDT-009','EDT-010','EDT-037'],
     ['public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-resize-geometry.test.js','tests/browser/editor-canvas-keyboard-move.test.js'])
 # 2026-12-08 hierarchy admission and saved-library mutation isolation; scoped source, not acceptance.
 add_editor_scope(['EDT-011','EDT-012'],
-    ['public/editor-v2/core/layer-drop.js','public/editor-v2/core/commands.js'],
-    ['public/editor-v2/tests/layer-drop.test.js','tests/browser/editor-element-insertion.test.js'])
+    ['public/editor-v2/core/layer-drop.js','public/editor-v2/core/layer-search.js','public/editor-v2/core/commands.js'],
+    ['public/editor-v2/tests/layer-drop.test.js','public/editor-v2/tests/layer-search.test.js','tests/browser/editor-element-insertion.test.js','tests/browser/editor-layer-tree-persistence.test.js'])
 add_editor_scope(['EDT-015','EDT-038','DSN-010','DSN-011'],
     ['src/routes/admin/editor-components.ts','src/core/auth/tenant-mutation-fence.ts'],
     ['tests/editor-components-routes.test.js'])

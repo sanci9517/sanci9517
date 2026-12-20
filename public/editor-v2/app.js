@@ -29,6 +29,7 @@ import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
 import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261208-editor-d-function-v3';
+import {matchesLayerSearch} from './core/layer-search.js?v=20261220-layer-content-search-v1';
 import {renderSchedulePreview} from './core/schedule-preview.js?v=20261215-creator-schedule-source-v1';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-function-v3';
@@ -4066,7 +4067,7 @@ function renderLayers({focusId=null}={}){
   if(searchInput&&!searchInput.dataset.layerSearchReady){
     searchInput.dataset.layerSearchReady='true';
     searchInput.type='search';
-    searchInput.setAttribute('aria-label','Réteg keresése név vagy típus alapján');
+    searchInput.setAttribute('aria-label','Réteg keresése név, típus vagy tartalom alapján');
     searchInput.setAttribute('aria-controls',root.id);
     const searchStatus=document.createElement('p');
     searchStatus.id='layerSearchStatus';searchStatus.className='element-palette-status';
@@ -4078,10 +4079,8 @@ function renderLayers({focusId=null}={}){
   const query=normalizePaletteSearch(searchInput?.value),searching=Boolean(query);
   const matchingIds=new Set(),visibleIds=new Set();
   if(searching){
-    const terms=query.split(/\s+/u);
     for(const node of Object.values(current.nodes)){
-      const label=normalizePaletteSearch(`${node.name||''} ${node.type||''}`);
-      if(!terms.every(term=>label.includes(term)))continue;
+      if(!matchesLayerSearch(node,query))continue;
       matchingIds.add(node.id);
       let cursor=node;
       while(cursor&&!visibleIds.has(cursor.id)){

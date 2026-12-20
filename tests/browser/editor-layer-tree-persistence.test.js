@@ -27,8 +27,10 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,holdFirstLayerWrite=false,structured=false}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom'}={}){
   const first=treePage('page_first','Első oldal',{deep});
+  if(firstLeafId){const oldId=first.leaf.id;delete first.page.nodes[oldId];first.leaf.id=firstLeafId;first.page.nodes[firstLeafId]=first.leaf;first.section.children=first.section.children.map(id=>id===oldId?firstLeafId:id)}
+  first.leaf.props.text=firstLeafText;
   const second=treePage('page_second','Második oldal',{deep:secondDeep});
   if(structured){
     const table=createNode(NODE_TYPES.TABLE,{name:'Strukturált táblázat',parentId:first.section.id,metadata:{contentVersion:1},props:{caption:'Márka',rows:[['Márka','Más'],['Adat','Márka']],header:true}});
@@ -196,7 +198,7 @@ test('layer search finds unaccented names and types through collapsed ancestors 
   const prefs=fixture.getPreferences('user-a');prefs.layerTreeByPage.page_first=[fixture.first.section.id];prefs.revisions.layerTreeByPage=1;
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
   const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
-  const section=page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`),leaf=page.locator(`.layer-row[data-node-id="${fixture.first.leaf.id}"]`),search=page.getByRole('searchbox',{name:'Réteg keresése név vagy típus alapján'});
+  const section=page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`),leaf=page.locator(`.layer-row[data-node-id="${fixture.first.leaf.id}"]`),search=page.getByRole('searchbox',{name:'Réteg keresése név, típus vagy tartalom alapján'});
   const before=structuredClone(fixture.getPreferences('user-a'));
   assert.equal(await section.getAttribute('aria-expanded'),'false');assert.equal(await leaf.isVisible(),false);
   await search.fill('elso oldal szoveg');
@@ -205,7 +207,9 @@ test('layer search finds unaccented names and types through collapsed ancestors 
   assert.equal(await section.getAttribute('aria-expanded'),'true');assert.equal(await leaf.isVisible(),true);
   assert.equal(await leaf.getAttribute('aria-selected'),'false','search does not implicitly change the Page Model selection');
   await search.fill('text');assert.equal(await leaf.isVisible(),true,'canonical node type is searchable');
+  await search.fill('tartalom');assert.equal(await leaf.isVisible(),true,'authored element text is searchable even when it is not part of the layer name');
   await leaf.click();assert.equal(await leaf.getAttribute('aria-selected'),'true','a found layer remains directly selectable');
+  await search.fill('TARTALOM');assert.equal(await leaf.getAttribute('aria-selected'),'true','search is accent/case insensitive and preserves the existing selection');
   await search.fill('nincs ilyen reteg');
   assert.equal(await page.locator('#layersTree .layer-row').count(),0);assert.equal(await page.locator('#layerSearchStatus').textContent(),'Nincs egyező réteg.');
   await search.press('Escape');
@@ -213,6 +217,26 @@ test('layer search finds unaccented names and types through collapsed ancestors 
   assert.deepEqual(fixture.getPreferences('user-a').layerTreeByPage,before.layerTreeByPage,'search expansion does not write preferences');
   assert.equal(fixture.getPreferences('user-a').revisions.layerTreeByPage,before.revisions.layerTreeByPage);
   assert.deepEqual(fixture.saveWrites,[],'search and selection do not save or publish');assert.deepEqual(errors,[]);
+});
+
+test('content search behaves independently for two Creator tenants with colliding layer IDs',async t=>{
+ const fixtures=[
+  startServer({deep:1,firstLeafId:'same-logical-layer-id',firstLeafText:'Alfa alkotó lila'}),
+  startServer({deep:1,firstLeafId:'same-logical-layer-id',firstLeafText:'Bravo csatorna arany'})
+ ];
+ await Promise.all(fixtures.map(fixture=>new Promise(done=>fixture.server.listen(0,'127.0.0.1',done))));
+ t.after(()=>Promise.all(fixtures.map(fixture=>new Promise(done=>fixture.server.close(done)))));
+ const first=await openPage(t,fixtures[0],fixtures[0].first.page.id,'user-a');
+ const second=await openPage(t,fixtures[1],fixtures[1].first.page.id,'user-b');
+ for(const [index,result] of [[0,first],[1,second]]){
+  const own=index===0?'alfa alkoto lila':'bravo csatorna arany';
+  const other=index===0?'bravo csatorna arany':'alfa alkoto lila';
+  const search=result.page.getByRole('searchbox',{name:'Réteg keresése név, típus vagy tartalom alapján'});
+  await search.fill(own);assert.equal(await result.page.locator('.layer-row[data-node-id="same-logical-layer-id"]').count(),1);
+  await search.fill(other);assert.equal(await result.page.locator('#layersTree .layer-row').count(),0,'a colliding node ID does not make another tenant\'s distinct authored text searchable');
+  assert.deepEqual(result.errors,[]);
+ }
+ assert.deepEqual(fixtures.flatMap(fixture=>fixture.saveWrites),[],'cross-tenant UI filtering never saves or publishes');
 });
 
 test('hidden selection keeps one visible tree tab stop and can be revealed without model changes',async t=>{
@@ -223,7 +247,7 @@ test('hidden selection keeps one visible tree tab stop and can be revealed witho
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
   const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
   const row=id=>page.locator(`.layer-row[data-node-id="${id}"]`),section=row(sectionId),leaf=row(leafId);
-  const search=page.getByRole('searchbox',{name:'Réteg keresése név vagy típus alapján'});
+  const search=page.getByRole('searchbox',{name:'Réteg keresése név, típus vagy tartalom alapján'});
   const tabStops=()=>page.locator('#layersTree .layer-row[tabindex="0"]').evaluateAll(rows=>rows.map(row=>({id:row.dataset.nodeId,hidden:!!row.closest('.layer-children[hidden]')})));
   const reveal=page.getByRole('button',{name:'Kijelölt megkeresése'}),expand=page.getByRole('button',{name:'Mind kinyit'}),collapse=page.getByRole('button',{name:'Fő ágak összecsukása'});
   await search.fill('elso oldal szoveg');await leaf.click();await search.press('Escape');
@@ -300,7 +324,7 @@ test('bulk layer selection, per-device visibility, locking and undo use atomic p
   assert.equal(await bulk('hide').isDisabled(),true);
   await bulk('unlock').click();assert.equal(await toggle(leaf.id,'lock').getAttribute('aria-pressed'),'false');assert.equal(await toggle(other.id,'lock').getAttribute('aria-pressed'),'false');
   await select('invert').click();assert.equal(await page.locator('#layersTree .layer-row[aria-selected="true"]').count(),0);
-  const search=page.getByRole('searchbox',{name:'Réteg keresése név vagy típus alapján'});
+  const search=page.getByRole('searchbox',{name:'Réteg keresése név, típus vagy tartalom alapján'});
   await search.fill('Mély');await select('matches').click();
   assert.equal(await page.locator('#layersTree .layer-row[aria-selected="true"]').count(),2);
   assert.equal(await row(section.id).getAttribute('aria-selected'),'false','search ancestors are not selected as matching results');
