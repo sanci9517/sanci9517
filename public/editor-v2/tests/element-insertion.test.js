@@ -4,6 +4,7 @@ import {createDocument,NODE_TYPES} from '../core/schema.js?v=20261202-editor-adv
 import {createEditorState,activePage} from '../core/state.js?v=20261205-studio-tools-v1';
 import {containsLockedNode,execute,executeBatch} from '../core/commands.js?v=20261205-studio-tools-v1';
 import {resolveElementInsertion} from '../core/element-insertion.js?v=20261202-editor-advanced-v1';
+import {MAX_PAGE_HIERARCHY_DEPTH} from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import './layer-drop.test.js';
 
 test('new palette items go into a selected container and beside a selected leaf',()=>{
@@ -81,6 +82,18 @@ test('wrapping adjacent siblings creates one container without changing their or
   const wrapped=structuredClone(state.document);
   execute(state,{type:'history.undo'});assert.deepEqual(state.document,beforeInvalid);
   execute(state,{type:'history.redo'});assert.deepEqual(state.document,wrapped);
+});
+
+test('group and wrapper fail atomically when their extra parent would exceed the hierarchy depth cap',()=>{
+  const state=createEditorState(createDocument());let parentId=activePage(state).rootId;
+  for(let depth=1;depth<MAX_PAGE_HIERARCHY_DEPTH;depth++)parentId=add(state,NODE_TYPES.CONTAINER,parentId);
+  const first=add(state,NODE_TYPES.TEXT,parentId),second=add(state,NODE_TYPES.BUTTON,parentId);
+  assert.equal(MAX_PAGE_HIERARCHY_DEPTH,128);
+  const before=structuredClone(state);
+  for(const type of ['hierarchy.group','hierarchy.wrap']){
+    assert.throws(()=>execute(state,{type,payload:{nodeIds:[first,second]}}),/maximum hierarchy depth exceeded/i,type);
+    for(const key of ['document','history','selection','persistence'])assert.deepEqual(state[key],before[key],`${type} depth refusal preserves ${key}`);
+  }
 });
 
 test('wrapping refuses mixed-parent and locked selection without touching history or the redo branch',()=>{

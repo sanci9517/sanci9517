@@ -1067,7 +1067,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Kanonikus owner / adatforrás:** EDITOR / commands.js Page Model node tree.
 - **Séma / invariánsok:** duplicate minden subtree ID-t újraoszt; root nem törölhető/reparentelhető; cycle és invalid container tiltott.
 - **Jogosultság:** UI command nem jogosít backend adatokra; page/site scope mentéskor kötelező.
-- **API/command:** element.duplicate/delete, hierarchy.group/ungroup/wrap/reorder/reparent; wrapper creation uses a new container node and preserves contiguous source layer order.
+- **API/command:** element.duplicate/delete, hierarchy.group/ungroup/wrap/reorder/reparent; wrapper creation uses a new container node, preserves contiguous source layer order, and fail-closes if another parent level would exceed the 128-level hierarchy cap.
 - **Függőségek:** EDT-001–006/008/012–014/028–031.
 - **UI-állapotok:** deletion confirm/cancel, locked/root refusal, direct duplicate button and locked-state disablement, contiguous group/wrapper actions with locked and non-adjacent refusal, undo/redo, save conflict; the full cycle, incompatible-target and cross-parent drop matrix remains open.
 - **Biztonság/adatvédelem:** delete confirmation counts the complete descendant subtree, cancel causes no write, and public state remains unchanged until Publish. Asset-usage validation/cleanup and full invalid nested-model matrix remain open; deletion never triggers external asset cleanup.

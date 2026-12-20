@@ -8,7 +8,7 @@ A desktop Layers panel és a mobil hosszú nyomásos többkijelölő sáv ugyana
 
 ## Ellenőrzések
 
-- `public/editor-v2/tests/element-insertion.test.js`: **26/26 PASS**, köztük szomszédos sorrendtartás, nem szomszédos atomikus elutasítás, vegyes szülő/zárolt elutasítás és Undo/Redo.
+- `public/editor-v2/tests/element-insertion.test.js`: **27/27 PASS**, köztük szomszédos sorrendtartás, nem szomszédos atomikus elutasítás, vegyes szülő/zárolt elutasítás, Undo/Redo és a 128 szintes limitet túllépő group/wrapper atomikus elutasítása.
 - `tests/browser/editor-layer-duplicate.test.js`: **7/7 PASS**, köztük a wrapper funkció 390 px érintéses és 1366 px desktop útvonalon, mentés, újratöltés és külön publikálás.
 - `tests/browser/editor-action-help.test.js`: **8/8 PASS**.
 - A wrapper bevezetése utáni teljes `npm run test:editor`: **757/757 PASS**; `npm run typecheck`: PASS. Az ezt követő, csak mobil sávpozíciót módosító CSS commit után a közvetlenül érintett browser-regressziókat ismét lefuttattam.
