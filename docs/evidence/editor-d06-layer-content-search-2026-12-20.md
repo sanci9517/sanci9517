@@ -20,6 +20,14 @@
 
 ## Kiadás és fennmaradó elfogadás
 
-Runtime SHA, GitHub exact-SHA checks, Wrangler dry-run, D1 csak olvasási elő-/utóellenőrzés, Worker build és 100%-os rollout, valamint éles health és asset hash még nincs e lapon igazolva. A release után pontos eredményekkel kell frissíteni.
+### Éles release
+
+- Commit: `dbd75a0d673534167341a0255ae87bb0ec2cc896` a `v2/foundation` ágon; a remote HEAD az ellenőrzéskor egyezett.
+- Wrangler `deploy --dry-run`: PASS; automatikus Cloudflare Worker deployment ID `aa54d74b-e085-4799-9f4f-72737935a9c6`; verzió `aa9d1d31-f335-441a-a320-9138a49b24ac`, forgalom **100%**.
+- `GET /api/health`: HTTP 200, `ok:true`.
+- Production hash összevetés: `public/editor-v2/app.js` SHA-256 `23964ab1f81a7fab083a2c4ce939d07707f0311f7e1b05f8a506063e450476c1`; `public/editor-v2/core/layer-search.js` SHA-256 `c05e754cb08a0da8e2fb2e54ad3d8f774560b2fd386d062937ca261d3c03f8d7`. Mindkét élő asset bájtról bájtra egyezett a commit forrásával.
+- Éles D1 SELECT-only elő- és utóellenőrzés azonos eredménnyel: pages **46**, editor revisions **793**, media **42**, legutóbbi migration ledger **80**. Mindkét query **882 rows_read / 0 rows_written**. D1, R2, titok vagy alkalmazásadat nem módosult; migráció nem futott.
+- Költségkapu: új Cloudflare-erőforrás vagy csomag nem jött létre, Worker usage model `standard`. A D1 elő-/utólekérdezés együtt **1 764** sort olvasott, ami a Cloudflare hivatalos pricing oldala szerinti Workers Free **5 millió/nap**, illetve Workers Paid **25 milliárd/hó included** keret alatt van. A GitHub repository public; CI Action futás kapcsán számlázható privát repository perc nem merül fel. A billing endpoint ehhez a kapcsolathoz nem olvasható; nem történt plan/előfizetés változtatás.
+- Exact-SHA GitHub: Canonical Creator Platform Plan **PASS**, Canonical Plan Active Point Audit **PASS**, F0 baseline **PASS**, Production Worker source smoke **PASS**. Editor Core és Twitch Integration a legutóbbi lekérdezéskor még fut; ezek státusza alább frissítendő.
 
 A teljes rétegfa virtualizációja, nagy oldalakon a fókusz/drag/resize bounded munkája, bulk átnevezés és dependency preview, grouping/wrapping és az EDT-011 teljes rétegfa-szerződése továbbra is OPEN. A felhasználói, két tenantos, mobil/fizikai acceptance külön kapu marad. Nincs D1/R2 vagy más termékadat-módosítás.
