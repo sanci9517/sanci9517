@@ -662,6 +662,10 @@ function setupDockReordering(){
   });
   workspace.addEventListener('dragstart',event=>{
     if(mobileQuery.matches){finishDrag();return}
+    // The layer tree owns its own native HTML5 drag/drop lifecycle. It lives
+    // inside the workspace, so let its row handlers receive these events
+    // instead of treating a layer as an invalid dock source and cancelling it.
+    if(event.target.closest?.('#layersTree'))return;
     const handle=event.target.closest?.('.dock-heading,.canvas-toolbar');
     if(!handle||event.target.closest?.('button,input,select,a')){event.preventDefault();finishDrag();return}
     const source=handle.closest('.left-dock,.right-dock,.canvas-area');

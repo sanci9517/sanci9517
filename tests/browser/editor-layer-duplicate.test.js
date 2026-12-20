@@ -194,3 +194,71 @@ test('layer lock control uses canonical draft lock, ancestor guard, history and 
   assert.equal(posts.length,1,'unlocking after reload requires a new explicit Save');
   assert.deepEqual(errors,[]);
 });
+
+test('native HTML5 layer drag reorders the draft and only Publish changes the public tree',async t=>{
+  const document=createDocument(),pageId=document.activePageId,page=document.pages[pageId],rootId=page.rootId;
+  const first=createNode(NODE_TYPES.TEXT,{name:'Első réteg',parentId:rootId,props:{text:'Első tartalom'}});
+  const second=createNode(NODE_TYPES.TEXT,{name:'Második réteg',parentId:rootId,props:{text:'Második tartalom'}});
+  const locked=createNode(NODE_TYPES.TEXT,{name:'Zárolt réteg',parentId:rootId,props:{text:'Zárolt tartalom'}});locked.locked=true;
+  page.nodes[rootId].children.push(first.id,second.id,locked.id);
+  for(const node of [first,second,locked])page.nodes[node.id]=node;
+  let draft=structuredClone(document),published=structuredClone(document),version=1;
+  const posts=[],errors=[];
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'native-layer-drag',title:'Native layer drag',content:draft,revision:version,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(request.document);
+      return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'native-layer-drag',title:'Native layer drag',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Native layer drag test'}});
+    const asset=url.pathname==='/p/native-layer-drag'?'/visual-page.html':url.pathname;
+    const file=resolve(publicRoot,'.'+asset);
+    if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{return res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();server.closeAllConnections();await new Promise(done=>server.close(done))});
+  const tab=await browser.newPage({viewport:{width:1366,height:900}});tab.setDefaultTimeout(10000);tab.on('pageerror',error=>errors.push(error.message));
+  await tab.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html?pageId=${pageId}`);
+  await tab.locator('.rail-btn[data-tab="layers"]').click();
+  const row=id=>tab.locator(`#layersTree .layer-row[data-node-id="${id}"]`);
+  const orderedRows=async()=>await tab.locator('#layersTree .layer-row').evaluateAll(rows=>rows.map(item=>item.dataset.nodeId));
+  assert.equal(await row(second.id).getAttribute('draggable'),'true');
+  assert.equal(await row(locked.id).getAttribute('draggable'),'false','locked layers reject the native drag source');
+  await tab.evaluate(()=>{window.__nativeDndEvents=[];for(const type of ['dragstart','dragover','drop'])document.addEventListener(type,event=>window.__nativeDndEvents.push({type,nodeId:event.target.closest?.('.layer-row')?.dataset.nodeId}),true)});
+  await row(first.id).dragTo(row(second.id),{targetPosition:{x:15,y:40},steps:8});
+  const afterDrag=await orderedRows();
+  assert.ok(afterDrag.indexOf(second.id)<afterDrag.indexOf(first.id),'native drag places the source before the target');
+  const nativeEvents=await tab.evaluate(()=>window.__nativeDndEvents.map(event=>event.type));
+  assert.ok(nativeEvents.includes('dragstart')&&nativeEvents.includes('dragover')&&nativeEvents.includes('drop'),`the real HTML5 drag lifecycle completes: ${nativeEvents.join(', ')}`);
+  assert.equal(posts.length,0,'native drag edits the local draft without saving');
+  await tab.locator('#undo').click();
+  assert.ok((await orderedRows()).indexOf(first.id)<(await orderedRows()).indexOf(second.id),'Undo restores the original order');
+  await tab.locator('#redo').click();
+  assert.ok((await orderedRows()).indexOf(second.id)<(await orderedRows()).indexOf(first.id),'Redo reapplies the native drop');
+  await tab.locator('#save').click();await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.length,1);assert.equal(posts[0].publish,false,'Save updates the draft only');
+  assert.deepEqual(published.pages[pageId].nodes[rootId].children,[first.id,second.id,locked.id],'the public order is unchanged after draft Save');
+  await tab.reload();
+  if(await tab.locator('#leftDock').evaluate(panel=>panel.classList.contains('closed')))await tab.locator('#editorMenu').click();
+  await tab.locator('.rail-btn[data-tab="layers"]').click();
+  assert.ok((await orderedRows()).indexOf(second.id)<(await orderedRows()).indexOf(first.id),'reload restores the saved draft order');
+  await tab.locator('#publish').click();await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
+  assert.equal(posts.length,2);assert.equal(posts[1].publish,true,'Publish is a separate explicit write');
+  assert.deepEqual(published.pages[pageId].nodes[rootId].children,[second.id,first.id,locked.id]);
+  const publicTab=await browser.newPage({viewport:{width:1366,height:900}});publicTab.on('pageerror',error=>errors.push(error.message));
+  await publicTab.goto(`http://127.0.0.1:${server.address().port}/p/native-layer-drag`);
+  const publicOrder=await publicTab.locator('.visual-editor-node[data-node-id]').evaluateAll(nodes=>nodes.map(node=>node.dataset.nodeId));
+  assert.ok(publicOrder.indexOf(second.id)<publicOrder.indexOf(first.id),'the published renderer exposes the reordered nodes in the new order');
+  assert.deepEqual(errors,[]);
+});

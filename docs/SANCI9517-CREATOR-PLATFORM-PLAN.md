@@ -141,6 +141,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 - **EDT-008/009:** scoped move/resize browser E2E 5/5 PASS; full acceptance OPEN. [Evidence](evidence/editor-d06-canvas-geometry-2026-12-19.md).
 - **D-06 Media Picker/quota:** UI 4/4, cache 19/19. [Evidence](evidence/creator-media-quota-aware-errors-2026-12-18.md).
 - **EDT-014:** Inspector PARTIAL 8/8 shards, 73 types PASS. [Evidence](evidence/editor-d06-edt014-visibility-2026-12-19.md).
+- **EDT-010/011 réteg-átrendezés:** a workspace dock `dragstart` kezelője korábban letiltotta a rétegfa saját natív HTML5 drag/drop eseményeit. Az izolált útvonal és a Chromium Save/reload/Publish regresszió elkészült; pontos CI/éles bizonyíték: [EDT-010/011 native drag](evidence/editor-d06-native-layer-drag-2026-12-20.md). Ez részbatch, D-06 OPEN marad.
 
 - **77.44.7.D / OPEN** — elem-specifikus tartalom, média és D-01–D-07 képesség-/életciklus-elfogadás. D-06 nyitott. A részletes A–F és D-01–D-07 követelmények, sorrend és negatív/pozitív kritériumok a [változatlan referencia 77.44 fejezetében](creator-master-reference-2026-12-13.md#7744--web-011--a-teljes-visual-editor-és-inspector-funkcionális-befejezése-2026-10-17), a 38. Editor katalógusban és a 396 ID szerződésében maradnak.
 - **Kész feltétele:** releváns kód és negatív/pozitív teszt, megfelelő böngészős életciklus és Canvas–Public egyezés, exact-source kiadási bizonyíték, teljes kapunál két tenant és összevont kézi/fizikai elfogadás. Az Editor megjelenése változatlan; Save ≠ Publish.

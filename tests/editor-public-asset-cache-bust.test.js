@@ -81,8 +81,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
     'the deployed entry page must request full-width nested tree groups');
-  assert.match(html,/src="\/editor-v2\/ui\/shell\.js\?v=20261205-public-parity-v1"/,
-    'the deployed entry page must request the mobile panel focus bookmark fix');
+  assert.match(html,/src="\/editor-v2\/ui\/shell\.js\?v=20261220-layer-dnd-isolation-v1"/,
+    'the deployed entry page must request the layer/dock drag isolation fix');
   const [shell,actionHelp,actionCatalog]=await Promise.all(['ui/shell.js','ui/action-help.js','ui/action-catalog.js'].map(path=>readFile(resolve(root,path),'utf8')));
   assert.match(shell,/action-help\.js\?v=20261205-public-parity-v1/);
   assert.match(shell,/action-catalog\.js\?v=20261205-public-parity-v1/);
@@ -259,7 +259,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
  assert.ok(html.includes('ui/inspector-groups.js?v=20261215-editor-page-seo-v1'),'SEO Inspector first-open behavior bypasses the stale cached group module');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+'20261208-editor-d-function-v3'),asset);
- for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261205-public-parity-v1':unchangedToken)),asset);
+ for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261220-layer-dnd-isolation-v1':unchangedToken)),asset);
  assert.ok(app.includes('persistence-recovery.js?v='+unchangedToken));
  assert.ok(app.includes('node-clipboard.js?v=20261217-clipboard-tenant-fence-v1'));
  assert.ok(app.includes('viewport-width.js?v=20261209-editor-custom-device-presets-v1'));
@@ -343,7 +343,7 @@ test('Brand Studio shares exact keyframe, audit, fluid and component runtime/cac
  const edges={'index.html':['app.js','ui/shell.js','design-audit.css','motion-keyframes.css','creator-widgets.css'],'app.js':['core/motion-keyframes.js','ui/motion-keyframes.js','ui/design-audit.js','core/property-values.js','core/state-styles.js','core/component-instances.js'],'ui/design-audit.js':['core/design-audit.js'],'core/commands.js':['motion-keyframes.js'],'../visual-page.html':['motion-keyframes.css','creator-widgets.css','page-renderer.js'],'../assets/page-renderer.js':['motion-keyframes.js','state-styles.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
- for(const name of deps){const expected=name==='creator-widgets.css'?'20261210-invitation-pause-button-v2':name==='app.js'?cacheKeyFor(source,name):name==='core/component-instances.js'?'20261215-editor-page-seo-v1':name==='page-renderer.js'?'20261218-video-captions-track-v1':['ui/design-audit.js','core/design-audit.js'].includes(name)?'20261209-editor-qa-fix-v1':(['page-renderer.js','ui/design-audit.js','core/design-audit.js','core/property-values.js','core/state-styles.js','state-styles.js'].includes(name)?'20261208-editor-d-function-v3':name==='motion-keyframes.css'?'20261208-editor-d-function-v3':name.endsWith('motion-keyframes.js')?'20261208-editor-d-function-v3':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+ for(const name of deps){const expected=name==='creator-widgets.css'?'20261210-invitation-pause-button-v2':name==='ui/shell.js'?'20261220-layer-dnd-isolation-v1':name==='app.js'?cacheKeyFor(source,name):name==='core/component-instances.js'?'20261215-editor-page-seo-v1':name==='page-renderer.js'?'20261218-video-captions-track-v1':['ui/design-audit.js','core/design-audit.js'].includes(name)?'20261209-editor-qa-fix-v1':(['page-renderer.js','ui/design-audit.js','core/design-audit.js','core/property-values.js','core/state-styles.js','state-styles.js'].includes(name)?'20261208-editor-d-function-v3':name==='motion-keyframes.css'?'20261208-editor-d-function-v3':name.endsWith('motion-keyframes.js')?'20261208-editor-d-function-v3':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
