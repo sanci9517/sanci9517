@@ -59,6 +59,45 @@ test('grouping non-adjacent siblings is rejected atomically to preserve public l
   assert.deepEqual(activePage(state).nodes[rootId].children,[groupId,ids[2]],'grouping preserves the surrounding sibling order');
 });
 
+test('wrapping adjacent siblings creates one container without changing their order and is atomic',()=>{
+  const state=createEditorState(createDocument()),rootId=activePage(state).rootId;
+  for(const [type,name] of [[NODE_TYPES.TEXT,'Első'],[NODE_TYPES.BUTTON,'Második'],[NODE_TYPES.IMAGE,'Harmadik']])
+    execute(state,{type:'element.add',payload:{type,parentId:rootId,name}});
+  const [first,second,third]=activePage(state).nodes[rootId].children;
+  const beforeInvalid=structuredClone(state.document),historyBeforeInvalid=state.history.past.length;
+  assert.throws(()=>execute(state,{type:'hierarchy.wrap',payload:{nodeIds:[first,third]}}),/contiguous.*preserve layer order/i);
+  assert.deepEqual(state.document,beforeInvalid,'a non-adjacent wrapper request cannot reorder content');
+  assert.equal(state.history.past.length,historyBeforeInvalid,'a rejected wrapper creates no history entry');
+
+  execute(state,{type:'hierarchy.wrap',payload:{nodeIds:[second,first]}});
+  const page=activePage(state),wrapperId=state.selection.primaryId,wrapper=page.nodes[wrapperId];
+  assert.equal(wrapper.type,NODE_TYPES.CONTAINER);
+  assert.equal(wrapper.name,'Wrapper');
+  assert.equal(wrapper.parentId,rootId);
+  assert.deepEqual(wrapper.children,[first,second],'the wrapper follows source layer order, not selection order');
+  assert.deepEqual(page.nodes[rootId].children,[wrapperId,third]);
+  assert.deepEqual([page.nodes[first].parentId,page.nodes[second].parentId],[wrapperId,wrapperId]);
+  assert.equal(state.history.past.length,historyBeforeInvalid+1,'wrapping is one undoable command');
+  const wrapped=structuredClone(state.document);
+  execute(state,{type:'history.undo'});assert.deepEqual(state.document,beforeInvalid);
+  execute(state,{type:'history.redo'});assert.deepEqual(state.document,wrapped);
+});
+
+test('wrapping refuses mixed-parent and locked selection without touching history or the redo branch',()=>{
+  const state=createEditorState(createDocument()),rootId=activePage(state).rootId;
+  const outer=add(state,NODE_TYPES.SECTION,rootId),inside=add(state,NODE_TYPES.TEXT,outer),outside=add(state,NODE_TYPES.BUTTON,rootId);
+  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId}});const locked=state.selection.primaryId;
+  const before=structuredClone(state.document),past=state.history.past.length,future=state.history.future.length;
+  assert.throws(()=>execute(state,{type:'hierarchy.wrap',payload:{nodeIds:[inside,outside]}}),/same parent/i);
+  assert.deepEqual(state.document,before);assert.equal(state.history.past.length,past);assert.equal(state.history.future.length,future);
+  execute(state,{type:'element.lock.set',payload:{nodeId:locked,locked:true}});
+  execute(state,{type:'history.undo'});execute(state,{type:'history.redo'});
+  execute(state,{type:'selection.set',payload:{ids:[outside,locked]}});
+  const beforeLocked=structuredClone(state.document),lockedPast=state.history.past.length,lockedFuture=state.history.future.length;
+  assert.throws(()=>execute(state,{type:'hierarchy.wrap'}),/locked/i);
+  assert.deepEqual(state.document,beforeLocked);assert.equal(state.history.past.length,lockedPast);assert.equal(state.history.future.length,lockedFuture);
+});
+
 test('palette insertion cannot mutate a locked container and bubbles after its locked subtree',()=>{
   const state=createEditorState(createDocument());
   let page=activePage(state);

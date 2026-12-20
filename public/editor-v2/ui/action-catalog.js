@@ -32,6 +32,7 @@ export const EDITOR_ACTIONS=Object.freeze({
   zoomOut:{icon:'zoom-out',label:'Kicsinyítés',description:'Kicsinyítsd a vászon nézetét. Ez csak a szerkesztő nagyítását változtatja meg.'},
   zoomIn:{icon:'zoom-in',label:'Nagyítás',description:'Nagyítsd a vászon nézetét. Ez csak a szerkesztő nagyítását változtatja meg.'},
   groupSelection:{icon:'combine',label:'Kijelölt elemek csoportosítása',description:'Fogd össze a kijelölt elemeket, hogy együtt mozgathasd és rendezhessed őket.'},
+  wrapSelection:{icon:'box-select',label:'Kijelölt elemek becsomagolása',description:'Hozz létre egy tárolóelemet a szomszédos kijelölt rétegek körül, az eredeti rétegsorrend megtartásával.'},
   ungroupSelection:{icon:'ungroup',label:'Csoport felbontása',description:'Bontsd fel a kijelölt csoportot; az elemei külön szerkeszthetők maradnak.'},
   moveLayerUp:{icon:'arrow-up',label:'Réteg előrébb mozgatása',description:'Helyezd a kijelölt elemet egy szinttel feljebb az oldal rétegsorrendjében.'},
   moveLayerDown:{icon:'arrow-down',label:'Réteg hátrébb mozgatása',description:'Helyezd a kijelölt elemet egy szinttel lejjebb az oldal rétegsorrendjében.'},

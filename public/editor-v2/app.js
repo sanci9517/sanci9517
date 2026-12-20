@@ -17,7 +17,7 @@ import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-function-v3';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-function-v3';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261220-edt011-group-layer-order-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261220-edt011-wrapper-v1';
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261208-editor-d-function-v3';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261208-editor-d-function-v3';
@@ -1225,11 +1225,14 @@ function syncHierarchyActions(){
  const selectedSiblingIndexes=nodes.map(node=>siblings.indexOf(node.id)).sort((a,b)=>a-b);
  const groupContiguous=sameParent&&nodes.length===ids.length&&selectedSiblingIndexes[0]>=0&&selectedSiblingIndexes.every((index,position)=>index===selectedSiblingIndexes[0]+position);
  const groupLocked=nodes.some(node=>node.locked||isLockedParent(current,node)),groupDisabled=!groupContiguous||groupLocked||nodes.some(node=>node.id===current?.rootId);
+ const wrapParent=sameParent?getNode(current,nodes[0]?.parentId):null,wrapDisabled=groupDisabled||!canContain(wrapParent,NODE_TYPES.CONTAINER);
  const groupButton=$('#groupSelection');if(groupButton)groupButton.disabled=groupDisabled;
+ const wrapButton=$('#wrapSelection');if(wrapButton)wrapButton.disabled=wrapDisabled;
  const bulkRename=$('#bulkRenameSelection');if(bulkRename)bulkRename.disabled=nodes.length<2||nodes.length>500||nodes.length!==ids.length||nodes.some(node=>node.id===current?.rootId||node.locked||isLockedParent(current,node));
  const primary=current&&state?.selection?.primaryId?getNode(current,state.selection.primaryId):null;
  const ungroupDisabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));
  const ungroupButton=$('#ungroupSelection');if(ungroupButton)ungroupButton.disabled=ungroupDisabled;
+ const mobileWrap=$('#mobileWrap');if(mobileWrap)mobileWrap.disabled=wrapDisabled;
  const mobileGroup=$('#mobileGroup');if(mobileGroup)mobileGroup.disabled=groupDisabled;
  const mobileUngroup=$('#mobileUngroup');if(mobileUngroup)mobileUngroup.disabled=ungroupDisabled;
  for(const [id,kind] of [['moveLayerUp','up'],['moveLayerDown','down'],['indentLayer','indent'],['outdentLayer','outdent']]){const button=$('#'+id);if(button)button.disabled=ids.length!==1||!primary||!getLayerMoveAction(current,primary.id,kind)}
@@ -5428,7 +5431,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  gridSpacingInput.addEventListener('input',()=>{clearGridSpacingError();requestAnimationFrame(positionCanvasAlignmentPopover)});
 
  const alignmentMenu=$('.canvas-alignment-menu');alignmentMenu?.addEventListener('toggle',()=>{if(alignmentMenu.open){const sizeMenu=$('#canvasViewportMenu');if(sizeMenu)sizeMenu.open=false;requestAnimationFrame(positionCanvasAlignmentPopover)}else resetCanvasAlignmentPopoverPosition()});window.addEventListener('resize',()=>{if(alignmentMenu?.open)positionCanvasAlignmentPopover()},{passive:true});window.addEventListener('scroll',()=>{if(alignmentMenu?.open)positionCanvasAlignmentPopover()},{capture:true,passive:true});
- $('#selectTool').onclick=()=>syncCanvasToolButtons('select');$('#groupSelection').onclick=()=>{if(!$('#groupSelection').disabled)command('hierarchy.group')};$('#ungroupSelection').onclick=()=>{if(!$('#ungroupSelection').disabled)command('hierarchy.ungroup')};$('#moveLayerUp').onclick=()=>{if(!$('#moveLayerUp').disabled)moveSelectedLayer('up')};$('#moveLayerDown').onclick=()=>{if(!$('#moveLayerDown').disabled)moveSelectedLayer('down')};$('#indentLayer').onclick=()=>{if(!$('#indentLayer').disabled)moveSelectedLayer('indent')};$('#outdentLayer').onclick=()=>{if(!$('#outdentLayer').disabled)moveSelectedLayer('outdent')};$('#mobileGroup').onclick=()=>{if(!$('#mobileGroup').disabled)command('hierarchy.group')};$('#mobileUngroup').onclick=()=>{if(!$('#mobileUngroup').disabled)command('hierarchy.ungroup')};$('#mobileMultiDone').onclick=()=>finishMobileMultiSelect();$('#mobileMultiCancel').onclick=()=>cancelMobileMultiSelect();$('#panTool').onclick=()=>syncCanvasToolButtons('pan');
+ $('#selectTool').onclick=()=>syncCanvasToolButtons('select');$('#groupSelection').onclick=()=>{if(!$('#groupSelection').disabled)command('hierarchy.group')};$('#wrapSelection').onclick=()=>{if(!$('#wrapSelection').disabled)command('hierarchy.wrap')};$('#ungroupSelection').onclick=()=>{if(!$('#ungroupSelection').disabled)command('hierarchy.ungroup')};$('#moveLayerUp').onclick=()=>{if(!$('#moveLayerUp').disabled)moveSelectedLayer('up')};$('#moveLayerDown').onclick=()=>{if(!$('#moveLayerDown').disabled)moveSelectedLayer('down')};$('#indentLayer').onclick=()=>{if(!$('#indentLayer').disabled)moveSelectedLayer('indent')};$('#outdentLayer').onclick=()=>{if(!$('#outdentLayer').disabled)moveSelectedLayer('outdent')};$('#mobileGroup').onclick=()=>{if(!$('#mobileGroup').disabled)command('hierarchy.group')};$('#mobileWrap').onclick=()=>{if(!$('#mobileWrap').disabled)command('hierarchy.wrap')};$('#mobileUngroup').onclick=()=>{if(!$('#mobileUngroup').disabled)command('hierarchy.ungroup')};$('#mobileMultiDone').onclick=()=>finishMobileMultiSelect();$('#mobileMultiCancel').onclick=()=>cancelMobileMultiSelect();$('#panTool').onclick=()=>syncCanvasToolButtons('pan');
  document.querySelectorAll('.canvas-devices button[data-device],.top-center button[data-device]').forEach(b=>b.onclick=()=>setDevice(b.dataset.device));
 
  const sizeInput=$('#canvasWidth'),heightInput=$('#canvasHeight'),foldInput=$('#canvasFoldToggle'),sizeMenu=$('#canvasViewportMenu'),sizeError=$('#canvasSizeError'),sizeRange=$('#canvasWidthRange'),sizePreset=$('#canvasDevicePreset');

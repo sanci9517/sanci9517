@@ -139,13 +139,15 @@ for(const width of [390,1366])test(`group and ungroup retain save/publish separa
   t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
   const base=`http://127.0.0.1:${server.address().port}`,mobile=width<=850,editor=await browser.newPage({viewport:{width,height:900},isMobile:mobile,hasTouch:mobile});
   editor.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push(error.message));
-  const openLayers=async(reload=false)=>{if(reload)await editor.reload();await editor.waitForFunction(()=>typeof window.sanciEditor?.showLeftTab==='function');await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));};
+  const openLayers=async(reload=false)=>{if(reload)await editor.reload();try{await editor.waitForFunction(()=>typeof window.sanciEditor?.showLeftTab==='function')}catch(error){throw new Error(`${error.message}; browser errors: ${errors.join(' | ')||'none'}`,{cause:error})}await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));};
   await editor.goto(`${base}/editor-v2/index.html?pageId=${pageId}`);await openLayers();
   const firstRow=editor.locator(`.layer-row[data-node-id="${first.id}"]`),secondRow=editor.locator(`.layer-row[data-node-id="${second.id}"]`),thirdRow=editor.locator(`.layer-row[data-node-id="${third.id}"]`);
   await firstRow.click();await thirdRow.press('Control+Space');
   await editor.waitForFunction(id=>document.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`)?.getAttribute('aria-selected')==='true',third.id);
   assert.equal(await editor.locator('#groupSelection').isDisabled(),true,'non-adjacent layers cannot be grouped because that would change public stacking order');
+  assert.equal(await editor.locator('#wrapSelection').isDisabled(),true,'non-adjacent layers cannot be wrapped out of public stacking order');
   assert.equal(await editor.locator('#mobileGroup').isDisabled(),true,'the mobile group action follows the same layer-order guard');
+  assert.equal(await editor.locator('#mobileWrap').isDisabled(),true,'the mobile wrapper action follows the same layer-order guard');
   await thirdRow.press('Control+Space');await secondRow.press('Control+Space');
   await editor.waitForFunction(id=>document.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`)?.getAttribute('aria-selected')==='true',second.id);
   const groupButton=editor.locator('#groupSelection');assert.equal(await groupButton.isEnabled(),true);
@@ -169,7 +171,7 @@ for(const width of [390,1366])test(`group and ungroup retain save/publish separa
 
   await editor.locator(`.layer-row[data-node-id="${groupId}"]`).click();
   const ungroupButton=editor.locator('#ungroupSelection');assert.equal(await ungroupButton.isEnabled(),true);
-  await ungroupButton.click();assert.equal(await editor.locator(`.layer-row[data-node-id="${groupId}"]`).count(),0);assert.equal(posts.length,2,'ungroup is a local draft edit');
+  await ungroupButton.click();try{await editor.locator(`.layer-row[data-node-id="${groupId}"]`).waitFor({state:'detached'})}catch(error){throw new Error(`${error.message}; status=${await editor.locator('#saveStatus').textContent()}; errors=${errors.join(' | ')||'none'}; buttonDisabled=${await ungroupButton.isDisabled()}`,{cause:error})}assert.equal(await editor.locator(`.layer-row[data-node-id="${groupId}"]`).count(),0);assert.equal(posts.length,2,'ungroup is a local draft edit');
   await editor.locator(mobile?'#mobileUndo':'#undo').click();await editor.locator(`.layer-row[data-node-id="${groupId}"]`).waitFor();
   await editor.locator(mobile?'#mobileRedo':'#redo').click();await editor.locator(`.layer-row[data-node-id="${groupId}"]`).waitFor({state:'detached'});
   await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
@@ -180,6 +182,28 @@ for(const width of [390,1366])test(`group and ungroup retain save/publish separa
   assert.equal(posts.length,4);assert.equal(posts[3].publish,true);assert.equal(published.pages[pageId].nodes[groupId],undefined);
   await publicPage.reload();await publicPage.waitForFunction(()=>document.querySelectorAll('.visual-editor-node').length>=2);
   assert.equal(await publicFirst.evaluate(el=>el.parentElement.classList.contains('visual-card')),false,'published ungroup renders the children as siblings');
+  if(mobile){
+    const touch={pointerId:91,pointerType:'touch',isPrimary:true,button:0,buttons:1,clientX:20,clientY:20};
+    await firstRow.dispatchEvent('pointerdown',touch);await editor.waitForTimeout(500);await editor.locator('#mobileMultiSelectBar:not([hidden])').waitFor();await firstRow.dispatchEvent('pointerup',{...touch,buttons:0});
+    await secondRow.dispatchEvent('pointerdown',{...touch,pointerId:92});await secondRow.dispatchEvent('pointerup',{...touch,pointerId:92,buttons:0});
+    await editor.waitForFunction(()=>document.querySelector('#mobileSelectionCount')?.textContent==='2 elem kijelölve');
+  }else{await firstRow.click();await secondRow.press('Control+Space')}
+  assert.equal(await editor.locator('#wrapSelection').isEnabled(),true,'contiguous siblings expose the desktop wrapper action');
+  assert.equal(await editor.locator('#mobileWrap').isEnabled(),true,'the touch multi-select bar exposes the same valid wrapper action');
+  const wrapButton=editor.locator(mobile?'#mobileWrap':'#wrapSelection');
+  await wrapButton.click();
+  const wrapperRow=editor.locator('.layer-row.active'),wrapperId=await wrapperRow.getAttribute('data-node-id');
+  assert.ok(wrapperId&&wrapperId!==first.id&&wrapperId!==second.id);
+  assert.equal(posts.length,4,'wrapping only edits the local draft');
+  if(mobile){await editor.locator('#mobileMultiDone').click();await editor.locator('#mobileMultiSelectBar').waitFor({state:'hidden'})}
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.length,5);assert.equal(posts[4].publish,false);assert.ok(published.pages[pageId].nodes[wrapperId]===undefined,'Save does not publish the wrapper');
+  assert.equal(draft.pages[pageId].nodes[wrapperId].type,NODE_TYPES.CONTAINER);
+  assert.deepEqual(draft.pages[pageId].nodes[wrapperId].children,[first.id,second.id]);
+  await openLayers(true);await editor.locator(`.layer-row[data-node-id="${wrapperId}"]`).waitFor();
+  assert.deepEqual(draft.pages[pageId].nodes[wrapperId].children,[first.id,second.id],'reload preserves wrapper and child stacking order');
+  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
+  assert.equal(posts.length,6);assert.equal(posts[5].publish,true);assert.deepEqual(published.pages[pageId].nodes[wrapperId].children,[first.id,second.id]);
   assert.deepEqual(errors,[]);
 });
 
