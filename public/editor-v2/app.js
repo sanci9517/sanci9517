@@ -8,7 +8,7 @@ import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-dr
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261208-editor-d-function-v3';
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261209-editor-text-replace-name-safety-v2';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261214-editor-media-search-v3';
-import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-anchor-deletion-v1';
+import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectPageReferenceUsages,collectPageRouteAnchorUsages} from './core/page-reference-usages.js?v=20261220-d06-cross-page-anchor-audit-v2';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';

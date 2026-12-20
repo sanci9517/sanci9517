@@ -3,6 +3,7 @@ import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child
 import {collectPageAnchorReferences} from './page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
 
 const MAX_REFERENCES=5000;
+const MAX_REFERENCE_SCAN=50000;
 const MAX_PREVIEW_LINES=8;
 
 /**
@@ -26,10 +27,16 @@ export function buildHierarchyDeletionPreview(page,rootIds){
     if(nodeIds.size>MAX_PAGE_NODE_COUNT)return {complete:false,reason:'A vizsgálati korlát túllépve.',nodeIds:[],references:[]};
     for(const childId of node.children)pending.push(childId);
   }
-  const references=[];
+  const references=[];let scanned=0;
   for(const source of Object.values(page.nodes)){
-    if(!source||typeof source.id!=='string'||!Array.isArray(source.interactions))continue;
+    if(!source||typeof source!=='object'||Array.isArray(source)||typeof source.id!=='string')return {complete:false,reason:'A rétegnyilvántartás hibás; a függőségi előnézet nem teljes.',nodeIds:[...nodeIds],references:[]};
+    if(source.interactions===undefined)continue;
+    if(!Array.isArray(source.interactions))return {complete:false,reason:'Egy réteg oldalinterakciói nem vizsgálhatók teljesen.',nodeIds:[...nodeIds],references:[]};
     for(const interaction of source.interactions){
+      scanned++;
+      if(scanned>MAX_REFERENCE_SCAN)return {complete:false,reason:'Az oldalinterakciók vizsgálati korlátja túllépve.',nodeIds:[...nodeIds],references:[]};
+      if(!interaction||typeof interaction!=='object'||Array.isArray(interaction)||typeof interaction.targetId!=='string')
+        return {complete:false,reason:'Egy oldalinterakció hibás; a függőségi előnézet nem teljes.',nodeIds:[...nodeIds],references:[]};
       if(!nodeIds.has(interaction?.targetId))continue;
       if(references.length>=MAX_REFERENCES)return {complete:false,reason:'Túl sok hivatkozás van az előnézet korlátjához.',nodeIds:[...nodeIds],references:[]};
       references.push({

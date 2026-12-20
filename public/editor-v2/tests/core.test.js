@@ -26,7 +26,7 @@ import {legacyBackgroundGradient,legacyBackgroundCompound} from '../core/backgro
 import {tokenReference} from '../core/design-tokens.js';
 import { validatePublishDocument } from '../../../src/core/editor-validation.ts';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
-import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-anchor-deletion-v1';
+import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectPageAnchorReferences} from '../core/page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
 import {collectPageReferenceUsages,collectPageRouteAnchorUsages} from '../core/page-reference-usages.js?v=20261220-edt011-cross-page-anchor-usages-v1';
 
@@ -115,6 +115,24 @@ test('layer deletion preview lists page-action dependants and fails closed on in
   const incomplete=buildHierarchyDeletionPreview(broken,[group.id]);
   assert.equal(incomplete.complete,false);
   assert.match(formatHierarchyDeletionPreview(incomplete),/hiányzik/);
+});
+
+test('layer deletion preview fails closed on malformed or unbounded page-action inventories',()=>{
+  const document=createDocument(),page=document.pages[document.activePageId],root=page.nodes[page.rootId];
+  const target=createNode(NODE_TYPES.TABS,{parentId:root.id,name:'Törlendő cél'});
+  const source=createNode(NODE_TYPES.BUTTON,{parentId:root.id,name:'Forrás'});
+  page.nodes[target.id]=target;page.nodes[source.id]=source;root.children.push(target.id,source.id);
+  for(const interactions of [{targetId:target.id},[null],[{action:'scroll-to'}]]){
+    source.interactions=interactions;
+    const preview=buildHierarchyDeletionPreview(page,[target.id]);
+    assert.equal(preview.complete,false,'malformed interaction data must not produce a partial dependency preview');
+    assert.deepEqual(preview.references,[],'no incomplete references are presented as complete');
+  }
+  source.interactions=Array.from({length:50001},()=>({targetId:'unrelated-target'}));
+  const oversized=buildHierarchyDeletionPreview(page,[target.id]);
+  assert.equal(oversized.complete,false,'the bounded scan rejects a model with too many unrelated Page Actions');
+  assert.match(oversized.reason,/vizsgálati korlát/);
+  assert.deepEqual(oversized.references,[]);
 });
 
 test('layer deletion preview finds typed same-page anchor links and rejects ambiguous surviving targets',()=>{
