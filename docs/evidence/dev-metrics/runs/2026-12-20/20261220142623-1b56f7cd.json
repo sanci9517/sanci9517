@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261220142623-1b56f7cd",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T14:26:23.117Z",
+  "finished_at": "2026-12-20T14:42:53.124Z",
+  "wall_seconds": 990,
+  "paused_seconds": 0,
+  "measured_seconds": 990,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Added tenant-catalog checks for canonical page-only links; deployed and exact-SHA CI verified",
+  "evidence": [
+    "docs/evidence/editor-d06-cross-page-route-only-audit-2026-12-20.md",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Editor 754/754; browser 2/2; cache 19/19; typecheck/traceability/plan; CI 6/6; Worker 100%; D1 SELECT 0 writes",
+  "started_revision": "af37183885bbbb07b3b6f1838274f8fe45f9c78f",
+  "finished_revision": "505ebdd7c2622b5b8af0005641584e9c62efdbc2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
