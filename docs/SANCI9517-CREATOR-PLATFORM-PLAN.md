@@ -1,8 +1,10 @@
-## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-19
+## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-20
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED. A terv szerkezeti egyszerűsítése nem termékelfogadás, nem runtime release és nem változtatja meg a jelenlegi Editor-kurzort.
+
+**2026-12-20 — EDT-011 / rétegfa UI-only elkülönítés (részkiadás):** az Editor Layers nézetében a kijelölt részfák és szülőútvonalaik ideiglenesen elkülöníthetők, a keresés a látható izolált fára szűkül, fiókváltás és újratöltés nem őrzi meg a nézetet. Helyi Editor Core **743/743**, célzott Chromium **18/18**, cache-contract **19/19**, isolation unit **3/3**, TypeScript, plan contract **22/22**, migration gate és Wrangler dry-run PASS. Végleges runtime commit `517ac2ef2e0f14495cca0adbf4dcba9715021be5`; éles deployment `5b432482-da11-428b-9851-839de0ce08ca`, Worker `8aeeb0c0-b3ce-4839-b1c6-9a12847c4972` **100%**, health és exact-source smoke PASS. Exact-SHA Editor Core **#4443**, F0 **#2717**, Twitch **#3814**, Canonical Plan **#1712** és Active Point Audit **#1267** mind PASS. A rétegfa drag teszt célpontjának látható görgetését is rögzíti a második runtime commit. Ez nem valósít meg virtualizációt vagy teljes EDT-011/D-06 acceptance-t; [részletes bizonyíték és nyitott feltételek](evidence/editor-d06-layer-isolation-2026-12-20.md).
 
 **Kötelező platformelv (2026-12-14, OPEN).** Minden meglévő és új modul többfelhasználós. Az ellenőrzött regisztráció automatikusan létrehozza a Creator saját munkaterét, webcímét és elkülönített szolgáltatásait. A második Creator teljes folyamatát az első eredménycsoportban kell igazolni a Visual Editorral együtt. A részletes követelményeket és az elfogadási próbát a 48.A rögzíti. A közös V3 Admin minden meglévő és új alkotói fióknak ugyanazt a kiadott funkciókészletet adja a saját munkaterén, a regisztráció módjától és a webhely címétől függetlenül. Külön korlátozott Creator-admin nem lehet végállapot.
 
