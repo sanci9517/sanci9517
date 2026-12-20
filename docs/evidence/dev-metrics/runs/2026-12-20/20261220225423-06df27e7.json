@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261220225423-06df27e7",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T22:54:23.371Z",
+  "finished_at": "2026-12-20T22:56:59.395Z",
+  "wall_seconds": 156,
+  "paused_seconds": 0,
+  "measured_seconds": 156,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Regenerated the 396-ID source crosswalk for the verified Editor asset fix and kept the canonical plan under its byte limit; local plan contract and active-point audit pass, hosted follow-up checks pending.",
+  "evidence": [
+    "docs/evidence/feature-traceability.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "0921f2abeef0f84083f55be47a28adcc9a530cd3",
+  "finished_revision": "0921f2abeef0f84083f55be47a28adcc9a530cd3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
