@@ -16,4 +16,13 @@ Verification performed:
 - `node --check public/editor-v2/app.js`, `git diff --check`, and Wrangler deploy dry-run passed. The dry-run packaged 557 assets (3326.72 KiB, 722.81 KiB gzip).
 - Fresh production D1 preflight used one read-only SELECT: **46 pages**, **793 editor revisions**, **42 media rows**, latest marker `0078_media_asset_caption.sql`; **882 rows read, 0 written**.
 
-The feature code is ready for the `v2/foundation` release flow. No D1 migration or mutation was required. D-06 remains open pending the remaining implementation, full Editor scope, tenant-isolation evidence, and the deferred manual acceptance block.
+Release verification:
+
+- Runtime commit: `7a3ca704cf5faa7070de9393cd871dbe2f5a37c3` on `v2/foundation`.
+- `npm run deploy:safe` passed the migration safety gate and deployed existing Worker `sanci9517-streamer-brand`; no D1 migration was applied.
+- Wrangler reports the deployed version `4bbfd3dc-0e6d-48bc-807f-adee7336eabf` at **100%**.
+- Production `/api/health` returned **200**. SHA-256 readback matched local bytes for Editor index (`70dfa143d1f427d586ebb7f1a398f160da9550baa9a1f3244ec47cf58ac554f4`), app (`77e2b7c70e1b93ab085b10517a84b3ff92633cdceb6a0545a5586169cf0f71b8`), commands (`b1c8b96fe17ed0e03def3c8f99022421dac1c8774cab923920b1e710d8725721`), and templates CSS (`6b8d1669ad6945b03f317603b5053ed76a38902618e8310855d07b71de46a3b5`). Production source-smoke passed.
+- D1 postflight repeated the same counts and migration marker, again **882 rows read, 0 written**.
+- GitHub Actions for this commit passed: Editor Core Test `50605168395` (including all 12 layout shards), Twitch Integration Check `50605168414`, F0 baseline `50605168411`, Canonical Creator Platform Plan `50605168476`, Canonical Plan Active Point Audit `50605168468`, and Production Worker source smoke `50605168337`. The Twitch deploy job was skipped because this was not a Twitch release.
+
+No D1 migration or mutation was required. D-06 remains open pending remaining implementation, full Editor scope, tenant-isolation evidence, and the deferred manual acceptance block.
