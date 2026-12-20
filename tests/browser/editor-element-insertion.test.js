@@ -731,6 +731,12 @@ test('Layers hierarchy reparent works with desktop drag and touch long-press, wi
   assert.deepEqual(await positionalDrop(textId,sectionId,.1),{preview:'before',remaining:0},'the upper edge moves the item to the target’s sibling list');
   assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[textId,sectionId]);
   assert.equal(await nestedText().count(),0);
+  const writesBeforeLeafDrop=writes.length;
+  assert.deepEqual(await positionalDrop(sectionId,textId,.5),{preview:'before',remaining:0},'a leaf offers a sibling reorder instead of an invalid inside target');
+  assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[sectionId,textId],'dropping on a non-container never nests a child in it');
+  await tab.locator('#undo').click();
+  assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[textId,sectionId],'Undo restores the original order after the safe sibling interpretation');
+  assert.equal(writes.length,writesBeforeLeafDrop,'the leaf drop and its undo send no Save or Publish request');
   assert.deepEqual(writes.map(r=>r.publish),[false,true],'positional drops never save or publish implicitly');
   await tab.locator('#undo').click();assert.equal(await nestedText().count(),1,'positional drop is undone in one step');
 
