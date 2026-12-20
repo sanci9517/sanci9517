@@ -335,3 +335,66 @@ test('native HTML5 layer drag reorders the draft and only Publish changes the pu
   assert.ok(publicOrder.indexOf(second.id)<publicOrder.indexOf(first.id),'the published renderer exposes the reordered nodes in the new order');
   assert.deepEqual(errors,[]);
 });
+
+for(const width of [390,1366])test(`bulk layer rename previews atomically and saves separately from Publish at ${width}px`,async t=>{
+  const document=createDocument(),pageId=document.activePageId,page=document.pages[pageId],rootId=page.rootId;
+  const first=createNode(NODE_TYPES.TEXT,{name:'Hero [draft] one',parentId:rootId,props:{text:'First content'}});
+  const second=createNode(NODE_TYPES.TEXT,{name:'Hero [draft] two',parentId:rootId,props:{text:'Second content'}});
+  page.nodes[first.id]=first;page.nodes[second.id]=second;page.nodes[rootId].children.push(first.id,second.id);
+  let draft=structuredClone(document),published=structuredClone(document),version=1;
+  const posts=[],errors=[],publicRoot=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'bulk-rename',title:'Bulk rename',content:draft,revision:version,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(request.document);
+      return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'bulk-rename',title:'Bulk rename',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Bulk rename test'}});
+    const asset=url.pathname==='/p/bulk-rename'?'/visual-page.html':url.pathname,file=resolve(publicRoot,'.'+asset);
+    if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const base=`http://127.0.0.1:${server.address().port}`,mobile=width<=850,editor=await browser.newPage({viewport:{width,height:900},isMobile:mobile,hasTouch:mobile});
+  editor.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push(error.message));
+  await editor.goto(`${base}/editor-v2/index.html?pageId=${pageId}`);await editor.waitForFunction(()=>typeof window.sanciEditor?.showLeftTab==='function');await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+  const firstRow=editor.locator(`.layer-row[data-node-id="${first.id}"]`),secondRow=editor.locator(`.layer-row[data-node-id="${second.id}"]`),bulkButton=editor.locator('#bulkRenameSelection');
+  assert.equal(await bulkButton.isDisabled(),true,'bulk rename requires multiple selected layers');
+  await firstRow.click();await firstRow.focus();await editor.keyboard.press('Shift+ArrowDown');
+  await editor.waitForFunction(id=>document.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`)?.getAttribute('aria-selected')==='true',second.id);
+  assert.equal(await bulkButton.isEnabled(),true);
+  await bulkButton.click();await editor.locator('#bulkRenameDialog').waitFor({state:'visible'});
+  await editor.locator('#bulkRenameSearch').fill('[draft]');await editor.locator('#bulkRenameReplace').fill('$& <img src=x>');
+  const preview=editor.locator('#bulkRenamePreview li');await editor.waitForFunction(()=>document.querySelectorAll('#bulkRenamePreview li').length===2);
+  assert.match(await preview.first().textContent(),/Hero \$& <img src=x> one/,'replacement syntax is treated as literal text in the preview');
+  assert.equal(await editor.locator('#bulkRenamePreview img').count(),0,'preview renders untrusted replacement text as text');
+  assert.match(await editor.locator('#bulkRenameStatus').textContent(),/2 rétegnév változik/);
+  await editor.locator('#applyBulkRename').click();
+  assert.equal(posts.length,0,'bulk rename is a draft edit and does not save or publish');
+  assert.equal(await firstRow.locator('strong').textContent(),'Hero $& <img src=x> one');
+  assert.equal(await secondRow.locator('strong').textContent(),'Hero $& <img src=x> two');
+  const undo=editor.locator(mobile?'#mobileUndo':'#undo'),redo=editor.locator(mobile?'#mobileRedo':'#redo');
+  await undo.click();assert.equal(await firstRow.locator('strong').textContent(),'Hero [draft] one');
+  await redo.click();assert.equal(await firstRow.locator('strong').textContent(),'Hero $& <img src=x> one');
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.length,1);assert.equal(posts[0].publish,false);
+  assert.equal(draft.pages[pageId].nodes[first.id].name,'Hero $& <img src=x> one');
+  assert.equal(published.pages[pageId].nodes[first.id].name,'Hero [draft] one','Save does not update published layer labels');
+  await editor.reload();await editor.waitForFunction(()=>typeof window.sanciEditor?.showLeftTab==='function');await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+  assert.equal(await editor.locator(`.layer-row[data-node-id="${first.id}"] strong`).textContent(),'Hero $& <img src=x> one','reload restores the saved bulk rename');
+  const publicBefore=await fetch(`${base}/api/public/pages?slug=bulk-rename`).then(response=>response.json());
+  assert.equal(publicBefore.data.content.nodes[first.id].name,'Hero [draft] one','the public endpoint remains unchanged after Save');
+  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
+  assert.equal(posts.length,2);assert.equal(posts[1].publish,true);
+  const publicAfter=await fetch(`${base}/api/public/pages?slug=bulk-rename`).then(response=>response.json());
+  assert.equal(publicAfter.data.content.nodes[first.id].name,'Hero $& <img src=x> one','only explicit Publish exposes the new layer metadata');
+  assert.deepEqual(errors,[]);
+});

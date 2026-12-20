@@ -1069,6 +1069,43 @@ test('group and ungroup each use one history entry and undo/redo restore exact d
   assertValidEditorDocument(state.document);
 });
 
+test('bulk layer rename uses one atomic history entry and preserves literal replacement text',()=>{
+ const state=createEditorState(),rootId=activePage(state).rootId;
+ execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId,name:'Hero copy one'}});const first=state.selection.primaryId;
+ execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId,name:'Hero copy two'}});const second=state.selection.primaryId;
+ execute(state,{type:'selection.set',payload:{ids:[first,second],primaryId:second}});
+ const before=structuredClone(state.document),historyBefore=state.history.past.length;
+ execute(state,{type:'hierarchy.rename',payload:{search:'copy',replace:'$& & [final]',nodeIds:[first,second]}});
+ assert.equal(activePage(state).nodes[first].name,'Hero $& & [final] one');
+ assert.equal(activePage(state).nodes[second].name,'Hero $& & [final] two');
+ assert.deepEqual(state.selection.ids,[first,second]);assert.equal(state.history.past.length,historyBefore+1,'one multi-layer rename creates exactly one Undo entry');
+ const after=structuredClone(state.document);
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+ execute(state,{type:'history.redo'});assert.deepEqual(state.document,after);
+ assertValidEditorDocument(state.document);
+});
+
+test('bulk layer rename rejects locked, root, unmatched, and invalid results without partial edits',()=>{
+ const state=createEditorState(),rootId=activePage(state).rootId;
+ execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId,name:'Hero'}});const first=state.selection.primaryId;
+ execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId,name:'Hero beta'}});const second=state.selection.primaryId;
+ execute(state,{type:'element.lock.set',payload:{nodeId:second,locked:true}});
+ execute(state,{type:'selection.set',payload:{ids:[first,second]}});
+ let before=structuredClone(state.document);
+ assert.throws(()=>execute(state,{type:'hierarchy.rename',payload:{search:'Hero',replace:'Creator'}}),/locked/i);
+ assert.deepEqual(state.document,before,'a locked selection rejects the whole batch');
+ execute(state,{type:'selection.set',payload:{ids:[rootId,first]}});before=structuredClone(state.document);
+ assert.throws(()=>execute(state,{type:'hierarchy.rename',payload:{search:'Hero',replace:'Creator'}}),/Root cannot be renamed/);
+ assert.deepEqual(state.document,before,'root cannot be renamed and no peer is changed');
+ execute(state,{type:'element.lock.set',payload:{nodeId:second,locked:false}});execute(state,{type:'selection.set',payload:{ids:[first,second]}});before=structuredClone(state.document);
+ assert.throws(()=>execute(state,{type:'hierarchy.rename',payload:{search:'missing',replace:'Creator'}}),/not found/);
+ assert.deepEqual(state.document,before,'an unmatched search creates no history or document change');
+ assert.throws(()=>execute(state,{type:'hierarchy.rename',payload:{search:'Hero',replace:''}}),/empty or overlong/);
+ assert.deepEqual(state.document,before,'an empty result rejects all changes');
+ assert.throws(()=>execute(state,{type:'hierarchy.rename',payload:{search:'Hero',replace:'x'.repeat(160)}}),/overlong/);
+ assert.deepEqual(state.document,before,'an overlong result rejects all changes');
+});
+
 test('undo and redo restore exact document snapshots', () => {
   const state = createEditorState();
   const initial = structuredClone(state.document);

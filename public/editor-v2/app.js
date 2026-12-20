@@ -15,7 +15,7 @@ import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-function-v3';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-function-v3';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261219-layout-context-write-guard-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261220-bulk-layer-rename-v1';
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261208-editor-d-function-v3';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261208-editor-d-function-v3';
@@ -132,6 +132,7 @@ async function loadEditorTokens(){
 let statePreview='none';
 let activeMotionPreview=null,sharedMotionTimeline=null;
 let pendingLayerRename=null;
+let bulkRenameScope=null;
 const MAX_ACCOUNT_LAYER_TREE_PAGES=24;
 const MAX_ACCOUNT_COLLAPSED_LAYER_NODES=96;
 let collapsedLayerNodesByPage=new Map();
@@ -1222,7 +1223,31 @@ async function loadPaletteFavorites(){
  }catch{paletteFavoritesUserId=null;paletteFavoriteTypes=[];templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;renderCanvasDevicePresetOptions();canvasAlignmentAccount.invalidate();if(status)status.textContent='A kedvencek betöltése most nem érhető el.'}
  paletteFavoritesReady=true;renderPalette($('#elementSearch')?.value||'');renderPageStartCards();
 }
-function syncHierarchyActions(){const current=page();const ids=state?.selection?.ids||[];const nodes=current?ids.map(id=>getNode(current,id)).filter(Boolean):[];const sameParent=nodes.length>=2&&nodes.every(node=>node.parentId===nodes[0].parentId);const groupLocked=nodes.some(node=>node.locked||isLockedParent(current,node));const groupButton=$('#groupSelection');if(groupButton){groupButton.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId)}const primary=current&&state?.selection?.primaryId?getNode(current,state.selection.primaryId):null;const ungroupButton=$('#ungroupSelection');if(ungroupButton)ungroupButton.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));const mobileGroup=$('#mobileGroup');if(mobileGroup)mobileGroup.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId);const mobileUngroup=$('#mobileUngroup');if(mobileUngroup)mobileUngroup.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));for(const [id,kind] of [['moveLayerUp','up'],['moveLayerDown','down'],['indentLayer','indent'],['outdentLayer','outdent']]){const button=$('#'+id);if(button)button.disabled=ids.length!==1||!primary||!getLayerMoveAction(current,primary.id,kind)}}
+function syncHierarchyActions(){const current=page();const ids=state?.selection?.ids||[];const nodes=current?ids.map(id=>getNode(current,id)).filter(Boolean):[];const sameParent=nodes.length>=2&&nodes.every(node=>node.parentId===nodes[0].parentId);const groupLocked=nodes.some(node=>node.locked||isLockedParent(current,node));const groupButton=$('#groupSelection');if(groupButton){groupButton.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId)}const bulkRename=$('#bulkRenameSelection');if(bulkRename)bulkRename.disabled=nodes.length<2||nodes.length>500||nodes.length!==ids.length||nodes.some(node=>node.id===current?.rootId||node.locked||isLockedParent(current,node));const primary=current&&state?.selection?.primaryId?getNode(current,state.selection.primaryId):null;const ungroupButton=$('#ungroupSelection');if(ungroupButton)ungroupButton.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));const mobileGroup=$('#mobileGroup');if(mobileGroup)mobileGroup.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId);const mobileUngroup=$('#mobileUngroup');if(mobileUngroup)mobileUngroup.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));for(const [id,kind] of [['moveLayerUp','up'],['moveLayerDown','down'],['indentLayer','indent'],['outdentLayer','outdent']]){const button=$('#'+id);if(button)button.disabled=ids.length!==1||!primary||!getLayerMoveAction(current,primary.id,kind)}}
+function updateBulkRenamePreview(){
+ const dialog=$('#bulkRenameDialog'),list=$('#bulkRenamePreview'),status=$('#bulkRenameStatus'),apply=$('#applyBulkRename'),error=$('#bulkRenameError');if(!dialog||!list||!status||!apply||!bulkRenameScope)return;
+ list.replaceChildren();error.hidden=true;error.textContent='';apply.disabled=true;
+ const current=page(),search=$('#bulkRenameSearch').value,replace=$('#bulkRenameReplace').value,ids=bulkRenameScope.ids;
+ if(!current||current.id!==bulkRenameScope.pageId){status.textContent='Az aktív oldal megváltozott. Zárd be és nyisd meg újra az előnézetet.';error.hidden=false;error.textContent=status.textContent;return}
+ if(!search.trim()){status.textContent='Adj meg keresett szöveget az előnézethez.';return}
+ if(search.length>160||replace.length>160){status.textContent='A keresés és a csere legfeljebb 160 karakter lehet.';return}
+ const nodes=ids.map(id=>getNode(current,id));if(nodes.length<2||nodes.some(node=>!node||node.id===current.rootId||node.locked||isLockedParent(current,node))){status.textContent='A kijelölés közben megváltozott vagy zárolt réteget tartalmaz. Semmi nem módosítható.';error.hidden=false;error.textContent=status.textContent;return}
+ const changes=nodes.map(node=>({node,name:String(node.name||node.type).split(search).join(replace).trim()})),invalid=changes.find(item=>!item.name||item.name.length>160);
+ if(invalid){status.textContent='A csere üres vagy 160 karakternél hosszabb nevet eredményez. Semmi nem módosítható.';error.hidden=false;error.textContent=status.textContent;return}
+ const changed=changes.filter(item=>item.name!==item.node.name);
+ for(const item of changed){const line=document.createElement('li'),before=document.createElement('span'),after=document.createElement('strong');before.textContent=item.node.name||item.node.type;after.textContent=item.name;line.append(before,document.createTextNode(' → '),after);list.append(line)}
+ status.textContent=changed.length?`${changed.length} rétegnév változik; ${changes.length-changed.length} változatlan marad.`:'A keresett szöveg egyik kijelölt névben sem található.';
+ apply.disabled=!changed.length;
+}
+function mountBulkRename(){
+ const dialog=$('#bulkRenameDialog'),trigger=$('#bulkRenameSelection'),form=$('#bulkRenameForm');if(!dialog||!trigger||!form)return;
+ const close=()=>{bulkRenameScope=null;dialog.close();trigger.focus()};
+ const open=()=>{if(trigger.disabled||!flushLayerRename())return;const current=page(),ids=[...(state?.selection?.ids||[])];if(!current||ids.length<2)return;bulkRenameScope={pageId:current.id,ids};$('#bulkRenameSearch').value='';$('#bulkRenameReplace').value='';$('#bulkRenamePreview').replaceChildren();$('#bulkRenameError').hidden=true;updateBulkRenamePreview();dialog.showModal();$('#bulkRenameSearch').focus()};
+ trigger.onclick=open;$('#closeBulkRename').onclick=close;$('#cancelBulkRename').onclick=close;
+ $('#bulkRenameSearch').addEventListener('input',updateBulkRenamePreview);$('#bulkRenameReplace').addEventListener('input',updateBulkRenamePreview);
+ form.addEventListener('submit',event=>{event.preventDefault();event.stopPropagation();if(!bulkRenameScope)return;updateBulkRenamePreview();if($('#applyBulkRename').disabled)return;const scope=bulkRenameScope;if(page()?.id!==scope.pageId){updateBulkRenamePreview();return}const search=$('#bulkRenameSearch').value,replace=$('#bulkRenameReplace').value;if(command('hierarchy.rename',{nodeIds:scope.ids,search,replace})){bulkRenameScope=null;dialog.close();render();setStatus('A kijelölt rétegek átnevezve a piszkozatban — Mentés szükséges.');syncPublishControls();$('#bulkRenameSelection').focus()}});
+ dialog.addEventListener('close',()=>{bulkRenameScope=null});
+}
 function syncMobileMultiSelectUI(){const bar=$('#mobileMultiSelectBar');if(!bar)return;bar.hidden=!mobileTouch.active;const count=$('#mobileSelectionCount');if(count)count.textContent=`${state?.selection?.ids?.length||0} elem kijelölve`;syncHierarchyActions()}
 // Guard the live draft before changing the model selection, selection range,
 // inline edit target or gesture state. A blocked render alone is too late.
@@ -5274,6 +5299,7 @@ function setDevice(device,{width=sizes[device],fit=false,height,fold,resetHeight
 document.addEventListener('DOMContentLoaded',()=>{
  mountLocalCrashRecovery();
  mountCommandPalette();
+ mountBulkRename();
  mountDesignAudit();
  diagnostics.init();
  window.__sanciEditorDiagnostics=diagnostics;
