@@ -41,6 +41,24 @@ test('no selection or an incompatible parent falls back to the root append posit
   assert.deepEqual(resolveElementInsertion(activePage(state),selectedId,NODE_TYPES.SECTION),{parentId:rootId,index:1});
 });
 
+test('grouping non-adjacent siblings is rejected atomically to preserve public layer order',()=>{
+  const state=createEditorState(createDocument()),rootId=activePage(state).rootId;
+  const ids=[];
+  for(const [name,text] of [['Első','Első'],['Középső','Középső'],['Utolsó','Utolsó']]){
+    execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId,name,props:{text}}});
+    ids.push(state.selection.primaryId);
+  }
+  const before=structuredClone(state.document),historyBefore=state.history.past.length;
+  assert.throws(()=>execute(state,{type:'hierarchy.group',payload:{nodeIds:[ids[0],ids[2]]}}),/contiguous.*preserve layer order/i);
+  assert.deepEqual(state.document,before,'a rejected non-adjacent group leaves the public order untouched');
+  assert.equal(state.history.past.length,historyBefore,'a rejected group does not create an undo record');
+
+  execute(state,{type:'hierarchy.group',payload:{nodeIds:[ids[0],ids[1]]}});
+  const groupId=state.selection.primaryId;
+  assert.deepEqual(activePage(state).nodes[groupId].children,[ids[0],ids[1]],'adjacent nodes still group in source order');
+  assert.deepEqual(activePage(state).nodes[rootId].children,[groupId,ids[2]],'grouping preserves the surrounding sibling order');
+});
+
 test('palette insertion cannot mutate a locked container and bubbles after its locked subtree',()=>{
   const state=createEditorState(createDocument());
   let page=activePage(state);
