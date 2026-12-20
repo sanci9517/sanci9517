@@ -27,8 +27,9 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom'}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false}={}){
   const first=treePage('page_first','Első oldal',{deep});
+  if(crossPageReference){first.page.slug='first-page';first.section.accessibility={...(first.section.accessibility||{}),id:'usage-anchor'};}
   for(let index=0;index<firstSiblings;index++){
     const node=createNode(NODE_TYPES.TEXT,{name:`Lista elem ${String(index+1).padStart(4,'0')}`,parentId:first.page.rootId,props:{text:`Elem ${index+1}`}});
     first.page.nodes[node.id]=node;first.page.nodes[first.page.rootId].children.push(node.id);
@@ -36,6 +37,11 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
   if(firstLeafId){const oldId=first.leaf.id;delete first.page.nodes[oldId];first.leaf.id=firstLeafId;first.page.nodes[firstLeafId]=first.leaf;first.section.children=first.section.children.map(id=>id===oldId?firstLeafId:id)}
   first.leaf.props.text=firstLeafText;
   const second=treePage('page_second','Második oldal',{deep:secondDeep});
+  let crossPageLink=null;
+  if(crossPageReference){
+    crossPageLink=createNode(NODE_TYPES.LINK,{name:'Másik oldal hivatkozása',parentId:second.page.nodes[second.page.rootId].id,props:{text:'Ugrás a célhoz',href:'/p/first-page#usage-anchor'}});
+    second.page.nodes[crossPageLink.id]=crossPageLink;second.page.nodes[second.page.rootId].children.push(crossPageLink.id);
+  }
   if(structured){
     const table=createNode(NODE_TYPES.TABLE,{name:'Strukturált táblázat',parentId:first.section.id,metadata:{contentVersion:1},props:{caption:'Márka',rows:[['Márka','Más'],['Adat','Márka']],header:true}});
     first.page.nodes[table.id]=table;first.section.children.push(table.id);first.table=table;
@@ -85,7 +91,7 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
     try{res.setHeader('content-type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
     catch{return res.writeHead(404).end()}
   });
-  return {server,first,second,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
+  return {server,first,second,crossPageLink,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
 }
 
 async function openPage(t,fixture,pageId,userId='user-a'){
@@ -137,6 +143,28 @@ test('layer expansion persists per page and account, filters stale IDs and stays
   assert.equal(await firstTab.page.locator('.layer-row').count(),3,'collapsed descendants stay out of the virtual accessibility tree');
   assert.deepEqual(fixture.saveWrites,[],'only the preference endpoint changes; Save and Publish are untouched');
   assert.deepEqual(firstTab.errors,[]);assert.deepEqual(secondTab.errors,[]);assert.deepEqual(otherUser.errors,[]);
+});
+
+test('layer reference inventory opens a verified cross-page route anchor without saving or publishing',async t=>{
+  const fixture=startServer({crossPageReference:true});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const editor=await openPage(t,fixture,fixture.first.page.id);
+  await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
+  await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
+  await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
+  assert.match(await editor.page.locator('#layerReferenceStatus').textContent(),/1 oldalútvonal/);
+  assert.match(await editor.page.locator('#layerReferenceList').textContent(),/Második oldal/);
+  assert.match(await editor.page.locator('#layerReferenceList').textContent(),/\/p\/first-page#usage-anchor/);
+  const referenceButton=editor.page.locator(`#layerReferenceList [data-reference-source-id="${fixture.crossPageLink.id}"]`);
+  assert.equal(await referenceButton.getAttribute('data-reference-source-page-id'),fixture.second.page.id);
+  await referenceButton.click();
+  await editor.page.locator('#layerReferenceDialog').waitFor({state:'hidden'});
+  await editor.page.waitForFunction(()=>document.querySelector('.page-row.active strong')?.textContent==='Második oldal');
+  await editor.page.waitForFunction(sourceId=>document.querySelector(`.layer-row[data-node-id="${sourceId}"]`),fixture.crossPageLink.id);
+  assert.match(await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.crossPageLink.id}"]`).getAttribute('class'),/\bactive\b/,'the source layer is selected after navigation');
+  assert.equal(await editor.page.locator('.page-row.active strong').textContent(),'Második oldal','the source layer opens on its own page');
+  assert.equal(fixture.saveWrites.length,0,'reference navigation does not save the source draft');
+  assert.deepEqual(editor.errors,[]);
 });
 
 test('failed account preference writes keep collapse local without changing page content',async t=>{

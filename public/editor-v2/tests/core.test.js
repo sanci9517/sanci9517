@@ -28,7 +28,7 @@ import { validatePublishDocument } from '../../../src/core/editor-validation.ts'
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-anchor-deletion-v1';
 import {collectPageAnchorReferences} from '../core/page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
-import {collectPageReferenceUsages} from '../core/page-reference-usages.js?v=20261220-edt011-reference-usage-v1';
+import {collectPageReferenceUsages,collectPageRouteAnchorUsages} from '../core/page-reference-usages.js?v=20261220-edt011-cross-page-anchor-usages-v1';
 
 test('selected layer reference inventory lists Page Actions and same-page anchors without changing the model',()=>{
   const document=createDocument(),page=document.pages[document.activePageId],root=page.nodes[page.rootId];
@@ -51,6 +51,30 @@ test('selected layer reference inventory lists Page Actions and same-page anchor
   const oversized=collectPageReferenceUsages(page,target.id);
   assert.equal(oversized.complete,false,'bounded traversal rejects an oversized Page Action inventory');
   assert.match(oversized.reason,/korlát/);
+});
+
+test('selected layer reference inventory finds cross-page route anchors and fails closed on incomplete catalogs',()=>{
+  const document=createDocument(),targetPage=document.pages[document.activePageId],targetRoot=targetPage.nodes[targetPage.rootId];
+  const target=createNode(NODE_TYPES.TABS,{parentId:targetRoot.id,name:'Cél fülek',accessibility:{id:'shared-anchor'}});
+  targetPage.nodes[target.id]=target;targetRoot.children.push(target.id);
+  const sourcePage=createPage({id:'source-page',name:'Forrásoldal',slug:'forras'}),sourceRoot=sourcePage.nodes[sourcePage.rootId];
+  const link=createNode(NODE_TYPES.LINK,{parentId:sourceRoot.id,name:'Másik oldalra mutató link',props:{text:'Tovább',href:'/p/cel?from=editor#shared-anchor'}});
+  sourcePage.nodes[link.id]=link;sourceRoot.children.push(link.id);
+  targetPage.slug='cel';document.pages[sourcePage.id]=sourcePage;
+  const catalog=[{id:targetPage.id,slug:'cel',title:'Céloldal',page:targetPage},{id:sourcePage.id,slug:'forras',title:'Forrásoldal',page:sourcePage}];
+  const before=JSON.stringify(document),inventory=collectPageReferenceUsages(targetPage,target.id,catalog);
+  assert.equal(inventory.complete,true);
+  assert.deepEqual(inventory.references.filter(reference=>reference.kind==='page-link').map(({sourcePageId,sourcePageName,sourceId,anchorId,href})=>({sourcePageId,sourcePageName,sourceId,anchorId,href})),[
+    {sourcePageId:sourcePage.id,sourcePageName:'Forrásoldal',sourceId:link.id,anchorId:'shared-anchor',href:'/p/cel?from=editor#shared-anchor'}
+  ]);
+  assert.equal(JSON.stringify(document),before,'cross-page inventory is read only');
+  assert.equal(collectPageReferenceUsages(targetPage,target.id,catalog.slice(1)).complete,false,'missing target page fails closed');
+  const duplicateRoute={...catalog[1],id:'duplicate-page',page:{...sourcePage,id:'duplicate-page'},slug:'cel'};
+  assert.equal(collectPageReferenceUsages(targetPage,target.id,[...catalog,duplicateRoute]).complete,false,'duplicate target route fails closed');
+  link.props.href='/p/cel#%E0%A4%A';
+  assert.equal(collectPageRouteAnchorUsages(sourcePage,'cel','shared-anchor').complete,true,'unsupported malformed fragments are ignored safely');
+  link.props.href=17;
+  assert.equal(collectPageRouteAnchorUsages(sourcePage,'cel','shared-anchor').complete,false,'malformed typed link data cannot produce a partial inventory');
 });
 
 test('page child-reference budget accepts its exact aggregate boundary and rejects overflow before traversal',()=>{

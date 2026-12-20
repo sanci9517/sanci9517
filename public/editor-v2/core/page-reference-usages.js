@@ -1,17 +1,102 @@
 import {PAGE_ACTIONS} from './page-interactions.js?v=20261208-editor-d-function-v3';
+import {effectiveAnchorId} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {collectPageAnchorReferences} from './page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
 
 const MAX_REFERENCES=5000;
 const MAX_REFERENCE_SCAN=50000;
+const MAX_CATALOG_PAGES=1000;
 
 function isRecord(value){return Boolean(value&&typeof value==='object'&&!Array.isArray(value))}
 function failure(reason){return {complete:false,reason,references:[]}}
+function pageName(page){return typeof page?.name==='string'&&page.name.trim()?page.name.trim():'Névtelen oldal'}
+function nodeName(node){return typeof node?.name==='string'&&node.name.trim()?node.name.trim():'Névtelen réteg'}
 
-/** Read-only inventory of Page Actions and same-page anchor links to one node. */
-export function collectPageReferenceUsages(page,targetId){
+function routeAnchor(href){
+  if(typeof href!=='string')return null;
+  const hash=href.indexOf('#');if(hash<1||hash===href.length-1)return null;
+  const route=href.slice(0,hash),query=route.indexOf('?'),path=query<0?route:route.slice(0,query);
+  if(!path.startsWith('/p/'))return null;
+  let slug,anchorId;try{slug=decodeURIComponent(path.slice(3));anchorId=decodeURIComponent(href.slice(hash+1))}catch{return null}
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(anchorId))return null;
+  return {slug,anchorId};
+}
+
+/**
+ * Read-only inventory of typed links from every supported href field to one
+ * canonical /p/<slug>#<anchor> route. The shared counter bounds all pages and
+ * rich-text trees together. Malformed or incomplete snapshots fail closed.
+ */
+export function collectPageRouteAnchorUsages(page,targetSlug,targetAnchorId,budget={scanned:0}){
+  if(!page||!isRecord(page.nodes)||Object.keys(page.nodes).length>MAX_PAGE_NODE_COUNT)return failure('Az oldalbeli útvonalhivatkozások nem vizsgálhatók teljesen.');
+  if(typeof targetSlug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetSlug))return failure('A céloldal útvonala hibás.');
+  if(typeof targetAnchorId!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(targetAnchorId))return failure('A célhorgony hibás.');
+  if(!budget||!Number.isSafeInteger(budget.scanned)||budget.scanned<0)return failure('A hivatkozásvizsgálati számláló hibás.');
+  const references=[];
+  const inspect=(source,href,path)=>{
+    budget.scanned++;
+    if(budget.scanned>MAX_REFERENCE_SCAN)return 'A hivatkozásvizsgálati korlát túllépve.';
+    const target=routeAnchor(href);
+    if(target?.slug!==targetSlug||target.anchorId!==targetAnchorId)return null;
+    if(references.length>=MAX_REFERENCES)return 'Túl sok útvonalhivatkozás van az előnézet korlátjához.';
+    references.push({sourceId:source.id,sourceName:nodeName(source),targetAnchorId,href,path,
+      location:path.join('.').replaceAll('.href','.hivatkozás').replaceAll('.url','.hivatkozás')});
+    return null;
+  };
+  const inspectOptional=(source,value,path)=>{
+    if(value===undefined)return null;
+    if(typeof value!=='string')return 'Egy hivatkozásmező hibás; a lista teljessége nem garantálható.';
+    return inspect(source,value,path);
+  };
+  for(const source of Object.values(page.nodes)){
+    if(!isRecord(source)||typeof source.id!=='string'||page.nodes[source.id]!==source)
+      return failure('A rétegnyilvántartás hibás; a hivatkozáslista hiányos lehet.');
+    if(source.props!==undefined&&!isRecord(source.props))return failure('Egy réteg tulajdonságai nem vizsgálhatók teljesen.');
+    const props=source.props||{};
+    for(const field of ['href','url']){
+      const error=inspectOptional(source,props[field],['props',field]);if(error)return failure(error);
+    }
+    if(props.cardContent!==undefined){
+      if(!isRecord(props.cardContent))return failure('A kártyahivatkozás nem vizsgálható teljesen.');
+      const error=inspectOptional(source,props.cardContent.actionHref,['props','cardContent','actionHref']);if(error)return failure(error);
+    }
+    if(props.items!==undefined){
+      if(!Array.isArray(props.items)||props.items.length>MAX_REFERENCE_SCAN-budget.scanned)return failure('Egy ismétlődő hivatkozáslista nem vizsgálható teljesen.');
+      for(let index=0;index<props.items.length;index++){
+        const item=props.items[index];if(!isRecord(item))return failure('Egy ismétlődő hivatkozáselem hibás.');
+        for(const field of ['href','url']){
+          const error=inspectOptional(source,item[field],['props','items',String(index),field]);if(error)return failure(error);
+        }
+      }
+    }
+    if(props.richText!==undefined){
+      if(!isRecord(props.richText)&&!Array.isArray(props.richText))return failure('A formázott szöveg hivatkozásai nem vizsgálhatók teljesen.');
+      const pending=[{value:props.richText,path:['props','richText']}],seen=new WeakSet();
+      while(pending.length){
+        const {value,path}=pending.pop();
+        if(!value||typeof value!=='object')continue;
+        if(seen.has(value))return failure('A formázott szöveg szerkezete nem vizsgálható teljesen.');
+        seen.add(value);budget.scanned++;
+        if(budget.scanned>MAX_REFERENCE_SCAN)return failure('A hivatkozásvizsgálati korlát túllépve.');
+        if(isRecord(value.link)){
+          const error=inspectOptional(source,value.link.href,[...path,'link','href']);if(error)return failure(error);
+        }else if(value.link!==undefined)return failure('A formázott hivatkozás szerkezete hibás.');
+        const entries=Array.isArray(value)?value.entries():Object.entries(value);
+        for(const [key,child] of entries){
+          if(key==='link')continue;
+          if(child&&typeof child==='object')pending.push({value:child,path:[...path,String(key)]});
+        }
+      }
+    }
+  }
+  return {complete:true,references};
+}
+
+/** Read-only inventory of Page Actions and anchors to one layer on one page. */
+export function collectPageReferenceUsages(page,targetId,pageCatalog=[]){
   if(!page||!isRecord(page.nodes)||Object.keys(page.nodes).length>MAX_PAGE_NODE_COUNT||typeof targetId!=='string'||!page.nodes[targetId])
     return failure('Az oldal hivatkozásai nem vizsgálhatók teljesen.');
+  if(!Array.isArray(pageCatalog)||pageCatalog.length>MAX_CATALOG_PAGES)return failure('Az oldalkatalógus nem vizsgálható teljesen.');
   const references=[];let scanned=0;
   for(const source of Object.values(page.nodes)){
     if(!isRecord(source)||typeof source.id!=='string'||page.nodes[source.id]!==source)
@@ -24,13 +109,38 @@ export function collectPageReferenceUsages(page,targetId){
       if(!isRecord(action)||typeof action.targetId!=='string')return failure('Egy oldalinterakció hibás; a lista teljessége nem garantálható.');
       if(action.targetId!==targetId)continue;
       if(references.length>=MAX_REFERENCES)return failure('Túl sok hivatkozás van az előnézet korlátjához.');
-      references.push({kind:'page-action',sourceId:source.id,sourceName:typeof source.name==='string'&&source.name.trim()?source.name:'Névtelen réteg',targetId,action:PAGE_ACTIONS[action.action]?.label||'Hibás vagy nem támogatott művelet',event:typeof action.event==='string'?action.event:'ismeretlen esemény'});
+      references.push({kind:'page-action',sourceId:source.id,sourceName:nodeName(source),targetId,action:PAGE_ACTIONS[action.action]?.label||'Hibás vagy nem támogatott művelet',event:typeof action.event==='string'?action.event:'ismeretlen esemény'});
     }
   }
   const anchors=collectPageAnchorReferences(page,new Set([targetId]));
   if(!anchors.complete)return failure(anchors.reason||'Az oldalbeli horgonyhivatkozások nem vizsgálhatók teljesen.');
   if(references.length+anchors.references.length>MAX_REFERENCES)return failure('Túl sok hivatkozás van az előnézet korlátjához.');
-  for(const reference of anchors.references)references.push({kind:'anchor',sourceId:reference.sourceId,sourceName:typeof page.nodes[reference.sourceId]?.name==='string'&&page.nodes[reference.sourceId].name.trim()?page.nodes[reference.sourceId].name:'Névtelen réteg',targetId:reference.targetId,anchorId:reference.anchorId,location:reference.path.join('.').replaceAll('.href','.hivatkozás').replaceAll('.url','.hivatkozás')});
-  references.sort((a,b)=>a.sourceName.localeCompare(b.sourceName,'hu')||a.sourceId.localeCompare(b.sourceId)||a.kind.localeCompare(b.kind));
-  return {complete:true,targetId,targetName:typeof page.nodes[targetId].name==='string'&&page.nodes[targetId].name.trim()?page.nodes[targetId].name:'Névtelen réteg',references};
+  for(const reference of anchors.references)references.push({kind:'anchor',sourceId:reference.sourceId,sourceName:nodeName(page.nodes[reference.sourceId]),targetId:reference.targetId,anchorId:reference.anchorId,location:reference.path.join('.').replaceAll('.href','.hivatkozás').replaceAll('.url','.hivatkozás')});
+
+  const targetAnchorId=effectiveAnchorId(page.nodes[targetId]);
+  const catalog=pageCatalog.length?pageCatalog:[{id:page.id,slug:page.slug,title:page.name,page}];
+  if(targetAnchorId){
+    if(!Array.isArray(catalog)||catalog.length>MAX_CATALOG_PAGES)return failure('Az oldalkatalógus nem vizsgálható teljesen.');
+    const entries=new Map();let targetSlugCount=0;
+    for(const item of catalog){
+      if(!isRecord(item)||typeof item.id!=='string'||entries.has(item.id)||typeof item.slug!=='string'||!isRecord(item.page)||!isRecord(item.page.nodes)||item.page.id!==item.id||Object.keys(item.page.nodes).length>MAX_PAGE_NODE_COUNT)
+        return failure('Az oldalkatalógus hiányos vagy hibás; részleges lista nem jeleníthető meg.');
+      if(item.id===page.id&&item.page.nodes[targetId]!==page.nodes[targetId])return failure('A célréteg oldalkatalógus-pillanatképe eltér az aktív piszkozatétól.');
+      if(item.slug===page.slug)targetSlugCount++;
+      entries.set(item.id,item);
+    }
+    if(targetSlugCount!==1)return failure('A céloldal útvonala hiányzik vagy nem egyedi.');
+    if(!entries.has(page.id))return failure('A céloldal hiányzik az oldalkatalógusból.');
+    const budget={scanned};
+    for(const item of catalog){
+      const result=collectPageRouteAnchorUsages(item.page,page.slug,targetAnchorId,budget);
+      if(!result.complete)return failure(result.reason||'Az oldalhivatkozások nem vizsgálhatók teljesen.');
+      for(const reference of result.references){
+        if(references.length>=MAX_REFERENCES)return failure('Túl sok hivatkozás van az előnézet korlátjához.');
+        references.push({kind:'page-link',sourcePageId:item.id,sourcePageName:typeof item.title==='string'&&item.title.trim()?item.title.trim():pageName(item.page),sourceId:reference.sourceId,sourceName:reference.sourceName,targetId,anchorId:targetAnchorId,href:reference.href,location:reference.location});
+      }
+    }
+  }
+  references.sort((a,b)=>(a.sourcePageName||pageName(page)).localeCompare(b.sourcePageName||pageName(page),'hu')||a.sourceName.localeCompare(b.sourceName,'hu')||a.sourceId.localeCompare(b.sourceId)||a.kind.localeCompare(b.kind));
+  return {complete:true,targetId,targetName:nodeName(page.nodes[targetId]),references};
 }
