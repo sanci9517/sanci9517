@@ -2,9 +2,7 @@
 
 ## Cél és állapot
 
-A desktop `hierarchy.group` → Save → reload → külön Publish → `hierarchy.ungroup` → Undo/Redo → Save → külön Publish útvonal korábbi böngészős ellenőrzése időnként úgy várt a rétegsor eltűnésére, hogy az Editor még nem jelezte a frissen kijelölt csoportot. A csoport sorának `aria-selected=true` állapotára várás után a billentyűzetes Enter művelet a ténylegesen fókuszálható `#ungroupSelection` gombon futtatja a parancsot; ezzel a teszt megvárja a választott réteg aktuális UI-állapotát, és az akadálymentes billentyűzetes aktiválást ellenőrzi.
-
-Ez tesztstabilizálás. A Page Model, Editor runtime, API, Worker, D1 és R2 nem változott. Nem állítja, hogy az egérkattintás desktop hit-target viselkedése teljes körűen elfogadott.
+A desktop `hierarchy.group` → Save → reload → külön Publish → `hierarchy.ungroup` → Undo/Redo → Save → külön Publish útvonalon először a kijelölés frissítését kellett megvárni, majd valódi egér-hit-target hibát javítani. A group/ungroup Page Model parancsok, API és tárolás változatlan; az Editor CSS a három rétegművelet egér/hit-test rétegzését állítja.
 
 ## Ellenőrzések
 
@@ -19,10 +17,10 @@ Ez tesztstabilizálás. A Page Model, Editor runtime, API, Worker, D1 és R2 nem
 
 ## Kiadási kapuk
 
-Az Editor CSS, cache-bust verzió és browser regresszió változott; a live Worker és asset ellenőrzött. Az új exact-SHA Editor Core layout futás szükséges a teljes hosted kapuhoz. A kanonikus kurzor `77.44 / WEB-011 → 77.44.7.D`; EDT-011 teljes acceptance, D-06 és a teljes Visual Editor továbbra **OPEN / NOT CERTIFIED**. A teljes invalid hierarchy/drop acceptance, a két fiókos és fizikai elfogadás változatlanul nyitott.
+Az Editor CSS, cache-bust verzió és browser regresszió változott; a live Worker és asset ellenőrzött. A kanonikus kurzor `77.44 / WEB-011 → 77.44.7.D`; EDT-011 teljes acceptance, D-06 és a teljes Visual Editor továbbra **OPEN / NOT CERTIFIED**. A teljes invalid hierarchy/drop acceptance, a két fiókos és fizikai elfogadás változatlanul nyitott.
 
 ## Hosted layout CI follow-up
 
 - A `0921f2a` és az azt követő `8d2b8be` Editor Core futás a 240/360 px layoutmátrixnál azt jelezte, hogy az overflow summary nem kapott fókuszt. A mobil Inspector panel nyitása ugyanabban az eseménykörben, a következő frame-ben a panel bezáró gombjára ad fókuszt; a teszt ezt az aszinkron fókuszbeállítást nem várta meg. A product fókuszviselkedés marad, a regresszió most megvárja az átadást, majd igazolja a felső menü fókuszálhatóságát.
-- A módosított, teljes `tests/browser/editor-layout.test.js` **5/5 PASS**, az összes desktop/mobil/nagyítási méret és a 240 px, 200%-os effektív szélesség is lefutott. Az új exact-SHA hosted Editor Core futás még szükséges.
+- A módosított, teljes `tests/browser/editor-layout.test.js` **5/5 PASS**, az összes desktop/mobil/nagyítási méret és a 240 px, 200%-os effektív szélesség is lefutott. `15ef985` Editor Core **50693273306 SUCCESS** az összes 13 jobbal; Active Point Audit **50693276243 SUCCESS**.
 - A `0921f2a` automatikus Worker-verzió `3bd9c802-74f3-4716-bb9b-eb5e85b3a96a` **100%** forgalmon; production `/api/health` **HTTP 200**. A cache-keyes live `editor.css` SHA-256 `22f6a8787cbf25a9325c0a6598cc1780f6515ed509d7e2bce0ced5302e123c07`, bájtpontosan egyezik a forrással. D1 csak read-only `SELECT count(*) FROM d1_migrations` preflightot kapott (**80**, `rowsWritten=0`); Wrangler 4.130.0 dry-run PASS.
