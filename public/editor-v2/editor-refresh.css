@@ -176,7 +176,7 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
   .side-panel { min-width: 0; }
   .mobile-backdrop { display: block; position: absolute; inset: 0 0 calc(124px + env(safe-area-inset-bottom,0px)); z-index: 80; background: #030811b8; opacity: 0; pointer-events: none; }
   .workspace.left-open .mobile-backdrop, .workspace.right-open .mobile-backdrop { opacity: 1; pointer-events: auto; }
-  .mobile-multiselect-bar { display:flex; position:fixed; z-index:1100; top:62px; left:8px; right:8px; flex-wrap:wrap; align-items:center; gap:8px; min-height:48px; padding:7px 8px; border:1px solid var(--editor-line); border-radius:12px; background:#101925; box-shadow:0 12px 34px #0007; }
+  .mobile-multiselect-bar { display:flex; position:fixed; z-index:1100; top:auto; bottom:8px; left:8px; right:8px; flex-wrap:wrap; align-items:center; gap:8px; min-height:48px; padding:7px 8px; border:1px solid var(--editor-line); border-radius:12px; background:#101925; box-shadow:0 12px 34px #0007; }
   .mobile-multiselect-bar[hidden] { display:none !important; }
   .mobile-multiselect-bar strong { flex:1; min-width:0; color:#edf2f8; font-size:11px; }
   .mobile-multiselect-bar button { min-height:38px; padding:4px 12px; border:1px solid #34465f; border-radius:8px; background:#182538; color:#dce7f7; font-size:11px; font-weight:700; }
@@ -220,7 +220,7 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
   .mobile-backdrop { bottom: calc(124px + env(safe-area-inset-bottom,0px)); }
   .tool-rail { width: 70px; flex-basis: 70px; }
   .rail-btn { width: 58px; }
-  .mobile-multiselect-bar { top: 62px; left: 8px; right: 8px; flex-wrap: wrap; }
+  .mobile-multiselect-bar { top: auto; bottom: 8px; left: 8px; right: 8px; flex-wrap: wrap; }
 }
 @media (max-width: 400px) {
   .top-actions button, .more-actions summary { font-size: 13px; }
