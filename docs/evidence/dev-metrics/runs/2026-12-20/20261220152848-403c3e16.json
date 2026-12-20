@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261220152848-403c3e16",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T15:28:48.004Z",
+  "finished_at": "2026-12-20T15:34:50.245Z",
+  "wall_seconds": 362,
+  "paused_seconds": 0,
+  "measured_seconds": 362,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Added large virtualized layer-tree pointer drop after scroll acceptance and reconciled plan evidence",
+  "evidence": [
+    "docs/evidence/editor-d06-layer-virtualized-drop-2026-12-20.md",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Editor layer tree browser 17/17; focused max-page drag drop 1/1; plan contract; diff check; runtime unchanged",
+  "started_revision": "63cb012c862a615061a52cedc0a7c659f298d4b2",
+  "finished_revision": "63cb012c862a615061a52cedc0a7c659f298d4b2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

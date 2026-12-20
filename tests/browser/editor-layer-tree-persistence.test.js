@@ -521,8 +521,13 @@ test('maximum valid layer tree mounts a bounded row window and preserves selecti
   await page.mouse.move(dragBox.x+dragBox.width/2+12,dragBox.y+dragBox.height/2);
   await root.evaluate(el=>{el.scrollTop=el.scrollHeight;el.dispatchEvent(new Event('scroll'))});await delay(80);
   assert.equal(await root.locator(`.layer-row[data-node-id="${firstSibling.id}"]`).getAttribute('class').then(value=>value.includes('dragging')),true,'scrolling a live drag keeps its captured source row mounted');
-  await page.mouse.move(10,10);await page.mouse.up();
-  assert.deepEqual(fixture.saveWrites,[],'cancelling the out-of-tree drag does not save or publish');
+  const finalRow=root.locator(`.layer-row[data-node-id="${last.id}"]`),finalBox=await finalRow.boundingBox();
+  assert.ok(finalBox,'the offscreen drop target mounts after scrolling the virtual tree');
+  await page.mouse.move(finalBox.x+Math.min(80,finalBox.width/2),finalBox.y+2);
+  assert.equal(await finalRow.getAttribute('data-layer-drop'),'before','the actual off-window pointer selects the intended insertion boundary');
+  await page.mouse.up();
+  await page.waitForFunction(({firstId,lastId})=>{const first=document.querySelector(`#layersTree .layer-row[data-node-id="${firstId}"]`),last=document.querySelector(`#layersTree .layer-row[data-node-id="${lastId}"]`);return first&&last&&Number(first.getAttribute('aria-posinset'))===Number(last.getAttribute('aria-posinset'))-1},{firstId:firstSibling.id,lastId:last.id});
+  assert.deepEqual(fixture.saveWrites,[],'the confirmed virtualized drop changes only the unsaved draft');
   await root.locator('.layer-row').first().focus();await page.keyboard.press('End');
   await page.waitForFunction(id=>document.activeElement?.dataset?.nodeId===id,last.id);
   const selectedOffscreen=root.locator(`.layer-row[data-node-id="${last.id}"]`);

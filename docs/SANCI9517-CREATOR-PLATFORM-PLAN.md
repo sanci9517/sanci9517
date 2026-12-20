@@ -4,7 +4,7 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED. A terv szerkezeti egyszerűsítése nem termékelfogadás, nem runtime release és nem változtatja meg a jelenlegi Editor-kurzort.
 
-**2026-12-20 — EDT-011 / rétegfa izolálás (részkiadás):** a kijelölt részfa session-only elkülönítése és keresése kiadva; Core 743/743, Chromium 18/18, cache 19/19, isolation 3/3 és CI PASS. Runtime `517ac2e`, Worker `8aeeb0c0` 100%; [részletek](evidence/editor-d06-layer-isolation-2026-12-20.md). A virtualizáció, teljes EDT-011 és D-06 acceptance OPEN.
+**2026-12-20 — EDT-011 / rétegfa izolálás (részkiadás):** a kijelölt részfa session-only elkülönítése és keresése kiadva; Core 743/743, Chromium 18/18, cache 19/19, isolation 3/3 és CI PASS. Runtime `517ac2e`, Worker `8aeeb0c0` 100%; [részletek](evidence/editor-d06-layer-isolation-2026-12-20.md). A teljes EDT-011 és D-06 acceptance OPEN.
 
 **2026-12-20 — EDT-011 törlési függőségi előnézet (részkiadás):** a megerősítés előtt a törölt rétegek Page Action hivatkozásai forrás/cél/művelet szerint láthatók; hiányos hierarchiánál fail-closed. Core 103/103, Chromium 2/2, Editor 746/746, TypeScript, tervkapuk és 396 mapping PASS. `65991b3`, tesztjavítások `57ff067` és `d4bdf6c`; Worker `013a68c1` 100%, API-health és asset SHA PASS; D1 elő-/utó 46/793/42, 0 írás. A `d4bdf6c`-en az exact-SHA Editor Core, F0 és Twitch CI PASS; a `84296b3` terv- és aktívpont-audit is PASS. [Bizonyíték és részletek](evidence/editor-d06-layer-deletion-preview-2026-12-20.md). A teljes referencia-katalógus és D-06 acceptance OPEN.
 
@@ -146,7 +146,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 - **D-06 Media Picker/quota:** UI 4/4, cache 19/19. [Evidence](evidence/creator-media-quota-aware-errors-2026-12-18.md).
 - **EDT-014:** 8/8 shards, 73 types. [Evidence](evidence/editor-d06-edt014-visibility-2026-12-19.md).
 - **EDT-010/011 drag/drop:** a dock nem foglalja el a rétegfa natív drag/drop eseményeit; Chromium Save/reload/Publish regresszió és pontos [CI/éles bizonyíték](evidence/editor-d06-native-layer-drag-2026-12-20.md). Részbatch; D-06 OPEN.
-- **EDT-011 rétegfa keresés:** authored copy, accessible label és Rich Text kereshető; URL/stílus/ID kizárva. Két Creatores Chromium **14/14**, unit **3/3**, Editor Core **740/740**, typecheck/terv PASS. [Evidence](evidence/editor-d06-layer-content-search-2026-12-20.md). A virtualizáció, EDT-011 és D-06 OPEN.
+- **EDT-011 rétegfa:** authored/Rich Text keresés és 1000 elemű bounded virtualizáció; Chromium **14/14** + **17/17**, Core **754/754**. [Keresés](evidence/editor-d06-layer-content-search-2026-12-20.md); [görgetés utáni tényleges drop](evidence/editor-d06-layer-virtualized-drop-2026-12-20.md). Bulk rename, csoport, teljes EDT-011 és D-06 OPEN.
 - **EDT-011 hivatkozások:** Page Action, horgony és sima belső útvonal audit; Core **754/754**, Chromium **2/2**, CI/éles PASS. [Kiadás](evidence/editor-d06-cross-page-route-only-audit-2026-12-20.md); [előzmény](evidence/editor-d06-cross-page-route-anchor-usage-2026-12-20.md). Teljes mátrix, D-06/acceptance OPEN / NOT CERTIFIED.
 
 - **77.44.7.D / OPEN** — elem-specifikus tartalom, média és D-01–D-07 képesség-/életciklus-elfogadás. D-06 nyitott. A részletes A–F és D-01–D-07 követelmények, sorrend és negatív/pozitív kritériumok a [változatlan referencia 77.44 fejezetében](creator-master-reference-2026-12-13.md#7744--web-011--a-teljes-visual-editor-és-inspector-funkcionális-befejezése-2026-10-17), a 38. Editor katalógusban és a 396 ID szerződésében maradnak.
