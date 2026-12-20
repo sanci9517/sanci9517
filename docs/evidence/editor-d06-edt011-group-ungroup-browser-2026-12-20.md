@@ -14,7 +14,7 @@ Ez tesztstabilizálás. A Page Model, Editor runtime, API, Worker, D1 és R2 nem
 - `python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-layout.test.js tests/browser/editor-node-clipboard.test.js`: layout **5/5 PASS** (az overflow/layout eset 123.8 s), clipboard/tenant-izoláció **3/3 PASS**.
 - Teljes `npm run test:editor`: **758/758 PASS**, benne a korábbi Editor Core regressziókkal.
 - `tests/browser/editor-richtext-save-publish.test.js`, `tests/browser/editor-richtext-selection.test.js`, `tests/browser/editor-richtext-nested-links.test.js`: **4/4 PASS**; formázás/link kiválasztása, mentés, újratöltés, külön publikálás, listák és táblázatcellák mobil/desktop paritása.
-- Pointer follow-up: a desktop 1366 px csoport-felbontás egérkattintását `hover` utáni kattintással is újrafuttattam; a rétegsor nem tűnt el. A billentyűzetes Enter útvonal továbbra PASS, de az egér célpont/aktiválás **FAIL / OPEN**; ezt runtime-javítás vagy sikeres pointer-regresszió nélkül nem zárom le.
+- Pointer follow-up: a desktop 1366 px csoport-felbontás egérkattintását `hover` utáni kattintással is újrafuttattam; a rétegsor nem tűnt el. A Playwright pointer esemény koordinátája az `#ungroupSelection` mért dobozának belsejébe esett, és a három akciógomb mért dobozai nem fedték egymást, mégis a rögzített esemény célpontja `#wrapSelection` volt. Ez szűkíti az esetet a böngészőbeli hit-test/targeteltérésre, de okot nem bizonyít. A billentyűzetes Enter útvonal továbbra PASS, de az egér célpont/aktiválás **FAIL / OPEN**; ezt runtime-javítás vagy sikeres pointer-regresszió nélkül nem zárom le.
 
 ## Kiadási kapuk
 
