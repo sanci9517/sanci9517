@@ -170,8 +170,9 @@ for(const width of [390,1366])test(`group and ungroup retain save/publish separa
   assert.equal(posts.length,2);assert.equal(posts[1].publish,true);
 
   await editor.locator(`.layer-row[data-node-id="${groupId}"]`).click();
+  await editor.waitForFunction(id=>document.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`)?.getAttribute('aria-selected')==='true',groupId);
   const ungroupButton=editor.locator('#ungroupSelection');assert.equal(await ungroupButton.isEnabled(),true);
-  await ungroupButton.click();try{await editor.locator(`.layer-row[data-node-id="${groupId}"]`).waitFor({state:'detached'})}catch(error){throw new Error(`${error.message}; status=${await editor.locator('#saveStatus').textContent()}; errors=${errors.join(' | ')||'none'}; buttonDisabled=${await ungroupButton.isDisabled()}`,{cause:error})}assert.equal(await editor.locator(`.layer-row[data-node-id="${groupId}"]`).count(),0);assert.equal(posts.length,2,'ungroup is a local draft edit');
+  await ungroupButton.focus();await ungroupButton.press('Enter');await editor.locator(`.layer-row[data-node-id="${groupId}"]`).waitFor({state:'detached'});assert.equal(await editor.locator(`.layer-row[data-node-id="${groupId}"]`).count(),0);assert.equal(posts.length,2,'ungroup is a local draft edit');
   await editor.locator(mobile?'#mobileUndo':'#undo').click();await editor.locator(`.layer-row[data-node-id="${groupId}"]`).waitFor();
   await editor.locator(mobile?'#mobileRedo':'#redo').click();await editor.locator(`.layer-row[data-node-id="${groupId}"]`).waitFor({state:'detached'});
   await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
