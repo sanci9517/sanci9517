@@ -464,13 +464,14 @@ test('text replacement whole-word and layer-name options are explicit, undoable 
   assert.equal(Boolean(fixture.saveWrites[0].publish),false);assert.deepEqual(errors,[]);
 });
 
-test('large layer tree mounts a bounded row window and keeps keyboard, search and focus on offscreen nodes',async t=>{
-  const fixture=startServer({deep:1,firstSiblings:900});
+test('maximum valid layer tree mounts a bounded row window and preserves selection across filtering',async t=>{
+  const fixture=startServer({deep:1,firstSiblings:995});
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
   const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
   const root=page.locator('#layersTree'),last=fixture.first.page.nodes[fixture.first.page.nodes[fixture.first.page.rootId].children.at(-1)];
+  assert.equal(Object.keys(fixture.first.page.nodes).length,1000,'the fixture reaches the maximum valid page node count');
   assert.equal(await root.getAttribute('role'),'tree');
-  assert.ok(await root.locator('.layer-row').count()<=56,'the 900 sibling rows are represented by a bounded visible window');
+  assert.ok(await root.locator('.layer-row').count()<=56,'the maximum valid page is represented by a bounded visible window');
   assert.ok(await root.locator('.layer-row').count()<fixture.first.page.nodes[fixture.first.page.rootId].children.length);
   assert.equal(await root.locator('.layer-row').first().getAttribute('aria-level'),'1');
   await root.locator(`.layer-row[data-node-id="${fixture.first.page.rootId}"]`).focus();
@@ -494,9 +495,21 @@ test('large layer tree mounts a bounded row window and keeps keyboard, search an
   assert.equal(await root.locator(`.layer-row[data-node-id="${firstSibling.id}"]`).getAttribute('class').then(value=>value.includes('dragging')),true,'scrolling a live drag keeps its captured source row mounted');
   await page.mouse.move(10,10);await page.mouse.up();
   assert.deepEqual(fixture.saveWrites,[],'cancelling the out-of-tree drag does not save or publish');
+  await root.locator('.layer-row').first().focus();await page.keyboard.press('End');
+  await page.waitForFunction(id=>document.activeElement?.dataset?.nodeId===id,last.id);
+  const selectedOffscreen=root.locator(`.layer-row[data-node-id="${last.id}"]`);
+  assert.equal(await selectedOffscreen.getAttribute('aria-selected'),'true','the final sibling is selected before filtering');
   const search=page.getByRole('searchbox',{name:'Réteg keresése név, típus vagy tartalom alapján'});
-  await search.fill(last.name);
+  const firstSearchTarget=fixture.first.page.nodes[fixture.first.page.nodes[fixture.first.page.rootId].children[1]];
+  await search.fill(firstSearchTarget.name);
   assert.equal(await root.locator('.layer-row').count(),2,'search resolves a node outside the previously mounted window');
-  assert.equal(await root.locator(`.layer-row[data-node-id="${last.id}"]`).count(),1);
+  assert.equal(await root.locator(`.layer-row[data-node-id="${last.id}"]`).count(),0,'search temporarily filters the selected offscreen row');
+  await search.fill('');
+  const restoredSelection=root.locator(`.layer-row[data-node-id="${last.id}"]`);
+  await restoredSelection.waitFor();
+  assert.equal(await restoredSelection.getAttribute('aria-selected'),'true','clearing search restores the persistent selection');
+  assert.equal(await restoredSelection.getAttribute('tabindex'),'0','the restored selection remains the tree keyboard entry point');
+  assert.ok(await root.locator('.layer-row').count()<=56,'restoring selection does not mount the full page');
+  assert.deepEqual(fixture.saveWrites,[],'virtual navigation and search do not save or publish');
   assert.deepEqual(errors,[]);
 });

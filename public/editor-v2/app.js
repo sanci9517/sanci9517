@@ -4165,8 +4165,20 @@ function renderLayers({focusId=null}={}){
     searchStatus.id='layerSearchStatus';searchStatus.className='element-palette-status';
     searchStatus.setAttribute('role','status');searchStatus.setAttribute('aria-live','polite');
     searchStatus.hidden=true;searchInput.after(searchStatus);
-    searchInput.addEventListener('input',()=>renderLayers());
-    searchInput.addEventListener('keydown',event=>{if(event.key==='Escape'&&searchInput.value){event.preventDefault();event.stopPropagation();searchInput.value='';renderLayers()}});
+    const clearSearch=()=>{
+      searchInput.value='';
+      renderLayers();
+      const selected=layerVirtualState?.root===root?layerVirtualState.mount(state.selection.primaryId,{scroll:true}):null;
+      if(selected)setLayerTabStop(root,selected);
+    };
+    searchInput.addEventListener('input',()=>{
+      renderLayers();
+      if(!normalizePaletteSearch(searchInput.value)){
+        const selected=layerVirtualState?.root===root?layerVirtualState.mount(state.selection.primaryId,{scroll:true}):null;
+        if(selected)setLayerTabStop(root,selected);
+      }
+    });
+    searchInput.addEventListener('keydown',event=>{if(event.key==='Escape'&&searchInput.value){event.preventDefault();event.stopPropagation();clearSearch()}});
   }
   const query=normalizePaletteSearch(searchInput?.value),searching=Boolean(query);
   const matchingIds=new Set(),visibleIds=new Set();
