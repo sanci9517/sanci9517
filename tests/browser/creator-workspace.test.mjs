@@ -642,7 +642,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const keyboardDeletePress=secondPage.keyboard.press('Delete');
  let deleteDialog;
  try{deleteDialog=await keyboardDeleteDialog}catch(error){const state=await secondPage.evaluate(()=>({active:document.activeElement?.outerHTML?.slice(0,300),selected:[...document.querySelectorAll('#layersTree .layer-row[aria-selected="true"]')].map(row=>row.dataset.nodeId),saveStatus:document.querySelector('#saveStatus')?.textContent}));throw new Error(`Keyboard Delete did not confirm: ${JSON.stringify(state)}; ${error.message}`)}
- assert.match(deleteDialog.message(),/elem.*piszkozat.*külön Publish/s,'keyboard Delete explains its draft-only effect before changing the page');
+ assert.match(deleteDialog.message(),/1 réteg kerül törlésre/,'keyboard Delete previews the exact layer impact for the second Creator');
+ assert.match(deleteDialog.message(),/nincs hivatkozás a törölt rétegekre/,'the tenant-scoped dependency preview reports no affected Page Actions');
+ assert.match(deleteDialog.message(),/külön Publish után változik/,'keyboard Delete explains its draft-only effect before changing the page');
  await deleteDialog.accept();await keyboardDeletePress;await bravoKeyboardDeleteRow.waitFor({state:'detached'});
  assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoDocumentWritesBeforeDelete,'keyboard Delete stays local until a separate Save');
  bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
