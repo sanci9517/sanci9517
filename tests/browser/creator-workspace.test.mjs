@@ -247,6 +247,12 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await secondPage.waitForFunction(()=>document.querySelector('#integrationStatus')?.textContent.includes('Creator webhely'));
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
   ['/creator/bravo','/creator/bravo/page-catalog','/creator/bravo/design','/creator/bravo/menu','/creator/bravo/releases','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo/library','/creator/bravo/templates','/creator/bravo/schedule','/creator/bravo/security']);
+ const normalizedCreatorMenu=target=>target.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(node=>({
+  label:node.textContent.replace(/\s+/g,' ').trim(),
+  path:node.getAttribute('href').replace(/^\/creator\/[^/]+/,'/creator/:slug')
+ })));
+ assert.deepEqual(await normalizedCreatorMenu(secondPage),await normalizedCreatorMenu(page),
+  'the existing first Creator and newly registered Creator receive identical shared menu labels and route capabilities for the same role');
  assert.equal(await secondPage.locator('a.admin-public-link').getAttribute('href'),'/bravo');
  const inboxRequests=[];
  const watchInbox=r=>inboxRequests.push(new URL(r.url()).pathname);

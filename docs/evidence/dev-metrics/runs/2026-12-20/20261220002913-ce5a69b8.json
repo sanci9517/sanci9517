@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261220002913-ce5a69b8",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T00:29:13.354Z",
+  "finished_at": "2026-12-20T00:33:59.437Z",
+  "wall_seconds": 286,
+  "paused_seconds": 0,
+  "measured_seconds": 286,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Added and locally verified a direct normalized menu parity assertion for existing and newly provisioned Creator tenants; broad two-tenant integration passes 1/1.",
+  "evidence": [
+    "docs/evidence/creator-admin-two-tenant-menu-parity-2026-12-20.md"
+  ],
+  "checks": "Creator workspace 1/1; syntax PASS; canonical plan, active point and 396-ID traceability PASS",
+  "started_revision": "36fe9fd0ca3a34958969272b827437a20981a55f",
+  "finished_revision": "36fe9fd0ca3a34958969272b827437a20981a55f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
