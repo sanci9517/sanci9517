@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261220232517-6cc94945",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T23:25:17.638Z",
+  "finished_at": "2026-12-20T23:44:14.934Z",
+  "wall_seconds": 1137,
+  "paused_seconds": 0,
+  "measured_seconds": 1137,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Hierarchy deletion reference preview now rejects malformed and over-limit Page Actions; full Editor and exact-SHA production release checks passed.",
+  "evidence": [
+    "docs/evidence/editor-d06-deletion-preview-fail-closed-2026-12-20.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "ba7e7488bef806fc1797e6d6012b22dfe536fea2",
+  "finished_revision": "90077741e0b97e039118c5db62baa282b32020cb",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
