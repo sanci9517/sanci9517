@@ -27,4 +27,6 @@ The following completed successfully against the source containing this change:
 
 ## Release evidence
 
-Pending exact-source commit, GitHub Actions, automatic Worker deployment, and production asset/health checks. No database or other production data writes are in scope. Record the released SHA and exact CI/Worker results here after verification.
+Runtime source commit `5e44b00d821404668e05eabc5224662d8703e1be` was pushed fast-forward to `v2/foundation`. GitHub's `Production Worker source smoke` passed for that exact SHA, checking the production health endpoint and the exact hashes of the changed Editor entry and shell source. Cloudflare deployment `03288408-d206-48de-be49-0466bbcbbfd1` is serving version `cd1b0827-75d2-4a58-bb56-c1346a0b5e87` at 100%. A fresh fetch of `/editor-v2/` and `/editor-v2/ui/shell.js` matched the committed source SHA-256 values, and `/api/health` returned HTTP 200. No database or other production data writes were made.
+
+At the time of this evidence update, F0 baseline and Canonical Plan Active Point Audit passed for the runtime SHA. Canonical Creator Platform Plan exposed a stale 50,000-byte ceiling in its frozen-master preservation test (the preserved master is 50,349 bytes); its ceiling was raised to 52,000 and the 22-test contract suite passed locally. Editor Core and Twitch Integration Actions were still running. This test-only correction does not change runtime source or the deployed Worker. D-06 remains OPEN / NOT CERTIFIED.

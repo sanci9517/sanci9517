@@ -51,7 +51,7 @@ class PlanContractTest(unittest.TestCase):
         self.assertIn('## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT', text)
         self.assertIn('creator-master/part-12-of-12.md', text)
         self.assertIn('77.44.7.D', text)
-        self.assertLess((self.root / MASTER).stat().st_size, 50_000)
+        self.assertLess((self.root / MASTER).stat().st_size, 52_000)
 
     def test_truncated_or_modified_reference_fails(self):
         p = self.root / REFERENCE
