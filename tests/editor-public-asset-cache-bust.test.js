@@ -73,7 +73,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const authoredContentVersion='20261218-page-action-target-type-guards-v1';
   const authoredContentSourceVersion='20261218-page-action-target-type-guards-v1';
   const pageInteractionControlsVersion='20261208-editor-d-function-v3';
-  const editorTreeVersion='20261220-edt011-wrapper-v1';
+  const editorTreeVersion='20261220-edt011-wrapper-v2';
   const trustedFormSubmitVersion='20261218-page-action-target-type-guards-v1';
   const mediaPlaybackVersion='20261208-editor-d-function-v3';
   const publicRendererVersion='20261218-video-captions-track-v1';

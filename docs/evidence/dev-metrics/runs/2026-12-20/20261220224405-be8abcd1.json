@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261220224405-be8abcd1",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T22:44:05.381Z",
+  "finished_at": "2026-12-20T22:53:08.406Z",
+  "wall_seconds": 543,
+  "paused_seconds": 0,
+  "measured_seconds": 543,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Diagnosed and fixed EDT-011 desktop ungroup hit testing with positioned action buttons; pointer regression passes at both viewports, full Editor suite and Wrangler dry-run pass.",
+  "evidence": [
+    "docs/evidence/editor-d06-edt011-group-ungroup-browser-2026-12-20.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "dc986c31c32de0c0b31405df158ca20de24400e3",
+  "finished_revision": "dc986c31c32de0c0b31405df158ca20de24400e3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
