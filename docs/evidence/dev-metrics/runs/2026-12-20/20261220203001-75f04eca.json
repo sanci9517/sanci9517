@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261220203001-75f04eca",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T20:30:01.075Z",
+  "finished_at": "2026-12-20T20:33:11.798Z",
+  "wall_seconds": 191,
+  "paused_seconds": 0,
+  "measured_seconds": 191,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Investigated Editor Core overflow-menu timeout; layout wait now uses locator state and explicit focus assertion; local 5/5 PASS, hosted CI not rerun",
+  "evidence": [
+    "tests/browser/editor-layout.test.js:5/5-PASS",
+    "docs/evidence/editor-d06-edt011-wrapper-2026-12-20.md:CI-follow-up"
+  ],
+  "checks": "Full local Editor layout matrix 5/5; canonical plan 396 mappings; no hosted CI rerun or Worker deploy",
+  "started_revision": "865e0dc0d154a7faa57c0f972ebea395cce53b60",
+  "finished_revision": "865e0dc0d154a7faa57c0f972ebea395cce53b60",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

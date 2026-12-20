@@ -246,8 +246,10 @@ test('Editor shell has no inaccessible or overlapping controls across widths and
       if([1440,768,390].includes(width))await page.locator('#inspectorBody').evaluate(el=>{el.innerHTML='<div class="inspector-selection"><b>Rendkívül hosszú kijelölt elem neve</b></div><label class="field"><span>Hosszú magyar Inspector mezőfelirat</span><input aria-label="Inspector próba" value="Minta"></label><div class="inspector-actions"><button class="danger-action">Kijelölt elem törlése</button></div>'});
       await audit(page,`${width}px inspector`);
       const moreActions=page.locator('.more-actions > summary');
-      await moreActions.focus();await moreActions.press('Space');
-      await page.waitForFunction(()=>document.querySelector('.more-actions')?.open);
+      await moreActions.focus();
+      assert.equal(await moreActions.evaluate(el=>el===document.activeElement),true,`${width}px keyboard overflow trigger receives focus`);
+      await moreActions.press('Space');
+      await page.locator('.more-actions[open]').waitFor({state:'attached',timeout:5000});
       await page.waitForTimeout(30);
       await audit(page,`${width}px overflow menu`);
       if(width<=320){
@@ -257,7 +259,7 @@ test('Editor shell has no inaccessible or overlapping controls across widths and
         assert.ok(geometry.scrollWidth<=geometry.width+1,`${width}px keyboard-open menu adds no horizontal scrolling: ${JSON.stringify({menu,geometry})}`);
         assert.equal(geometry.focused,true,`${width}px Space leaves keyboard focus on the menu trigger`);
         await page.keyboard.press('Escape');
-        await page.waitForFunction(()=>!document.querySelector('.more-actions')?.open);
+        await page.locator('.more-actions[open]').waitFor({state:'detached',timeout:5000});
         assert.equal(await page.evaluate(()=>document.activeElement?.matches('.more-actions > summary')),true,`${width}px Escape closes the menu and restores trigger focus`);
         await audit(page,`${width}px overflow menu closed by Escape`);
       }
