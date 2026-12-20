@@ -245,6 +245,7 @@ test('Editor shell has no inaccessible or overlapping controls across widths and
       await page.locator('#openInspector').click();
       if([1440,768,390].includes(width))await page.locator('#inspectorBody').evaluate(el=>{el.innerHTML='<div class="inspector-selection"><b>Rendkívül hosszú kijelölt elem neve</b></div><label class="field"><span>Hosszú magyar Inspector mezőfelirat</span><input aria-label="Inspector próba" value="Minta"></label><div class="inspector-actions"><button class="danger-action">Kijelölt elem törlése</button></div>'});
       await audit(page,`${width}px inspector`);
+      if(effective<=1024)await page.waitForFunction(()=>document.activeElement===document.querySelector('#rightDock [data-collapse]'),null,{timeout:5000});
       const moreActions=page.locator('.more-actions > summary');
       await moreActions.focus();
       assert.equal(await moreActions.evaluate(el=>el===document.activeElement),true,`${width}px keyboard overflow trigger receives focus`);

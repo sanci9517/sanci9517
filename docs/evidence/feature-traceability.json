@@ -454,7 +454,7 @@
     "tests/browser/editor-forms-publication-flow.test.js": "c8f35ffe25bcab6cbf57cb0c8aa48ebfd23227d6970385690bf8997f68254352",
     "tests/browser/editor-forms-uploads.test.js": "2856d637b25342a2a6cf72be31b28ccda11e24d828a1d8fe5a1849b6e8299fe9",
     "tests/browser/editor-inspector-breakpoint-lifecycle.test.js": "0fe82a1ed39cac0802e3ba9aefca4ce1936cebff26f3a86fbfc6d162c40f8329",
-    "tests/browser/editor-layout.test.js": "76d078b694696e103fc7714267f3b6da0eea11dc556d6e89c2defbd8204bfabf",
+    "tests/browser/editor-layout.test.js": "af539382bbb1876f95c4c29590401a7c454006f8ed40606b94b0cb360826abb8",
     "tests/browser/editor-legacy-media-parity.test.js": "959665d0bfe2cc558aef8c2912ee567c4ecf160fdec686942f0812152a1dc5d7",
     "tests/browser/editor-media-picker-pagination.test.js": "7b3360db80cca10dbaaf88ae26faecc80bf5d50670c37900480be8fb089972eb",
     "tests/browser/editor-page-load-recovery.test.js": "9e5330a0b2b08f751b0b67bbe4a5f85f1152c40aa47de88251a7bf2e30815845",

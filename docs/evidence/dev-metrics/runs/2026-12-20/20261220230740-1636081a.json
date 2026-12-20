@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261220230740-1636081a",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T23:07:40.825Z",
+  "finished_at": "2026-12-20T23:13:19.141Z",
+  "wall_seconds": 338,
+  "paused_seconds": 0,
+  "measured_seconds": 338,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Reproduced and fixed the hosted 360px Editor layout focus race in the browser regression; full layout suite 5/5 and 396-ID plan checks pass, exact-SHA hosted rerun pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-edt011-group-ungroup-browser-2026-12-20.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "8d2b8be23f1ec1d9745b79e7b39ff82eb78b917c",
+  "finished_revision": "8d2b8be23f1ec1d9745b79e7b39ff82eb78b917c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
