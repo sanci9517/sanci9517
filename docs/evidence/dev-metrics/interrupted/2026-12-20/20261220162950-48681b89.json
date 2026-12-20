@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261220162950-48681b89",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-20T16:29:50.255Z",
+  "abandoned_at": "2026-12-20T17:24:07.820Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "A release-t a beszélgetés lezárta, de a mérő finish időbélyege hiányzik; a tényleges lezárási idő nem rekonstruálható.",
+  "started_revision": "fcf764d8ece9511abb17ba82a8a91512ef23b346",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

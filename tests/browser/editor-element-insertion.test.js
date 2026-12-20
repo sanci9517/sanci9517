@@ -800,6 +800,23 @@ test('Layers hierarchy reparent works with desktop drag and touch long-press, wi
   assert.deepEqual(draft.pages[pageId].nodes[sectionId].children,[textId],'touch reparent persists through Save');
   assert.equal(draft.pages[pageId].nodes[textId].parentId,sectionId);
   await tab.keyboard.press('Control+z');assert.equal(await nestedText().count(),0,'touch reparent remains undoable after Save');
+  assert.deepEqual(await positionalDrop(textId,sectionId,.5),{preview:'inside',remaining:0},'the source is restored as a valid nested layer before checking the ancestor lock');
+  assert.equal(await nestedText().count(),1);
+  const lockedParent=tab.locator(`.layer-lock-toggle[data-node-id="${sectionId}"]`);
+  await lockedParent.click();
+  assert.equal(await source.evaluate(row=>row.draggable),false,'a child below a locked parent cannot start a hierarchy drag');
+  assert.equal(await rootRow.evaluate(row=>row.draggable),false,'the page root is never a draggable source');
+  const beforeRejectedDrop=structuredClone(draft.pages[pageId].nodes[sectionId].children),writesBeforeRejectedDrop=writes.length;
+  const rejectedDrop=await source.evaluate((row,{rootId})=>{
+    const root=document.querySelector(`.layer-row[data-node-id="${rootId}"]`),dataTransfer=new DataTransfer();
+    const start=new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer});row.dispatchEvent(start);
+    const over=new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer,clientY:root.getBoundingClientRect().top+root.getBoundingClientRect().height/2});root.dispatchEvent(over);
+    root.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}));
+    return {startCancelled:start.defaultPrevented,preview:root.dataset.layerDrop??null,remaining:document.querySelectorAll('.layer-row[data-layer-drop]').length};
+  },{rootId});
+  assert.deepEqual(rejectedDrop,{startCancelled:true,preview:null,remaining:0},'locked-descendant to root drop is visibly and atomically rejected');
+  assert.deepEqual(draft.pages[pageId].nodes[sectionId].children,beforeRejectedDrop,'invalid drops preserve the saved tree');
+  assert.equal(writes.length,writesBeforeRejectedDrop,'invalid drops send no Save or Publish request');
   assert.deepEqual(errors,[]);
 });
 

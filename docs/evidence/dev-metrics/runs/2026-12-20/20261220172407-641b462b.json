@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261220172407-641b462b",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T17:24:07.961Z",
+  "finished_at": "2026-12-20T17:32:50.257Z",
+  "wall_seconds": 522,
+  "paused_seconds": 0,
+  "measured_seconds": 522,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Expanded EDT-011 browser drop rejection coverage for locked-parent/root source refusal; local focused matrices pass.",
+  "evidence": [
+    "docs/evidence/editor-d06-edt011-invalid-drop-browser-2026-12-20.md"
+  ],
+  "checks": "layer-drop 13/13; editor-element-insertion Chromium 10/10; plan contract 22/22",
+  "started_revision": "294e852f468d7a703443d76164485b832532e6a1",
+  "finished_revision": "294e852f468d7a703443d76164485b832532e6a1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
