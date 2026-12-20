@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261220162950-48681b89",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T16:29:50.000Z",
+  "finished_at": "2026-12-20T16:46:01.000Z",
+  "wall_seconds": 971,
+  "paused_seconds": 0,
+  "measured_seconds": 971,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Disabled desktop and mobile group actions for non-contiguous layer selections; exact-SHA CI and production rollout verified.",
+  "evidence": [
+    "docs/evidence/editor-d06-group-adjacency-ui-2026-12-20.md",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Focused Chromium 7/7; Editor Core 755/755; cache 19/19; source smoke 9/9; typecheck; plan contract 22/22; exact CI 6/6 with layout 12/12; Worker 99db3c52 100%; health 200; D1 0 writes",
+  "started_revision": "fcf764d8ece9511abb17ba82a8a91512ef23b346",
+  "finished_revision": "82c3aadbd1a674db08711463a591a0a5339ec4ba",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
