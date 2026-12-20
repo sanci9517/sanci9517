@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261220182537-f8c3ef50",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-20T18:25:37.839Z",
+  "finished_at": "2026-12-20T19:12:54.500Z",
+  "wall_seconds": 2837,
+  "paused_seconds": 0,
+  "measured_seconds": 2837,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-011 wrapper released and verified; full Editor Core CI has one unrelated mobile overflow-menu timeout",
+  "evidence": [
+    "docs/evidence/editor-d06-edt011-wrapper-2026-12-20.md:release",
+    "tests/browser/editor-layer-duplicate.test.js:7/7-PASS",
+    "tests/browser/editor-layout.test.js:5/5-PASS"
+  ],
+  "checks": "deploy:safe PASS; production health HTTP 200; Worker 100%; 8 public asset SHA-256 matches; F0 and source smoke PASS; Editor Core CI failed at editor-layout.test.js:250",
+  "started_revision": "db2e84bef402b833850f0dc91a6ebc1a640d8b08",
+  "finished_revision": "c1a4e795285389686a767067d81454cfbe00042b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
