@@ -168,6 +168,15 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   await paletteSearch.fill('nincs-ilyen-oldalelem');
   assert.equal(await tab.locator('#elementList .element').count(),0,'a non-matching search shows no palette entries');
   assert.equal(await tab.locator('#elementList [role="status"]').textContent(),'Nincs találat a megadott keresésre.','an empty search result has a clear accessible status');
+  await paletteSearch.fill('sajat komponens');
+  assert.equal(await tab.locator('#editorPersistentComponentLibrary').count(),1,'a multiword Hungarian alias reveals the reusable component library');
+  assert.equal(await tab.locator('#editorBlockLibrary').count(),1,'the same search reveals custom block actions');
+  assert.equal(await tab.locator('[data-capture-editor-block="1"]').count(),1);
+  assert.equal(await tab.locator('[data-insert-custom-block="1"]').count(),1);
+  await paletteSearch.fill('komponens library');
+  assert.equal(await tab.locator('#editorPersistentComponentLibrary').count(),1,'multiword mixed-language aliases remain searchable');
+  await paletteSearch.fill('nincs-ilyen-komponens');
+  assert.equal(await tab.locator('#editorPersistentComponentLibrary').count(),0,'unrelated search terms do not open the library');
   await paletteSearch.fill('szoveg');
   assert.equal(await tab.locator('#elementList [role="status"]').count(),0,'a matching search removes the empty result status');
   await paletteSearch.fill('divider');

@@ -691,6 +691,11 @@ function isCanvasClipboardShortcut(event){
 function typeForElement(name){const map={'Badge/Tag':'badge','Quote':'quote','Panel':'panel','Overlay':'overlay','Absolute':'absolute','Sticky':'sticky','Tooltip':'tooltip','Shorts':'shorts','Sponsor':'sponsor','Business Contact':'business','About Me':'about','Sanci Button':'sanci-button'};if(map[name])return map[name];for(const items of groups)for(const [label,type] of items)if(label===name&&type)return type;return null}
 function addAuthoredElement(type,name,insertion){const authored=CONTENT_TYPES.includes(type)&&!['code','divider','spacer','heading','text','richtext','button','link'].includes(type);return command('element.add',{type,name,...insertion,authored,props:[NODE_TYPES.RICHTEXT,NODE_TYPES.FORM].includes(type)?{}:{text:name}})}
 function normalizePaletteSearch(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()}
+function paletteSearchMatchesAliases(query,aliases){
+ const terms=normalizePaletteSearch(query).split(/\s+/u).filter(Boolean);
+ const haystack=normalizePaletteSearch(aliases.join(' '));
+ return !terms.length||terms.every(term=>haystack.includes(term));
+}
 // Search the existing catalogue labels, canonical type keys and help text. No second catalogue.
 function matchesPaletteSearch(name,type,query){
  const haystack=normalizePaletteSearch([name,type,ELEMENT_DESCRIPTIONS[name]||''].join(' '));
@@ -886,7 +891,7 @@ async function navigateLibraryUsage(target){
  return selectNodeInteraction(target.nodeId,null,{focusLayerRow:true})===true;
 }
 function renderPersistentComponentLibrary(root,query){
- const relevant=!query||['saját komponenskönyvtár','saját blokk','újrahasználható komponens','component library','custom'].some(label=>normalizePaletteSearch(label).includes(query));
+ const relevant=paletteSearchMatchesAliases(query,['saját komponenskönyvtár','saját blokk','újrahasználható komponens','component library','custom','könyvtár','library']);
  if(!relevant){persistentComponentLibrary?.hide();return;}
  if(!persistentComponentLibrary)persistentComponentLibrary=createComponentLibrary({getContext:componentLibraryContext,fetcher:editorComponentFetch,onNavigateUsage:navigateLibraryUsage,onCapture:captureLibrarySelection,onInsert:insertLibraryComponent,onCompare:(entry,baseEntry,resolutions)=>compareLibraryInstance(state.document,state.selection.primaryId,entry,baseEntry,resolutions),onUpdate:refreshLibraryComponent,onCompareBatch:(entry,nodeIds)=>compareLibraryInstanceBatch(state.document,nodeIds,entry),onRefreshBatch:refreshLibraryComponentBatch,onCompareAlternative:entry=>compareLibraryInstanceAlternative(state.document,state.selection.primaryId,entry),onSwitch:switchLibraryComponent,onDetach:detachLibraryComponent});
  const expanded=persistentComponentLibraryExpanded||Boolean(query),section=document.createElement('section');
@@ -900,7 +905,7 @@ let editorBlockCategory='all',editorBlockLibraryExpanded=false;
 function renderBlockLibrary(root,query){
  const allMatches=listEditorBlocks().filter(block=>query.split(/\s+/u).every(term=>normalizePaletteSearch([block.id,block.label,block.categoryLabel,block.description,'kész szekció komponens blokk'].join(' ')).includes(term)));
  const entries=allMatches.filter(block=>editorBlockCategory==='all'||block.category===editorBlockCategory);
- const customMatches=!query||['saját blokk','custom','komponens','component'].some(label=>normalizePaletteSearch(label).includes(query));
+ const customMatches=paletteSearchMatchesAliases(query,['saját blokk','saját komponens','custom','komponens','component','könyvtár','library']);
  const showCustom=customMatches&&editorBlockCategory==='all';
  if(!allMatches.length&&!customMatches)return;
  const expanded=Boolean(query)||editorBlockLibraryExpanded||editorBlockCategory!=='all';

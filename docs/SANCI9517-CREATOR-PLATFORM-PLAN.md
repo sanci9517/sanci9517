@@ -8,7 +8,7 @@
 
 **2026-12-21 — EDT-011:** [slug](evidence/editor-d06-page-slug-route-dependencies-2026-12-21.md).
 
-**2026-12-22 — EDT-011:** header/footer route-anchor reference inventory now covers saved drafts and published snapshots; no write or publish. [Automated and release evidence](evidence/editor-d06-layer-navigation-published-route-references-2026-12-22.md). Live Tina UI check and D-06 remain OPEN.
+**2026-12-22 — EDT-011:** Tina éles próbája PASS: a fejléc/lábléc sora `/tina#manual-probe-heading` célt mutatott query nélkül; a próbalinkeket törölte, az eredeti menüpiszkozatokat visszaállította, publikálás nélkül. [Evidence](evidence/editor-d06-layer-navigation-published-route-references-2026-12-22.md). D-06 OPEN.
 
 **2026-12-21 — EDT-011:** abszolút horgony [leltár](evidence/editor-d06-absolute-route-usages-2026-12-21.md).
 
@@ -119,7 +119,7 @@ A jelenlegi 77.44.7.D prioritás, a Visual Editor önálló dizájnszerződése,
 
 **2026-12-16 — QA-18 W13-01 mentés utáni előnézet automated follow-up:** a kétfiókos Miniflare D1/R2 + Chromium munkaterület-próba most a normál popupot is ellenőrzi: a piszkozat mentése `publish:false`, a megnyíló Creator előnézet URL-je a mentési válasz pontos revízióját tartalmazza, a kötött iframe 200-zal a mentett tartalmat rendereli, a látogatói útvonal pedig továbbra 404. A popup-blokkolt fallback és egy korábbi kötés 409-es elutasítása ugyanabban a regresszióban marad. Célzott teszt 1/1 PASS. [Automated evidence és korlátok](evidence/editor-w13-immediate-save-preview-2026-12-16.md). Ez nem igazolja a 2026-12-10-i egyedi kézi 409 okát; W13-01 fizikai acceptance, D-06 és a teljes Editor továbbra OPEN / NOT CERTIFIED.
 
-**2026-12-22 — Réteghivatkozások a fejléc/lábléc piszkozataiban (részkiadás):** tenant-oldalmodellek és fejléc/lábléc menüpontok HTTPS route/anchor vizsgálata, query-redakcióval és fail-closed hibakezeléssel; tájékoztató sorok, mentés/publikálás nélkül. Runtime `ade26b7`, Worker `fbe2c3fa` 100%, health/source smoke PASS; D1 SELECT-only 0 írás. Editor Core, F0, Twitch és terv/audit CI PASS. [Kiadási bizonyíték](evidence/editor-layer-navigation-route-references-2026-12-22.md). A későbbi `fd6c475` follow-up kezeli a Tina Creator `/tina` route-ját és a hiányzó publikus anchor állapotát; a tulajdonos kézi próbája **PASS**, a linkeket eltávolította és az eredeti menüket piszkozatként visszaállította publikálás nélkül. [Follow-up és release evidence](evidence/editor-d06-creator-navigation-route-manual-2026-12-22.md). A teljes `77.44.7.D / D-06` továbbra OPEN / NOT CERTIFIED.
+**2026-12-22 — EDT-011 route-anchor leltár:** tenant fejléc/lábléc draft és published vizsgálat; query-redakció, fail-closed, csak olvasás. `ade26b7`, Worker `fbe2c3fa` 100%, health/hash és CI PASS. [Release](evidence/editor-layer-navigation-route-references-2026-12-22.md). `fd6c475` javítja a Creator `/tina` útvonalat/hiányzó horgonyt; tulajdonosi próba PASS, mindkét link query nélkül jelent meg, majd eredeti piszkozat visszaállítva publikálás nélkül. [Manual](evidence/editor-d06-creator-navigation-route-manual-2026-12-22.md). D-06 OPEN.
 
 ---
 
@@ -159,6 +159,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 - **EDT-008/009:** scoped move/resize browser E2E 5/5 PASS; full acceptance OPEN. [Evidence](evidence/editor-d06-canvas-geometry-2026-12-19.md).
 - **D-06 Media Picker/quota:** UI 4/4, cache 19/19. [Evidence](evidence/creator-media-quota-aware-errors-2026-12-18.md).
 - **EDT-014:** 8/8 shards, 73 types. [Evidence](evidence/editor-d06-edt014-visibility-2026-12-19.md).
+- **EDT-015:** kereső több szavas magyar/angol aliasokra; browser 10/10, Editor 763/763, cache 19/19, typecheck és migration gate PASS. [Evidence](evidence/editor-d06-edt015-component-library-search-2026-12-21.md). Részleges; D-06 OPEN.
 - **EDT-010/011 drag/drop:** a dock nem foglalja el a rétegfa natív drag/drop eseményeit; Chromium Save/reload/Publish regresszió és pontos [CI/éles bizonyíték](evidence/editor-d06-native-layer-drag-2026-12-20.md). Részbatch; D-06 OPEN.
 - **EDT-011:** group/ungroup pointer and 360px focus fixes; browser **7/7**, layout **5/5**, cache **19/19**, Editor **758/758** PASS. Worker `3bd9c802` 100%, health/hash PASS; `15ef985` Editor Core and active audit PASS. [Evidence](evidence/editor-d06-edt011-group-ungroup-browser-2026-12-20.md). D-06 OPEN.
 - **EDT-011 hivatkozások:** site-domain és Social Weboldal route; Core **111/111**, Editor **759/759**, Chromium **18/18**. [Domain-kiadás](evidence/editor-d06-verified-domain-route-usages-2026-12-21.md), [Social-részszelet](evidence/editor-d06-social-website-route-usages-2026-12-21.md). D-06 OPEN / NOT CERTIFIED.
