@@ -205,11 +205,11 @@ export function collectPublishedPageSlugUsages(snapshots,targetSlug,siteId,origi
 /** Read-only inventory of Page Actions and anchors to one layer on one page. */
 /** Read-only references from tenant header/footer navigation snapshots. The
  * menu has no editable layer source, so results are informational only. */
-export function collectNavigationRouteAnchorUsages(tree,targetSlug,targetAnchorId,placement='navigation',origin=null){
+export function collectNavigationRouteAnchorUsages(tree,targetSlug,targetAnchorId,placement='navigation',origin=null,version='draft'){
   if(!isRecord(tree)||tree.schemaVersion!==1||!Array.isArray(tree.items)||
     typeof targetSlug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetSlug)||
     typeof targetAnchorId!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(targetAnchorId)||
-    !['navigation','footer'].includes(placement))return failure('A navigációs hivatkozások nem vizsgálhatók teljesen.');
+    !['navigation','footer'].includes(placement)||!['draft','published'].includes(version))return failure('A navigációs hivatkozások nem vizsgálhatók teljesen.');
   const trustedOrigins=origin instanceof Set?origin:normalizeTrustedOrigins(origin),references=[],ids=new Set(),pending=[{items:tree.items,depth:1,path:[]}];let scanned=0;
   while(pending.length){
     const {items,depth,path}=pending.pop();if(depth>5||!Array.isArray(items))return failure('A navigációs fa nem vizsgálható teljesen.');
@@ -225,7 +225,8 @@ export function collectNavigationRouteAnchorUsages(tree,targetSlug,targetAnchorI
         const target=routeAnchor(item.url,trustedOrigins);
         if(target?.slug===targetSlug&&target.anchorId===targetAnchorId){
           if(references.length>=MAX_REFERENCES)return failure('Túl sok navigációs hivatkozás van az előnézet korlátjához.');
-          references.push({kind:'site-navigation',sourceId:`${placement}:${item.id}`,sourceName:item.label.trim()||'Névtelen menüpont',sourcePageName:placement==='footer'?'Lábléc piszkozat-navigáció':'Fejléc piszkozat-navigáció',href:item.url,displayHref:target.displayHref,location:`${placement}.${path.concat(index).join('.')}`});
+          const placementName=placement==='footer'?'Lábléc':'Fejléc',versionName=version==='published'?'közzétett':'piszkozat';
+          references.push({kind:'site-navigation',sourceId:`${placement}:${version}:${item.id}`,sourceName:item.label.trim()||'Névtelen menüpont',sourcePageName:`${placementName} ${versionName}-navigáció`,href:item.url,displayHref:target.displayHref,location:`${placement}.${version}.${path.concat(index).join('.')}`});
         }
       }else return failure('Egy navigációs menüpont típusa nem támogatott.');
       if(item.children.length)pending.push({items:item.children,depth:depth+1,path:path.concat(index)});

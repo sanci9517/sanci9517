@@ -9,7 +9,7 @@ import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261209-editor-text-replace-name-safety-v2';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261214-editor-media-search-v3';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
-import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages} from './core/page-reference-usages.js?v=20261222-edt011-navigation-route-references-v1';
+import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages} from './core/page-reference-usages.js?v=20261222-edt011-navigation-route-references-published-v2';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261209-conflict-copy-v1';
@@ -1281,7 +1281,7 @@ async function renderLayerReferenceUsages(){
  const freshCurrent=page();
  const result=collectPageReferenceUsages(freshCurrent,scope.targetId,catalog.pages,[location.origin,...verifiedRouteOrigins]);
  const targetAnchorId=effectiveAnchorId(freshCurrent.nodes?.[scope.targetId]);
- if(targetAnchorId)for(const source of catalog.navigation){const navigation=collectNavigationRouteAnchorUsages(source.tree,freshCurrent.slug,targetAnchorId,source.placement,[location.origin,...verifiedRouteOrigins]);if(!navigation.complete){list.removeAttribute('aria-busy');status.setAttribute('role','alert');status.textContent=navigation.reason||'A teljes navigációs hivatkozáslista nem ellenőrizhető; részleges eredmény nem jeleníthető meg.';return}result.references.push(...navigation.references)}
+ if(targetAnchorId)for(const source of catalog.navigation){const navigation=collectNavigationRouteAnchorUsages(source.tree,freshCurrent.slug,targetAnchorId,source.placement,[location.origin,...verifiedRouteOrigins],source.version);if(!navigation.complete){list.removeAttribute('aria-busy');status.setAttribute('role','alert');status.textContent=navigation.reason||'A teljes navigációs hivatkozáslista nem ellenőrizhető; részleges eredmény nem jeleníthető meg.';return}result.references.push(...navigation.references)}
  list.removeAttribute('aria-busy');
  if(!result.complete){status.setAttribute('role','alert');status.textContent=result.reason||'A hivatkozáslista nem teljes; nem jeleníthető meg részleges eredmény.';return}
  const crossPage=result.references.filter(reference=>reference.kind==='page-link').length;
@@ -1303,9 +1303,9 @@ function layerReferencePageCatalog(){
 }
 async function loadCompleteLayerReferenceCatalog(){
  const [pages,header,footer]=await Promise.all([loadCompletePageRouteCatalog(),api('/api/admin/navigation',{persistence:true}),api('/api/admin/navigation?placement=footer',{persistence:true})]);
- const headerTree=header?.data?.draft,footerTree=footer?.data?.draft;
- if(!headerTree||!footerTree)throw new Error('A fejléc- vagy lábléc-navigáció nem ellenőrizhető.');
- return {pages,navigation:[{placement:'navigation',tree:headerTree},{placement:'footer',tree:footerTree}]};
+ const headerDraft=header?.data?.draft,headerPublished=header?.data?.published,footerDraft=footer?.data?.draft,footerPublished=footer?.data?.published;
+ if(!headerDraft||!headerPublished||!footerDraft||!footerPublished)throw new Error('A fejléc- vagy lábléc-navigáció piszkozat és közzétett változata nem ellenőrizhető.');
+ return {pages,navigation:[{placement:'navigation',version:'draft',tree:headerDraft},{placement:'navigation',version:'published',tree:headerPublished},{placement:'footer',version:'draft',tree:footerDraft},{placement:'footer',version:'published',tree:footerPublished}]};
 }
 async function loadCompletePageRouteCatalog(){
  const current=page(),activePageId=current?.id;if(!current||!state?.document)throw new Error('Az aktív oldal nem tölthető be az útvonalvizsgálathoz.');

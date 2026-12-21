@@ -27,7 +27,7 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,crossPageSocialReference=false,stalePageCatalog=false,pageInventoryFailurePageId=null,verifiedRouteOrigins=[],siteNavigationReferences=false,navigationFailurePlacement=null}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,crossPageSocialReference=false,stalePageCatalog=false,pageInventoryFailurePageId=null,verifiedRouteOrigins=[],siteNavigationReferences=false,navigationFailurePlacement=null,navigationMissingPublishedPlacement=null}={}){
   const first=treePage('page_first','Első oldal',{deep});
   if(crossPageReference||crossPageSocialReference){first.page.slug='first-page';first.section.accessibility={...(first.section.accessibility||{}),id:'usage-anchor'};}
   for(let index=0;index<firstSiblings;index++){
@@ -88,7 +88,8 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
       const placement=url.searchParams.get('placement')==='footer'?'footer':'navigation';
       if(placement===navigationFailurePlacement)return json({ok:false,error:{code:'NAVIGATION_UNAVAILABLE'}},503);
       const items=siteNavigationReferences?[{id:`${placement}-target`,type:'external',label:placement==='footer'?'Lábléc célhivatkozása':'Fejléc célhivatkozása',url:'https://creator.example.test/p/first-page?from=global-nav#usage-anchor',children:[]}]:[];
-      return json({ok:true,data:{draft:{schemaVersion:1,items}}});
+      const publishedItems=siteNavigationReferences?[{id:`${placement}-published-target`,type:'external',label:placement==='footer'?'Közzétett lábléc célhivatkozása':'Közzétett fejléc célhivatkozása',url:'https://creator.example.test/p/first-page?from=published-nav#usage-anchor',children:[]}]:[];
+      return json({ok:true,data:{draft:{schemaVersion:1,items},...(placement===navigationMissingPublishedPlacement?{}:{published:{schemaVersion:1,items:publishedItems}})}});
     }
     if(url.pathname==='/api/admin/editor'){
       const pageId=url.searchParams.get('pageId')||first.page.id;
@@ -239,18 +240,19 @@ test('layer reference inventory opens a social website route anchor without savi
   assert.deepEqual(editor.errors,[]);
 });
 
-test('layer reference inventory includes fresh header and footer links without exposing route queries',async t=>{
+test('layer reference inventory includes draft and published header/footer links without exposing route queries',async t=>{
   const fixture=startServer({crossPageReference:true,siteNavigationReferences:true,verifiedRouteOrigins:['https://creator.example.test']});
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
   const editor=await openPage(t,fixture,fixture.first.page.id);
   await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
   await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
   await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
-  await editor.page.waitForFunction(()=>/2 további útvonal/.test(document.querySelector('#layerReferenceStatus')?.textContent||''));
+  await editor.page.waitForFunction(()=>/4 további útvonal/.test(document.querySelector('#layerReferenceStatus')?.textContent||''));
   const inventory=await editor.page.locator('#layerReferenceList').textContent();
   assert.match(inventory,/Fejléc célhivatkozása · Fejléc piszkozat-navigáció/);assert.match(inventory,/Lábléc célhivatkozása · Lábléc piszkozat-navigáció/);
+  assert.match(inventory,/Közzétett fejléc célhivatkozása · Fejléc közzétett-navigáció/);assert.match(inventory,/Közzétett lábléc célhivatkozása · Lábléc közzétett-navigáció/);
   assert.match(inventory,/https:\/\/creator\.example\.test\/p\/first-page#usage-anchor/);
-  assert.doesNotMatch(inventory,/from=global-nav/,'navigation query values are redacted');
+  assert.doesNotMatch(inventory,/from=(global|published)-nav/,'navigation query values are redacted');
   assert.equal(await editor.page.locator('#layerReferenceList [data-reference-source-id^="navigation:"]').count(),0,'site navigation references do not pretend to have an Editor layer');
   assert.deepEqual(fixture.saveWrites,[],'fresh menu reads never save or publish a page');assert.deepEqual(editor.errors,[]);
 });
@@ -265,6 +267,18 @@ test('layer reference inventory fails closed when header or footer navigation ca
   await editor.page.getByText('A tenant teljes, friss oldal- és navigációs hivatkozáslistája nem tölthető be; részleges eredmény nem jeleníthető meg.').waitFor();
   assert.equal(await editor.page.locator('#layerReferenceList li').count(),0,'a failed footer read suppresses otherwise available page references');
   assert.deepEqual(fixture.saveWrites,[]);assert.deepEqual(editor.errors,[]);
+});
+
+test('layer reference inventory fails closed when a published navigation snapshot is missing',async t=>{
+  const fixture=startServer({crossPageReference:true,siteNavigationReferences:true,navigationMissingPublishedPlacement:'footer'});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const editor=await openPage(t,fixture,fixture.first.page.id);
+  await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
+  await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
+  await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
+  await editor.page.getByText('A tenant teljes, friss oldal- és navigációs hivatkozáslistája nem tölthető be; részleges eredmény nem jeleníthető meg.').waitFor();
+  assert.equal(await editor.page.locator('#layerReferenceList li').count(),0,'missing published state cannot leave a draft-only partial inventory');
+  assert.deepEqual(fixture.saveWrites,[],'fail-closed reads do not save or publish');assert.deepEqual(editor.errors,[]);
 });
 
 test('failed account preference writes keep collapse local without changing page content',async t=>{

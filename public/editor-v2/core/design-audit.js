@@ -11,7 +11,7 @@ import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-functio
 import {normalizePageInteractions} from './page-interactions.js?v=20261208-editor-d-function-v3';
 import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-function-v3';
 import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-function-v3';
-import {collectPageRouteLinks} from './page-reference-usages.js?v=20261222-edt011-navigation-route-references-v1';
+import {collectPageRouteLinks} from './page-reference-usages.js?v=20261222-edt011-navigation-route-references-published-v2';
 import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const DESIGN_AUDIT_LIMITS=Object.freeze({issueRows:200,modelChars:1000000,richTextParts:10000,catalogPages:1000});

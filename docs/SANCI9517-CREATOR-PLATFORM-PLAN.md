@@ -8,6 +8,8 @@
 
 **2026-12-21 — EDT-011:** [slug](evidence/editor-d06-page-slug-route-dependencies-2026-12-21.md).
 
+**2026-12-22 — EDT-011:** header/footer route-anchor reference inventory now covers saved drafts and published snapshots; no write or publish. [Automated and release evidence](evidence/editor-d06-layer-navigation-published-route-references-2026-12-22.md). Live Tina UI check and D-06 remain OPEN.
+
 **2026-12-21 — EDT-011:** abszolút horgony [leltár](evidence/editor-d06-absolute-route-usages-2026-12-21.md).
 
 **2026-12-21 — EDT-011 Design Check:** friss, teljes tenant oldalkatalógus és elavult audit-válasz eldobása; éles részkiadás és exact-SHA utókövetés [bizonyítéka](evidence/editor-d06-layer-reference-usage-2026-12-20.md). A teljes referencia-mátrix és D-06 OPEN.
