@@ -84,7 +84,7 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
         self.assertTrue(all(path not in split.files_for(shards, shard_id)[1] for shard_id in split.PLAN for path in isolated))
         for shard_id, files in split.ISOLATED_LAYOUT_SHARDS.items():
             self.assertEqual(split.SHARD_IDS[int(shard_id)], shard_id)
-            self.assertEqual(len(files), 3 if shard_id == "15" else 1)
+            self.assertEqual(len(files), 2 if shard_id == "14" else 1)
         self.assertEqual(set(split.SPLIT_SUITE_SHARDS), {"8", "9", "11", "13"})
         self.assertEqual(set(split.SPLIT_SUITE_SHARDS.values()), {0, 1, 2, 3})
         self.assertEqual(split.SPLIT_LAYOUT_FILES, {
@@ -92,6 +92,9 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
             "tests/browser/editor-workspace-appearance.test.js",
         })
         self.assertIn("tests/browser/editor-inspector-lifecycle.test.js", split.ISOLATED_LAYOUT_SHARDS["14"])
+        self.assertIn("tests/browser/editor-inspector-breakpoint-lifecycle.test.js", split.ISOLATED_LAYOUT_SHARDS["14"])
+        self.assertIn("tests/browser/editor-content-system.test.js", split.ISOLATED_LAYOUT_SHARDS["13"])
+        self.assertIn("tests/browser/editor-inspector-opacity-shadow-reset.test.js", split.ISOLATED_LAYOUT_SHARDS["15"])
         self.assertIn("tests/browser/editor-richtext-table-operations.test.js", split.files_for(shards, "1")[1])
         self.assertNotIn("tests/browser/editor-richtext-table-operations.test.js", split.files_for(shards, "6")[1])
         self.assertNotIn("tests/browser/editor-inspector-lifecycle.test.js", split.files_for(shards, "1")[1])

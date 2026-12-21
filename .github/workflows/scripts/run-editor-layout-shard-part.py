@@ -28,12 +28,12 @@ PLAN = {
 }
 ISOLATED_LAYOUT_SHARDS = {
     "12": ("tests/browser/editor-inspector-visual-effects-partial-types.test.js",),
-    "14": ("tests/browser/editor-inspector-lifecycle.test.js",),
-    "15": (
-        "tests/browser/editor-inspector-opacity-shadow-reset.test.js",
-        "tests/browser/editor-content-system.test.js",
+    "13": ("tests/browser/editor-content-system.test.js",),
+    "14": (
+        "tests/browser/editor-inspector-lifecycle.test.js",
         "tests/browser/editor-inspector-breakpoint-lifecycle.test.js",
     ),
+    "15": ("tests/browser/editor-inspector-opacity-shadow-reset.test.js",),
 }
 BACKGROUND_IMAGE_TEST = "tests/browser/editor-inspector-background-image-partial-types.test.js"
 WORKSPACE_APPEARANCE_TEST = "tests/browser/editor-workspace-appearance.test.js"
