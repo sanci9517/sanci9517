@@ -625,7 +625,7 @@ function isCanvasDeleteShortcut(event){
  return Boolean(state?.selection?.ids?.length&&(document.activeElement===document.body||active?.closest('#canvas,#layersTree')));
 }
 function confirmNodeDeletion(current,rootIds){
- const preview=buildHierarchyDeletionPreview(current,rootIds);if(!preview.complete){setStatus(preview.reason||'A réteghivatkozások teljes listája nem ellenőrizhető; a törlés megszakadt.');return false}
+ const preview=buildHierarchyDeletionPreview(current,rootIds);if(!preview.complete){setStatus(preview.reason||'A réteghivatkozások teljes listája nem ellenőrizhető; a törlés megszakadt.');return null}
  const count=preview.nodeIds.length;if(!count)return false;
  const target=rootIds.length===1?'kijelölt elemet':'kijelölt elemeket';
  return window.confirm(`Biztosan törlöd a ${target} és a teljes al-fájukat?\n\n${formatHierarchyDeletionPreview(preview)}`);
@@ -638,7 +638,9 @@ function deleteSelectedNodes(){
  })){
    setStatus('A gyökér-, zárolt vagy nem törölhető kijelölés változatlan maradt.');return false;
  }
- if(!confirmNodeDeletion(current,roots)){setStatus('A törlés megszakítva.');return false}
+ const confirmation=confirmNodeDeletion(current,roots);
+ if(confirmation===null)return false;
+ if(!confirmation){setStatus('A törlés megszakítva.');return false}
  const focusId=current.nodes[roots[0]]?.parentId||current.rootId;
  try{
    executeBatch(state,roots.map(nodeId=>({type:'element.delete',payload:{nodeId}})),{label:'Kijelölt elemek törlése',atomic:true});

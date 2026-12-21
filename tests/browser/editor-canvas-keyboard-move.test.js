@@ -31,6 +31,7 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   execute(state,{type:'selection.set',payload:{ids:[movableId],primaryId:movableId}});
 
   let draft=structuredClone(state.document),published=structuredClone(draft),revision=1;
+  draft.pages[pageId].nodes[locked.id].interactions={malformed:true};
   const writes=[],errors=[],htmlRoot=publicRoot;
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
@@ -61,6 +62,23 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   await editor.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
   await editor.locator(`.node[data-node-id="${movableId}"]`).waitFor();
   await editor.waitForFunction(()=>typeof window.sanciEditor?.showLeftTab==='function'&&document.querySelector('#saveStatus')?.textContent==='Mentve');
+  await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+  const malformedTarget=editor.locator(`.layer-row[data-node-id="${backspaceId}"]`);
+  await malformedTarget.click();await malformedTarget.focus();
+  let unexpectedDeleteDialog=false;
+  const captureUnexpectedDeleteDialog=dialog=>{unexpectedDeleteDialog=true;void dialog.dismiss()};
+  editor.on('dialog',captureUnexpectedDeleteDialog);
+  await editor.keyboard.press('Backspace');
+  await editor.waitForTimeout(100);
+  assert.equal(await editor.locator('#saveStatus').textContent(),'Egy réteg oldalinterakciói nem vizsgálhatók teljesen.');
+  editor.off('dialog',captureUnexpectedDeleteDialog);
+  assert.equal(unexpectedDeleteDialog,false,'an incomplete Page Action inventory never opens a destructive confirmation');
+  assert.equal(await malformedTarget.count(),1,'a malformed unrelated source keeps the target layer intact');
+  assert.equal(writes.length,0,'rejecting an incomplete dependency preview cannot save or publish');
+  delete draft.pages[pageId].nodes[locked.id].interactions;revision++;
+  await editor.reload();
+  await editor.locator(`.node[data-node-id="${movableId}"]`).waitFor();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve');
   if(width<=850){await editor.locator('.canvas-device-btn[data-device="mobile"]').click();await editor.locator(`.node[data-node-id="${movableId}"][data-device="mobile"]`).waitFor();}
   await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
   await editor.locator(`.layer-row[data-node-id="${movableId}"]`).click();

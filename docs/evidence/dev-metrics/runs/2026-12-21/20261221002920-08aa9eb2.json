@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221002920-08aa9eb2",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-21T00:29:20.884Z",
+  "finished_at": "2026-12-21T00:38:13.363Z",
+  "wall_seconds": 532,
+  "paused_seconds": 0,
+  "measured_seconds": 532,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-011 malformed deletion inventory keeps its precise UI fail-closed reason; browser, Editor Core, plan and release preflight passed",
+  "evidence": [
+    "docs/evidence/editor-d06-deletion-status-2026-12-21.md"
+  ],
+  "checks": "browser 4/4; editor 759/759; cache 19/19; typecheck; plan gates; D1 SELECT; wrangler dry-run",
+  "started_revision": "6791acc1016348dcbe30e06d2ce511b77ea7f612",
+  "finished_revision": "6791acc1016348dcbe30e06d2ce511b77ea7f612",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

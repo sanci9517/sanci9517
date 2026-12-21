@@ -1,8 +1,10 @@
-## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-20
+## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-21
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED. A terv szerkezeti egyszerűsítése nem termékelfogadás, nem runtime release és nem változtatja meg a jelenlegi Editor-kurzort.
+
+**2026-12-21 — EDT-011:** fail-closed törlési hibaok [UI-tesztje](evidence/editor-d06-deletion-status-2026-12-21.md); D-06 OPEN.
 
 **2026-12-20 — EDT-011 / rétegfa izolálás (részkiadás):** a kijelölt részfa session-only elkülönítése és keresése kiadva; Core 743/743, Chromium 18/18, cache 19/19, isolation 3/3 és CI PASS. Runtime `517ac2e`, Worker `8aeeb0c0` 100%; [részletek](evidence/editor-d06-layer-isolation-2026-12-20.md). A teljes EDT-011 és D-06 acceptance OPEN.
 
