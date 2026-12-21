@@ -15,7 +15,7 @@ A session owner eltérés most lezárja a megnyitott dialógusokat, elrejti és 
 - `npm run test:editor` — **763/763 PASS**.
 - `node --test tests/editor-public-asset-cache-bust.test.js` — **19/19 PASS**; app.js és editor.css release-kulcs ellenőrzése.
 - `npm run typecheck`, `npm run test:web013:migration-gate`, `npm run deploy:safe -- --dry-run` és `git diff --check` — **PASS**.
-- Exact-SHA CI `dae84ddf591c41a17bb7ae30518e5cf02d5238cf`: F0 baseline `50845700225` **PASS**, Worker source smoke `50845700404` **PASS**, Twitch `50845700194` **PASS**. Editor Core `50845700195` **FAIL**-elt egy régi local-recovery tesztelvárás miatt, amely még látható A-fiók tartalmat várt accountváltás után. A tesztet a privacy-lock szerződésre igazító test-only follow-up `9df43683b69a6d01c72c256e68e7c7edfa3da279` tartalmazza; az érintett böngészőteszt helyben PASS. Az új SHA F0 `50847438545` **PASS**, Editor Core `50847438613` és Twitch `50847438392` az evidence frissítésekor **IN_PROGRESS**.
+- Exact-SHA CI `dae84ddf591c41a17bb7ae30518e5cf02d5238cf`: F0 baseline `50845700225` **PASS**, Worker source smoke `50845700404` **PASS**, Twitch `50845700194` **PASS**. Editor Core `50845700195` **FAIL**-elt egy régi local-recovery tesztelvárás miatt, amely még látható A-fiók tartalmat várt accountváltás után. A tesztet a privacy-lock szerződésre igazító test-only follow-up `9df43683b69a6d01c72c256e68e7c7edfa3da279` tartalmazza; az érintett böngészőteszt helyben PASS. A follow-up SHA F0 `50847438545`, Editor Core `50847438613` és Twitch `50847438392` **PASS**; az Editor Core összes 12 layout shardja és az `editor-core` job sikeres. Ez test-only CI-futás, runtime forrást nem változtatott.
 
 ## Kiadás és tenant-adatok
 

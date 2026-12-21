@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221164112-e65c0696",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-21T16:41:12.824Z",
+  "finished_at": "2026-12-21T16:46:26.076Z",
+  "wall_seconds": 313,
+  "paused_seconds": 0,
+  "measured_seconds": 313,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Record exact-SHA EDT-013 follow-up CI success",
+  "evidence": [
+    "docs/evidence/editor-d06-edt013-account-switch-privacy-2026-12-21.md:PASS"
+  ],
+  "checks": "Editor Core CI 50847438613 PASS; plan-contract 22/22; canonical-plan; active-point audit; traceability 396/396; diff-check",
+  "started_revision": "3c822fc037b9312928181c88343955ceae4e7062",
+  "finished_revision": "3c822fc037b9312928181c88343955ceae4e7062",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
