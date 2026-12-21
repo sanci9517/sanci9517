@@ -23,4 +23,8 @@ The first browser attempt exposed a test-trigger issue: Ctrl+C was sent while th
 
 ## Release and remaining gates
 
-No production D1 or R2 operation occurred. No Worker was deployed. The Cloudflare account GET remained available, but the read-only billing/usage endpoint twice required renewed authentication and did not return a free-quota result. In keeping with the no-new-cost requirement, the candidate was not pushed to the production branch, and exact-SHA hosted CI was not started. This evidence therefore records local implementation and test results only. Production rollout, exact-SHA CI, and the full two-tenant Editor acceptance remain open.
+The focused three-viewport media usage regression is now included in Editor Core CI by `--test-name-pattern="page media usage navigator"`; hosted exact-SHA CI will verify the same 3/3 cases after push.
+
+Before release, the production D1 query API ran only `SELECT` and `PRAGMA foreign_key_check`: 80 migrations, latest marker `0078_media_asset_caption.sql`, 46 pages, 793 Editor revisions, and 42 media rows; foreign-key check returned zero rows. Both queries reported `rows_written=0` and `changed_db=false`. The latest existing Worker deployment was `96945878-e7da-4bc7-ac80-a6001d1a8243`, Worker version `46d7fa27-d0ba-4e3d-9e2c-1b56d659499e` at 100%, and `/api/health` returned HTTP 200. No D1 migration or R2 operation is part of this change.
+
+The read-only Cloudflare billing/usage endpoint still returns HTTP 403 (`Authentication error`) for the environment token, and the Cloudflare billing OAuth request asks for reauthentication. The owner has since explicitly authorized normal CI and releases to the existing Worker by default. This change uses no new service, plan, billing binding, migration, or R2 operation. The Worker dry-run packages successfully. At this evidence update, the change is committed locally but not yet pushed; hosted CI and rollout remain pending.

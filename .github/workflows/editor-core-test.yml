@@ -49,6 +49,9 @@ jobs:
           npx playwright install chromium
           node --input-type=module -e "import {chromium} from 'playwright'; const browser=await chromium.launch({headless:true,args:['--no-sandbox']}); const page=await browser.newPage(); await page.goto('data:text/html,<title>ok</title>'); if(await page.title()!=='ok')process.exitCode=1; await browser.close();"
 
+      - name: Run Editor tenant-scoped media usage regression
+        run: node --test --test-name-pattern="page media usage navigator" tests/browser/editor-media-picker-pagination.test.js
+
       - name: Run Admin navigation and mobile browser regressions
         run: |
           npm run test:admin-home
