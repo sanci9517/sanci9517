@@ -365,7 +365,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   await setCrop('Kivágás vízszintesen',18);await setCrop('Kivágás függőlegesen',82);
   assert.equal(await node(editor,'image').locator('img').evaluate(el=>getComputedStyle(el).objectPosition),'18% 82%');
   const imageAssetField=editor.locator('[data-content-key="assetId"]'),imageAssetMetadata=await assertNamedMediaPicker(imageAssetField.locator('.editor-media-picker'));assert.equal(imageAssetMetadata.labelText,'Médiatár');
-  await editor.locator('.editor-media-picker').getByRole('button',{name:'Médiatár megnyitása'}).click();
+  await imageAssetField.locator('.editor-media-picker').getByRole('button',{name:'Médiatár megnyitása'}).click();
   await editor.waitForFunction(()=>document.querySelectorAll('[data-content-key="assetId"] .editor-media-choice').length===1);
   assert.deepEqual(await imageAssetField.locator('.editor-media-choice').allTextContents(),['brand-mark.png'],'authored image picker excludes audio and video files');
   assert.equal(mediaListRequests.at(-1),'image','authored image picker requests the image MIME family');
