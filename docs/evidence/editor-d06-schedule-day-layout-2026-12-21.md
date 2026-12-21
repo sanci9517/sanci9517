@@ -10,3 +10,9 @@ A heti Adásrend widgetben a Tartalom → Adásrend → Napok megjelenítése a 
 - `npm run typecheck`, traceability `--check`, `git diff --check`: PASS.
 - Chromium: `tests/browser/editor-domain-sources.test.js` és `tests/browser/editor-schedule-visibility.test.js`. Valódi Editor útvonal és választómező, kinyitott Adásrend csoporttal; publikus olvasási fixture: alapbeállítás kompatibilis, hét gomb, üres nap, billentyű és fókusz, látogatói Lista, mobil túlcsordulás nélkül. Nincs éles írás, publikálás, új költés.
 - Élő belépéses kétalkotós önkiszolgáló próba, karbantartott éles adások, pontos SHA, távoli CI és éles Cloudflare telepítés: nem ellenőrzött ebben a részfeladatban.
+
+## Éles kiadás és hosted ellenőrzés — 2026-12-21
+
+- A közös release pontos SHA-ja `22ce6fd74ff32a1ce68cbd1ca34044ab3c19c715` a `v2/foundation` ágon. Az exact-SHA F0 baseline, teljes Editor Core és 16 layout shard, Twitch integration, Canonical Plan, Active Point Audit és Production Worker source smoke **SUCCESS**.
+- Wrangler dry-run **PASS**; az éles Worker `943c548f-a2e8-4804-8b23-ce1f4bd968d3` verziója **100%** forgalmat kap. A Production source smoke health- és publikus asset hash-ellenőrzése PASS.
+- A Kattintható napok és Minden nap egyszerre mód éles Creator-fiókon való interakciója még nincs kézzel ellenőrizve; a teljes SCH-011 és D-06 elfogadás továbbra is **OPEN / NOT_CERTIFIED**.
