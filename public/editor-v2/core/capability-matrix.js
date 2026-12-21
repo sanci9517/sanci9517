@@ -1,6 +1,6 @@
-import {isLinkedComponentInstance} from './component-instances.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1&image-ratio=v1';
+import {isLinkedComponentInstance} from './component-instances.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1&image-ratio=v1&twitch-consent=v1';
 import {isDetachedReusableBlock} from './design-system/block-catalog.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
-import {AUTHORED_ONLY_CONTENT_TYPES,CONTENT_TYPES,STRUCTURAL_TYPES,isAuthoredContent} from './authored-content.js?v=20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1&image-ratio=v1';
+import {AUTHORED_ONLY_CONTENT_TYPES,CONTENT_TYPES,STRUCTURAL_TYPES,isAuthoredContent} from './authored-content.js?v=20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1&image-ratio=v1&twitch-consent=v1';
 import { NODE_TYPES } from './schema.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import { listProperties } from './property-registry.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {getInspectorValueContract} from './property-values.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
@@ -77,4 +77,4 @@ export function getElementInspectorContract(type) {
 }
 
 // Content versions share the same gates as Inspector and server publication.
-export {getElementContentContract} from './content-profiles.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1&image-ratio=v1';
+export {getElementContentContract} from './content-profiles.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1&image-ratio=v1&twitch-consent=v1';

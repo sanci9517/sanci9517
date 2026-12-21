@@ -229,7 +229,7 @@ test('outlined icons retain their stroke, and navigation keeps its existing icon
 test('decorations run after all authored content activators, not before their DOM rewrites',()=>{
  const renderer=readFileSync(new URL('../public/assets/page-renderer.js',import.meta.url),'utf8');
  const shell=readFileSync(new URL('../public/visual-page.html',import.meta.url),'utf8');
- const activation=renderer.indexOf('activateStructuredContent(canvas);activateCountdowns(canvas);activateEmbeds(canvas);activateCodeBlocks(canvas);');
+ const activation=renderer.indexOf('activateStructuredContent(canvas);activateCountdowns(canvas);const twitchChatConsent=activateTwitchChats(canvas,{preview});activateEmbeds(canvas,{twitchChatConsent});activateCodeBlocks(canvas);');
  const decoration=renderer.indexOf('decorateSanciShowcase(canvas,page,{slug,enabled:isSanciShowcase});');
  assert.ok(activation>0&&decoration>activation,'icons, autograph and highlights are attached after activation');
  assert.match(renderer,/sanci-showcase\.js\?v=20261116-home-live-artwork-v1/);

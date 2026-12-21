@@ -5,6 +5,9 @@ import {existsSync} from 'node:fs';
 import {chromium} from 'playwright';
 import {twitchChatHtml,TWITCH_CHAT_SANDBOX} from '../../public/editor-v2/core/authored-twitch-chat.js';
 
+import {resolve,extname} from 'node:path';
+import {createPage,createDocument,createNode} from '../../public/editor-v2/core/schema.js';
+
 const esc=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const markup=twitchChatHtml({type:'twitchchat'},{channel:'SANCI9517',title:'SANCI Twitch-chat'},{esc,id:'example'});
 const embeddingUrl='https://www.twitch.tv/embed/sanci9517/chat?parent=creator.example.test';
@@ -74,4 +77,144 @@ test('Twitch chat: real user consent only, narrow fallback, unload, no preview r
   await open('http://creator.example.test/');
   assert.equal(await toggle.isVisible(),false);assert.match(await status.textContent(),/HTTPS/);assert.equal(await fallback.getAttribute('href'),externalUrl);
   assert.equal(await iframe.count(),0);assert.deepEqual(requests,[embeddingUrl,embeddingUrl]);assert.deepEqual(errors,[]);
+});
+
+
+test('native Editor and real public renderer: one trusted Twitch player click opens only its opted-in, eligible chat',async t=>{
+ const make=(key,{optIn=true,channel='twitchdev',duplicate=false,duplicatePlayer=false,legacyAuto=false,hidePlayer=false,chatWidth=480}={})=>{
+  const page=createPage({id:'page-'+key,name:'Twitch fixture',slug:key}),root=page.nodes[page.rootId];
+  const add=(type,id,props,width,metadata)=>{const node=createNode(type,{id,parentId:root.id,style:{width:'100%',maxWidth:width+'px',minWidth:'0'},props,metadata});page.nodes[node.id]=node;root.children.push(node.id)};
+  if(!hidePlayer){
+   if(legacyAuto)add('embed','player-'+key,{embedContent:{version:1,provider:'twitch-live',source:'TwItChDeV',title:'Élő lejátszó',ratio:'landscape',clickToLoad:false}},480,{embedContentVersion:1});
+   else add('twitch','player-'+key,{source:'https://www.twitch.tv/TwItChDeV',title:'Élő lejátszó',playerRatio:'landscape'},480,{contentVersion:1});
+  }
+  if(duplicatePlayer)add('twitch','other-player-'+key,{source:'twitchdev',title:'Második lejátszó',playerRatio:'landscape'},480,{contentVersion:1});
+  add('twitchchat','chat-'+key,{channel,title:'Twitch beszélgetés',...(optIn?{loadWithPlayer:true}:{})},chatWidth,{contentVersion:1});
+  if(duplicate)add('twitchchat','other-chat-'+key,{channel,title:'Külön második chat',loadWithPlayer:true},480,{contentVersion:1});
+  return createDocument(page,{modern:true});
+ };
+ const models={
+  joint:make('joint'),separate:make('separate',{optIn:false}),mismatch:make('mismatch',{channel:'otherchannel'}),
+  duplicate:make('duplicate',{duplicate:true}),duplicateplayer:make('duplicateplayer',{duplicatePlayer:true}),
+  automatic:make('automatic',{legacyAuto:true}),missing:make('missing',{hidePlayer:true}),smallchat:make('smallchat',{chatWidth:320})
+ };
+ const pageFor=(doc)=>doc.pages[doc.activePageId],published=()=>pageFor(models.joint);
+ let draft=structuredClone(models.joint),revision=1;
+ const domain='https://native-editor.example.test',publicRoot=resolve(import.meta.dirname,'../../public');
+ const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'};
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:1440,height:1000}}),requests=[],writes=[];
+ await context.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url());
+  const json=body=>route.fulfill({status:200,json:{ok:true,data:body}});
+  if(url.origin!==domain){
+   if(['player.twitch.tv','www.twitch.tv'].includes(url.hostname))requests.push({host:url.hostname,path:url.pathname,channel:(url.searchParams.get('channel')||'').toLowerCase(),parent:url.searchParams.get('parent'),autoplay:url.searchParams.get('autoplay')});
+   return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Intercepted provider</title>'});
+  }
+  if(url.pathname==='/api/admin/pages')return json(url.searchParams.get('archived')==='1'?[]:[{id:draft.activePageId,slug:'joint',title:'Twitch fixture',content:draft,revision,isPublished:true}]);
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method()!=='GET'){
+    const data=req.postDataJSON();writes.push(data);draft=structuredClone(data.document);
+    return json({pageId:draft.activePageId,version:++revision,revisionId:'revision-'+revision});
+   }
+   return json({page:{id:draft.activePageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+revision,version:revision}]});
+  }
+  if(url.pathname==='/api/public/pages'){
+   const key=url.searchParams.get('slug'),content=url.searchParams.get('preview')==='1'?pageFor(draft):pageFor(models[key]||models.joint);
+   return json({id:content.id,slug:key,title:'Twitch fixture',content});
+  }
+  if(url.pathname==='/api/public/navigation')return json({items:[]});
+  if(url.pathname.startsWith('/api/'))return json({siteName:'Fixture',tokens:{}});
+  const file=resolve(publicRoot,'.'+(url.pathname.startsWith('/p/')?'/visual-page.html':url.pathname));
+  if(!file.startsWith(publicRoot+'/'))return route.fulfill({status:404});
+  try{
+   const body=await readFile(file);
+   return route.fulfill({status:200,contentType:mime[extname(file)]||'application/octet-stream',body:file.endsWith('/visual-page.html')?body.toString().replace('__SANCI_SHELL__','0'):body});
+  }catch{return route.fulfill({status:404})}
+ });
+ const editor=await context.newPage(),pub=await context.newPage(),errors=[];
+ for(const page of [pub,editor]){page.setDefaultTimeout(10000);page.on('pageerror',error=>errors.push(error.message))}
+ await editor.goto(domain+'/editor-v2/index.html',{waitUntil:'domcontentloaded'});
+ // Exercise the real authored Content inspector, not a fixture-only command.
+ await editor.locator('.node[data-node-id="chat-joint"]').evaluate(el=>el.click());
+ if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+ await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
+ const checkbox=editor.getByRole('checkbox',{name:'Betöltés a Twitch-lejátszó gombjával'});
+ assert.equal(await checkbox.isChecked(),true);
+ await checkbox.uncheck();await checkbox.check();
+ assert.equal(await editor.locator('.creator-twitch-chat-preview iframe').count(),0);
+ assert.match(await editor.locator('.creator-twitch-chat-preview').textContent(),/publikált oldalon/);
+ assert.equal(writes.length,0);
+ await editor.locator('#save').click();
+ await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(writes.at(-1).publish,false);
+ assert.equal(pageFor(draft).nodes['chat-joint'].props.loadWithPlayer,true);
+ assert.equal(published().nodes['chat-joint'].props.loadWithPlayer,true);
+ await editor.reload();await editor.locator('.node[data-node-id="chat-joint"]').evaluate(el=>el.click());
+ if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+ await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
+ assert.equal(await checkbox.isChecked(),true);
+ assert.deepEqual(requests,[]);
+ const player=()=>pub.locator('#content-canvas button.visual-embed-load').first();
+ const chat=()=>pub.locator('#content-canvas [data-twitch-chat-toggle]').first();
+ const chatFrames=()=>pub.locator('#content-canvas .creator-twitch-chat iframe');
+ const playerFrames=()=>pub.locator('#content-canvas iframe.visual-embed-frame');
+ const sharedLabel=/Twitch-lejátszó és chat betöltése/;
+ const go=async(key,width=1440)=>{await pub.setViewportSize({width,height:1000});await pub.goto(domain+'/p/'+key,{waitUntil:'domcontentloaded'});await pub.locator('#content-canvas .creator-twitch-chat').first().waitFor()};
+ await go('joint');
+ const joint=pub.getByRole('button',{name:sharedLabel});
+ assert.equal(await joint.count(),1);
+ assert.deepEqual(requests,[]);
+ await joint.evaluate(el=>{window.detachedTwitchButton=el;el.click();el.click()});
+ assert.equal(await playerFrames().count(),0);assert.equal(await chatFrames().count(),0);assert.deepEqual(requests,[]);
+ const waitOne=host=>pub.waitForResponse(response=>new URL(response.url()).hostname===host);
+ await Promise.all([waitOne('player.twitch.tv'),waitOne('www.twitch.tv'),joint.press('Enter')]);
+ assert.equal(await chatFrames().count(),1);assert.equal(await playerFrames().count(),1);
+ assert.match(await playerFrames().getAttribute('sandbox'),/allow-scripts allow-same-origin allow-presentation/);
+ const playerBox=await playerFrames().boundingBox();assert.ok(playerBox.width>=400&&playerBox.height>=300,JSON.stringify(playerBox));
+ assert.equal(await chatFrames().getAttribute('sandbox'),TWITCH_CHAT_SANDBOX);
+ assert.deepEqual(requests.map(r=>r.host).sort(),['player.twitch.tv','www.twitch.tv']);
+ assert.ok(requests.every(r=>r.parent==='native-editor.example.test'));
+ assert.equal(requests.find(r=>r.host==='player.twitch.tv').autoplay,'false');
+ assert.equal(requests.find(r=>r.host==='www.twitch.tv').path,'/embed/twitchdev/chat');
+ await pub.evaluate(()=>{window.detachedTwitchButton.click();window.detachedTwitchButton.click()});
+ assert.equal(requests.length,2);
+ await chat().click();assert.equal(await chatFrames().count(),0);assert.equal(await playerFrames().count(),1);
+ for(const key of ['separate','mismatch','duplicate','duplicateplayer','smallchat']){
+  const before=requests.length;
+  await go(key);assert.equal(await pub.getByRole('button',{name:sharedLabel}).count(),0);
+  assert.equal(requests.length,before);
+  await Promise.all([waitOne('player.twitch.tv'),player().click()]);
+  assert.equal(await chatFrames().count(),0);assert.equal(requests.length,before+1);
+  if(key!=='smallchat'){
+   await Promise.all([waitOne('www.twitch.tv'),chat().click()]);
+   assert.equal(await chatFrames().count(),1);
+  }else await chat().waitFor({state:'hidden'});
+ }
+ await go('missing');
+ assert.equal(await player().count(),0);
+ await Promise.all([waitOne('www.twitch.tv'),chat().click()]);assert.equal(await chatFrames().count(),1);
+ const beforeAuto=requests.length;
+ await go('automatic');
+ assert.equal(requests.length,beforeAuto,'legacy automatic player never bypasses explicit paired consent');
+ await Promise.all([waitOne('player.twitch.tv'),waitOne('www.twitch.tv'),pub.getByRole('button',{name:sharedLabel}).click()]);
+ const beforeNarrow=requests.length;
+ await go('joint',390);
+ assert.equal(await pub.getByRole('button',{name:sharedLabel}).count(),0);
+ await player().click();assert.equal(await playerFrames().count(),0);
+ assert.equal(await pub.locator('.visual-embed-external').getAttribute('href'),'https://www.twitch.tv/TwItChDeV');
+ assert.equal(requests.length,beforeNarrow);
+ await go('joint',320);
+ await chat().waitFor({state:'hidden'});
+ assert.equal(await pub.locator('[data-twitch-chat-fallback]').getAttribute('href'),'https://www.twitch.tv/twitchdev');
+ await player().click();assert.equal(await chatFrames().count(),0);assert.equal(requests.length,beforeNarrow);
+ await pub.setViewportSize({width:1440,height:1000});
+ await pub.goto(domain+'/p/joint?preview=1&embed=1',{waitUntil:'domcontentloaded'});
+ await pub.locator('.creator-twitch-chat-preview').getByText(/nem kapcsolódik a Twitchhez/).waitFor();
+ assert.equal(await pub.getByRole('button',{name:sharedLabel}).count(),0);
+ assert.equal(requests.length,beforeNarrow);
+ await Promise.all([waitOne('player.twitch.tv'),player().click()]);
+ assert.equal(await chatFrames().count(),0);assert.equal(requests.length,beforeNarrow+1);
+ assert.deepEqual(errors,[]);
 });

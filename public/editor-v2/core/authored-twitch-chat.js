@@ -11,6 +11,7 @@ export const TWITCH_CHAT_MIN_WIDTH = 350;
 export const TWITCH_CHAT_MIN_HEIGHT = 300;
 const TYPE = 'twitchchat';
 const MIN_WIDTH_MESSAGE='A beágyazott chathez szélesebb hely kell. A Twitch-csatornát közvetlenül is megnyithatod.';
+const SHARED_PREVIEW_MESSAGE='A publikált oldalon az azonos csatorna lejátszójának betöltőgombja a chatet is megnyithatja.';
 const PREVIEW_MESSAGE='Szerkesztési előnézet: a chat nem kapcsolódik a Twitchhez.';
 const CONSENT_MESSAGE='A beszélgetést csak betöltéskor kapcsoljuk a Twitch szolgáltatásához. Írni Twitch-fiókkal tudsz.';
 const HTTPS_MESSAGE='A chat beágyazásához biztonságos HTTPS webhely szükséges. A Twitch-csatornát közvetlenül is megnyithatod.';
@@ -48,11 +49,12 @@ const channelUrl=channel=>{
 export function twitchChatFields(field){
   return {[TYPE]:[
     field('channel','Twitch-csatorna neve','text',{max:25,help:'A csatorna Twitch-felhasználóneve (3–25 betű, szám vagy aláhúzás). Nem URL vagy beágyazási kód.'}),
-    field('title','Chat címe','text',{max:140,help:'A chat látható, akadálymentes címe. A külső szolgáltatás csak a látogató kattintására töltődik be.'})
+    field('title','Chat címe','text',{max:140,help:'A chat látható, akadálymentes címe. A külső szolgáltatás csak a látogató kattintására töltődik be.'}),
+    field('loadWithPlayer','Betöltés a Twitch-lejátszó gombjával','boolean',{help:'Azonos csatornához egyetlen élő Twitch-lejátszó és egyetlen ilyen chat szükséges. A chat külön gombja is megmarad.'})
   ]};
 }
 export function twitchChatDefaults(type){
-  return type===TYPE?{channel:'',title:'Twitch-chat'}:{};
+  return type===TYPE?{channel:'',title:'Twitch-chat',loadWithPlayer:false}:{};
 }
 export function twitchChatIssue(type,props){
   if(type!==TYPE)return null;
@@ -64,10 +66,10 @@ export function twitchChatHtml(node,props,{esc,id,editor=false,preview=false}){
   if(node?.type!==TYPE)return null;
   const issue=twitchChatIssue(TYPE,props);
   if(issue)return '<div class="visual-embed-empty">'+esc(editor?issue.message:'A Twitch-chat jelenleg nem érhető el.')+'</div>';
-  const channel=login(props.channel),label=title(props.title);
-  if(editor||preview)return '<div class="creator-twitch-chat creator-twitch-chat-preview" role="group" aria-label="'+esc(label)+'"><strong>'+esc(label)+'</strong><p>'+esc(PREVIEW_MESSAGE)+'</p><span>'+esc('Twitch: '+channel)+'</span></div>';
+  const channel=login(props.channel),label=title(props.title),shared=props.loadWithPlayer===true;
+  if(editor||preview)return '<div class="creator-twitch-chat creator-twitch-chat-preview" role="group" aria-label="'+esc(label)+'"><strong>'+esc(label)+'</strong><p>'+esc(PREVIEW_MESSAGE)+'</p>'+(shared?'<p>'+esc(SHARED_PREVIEW_MESSAGE)+'</p>':'')+'<span>'+esc('Twitch: '+channel)+'</span></div>';
   const frameId=id+'-twitchchat-frame';
-  return '<div class="creator-twitch-chat" role="region" aria-label="'+esc(label)+'" data-twitch-chat-channel="'+esc(channel)+'" data-twitch-chat-title="'+esc(label)+'">'+
+  return '<div class="creator-twitch-chat" role="region" aria-label="'+esc(label)+'" data-twitch-chat-channel="'+esc(channel)+'" data-twitch-chat-title="'+esc(label)+'"'+(shared?' data-twitch-chat-with-player="true"':'')+'>'+
     '<strong class="creator-twitch-chat-title">'+esc(label)+'</strong>'+
     '<p class="creator-twitch-chat-notice">'+esc(CONSENT_MESSAGE)+'</p>'+
     '<div class="creator-twitch-chat-controls">'+
@@ -109,12 +111,12 @@ function prepareHost(host,view){
     text(frame.hidden?'':'A Twitch-chat beágyazása aktív.');
     return true;
   };
-  const click=event=>{
-    // Programmatic .click() or stale DOM events are never visitor consent.
-    if(!event.isTrusted||!host.isConnected||state.preview||button.disabled||!fit())return;
-    if(!frame.hidden){collapse();text('A Twitch-chat bezárva.');return}
+  const available=()=>host.isConnected&&!state.preview&&Boolean(chatUrl())&&wide();
+  const open=event=>{
+    // A real player or chat button event may consent, never a custom event.
+    if(!(event instanceof view.Event)||!event.isTrusted||!available()||!fit()||!frame.hidden)return false;
     const url=chatUrl();
-    if(!url)return;
+    if(!url)return false;
     const iframe=host.ownerDocument.createElement('iframe');
     iframe.className='creator-twitch-chat-iframe';iframe.title=label;
     iframe.setAttribute('sandbox',TWITCH_CHAT_SANDBOX);
@@ -128,9 +130,15 @@ function prepareHost(host,view){
     frame.replaceChildren(iframe);frame.hidden=false;
     button.setAttribute('aria-expanded','true');button.textContent='Chat bezárása';
     text('A Twitch-chat beágyazása aktív.');
+    return true;
+  };
+  const click=event=>{
+    if(!event.isTrusted||!available()||button.disabled||!fit())return;
+    if(!frame.hidden){collapse();text('A Twitch-chat bezárva.');return}
+    open(event);
   };
   button.addEventListener('click',click);
-  return {state,fit,dispose:()=>{button.removeEventListener('click',click);collapse()}};
+  return {state,fit,available,open,channel,dispose:()=>{button.removeEventListener('click',click);collapse()}};
 }
 
 /** Call with the published canvas and its preview flag after every render.
@@ -167,4 +175,15 @@ export function activateTwitchChats(root,{preview=false}={}){
     entry.state.preview=preview===true;
     entry.fit();
   }
+  if(preview)return undefined;
+  // Only runtime-attached native hosts on the same canvas may participate.
+  // An ambiguous configuration never opens multiple chat frames.
+  return channel=>{
+    const normalized=login(channel);
+    if(!normalized)return {count:0};
+    const matches=[...runtime.hosts].filter(([host,entry])=>root.contains(host)&&host.dataset.twitchChatWithPlayer==='true'&&entry.channel===normalized&&!entry.state.preview);
+    if(matches.length!==1)return {count:matches.length};
+    const [[host,entry]]=matches;
+    return {count:1,host,available:entry.available,open:entry.open};
+  };
 }

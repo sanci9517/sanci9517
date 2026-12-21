@@ -1,5 +1,5 @@
 import {createComponentUsagePanel} from './component-usage.js?v=20261208-editor-d-function-v3';
-import {validateLibrarySnapshot,createPortableComponentTransfer,validatePortableComponentTransfer,PORTABLE_COMPONENT_TRANSFER_MAX_BYTES,validateComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES,validateComponentHistoryList,COMPONENT_BATCH_REFRESH_LIMIT,COMPONENT_FIELD_CONFLICT_LIMIT} from '../core/component-instances.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1&image-ratio=v1';
+import {validateLibrarySnapshot,createPortableComponentTransfer,validatePortableComponentTransfer,PORTABLE_COMPONENT_TRANSFER_MAX_BYTES,validateComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES,validateComponentHistoryList,COMPONENT_BATCH_REFRESH_LIMIT,COMPONENT_FIELD_CONFLICT_LIMIT} from '../core/component-instances.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1&image-ratio=v1&twitch-consent=v1';
 
 /* Component-oriented, data-only Block Manager pattern (GrapesJS, BSD-3-Clause).
  * Unlike arbitrary HTML blocks, every library item is a validated site-scoped

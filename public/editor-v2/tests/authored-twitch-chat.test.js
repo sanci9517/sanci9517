@@ -9,8 +9,8 @@ const html=options=>twitchChatHtml(node,props,{esc,id:'example',...options});
 
 test('native chat accepts only Twitch login and safe title, never arbitrary embed code',()=>{
   const fields=twitchChatFields((key,label,type,extra)=>({key,label,type,...extra}));
-  assert.deepEqual(fields.twitchchat.map(field=>field.key),['channel','title']);
-  assert.deepEqual(twitchChatDefaults('twitchchat'),{channel:'',title:'Twitch-chat'});
+  assert.deepEqual(fields.twitchchat.map(field=>field.key),['channel','title','loadWithPlayer']);
+  assert.deepEqual(twitchChatDefaults('twitchchat'),{channel:'',title:'Twitch-chat',loadWithPlayer:false});
   assert.equal(twitchChatIssue('twitchchat',props),null);
   for(const channel of ['ab','a'.repeat(26),'https://www.twitch.tv/sanci9517','sanci9517?parent=other','../test','foo/bar','x&foo','foo\n','🍏test']) {
     assert.equal(twitchChatIssue('twitchchat',{...props,channel})?.field,'channel',channel);

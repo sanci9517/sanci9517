@@ -7,4 +7,5 @@ export function parseEmbedSource(provider:EmbedProvider,source:string):{provider
 export function normalizeEmbedContent(value:unknown):EmbedContent;
 export function buildEmbedUrl(config:Pick<EmbedContent,'provider'|'source'>,parentHost?:string):string;
 export function renderEmbedHtml(value:unknown):string;
-export function activateEmbeds(root:unknown):void;
+export type TwitchPlayerChatConsent=(channel:string)=>{count:number;host?:Element;available?:()=>boolean;open?:(event:Event)=>boolean};
+export function activateEmbeds(root:unknown,options?:{twitchChatConsent?:TwitchPlayerChatConsent}):void;

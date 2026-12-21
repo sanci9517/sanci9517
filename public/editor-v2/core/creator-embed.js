@@ -88,37 +88,82 @@ export function renderEmbedHtml(value,{editor=false,sandbox=false}={}){
  return '<div class="visual-embed-player visual-embed-'+ratio+'" data-embed-provider="'+esc(cfg.provider)+'" data-embed-source="'+esc(cfg.source)+'" data-embed-title="'+esc(cfg.title)+'" data-embed-click="'+(editor||cfg.clickToLoad?'true':'false')+'"'+(editor?' data-embed-editor="true"':'')+(sandbox?' data-embed-sandbox="true"':'')+'>'+button+'</div>';
 }
 const activated=new WeakSet();
-export function activateEmbeds(root){
+export function activateEmbeds(root,{twitchChatConsent}={}){
  if(!root||typeof root.querySelectorAll!=='function')return;
- for(const host of root.querySelectorAll('.visual-embed-player[data-embed-provider]')){
+ const view=(root.ownerDocument??root).defaultView;
+ if(!view)return;
+ const players=[...root.querySelectorAll('.visual-embed-player[data-embed-provider]')];
+ const liveChannel=host=>{
+  if(host.dataset.embedEditor==='true'||host.dataset.embedProvider!=='twitch-live')return '';
+  try{return parseEmbedSource('twitch-live',host.dataset.embedSource).id.toLowerCase()}catch{return ''}
+ };
+ const channels=new Map();
+ for(const host of players){
+  const login=liveChannel(host);
+  if(login)channels.set(login,(channels.get(login)||0)+1);
+ }
+ for(const host of players){
   if(host.dataset.embedEditor==='true')continue;
   if(activated.has(host))continue;
   activated.add(host);
   const button=host.querySelector('button.visual-embed-load');
+  const login=liveChannel(host),selection=login?twitchChatConsent?.(login):null;
+  // Opting in requests genuine consent even if an older Embed had automatic
+  // loading configured. Ambiguity never authorizes more than a player alone.
+  const requiresClick=Boolean(selection?.count);
+  const partner=selection?.count===1&&channels.get(login)===1?selection:null;
+  const originalLabel=button?.getAttribute('aria-label'),small=button?.querySelector('small'),originalNotice=small?.textContent;
+  const originalMinHeight=host.style.minHeight;
+  let jointAnnounced=false,observer;
+  const syncMinimumHeight=()=>{
+   if(requiresClick&&host.clientWidth>=400){
+    const border=Math.max(0,host.offsetHeight-host.clientHeight);
+    host.style.minHeight=(300+border)+'px';
+   }else host.style.minHeight=originalMinHeight;
+  };
+  const updateConsentLabel=()=>{
+   if(!host.isConnected||!host.contains(button)){observer?.disconnect();return}
+   jointAnnounced=Boolean(partner?.available()&&view.location.protocol==='https:'&&host.clientWidth>=400);
+   // Twitch non-interactive video minimum is 400×300. Apply the extra
+   // minimum height only to the new joint mode, not existing layouts.
+   syncMinimumHeight();
+   button.setAttribute('aria-label',jointAnnounced?(host.dataset.embedTitle||'Twitch')+' – Twitch-lejátszó és chat betöltése':originalLabel||'');
+   if(small)small.textContent=jointAnnounced?'A lejátszó és a chat ezzel a kattintással kapcsolódik a Twitchhez.':originalNotice;
+  };
+  if(button&&partner){
+   if(typeof view.ResizeObserver==='function'){
+    observer=new view.ResizeObserver(updateConsentLabel);observer.observe(host);observer.observe(partner.host);
+   }
+   updateConsentLabel();
+  }
   const replacePlayer=element=>{
    // Keep a keyboard visitor at the content they just activated. Automatic
    // or programmatic loading must not move focus from another control.
-   const restoreFocus=button&&document.activeElement===button;
+   const restoreFocus=button&&host.ownerDocument.activeElement===button;
+   observer?.disconnect();
    host.replaceChildren(element);
    if(restoreFocus)element.focus({preventScroll:true});
   };
-  const load=()=>{
+  const load=(event)=>{
+   if(requiresClick&&(!event?.isTrusted||!host.isConnected||!host.contains(button)))return;
    // Twitch documents a 400px minimum player width. On narrower cards,
    // offer the verified canonical link instead of pretending the embed works.
-   if(String(host.dataset.embedProvider).startsWith('twitch-')&&host.getBoundingClientRect().width<400){
+   const narrow=requiresClick?host.clientWidth<400:host.getBoundingClientRect().width<400;
+   if(String(host.dataset.embedProvider).startsWith('twitch-')&&(narrow||requiresClick&&view.location.protocol!=='https:')){
     try{
      const parsed=parseEmbedSource(host.dataset.embedProvider,host.dataset.embedSource);
-     const link=document.createElement('a');link.className='visual-embed-external';
+     const link=host.ownerDocument.createElement('a');link.className='visual-embed-external';
      link.href=parsed.provider==='twitch-live'?'https://www.twitch.tv/'+encodeURIComponent(parsed.id):'https://www.twitch.tv/videos/'+encodeURIComponent(parsed.id);
      link.target='_blank';link.rel='noopener noreferrer';
-     link.textContent='A Twitch-lejátszóhoz szélesebb hely kell. Megnyitás Twitch-en (új lapon).';
+     link.textContent=narrow?'A Twitch-lejátszóhoz szélesebb hely kell. Megnyitás Twitch-en (új lapon).':'A beágyazott lejátszóhoz HTTPS kell. Megnyitás Twitch-en (új lapon).';
      replacePlayer(link);
     }catch{}
     return;
    }
-   const url=buildEmbedUrl({provider:host.dataset.embedProvider,source:host.dataset.embedSource},location.hostname);
+   const url=buildEmbedUrl({provider:host.dataset.embedProvider,source:host.dataset.embedSource},view.location.hostname);
    if(!url)return;
-   const iframe=document.createElement('iframe');
+   if(requiresClick)syncMinimumHeight();
+   const iframe=host.ownerDocument.createElement('iframe');
    iframe.className='visual-embed-frame';
    iframe.src=url;iframe.title=host.dataset.embedTitle||'Beágyazott videó';
    iframe.loading='lazy';iframe.referrerPolicy='strict-origin-when-cross-origin';
@@ -128,9 +173,13 @@ export function activateEmbeds(root){
    // popups, form submission and additional permissions.
    if(host.dataset.embedSandbox==='true')iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
    iframe.allowFullscreen=true;
+   // Never load chat without an advertised, still valid pairing and the
+   // same trusted click that successfully created the player iframe.
+   const loadChat=jointAnnounced&&host.clientWidth>=400&&host.clientHeight>=300&&partner?.available();
    replacePlayer(iframe);
+   if(loadChat)partner.open(event);
   };
-  if(button)button.addEventListener('click',load,{once:true});
-  if(host.dataset.embedClick==='false')load();
+  if(button)button.addEventListener('click',load,{once:!requiresClick});
+  if(host.dataset.embedClick==='false'&&!requiresClick)load();
  }
 }
