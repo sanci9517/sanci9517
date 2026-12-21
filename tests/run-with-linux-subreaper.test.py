@@ -87,7 +87,8 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
             self.assertEqual(len(files), 3 if shard_id == "15" else 1)
         self.assertIn("tests/browser/editor-inspector-lifecycle.test.js", split.files_for(shards, "1")[1])
         self.assertNotIn("tests/browser/editor-inspector-lifecycle.test.js", split.files_for(shards, "0")[1])
-        self.assertIn("tests/browser/editor-page-interactions.test.js", split.files_for(shards, "3")[1])
+        self.assertIn("tests/browser/editor-page-interactions.test.js", split.files_for(shards, "10")[1])
+        self.assertNotIn("tests/browser/editor-page-interactions.test.js", split.files_for(shards, "3")[1])
         self.assertIn("tests/browser/editor-structured-content.test.js", split.files_for(shards, "11")[1])
         self.assertNotIn("tests/browser/editor-structured-content.test.js", split.files_for(shards, "6")[1])
         self.assertEqual(set(split.PARTIAL_EFFECTS_SHARDS.values()), {"0", "1", "2", "3"})
@@ -106,6 +107,8 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
             if shard_id in split.PARTIAL_EFFECTS_SHARDS:
                 self.assertIn("EDITOR_PARTIAL_EFFECTS_SHARD=" + split.PARTIAL_EFFECTS_SHARDS[shard_id], result.stdout)
                 self.assertIn(split.PARTIAL_EFFECTS_TEST, result.stdout)
+                if shard_id == split.MEDIA_STORAGE_SHARD:
+                    self.assertEqual(result.stdout.count(split.PARTIAL_EFFECTS_TEST), 1)
 
     def test_split_test_files_keeps_node_options_and_each_file(self):
         spec = importlib.util.spec_from_file_location("runner", RUNNER)

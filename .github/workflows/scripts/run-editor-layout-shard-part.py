@@ -40,7 +40,8 @@ TRANSFERRED_LAYOUT_FILES = {
     # This hosted test took 206s; move it to one of the lightest
     # existing jobs without adding a runner or changing suite coverage.
     "tests/browser/editor-inspector-lifecycle.test.js": "1",
-    "tests/browser/editor-page-interactions.test.js": "3",
+    # This hosted test is about 206s; place it on a light slice, not shard 3.
+    "tests/browser/editor-page-interactions.test.js": "10",
     # Hosted timing put this suite at 95s in shard 6; move it to a light slice.
     "tests/browser/editor-structured-content.test.js": "11",
 }
@@ -121,6 +122,8 @@ def main() -> int:
             env_overrides={"EDITOR_PARTIAL_EFFECTS_SHARD": PARTIAL_EFFECTS_SHARDS[args.shard]},
         )
         if result != 0:
+            return result
+        if args.shard == MEDIA_STORAGE_SHARD:
             return result
         return runner.invoke_subreaper(list(ISOLATED_LAYOUT_SHARDS[args.shard]), dry_run=args.dry_run)
 
