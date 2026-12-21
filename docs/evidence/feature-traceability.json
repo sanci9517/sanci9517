@@ -469,7 +469,7 @@
     "tests/editor-content-profiles.test.js": "632eddbe8acb71253a763405bb2eed4776d1540f0407f0aafec0f7b73a2f89c9",
     "tests/editor-palette-preferences.test.js": "0cb5936206853a59ebaaebd681dc28d8c959049eadb89d5c15844250aaedbf4e",
     "tests/editor-preferences-route.test.js": "6762d9150935d1594b3e10c81079e2ea84f2e8997a57b8936aa125c790964991",
-    "tests/editor-public-asset-cache-bust.test.js": "257b634c7ce504fa29e8d6d074ffb42dcf323c1ca5a7cbb4b62ffcaef1685153",
+    "tests/editor-public-asset-cache-bust.test.js": "fa816b635bb43bb2eaa15286807e2729899b069ea78c2b21edf4112a994326fa",
     "tests/editor-workspace-appearance.test.js": "17eb28f4984771d16fd1169c74423b659e1aeca8581196d171ddbb7935b0806f",
     "tests/f0-3-route-integration.test.js": "8226732df1a362aced417a3e3875e8b4284756d455f033e185975dc3311dfaef",
     "tests/forms-contract.test.js": "4bf6962333bcb61563eaa6798e5e8b37541e69bc8cd3736513f58322caca5053",
