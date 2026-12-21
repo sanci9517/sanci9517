@@ -258,11 +258,16 @@ function suspendLocalCrashRecovery(){
 }
 function handleEditorAccountChanged(message='A bejelentkezett fiók megváltozott. A korábbi szerkesztett változat nem írható az új fiókból. Jelentkezz vissza az eredeti fiókba, vagy tölts be egy új oldalt.'){
  layerIsolationByPage.clear();
+ // The custom layer clipboard is an in-memory copy of private page content.
+ // Clearing it on identity loss prevents a later switch back from reviving
+ // data copied under a previous account/session.
+ nodeClipboard=null;
  stopMotionPreview(false);
  canvasAlignmentAccount.invalidate();
  suspendLocalCrashRecovery();
  if(!state||!loadedEditorScopes.has(state))return;
  state.persistence.accountChanged=true;
+ syncNodeClipboardActions();
  mediaReferenceReplacement?.refresh();
  showRevisionConflict(new Error(message),page()?.id);
 }

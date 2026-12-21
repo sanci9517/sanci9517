@@ -691,12 +691,19 @@ for(const width of [390,768,1366])test(`page media usage navigator opens the exa
   assert.equal(await page.locator(`#layersTree .layer-row[data-node-id="${background.id}"]`).getAttribute('aria-selected'),'true');
   assert.equal(await page.locator('#inspectorBody [data-property-id="background.image"] .editor-media-picker button[aria-controls]').evaluate(el=>document.activeElement===el),true);
   assert.equal(await page.locator('#revision').textContent(),revision,'selection and breakpoint changes do not edit the page');
+  if(!await page.locator('.more-actions').evaluate(el=>el.open))await page.locator('.more-actions > summary').click();
+  if(!await page.locator('#nodeClipboardMenu').evaluate(el=>el.open))await page.locator('#nodeClipboardMenu > summary').click();
+  await page.locator('#copyNodes').click();
+  assert.equal(await page.locator('#pasteNodes').isDisabled(),false,'the active account can paste its own copied layer before the identity changes');
   owner='account-b';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.waitForFunction(()=>document.querySelector('.page-media-reference-replacement select')?.disabled);
+  assert.equal(await page.locator('#pasteNodes').isDisabled(),true,'account change clears the previous account layer clipboard');
   // Inspect the closed drawer as well: hidden controls must not retain old account data.
   assert.equal(await panel.locator('select').inputValue(),'');
   assert.equal(await panel.locator('input[type=search]').inputValue(),'');
   assert.equal(await panel.locator('.media-reference-navigate').count(),0,'account change removes old locations');
+  owner='account-a';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.waitForFunction(()=>document.querySelector('#pasteNodes')?.disabled===true,'clipboard must not reappear when the original account is active again');
   await page.evaluate(()=>window.__staleMediaJump.click());
   assert.equal(await page.locator('#inspectorTabDesign').getAttribute('aria-selected'),'true','detached old-account action cannot navigate');
   assert.deepEqual(writes,[],'no page or media writes, Save or Publish during navigation');assert.deepEqual(errors,[]);
