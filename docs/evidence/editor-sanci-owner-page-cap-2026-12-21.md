@@ -13,3 +13,9 @@ Local checks: Chromium template-start confirms a detached draft above ten in the
 - Live `public/editor-v2/app.js` SHA-256 equals production (`9d060c4e404dbe6a0033f37096fdb6f777959a882a17f86470ef5fd79a9abc1b`); live Editor HTML SHA-256 equals production (`9bafdb669cb3ae1f62d34a9fa1b1d17e4fbcc292a5f6fed92a296c5288650bb0`).
 - **Manual owner check: PASS (owner report).** In SANCI's authenticated Editor, a new draft was created in the >10-page workspace, saved, and reopened after reload without publishing. This confirms the owner route no longer applies the Creator-only 10-page limit. The limit remains enforced server-side for Creator tenant workspaces. This is one manual page-lifecycle result, not full EDT-041 acceptance.
 - **Owner quota decision:** the owner confirmed that the primary site's 5 GB application media quota should remain; new Creator workspaces retain 100 MB. No storage-cap change or possible R2 overage was introduced. Per-upload and Editor document-size/structure checks remain technical safety bounds, separate from owner-vs-Creator tenant quotas.
+
+## Regression recheck (current `v2/foundation` HEAD)
+
+- `node --test tests/browser/editor-template-start.test.js` — **1/1 PASS**. The owner page-start UI permits creating a draft above ten rows and does not publish it.
+- `node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/web013-tenant-pages-editor.test.js tests/media-api.test.js` — **126/126 PASS**. This includes the Creator 10-page server-side rejection and media API quota/site-scope regressions.
+- `node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/creator-workspace.test.mjs` — **1/1 PASS** (229 s), covering two-Creator registration, isolation, revocation and rollback in Chromium with local D1.
