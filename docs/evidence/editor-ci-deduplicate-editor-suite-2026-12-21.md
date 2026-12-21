@@ -25,4 +25,8 @@ Az előző, `266acc4156ba0e5ae88ac88bf0bfd85862f50e69` exact-SHA futásban mindh
 
 Ez kizárólag GitHub Actions konfigurációt, evidence-et és traceability-fingerprintet módosít. A Worker forrása, D1 és R2 nem változott; új éles Worker deployment vagy produkciós adatbázis-művelet nem szükséges. A push a szokásos workflow-kat indítja, így az új konfiguráció exact-SHA CI-eredményét még meg kell várni; korábbi hibás SHA eredményét nem írja felül és nem tekinti PASS-nak.
 
+**Exact-SHA hosted eredmény:** `b57e3e0b122273fa57ac882d41ddf69d0121b55c` — Canonical Creator Platform Plan run `50772100118` **SUCCESS**; Canonical Plan Active Point Audit `50772100167` **SUCCESS**; F0 `50772100121` **SUCCESS**; Twitch Integration `50772100095` **SUCCESS**; Editor Core `50772100163` **SUCCESS**, benne a unit-suite, tenant-media regression, teljes Admin/Forms/média/public tesztlánc és **12/12** layout shard. Az F0 és Twitch saját tesztjei most végigfutottak a deduplikált suite nélkül. Az Editor Core full-suite lépése és a plan/traceability kapuk mind sikeresek.
+
+A current Editor Core `npm run test:editor` lépése 10 másodpercet tartott; két fölös workflow-hívás eltávolítása ezért megközelítőleg 20 összesített GitHub runner-másodpercet takarít meg egy pushnál. A workflow-k párhuzamosak, ezért ez főként összes runner-időt/kapacitást csökkent, nem állít bizonyítottan 20 másodperces critical-path gyorsulást. A production Worker nem épült újra workflow-only változás miatt.
+
 Aktív kurzor: `77.44 / WEB-011 → 77.44.7.D`; D-06, a teljes D-blokk és a Visual Editor acceptance OPEN / NOT CERTIFIED marad.
