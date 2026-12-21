@@ -260,7 +260,7 @@ function suspendLocalCrashRecovery(){
  syncLocalRecoveryButton();
 }
 function handleEditorAccountChanged(message='A bejelentkezett fiók megváltozott. A korábbi szerkesztett változat nem írható az új fiókból. Jelentkezz vissza az eredeti fiókba, vagy tölts be egy új oldalt.'){
- clearTimeout(accountLayerTreeTimer);accountLayerTreeTimer=null;collapsedLayerNodesByPage.clear();touchedLayerTreePages.clear();
+ clearTimeout(accountWorkspaceTimer);accountWorkspaceTimer=null;clearTimeout(accountLayerTreeTimer);accountLayerTreeTimer=null;accountWorkspaceReady=false;paletteFavoritesUserId=null;collapsedLayerNodesByPage.clear();touchedLayerTreePages.clear();
  layerIsolationByPage.clear();
  // The custom layer clipboard is an in-memory copy of private page content.
  // Clearing it on identity loss prevents a later switch back from reviving
@@ -270,7 +270,7 @@ function handleEditorAccountChanged(message='A bejelentkezett fiók megváltozot
  canvasAlignmentAccount.invalidate();
  suspendLocalCrashRecovery();
  if(state)renderLayers();
- if(!state||!loadedEditorScopes.has(state))return;
+ if(!state)return;
  state.persistence.accountChanged=true;
  syncNodeClipboardActions();
  mediaReferenceReplacement?.refresh();

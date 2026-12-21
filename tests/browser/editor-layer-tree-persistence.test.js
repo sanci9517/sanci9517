@@ -343,6 +343,7 @@ test('a session owner change while syncing the layer tree clears the prior accou
   await until(async()=>await row.getAttribute('aria-expanded')==='true',`the old account collapse state must be cleared after the server detects an owner change; rows=${JSON.stringify(await page.locator('#layersTree .layer-row').evaluateAll(rows=>rows.map(item=>({id:item.dataset.nodeId,expanded:item.getAttribute('aria-expanded')}))))} errors=${JSON.stringify(errors)}`);
   assert.deepEqual(fixture.getPreferences('user-a').layerTreeByPage,{},'owner mismatch must not persist the old account state');
   assert.deepEqual(fixture.getPreferences('user-b').layerTreeByPage,{},'owner mismatch must not write into the new account');
+  assert.equal(await page.locator('#save').isDisabled(),true,'an owner mismatch fences Save until the Editor reloads under the new account');
   assert.deepEqual(fixture.saveWrites,[],'account preference fencing never saves or publishes the page');
   assert.deepEqual(errors,[]);
 });
