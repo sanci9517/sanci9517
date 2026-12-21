@@ -1292,8 +1292,8 @@ function layerReferencePageCatalog(){
 async function loadCompletePageRouteCatalog(){
  const current=page();if(!current||!state?.document)throw new Error('Az aktív oldal nem tölthető be az útvonalvizsgálathoz.');
  return await Promise.all(pages.map(async item=>{
-  let document=item.id===current.id?state.document:item.content;
-  if(!document){const response=await api('/api/admin/editor?pageId='+encodeURIComponent(item.id),{persistence:true});document=response?.data?.page?.document}
+  let document=state.document;
+  if(item.id!==current.id){const response=await api('/api/admin/editor?pageId='+encodeURIComponent(item.id),{persistence:true});document=response?.data?.page?.document}
   if(!canonical(document,item.id))throw new Error(`Az oldal (${item.title||item.slug}) dokumentuma nem ellenőrizhető.`);
   const model=document.pages[item.id];if(typeof model.slug!=='string'||!model.slug)throw new Error(`Az oldal (${item.title||item.slug}) útvonala nem ellenőrizhető.`);
   return{id:item.id,slug:model.slug,title:model.name??item.title,page:model};

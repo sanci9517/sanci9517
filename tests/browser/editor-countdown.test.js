@@ -85,6 +85,7 @@ for(const [width,timezoneId,gap,overlapISO,overlapLocal] of [[390,'Europe/Budape
  const title=field.getByRole('textbox',{name:'Esemény neve'});
  await title.focus();await editor.keyboard.press('Control+s');assert.equal(posts.length,0,'text focus cannot forget an invalid date guard');
  await title.fill('Nem menthető cím');
+ await editor.waitForFunction(()=>document.querySelector('.countdown-inspector input[aria-label="Esemény neve"]')?.getAttribute('aria-invalid')==='true');
  assert.equal(await title.getAttribute('aria-invalid'),'true','the rejected text draft is visibly marked invalid');
  assert.equal(await selected.locator('.visual-countdown-heading').textContent(),'Élő premier <script>alert(1)</script>','invalid date blocks unrelated model changes');
  assert.equal(await field.locator('input[type="datetime-local"]').getAttribute('aria-invalid'),'true','a blocked title edit must not clear the invalid date state');
