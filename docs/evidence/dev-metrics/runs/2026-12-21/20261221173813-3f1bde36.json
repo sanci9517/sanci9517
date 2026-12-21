@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261221173813-3f1bde36",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-21T17:38:13.880Z",
+  "finished_at": "2026-12-21T18:01:52.578Z",
+  "wall_seconds": 1419,
+  "paused_seconds": 314,
+  "measured_seconds": 1105,
+  "status": "partial",
+  "kind": "code",
+  "summary": "Four-way visual-effects split and weighted shard rebalance passed local and exact-SHA CI; measured total runtime only 9s faster, so further CI balancing remains.",
+  "evidence": [
+    "288db7a5e06f3c673d6f9dc798a0396bc32890ce",
+    "50862478194",
+    "50862478402",
+    "50862478269"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "05bb48b640a9649930799cc03ae648f494b537c1",
+  "finished_revision": "288db7a5e06f3c673d6f9dc798a0396bc32890ce",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

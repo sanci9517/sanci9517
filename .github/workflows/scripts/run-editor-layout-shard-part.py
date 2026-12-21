@@ -17,37 +17,39 @@ runner = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = runner
 spec.loader.exec_module(runner)
 
-# Hosted timings showed four unusually long layout groups. Keep each isolated
-# so its runtime cannot stack behind another slow suite, and balance the other
-# files across the eight jobs that each also execute one PARTIAL type batch.
+# Hosted timings showed four unusually long layout groups. Balance them over
+# three existing-file slices per base group. The first eight slices each also
+# execute one PARTIAL type batch; four remaining runners handle long suites.
 PLAN = {
-    "0": ("0", 0, 0), "1": ("0", 1, 4),
-    "2": ("1", 0, 1), "3": ("1", 1, 5),
-    "4": ("2", 0, 2), "5": ("2", 1, 6),
-    "6": ("3", 0, 3), "7": ("3", 1, 7),
+    "0": ("0", 0, 0), "1": ("0", 1, 1), "2": ("0", 2, 2),
+    "3": ("1", 0, 3), "4": ("1", 1, 4), "5": ("1", 2, 5),
+    "6": ("2", 0, 6), "7": ("2", 1, 7), "8": ("2", 2, None),
+    "9": ("3", 0, None), "10": ("3", 1, None), "11": ("3", 2, None),
 }
 ISOLATED_LAYOUT_SHARDS = {
-    "8": ("tests/browser/editor-inspector-visual-effects-partial-types.test.js",),
-    "9": ("tests/browser/editor-inspector-background-image-partial-types.test.js",),
-    "10": ("tests/browser/editor-workspace-appearance.test.js",),
-    "11": (
+    "12": ("tests/browser/editor-inspector-visual-effects-partial-types.test.js",),
+    "13": ("tests/browser/editor-inspector-background-image-partial-types.test.js",),
+    "14": ("tests/browser/editor-workspace-appearance.test.js",),
+    "15": (
         "tests/browser/editor-inspector-opacity-shadow-reset.test.js",
         "tests/browser/editor-content-system.test.js",
         "tests/browser/editor-inspector-breakpoint-lifecycle.test.js",
     ),
 }
 TRANSFERRED_LAYOUT_FILES = {
-    # This hosted test took 206s in shard 0; move it to one of the lightest
+    # This hosted test took 206s; move it to one of the lightest
     # existing jobs without adding a runner or changing suite coverage.
     "tests/browser/editor-inspector-lifecycle.test.js": "1",
     "tests/browser/editor-page-interactions.test.js": "3",
-    # Hosted timing put this suite at 95s in shard 4; move it to shard 7.
-    "tests/browser/editor-structured-content.test.js": "7",
+    # Hosted timing put this suite at 95s in shard 6; move it to a light slice.
+    "tests/browser/editor-structured-content.test.js": "11",
 }
 PARTIAL_EFFECTS_TEST = "tests/browser/editor-inspector-visual-effects-partial-types.test.js"
 # Split the exhaustive visual-effects lifecycle test across existing runners.
 # Every declared PARTIAL type still executes once, with the same assertions.
-PARTIAL_EFFECTS_SHARDS = {"0": "0", "1": "1", "6": "2", "8": "3"}
+PARTIAL_EFFECTS_SHARDS = {"12": "0", "13": "1", "14": "2", "15": "3"}
+MEDIA_STORAGE_TEST = "tests/browser/media-worker-storage.test.mjs"
+MEDIA_STORAGE_SHARD = "12"
 SHARD_IDS = tuple([*PLAN, *ISOLATED_LAYOUT_SHARDS])
 REMOVED_FROM_PLAN = {
     *(path for paths in ISOLATED_LAYOUT_SHARDS.values() for path in paths),
@@ -58,8 +60,9 @@ REMOVED_FROM_PLAN = {
 def files_for(shards: dict[str, dict[str, list[str]]], shard_id: str) -> tuple[str, list[str], list[str], int | None]:
     base_id, part, partial_index = PLAN[shard_id]
     group = shards[base_id]
-    split_at = (len(group["layout"]) + 1) // 2
-    source = group["layout"][:split_at] if part == 0 else group["layout"][split_at:]
+    start = len(group["layout"]) * part // 3
+    end = len(group["layout"]) * (part + 1) // 3
+    source = group["layout"][start:end]
     layout = [path for path in source if path not in REMOVED_FROM_PLAN]
     layout.extend(path for path, target in TRANSFERRED_LAYOUT_FILES.items() if target == shard_id)
     preview = group["preview"] if part == 0 else []
@@ -88,8 +91,10 @@ def validate_plan(shards: dict[str, dict[str, list[str]]]) -> None:
         raise ValueError("split Editor layout plan must run all eight PARTIAL type batches exactly once")
     if set(PARTIAL_EFFECTS_SHARDS.values()) != {"0", "1", "2", "3"}:
         raise ValueError("split visual-effects plan must run all four PARTIAL type batches exactly once")
-    if PARTIAL_EFFECTS_TEST not in ISOLATED_LAYOUT_SHARDS.get("8", ()):
+    if PARTIAL_EFFECTS_TEST not in ISOLATED_LAYOUT_SHARDS.get(MEDIA_STORAGE_SHARD, ()):
         raise ValueError("split visual-effects plan must retain the exhaustive suite in coverage accounting")
+    if MEDIA_STORAGE_SHARD not in PARTIAL_EFFECTS_SHARDS or not (ROOT / MEDIA_STORAGE_TEST).is_file():
+        raise ValueError("isolated Worker media storage suite must be assigned to an existing visual-effects shard")
 
 
 def main() -> int:
@@ -106,19 +111,22 @@ def main() -> int:
 
     if args.shard in ISOLATED_LAYOUT_SHARDS and args.shard not in PARTIAL_EFFECTS_SHARDS:
         files = list(ISOLATED_LAYOUT_SHARDS[args.shard])
-        print(f"Editor layout shard {args.shard}/11: {len(files)} isolated long-running suite(s)", flush=True)
+        print(f"Editor layout shard {args.shard}/15: {len(files)} isolated long-running suite(s)", flush=True)
         return runner.invoke_subreaper(files, dry_run=args.dry_run)
 
     if args.shard in ISOLATED_LAYOUT_SHARDS:
-        print(f"Editor layout shard {args.shard}/11: distributed visual-effects PARTIAL batch={PARTIAL_EFFECTS_SHARDS[args.shard]}", flush=True)
-        return runner.invoke_subreaper(
+        print(f"Editor layout shard {args.shard}/15: distributed visual-effects PARTIAL batch={PARTIAL_EFFECTS_SHARDS[args.shard]}", flush=True)
+        result = runner.invoke_subreaper(
             [PARTIAL_EFFECTS_TEST], dry_run=args.dry_run,
             env_overrides={"EDITOR_PARTIAL_EFFECTS_SHARD": PARTIAL_EFFECTS_SHARDS[args.shard]},
         )
+        if result != 0:
+            return result
+        return runner.invoke_subreaper(list(ISOLATED_LAYOUT_SHARDS[args.shard]), dry_run=args.dry_run)
 
     base_id, layout, preview, partial_index = files_for(shards, args.shard)
     print(
-        f"Editor layout shard {args.shard}/11: {len(layout)} layout files, "
+        f"Editor layout shard {args.shard}/15: {len(layout)} layout files, "
         f"{len(preview)} preview files, PARTIAL batch={partial_index if partial_index is not None else 'no'}",
         flush=True,
     )
