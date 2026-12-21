@@ -76,6 +76,30 @@ test('Pages and Editor enforce tenant membership before reads and writes',async 
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,before);
 });
 
+test('EDT-011 published route dependency inventory is tenant fenced, bounded and read only',async t=>{
+ const f=await fixture(t),published=f.document('b','Published route source');
+ published.siteId='other';published.pages.b.slug='b';
+ published.pages.b.nodes.root.props.href='/p/b?private=do-not-return#section';
+ f.db.prepare("UPDATE pages SET published_content_json=?,published_slug='b',is_published=1 WHERE id='b'").run(JSON.stringify(published));
+ const before=f.db.prepare("SELECT published_content_json FROM pages WHERE id='b'").get().published_content_json;
+ const response=await rawPage(f,'other','GET',undefined,'?publishedRouteUsages=1&slug=b');
+ assert.equal(response.status,200);const payload=await response.json();
+ assert.equal(payload.data.complete,true);assert.equal(payload.data.references.length,1);
+ assert.deepEqual(payload.data.references.map(({sourcePageId,sourcePageName,displayHref})=>({sourcePageId,sourcePageName,displayHref})),[
+  {sourcePageId:'b',sourcePageName:'Title',displayHref:'/p/b#section'}
+ ]);
+ assert.equal(JSON.stringify(payload).includes('private=do-not-return'),false,'query secrets are redacted');
+ assert.equal(JSON.stringify(payload).includes('Published route source'),false,'raw published snapshot content is never returned');
+ assert.equal((await rawPage(f,'other','GET',undefined,'?publishedRouteUsages=1&slug=a')).status,200,'foreign tenant slugs cannot be observed');
+ assert.equal((await f.pages('viewer','other','GET',undefined,'?publishedRouteUsages=1&slug=b')).status,403,'published dependency inventory requires tenant Editor access');
+ assert.equal(f.db.prepare("SELECT published_content_json FROM pages WHERE id='b'").get().published_content_json,before,'inventory is read only');
+ f.db.prepare("UPDATE pages SET published_content_json='{' WHERE id='b'").run();
+ const broken=await rawPage(f,'other','GET',undefined,'?publishedRouteUsages=1&slug=b');
+ assert.equal(broken.status,409,'corrupt snapshots fail closed rather than returning partial results');
+ assert.equal((await broken.json()).error.code,'PUBLISHED_ROUTE_CATALOG_INCOMPLETE');
+ assert.equal((await rawPage(f,'other','GET',undefined,'?publishedRouteUsages=1&slug=b&extra=1')).status,400,'unexpected query fields are rejected');
+});
+
 test('EDT-001 Page Model save/reload round-trips and malformed stored hierarchies fail closed',async t=>{
   const f=await fixture(t),publishedBefore=f.db.prepare("SELECT published_content_json,published_revision_id,is_published FROM pages WHERE id='b'").get();
   const document=f.document('b','EDT-001 round trip');

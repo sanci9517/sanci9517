@@ -28,7 +28,7 @@ import { validatePublishDocument } from '../../../src/core/editor-validation.ts'
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectPageAnchorReferences} from '../core/page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
-import {collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages} from '../core/page-reference-usages.js?v=20261221-edt011-slug-route-dependency-preview-v1';
+import {collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages,collectPublishedPageSlugUsages} from '../core/page-reference-usages.js?v=20261221-edt011-published-route-dependency-preview-v1';
 
 test('EDT-011 page slug dependency preview inventories tenant-local route links and fails closed on incomplete catalogs',()=>{
   const first=createPage({id:'target-page',name:'Céloldal',slug:'cel'}),second=createPage({id:'source-page',name:'Forrásoldal',slug:'forras'});
@@ -48,6 +48,27 @@ test('EDT-011 page slug dependency preview inventories tenant-local route links 
   assert.equal(collectPageSlugUsages([...catalog,{id:'broken',slug:'broken',page:{id:'broken',nodes:null}}],first.id,'cel').complete,false,'partial catalogs are never shown as complete');
   relative.props.href=17;
   assert.equal(collectPageSlugUsages(catalog,first.id,'cel').complete,false,'malformed typed link data fails closed');
+});
+
+test('EDT-011 published slug dependency preview is tenant and publication snapshot scoped',()=>{
+  const source=createDocument(),target=createDocument(),sourceId=source.activePageId,targetId=target.activePageId;
+  source.siteId='creator-one';source.pages[sourceId].slug='publikalt-forras';source.pages[sourceId].name='Publikált forrás';
+  target.siteId='creator-one';target.pages[targetId].slug='cel';target.pages[targetId].name='Céloldal';
+  const root=source.pages[sourceId].nodes[source.pages[sourceId].rootId];
+  const link=createNode(NODE_TYPES.LINK,{parentId:root.id,name:'Kártya gomb',props:{text:'Tovább',href:'https://creator.example/p/cel?token=redact#resz'}});
+  source.pages[sourceId].nodes[link.id]=link;root.children.push(link.id);
+  const snapshots=[{id:sourceId,slug:'publikalt-forras',title:'Publikált forrás',document:source},
+    {id:targetId,slug:'cel',title:'Céloldal',document:target}];
+  const before=JSON.stringify(snapshots);
+  const result=collectPublishedPageSlugUsages(snapshots,'cel','creator-one',['https://creator.example']);
+  assert.equal(result.complete,true);assert.equal(result.references.length,1);
+  assert.deepEqual(result.references.map(({sourcePageId,sourcePageName,sourceName,displayHref})=>({sourcePageId,sourcePageName,sourceName,displayHref})),[
+    {sourcePageId:sourceId,sourcePageName:'Publikált forrás',sourceName:'Kártya gomb',displayHref:'https://creator.example/p/cel#resz'}
+  ]);
+  assert.equal(JSON.stringify(snapshots),before,'inventory never mutates the immutable snapshots');
+  assert.equal(collectPublishedPageSlugUsages(snapshots,'cel','other',['https://creator.example']).complete,false,'cross-tenant snapshots fail closed');
+  assert.equal(collectPublishedPageSlugUsages([{...snapshots[0],slug:'mismatched'}],'cel','creator-one').complete,false,'published catalog identity must match snapshot');
+  assert.equal(collectPublishedPageSlugUsages([], 'cel','creator-one').complete,true,'an empty published catalog is complete');
 });
 
 test('selected layer reference inventory lists Page Actions and same-page anchors without changing the model',()=>{

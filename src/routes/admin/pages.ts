@@ -12,6 +12,7 @@ import { validateDraftStructure, validatePublishDocument } from "../../core/edit
 import { canonicalizePublicationMediaReferences, hasAbsoluteMediaLibraryUrl, validatePublicationAssets, validatePublicationForms, publicationFormCommitGuard } from "../../core/editor-publication";
 import { mediaUrlOrigins } from "./media";
 import { isLinkedComponentInstance } from "../../../public/editor-v2/core/component-instances.js";
+import { collectPublishedPageSlugUsages } from "../../../public/editor-v2/core/page-reference-usages.js";
 
 type EpochRow={lifecycleRaw:string|null;listLifecycleRaw:string|null};
 type PageRow=EpochRow&{site_id?:string;archived_at?:string|null;parent_page_id?:string|null;published_parent_page_id?:string|null;published_slug?:string|null;id:string;slug:string;title:string;description:string;content_json:string;published_content_json:string|null;is_published:number;published_revision_id:string|null;sort_order:number;created_at:string;updated_at:string;revision?:number;publishedRevisionVersion?:number|null};
@@ -68,6 +69,36 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context
  const epochColumns=(alias='pages')=>`${pageEpochSelect(alias)} AS lifecycleRaw,${listEpochSelect(`${alias}.site_id`)} AS listLifecycleRaw`;
  if(request.method==='GET'){
   const url=new URL(request.url),metaOnly=url.searchParams.get('meta')==='1',archived=url.searchParams.get('archived')==='1';
+  if(url.searchParams.has('publishedRouteUsages')){
+   const slug=url.searchParams.get('slug')||'';
+   if(url.searchParams.size!==2||url.searchParams.get('publishedRouteUsages')!=='1'||!validSlug(slug)||slug.length>80)
+    return error('INVALID_ROUTE_USAGE_QUERY',400,'A publikált útvonal-előnézet kérése hibás.');
+   const rows=await env.DB.prepare(`SELECT id,published_slug AS slug,published_title AS title,published_content_json AS document FROM pages WHERE site_id=? AND is_published=1 AND published_content_json IS NOT NULL AND published_slug IS NOT NULL ORDER BY id LIMIT 1001`).bind(siteId).all<{id:string;slug:string;title:string;document:string}>();
+   if(rows.results.length>1000)return error('PUBLISHED_ROUTE_CATALOG_INCOMPLETE',409,'A publikált oldalkatalógus mérete miatt a függőségi előnézet nem teljes.');
+   let totalBytes=0;const snapshots=[];
+   for(const row of rows.results){
+    if(typeof row.document!=='string')return error('PUBLISHED_ROUTE_CATALOG_INCOMPLETE',409,'Egy publikált oldal pillanatképe hiányzik.');
+    totalBytes+=new TextEncoder().encode(row.document).length;
+    if(totalBytes>16_000_000)return error('PUBLISHED_ROUTE_CATALOG_INCOMPLETE',409,'A publikált oldalkatalógus túl nagy a teljes függőségi előnézethez.');
+    const document=parse(row.document),nodes=document?.pages?.[row.id]?.nodes;
+    if(hasExcessPageNodes(nodes)||hasExcessPageChildReferences(nodes)||validateDraftStructure(document,row.id))
+     return error('PUBLISHED_ROUTE_CATALOG_INCOMPLETE',409,'Egy publikált oldal szerkezete nem ellenőrizhető teljesen.');
+    snapshots.push({id:row.id,slug:row.slug,title:row.title,document});
+   }
+   let origins:string[]=[new URL(request.url).origin];
+   try{
+    const domains=await env.DB.prepare("SELECT hostname FROM site_domains WHERE site_id=? AND status='verified' AND verified_at IS NOT NULL ORDER BY hostname").bind(siteId).all<{hostname:string}>();
+    origins=[...new Set([...origins,...domains.results.flatMap(row=>{
+     if(typeof row.hostname!=='string'||!/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(row.hostname))return [];
+     try{const trusted=new URL(`https://${row.hostname}`);return trusted.hostname===row.hostname&&trusted.origin===`https://${row.hostname}`?[trusted.origin]:[]}catch{return []}
+    })])];
+   }catch{return error('PUBLISHED_ROUTE_CATALOG_INCOMPLETE',409,'Az ellenőrzött saját domainek listája nem olvasható; a teljes útvonal-előnézet nem garantálható.');}
+   const inventory=collectPublishedPageSlugUsages(snapshots,slug,siteId,origins);
+   if(!inventory.complete)return error('PUBLISHED_ROUTE_CATALOG_INCOMPLETE',409,inventory.reason||'A publikált útvonalak teljes leltára nem ellenőrizhető.');
+   const denied=await membershipDeniedAfterRace();if(denied)return denied;
+   const safeReferences=inventory.references.map(({href,...reference})=>reference);
+   return json({ok:true,data:{...inventory,references:safeReferences}},200,{'Cache-Control':'private, no-store'});
+  }
   // LEFT JOIN retains one token-only sentinel row even for an empty list,
   // and both epoch values are from the same SQL snapshot as the rows.
   const rows=await env.DB.prepare(`SELECT p.*,${pageEpochSelect('p')} AS lifecycleRaw,${listEpochSelect('s.id')} AS listLifecycleRaw,COALESCE((SELECT MAX(er.version) FROM editor_revisions er WHERE er.page_id=p.id),0) AS revision,(SELECT er.version FROM editor_revisions er WHERE er.id=p.published_revision_id AND er.page_id=p.id) AS publishedRevisionVersion FROM sites s LEFT JOIN pages p ON p.site_id=s.id AND p.archived_at IS ${archived?'NOT ':''}NULL WHERE s.id=? AND ${writeFence.sql} ORDER BY p.sort_order ASC,p.id ASC`).bind(siteId,...writeFence.args).all<PageRow>();

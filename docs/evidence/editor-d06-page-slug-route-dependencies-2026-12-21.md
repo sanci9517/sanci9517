@@ -1,5 +1,15 @@
 # D-06 / EDT-011 — oldal-slug hivatkozási előnézet
 
+## 2026-12-21 — publikált pillanatképek leltára (kiterjesztés)
+
+A slug-változás előtti előnézet már a tenant összes megőrzött publikált Page Model-pillanatképét is átvizsgálja, nem csak a betöltött piszkozatokat. Az autentikált `/api/admin/pages?publishedRouteUsages=1&slug=…` útvonal a már meglévő tenant/membership-fence-en belül fut; Creator workspace-en át is ugyanazt a kanonikus szerverútvonalat használja. A szerver csak a forrásoldal/réteg nevét és query-adatoktól tisztított útvonalat küldi vissza, a publikált tartalom és nyers href nem kerül a válaszba.
+
+Az inventory legfeljebb 1000 pillanatképet és összesen 16 MB-ot dolgoz fel. Hibás vagy más site-hoz/slughoz tartozó Page Model, duplikált publikált útvonal, hibás typed link, túl nagy vagy csonka katalógus esetén a kérés fail-closed; nincs részleges lista. Az üres publikált katalógus érvényes, teljes nulla-találat. A slug figyelmeztetés külön mutatja a piszkozat és publikált találatokat. Sem automatikus linkjavítás, sem mentés/publikálás nem következik.
+
+Ellenőrzés: published snapshot helper 1 új Core-próba; `public/editor-v2/tests/core.test.js` 113/113 PASS; `tests/web013-tenant-pages-editor.test.js` 41/41 PASS (membership denial, query-redaction, no raw snapshot, read-only és sérült snapshot fail-closed); `tests/browser/editor-page-paths.test.js` 2/2 PASS; `npm run test:editor` 761/761 PASS; `npm run test:editor:publish-guard` 48/48 PASS; cache-bust 19/19 PASS; `npm run typecheck`, tervszerződés, aktívpont-audit, 396-ID traceability és `git diff --check` PASS. A teljes bejelentkezett tulajdonosi/mobil elfogadás továbbra sem történt.
+
+Release status: ez a working-tree kiterjesztés még nincs commitolva, GitHub CI/éles Worker ellenőrzésre nem került. D1/R2 írás, migráció vagy új költség nem történt.
+
 ## Eredmény
 
 Az Editor oldallista-metaadat művelete slugváltozás előtt olvasható függőségi előnézetet készít a betöltött, tenant-scope-olt piszkozatoldalakból. Megmutatja a belső `/p/<slug>` hivatkozók számát, forrásoldalát és query-adatoktól megtisztított útvonalát. A hivatkozásokat nem módosítja automatikusan; a slugváltozás továbbra is piszkozat-metaadat, a publikus URL csak külön publikáláskor változhat.

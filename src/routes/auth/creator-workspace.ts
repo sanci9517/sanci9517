@@ -465,7 +465,9 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    command=new Request(request.url,{method:request.method,headers:request.headers,body:JSON.stringify(body)});
   }else{
    // Use the canonical list serializer, but expose metadata only.
-   url.searchParams.set('meta','1');
+   if(url.searchParams.has('publishedRouteUsages')){
+    if(url.searchParams.size!==2||url.searchParams.get('publishedRouteUsages')!=='1'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url.searchParams.get('slug')||''))return denied();
+   }else url.searchParams.set('meta','1');
    command=new Request(url,{headers:request.headers});
   }
   const result=await adminPagesRoute(command,env,site.id,{user:{id:data.uid},fence:writeFence,denial:own});
@@ -777,7 +779,8 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
     if((url.search&&(url.searchParams.size!==1||url.searchParams.get('placement')!=='footer'))||!['GET','POST','PUT'].includes(request.method)||request.method!=='GET'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/page-management'){
     if(request.method==='GET'){
-     if(url.searchParams.size>1||url.searchParams.size===1&&url.searchParams.get('archived')!=='1')return denied();
+     const publishedUsage=url.searchParams.has('publishedRouteUsages');
+     if(publishedUsage?(url.searchParams.size!==2||url.searchParams.get('publishedRouteUsages')!=='1'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url.searchParams.get('slug')||'')):(url.searchParams.size>1||url.searchParams.size===1&&url.searchParams.get('archived')!=='1'))return denied();
     }else if(!['POST','PATCH','DELETE'].includes(request.method)||url.search||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
    }else if(editor[2]==='/editor-templates'){
     if(!['GET','POST'].includes(request.method)||request.method==='POST'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();

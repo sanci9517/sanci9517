@@ -217,6 +217,10 @@ add_editor_scope(['EDT-011','EDT-012'],
 add_editor_scope(['EDT-011','WEB-011'],
     ['public/editor-v2/core/page-reference-usages.js'],
     ['public/editor-v2/tests/core.test.js','tests/browser/editor-page-interactions.test.js'])
+# 2026-12-21 published snapshot route dependency preview and tenant endpoint.
+add_editor_scope(['EDT-011','WEB-011'],
+    ['public/editor-v2/core/page-reference-usages.js','public/editor-v2/core/page-reference-usages.d.ts','public/editor-v2/app.js','src/routes/admin/pages.ts','src/routes/auth/creator-workspace.ts'],
+    ['public/editor-v2/tests/core.test.js','tests/web013-tenant-pages-editor.test.js'])
 add_editor_scope(['EDT-015','EDT-038','DSN-010','DSN-011'],
     ['src/routes/admin/editor-components.ts','src/core/auth/tenant-mutation-fence.ts'],
     ['tests/editor-components-routes.test.js'])
