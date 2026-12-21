@@ -19,7 +19,7 @@ spec.loader.exec_module(runner)
 
 # Hosted timings showed four unusually long layout groups. Balance them over
 # three existing-file slices per base group. The first eight slices each also
-# execute one PARTIAL type batch; four remaining runners handle long suites.
+# execute one PARTIAL type batch; remaining runners take isolated suites.
 PLAN = {
     "0": ("0", 0, 0), "1": ("0", 1, 1), "2": ("0", 2, 2),
     "3": ("1", 0, 3), "4": ("1", 1, 4), "5": ("1", 2, 5),
@@ -28,6 +28,7 @@ PLAN = {
 }
 ISOLATED_LAYOUT_SHARDS = {
     "12": ("tests/browser/editor-inspector-visual-effects-partial-types.test.js",),
+    "14": ("tests/browser/editor-inspector-lifecycle.test.js",),
     "15": (
         "tests/browser/editor-inspector-opacity-shadow-reset.test.js",
         "tests/browser/editor-content-system.test.js",
@@ -37,15 +38,14 @@ ISOLATED_LAYOUT_SHARDS = {
 BACKGROUND_IMAGE_TEST = "tests/browser/editor-inspector-background-image-partial-types.test.js"
 WORKSPACE_APPEARANCE_TEST = "tests/browser/editor-workspace-appearance.test.js"
 SPLIT_LAYOUT_FILES = {BACKGROUND_IMAGE_TEST, WORKSPACE_APPEARANCE_TEST}
-SPLIT_SUITE_SHARDS = {"8": 0, "9": 1, "10": 2, "11": 3}
+SPLIT_SUITE_SHARDS = {"8": 0, "9": 1, "11": 2, "13": 3}
 TRANSFERRED_LAYOUT_FILES = {
-    # This hosted test took 206s; move it to one of the lightest
-    # existing jobs without adding a runner or changing suite coverage.
-    "tests/browser/editor-inspector-lifecycle.test.js": "1",
     # This hosted test is about 206s; place it on a light slice, not shard 3.
     "tests/browser/editor-page-interactions.test.js": "10",
     # Hosted timing put this suite at 95s in shard 6; move it to a light slice.
     "tests/browser/editor-structured-content.test.js": "11",
+    # Keep a heavy rich-text browser suite off the longest layout slice.
+    "tests/browser/editor-richtext-table-operations.test.js": "1",
 }
 PARTIAL_EFFECTS_TEST = "tests/browser/editor-inspector-visual-effects-partial-types.test.js"
 # Split the exhaustive visual-effects lifecycle test across existing runners.
@@ -105,6 +105,26 @@ def validate_plan(shards: dict[str, dict[str, list[str]]]) -> None:
         raise ValueError("isolated Worker media storage suite must be assigned to an existing visual-effects shard")
 
 
+def run_split_suites(shard_id: str, dry_run: bool) -> int:
+    suite_part = SPLIT_SUITE_SHARDS[shard_id]
+    result = runner.invoke_subreaper(
+        [BACKGROUND_IMAGE_TEST], dry_run=dry_run,
+        env_overrides={
+            "EDITOR_BACKGROUND_IMAGE_TYPE_SHARD_INDEX": str(suite_part),
+            "EDITOR_BACKGROUND_IMAGE_TYPE_SHARD_COUNT": str(len(SPLIT_SUITE_SHARDS)),
+        },
+    )
+    if result != 0:
+        return result
+    return runner.invoke_subreaper(
+        [WORKSPACE_APPEARANCE_TEST], dry_run=dry_run,
+        env_overrides={
+            "EDITOR_WORKSPACE_TEST_SHARD_INDEX": str(suite_part),
+            "EDITOR_WORKSPACE_TEST_SHARD_COUNT": str(len(SPLIT_SUITE_SHARDS)),
+        },
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--shard", choices=SHARD_IDS, required=True)
@@ -132,6 +152,10 @@ def main() -> int:
             return result
         if args.shard == MEDIA_STORAGE_SHARD:
             return result
+        if args.shard in SPLIT_SUITE_SHARDS:
+            result = run_split_suites(args.shard, args.dry_run)
+            if result != 0:
+                return result
         if args.shard not in ISOLATED_LAYOUT_SHARDS:
             return result
         return runner.invoke_subreaper(list(ISOLATED_LAYOUT_SHARDS[args.shard]), dry_run=args.dry_run)
@@ -163,23 +187,7 @@ def main() -> int:
     if result != 0 or args.shard not in SPLIT_SUITE_SHARDS:
         return result
 
-    suite_part = SPLIT_SUITE_SHARDS[args.shard]
-    result = runner.invoke_subreaper(
-        [BACKGROUND_IMAGE_TEST], dry_run=args.dry_run,
-        env_overrides={
-            "EDITOR_BACKGROUND_IMAGE_TYPE_SHARD_INDEX": str(suite_part),
-            "EDITOR_BACKGROUND_IMAGE_TYPE_SHARD_COUNT": str(len(SPLIT_SUITE_SHARDS)),
-        },
-    )
-    if result != 0:
-        return result
-    return runner.invoke_subreaper(
-        [WORKSPACE_APPEARANCE_TEST], dry_run=args.dry_run,
-        env_overrides={
-            "EDITOR_WORKSPACE_TEST_SHARD_INDEX": str(suite_part),
-            "EDITOR_WORKSPACE_TEST_SHARD_COUNT": str(len(SPLIT_SUITE_SHARDS)),
-        },
-    )
+    return run_split_suites(args.shard, args.dry_run)
 
 
 if __name__ == "__main__":
