@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221161131-6fc969a5",
+  "task": "77.44.7.D-D06-EDT013",
+  "trigger": "manual",
+  "started_at": "2026-12-21T16:11:31.477Z",
+  "finished_at": "2026-12-21T16:36:22.691Z",
+  "wall_seconds": 1491,
+  "paused_seconds": 0,
+  "measured_seconds": 1491,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-013 account-switch privacy lock released, old-tenant content concealed, export removed; follow-up exact-SHA Editor Core CI running after legacy test expectation update",
+  "evidence": [
+    "docs/evidence/editor-d06-edt013-account-switch-privacy-2026-12-21.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "bcbb60e30bb28b1a598854a96022b7e0fc634fb3",
+  "finished_revision": "9df43683b69a6d01c72c256e68e7c7edfa3da279",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
