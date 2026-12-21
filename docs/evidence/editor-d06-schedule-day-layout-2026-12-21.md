@@ -1,0 +1,12 @@
+# EDT-020 / SCH-011 — Editor heti naptár napválasztása
+
+Alap: `v2/foundation` `f3edeba944e3ce64018a34a511a5eb8b662174ca`. Helyi részellenőrzés, a 77.44.7.D / D-06 és a teljes SCH-011 elfogadás nyitott.
+
+A heti Adásrend widgetben a Tartalom → Adásrend → Napok megjelenítése a naptárban három natív beállítást kapott. Az Alapértelmezett nem változtat a meglévő snapshoton; a Kattintható napok, egy nap részletei hét választógombot és a kiválasztott nap adásait (vagy üres jelzését) mutatja; a Minden nap egyszerre az eredeti hétnapos rácsot jeleníti meg. A Lista, hétváltás, naptárexport és az adatforrás változatlan. A választás nem ír adatot és nem kér új eseménylistát. A kezelő billentyűvel használható; az Editornál a vászon szerkeszthető, a látogatói vezérlők az előnézetben/publikus nézetben működnek. A régi lapmodell nem kap automatikusan új mezőt; nincs migráció vagy tenant-specifikus megjelenítési beállítás.
+
+- `npm run test:schedule`: 70/70.
+- `node --experimental-vm-modules --test public/editor-v2/tests/core.test.js tests/editor-public-asset-cache-bust.test.js`: 134/134.
+- `npm run test:web013`: 164/164; migrációbiztonsági kapu PASS.
+- `npm run typecheck`, traceability `--check`, `git diff --check`: PASS.
+- Chromium: `tests/browser/editor-domain-sources.test.js` és `tests/browser/editor-schedule-visibility.test.js`. Valódi Editor útvonal és választómező, kinyitott Adásrend csoporttal; publikus olvasási fixture: alapbeállítás kompatibilis, hét gomb, üres nap, billentyű és fókusz, látogatói Lista, mobil túlcsordulás nélkül. Nincs éles írás, publikálás, új költés.
+- Élő belépéses kétalkotós önkiszolgáló próba, karbantartott éles adások, pontos SHA, távoli CI és éles Cloudflare telepítés: nem ellenőrzött ebben a részfeladatban.

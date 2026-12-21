@@ -1,5 +1,5 @@
 import {scheduleStartEpoch} from './schedule-time.js';
-import {SCHEDULE_STATUS_LABELS,SCHEDULE_LIMIT_MAX} from './schedule-schema.js?v=20261205-runtime-parity-v1';
+import {scheduleUsesDayPicker,SCHEDULE_STATUS_LABELS,SCHEDULE_LIMIT_MAX} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1';
 export const SCHEDULE_TIME_ZONE = 'Europe/Budapest';
 const WEEKDAYS = ['Hétfő', 'Kedd', 'Szerda', 'Csütörtök', 'Péntek', 'Szombat', 'Vasárnap'];
 const SHORT_WEEKDAYS = ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'];
@@ -132,9 +132,8 @@ export function renderScheduleWeek(items, weekStart, config = {}, today = curren
   const disabled=editor?' disabled':'';
   const toggle=config.allowWeekViewToggle===true?`<div class="sanci-week-views" role="group" aria-label="Menetrend nézete"><button type="button" data-schedule-week-view="week" aria-pressed="${!list}"${disabled}>Naptár</button><button type="button" data-schedule-week-view="list" aria-pressed="${list}"${disabled}>Lista</button></div>`:'';
   const exportWeek=!unavailable&&config.showCalendarExport===true&&days.some(day=>day.items.some(item=>isScheduleCalendarExportable(item,now)))?`<button type="button" class="sanci-week-export" data-schedule-week-export${disabled}>Heti adások mentése (.ics)</button>`:'';
-  // Creator previews and public calendars use the SANCI-style single-day
-  // detail. Selection is bounded to this week and never affects the data source.
-  const picker = dayPicker && !list && !unavailable;
+  // Optional single-day detail is scoped to the rendered week, never the source.
+  const picker = scheduleUsesDayPicker(config,dayPicker) && !list && !unavailable;
   const picked = picker && (days.find(day=>day.date===selectedDay) ||
     days.find(day=>day.items.some(item=>['scheduled','live'].includes(item.status)&&(normalizedEpoch(item.startsAt)??-Infinity)>now)) ||
     days.find(day=>day.date===today) || days[0]);

@@ -6,10 +6,10 @@ import {validateAccessibility} from './accessibility.js?v=20261203-editor-functi
  * A document must be structurally valid before it may be saved or published.
  */
 
-import { getNode, validateDocument, normalizeRichText } from './schema.js?v=20261208-editor-d-function-v3';
+import { getNode, validateDocument, normalizeRichText } from './schema.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import { validateElementContent as validateStructuredContent,isStructuredType } from './element-content.js?v=20261208-editor-d-function-v3';
-import { validateElementContent as validateAuthoredContent } from './authored-content.js?v=20261221-editor-carousel-aspect-ratio-v1';
-import {validateStateStyles} from './state-styles.js?v=20261208-editor-d-function-v3';
+import { validateElementContent as validateAuthoredContent } from './authored-content.js?v=20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1';
+import {validateStateStyles} from './state-styles.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {validatePageMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-function-v3';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT,MAX_PAGE_CHILD_REFERENCE_COUNT,hasExcessPageNodes,hasExcessPageChildReferences} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 

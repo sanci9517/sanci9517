@@ -9,6 +9,11 @@ export const SCHEDULE_SCHEMA_VERSION = 1;
 
 export const SCHEDULE_MODES = Object.freeze(['upcoming', 'all', 'next', 'week']);
 export const SCHEDULE_WEEK_VIEWS = Object.freeze(['week', 'list']);
+export const SCHEDULE_WEEK_DAY_LAYOUTS=Object.freeze(['auto','day','grid']);
+
+// The unconfigured layout preserves each existing renderer's behavior.
+export const scheduleUsesDayPicker=(config,defaultPicker=false)=>
+  config.weekDayLayout==='day'||((config.weekDayLayout===undefined||config.weekDayLayout==='auto')&&defaultPicker);
 export const SCHEDULE_STATUS_LABELS=Object.freeze({scheduled:'Tervezett',live:'Élő',completed:'Lezajlott',cancelled:'Elmarad'});
 export const SCHEDULE_ORDERS = Object.freeze(['asc', 'desc']);
 export const SCHEDULE_STATUSES = Object.freeze(['scheduled', 'live', 'completed', 'cancelled']);
@@ -130,6 +135,10 @@ export function normalizeScheduleConfig(value = {}) {
     order,
     weekView
   };
+
+  const weekDayLayout=value.weekDayLayout??'auto';
+  if (!SCHEDULE_WEEK_DAY_LAYOUTS.includes(weekDayLayout)) throw new Error('Unsupported Schedule week day layout');
+  if (weekDayLayout!=='auto') normalized.weekDayLayout=weekDayLayout;
 
   for (const field of booleans) {
     normalized[field] = normalizeBoolean(

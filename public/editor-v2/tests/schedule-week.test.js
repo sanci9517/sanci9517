@@ -120,3 +120,21 @@ test('calendar file uses only future, unique events and exact Budapest instants,
  assert.equal(budapestEventDateTime('2026-03-29T02:30'),null);
  const projected=projectScheduleItems([{...event,secret:'DRAFT_SECRET'}],cfg);assert.doesNotMatch(scheduleCalendarFile(projected,cfg,now),/DRAFT_SECRET/);
 });
+
+test('explicit day layout enables a selected week day or overrides snapshot picker without changing List',()=>{
+ const day='2026-03-26';
+ const config=normalizeScheduleConfig({...cfg,weekView:'week',weekDayLayout:'day'});
+ assert.equal(normalizeScheduleConfig(config).weekDayLayout,'day');
+ assert.equal(normalizeScheduleConfig({...config,weekDayLayout:'auto'}).weekDayLayout,undefined);
+ assert.throws(()=>normalizeScheduleConfig({...config,weekDayLayout:'other'}),/day layout/);
+ const picked=renderScheduleWeek([event],week,config,undefined,{selectedDay:day,now});
+ assert.equal((picked.match(/data-schedule-pick-day=/g)||[]).length,7);
+ assert.match(picked,/data-schedule-pick-day="2026-03-26" aria-pressed="true"/);
+ assert.match(picked,/Erre a napra nincs meghirdetett adás/);
+ const grid=renderScheduleWeek([event],week,{...config,weekDayLayout:'grid'},undefined,{dayPicker:true,now});
+ assert.match(grid,/sanci-week-grid/);
+ assert.doesNotMatch(grid,/data-schedule-pick-day/);
+ const list=renderScheduleWeek([event],week,config,undefined,{view:'list',now});
+ assert.match(list,/sanci-week-list/);
+ assert.doesNotMatch(list,/data-schedule-pick-day/);
+});

@@ -1,4 +1,4 @@
-import {canContain,getNode} from './schema.js?v=20261208-editor-d-function-v3';
+import {canContain,getNode} from './schema.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 
 function hasLockedAncestor(page,node){
   let ancestorId=node?.parentId;

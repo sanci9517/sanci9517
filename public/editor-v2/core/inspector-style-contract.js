@@ -1,5 +1,5 @@
-import { listProperties, STRICT_DESIGN_STYLE_KEYS, isAllowlistedDesignControlStyle } from './property-registry.js?v=20261208-editor-d-function-v3';
-import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-function-v3';
+import { listProperties, STRICT_DESIGN_STYLE_KEYS, isAllowlistedDesignControlStyle } from './property-registry.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';

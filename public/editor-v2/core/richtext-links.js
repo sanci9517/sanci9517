@@ -1,4 +1,4 @@
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-function-v3';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import { textOffsetWithin, locateRichTextOffset } from './richtext-selection-offset.js';
 
 /*

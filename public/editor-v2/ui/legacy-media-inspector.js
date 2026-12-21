@@ -1,7 +1,7 @@
 import {legacyMediaInspectorValues,legacyImagePresentation,legacyImageCaption} from '../core/legacy-media-source.js?v=20261208-editor-d-function-v3';
 import {safeMediaUrl} from '../core/element-content.js?v=20261208-editor-d-function-v3';
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
-import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261221-editor-carousel-aspect-ratio-v1';
+import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1';
 
 export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
  const model={...(node.props||{})},composition=createCompositionInputs(pending);

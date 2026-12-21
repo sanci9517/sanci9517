@@ -1,4 +1,4 @@
-import {classifyLiveObservation} from '../editor-v2/core/authored-live-content.js?v=20261208-editor-d-function-v3';
+import {classifyLiveObservation} from '../editor-v2/core/authored-live-content.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 
 const endpoint='/api/public/creator-live';
 const reads=new Map();

@@ -1,4 +1,4 @@
-import {auditPageDesign} from '../core/design-audit.js?v=20261220-d06-cross-page-anchor-audit-v2';
+import {auditPageDesign} from '../core/design-audit.js?v=20261220-d06-cross-page-anchor-audit-v2&schedule=day-layout-v1';
 
 const LABELS=Object.freeze({error:'Hiba',warning:'Figyelmeztetés',info:'Tájékoztatás'});
 const DEVICES=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'});

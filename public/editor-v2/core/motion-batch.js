@@ -1,5 +1,5 @@
-import {getNode,getChildren} from './schema.js?v=20261208-editor-d-function-v3';
-import {getProperty,listProperties} from './property-registry.js?v=20261208-editor-d-function-v3';
+import {getNode,getChildren} from './schema.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
+import {getProperty,listProperties} from './property-registry.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 
 import {MOTION_KEYFRAME_LIMITS,patchMotionKeyframes,resolveMotionKeyframes,validatePageMotionKeyframes,validateMotionTimeline} from './motion-keyframes.js?v=20261208-editor-d-function-v3';
 
