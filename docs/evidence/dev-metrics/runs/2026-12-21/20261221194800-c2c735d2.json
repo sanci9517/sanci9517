@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221194800-c2c735d2",
+  "task": "EDT-041",
+  "trigger": "manual",
+  "started_at": "2026-12-21T19:48:00.186Z",
+  "finished_at": "2026-12-21T19:51:08.586Z",
+  "wall_seconds": 188,
+  "paused_seconds": 0,
+  "measured_seconds": 188,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Kézírásos szponzorsáv és 29 SANCI forrás összevetése; teljes vizuális paritás nyitott.",
+  "evidence": [
+    "docs/evidence/sanci-v3-editor-parity-2026-12-21.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "577ad797a58d4f47d9352432d46d76a75ed75e65",
+  "finished_revision": "577ad797a58d4f47d9352432d46d76a75ed75e65",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

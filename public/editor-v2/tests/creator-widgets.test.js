@@ -140,3 +140,21 @@ test('sponsor invitation is an editable text strip without invented sponsorship 
  assert.doesNotMatch(h('sponsor',{...props,sponsorLayout:'grid'}),/data-invitation-toggle/);
  assert.match(h('sponsor',{items:[{title:'Tényleges partner',href:'/p/test'}]}),/Szponzorált tartalom/);
 });
+
+test('handwritten invitation is a safe, opt-in and editable compact strip',()=>{
+ const props={title:'Szponzoráció <script>',sponsorPurpose:'invitation',sponsorLayout:'loop',sponsorInvitationStyle:'handwritten',ctaLabel:'Együttműködés',href:'/egyuttmukodes/'};
+ const html=h('sponsor',props);
+ assert.equal(getPublicationContentGuidance(node('sponsor',props)),null);
+ assert.match(html,/creator-invitation-handwritten/);
+ assert.match(html,/--invitation-duration:28s/);
+ assert.match(html,/creator-invitation-meta/);
+ assert.ok(html.indexOf('creator-invitation-window')<html.indexOf('data-invitation-toggle'));
+ assert.ok(html.indexOf('href="/egyuttmukodes/"')<html.indexOf('data-invitation-toggle'));
+ assert.match(html,/&lt;script&gt;/);
+ assert.doesNotMatch(html,/<script>|rel="sponsored"/);
+ assert.doesNotMatch(h('sponsor',props,{editor:true}),/data-invitation-toggle/);
+ assert.doesNotMatch(h('sponsor',{...props,sponsorInvitationStyle:'classic'}),/creator-invitation-handwritten/);
+ assert.doesNotMatch(h('sponsor',{...props,sponsorLayout:'grid'}),/creator-invitation-handwritten/);
+ assert.doesNotMatch(h('sponsor',{...props,sponsorPurpose:'sponsored',items:[{title:'Valódi partner',href:'/p/test'}]}),/creator-invitation-handwritten/);
+ assert.equal(getPublicationContentGuidance(node('sponsor',{...props,sponsorInvitationStyle:'invalid'}))?.fieldKey,'sponsorInvitationStyle');
+});
