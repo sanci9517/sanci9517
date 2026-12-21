@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221093400-85a29352",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-21T09:34:00.546Z",
+  "finished_at": "2026-12-21T09:39:25.651Z",
+  "wall_seconds": 325,
+  "paused_seconds": 0,
+  "measured_seconds": 325,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Removed two redundant full Editor-suite invocations from F0/Twitch workflows; Editor Core remains sole owner. YAML, workflow ownership, local Editor 759/759 and plan checks pass; exact-SHA hosted CI pending.",
+  "evidence": [
+    "docs/evidence/editor-ci-deduplicate-editor-suite-2026-12-21.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "7989d8fb72de6869bcd050b92e6142c51a48d8af",
+  "finished_revision": "7989d8fb72de6869bcd050b92e6142c51a48d8af",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
