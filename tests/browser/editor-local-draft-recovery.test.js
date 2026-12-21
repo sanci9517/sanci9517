@@ -99,10 +99,12 @@ test('explicit local crash recovery across reloads, tabs, revisions, users and s
  ownerUserId='user-b';
  const versionBeforeWrongOwner=version;
  await a.locator('#save').evaluate(button=>button.click());
- await a.waitForFunction(()=>!document.querySelector('#revisionConflict')?.hidden);
+ await a.waitForFunction(()=>document.querySelector('#revisionConflictTitle')?.textContent==='Fiók megváltozott');
  assert.equal(posts.at(-1).expectedOwnerUserId,'user-a');assert.equal(version,versionBeforeWrongOwner);
  assert.equal(await count(a),1,'account-rejected write must keep A local record');
- assert.match(await a.locator('.page-canvas').innerText(),/Private user A site A/);
+ assert.equal(await a.locator('.workspace').getAttribute('aria-hidden'),'true','the old tenant document is no longer exposed after account mismatch');
+ assert.equal(await a.locator('.workspace').evaluate(el=>getComputedStyle(el).visibility),'hidden');
+ assert.equal(await a.locator('#exportConflictDraft').isHidden(),true,'the second account is not offered the old tenant draft export');
  ownerUserId='user-b';await reload(b);await openRecovery(b);assert.equal(await b.locator('[data-local-recovery-action="restore"]').count(),0);
  assert.match(await b.locator('#localRecoveryRecords').innerText(),/Nincs helyi/);
  await closeRecovery(b);
