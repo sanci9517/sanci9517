@@ -44,6 +44,7 @@ test('EDT-011 page slug dependency preview inventories tenant-local route links 
   assert.equal(JSON.stringify(catalog),before,'preview is read-only');
   assert.equal(collectPageSlugUsages(catalog,'missing-page','cel').complete,false,'missing target page fails closed');
   assert.equal(collectPageSlugUsages([...catalog,{id:'duplicate',slug:'cel',page:{...first,id:'duplicate'}}],first.id,'cel').complete,false,'ambiguous routes fail closed');
+  assert.equal(collectPageSlugUsages([{id:first.id,slug:'other',page:first}],first.id,'other').complete,false,'catalog slug must match the validated Page Model');
   assert.equal(collectPageSlugUsages([...catalog,{id:'broken',slug:'broken',page:{id:'broken',nodes:null}}],first.id,'cel').complete,false,'partial catalogs are never shown as complete');
   relative.props.href=17;
   assert.equal(collectPageSlugUsages(catalog,first.id,'cel').complete,false,'malformed typed link data fails closed');

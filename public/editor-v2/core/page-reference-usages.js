@@ -148,7 +148,7 @@ export function collectPageSlugUsages(pageCatalog,targetPageId,targetSlug,origin
   const trustedOrigins=origin instanceof Set?origin:normalizeTrustedOrigins(origin),ids=new Set(),slugs=new Map();let targets=0;
   for(const item of pageCatalog){
     if(!isRecord(item)||typeof item.id!=='string'||!item.id||ids.has(item.id)||typeof item.slug!=='string'||
-      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.slug)||!isRecord(item.page)||item.page.id!==item.id||
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.slug)||!isRecord(item.page)||item.page.id!==item.id||item.page.slug!==item.slug||
       !isRecord(item.page.nodes)||Object.keys(item.page.nodes).length>MAX_PAGE_NODE_COUNT)
       return failure('Az oldalkatalógus hiányos vagy hibás; részleges lista nem jeleníthető meg.');
     ids.add(item.id);const matches=slugs.get(item.slug)||[];matches.push(item);slugs.set(item.slug,matches);

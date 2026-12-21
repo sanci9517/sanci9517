@@ -2,19 +2,19 @@
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
-**Állapot:** OPEN / NOT CERTIFIED; kurzor változatlan.
+**Állapot:** OPEN / NOT CERTIFIED.
 
-**2026-12-21 — EDT-041:** [új Editor-piszkozat](evidence/editor-d06-creator-page-create-2026-12-21.md); D-06 OPEN.
+**2026-12-21 — EDT-041:** [piszkozat](evidence/editor-d06-creator-page-create-2026-12-21.md).
 
-**2026-12-21 — EDT-011:** [slug hivatkozási előnézet](evidence/editor-d06-page-slug-route-dependencies-2026-12-21.md); D-06 OPEN.
+**2026-12-21 — EDT-011:** [slug](evidence/editor-d06-page-slug-route-dependencies-2026-12-21.md).
 
-**2026-12-21 — EDT-011:** same-origin abszolút horgony [leltára](evidence/editor-d06-absolute-route-usages-2026-12-21.md); D-06 OPEN.
+**2026-12-21 — EDT-011:** abszolút horgony [leltár](evidence/editor-d06-absolute-route-usages-2026-12-21.md).
 
 **2026-12-20 — EDT-011 / rétegfa izolálás (részkiadás):** a kijelölt részfa session-only elkülönítése és keresése kiadva; Core 743/743, Chromium 18/18, cache 19/19, isolation 3/3 és CI PASS. Runtime `517ac2e`, Worker `8aeeb0c0` 100%; [részletek](evidence/editor-d06-layer-isolation-2026-12-20.md). A teljes EDT-011 és D-06 acceptance OPEN.
 
-**2026-12-20 — EDT-011 törlési függőségi előnézet (részkiadás):** Page Action célfüggőségek láthatók; hibás hierarchiánál fail-closed. `d4bdf6c`, Worker `013a68c1` 100%, CI és kiadásellenőrzések PASS. [Bizonyíték](evidence/editor-d06-layer-deletion-preview-2026-12-20.md). Teljes referencia-katalógus és D-06 OPEN.
+**2026-12-20 — EDT-011 törlési függőségi előnézet (részkiadás):** Page Action célfüggőségek láthatók; hibás hierarchiánál fail-closed. `d4bdf6c`, Worker `013a68c1` 100%, CI és kiadásellenőrzések PASS. [Bizonyíték](evidence/editor-d06-layer-deletion-preview-2026-12-20.md). Teljes referencia-katalógus OPEN.
 
-**2026-12-20 — EDT-011 törlési preview (részkiadás):** hibás Action-lista leállítja a törlést. `9007774`, Worker `7d4e4bfe` 100%, tesztek és CI PASS. [Bizonyíték](evidence/editor-d06-deletion-preview-fail-closed-2026-12-20.md). D-06 és teljes Editor OPEN / NOT CERTIFIED.
+**2026-12-20 — EDT-011 törlési preview (részkiadás):** hibás Action-lista leállítja a törlést. `9007774`, Worker `7d4e4bfe` 100%, tesztek és CI PASS. [Bizonyíték](evidence/editor-d06-deletion-preview-fail-closed-2026-12-20.md). Teljes Editor OPEN / NOT CERTIFIED.
 
 **Kötelező platformelv (2026-12-14, OPEN).** Minden meglévő és új modul többfelhasználós. Az ellenőrzött regisztráció automatikusan létrehozza a Creator saját munkaterét, webcímét és elkülönített szolgáltatásait. A második Creator teljes folyamatát az első eredménycsoportban kell igazolni a Visual Editorral együtt. A részletes követelményeket és az elfogadási próbát a 48.A rögzíti. A közös V3 Admin minden meglévő és új alkotói fióknak ugyanazt a kiadott funkciókészletet adja a saját munkaterén, a regisztráció módjától és a webhely címétől függetlenül. Külön korlátozott Creator-admin nem lehet végállapot.
 
