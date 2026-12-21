@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221010201-19c3c8e5",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-21T01:02:01.178Z",
+  "finished_at": "2026-12-21T01:02:40.458Z",
+  "wall_seconds": 39,
+  "paused_seconds": 0,
+  "measured_seconds": 39,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "absolute same-origin route references and query-redacted Inspector inventory verified in full Editor tests and Chromium",
+  "evidence": [
+    "docs/evidence/editor-d06-absolute-route-usages-2026-12-21.md"
+  ],
+  "checks": "core 111/111; browser 17/17; editor 759/759; typecheck; plan 22/22; 396 traceability; dry-run; D1 SELECT",
+  "started_revision": "9d88a2733aec6ceafdc35a88a8188be09ac8d470",
+  "finished_revision": "9d88a2733aec6ceafdc35a88a8188be09ac8d470",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

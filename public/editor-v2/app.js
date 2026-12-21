@@ -9,7 +9,7 @@ import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261209-editor-text-replace-name-safety-v2';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261214-editor-media-search-v3';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
-import {collectPageReferenceUsages,collectPageRouteAnchorUsages} from './core/page-reference-usages.js?v=20261220-d06-cross-page-anchor-audit-v2';
+import {collectPageReferenceUsages,collectPageRouteAnchorUsages} from './core/page-reference-usages.js?v=20261221-edt011-absolute-route-usages-v1';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261209-conflict-copy-v1';
@@ -1267,14 +1267,14 @@ function renderLayerReferenceUsages(){
  const list=$('#layerReferenceList'),status=$('#layerReferenceStatus');if(!list||!status||!layerReferenceScope)return;
  list.replaceChildren();const current=page();
  if(!current||current.id!==layerReferenceScope.pageId){status.setAttribute('role','alert');status.textContent='Az aktív oldal megváltozott; a korábbi hivatkozáslista nem használható.';return}
- const result=collectPageReferenceUsages(current,layerReferenceScope.targetId,layerReferencePageCatalog());
+ const result=collectPageReferenceUsages(current,layerReferenceScope.targetId,layerReferencePageCatalog(),location.origin);
  if(!result.complete){status.setAttribute('role','alert');status.textContent=result.reason||'A hivatkozáslista nem teljes; nem jeleníthető meg részleges eredmény.';return}
  const crossPage=result.references.filter(reference=>reference.kind==='page-link').length;
  status.setAttribute('role','status');status.textContent=result.references.length?result.targetName+': '+result.references.length+' hivatkozás'+(crossPage?` az oldalak között is (${crossPage} oldalútvonal).`:' az aktív oldalon.') :result.targetName+': nincs támogatott Page Action vagy horgonyhivatkozás az elérhető piszkozatoldalakon.';
  for(const reference of result.references){
   const item=document.createElement('li'),copy=document.createElement('div'),source=document.createElement('strong'),detail=document.createElement('span'),open=document.createElement('button');
   source.textContent=reference.sourceName+(reference.kind==='page-link'?` · ${reference.sourcePageName}`:'');
-  detail.textContent=reference.kind==='page-action'?'Oldalinterakció: '+reference.action+' · '+reference.event:reference.kind==='page-link'?`Oldalhivatkozás: ${reference.href} · ${reference.location}`:'Azonos oldali hivatkozás: #'+reference.anchorId+' · '+reference.location;
+  detail.textContent=reference.kind==='page-action'?'Oldalinterakció: '+reference.action+' · '+reference.event:reference.kind==='page-link'?`Oldalhivatkozás: ${reference.displayHref||reference.href} · ${reference.location}`:'Azonos oldali hivatkozás: #'+reference.anchorId+' · '+reference.location;
   open.type='button';open.className='subtle-btn';open.dataset.referenceSourceId=reference.sourceId;if(reference.sourcePageId)open.dataset.referenceSourcePageId=reference.sourcePageId;if(reference.kind==='page-link')open.dataset.referenceAnchorId=reference.anchorId;open.textContent='Hivatkozó réteg megnyitása';open.setAttribute('aria-label','Hivatkozó réteg megnyitása: '+reference.sourceName+(reference.kind==='page-link'?' · '+reference.sourcePageName:''));
   copy.append(source,detail);item.append(copy,open);list.append(item);
  }
@@ -1309,19 +1309,19 @@ function mountLayerReferenceUsages(){
    if(layerReferenceScope!==scope||page()?.id!==scope.pageId)return;
    const targetMeta=pages.find(item=>item.id===scope.pageId),sourceMeta=pages.find(item=>item.id===sourcePageId),targetPage=targetMeta?.content?.pages?.[scope.pageId],sourcePage=sourceMeta?.content?.pages?.[sourcePageId],anchorId=button.dataset.referenceAnchorId;
    if(!targetMeta||!sourceMeta||!targetPage||!sourcePage||effectiveAnchorId(targetPage.nodes?.[scope.targetId])!==anchorId){$('#layerReferenceStatus').textContent='A cél- vagy hivatkozó oldal már nem érhető el. Frissítsd a listát.';return}
-   const refreshed=collectPageRouteAnchorUsages(sourcePage,targetPage.slug,anchorId);
+   const refreshed=collectPageRouteAnchorUsages(sourcePage,targetPage.slug,anchorId,undefined,location.origin);
    const anchor=refreshed.references.find(reference=>reference.sourceId===sourceId);
    if(!refreshed.complete||!anchor){
     renderLayerReferenceUsages();if(refreshed.complete)$('#layerReferenceStatus').textContent='A hivatkozás közben megváltozott. Ellenőrizd a friss listát.';return;
    }
    if(!await loadPage(sourcePageId))return;
-   const latest=collectPageRouteAnchorUsages(page(),targetMeta.slug,anchor.targetAnchorId);
+   const latest=collectPageRouteAnchorUsages(page(),targetMeta.slug,anchor.targetAnchorId,undefined,location.origin);
    if(!latest.complete||!latest.references.some(reference=>reference.sourceId===sourceId&&reference.href===anchor.href)){dialog.close();setStatus('A hivatkozás közben megváltozott. A hivatkozó oldalt újraellenőrizted; semmit nem módosítottunk.');return}
    if(!getNode(page(),sourceId)||!prepareSelectionChange())return;
    if(!selectNodeInteraction(sourceId,{ctrlKey:false,metaKey:false,shiftKey:false,pointerType:'mouse'},{focusLayerRow:true})){setStatus('A hivatkozó réteg nem jelölhető ki. Ellenőrizd az oldal állapotát.');return}
    focusSourceId=sourceId;dialog.close();return;
   }
-  const latest=collectPageReferenceUsages(current,scope.targetId,layerReferencePageCatalog());
+  const latest=collectPageReferenceUsages(current,scope.targetId,layerReferencePageCatalog(),location.origin);
   if(!latest.complete||!latest.references.some(reference=>reference.sourceId===sourceId&&(!reference.sourcePageId||reference.sourcePageId===current.id))){renderLayerReferenceUsages();if(latest.complete)$('#layerReferenceStatus').textContent='A hivatkozás közben megváltozott. Ellenőrizd a friss listát.';return}
   if(!getNode(current,sourceId)||!prepareSelectionChange())return;
   focusSourceId=sourceId;setSelection(state,[sourceId],sourceId);dialog.close();render();

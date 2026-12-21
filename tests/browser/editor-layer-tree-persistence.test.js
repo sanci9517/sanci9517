@@ -91,7 +91,7 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
     try{res.setHeader('content-type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
     catch{return res.writeHead(404).end()}
   });
-  return {server,first,second,crossPageLink,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
+  return {server,first,second,crossPageLink,draft,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
 }
 
 async function openPage(t,fixture,pageId,userId='user-a'){
@@ -148,6 +148,8 @@ test('layer expansion persists per page and account, filters stale IDs and stays
 test('layer reference inventory opens a verified cross-page route anchor without saving or publishing',async t=>{
   const fixture=startServer({crossPageReference:true});
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const origin=`http://127.0.0.1:${fixture.server.address().port}`;
+  fixture.draft.pages[fixture.second.page.id].nodes[fixture.crossPageLink.id].props.href=`${origin}/p/first-page?from=creator#usage-anchor`;
   const editor=await openPage(t,fixture,fixture.first.page.id);
   await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
   await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
@@ -155,6 +157,7 @@ test('layer reference inventory opens a verified cross-page route anchor without
   assert.match(await editor.page.locator('#layerReferenceStatus').textContent(),/1 oldalútvonal/);
   assert.match(await editor.page.locator('#layerReferenceList').textContent(),/Második oldal/);
   assert.match(await editor.page.locator('#layerReferenceList').textContent(),/\/p\/first-page#usage-anchor/);
+  assert.doesNotMatch(await editor.page.locator('#layerReferenceList').textContent(),/from=creator/,'the Inspector never displays opaque route query values');
   const referenceButton=editor.page.locator(`#layerReferenceList [data-reference-source-id="${fixture.crossPageLink.id}"]`);
   assert.equal(await referenceButton.getAttribute('data-reference-source-page-id'),fixture.second.page.id);
   await referenceButton.click();

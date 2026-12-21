@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221005002-532d9b96",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-21T00:50:02.113Z",
+  "finished_at": "2026-12-21T00:58:28.169Z",
+  "wall_seconds": 506,
+  "paused_seconds": 0,
+  "measured_seconds": 506,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-011 reference inventory supports exact same-origin absolute page-anchor URLs; unit, browser, full Editor and preflight passed",
+  "evidence": [
+    "docs/evidence/editor-d06-absolute-route-usages-2026-12-21.md"
+  ],
+  "checks": "core 111/111; layer-tree Chromium 17/17; cache 19/19; editor 759/759; typecheck; plan 22/22; dry-run; D1 SELECT",
+  "started_revision": "9d88a2733aec6ceafdc35a88a8188be09ac8d470",
+  "finished_revision": "9d88a2733aec6ceafdc35a88a8188be09ac8d470",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
