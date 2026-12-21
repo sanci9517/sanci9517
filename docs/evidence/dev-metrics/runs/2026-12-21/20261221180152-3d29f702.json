@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261221180152-3d29f702",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-21T18:01:52.673Z",
+  "finished_at": "2026-12-21T19:09:07.352Z",
+  "wall_seconds": 4035,
+  "paused_seconds": 2820,
+  "measured_seconds": 1215,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Balanced Editor CI and split heavy browser suites; exact-SHA run passed all workflows at 8:06 versus a 9:04 baseline, though GitHub queued late shards for 1:31.",
+  "evidence": [
+    "1a21a5e17635c3521139fb8c516c558539b16f77",
+    "50875255512",
+    "50875255554",
+    "50875255411"
+  ],
+  "checks": "typecheck PASS; runner contract 6/6 PASS; Editor Core, F0, Twitch exact-SHA CI PASS",
+  "started_revision": "288db7a5e06f3c673d6f9dc798a0396bc32890ce",
+  "finished_revision": "1a21a5e17635c3521139fb8c516c558539b16f77",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
