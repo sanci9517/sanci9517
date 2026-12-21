@@ -444,7 +444,7 @@
     "tests/browser/admin-forms-inbox.test.js": "fa4e7c2f52865edcc8757171fe47d2505dfd7e301c3c5c90eef1b86b8049d083",
     "tests/browser/admin-media-organization.test.js": "dff4d901bbcb80451c07a3abcfabbe313dc98e44ae920fe1a687816be7e40628",
     "tests/browser/editor-action-help.test.js": "f6e2ec796a89cec06f4ed036378ca65b9591fcf9d48866ede0a062bac0044b85",
-    "tests/browser/editor-breadcrumb.test.js": "f9f4eaba2d84d9e16f891782246791bc822c9b3db371a169583cdabcb7e0bd24",
+    "tests/browser/editor-breadcrumb.test.js": "ee7a561dde2978b376ab54d97fe12fff6e2de997a056b6156778ed225d563d37",
     "tests/browser/editor-canvas-alignment.test.js": "389a428380f6030e9510bce5df2cfdd3d7d652dab9290ff8dc66f10970da0c19",
     "tests/browser/editor-canvas-keyboard-move.test.js": "06ec6e61903ace83f1d406da8be0bb7c008a3d6bd355151092d43d1e72384ee7",
     "tests/browser/editor-content-system.test.js": "162328d8c1aac5d37da46502c308bee651f7e90f8de69262f522adadc9c48ce7",

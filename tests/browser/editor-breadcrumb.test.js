@@ -41,6 +41,8 @@ test('Breadcrumb palette, Inspector, Undo/Redo, Safe Preview and explicit Save/P
  await editor.locator('.rail-btn[data-tab="elements"]').click();
  await editor.locator('#elementSearch').fill('breadcrumb');
  const palette=editor.locator('#elementList .element').filter({hasText:'Breadcrumb'});
+ await palette.waitFor({state:'visible'});
+ await editor.waitForFunction(()=>{const button=Array.from(document.querySelectorAll('#elementList .element')).find(candidate=>candidate.textContent.includes('Breadcrumb'));return Boolean(button&&!button.disabled)});
  assert.equal(getElementCapability('breadcrumb').status,'PARTIAL');assert.equal(await palette.isEnabled(),true,'a supported Breadcrumb can be inserted from the real searchable palette');
  await palette.click();
  const breadcrumb=editor.locator('.node[data-content-type="breadcrumb"]');
