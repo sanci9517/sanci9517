@@ -269,12 +269,24 @@ function handleEditorAccountChanged(message='A bejelentkezett fiók megváltozot
  stopMotionPreview(false);
  canvasAlignmentAccount.invalidate();
  suspendLocalCrashRecovery();
- if(state)renderLayers();
  if(!state)return;
  state.persistence.accountChanged=true;
  syncNodeClipboardActions();
  mediaReferenceReplacement?.refresh();
- showRevisionConflict(new Error(message),page()?.id);
+ document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+ const app=document.querySelector('.editor-app'),panel=$('#revisionConflict'),heading=$('#revisionConflictTitle'),body=$('#revisionConflictMessage');
+ for(const surface of [document.querySelector('.topbar'),document.querySelector('.workspace'),document.querySelector('.mobile-bottom-bar')])surface?.setAttribute('aria-hidden','true');
+ if(panel){
+  panel.hidden=false;panel.setAttribute('role','alertdialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','revisionConflictTitle');panel.setAttribute('aria-describedby','revisionConflictMessage');
+  if(heading)heading.textContent='Fiók megváltozott';
+  if(body)body.textContent=`${message} Az előző fiók munkaterülete el van rejtve. A folytatáshoz töltsd újra az oldalt.`;
+  for(const id of ['retrySaveRecovery','saveConflictDraftCopy','exportConflictDraft']){const button=$('#'+id);if(button)button.hidden=true}
+  const reload=$('#reloadConflictPage');if(reload){reload.hidden=false;reload.textContent='Saját munkaterület újratöltése'}
+ }
+ app?.classList.add('revision-conflict-open','account-context-changed');
+ syncPublishControls();
+ setStatus('Fiók megváltozott — töltsd újra a saját munkaterületedet.');
+ $('#reloadConflictPage')?.focus({preventScroll:true});
 }
 function attachLocalCrashPage(snapshot,nextState){
  if(localCrash?.enabled){flushLocalCrashSnapshot(localCrash);clearTimeout(localCrash.timer)}
@@ -450,7 +462,10 @@ function clearPersistenceRecovery(){
  if(!state)return;
  state.persistence.conflict=null;state.persistence.recovery=null;
  const panel=$('#revisionConflict');if(panel)panel.hidden=true;
- document.querySelector('.editor-app')?.classList.remove('revision-conflict-open');syncPublishControls();
+ const app=document.querySelector('.editor-app');app?.classList.remove('revision-conflict-open','account-context-changed');
+ for(const surface of [document.querySelector('.topbar'),document.querySelector('.workspace'),document.querySelector('.mobile-bottom-bar')])surface?.removeAttribute('aria-hidden');
+ if(panel){panel.setAttribute('role','alert');panel.removeAttribute('aria-modal')}
+ syncPublishControls();
 }
 function showPersistencePanel(title,message,{retryLabel=null}={}){
  const panel=$('#revisionConflict'),body=$('#revisionConflictMessage'),heading=$('#revisionConflictTitle'),retry=$('#retrySaveRecovery');
@@ -562,6 +577,7 @@ async function saveConflictDraftCopy(){
  finally{finishPersistence(editor)}
 }
 async function reloadLatestAfterConflict(){
+ if(state?.persistence?.accountChanged){window.location.reload();return}
  const recovery=state?.persistence?.conflict||state?.persistence?.recovery;
  if(!recovery||state.persistence.saving)return;
  const savedCopy=state.persistence.conflict?.savedCopy;
@@ -4556,14 +4572,14 @@ function toggleLayerCollapsed(nodeId){
 }
 function syncPublishControls(){
  const current=page(),meta=current&&pages.find(x=>x.id===current.id),published=Boolean(meta?.isPublished);
- const dirty=Boolean(state?.persistence?.dirty||pendingLayerRename?.dirty?.()),busy=Boolean(state?.persistence?.saving),blocked=Boolean(state?.persistence?.conflict||state?.persistence?.recovery);
+ const dirty=Boolean(state?.persistence?.dirty||pendingLayerRename?.dirty?.()),busy=Boolean(state?.persistence?.saving),blocked=Boolean(state?.persistence?.conflict||state?.persistence?.recovery||state?.persistence?.accountChanged);
  const draftAhead=published&&(Boolean(meta?.hasUnpublishedChanges)||Number(meta?.publishedRevisionVersion??0)<Number(meta?.revision??0));
  const route=sanciPageRoute(current,state?.document?.siteId),shell=isSanciSiteShell(current,state?.document?.siteId);
  const publishLabel=published?(dirty||draftAhead?'Újrapublikálás':'Publikálva'):'Publikálás';
  for(const id of ['publish','mobilePublish']){const button=$('#'+id);if(button){button.textContent=publishLabel;button.title=route?'Publikus útvonal: '+route.path:shell?'Globális SANCI-fejléc és lábléc':'Publikálás';button.disabled=!current||busy||blocked||(!dirty&&!draftAhead&&published);button.setAttribute?.('aria-busy',String(busy))}}
  for(const id of ['unpublish','mobileUnpublish']){const button=$('#'+id);if(button){button.hidden=!published;button.disabled=!published||busy||blocked}}
  const saveButton=$('#save');if(saveButton){saveButton.disabled=!current||busy||blocked;saveButton.setAttribute?.('aria-busy',String(busy))}
- const select=$('#pageSelect');if(select)select.disabled=busy;
+ const select=$('#pageSelect');if(select)select.disabled=busy||Boolean(state?.persistence?.accountChanged);
  for(const id of ['retrySaveRecovery','reloadConflictPage','exportConflictDraft']){const button=$('#'+id);if(button)button.disabled=busy}
  const conflictCopy=$('#saveConflictDraftCopy');if(conflictCopy){conflictCopy.hidden=!state?.persistence?.conflict||!loadedEditorScopes.get(state)||Boolean(state?.persistence?.accountChanged);conflictCopy.disabled=busy||conflictCopy.hidden}
  const comparePreview=$('#compareCanvasViews');if(comparePreview)comparePreview.disabled=!current||busy;
