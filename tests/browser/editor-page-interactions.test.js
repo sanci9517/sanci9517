@@ -41,6 +41,7 @@ test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and
       let body='';for await(const chunk of req)body+=chunk;const payload=JSON.parse(body);posts.push(payload);draft=structuredClone(payload.document);revision++;if(payload.publish)published=structuredClone(draft);return json({ok:true,data:{pageId,version:revision,revisionId:'revision-'+revision}});
     }
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'page-actions',title:'Page Actions',revision,isPublished:true}]});
+    if(url.pathname==='/api/admin/navigation')return json({ok:true,data:{draft:{schemaVersion:1,items:[]},published:{schemaVersion:1,items:[]}}});
     if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:url.searchParams.get('slug')||'page-actions',title:'Page Actions',content:url.searchParams.get('preview')==='1'?draft.pages[pageId]:published.pages[pageId]}});
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
     if(url.pathname==='/api/public/presentation'){if(presentationDelayMs)await new Promise(done=>setTimeout(done,presentationDelayMs));return json({ok:true,data:{tokens:{}}});}
