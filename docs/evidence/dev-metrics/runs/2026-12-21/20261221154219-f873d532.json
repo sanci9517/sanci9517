@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221154219-f873d532",
+  "task": "77.44.7.D-EDT-012",
+  "trigger": "manual",
+  "started_at": "2026-12-21T15:42:19.236Z",
+  "finished_at": "2026-12-21T16:08:58.854Z",
+  "wall_seconds": 1600,
+  "paused_seconds": 0,
+  "measured_seconds": 1600,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-012 account-switch layer preference isolation; local regression and production release verified, Editor Core exact-SHA CI still running",
+  "evidence": [
+    "docs/evidence/editor-d06-edt012-account-switch-layer-view-2026-12-21.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "38b4a7685702e3d2e2a58e2696d13af7f85f56bc",
+  "finished_revision": "ecdd86e0b0a2d581cce85d759201ffe4e514bb50",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

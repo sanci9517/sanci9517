@@ -301,8 +301,10 @@
     },
     {
       "id": "EDT-012",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-edt012-account-switch-layer-view-2026-12-21.md"
+      ]
     },
     {
       "id": "EDT-013",
