@@ -28,7 +28,22 @@ import { validatePublishDocument } from '../../../src/core/editor-validation.ts'
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectPageAnchorReferences} from '../core/page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
-import {collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages,collectPublishedPageSlugUsages} from '../core/page-reference-usages.js?v=20261221-edt011-published-route-dependency-preview-v1';
+import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages,collectPublishedPageSlugUsages} from '../core/page-reference-usages.js?v=20261222-edt011-navigation-route-references-v1';
+
+test('EDT-011 header and footer route references are bounded, origin-scoped and query-redacted',()=>{
+ const tree={schemaVersion:1,items:[
+  {id:'group',type:'external',label:'Közösségi oldalak',url:'https://outside.example/community',children:[
+   {id:'target',type:'external',label:'Céloldal',url:'https://creator.example/p/cel?private=1#section',children:[]},
+   {id:'foreign',type:'external',label:'Másik cél',url:'https://other.example/p/cel#section',children:[]}
+  ]}
+ ]};
+ const inventory=collectNavigationRouteAnchorUsages(tree,'cel','section','footer',['https://creator.example']);
+ assert.equal(inventory.complete,true);assert.equal(inventory.references.length,1);
+ assert.equal(inventory.references[0].sourcePageName,'Lábléc piszkozat-navigáció');assert.equal(inventory.references[0].sourceName,'Céloldal');
+ assert.equal(inventory.references[0].displayHref,'https://creator.example/p/cel#section');assert.doesNotMatch(inventory.references[0].displayHref,/private/);
+ assert.equal(collectNavigationRouteAnchorUsages({...tree,items:[...tree.items,tree.items[0]]},'cel','section').complete,false,'duplicate global navigation ids fail closed');
+ assert.equal(collectNavigationRouteAnchorUsages({schemaVersion:1,items:[{id:'bad',type:'external',label:'Hibás',url:'javascript:alert(1)',children:[]}]},'cel','section').complete,false,'unsafe navigation data cannot produce a partial inventory');
+});
 
 test('EDT-011 page slug dependency preview inventories tenant-local route links and fails closed on incomplete catalogs',()=>{
   const first=createPage({id:'target-page',name:'Céloldal',slug:'cel'}),second=createPage({id:'source-page',name:'Forrásoldal',slug:'forras'});

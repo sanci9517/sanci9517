@@ -9,7 +9,7 @@ import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261209-editor-text-replace-name-safety-v2';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261214-editor-media-search-v3';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
-import {collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages} from './core/page-reference-usages.js?v=20261221-edt011-published-route-dependency-preview-v1';
+import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages} from './core/page-reference-usages.js?v=20261222-edt011-navigation-route-references-v1';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261209-conflict-copy-v1';
@@ -191,6 +191,7 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
    }
   }
   else if(url.startsWith('/api/admin/pages?publishedRouteUsages=1&')&&method==='GET')url=creatorScope+'/page-management'+url.slice(url.indexOf('?'));
+  else if(url==='/api/admin/navigation'||url.startsWith('/api/admin/navigation?'))url=creatorScope+'/navigation'+url.slice('/api/admin/navigation'.length);
   else if(url==='/api/admin/editor/preferences'||url.startsWith('/api/admin/editor/preferences?'))url=creatorScope+'/editor-preferences'+url.slice('/api/admin/editor/preferences'.length);
   else if(url==='/api/admin/editor-templates'||url.startsWith('/api/admin/editor-templates?'))url=creatorScope+'/editor-templates'+url.slice('/api/admin/editor-templates'.length);
   else if(url.startsWith('/api/admin/editor?pageId='))url=creatorScope+'/document'+url.slice(url.indexOf('?'));
@@ -1275,18 +1276,23 @@ async function renderLayerReferenceUsages(){
  const scope=layerReferenceScope,request=++layerReferenceRequest;list.replaceChildren();list.setAttribute('aria-busy','true');const current=page();
  if(!current||current.id!==scope.pageId){list.removeAttribute('aria-busy');status.setAttribute('role','alert');status.textContent='Az aktív oldal megváltozott; a korábbi hivatkozáslista nem használható.';return}
  status.setAttribute('role','status');status.textContent='A tenant friss oldalmodelljeinek hivatkozásai töltődnek.';
- let catalog;try{catalog=await loadCompletePageRouteCatalog()}catch{if(layerReferenceScope===scope&&layerReferenceRequest===request){list.removeAttribute('aria-busy');status.setAttribute('role','alert');status.textContent='A tenant teljes, friss oldalmodell-listája nem tölthető be; részleges hivatkozáslista nem jeleníthető meg.'}return}
+ let catalog;try{catalog=await loadCompleteLayerReferenceCatalog()}catch{if(layerReferenceScope===scope&&layerReferenceRequest===request){list.removeAttribute('aria-busy');status.setAttribute('role','alert');status.textContent='A tenant teljes, friss oldal- és navigációs hivatkozáslistája nem tölthető be; részleges eredmény nem jeleníthető meg.'}return}
  if(layerReferenceScope!==scope||layerReferenceRequest!==request||page()?.id!==scope.pageId)return;
  const freshCurrent=page();
- const result=collectPageReferenceUsages(freshCurrent,scope.targetId,catalog,[location.origin,...verifiedRouteOrigins]);
+ const result=collectPageReferenceUsages(freshCurrent,scope.targetId,catalog.pages,[location.origin,...verifiedRouteOrigins]);
+ const targetAnchorId=effectiveAnchorId(freshCurrent.nodes?.[scope.targetId]);
+ if(targetAnchorId)for(const source of catalog.navigation){const navigation=collectNavigationRouteAnchorUsages(source.tree,freshCurrent.slug,targetAnchorId,source.placement,[location.origin,...verifiedRouteOrigins]);if(!navigation.complete){list.removeAttribute('aria-busy');status.setAttribute('role','alert');status.textContent=navigation.reason||'A teljes navigációs hivatkozáslista nem ellenőrizhető; részleges eredmény nem jeleníthető meg.';return}result.references.push(...navigation.references)}
  list.removeAttribute('aria-busy');
  if(!result.complete){status.setAttribute('role','alert');status.textContent=result.reason||'A hivatkozáslista nem teljes; nem jeleníthető meg részleges eredmény.';return}
  const crossPage=result.references.filter(reference=>reference.kind==='page-link').length;
- status.setAttribute('role','status');const inventoryWarning=verifiedRouteOriginsComplete?'':' Az ellenőrzött domainek listája nem érhető el; a másik hoston levő abszolút útvonalak kimaradhatnak.';status.textContent=(result.references.length?result.targetName+': '+result.references.length+' hivatkozás'+(crossPage?` az oldalak között is (${crossPage} oldalútvonal).`:' az aktív oldalon.') :result.targetName+': nincs támogatott Page Action vagy horgonyhivatkozás az elérhető piszkozatoldalakon.')+inventoryWarning;
+ const navigationCount=result.references.filter(reference=>reference.kind==='site-navigation').length;
+ status.setAttribute('role','status');const inventoryWarning=verifiedRouteOriginsComplete?'':' Az ellenőrzött domainek listája nem érhető el; a másik hoston levő abszolút útvonalak kimaradhatnak.';status.textContent=(result.references.length?result.targetName+': '+result.references.length+' hivatkozás'+(crossPage?` az oldalak között is (${crossPage} oldalútvonal).`:' az aktív oldalon.')+(navigationCount?` A fejléc/lábléc navigációban ${navigationCount} további útvonal van.`:'') :result.targetName+': nincs támogatott Page Action vagy horgonyhivatkozás az elérhető piszkozatoldalakon vagy a fejléc/lábléc menüben.')+inventoryWarning;
  for(const reference of result.references){
-  const item=document.createElement('li'),copy=document.createElement('div'),source=document.createElement('strong'),detail=document.createElement('span'),open=document.createElement('button');
-  source.textContent=reference.sourceName+(reference.kind==='page-link'?` · ${reference.sourcePageName}`:'');
-  detail.textContent=reference.kind==='page-action'?'Oldalinterakció: '+reference.action+' · '+reference.event:reference.kind==='page-link'?`Oldalhivatkozás: ${reference.displayHref||reference.href} · ${reference.location}`:'Azonos oldali hivatkozás: #'+reference.anchorId+' · '+reference.location;
+  const item=document.createElement('li'),copy=document.createElement('div'),source=document.createElement('strong'),detail=document.createElement('span');
+  source.textContent=reference.sourceName+(reference.kind==='page-link'?` · ${reference.sourcePageName}`:reference.kind==='site-navigation'?` · ${reference.sourcePageName}`:'');
+  detail.textContent=reference.kind==='page-action'?'Oldalinterakció: '+reference.action+' · '+reference.event:reference.kind==='page-link'?`Oldalhivatkozás: ${reference.displayHref||reference.href} · ${reference.location}`:reference.kind==='site-navigation'?`Menühivatkozás: ${reference.displayHref} · ${reference.location}`:'Azonos oldali hivatkozás: #'+reference.anchorId+' · '+reference.location;
+  if(reference.kind==='site-navigation'){copy.append(source,detail);item.append(copy);list.append(item);continue}
+  const open=document.createElement('button');
   open.type='button';open.className='subtle-btn';open.dataset.referenceSourceId=reference.sourceId;if(reference.sourcePageId)open.dataset.referenceSourcePageId=reference.sourcePageId;if(reference.kind==='page-link')open.dataset.referenceAnchorId=reference.anchorId;open.textContent='Hivatkozó réteg megnyitása';open.setAttribute('aria-label','Hivatkozó réteg megnyitása: '+reference.sourceName+(reference.kind==='page-link'?' · '+reference.sourcePageName:''));
   copy.append(source,detail);item.append(copy,open);list.append(item);
  }
@@ -1294,6 +1300,12 @@ async function renderLayerReferenceUsages(){
 function layerReferencePageCatalog(){
  const current=page();
  return pages.map(item=>{const document=item.id===current?.id?state?.document:item.content,model=document?.pages?.[item.id];return{id:item.id,slug:model?.slug??item.slug,title:model?.name??item.title,page:model}});
+}
+async function loadCompleteLayerReferenceCatalog(){
+ const [pages,header,footer]=await Promise.all([loadCompletePageRouteCatalog(),api('/api/admin/navigation',{persistence:true}),api('/api/admin/navigation?placement=footer',{persistence:true})]);
+ const headerTree=header?.data?.draft,footerTree=footer?.data?.draft;
+ if(!headerTree||!footerTree)throw new Error('A fejléc- vagy lábléc-navigáció nem ellenőrizhető.');
+ return {pages,navigation:[{placement:'navigation',tree:headerTree},{placement:'footer',tree:footerTree}]};
 }
 async function loadCompletePageRouteCatalog(){
  const current=page(),activePageId=current?.id;if(!current||!state?.document)throw new Error('Az aktív oldal nem tölthető be az útvonalvizsgálathoz.');

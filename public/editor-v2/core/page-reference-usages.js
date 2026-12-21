@@ -203,6 +203,38 @@ export function collectPublishedPageSlugUsages(snapshots,targetSlug,siteId,origi
 }
 
 /** Read-only inventory of Page Actions and anchors to one layer on one page. */
+/** Read-only references from tenant header/footer navigation snapshots. The
+ * menu has no editable layer source, so results are informational only. */
+export function collectNavigationRouteAnchorUsages(tree,targetSlug,targetAnchorId,placement='navigation',origin=null){
+  if(!isRecord(tree)||tree.schemaVersion!==1||!Array.isArray(tree.items)||
+    typeof targetSlug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetSlug)||
+    typeof targetAnchorId!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(targetAnchorId)||
+    !['navigation','footer'].includes(placement))return failure('A navigációs hivatkozások nem vizsgálhatók teljesen.');
+  const trustedOrigins=origin instanceof Set?origin:normalizeTrustedOrigins(origin),references=[],ids=new Set(),pending=[{items:tree.items,depth:1,path:[]}];let scanned=0;
+  while(pending.length){
+    const {items,depth,path}=pending.pop();if(depth>5||!Array.isArray(items))return failure('A navigációs fa nem vizsgálható teljesen.');
+    for(let index=0;index<items.length;index++){
+      const item=items[index];scanned++;
+      if(scanned>100||!isRecord(item)||typeof item.id!=='string'||!item.id||item.id.length>128||ids.has(item.id)||!Array.isArray(item.children))return failure('A navigációs lista hibás vagy túllépte a vizsgálati korlátot.');
+      ids.add(item.id);if(item.label!==undefined&&typeof item.label!=='string')return failure('A navigációs felirat nem vizsgálható teljesen.');
+      if(item.type==='page'){
+        if(typeof item.pageId!=='string'||!item.pageId||item.url!==undefined)return failure('Egy oldalmenüpont hibás.');
+      }else if(item.type==='external'){
+        if(typeof item.url!=='string'||item.url.length>2048||typeof item.label!=='string')return failure('Egy külső navigációs hivatkozás hibás.');
+        try{const url=new URL(item.url);if(url.protocol!=='https:'||!url.hostname||url.username||url.password)return failure('Egy külső navigációs hivatkozás nem biztonságos.')}catch{return failure('Egy külső navigációs hivatkozás nem olvasható.')}
+        const target=routeAnchor(item.url,trustedOrigins);
+        if(target?.slug===targetSlug&&target.anchorId===targetAnchorId){
+          if(references.length>=MAX_REFERENCES)return failure('Túl sok navigációs hivatkozás van az előnézet korlátjához.');
+          references.push({kind:'site-navigation',sourceId:`${placement}:${item.id}`,sourceName:item.label.trim()||'Névtelen menüpont',sourcePageName:placement==='footer'?'Lábléc piszkozat-navigáció':'Fejléc piszkozat-navigáció',href:item.url,displayHref:target.displayHref,location:`${placement}.${path.concat(index).join('.')}`});
+        }
+      }else return failure('Egy navigációs menüpont típusa nem támogatott.');
+      if(item.children.length)pending.push({items:item.children,depth:depth+1,path:path.concat(index)});
+    }
+  }
+  references.sort((a,b)=>a.sourcePageName.localeCompare(b.sourcePageName,'hu')||a.sourceName.localeCompare(b.sourceName,'hu')||a.sourceId.localeCompare(b.sourceId));
+  return {complete:true,references};
+}
+
 export function collectPageReferenceUsages(page,targetId,pageCatalog=[],origin=null){
   if(!page||!isRecord(page.nodes)||Object.keys(page.nodes).length>MAX_PAGE_NODE_COUNT||typeof targetId!=='string'||!page.nodes[targetId])
     return failure('Az oldal hivatkozásai nem vizsgálhatók teljesen.');
