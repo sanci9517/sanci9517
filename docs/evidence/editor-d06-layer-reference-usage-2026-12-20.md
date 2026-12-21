@@ -51,4 +51,16 @@ A Design Check már nem a korábban betöltött `pages[].content` snapshot alapj
 - `npm run test:editor` **761/761 PASS**; `npm run test:editor:publish-guard` **48/48 PASS**; cache-bust **19/19 PASS**.
 - JavaScript syntax, `npm run typecheck`, tervszerződés és aktívpont-audit **PASS**; traceability **396/396**, státusz `NOT_CERTIFIED`; `git diff --check` **PASS**.
 - Éles D1 friss SELECT-only preflight: **80** migration marker, legutóbbi `0078_media_asset_caption.sql`, `rowsWritten=0`. `npm run test:web013:migration-gate` **PASS**. Wrangler 4.130.0 `deploy --dry-run` **PASS**, 561 asset, D1 módosítás nélkül.
-- A Design Check runtime commit/automatikus éles rollout és annak új exact-SHA CI ellenőrzése **PENDING**; a munkafa D1/R2 írást, új szolgáltatást vagy díjköteles műveletet nem tartalmaz.
+- Runtime commit `75df938035ed205878e2e5dd8ddc24622a8a22ce` Worker verziója `88449892-b213-45e8-8041-0bc582674d5a`, **100%**. A `/api/health` HTTP 200; a lokális és éles `app.js`, `ui/design-audit.js` és `index.html` SHA-256 egyezik. A runtime exact-SHA Production Worker source smoke, F0, Canonical Plan, Active Point Audit, Twitch és Editor Core futás **PASS**.
+- A munkafa D1/R2 írást, új szolgáltatást vagy díjköteles műveletet nem tartalmaz.
+
+## Breadcrumb exact-SHA CI race utókövetése (2026-12-21)
+
+A Design Check-batch első exact-SHA Editor Core futásában (`50805650016`, `75df938`) a Breadcrumb browser teszt egyszer azonnal ellenőrizte a palettagomb engedélyezett állapotát a keresés után. A célszelet helyi próbája azonnal sikerült, azonos teszt három ismételt teljes Chromium-futása is **3/3 PASS** volt; a kudarc csak terhelt shard alatt jelentkezett. A teszt most megvárja a látható és használható Breadcrumb bejegyzést, majd ugyanazt a funkcionális ellenőrzést végzi el. Az Editor futó állapotát módosító kód nem változott.
+
+- `tests/browser/editor-breadcrumb.test.js` célzott valós Chromium futás a javítás előtt **3/3 PASS**, utána **1/1 PASS**; a teljes teszt a `scripts/run-with-linux-subreaper.py` izolált Chromium wrapperen futott.
+- A tesztforrás ujjlenyomatát a gépi 396-ID traceability frissítette; plan contract, aktívpont-audit, traceability check, typecheck és `git diff --check` **PASS**.
+- Test-only commit: `aa269ecdded4a1877d78af5bd740ab83fd552be7`. Exact-SHA GitHub Actions: Editor Core [50807486608](https://github.com/sanci9517/sanci9517/actions/runs/50807486608) **PASS**, a főjobbal és **12/12** coverage-checked layout sharddal; F0 [50807486595](https://github.com/sanci9517/sanci9517/actions/runs/50807486595), Canonical Plan [50807486615](https://github.com/sanci9517/sanci9517/actions/runs/50807486615), Active Point Audit [50807486766](https://github.com/sanci9517/sanci9517/actions/runs/50807486766) és Twitch Integration [50807486643](https://github.com/sanci9517/sanci9517/actions/runs/50807486643) **PASS**.
+- A commit csak böngészőtesztet és generált traceabilityt módosított; a `75df938` runtime maradt éles, új Worker build/deploy nem történt. A korábbi Worker source smoke és élő assethash egyezés változatlanul érvényes. D1, R2, új szolgáltatás és új díj **0**.
+
+Ez a race-korrekció nem bővíti a referencia-katalógus funkciókörét, és nem zár le D-06/77.44.7.D/Visual Editor acceptance-t. A teljes Designer-erőforrás-mátrix és az összevont két-Creator kézi/fizikai próba továbbra **OPEN / NOT CERTIFIED**.

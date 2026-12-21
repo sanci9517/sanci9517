@@ -10,6 +10,8 @@
 
 **2026-12-21 — EDT-011:** abszolút horgony [leltár](evidence/editor-d06-absolute-route-usages-2026-12-21.md).
 
+**2026-12-21 — EDT-011 Design Check:** friss, teljes tenant oldalkatalógus és elavult audit-válasz eldobása; éles részkiadás és exact-SHA utókövetés [bizonyítéka](evidence/editor-d06-layer-reference-usage-2026-12-20.md). A teljes referencia-mátrix és D-06 OPEN.
+
 **2026-12-20 — EDT-011 / rétegfa izolálás (részkiadás):** a kijelölt részfa session-only elkülönítése és keresése kiadva; Core 743/743, Chromium 18/18, cache 19/19, isolation 3/3 és CI PASS. Runtime `517ac2e`, Worker `8aeeb0c0` 100%; [részletek](evidence/editor-d06-layer-isolation-2026-12-20.md). A teljes EDT-011 és D-06 acceptance OPEN.
 
 **2026-12-20 — EDT-011 törlési függőségi előnézet (részkiadás):** Page Action célfüggőségek láthatók; hibás hierarchiánál fail-closed. `d4bdf6c`, Worker `013a68c1` 100%, CI és kiadásellenőrzések PASS. [Bizonyíték](evidence/editor-d06-layer-deletion-preview-2026-12-20.md). Teljes referencia-katalógus OPEN.
