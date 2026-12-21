@@ -9,7 +9,7 @@ import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261209-editor-text-replace-name-safety-v2';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261214-editor-media-search-v3';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
-import {collectPageReferenceUsages,collectPageRouteAnchorUsages} from './core/page-reference-usages.js?v=20261221-edt011-absolute-route-usages-v1';
+import {collectPageReferenceUsages,collectPageRouteAnchorUsages} from './core/page-reference-usages.js?v=20261221-edt011-verified-domain-route-usages-v1';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261209-conflict-copy-v1';
@@ -146,7 +146,7 @@ const touchedLayerTreePages=new Set();
 function flushLayerRename(){return pendingLayerRename?.()!==false}
 let inspectorCategory='all';let richTextSelectionCleanup=null;let richTextToolTab='character';
 
-let editorBootReady=Promise.resolve(false);let state=null;let pages=[];let archivedPages=[];let pageListLifecycleToken;let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let savedEditorTemplates=[];let savedEditorArchivedTemplates=[];let savedEditorTemplatesScope='';let savedEditorTemplatesOwnerId='';let savedEditorTemplatesLoadFailed=false;let savedEditorArchivedTemplatesLoaded=false;let savedEditorTemplateManagerOpen=false;let savedEditorTemplateArchiveOpen=false;let savedEditorTemplateMutationBusy=false;let savedEditorTemplateStatusMessage='';let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let layerPointerDrag={active:false,nodeId:null,pointerId:null,startX:0,startY:0,handle:null,overId:null,placement:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,pointerId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
+let editorBootReady=Promise.resolve(false);let state=null;let pages=[];let verifiedRouteOrigins=[];let verifiedRouteOriginsComplete=true;let archivedPages=[];let pageListLifecycleToken;let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let savedEditorTemplates=[];let savedEditorArchivedTemplates=[];let savedEditorTemplatesScope='';let savedEditorTemplatesOwnerId='';let savedEditorTemplatesLoadFailed=false;let savedEditorArchivedTemplatesLoaded=false;let savedEditorTemplateManagerOpen=false;let savedEditorTemplateArchiveOpen=false;let savedEditorTemplateMutationBusy=false;let savedEditorTemplateStatusMessage='';let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let layerPointerDrag={active:false,nodeId:null,pointerId:null,startX:0,startY:0,handle:null,overId:null,placement:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,pointerId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
 let canvasAlignmentPreferences={...CANVAS_ALIGNMENT_DEFAULTS};
 const canvasAlignmentAccount=createCanvasAlignmentAccountSync({api:(...args)=>api(...args),onChange:next=>{canvasAlignmentPreferences=next;syncCanvasAlignmentControls()},onStatus:message=>{const target=$('#canvasAlignmentStatus');if(target)target.textContent=message},onInvalidated:()=>handleEditorAccountChanged()});
 let canvasAspectRatioLocked=false;
@@ -1267,10 +1267,10 @@ function renderLayerReferenceUsages(){
  const list=$('#layerReferenceList'),status=$('#layerReferenceStatus');if(!list||!status||!layerReferenceScope)return;
  list.replaceChildren();const current=page();
  if(!current||current.id!==layerReferenceScope.pageId){status.setAttribute('role','alert');status.textContent='Az aktív oldal megváltozott; a korábbi hivatkozáslista nem használható.';return}
- const result=collectPageReferenceUsages(current,layerReferenceScope.targetId,layerReferencePageCatalog(),location.origin);
+ const result=collectPageReferenceUsages(current,layerReferenceScope.targetId,layerReferencePageCatalog(),[location.origin,...verifiedRouteOrigins]);
  if(!result.complete){status.setAttribute('role','alert');status.textContent=result.reason||'A hivatkozáslista nem teljes; nem jeleníthető meg részleges eredmény.';return}
  const crossPage=result.references.filter(reference=>reference.kind==='page-link').length;
- status.setAttribute('role','status');status.textContent=result.references.length?result.targetName+': '+result.references.length+' hivatkozás'+(crossPage?` az oldalak között is (${crossPage} oldalútvonal).`:' az aktív oldalon.') :result.targetName+': nincs támogatott Page Action vagy horgonyhivatkozás az elérhető piszkozatoldalakon.';
+ status.setAttribute('role','status');const inventoryWarning=verifiedRouteOriginsComplete?'':' Az ellenőrzött domainek listája nem érhető el; a másik hoston levő abszolút útvonalak kimaradhatnak.';status.textContent=(result.references.length?result.targetName+': '+result.references.length+' hivatkozás'+(crossPage?` az oldalak között is (${crossPage} oldalútvonal).`:' az aktív oldalon.') :result.targetName+': nincs támogatott Page Action vagy horgonyhivatkozás az elérhető piszkozatoldalakon.')+inventoryWarning;
  for(const reference of result.references){
   const item=document.createElement('li'),copy=document.createElement('div'),source=document.createElement('strong'),detail=document.createElement('span'),open=document.createElement('button');
   source.textContent=reference.sourceName+(reference.kind==='page-link'?` · ${reference.sourcePageName}`:'');
@@ -1309,19 +1309,19 @@ function mountLayerReferenceUsages(){
    if(layerReferenceScope!==scope||page()?.id!==scope.pageId)return;
    const targetMeta=pages.find(item=>item.id===scope.pageId),sourceMeta=pages.find(item=>item.id===sourcePageId),targetPage=targetMeta?.content?.pages?.[scope.pageId],sourcePage=sourceMeta?.content?.pages?.[sourcePageId],anchorId=button.dataset.referenceAnchorId;
    if(!targetMeta||!sourceMeta||!targetPage||!sourcePage||effectiveAnchorId(targetPage.nodes?.[scope.targetId])!==anchorId){$('#layerReferenceStatus').textContent='A cél- vagy hivatkozó oldal már nem érhető el. Frissítsd a listát.';return}
-   const refreshed=collectPageRouteAnchorUsages(sourcePage,targetPage.slug,anchorId,undefined,location.origin);
+   const refreshed=collectPageRouteAnchorUsages(sourcePage,targetPage.slug,anchorId,undefined,[location.origin,...verifiedRouteOrigins]);
    const anchor=refreshed.references.find(reference=>reference.sourceId===sourceId);
    if(!refreshed.complete||!anchor){
     renderLayerReferenceUsages();if(refreshed.complete)$('#layerReferenceStatus').textContent='A hivatkozás közben megváltozott. Ellenőrizd a friss listát.';return;
    }
    if(!await loadPage(sourcePageId))return;
-   const latest=collectPageRouteAnchorUsages(page(),targetMeta.slug,anchor.targetAnchorId,undefined,location.origin);
+   const latest=collectPageRouteAnchorUsages(page(),targetMeta.slug,anchor.targetAnchorId,undefined,[location.origin,...verifiedRouteOrigins]);
    if(!latest.complete||!latest.references.some(reference=>reference.sourceId===sourceId&&reference.href===anchor.href)){dialog.close();setStatus('A hivatkozás közben megváltozott. A hivatkozó oldalt újraellenőrizted; semmit nem módosítottunk.');return}
    if(!getNode(page(),sourceId)||!prepareSelectionChange())return;
    if(!selectNodeInteraction(sourceId,{ctrlKey:false,metaKey:false,shiftKey:false,pointerType:'mouse'},{focusLayerRow:true})){setStatus('A hivatkozó réteg nem jelölhető ki. Ellenőrizd az oldal állapotát.');return}
    focusSourceId=sourceId;dialog.close();return;
   }
-  const latest=collectPageReferenceUsages(current,scope.targetId,layerReferencePageCatalog(),location.origin);
+  const latest=collectPageReferenceUsages(current,scope.targetId,layerReferencePageCatalog(),[location.origin,...verifiedRouteOrigins]);
   if(!latest.complete||!latest.references.some(reference=>reference.sourceId===sourceId&&(!reference.sourcePageId||reference.sourcePageId===current.id))){renderLayerReferenceUsages();if(latest.complete)$('#layerReferenceStatus').textContent='A hivatkozás közben megváltozott. Ellenőrizd a friss listát.';return}
   if(!getNode(current,sourceId)||!prepareSelectionChange())return;
   focusSourceId=sourceId;setSelection(state,[sourceId],sourceId);dialog.close();render();
@@ -4648,7 +4648,7 @@ async function deletePage(id){
   await loadPages();setStatus(persistenceStatus());
  }catch(error){if(initialState)finishPersistence(initialState);if(wasCurrent&&state===initialState)showWriteRecovery(error,id,'delete');else showError(error)}
 }
-async function loadPages(){setStatus('Oldalak betöltése…');const data=await api('/api/admin/pages');if(!Array.isArray(data.data))throw new Error('Hibás oldallistázó válasz');const archiveData=await api('/api/admin/pages?archived=1&meta=1');if(!Array.isArray(archiveData.data))throw new Error('Hibás archívum-válasz');pageListLifecycleToken=readPageLifecycleToken(data.listLifecycleToken);for(const row of [...data.data,...archiveData.data]){readPageLifecycleToken(row.lifecycleToken);readPageLifecycleToken(row.listLifecycleToken)}pages=data.data;archivedPages=archiveData.data;renderPageList();const initialId=initialPageId(requestedPageId(),pages);if(!state&&initialId)await loadPage(initialId);else if(state){renderPageList();syncPublishControls();setStatus(persistenceStatus())}else{rememberPageId(null);setStatus('Nincs oldal')}}
+async function loadPages(){setStatus('Oldalak betöltése…');verifiedRouteOrigins=[];verifiedRouteOriginsComplete=true;const data=await api('/api/admin/pages');if(!Array.isArray(data.data))throw new Error('Hibás oldallistázó válasz');verifiedRouteOrigins=Array.isArray(data.verifiedRouteOrigins)?data.verifiedRouteOrigins.filter(value=>typeof value==='string'):[];verifiedRouteOriginsComplete=data.verifiedRouteOriginsComplete!==false;const archiveData=await api('/api/admin/pages?archived=1&meta=1');if(!Array.isArray(archiveData.data))throw new Error('Hibás archívum-válasz');pageListLifecycleToken=readPageLifecycleToken(data.listLifecycleToken);for(const row of [...data.data,...archiveData.data]){readPageLifecycleToken(row.lifecycleToken);readPageLifecycleToken(row.listLifecycleToken)}pages=data.data;archivedPages=archiveData.data;renderPageList();const initialId=initialPageId(requestedPageId(),pages);if(!state&&initialId)await loadPage(initialId);else if(state){renderPageList();syncPublishControls();setStatus(persistenceStatus())}else{rememberPageId(null);setStatus('Nincs oldal')}}
 async function loadPage(id,{discardConfirmed=false}={}){
  if(state?.persistence?.saving){renderPageList();setStatus(persistenceStatus());return false}
  if(!flushLayerRename()||!commitActiveInspectorControl()||inspectorValidationError()||flushRichTextDraft?.()===false){renderPageList();return false}

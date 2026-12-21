@@ -71,10 +71,18 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context
   // LEFT JOIN retains one token-only sentinel row even for an empty list,
   // and both epoch values are from the same SQL snapshot as the rows.
   const rows=await env.DB.prepare(`SELECT p.*,${pageEpochSelect('p')} AS lifecycleRaw,${listEpochSelect('s.id')} AS listLifecycleRaw,COALESCE((SELECT MAX(er.version) FROM editor_revisions er WHERE er.page_id=p.id),0) AS revision,(SELECT er.version FROM editor_revisions er WHERE er.id=p.published_revision_id AND er.page_id=p.id) AS publishedRevisionVersion FROM sites s LEFT JOIN pages p ON p.site_id=s.id AND p.archived_at IS ${archived?'NOT ':''}NULL WHERE s.id=? AND ${writeFence.sql} ORDER BY p.sort_order ASC,p.id ASC`).bind(siteId,...writeFence.args).all<PageRow>();
-  const denied=await membershipDeniedAfterRace();if(denied)return denied;
   if(!rows.results.length)return epochConflict();const listLifecycleToken=parsePageEpoch(rows.results[0].listLifecycleRaw);
   if(listLifecycleToken===null||rows.results.some(r=>r.id!==null&&parsePageEpoch(r.lifecycleRaw)===null))return epochUnavailable();
-  return json({ok:true,data:rows.results.filter(r=>r.id!==null).map(r=>serialize(r,!metaOnly)),listLifecycleToken});
+  let verifiedRouteOrigins:string[]=[],verifiedRouteOriginsComplete=true;
+  try{
+   const domains=await env.DB.prepare("SELECT hostname FROM site_domains WHERE site_id=? AND status='verified' AND verified_at IS NOT NULL ORDER BY hostname").bind(siteId).all<{hostname:string}>();
+   verifiedRouteOrigins=[...new Set(domains.results.flatMap(row=>{
+    if(typeof row.hostname!=='string'||!/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(row.hostname))return [];
+    try{const url=new URL(`https://${row.hostname}`);return url.hostname===row.hostname&&url.origin===`https://${row.hostname}`?[url.origin]:[]}catch{return []}
+   }))];
+  }catch{verifiedRouteOriginsComplete=false;}
+  const denied=await membershipDeniedAfterRace();if(denied)return denied;
+  return json({ok:true,data:rows.results.filter(r=>r.id!==null).map(r=>serialize(r,!metaOnly)),listLifecycleToken,verifiedRouteOrigins,verifiedRouteOriginsComplete});
  }
  let body:PageBody;try{body=await request.json() as PageBody}catch{return error('INVALID_JSON',400)}if(!body||typeof body!=='object'||Array.isArray(body))return error('INVALID_JSON',400);
  if(Object.hasOwn(body,'expectedOwnerUserId')&&body.expectedOwnerUserId!==user.id)return error('EDITOR_ACCOUNT_CHANGED',409,'A szerkesztés óta másik fiók jelentkezett be. Nem történt oldalírás.');

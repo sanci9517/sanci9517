@@ -24,6 +24,9 @@ async function fixture(t) {
     INSERT INTO sites(id,slug,name) VALUES('site-default','sanci9517','Sanci9517'),('other-site','other','Other');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
     INSERT INTO site_domains VALUES('example.test','site-default','verified','2026-10-17');
+    INSERT INTO site_domains VALUES('creator.example.test','site-default','verified','2026-12-21');
+    INSERT INTO site_domains VALUES('pending.example.test','site-default','pending',NULL);
+    INSERT INTO site_domains VALUES('foreign.example.test','other-site','verified','2026-12-21');
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);
     CREATE TABLE pages(archived_at TEXT,id TEXT PRIMARY KEY,site_id TEXT,slug TEXT,title TEXT,description TEXT,
@@ -616,6 +619,11 @@ test('page metadata PATCH requires expectedVersion and atomically rejects a conc
 
 test('page list distinguishes saved drafts from LIVE snapshots through save, metadata change, publish, rollback and unpublish',async t=>{
  const f=await fixture(t);
+ const originResponse=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ assert.equal(originResponse.status,200);
+ const originPayload=await originResponse.json();
+ assert.deepEqual(originPayload.verifiedRouteOrigins,['https://creator.example.test','https://example.test'],'the authenticated site only receives its verified HTTPS aliases');
+ assert.equal(originPayload.verifiedRouteOriginsComplete,true);
  const list=async(meta=false)=>{
   const response=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages'+(meta?'?meta=1':''),{headers:{Cookie:'sanci9517_session=editor'}}),f.env);
   assert.equal(response.status,200);

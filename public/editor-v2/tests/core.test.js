@@ -59,21 +59,22 @@ test('selected layer reference inventory finds cross-page route anchors and fail
   targetPage.nodes[target.id]=target;targetRoot.children.push(target.id);
   const sourcePage=createPage({id:'source-page',name:'Forrásoldal',slug:'forras'}),sourceRoot=sourcePage.nodes[sourcePage.rootId];
   const link=createNode(NODE_TYPES.LINK,{parentId:sourceRoot.id,name:'Másik oldalra mutató link',props:{text:'Tovább',href:'/p/cel?from=editor#shared-anchor'}});
-  const absoluteLink=createNode(NODE_TYPES.LINK,{parentId:sourceRoot.id,name:'Teljes URL link',props:{text:'Ugrás',href:'https://editor.example/p/cel?from=creator#shared-anchor'}});
+  const absoluteLink=createNode(NODE_TYPES.LINK,{parentId:sourceRoot.id,name:'Ellenőrzött saját domain link',props:{text:'Ugrás',href:'https://creator.example/p/cel?from=creator#shared-anchor'}});
   for(const source of [link,absoluteLink]){sourcePage.nodes[source.id]=source;sourceRoot.children.push(source.id)}
   targetPage.slug='cel';document.pages[sourcePage.id]=sourcePage;
   const catalog=[{id:targetPage.id,slug:'cel',title:'Céloldal',page:targetPage},{id:sourcePage.id,slug:'forras',title:'Forrásoldal',page:sourcePage}];
-  const before=JSON.stringify(document),inventory=collectPageReferenceUsages(targetPage,target.id,catalog,'https://editor.example');
+  const before=JSON.stringify(document),inventory=collectPageReferenceUsages(targetPage,target.id,catalog,['https://editor.example','https://creator.example']);
   assert.equal(inventory.complete,true);
-  assert.deepEqual(inventory.references.filter(reference=>reference.kind==='page-link').map(({sourcePageId,sourcePageName,sourceId,anchorId,href})=>({sourcePageId,sourcePageName,sourceId,anchorId,href})),[
+  assert.deepEqual(inventory.references.filter(reference=>reference.kind==='page-link').map(({sourcePageId,sourcePageName,sourceId,anchorId,href})=>({sourcePageId,sourcePageName,sourceId,anchorId,href})).sort((a,b)=>a.href.localeCompare(b.href)),[
     {sourcePageId:sourcePage.id,sourcePageName:'Forrásoldal',sourceId:link.id,anchorId:'shared-anchor',href:'/p/cel?from=editor#shared-anchor'},
-    {sourcePageId:sourcePage.id,sourcePageName:'Forrásoldal',sourceId:absoluteLink.id,anchorId:'shared-anchor',href:'https://editor.example/p/cel?from=creator#shared-anchor'}
-  ]);
-  assert.deepEqual(inventory.references.filter(reference=>reference.kind==='page-link').map(reference=>reference.displayHref),['/p/cel#shared-anchor','https://editor.example/p/cel#shared-anchor'],'query values are omitted from the UI-facing reference URL');
+    {sourcePageId:sourcePage.id,sourcePageName:'Forrásoldal',sourceId:absoluteLink.id,anchorId:'shared-anchor',href:'https://creator.example/p/cel?from=creator#shared-anchor'}
+  ].sort((a,b)=>a.href.localeCompare(b.href)));
+  assert.deepEqual(inventory.references.filter(reference=>reference.kind==='page-link').map(reference=>reference.displayHref).sort(),['/p/cel#shared-anchor','https://creator.example/p/cel#shared-anchor'].sort(),'verified alias appears while query values are omitted from the UI-facing reference URL');
   assert.equal(JSON.stringify(document),before,'cross-page inventory is read only');
   assert.equal(collectPageReferenceUsages(targetPage,target.id,catalog.slice(1)).complete,false,'missing target page fails closed');
   const duplicateRoute={...catalog[1],id:'duplicate-page',page:{...sourcePage,id:'duplicate-page'},slug:'cel'};
   assert.equal(collectPageReferenceUsages(targetPage,target.id,[...catalog,duplicateRoute]).complete,false,'duplicate target route fails closed');
+  assert.equal(collectPageRouteAnchorUsages(sourcePage,'cel','shared-anchor',undefined,'https://editor.example').references.length,1,'an alias is ignored until it is in the trusted site-origin set');
   absoluteLink.props.href='https://other.example/p/cel#shared-anchor';
   assert.equal(collectPageRouteAnchorUsages(sourcePage,'cel','shared-anchor',undefined,'https://editor.example').references.length,1,'foreign hosts are ignored rather than treated as this Editor origin');
   absoluteLink.props.href='https://name@editor.example/p/cel#shared-anchor';

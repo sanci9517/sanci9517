@@ -27,7 +27,7 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,verifiedRouteOrigins=[]}={}){
   const first=treePage('page_first','Első oldal',{deep});
   if(crossPageReference){first.page.slug='first-page';first.section.accessibility={...(first.section.accessibility||{}),id:'usage-anchor'};}
   for(let index=0;index<firstSiblings;index++){
@@ -76,7 +76,7 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
     }
     if(url.pathname==='/api/admin/pages'){
       if(url.searchParams.get('archived')==='1')return json({ok:true,data:[]});
-      return json({ok:true,data:[first,second].map(({page})=>({id:page.id,slug:page.slug,title:page.name,revision:1,isPublished:false,content:draft}))});
+      return json({ok:true,data:[first,second].map(({page})=>({id:page.id,slug:page.slug,title:page.name,revision:1,isPublished:false,content:draft})),verifiedRouteOrigins,verifiedRouteOriginsComplete:true});
     }
     if(url.pathname==='/api/admin/editor'){
       const pageId=url.searchParams.get('pageId')||first.page.id;
@@ -145,18 +145,17 @@ test('layer expansion persists per page and account, filters stale IDs and stays
   assert.deepEqual(firstTab.errors,[]);assert.deepEqual(secondTab.errors,[]);assert.deepEqual(otherUser.errors,[]);
 });
 
-test('layer reference inventory opens a verified cross-page route anchor without saving or publishing',async t=>{
-  const fixture=startServer({crossPageReference:true});
+test('layer reference inventory opens a verified custom-domain route anchor without saving or publishing',async t=>{
+  const fixture=startServer({crossPageReference:true,verifiedRouteOrigins:['https://creator.example.test']});
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
-  const origin=`http://127.0.0.1:${fixture.server.address().port}`;
-  fixture.draft.pages[fixture.second.page.id].nodes[fixture.crossPageLink.id].props.href=`${origin}/p/first-page?from=creator#usage-anchor`;
+  fixture.draft.pages[fixture.second.page.id].nodes[fixture.crossPageLink.id].props.href='https://creator.example.test/p/first-page?from=creator#usage-anchor';
   const editor=await openPage(t,fixture,fixture.first.page.id);
   await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
   await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
   await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
   assert.match(await editor.page.locator('#layerReferenceStatus').textContent(),/1 oldalútvonal/);
   assert.match(await editor.page.locator('#layerReferenceList').textContent(),/Második oldal/);
-  assert.match(await editor.page.locator('#layerReferenceList').textContent(),/\/p\/first-page#usage-anchor/);
+  assert.match(await editor.page.locator('#layerReferenceList').textContent(),/https:\/\/creator\.example\.test\/p\/first-page#usage-anchor/);
   assert.doesNotMatch(await editor.page.locator('#layerReferenceList').textContent(),/from=creator/,'the Inspector never displays opaque route query values');
   const referenceButton=editor.page.locator(`#layerReferenceList [data-reference-source-id="${fixture.crossPageLink.id}"]`);
   assert.equal(await referenceButton.getAttribute('data-reference-source-page-id'),fixture.second.page.id);

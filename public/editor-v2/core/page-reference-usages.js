@@ -12,12 +12,21 @@ function failure(reason){return {complete:false,reason,references:[]}}
 function pageName(page){return typeof page?.name==='string'&&page.name.trim()?page.name.trim():'Névtelen oldal'}
 function nodeName(node){return typeof node?.name==='string'&&node.name.trim()?node.name.trim():'Névtelen réteg'}
 
+function normalizeTrustedOrigins(value){
+  const values=typeof value==='string'?[value]:value instanceof Set||Array.isArray(value)?[...value]:[];
+  const origins=new Set();
+  for(const candidate of values){
+    if(typeof candidate!=='string'||candidate.length>512)continue;
+    try{const url=new URL(candidate);if(/^https?:$/.test(url.protocol)&&!url.username&&!url.password)origins.add(url.origin)}catch{}
+  }
+  return origins;
+}
+
 function routeTarget(href,allowPageOnly=false,origin=null){
   if(typeof href!=='string')return null;
   let absoluteOrigin='';
   if(/^https?:\/\//i.test(href)){
-    if(typeof origin!=='string'||!origin)return null;
-    try{const absolute=new URL(href),editorOrigin=new URL(origin);if(absolute.origin!==editorOrigin.origin||absolute.username||absolute.password)return null;absoluteOrigin=absolute.origin;href=absolute.pathname+absolute.search+absolute.hash}catch{return null}
+    try{const absolute=new URL(href),origins=origin instanceof Set?origin:normalizeTrustedOrigins(origin);if(!origins.has(absolute.origin)||absolute.username||absolute.password)return null;absoluteOrigin=absolute.origin;href=absolute.pathname+absolute.search+absolute.hash}catch{return null}
   }
   const hash=href.indexOf('#');if(hash===0||hash===href.length-1||(!allowPageOnly&&hash<1))return null;
   const route=hash<0?href:href.slice(0,hash),query=route.indexOf('?'),path=query<0?route:route.slice(0,query);
@@ -39,11 +48,12 @@ function collectPageRouteUsages(page,targetSlug,targetAnchorId,budget,includePag
   if(!inventoryAll&&(typeof targetSlug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetSlug)))return failure('A céloldal útvonala hibás.');
   if(!inventoryAll&&(typeof targetAnchorId!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(targetAnchorId)))return failure('A célhorgony hibás.');
   if(!budget||!Number.isSafeInteger(budget.scanned)||budget.scanned<0)return failure('A hivatkozásvizsgálati számláló hibás.');
+  const trustedOrigins=origin instanceof Set?origin:normalizeTrustedOrigins(origin);
   const references=[];
   const inspect=(source,href,path)=>{
     budget.scanned++;
     if(budget.scanned>MAX_REFERENCE_SCAN)return 'A hivatkozásvizsgálati korlát túllépve.';
-    const target=includePageOnly?routeTarget(href,true,origin):routeAnchor(href,origin);
+    const target=includePageOnly?routeTarget(href,true,trustedOrigins):routeAnchor(href,trustedOrigins);
     if(!target||(!inventoryAll&&(target.slug!==targetSlug||target.anchorId!==targetAnchorId)))return null;
     if(references.length>=MAX_REFERENCES)return 'Túl sok útvonalhivatkozás van az előnézet korlátjához.';
     references.push({sourceId:source.id,sourceName:nodeName(source),targetSlug:target.slug,targetAnchorId:target.anchorId,href,displayHref:target.displayHref,path,
@@ -120,6 +130,7 @@ export function collectPageReferenceUsages(page,targetId,pageCatalog=[],origin=n
   if(!page||!isRecord(page.nodes)||Object.keys(page.nodes).length>MAX_PAGE_NODE_COUNT||typeof targetId!=='string'||!page.nodes[targetId])
     return failure('Az oldal hivatkozásai nem vizsgálhatók teljesen.');
   if(!Array.isArray(pageCatalog)||pageCatalog.length>MAX_CATALOG_PAGES)return failure('Az oldalkatalógus nem vizsgálható teljesen.');
+  const trustedOrigins=origin instanceof Set?origin:normalizeTrustedOrigins(origin);
   const references=[];let scanned=0;
   for(const source of Object.values(page.nodes)){
     if(!isRecord(source)||typeof source.id!=='string'||page.nodes[source.id]!==source)
@@ -156,7 +167,7 @@ export function collectPageReferenceUsages(page,targetId,pageCatalog=[],origin=n
     if(!entries.has(page.id))return failure('A céloldal hiányzik az oldalkatalógusból.');
     const budget={scanned};
     for(const item of catalog){
-      const result=collectPageRouteAnchorUsages(item.page,page.slug,targetAnchorId,budget,origin);
+      const result=collectPageRouteAnchorUsages(item.page,page.slug,targetAnchorId,budget,trustedOrigins);
       if(!result.complete)return failure(result.reason||'Az oldalhivatkozások nem vizsgálhatók teljesen.');
       for(const reference of result.references){
         if(references.length>=MAX_REFERENCES)return failure('Túl sok hivatkozás van az előnézet korlátjához.');
