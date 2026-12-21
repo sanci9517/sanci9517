@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221214515-4c83e7ab",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-21T21:45:15.970Z",
+  "finished_at": "2026-12-21T21:54:20.636Z",
+  "wall_seconds": 545,
+  "paused_seconds": 0,
+  "measured_seconds": 545,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "D-06 Embed evidence frissítve; production és exact-SHA CI ellenőrizve",
+  "evidence": [
+    "docs/evidence/editor-d06-embed-source-minimization-2026-12-21.md; 2d97b3390611d08148d1643227215692a4b209c9; CI 50906113527"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "206b87a930bdc622c00ab00bf6542d37338f8add",
+  "finished_revision": "2d97b3390611d08148d1643227215692a4b209c9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
