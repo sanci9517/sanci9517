@@ -18,7 +18,14 @@
 - `npm run typecheck`, `npm run test:web013:migration-gate`, `python3 tests/plan-contract.test.py` (**22/22**), traceability (`396 mappings`) és canonical-plan ellenőrzés — **PASS**.
 - `npx wrangler deploy --dry-run` — **PASS**, 562 asset; nem történt feltöltés vagy deploy.
 - Production D1 preflight a Cloudflare D1 query API-n keresztüli SELECT volt: utolsó nyolc ledger-bejegyzés között `0078_media_asset_caption.sql`, `rows_written: 0`, `changed_db: false`.
-- A `tests/browser/editor-content-system.test.js` ismételt célfuttatása és a remote exact-SHA CI/release a kiadás előtti folytatásban rögzítendő.
+- `tests/browser/editor-content-system.test.js` — **2/2 PASS** az új picker-mezők mellett.
+
+## Éles kiadás
+
+- Runtime commit: `72e45f89d07df886da04acc6206575f4cc22aaab` a `v2/foundation` ágon.
+- Cloudflare Worker #4920, version `53316a2c-a16a-47f1-a1fb-c2a505f90ab6`, deployment `243ff285-8a2d-4b4f-bf4d-567d280ee12d`, **100%** forgalom.
+- Production `/api/health` — HTTP **200**. Az élő `public/editor-v2/core/authored-content.js` SHA-256 (`3f5e70699eff2c45dcf6fbf33cef61eaa80eaa2282490c406eb8358e0ad7d75e`) egyezik a lokális assettel. Production Worker source-smoke #1029 **PASS**.
+- Exact-SHA Editor Core #4524 **PASS**, a main job és mind a 15 böngészőshard sikeres; F0 #2797, Twitch Integration #3894, Canonical Plan #1779, Active Point Audit #1328 és Production Worker source smoke #1029 mind **PASS**.
 
 ## Korlát
 

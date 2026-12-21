@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221233309-5666ffe5",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-21T23:33:09.116Z",
+  "finished_at": "2026-12-21T23:55:10.833Z",
+  "wall_seconds": 1322,
+  "paused_seconds": 22,
+  "measured_seconds": 1300,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Gallery responsive Media Picker, publish and usage/archive regressions shipped; exact CI and production PASS",
+  "evidence": [
+    "72e45f89d07df886da04acc6206575f4cc22aaab;docs/evidence/editor-d06-responsive-gallery-media-sources-2026-12-21.md"
+  ],
+  "checks": "Editor Core 15 shards; F0; Twitch; Plan; Audit; Production smoke; local media/browser/plan/typecheck/dry-run PASS",
+  "started_revision": "fbce874a5581efa4c5fd55a00acda1c9fb94d249",
+  "finished_revision": "72e45f89d07df886da04acc6206575f4cc22aaab",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
