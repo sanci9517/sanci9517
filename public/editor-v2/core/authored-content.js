@@ -16,6 +16,7 @@ import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, ren
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v3';
 import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-function-v3';
+import {legacyResponsiveImageSources} from './legacy-media-source.js?v=20261208-editor-d-function-v3&image-ratio=v1&responsive-assets=v1';
 
 export const CONTENT_VERSION=1;
 const acceptedPublicFormSubmissions=new WeakSet();
@@ -64,7 +65,7 @@ const customRatioFields=([label,tablet,mobile])=>[
 const carouselRatioForDevice=(props,device)=>customAspectRatioForDevice(props,device)||
   (props.ratio!=='auto'&&typeof props.ratio==='string'&&Object.hasOwn(carouselRatioOptions,props.ratio)?props.ratio:'');
 const IMAGE_RATIOS=['16 / 9','4 / 3','1 / 1','3 / 4'];
-const imageFields=[...media,field('alt','Kép szöveges leírása','text',{max:500}),field('decorative','Csak díszítő kép','boolean'),field('caption','Képaláírás','textarea',{max:1000}),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép',fill:'Nyújtás',none:'Eredeti méret', 'scale-down':'Csak kicsinyítés'}}),field('ratio','Képarány','select',{options:{auto:'Eredeti','16 / 9':'16:9','4 / 3':'4:3','1 / 1':'Négyzet','3 / 4':'Álló 3:4'}}),...customRatioFields(['Egyedi képarány','Egyedi képarány tableten','Egyedi képarány mobilon']),...focalFields,field('loading','Betöltés','select',{options:{lazy:'Késleltetett',eager:'Azonnali'}})];
+const imageFields=[...media,field('tabletAssetId','Tablet kép a Médiatárból','asset',{help:'Opcionális külön kivágás tabletre; üresen az alapképet használja.'}),field('mobileAssetId','Mobil kép a Médiatárból','asset',{help:'Opcionális külön kivágás mobilra; üresen az alapképet használja.'}),field('alt','Kép szöveges leírása','text',{max:500}),field('decorative','Csak díszítő kép','boolean'),field('caption','Képaláírás','textarea',{max:1000}),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép',fill:'Nyújtás',none:'Eredeti méret', 'scale-down':'Csak kicsinyítés'}}),field('ratio','Képarány','select',{options:{auto:'Eredeti','16 / 9':'16:9','4 / 3':'4:3','1 / 1':'Négyzet','3 / 4':'Álló 3:4'}}),...customRatioFields(['Egyedi képarány','Egyedi képarány tableten','Egyedi képarány mobilon']),...focalFields,field('loading','Betöltés','select',{options:{lazy:'Késleltetett',eager:'Azonnali'}})];
 // New authored element families share the same Page Model, editable field
 // registry and publication gate. No separate editor state or renderer.
 const authoredExtensions=Object.freeze([
@@ -224,7 +225,7 @@ export function getPublicationContentGuidance(node,{pageNodes=null}={}){
   if(node.type==='video'&&hasInvalidAssetId(p.posterAssetId))requireField('posterAssetId','A borítókép Médiatár-azonosítója érvénytelen. Válassz új borítóképet, vagy töröld a választást.');
   if(['image','video','audio'].includes(node.type)&&!missing&&!hasMediaSource(p.src)&&!hasAssetId(p.assetId))requireField('src','Válassz Médiatár-fájlt vagy adj meg médiaforrást.');
   if(node.type==='video'&&!missing&&!hasAssetId(p.posterAssetId)&&isEditorOnlyMediaUrl(safeSrc(p.poster)||p.poster))requireField('poster','A szerkesztői előnézeti útvonal nem használható videó-borítóképként a publikált oldalon.');
-  if(node.type==='image'&&(hasMediaSource(p.src)||hasAssetId(p.assetId))&&!p.decorative&&!hasText(p.alt))requireField('alt','Adj meg képleírást, vagy jelöld a képet díszítőnek.');
+  if(node.type==='image'&&(hasMediaSource(p.src)||hasAssetId(p.assetId)||hasAssetId(p.tabletAssetId)||hasAssetId(p.mobileAssetId))&&!p.decorative&&!hasText(p.alt))requireField('alt','Adj meg képleírást, vagy jelöld a képet díszítőnek.');
   if(node.type==='link'&&!safeHref(p.href))requireField('href','Adj meg hivatkozási célt.');
   if(node.type==='button'&&!safeHref(p.href)&&!safePageInteraction(node,pageNodes))requireField('href','Adj meg hivatkozási célt. Művelet nélküli gomb nem publikálható.');
   if(['link','button'].includes(node.type)&&!hasText(p.text))requireField('text','Adj meg látható feliratot.');
@@ -334,7 +335,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     const markup=extension.html(node,p,{esc,safeHref,id,editor,preview,device,mediaSrc:imageSource});
     if(typeof markup==='string')return markup;
   }
-  const image=item=>{const src=imageSource(item),{focalX:x,focalY:y}=imageFocalPosition(item);return src?`<img src="${esc(src)}" alt="${esc(imageAlt(item))}" loading="${item.loading==='eager'?'eager':'lazy'}" decoding="async" style="object-fit:${['cover','contain','fill','none','scale-down'].includes(item.fit)?item.fit:'cover'};object-position:${x}% ${y}%">`:`<span class="creator-media-empty">${editor?'Válassz képet a Médiatárból vagy adj meg képcímet.':'A kép nem érhető el.'}</span>`};
+  const image=(item,allowResponsive=false)=>{const responsiveSources=allowResponsive?legacyResponsiveImageSources(item,{editor}):[],src=imageSource(item),{focalX:x,focalY:y}=imageFocalPosition(item);if(!src)return `<span class="creator-media-empty">${editor?'Válassz képet a Médiatárból vagy adj meg képcímet.':'A kép nem érhető el.'}</span>`;const sources=responsiveSources.map(source=>`<source media="${source.media}" srcset="${esc(source.src)}" data-responsive-device="${source.device}">`).join('');const img=`<img src="${esc(src)}" alt="${esc(imageAlt(item))}" loading="${item.loading==='eager'?'eager':'lazy'}" decoding="async" style="object-fit:${['cover','contain','fill','none','scale-down'].includes(item.fit)?item.fit:'cover'};object-position:${x}% ${y}%">`;return sources?`<picture>${sources}${img}</picture>`:img};
   const items=Array.isArray(p.items)?p.items.slice(0,40).map(item=>item&&typeof item==='object'&&!Array.isArray(item)?item:{}):[];
   const authoredLabel=trimmedText(p.ariaLabel).slice(0,160);
   const carouselName=authoredLabel||'Képgaléria';
@@ -358,7 +359,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
   if(node.type==='icon'){const icon=typeof p.icon==='string'?p.icon:'';return `<span aria-hidden="true">${({star:'★',heart:'♥',play:'▶',check:'✓',arrow:'➜',bolt:'ϟ',camera:'📷',music:'♫',globe:'◎',mail:'✉'})[icon]||'★'}</span>`}
   if(node.type==='image'){
     const ratio=customAspectRatioForDevice(p,device)||(IMAGE_RATIOS.includes(p.ratio)?p.ratio:'');
-    return `<figure class="creator-authored-image"><div class="creator-image-frame"${ratio?` style="aspect-ratio:${ratio}"`:''}>${image(p)}</div>${imageCaption(p)?`<figcaption>${esc(imageCaption(p))}</figcaption>`:''}</figure>`;
+    return `<figure class="creator-authored-image"><div class="creator-image-frame"${ratio?` style="aspect-ratio:${ratio}"`:''}>${image(p,true)}</div>${imageCaption(p)?`<figcaption>${esc(imageCaption(p))}</figcaption>`:''}</figure>`;
   }
   if(['video','audio'].includes(node.type)){
     const asset=typeof p.assetId==='string'&&MEDIA_ASSET_ID.test(p.assetId)?mediaPath(p.assetId,editor):'';const src=asset||(editor?safeSrc(p.src):safePublishedMediaUrl(p.src));if(!src)return `<span class="creator-media-empty">${editor?'Válassz fájlt a Médiatárból vagy adj meg médiaforrást.':'A média nem érhető el.'}</span>`;

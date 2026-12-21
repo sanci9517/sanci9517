@@ -7,7 +7,7 @@ import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
 import {AUTHORED_TABLE_LIMITS,MAX_AUTHORED_TABLE_JSON_CHARS,MAX_AUTHORED_TABLE_TSV_CHARS,authoredNodeHtml,contentAttributes,contentTag,normalizeElementContent,normalizeContentField,CONTENT_FIELDS,validateElementContent,validatePageForPublication,contentProperties,imageFocalPosition} from '../core/authored-content.js?v=20261216-safe-svg-v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js';
 import {normalizeAccessibility,opaqueContrast} from '../core/accessibility.js';
-import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,legacyMediaInspectorValues,applyReducedMotionVideoPlayback} from '../core/legacy-media-source.js';
+import {legacyImageSource,legacyResponsiveImageSources,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,legacyMediaInspectorValues,applyReducedMotionVideoPlayback} from '../core/legacy-media-source.js';
 import {createCarouselRotationController} from '../core/carousel-rotation.js';
 import {safePublishedMediaUrl as safeStructuredPublishedMediaUrl,handleTabNavigation,resetManualTabFocus} from '../core/element-content.js';
 
@@ -357,6 +357,7 @@ test('legacy image media library source separates draft and published paths and 
  assert.equal(legacyImageSource(image,{editor:true}),'/api/admin/media?id='+assetId);
  assert.equal(legacyImageSource(image,{editor:false}),'/media/'+assetId);
  assert.equal(legacyImageSource({assetId:'../../../secret',src:'/fallback.png'}),'/fallback.png');
+ assert.equal(legacyImageSource({tabletAssetId:'00000000-0000-4000-8000-000000000123'}),'','responsive art-direction requires a desktop fallback image');
  assert.equal(legacyImageSource({assetId:'not-an-asset',src:'//untrusted.invalid/image.png'}),'');
  assert.equal(legacyImageSource({assetId:'',src:'https://example.com/photo.png'}),'https://example.com/photo.png');
  assert.equal(legacyImageSource({assetId:'',src:'javascript:alert(1)'}),'');
@@ -432,6 +433,7 @@ test('legacy video and audio reject corrupt nonstring source without coercion',(
  assert.equal(legacyPlayableSource({assetId,src:'https://example.com/old.webm'},{editor:true}),'/api/admin/media?id='+assetId);
  assert.equal(legacyPlayableSource({assetId,src:'https://example.com/old.webm'}),'/media/'+assetId);
  assert.equal(legacyPlayableSource({assetId:'not-an-asset',src:'/fixture.webm'}),'/fixture.webm');
+ assert.equal(legacyPlayableSource({tabletAssetId:'00000000-0000-4000-8000-000000000123'}),'','image art-direction assets never become video/audio sources');
 });
 
 test('legacy playback settings preserve prior controls defaults and prohibit unmuted autoplay',()=>{
@@ -455,6 +457,21 @@ test('legacy playback settings preserve prior controls defaults and prohibit unm
  });
  assert.equal(legacyPlaybackSettings({poster:'https://valid.example/path.png',posterAssetId:'invalid'},{video:true}).poster,'https://valid.example/path.png');
  assert.equal(legacyPlaybackSettings({poster:'javascript:alert(1)'},{video:true}).poster,'');
+});
+
+test('responsive media sources are tenant Media Library IDs and render as art-directed picture sources',()=>{
+ const desktop='00000000-0000-4000-8000-000000000101',tablet='00000000-0000-4000-8000-000000000102',mobile='00000000-0000-4000-8000-000000000103';
+ const props={assetId:desktop,tabletAssetId:tablet,mobileAssetId:mobile,alt:'Kiemelt kép'};
+ assert.deepEqual(legacyResponsiveImageSources(props,{editor:true}),[
+  {device:'tablet',media:'(min-width: 641px) and (max-width: 1024px)',src:'/api/admin/media?id='+tablet},
+  {device:'mobile',media:'(max-width: 640px)',src:'/api/admin/media?id='+mobile}
+ ]);
+ assert.deepEqual(legacyResponsiveImageSources({tabletAssetId:'bad',mobileAssetId:{toString(){throw Error('must not coerce')}}}),[]);
+ const html=authoredNodeHtml({id:'responsive-art-direction',type:'image',metadata:{contentVersion:1},props});
+ assert.match(html,/<picture><source media="\(min-width: 641px\) and \(max-width: 1024px\)" srcset="\/media\/00000000-0000-4000-8000-000000000102" data-responsive-device="tablet"><source media="\(max-width: 640px\)" srcset="\/media\/00000000-0000-4000-8000-000000000103" data-responsive-device="mobile"><img src="\/media\/00000000-0000-4000-8000-000000000101"/);
+ const gallery=authoredNodeHtml({id:'legacy-gallery-items',type:'gallery',metadata:{contentVersion:1},props:{items:[{assetId:desktop,tabletAssetId:tablet,mobileAssetId:mobile,alt:'Kép'}]}});
+ assert.doesNotMatch(gallery,/<picture>/,'nested gallery items do not bypass the node-level publication reference contract');
+ assert.doesNotMatch(authoredNodeHtml({id:'unsafe-art-direction',type:'image',metadata:{contentVersion:1},props:{assetId:desktop,mobileAssetId:'/api/admin/media?id='+mobile}}),/srcset="\/api\/admin\/media/);
 });
 
 test('legacy image crop, ratio and load settings share allowlisted defaults and safe bounds',()=>{

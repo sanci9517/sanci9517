@@ -39,6 +39,19 @@ export function legacyImageSource(props,{editor=false}={}){
   return legacySource(props?.src,editor);
 }
 
+/** Optional tenant-owned art-direction assets for the existing tablet and mobile breakpoints.
+ * The desktop image remains the <img> fallback; absent/invalid overrides inherit it.
+ * Returning only Media Library paths keeps editor preview private and public output tenant scoped.
+ */
+export function legacyResponsiveImageSources(props,{editor=false}={}){
+  const result=[];
+  for(const [device,key,media] of [['tablet','tabletAssetId','(min-width: 641px) and (max-width: 1024px)'],['mobile','mobileAssetId','(max-width: 640px)']]){
+    const id=props?.[key];
+    if(typeof id==='string'&&MEDIA_ASSET_ID.test(id))result.push({device,media,src:mediaPath(id,editor)});
+  }
+  return result;
+}
+
 /** Shared, non-coercing source check for old video and audio elements. */
 export function legacyPlayableSource(props,{editor=false}={}){
   const id=props?.assetId;

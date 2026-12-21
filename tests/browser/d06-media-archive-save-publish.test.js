@@ -152,7 +152,7 @@ for(const bulk of [false,true])test(bulk
     if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
     await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
     const inspector=editor.locator('.legacy-media-inspector');
-    await inspector.getByRole('button',{name:'Médiatár megnyitása'}).click();
+    await inspector.getByRole('button',{name:'Médiatár megnyitása'}).first().click();
     await inspector.getByRole('button',{name:'uj-kep.png kiválasztása'}).click();
   }
   assert.equal(await canvasNode().locator('.media-preview img').getAttribute('src'),'/api/admin/media?id='+newAssetId,'the Editor previews the replacement through the same-site private route');

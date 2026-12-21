@@ -36,6 +36,8 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   ids.badPoster=model.selection.primaryId;
   execute(model,{type:'element.add',payload:{type:'image',parentId:rootId,props:{src:'',alt:''}}});
   ids.libraryImage=model.selection.primaryId;
+  execute(model,{type:'element.add',payload:{type:'image',parentId:rootId,props:{src:'/fixture.svg',alt:'Responsive kép',tabletAssetId:'00000000-0000-4000-8000-000000000123',mobileAssetId:'00000000-0000-4000-8000-000000000124'}}});
+  ids.responsiveImage=model.selection.primaryId;
   const mediaId='00000000-0000-4000-8000-000000000123',videoMediaId='00000000-0000-4000-8000-000000000124',captionMediaId='00000000-0000-4000-8000-000000000127';
   const audioMediaId='00000000-0000-4000-8000-000000000125',unavailablePosterId='00000000-0000-4000-8000-000000000126';
   execute(model,{type:'element.add',payload:{type:'video',parentId:rootId,props:{src:'/fixture.webm',assetId:videoMediaId}}});
@@ -107,6 +109,10 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   await viewer.goto(base+'/p/test');
   await canvasNode(ids.goodImage).waitFor();
   await publishedNode(ids.goodImage).waitFor();
+  const responsiveImage=publishedNode(ids.responsiveImage);
+  assert.equal(await responsiveImage.evaluate(el=>el.tagName.toLowerCase()),'picture','caption-free legacy images keep art direction on the native picture element');
+  assert.equal(await responsiveImage.locator('source[data-responsive-device=tablet]').getAttribute('srcset'),'/media/00000000-0000-4000-8000-000000000123');
+  assert.equal(await responsiveImage.locator('source[data-responsive-device=mobile]').getAttribute('srcset'),'/media/00000000-0000-4000-8000-000000000124');
   if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
   for(const [key,label] of [['libraryVideo','Videó'],['libraryAudio','Hang']]){
     await canvasNode(ids[key]).evaluate(el=>el.click());
@@ -162,7 +168,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
       const storedWarning=inspector.locator('.legacy-media-type-warning');await storedWarning.waitFor();
       assert.equal(await storedWarning.getAttribute('data-validation-kind'),'stored');
       const mediaPickerAccessibility=await inspector.locator('.editor-media-picker').evaluateAll(pickers=>pickers.map(picker=>({role:picker.getAttribute('role'),labelledBy:picker.getAttribute('aria-labelledby'),labelText:document.getElementById(picker.getAttribute('aria-labelledby'))?.textContent.trim()})));
-      const expectedPickerLabels=type==='image'?['Kép a Médiatárból']:type==='video'?['Videó a Médiatárból','Videó borítóképe a Médiatárból','Videó felirata a Médiatárból']:['Hang a Médiatárból'];
+      const expectedPickerLabels=type==='image'?['Kép a Médiatárból','Tablet kép a Médiatárból','Mobil kép a Médiatárból']:type==='video'?['Videó a Médiatárból','Videó borítóképe a Médiatárból','Videó felirata a Médiatárból']:['Hang a Médiatárból'];
       assert.deepEqual(mediaPickerAccessibility.map(item=>item.labelText),expectedPickerLabels,`${type}: each media picker is named by a visible field label`);
       assert.ok(mediaPickerAccessibility.every(item=>item.role==='group'&&item.labelledBy),`${type}: each media picker exposes its named group semantics`);
       await assertDescribes(inspector.getByRole('textbox',{name:label,exact:true}),storedWarning,`${type} source`);
@@ -170,7 +176,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
       if(type==='image')await assertDescribes(inspector.getByRole('textbox',{name:'Kép leírása (alt)'}),storedWarning,'image alt');
       if(type==='video')await assertDescribes(inspector.getByRole('textbox',{name:'Videó borítókép URL'}),storedWarning,'video poster');
       const expectedRoutes=(type==='image'
-        ?['src','assetId','alt','caption','objectFit','ratio','ratioCustom','ratioTabletCustom','ratioMobileCustom','focalX','focalY','loading','decorative']
+        ?['src','assetId','tabletAssetId','mobileAssetId','alt','caption','objectFit','ratio','ratioCustom','ratioTabletCustom','ratioMobileCustom','focalX','focalY','loading','decorative']
         :type==='video'
           ?['src','assetId','controls','loop','muted','autoplay','poster','posterAssetId','captionsAssetId','captionsLanguage']
           :['src','assetId','controls','loop']).map(key=>'props.'+key);
@@ -394,7 +400,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   // Library selection updates only the draft and uses the private Admin route
   // while editing; public output becomes available only after Publish.
   await canvasNode(ids.libraryImage).evaluate(el=>el.click());
-  await inspector.getByRole('button',{name:'Médiatár megnyitása'}).click();
+  await inspector.getByRole('button',{name:'Médiatár megnyitása'}).first().click();
   await inspector.getByRole('button',{name:'saját-kép.png kiválasztása'}).click();
   const draftAsset=canvasNode(ids.libraryImage).locator('.media-preview img');
   await draftAsset.waitFor();
@@ -403,7 +409,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   assert.equal(await publishedNode(ids.libraryImage).evaluate(el=>el.tagName.toLowerCase()),'div','asset selection never auto-publishes');
   await exerciseComposition({page:editor,input:inspector.getByRole('textbox',{name:'Kép URL',exact:true}),selector:`.node[data-node-id="${ids.libraryImage}"] .media-preview img`,attribute:'src',before:'/api/admin/media?id='+mediaId,final:'/fixture.svg?asset-ime',posts});
   assert.equal(await inspector.locator('.editor-media-selected').count(),0,'IME source finalization clears the obsolete picker selection');
-  await inspector.getByRole('button',{name:'Médiatár megnyitása'}).click();await inspector.getByRole('button',{name:'saját-kép.png kiválasztása'}).click();
+  await inspector.getByRole('button',{name:'Médiatár megnyitása'}).first().click();await inspector.getByRole('button',{name:'saját-kép.png kiválasztása'}).click();
 
   await editor.locator('#save').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
@@ -641,7 +647,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
 
   assert.deepEqual(externalRequests,[],'invalid media are blocked at all viewport sizes');
   const recovery=await editor.evaluate(async()=>{
-    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1');const results=[];
+    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1&responsive-assets=v1&responsive-assets=v1');const results=[];
     const playbackNodes=[
       {id:'historic-playback',type:'audio',props:{src:'/historic.mp3',controls:false}},
       {id:'versioned-playback',type:'audio',metadata:{editorContentVersion:1},props:{src:'/new.mp3',controls:false}}
@@ -706,7 +712,7 @@ test('legacy media source edits atomically switch URL and asset ID without stale
     ['image','src','assetId',imageId,'sample.png'],['video','src','assetId',videoId,'sample.webm'],['audio','src','assetId',audioId,'sample.wav'],['video','poster','posterAssetId',imageId,'sample.png']
   ]){
     await page.evaluate(async({type,srcKey,idKey,id})=>{
-      const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1');
+      const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1&responsive-assets=v1&responsive-assets=v1');
       const old='/fixture-old.svg';
       const props={src:'/independent-source.webm',poster:'/independent-poster.svg',alt:'',caption:'Megőrzött képaláírás',controls:true,[srcKey]:old,[idKey]:id};
       window.__currentMediaProps=structuredClone(props);window.__mediaCommits=[];window.__rejectMedia=false;
@@ -741,7 +747,7 @@ test('legacy media source edits atomically switch URL and asset ID without stale
     assert.equal(await page.evaluate(()=>window.__mediaCommits.length),4,'every accepted source edit remains a single model command');
   }
   await page.evaluate(async()=>{
-    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1');
+    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1&responsive-assets=v1&responsive-assets=v1');
     const props={src:'',assetId:'',alt:'',caption:''};window.__currentMediaProps=structuredClone(props);
     const root=renderLegacyMediaInspector({id:'blank-legacy-image',type:'image',props},next=>{window.__currentMediaProps=structuredClone(next);return true;});document.body.replaceChildren(root);
   });
@@ -750,5 +756,11 @@ test('legacy media source edits atomically switch URL and asset ID without stale
   const blankLegacyProps=await page.evaluate(()=>window.__currentMediaProps);
   assert.equal(blankLegacyProps.alt,'Médiatár leírása');
   assert.equal(blankLegacyProps.caption,'Médiatár képaláírása','the legacy image picker also prefills an empty caption');
+  for(const [device,key] of [['tablet','tabletAssetId'],['mobile','mobileAssetId']]){
+    const picker=blankLegacy.locator(`[data-inspector-key="props.${key}"]`);
+    await picker.getByRole('button',{name:'Médiatár megnyitása'}).click();
+    await picker.getByRole('button',{name:'sample.png kiválasztása'}).click();
+    assert.equal((await page.evaluate(()=>window.__currentMediaProps))[key],imageId,`${device} art-direction keeps its own Media Library selection`);
+  }
   assert.deepEqual(errors,[]);
 });

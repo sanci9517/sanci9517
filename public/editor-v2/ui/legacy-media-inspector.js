@@ -1,5 +1,5 @@
 import {normalizeCustomAspectRatio} from '../core/media-aspect-ratio.js?v=20261221-editor-image-aspect-ratio-v1';
-import {legacyMediaInspectorValues,legacyImagePresentation,legacyImageCaption} from '../core/legacy-media-source.js?v=20261208-editor-d-function-v3&image-ratio=v1';
+import {legacyMediaInspectorValues,legacyImagePresentation,legacyImageCaption} from '../core/legacy-media-source.js?v=20261208-editor-d-function-v3&image-ratio=v1&responsive-assets=v1';
 import {safeMediaUrl} from '../core/element-content.js?v=20261208-editor-d-function-v3';
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
@@ -56,6 +56,14 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
      // document is not rewritten merely by opening the Inspector.
      return save({assetId:id,src:'',...(id&&alt&&model.decorative!==true&&!legacyMediaInspectorValues(model).alt.trim()?{alt}:{}),...(id&&caption&&!legacyImageCaption(model).trim()?{caption}:{})},undefined,'assetId');
    },{disabled:Boolean(node.locked),mimes:IMAGE_MIMES,ariaLabelledBy:sourceLabelId}));route(sourcePicker,'assetId');
+   for(const [device,label] of [['tablet','Tablet kép a Médiatárból'],['mobile','Mobil kép a Médiatárból']]){
+     const responsiveLabelId=mediaPickerLabel(label);
+     const variantKey=device+'AssetId';const key=variantKey;
+     const picker=mediaAssetPicker(typeof model[variantKey]==='string'?model[variantKey]:'',(id)=>{
+       return save({[variantKey]:id},undefined,key);
+     },{disabled:Boolean(node.locked),mimes:IMAGE_MIMES,ariaLabelledBy:responsiveLabelId});
+     picker.dataset.inspectorCommand='element.update';picker.dataset.inspectorKey='props.'+key;section.append(picker);
+   }
    section.append(text('Kép leírása (alt)','alt',values.alt,(value,options)=>save({alt:value},options,'alt')));
    section.append(text('Képaláírás (opcionális)','caption',legacyImageCaption(model),(value,options)=>save({caption:value},options)));
    const objectFit=route(document.createElement('select'),'objectFit');objectFit.setAttribute('aria-label','Kép illesztése');

@@ -66,7 +66,7 @@ import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyR
 import {resolveElementInsertion} from './core/element-insertion.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261208-editor-d-function-v3';
-import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261208-editor-d-function-v3&image-ratio=v1';
+import {legacyImageSource,legacyResponsiveImageSources,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261208-editor-d-function-v3&image-ratio=v1&responsive-assets=v1';
 import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261208-editor-d-function-v3';
 import {ICON_CHOICES,iconById} from './core/icon-options.js';
 import {DIVIDER_LINE_STYLES,normalizeDividerStyle} from './core/decorative-elements.js';
@@ -77,7 +77,7 @@ import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1';
 import {renderCardInspector} from './ui/card-content-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
@@ -88,7 +88,7 @@ import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-edi
 import {opaqueContrast,effectiveAnchorId} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
 import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261208-editor-d-function-v3';
 import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-function-v3';
@@ -1873,13 +1873,15 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
  }else if(node.type===NODE_TYPES.SCHEDULE){const c=document.createElement('div');c.className='node-content schedule-preview-host';renderSchedulePreview(c,node.props?.schedule,{scopeKey:JSON.stringify([state?.document?.siteId||location.origin,currentPage.id,node.id]),allowSource:visibility.effectiveVisible,fetchImpl:editorScheduleFetch,creatorScope});el.append(c)}else if([NODE_TYPES.IMAGE,NODE_TYPES.VIDEO,NODE_TYPES.AUDIO].includes(node.type)&&!isAuthoredContent(node)){
     const src=node.type===NODE_TYPES.IMAGE?legacyImageSource(node.props,{editor:true}):legacyPlayableSource(node.props,{editor:true});const c=document.createElement('div');c.className='node-content media-preview';
     if(src){
-      const media=document.createElement(node.type===NODE_TYPES.IMAGE?'img':node.type===NODE_TYPES.VIDEO?'video':'audio');
+      let media=document.createElement(node.type===NODE_TYPES.IMAGE?'img':node.type===NODE_TYPES.VIDEO?'video':'audio');
       media.src=src;media.style.maxWidth='100%';media.style.width='100%';
       if(node.type===NODE_TYPES.IMAGE){
         const cfg=legacyImagePresentation(node.props,{device:state.viewport.device});
-        media.alt=cfg.alt;media.style.objectFit=cfg.fit;media.style.objectPosition=cfg.objectPosition;
-        media.style.aspectRatio=cfg.ratio;media.loading=cfg.loading;
-        if(cfg.decorative)media.setAttribute('role','presentation');
+        const image=media,variants=legacyResponsiveImageSources(node.props,{editor:true});
+        if(variants.length){const picture=document.createElement('picture');for(const variant of variants){const source=document.createElement('source');source.media=variant.media;source.srcset=variant.src;source.dataset.responsiveDevice=variant.device;picture.append(source)}picture.append(image);media=picture;media.style.maxWidth='100%';media.style.width='100%'}
+        image.alt=cfg.alt;image.style.objectFit=cfg.fit;image.style.objectPosition=cfg.objectPosition;
+        image.style.aspectRatio=cfg.ratio;image.loading=cfg.loading;
+        if(cfg.decorative)image.setAttribute('role','presentation');
         const caption=legacyImageCaption(node.props);
         if(caption){
           const figure=document.createElement('figure');figure.className='legacy-image-figure';

@@ -316,7 +316,7 @@ function assetPaths(value: unknown, assetId: string, path = "", depth = 0, scan?
     if (scan && !visitAssetReference(scan)) break;
     const item = record[key];
     const next = path ? `${path}.${key}` : key;
-    if ((key === "assetId" || key === "backgroundAssetId" || key === "imageAssetId" || key === "posterAssetId" || key === "captionsAssetId") && typeof item === "string" && MEDIA_ASSET_ID.test(item) && item.toLowerCase() === assetId) paths.push(next);
+    if ((key === "assetId" || key === "backgroundAssetId" || key === "imageAssetId" || key === "posterAssetId" || key === "tabletAssetId" || key === "mobileAssetId" || key === "captionsAssetId") && typeof item === "string" && MEDIA_ASSET_ID.test(item) && item.toLowerCase() === assetId) paths.push(next);
     else if ((key === "src" || key === "poster" || key === "imageSrc") && publicMediaUrlAssetId(item, allowedOrigins) === assetId) paths.push(next);
     else if (item && typeof item === "object") paths.push(...assetPaths(item, assetId, next, depth + 1, scan, allowedOrigins));
   }
@@ -487,7 +487,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
       // Legacy media renderers resolve the same shared asset IDs without a
       // contentVersion marker. Public delivery must match that rendered path,
       // while the node type and stored MIME still constrain the media role.
-      return path === "props.assetId" && node.type === "image" && compatible("image") ||
+      return (path === "props.assetId" || path === "props.tabletAssetId" || path === "props.mobileAssetId") && node.type === "image" && compatible("image") ||
         path === "props.assetId" && node.type === "video" && compatible("video") ||
         path === "props.assetId" && node.type === "audio" && compatible("audio") ||
         path === "props.src" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "image" && !rendererAssetId(props?.assetId) && compatible("image") ||

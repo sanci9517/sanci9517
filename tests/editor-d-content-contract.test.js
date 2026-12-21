@@ -19,7 +19,7 @@ const D_CONTENT_FIELDS = Object.freeze({
   button: ['text', 'href', 'target', 'ariaLabel', 'glyph'],
   link: ['text', 'href', 'target', 'ariaLabel', 'glyph', 'linkStretched'],
   icon: ['icon', 'ariaLabel'],
-  image: ['src', 'assetId', 'alt', 'decorative', 'caption', 'fit', 'ratio', 'ratioCustom', 'ratioTabletCustom', 'ratioMobileCustom', 'focalX', 'focalY', 'loading'],
+  image: ['src', 'assetId', 'tabletAssetId', 'mobileAssetId', 'alt', 'decorative', 'caption', 'fit', 'ratio', 'ratioCustom', 'ratioTabletCustom', 'ratioMobileCustom', 'focalX', 'focalY', 'loading'],
   video: ['src', 'assetId', 'poster', 'posterAssetId', 'controls', 'muted', 'loop', 'autoplay'],
   audio: ['src', 'assetId', 'controls', 'loop'],
   list: ['ordered', 'orderedMarker', 'unorderedMarker', 'listStart', 'listReversed', 'items'],

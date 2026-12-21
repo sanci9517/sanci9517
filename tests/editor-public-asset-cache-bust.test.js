@@ -82,7 +82,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const trustedFormSubmitVersion=authoredContentSourceVersion;
   const mediaPlaybackVersion='20261208-editor-d-function-v3';
   const publicRendererVersion='20261221-embed-source-minimization-v1';
-  assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}"`),
+  assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}[^\"]*"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
     'the deployed entry page must request full-width nested tree groups');
@@ -366,7 +366,7 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  const elementContentVersion='20261208-editor-d-function-v3';
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
- const authoredContentVersion='20261221-embed-source-minimization-v1&schedule=day-layout-v1';
+ const authoredContentVersion='20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1';
  assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion);
  for(const source of [templates,renderer,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion);
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));

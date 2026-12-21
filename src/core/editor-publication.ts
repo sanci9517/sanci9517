@@ -12,7 +12,7 @@ const ROLE_MIMES={
 } as const;
 type MediaRole=keyof typeof ROLE_MIMES|'any';
 const MEDIA_NODE_ROLES:Record<string,MediaRole>={image:'image',audio:'audio',video:'video',gallery:'image',carousel:'image',accordion:'image',dropdown:'image'};
-const IMAGE_REFERENCE_KEYS=new Set(['backgroundAssetId','imageAssetId','posterAssetId']);
+const IMAGE_REFERENCE_KEYS=new Set(['backgroundAssetId','imageAssetId','posterAssetId','tabletAssetId','mobileAssetId']);
 const CAPTION_LANGUAGE=/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const ROUTE_ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ASSET_ID=ROUTE_ASSET_ID;

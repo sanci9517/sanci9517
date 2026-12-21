@@ -757,7 +757,7 @@ test("publication and public media delivery reject assets used in a different me
  );
  const documentFor=node=>({type:"sanci-page-document",schemaVersion:1,activePageId:"typed-media-page",pages:{"typed-media-page":{id:"typed-media-page",rootId:"root",nodes:{root:{id:"root",type:"root",metadata:{rootStyleVersion:1},children:[node.id]},[node.id]:node}}}});
  const valid=[
-  {id:"image-node",type:"image",metadata:{contentVersion:1},props:{assetId:image.id}},
+  {id:"image-node",type:"image",metadata:{contentVersion:1},props:{assetId:image.id,tabletAssetId:image.id,mobileAssetId:image.id}},
   {id:"video-node",type:"video",metadata:{editorContentVersion:1},props:{assetId:video.id}},
   {id:"audio-node",type:"audio",metadata:{editorContentVersion:1},props:{assetId:audio.id}},
   {id:"root",type:"root",metadata:{rootStyleVersion:1},style:{backgroundAssetId:image.id},children:[]},
@@ -768,7 +768,7 @@ test("publication and public media delivery reject assets used in a different me
  ];
  for(const node of valid)assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor(node)),null,`${node.type} accepts its matching media type`);
  const card={id:"card",type:"card",metadata:{cardContentVersion:1},props:{cardContent:{version:1,title:"Card",description:"",variant:"solid",imageSrc:"",imageAssetId:audio.id,imageAlt:"Cover",actionLabel:"",actionHref:"",newWindow:false}}};
- const wrongImage={id:"image-node",type:"image",metadata:{contentVersion:1},props:{assetId:video.id}};
+ const wrongImage={id:"image-node",type:"image",metadata:{contentVersion:1},props:{assetId:image.id,mobileAssetId:video.id}};
  const wrongVideo={id:"video-node",type:"video",metadata:{editorContentVersion:1},props:{assetId:image.id}};
  const wrongAudio={id:"audio-node",type:"audio",metadata:{editorContentVersion:1},props:{assetId:video.id}};
  const background={id:"root",type:"root",metadata:{rootStyleVersion:1},style:{backgroundAssetId:video.id},children:[]};
@@ -1877,8 +1877,9 @@ test("published legacy image, video, audio and video-poster asset IDs resolve th
   const published={pages:{"page-1":{
     rootId:"root",
     nodes:{
-      root:{type:"root",children:["image","video","audio","poster-video"]},
+      root:{type:"root",children:["image","responsive-image","video","audio","poster-video"]},
       image:{type:"image",props:{assetId:image.id,src:"/old-image.png"}},
+      "responsive-image":{type:"image",metadata:{contentVersion:1},props:{mobileAssetId:image.id,alt:"Mobil kép"}},
       video:{type:"video",props:{assetId:video.id,src:"/old-video.webm"}},
       audio:{type:"audio",props:{assetId:audio.id,src:"/old-audio.wav"}},
       "poster-video":{type:"video",props:{assetId:video.id,posterAssetId:poster.id}}
@@ -1893,6 +1894,9 @@ test("published legacy image, video, audio and video-poster asset IDs resolve th
     assert.equal(response.headers.get("Content-Type"),asset.mimeType);
     assert.deepEqual(new Uint8Array(await response.arrayBuffer()),f.files.get(f.db.prepare("SELECT object_key FROM media WHERE id=?").get(asset.id).object_key));
   }
+  const usage=(await (await f.call("GET","editor",null,{usage:image.id})).json()).data;
+  assert.ok(usage.references.some(ref=>ref.nodeId==="responsive-image"&&ref.path==="props.mobileAssetId"),"responsive source is visible to Media Usage");
+  assert.equal((await f.call("PATCH","editor",JSON.stringify({archived:true}),{id:image.id})).status,409,"a published responsive source cannot be archived as unused");
   assert.equal(f.files.size,4,"read-only media delivery does not mutate the object store");
 });
 

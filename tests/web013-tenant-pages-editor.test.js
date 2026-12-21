@@ -448,6 +448,8 @@ test('background media UUID parity: draft Save stays private; invalid style/resp
   assert.equal(MEDIA_ASSET_ID.test(malformed),false,'the public renderer does not recognize the malformed ID');
   assert.equal(backgroundImageValue({backgroundAssetId:malformed}),'none','malformed ID never emits a public image URL');
   assert.equal(collectPublicationAssetIds({style:{backgroundAssetId:malformed}}).size,0,'the reference index cannot protect an unrenderable ID');
+  const responsiveIds=collectPublicationAssetIds({type:'image',props:{tabletAssetId:valid,mobileAssetId:malformed}});
+  assert.deepEqual([...responsiveIds],[valid.toLowerCase()],'responsive art-direction asset references are included in publication ownership and archival checks');
 
   const draft=f.document('b');
   draft.pages.b.nodes.root.responsive={desktop:{backgroundAssetId:malformed}};
