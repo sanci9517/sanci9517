@@ -740,7 +740,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await perform('Piszkozat mentése','Első & második');
  assert.equal((await call('/alpha/starter',initial,token)).status,409);
  assert.equal((await visitor('alpha')).status,404);
- page.on('dialog',dialog=>dialog.accept());
+ const autoAcceptDialog=dialog=>dialog.accept();page.on('dialog',autoAcceptDialog);
  await perform('Publikálás','Első & második');
  assert.match(await (await visitor('alpha')).text(),/<h1>Első &amp; második<\/h1>/);
  assert.equal((await visitor('bravo')).status,404);
@@ -991,8 +991,21 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.deepEqual(errors,[]);
  await page.goto(origin+'/creator/alpha');
  const ownUser=(await (await call('/alpha/session',null,token)).json()).data.user.id;
+ const ownSiteId=(await DB.prepare('SELECT site_id FROM pages WHERE id=?').bind(child).first()).site_id;
  const pageCall=(slug,cookie,method='GET',body,query='',source=origin)=>worker.fetch(new Request(origin+'/creator/'+slug+'/page-management'+query,{method,headers:{Cookie:cookie,Origin:source,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
  const readPages=async(query='')=>{const res=await pageCall('alpha',token,'GET',undefined,query);assert.equal(res.status,200,await res.clone().text());return res.json();};
+ const childRow=await DB.prepare('SELECT slug FROM pages WHERE id=? AND site_id=?').bind(child,ownSiteId).first(),sourceRow=await DB.prepare('SELECT slug,title,published_slug,published_title,published_content_json,is_published,content_json FROM pages WHERE id=? AND site_id=?').bind(initial.id,ownSiteId).first();
+ const publishedSource=JSON.parse(sourceRow.content_json),publishedSourcePage=publishedSource.pages[initial.id],publishedSourceRoot=publishedSourcePage.nodes[publishedSourcePage.rootId];
+ const routeLink=createNode('link',{parentId:publishedSourceRoot.id,name:'Élő route hivatkozás',props:{text:'Kapcsolat',href:`/p/${childRow.slug}?private=token#kapcsolat`}});publishedSourcePage.nodes[routeLink.id]=routeLink;publishedSourceRoot.children.push(routeLink.id);
+ await DB.prepare('UPDATE pages SET is_published=1,published_slug=?,published_title=?,published_content_json=? WHERE id=? AND site_id=?').bind(sourceRow.slug,sourceRow.title,JSON.stringify(publishedSource),initial.id,ownSiteId).run();
+ await page.goto(origin+'/creator/alpha/editor?pageId='+child);await page.locator('#pageSelect').waitFor();await page.evaluate(()=>{document.querySelector('.workspace').classList.add('left-open');document.querySelector('#leftDock').classList.remove('closed');document.querySelector('[data-tab="pages"]')?.click()});
+ const routeDialogs=[];let slugConfirmation='',promptCount=0,resolveSlugConfirmation;const slugConfirmationSeen=new Promise(resolve=>{resolveSlugConfirmation=resolve});const routeDialog=async dialog=>{routeDialogs.push({type:dialog.type(),message:dialog.message()});if(dialog.type()==='prompt'){promptCount++;await dialog.accept(promptCount===1?dialog.defaultValue():'kapcsolat-friss')}else{slugConfirmation=dialog.message();resolveSlugConfirmation();await dialog.dismiss()}};page.off('dialog',autoAcceptDialog);page.on('dialog',routeDialog);
+ const routePreviewResponse=page.waitForResponse(response=>response.url().includes('/creator/alpha/page-management?publishedRouteUsages=1&slug='+encodeURIComponent(childRow.slug)));
+ await page.locator('.page-row.active .page-edit').evaluate(button=>button.click());let routePreview;try{[routePreview]=await Promise.all([routePreviewResponse,slugConfirmationSeen])}catch{throw new Error('Published slug API request did not reach Creator route; dialogs='+JSON.stringify(routeDialogs))}page.off('dialog',routeDialog);page.on('dialog',autoAcceptDialog);
+ assert.equal(routePreview.status(),200,await routePreview.text());assert.match(slugConfirmation,/Publikált ·[^\n]*\/p\/kapcsolat#kapcsolat/);assert.doesNotMatch(slugConfirmation,/private=token/,'the confirmation never exposes query values');
+ assert.equal((await DB.prepare('SELECT slug FROM pages WHERE id=?').bind(child).first()).slug,childRow.slug,'dismissing the preview confirmation leaves the draft slug unchanged');
+ await DB.prepare('UPDATE pages SET published_slug=?,published_title=?,published_content_json=?,is_published=? WHERE id=? AND site_id=?').bind(sourceRow.published_slug,sourceRow.published_title,sourceRow.published_content_json,sourceRow.is_published,initial.id,ownSiteId).run();
+ await page.goto(origin+'/creator/alpha');
  const publishedRouteUsages=await pageCall('alpha',token,'GET',undefined,'?publishedRouteUsages=1&slug=kapcsolat');assert.equal(publishedRouteUsages.status,200,await publishedRouteUsages.clone().text());assert.deepEqual((await publishedRouteUsages.json()).data,{complete:true,targetSlug:'kapcsolat',references:[]},'Creator workspace routes published dependency preview through the site-fenced canonical endpoint');
  assert.equal((await pageCall('alpha',other,'GET',undefined,'?publishedRouteUsages=1&slug=kapcsolat')).status,403,'another account cannot inspect a tenant published route inventory');
  assert.equal((await pageCall('alpha',token,'GET',undefined,'?publishedRouteUsages=1&slug=kapcsolat&extra=1')).status,403,'Creator workspace rejects unexpected dependency query fields');
@@ -1031,7 +1044,6 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await parentChange(initial.id,child,null)).status,409);
  assert.equal((await parentChange(copy,null,child)).status,200);
  const templateCall=(slug,cookie,method='GET',body,query='')=>worker.fetch(new Request(origin+'/creator/'+slug+'/editor-templates'+query,{method,headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
- const ownSiteId=(await DB.prepare('SELECT site_id FROM pages WHERE id=?').bind(child).first()).site_id;
  const templateCreate=await templateCall('alpha',token,'POST',{action:'create',expectedOwnerId:ownUser,expectedSiteId:ownSiteId,sourcePageId:child,name:'Alpha saját sablon',description:'Teszt sablon',category:'creator'});
  assert.equal(templateCreate.status,200,await templateCreate.clone().text());
  const templateData=(await templateCreate.json()).data;assert.equal(templateData.visibilityScope,'user');assert.equal(templateData.siteId,ownSiteId);
