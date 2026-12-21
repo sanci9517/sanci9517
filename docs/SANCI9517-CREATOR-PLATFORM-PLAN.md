@@ -6,9 +6,11 @@
 
 **2026-12-21 — EDT-041:** [piszkozat](evidence/editor-d06-creator-page-create-2026-12-21.md).
 
+**2026-12-21 — EDT-041 éles részkiadás:** a SANCI tulajdonosi Editorban a Creator-only 10 oldalas UI-korlát miatti újpiszkozat-tiltást javító `46f7406` exact-SHA hat GitHub workflow-ja PASS. A production D1 preflight kizárólag SELECT volt (`0078_media_asset_caption.sql`, 0 írás); migration gate, Wrangler dry-run és `deploy:safe` PASS. Worker `65e147e8-330d-4652-bcdb-57465a94042b` 100%-on, `/api/health` 200; az `app.js` és Editor HTML production SHA-ja egyezik. A SANCI saját Editorban a 10 feletti oldalszám melletti új piszkozat létrehozását és mentését még kézzel ellenőrizni kell. [Bizonyíték](evidence/editor-sanci-owner-page-cap-2026-12-21.md). D-06 OPEN.
+
 **2026-12-21 — EDT-011:** [slug](evidence/editor-d06-page-slug-route-dependencies-2026-12-21.md).
 
-**2026-12-22 — EDT-011:** Tina éles próbája PASS: a fejléc/lábléc sora `/tina#manual-probe-heading` célt mutatott query nélkül; a próbalinkeket törölte, az eredeti menüpiszkozatokat visszaállította, publikálás nélkül. [Evidence](evidence/editor-d06-layer-navigation-published-route-references-2026-12-22.md). D-06 OPEN.
+**2026-12-22 — EDT-011:** Tina éles próbája PASS: a fejléc/lábléc sora `/tina#manual-probe-heading` célt mutatott query nélkül; a próbalinkeket törölte, az eredeti menüpiszkozatokat visszaállította, publikálás nélkül. A tesztelt runtime asset az aktív production Workerben van; `/api/health` 200, a `public/editor-v2/app.js` és `index.html` SHA-ja egyezik. A Worker újraellenőrzött kiadása `65e147e8-330d-4652-bcdb-57465a94042b`, 100%. [Evidence](evidence/editor-d06-layer-navigation-published-route-references-2026-12-22.md). D-06 OPEN.
 
 **2026-12-21 — EDT-011:** abszolút horgony [leltár](evidence/editor-d06-absolute-route-usages-2026-12-21.md).
 
