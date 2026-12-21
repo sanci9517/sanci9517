@@ -170,7 +170,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
       if(type==='image')await assertDescribes(inspector.getByRole('textbox',{name:'Kép leírása (alt)'}),storedWarning,'image alt');
       if(type==='video')await assertDescribes(inspector.getByRole('textbox',{name:'Videó borítókép URL'}),storedWarning,'video poster');
       const expectedRoutes=(type==='image'
-        ?['src','assetId','alt','caption','objectFit','ratio','focalX','focalY','loading','decorative']
+        ?['src','assetId','alt','caption','objectFit','ratio','ratioCustom','ratioTabletCustom','ratioMobileCustom','focalX','focalY','loading','decorative']
         :type==='video'
           ?['src','assetId','controls','loop','muted','autoplay','poster','posterAssetId','captionsAssetId','captionsLanguage']
           :['src','assetId','controls','loop']).map(key=>'props.'+key);
@@ -583,6 +583,10 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   const imageInspector=editor.locator('.legacy-media-inspector');
   await imageInspector.getByRole('combobox',{name:'Kép illesztése'}).selectOption('cover');
   await imageInspector.getByRole('combobox',{name:'Képarány'}).selectOption('1 / 1');
+  for(const [name,value] of [['Egyedi képarány','720:580'],['Egyedi képarány tableten','4:3'],['Egyedi képarány mobilon','3:4']]){
+    const field=imageInspector.getByRole('textbox',{name,exact:true});
+    await field.fill(value);await field.press('Tab');
+  }
   for(const [name,value] of [['Kivágás vízszintesen','25'],['Kivágás függőlegesen','80']]){
     await imageInspector.getByRole('slider',{name}).evaluate((el,next)=>{
       el.value=next;
@@ -595,7 +599,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   const croppedCanvas=canvasNode(ids.badImage).locator('img');
   assert.equal(await croppedCanvas.evaluate(el=>getComputedStyle(el).objectFit),'cover');
   assert.equal(await croppedCanvas.evaluate(el=>getComputedStyle(el).objectPosition),'25% 80%');
-  assert.equal(await croppedCanvas.evaluate(el=>getComputedStyle(el).aspectRatio),'1 / 1');
+  assert.equal(await croppedCanvas.evaluate(el=>getComputedStyle(el).aspectRatio),'720 / 580');
   assert.equal(await croppedCanvas.getAttribute('loading'),'eager');
   assert.equal(await croppedCanvas.getAttribute('alt'),'','decorative image has no accessible alt');
   assert.equal(await croppedCanvas.getAttribute('role'),'presentation');
@@ -605,6 +609,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
   assert.equal(posts.at(-1).publish,false);
   assert.equal(draft.pages[pageId].nodes[ids.badImage].props.alt,'Javított képleírás','decorative mode does not delete the authored alt text');
+  assert.equal(draft.pages[pageId].nodes[ids.badImage].props.ratioCustom,'720 / 580');
   await viewer.reload();
   assert.equal(await publishedNode(ids.badImage).locator('img').getAttribute('role'),null,'Save does not publish decorative mode');
   assert.equal(await publishedNode(ids.badImage).locator('img').getAttribute('loading'),'lazy');
@@ -612,20 +617,20 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
   assert.equal(posts.at(-1).publish,true);
   await viewer.reload();
-  for(const width of [390,1440]){
+  for(const [width,ratio] of [[390,'3 / 4'],[768,'4 / 3'],[1440,'720 / 580']]){
     await viewer.setViewportSize({width,height:820});
     // A viewport change starts a fresh async Page Model render. Wait for its
     // attached, restyled image rather than sampling a node being replaced.
-    await viewer.waitForFunction(id=>{
+    await viewer.waitForFunction(({id,ratio})=>{
       const img=document.querySelector('[data-node-id="'+id+'"] img');
       if(!(img instanceof HTMLImageElement)||!img.isConnected)return false;
       const css=getComputedStyle(img);
-      return css.objectFit==='cover'&&css.objectPosition==='25% 80%'&&css.aspectRatio==='1 / 1';
-    },ids.badImage);
+      return css.objectFit==='cover'&&css.objectPosition==='25% 80%'&&css.aspectRatio===ratio;
+    },{id:ids.badImage,ratio});
     const image=publishedNode(ids.badImage).locator('img');
     assert.equal(await image.evaluate(el=>el.style.objectFit),'cover');
     assert.equal(await image.evaluate(el=>el.style.objectPosition),'25% 80%');
-    assert.equal(await image.evaluate(el=>el.style.aspectRatio),'1 / 1');
+    assert.equal(await image.evaluate(el=>el.style.aspectRatio),ratio);
     assert.equal(await image.getAttribute('loading'),'eager');
     assert.equal(await image.getAttribute('alt'),'');
     assert.equal(await image.getAttribute('role'),'presentation');

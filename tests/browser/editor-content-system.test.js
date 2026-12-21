@@ -347,6 +347,20 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   await editor.getByLabel('Képarány',{exact:true}).selectOption('16 / 9');
   assert.equal(await node(editor,'image').locator('.creator-image-frame').evaluate(el=>getComputedStyle(el).aspectRatio),'16 / 9',
     'the authored image ratio changes the real Canvas frame immediately');
+  const imageRatio=tab=>node(tab,'image').locator('.creator-image-frame');
+  const customImageRatio=editor.getByLabel('Egyedi képarány',{exact:true});
+  await customImageRatio.fill('720:580');await customImageRatio.press('Tab');
+  const tabletImageRatio=editor.getByLabel('Egyedi képarány tableten',{exact:true});
+  await tabletImageRatio.fill('4:3');await tabletImageRatio.press('Tab');
+  const mobileImageRatio=editor.getByLabel('Egyedi képarány mobilon',{exact:true});
+  await mobileImageRatio.fill('3:4');await mobileImageRatio.press('Tab');
+  assert.equal(await imageRatio(editor).evaluate(el=>getComputedStyle(el).aspectRatio),'720 / 580');
+  const imageBox=await imageRatio(editor).boundingBox();
+  assert.ok(Math.abs(imageBox.height-imageBox.width*580/720)<2,'authored image Canvas uses the exact rectangular crop, not just CSS metadata');
+  await customImageRatio.fill('720:580;background:red');await customImageRatio.press('Tab');
+  assert.equal(await customImageRatio.getAttribute('aria-invalid'),'true');
+  assert.equal(await imageRatio(editor).evaluate(el=>getComputedStyle(el).aspectRatio),'720 / 580');
+  await customImageRatio.press('Escape');
   const setCrop=async(label,value,index=0)=>editor.getByLabel(label,{exact:true}).nth(index).evaluate((input,next)=>{input.value=String(next);input.dispatchEvent(new Event('input',{bubbles:true}))},value);
   await setCrop('Kivágás vízszintesen',18);await setCrop('Kivágás függőlegesen',82);
   assert.equal(await node(editor,'image').locator('img').evaluate(el=>getComputedStyle(el).objectPosition),'18% 82%');
@@ -883,6 +897,9 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.image].props.loading,'eager','Save persists the authored image loading strategy');
   assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.image].props.fit,'cover','Save persists the authored image fit mode in the draft');
   assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.image].props.ratio,'16 / 9','Save persists the authored image ratio in the draft');
+  assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.image].props.ratioCustom,'720 / 580');
+  assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.image].props.ratioTabletCustom,'4 / 3');
+  assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.image].props.ratioMobileCustom,'3 / 4');
   assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.gallery].props.columns,'4','Save persists the authored desktop gallery column count in the draft');
   assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.dropdown].props.singleOpen,true,
     'Save persists the Dropdown single-open setting in the draft');
@@ -1005,6 +1022,9 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(await editor.getByLabel('Kép illesztése',{exact:true}).inputValue(),'cover','Editor reload restores the authored image fit mode');
   assert.equal(await editor.getByLabel('Csak díszítő kép',{exact:true}).isChecked(),true,'Editor reload restores the authored decorative image mode');
   assert.equal(await editor.getByLabel('Képarány',{exact:true}).inputValue(),'16 / 9','Editor reload restores the authored image ratio');
+  assert.equal(await customImageRatio.inputValue(),'720 / 580');
+  assert.equal(await tabletImageRatio.inputValue(),'4 / 3');
+  assert.equal(await mobileImageRatio.inputValue(),'3 / 4');
   assert.equal(await editor.getByLabel('Kép szöveges leírása',{exact:true}).inputValue(),'','Editor reload preserves the intentionally empty alt value');
   assert.equal(await editor.locator('[data-content-key="loading"] select').inputValue(),'eager','Editor reload restores the authored image loading strategy');
   await select('gallery');
@@ -1095,7 +1115,16 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   await live.emulateMedia({reducedMotion:'reduce'});assert.equal(await node(live,'button').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
   await live.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await node(live,'image').locator('img').getAttribute('alt'),'','separate Publish exposes the explicit decorative image as empty alt');assert.equal(await node(live,'image').locator('img').getAttribute('role'),null,'native empty-alt semantics remain intact without an unnecessary role override');assert.equal(await node(live,'image').locator('img').evaluate(el=>getComputedStyle(el).objectPosition),'18% 82%');assert.equal(await node(live,'image').locator('.creator-authored-image > figcaption').textContent(),'Képaláírás');assert.equal(await node(live,'image').locator('.creator-authored-image').evaluate(el=>el.querySelector('figcaption')?.closest('figure')===el),true,'single-image caption remains semantically associated with its figure after Publish');
-  assert.equal(await node(live,'image').locator('.creator-image-frame').evaluate(el=>getComputedStyle(el).aspectRatio),'16 / 9','separate Publish exposes the authored image ratio on the public page');
+  assert.equal(await imageRatio(live).evaluate(el=>getComputedStyle(el).aspectRatio),'720 / 580','separate Publish exposes the custom authored image ratio');
+  const ratioVisitor=await browser.newPage();
+  for(const [width,ratio] of [[1440,'720 / 580'],[768,'4 / 3'],[390,'3 / 4']]){
+    await ratioVisitor.setViewportSize({width,height:900});await ratioVisitor.goto(base+'/p/test');
+    const frame=imageRatio(ratioVisitor);
+    assert.equal(await frame.evaluate(el=>getComputedStyle(el).aspectRatio),ratio);
+    const [w,h]=ratio.split(' / ').map(Number),box=await frame.boundingBox();
+    assert.ok(Math.abs(box.height-box.width*h/w)<2,'published Image geometry at '+width);
+  }
+  await ratioVisitor.close();
   assert.equal(await node(live,'image').locator('img').evaluate(el=>getComputedStyle(el).objectFit),'cover','separate Publish exposes the authored image fit mode on the public page');
   assert.equal(await node(live,'image').locator('img').getAttribute('loading'),'eager','separate Publish exposes the authored loading strategy');
   assert.equal(await galleryTracks(live),4,'separate Publish exposes the authored desktop gallery column count');

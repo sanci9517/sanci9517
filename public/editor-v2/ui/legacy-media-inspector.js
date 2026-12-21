@@ -1,7 +1,8 @@
-import {legacyMediaInspectorValues,legacyImagePresentation,legacyImageCaption} from '../core/legacy-media-source.js?v=20261208-editor-d-function-v3';
+import {normalizeCustomAspectRatio} from '../core/media-aspect-ratio.js?v=20261221-editor-image-aspect-ratio-v1';
+import {legacyMediaInspectorValues,legacyImagePresentation,legacyImageCaption} from '../core/legacy-media-source.js?v=20261208-editor-d-function-v3&image-ratio=v1';
 import {safeMediaUrl} from '../core/element-content.js?v=20261208-editor-d-function-v3';
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
-import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1';
+import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1&image-ratio=v1';
 
 export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
  const model={...(node.props||{})},composition=createCompositionInputs(pending);
@@ -61,7 +62,7 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
    for(const [value,label] of [['cover','Kitöltés (vágással)'],['contain','Teljes kép (vágás nélkül)'],['fill','Nyújtás'],['none','Eredeti méret'],['scale-down','Csak kicsinyítés']]){
      const option=document.createElement('option');option.value=value;option.textContent=label;objectFit.append(option)
    }
-   const appearance=legacyImagePresentation(model);
+   const appearance=legacyImagePresentation({...model,ratioCustom:undefined});
    objectFit.value=appearance.fit;
    objectFit.disabled=Boolean(node.locked);objectFit.onchange=()=>{if(update('objectFit',objectFit.value)===false)objectFit.value=appearance.fit;};section.append(objectFit);
    const ratio=route(document.createElement('select'),'ratio');ratio.setAttribute('aria-label','Képarány');
@@ -69,6 +70,17 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
      const option=document.createElement('option');option.value=value;option.textContent=label;ratio.append(option);
    }
    ratio.value=appearance.ratio;ratio.disabled=Boolean(node.locked);ratio.onchange=()=>{if(update('ratio',ratio.value)===false)ratio.value=appearance.ratio;};section.append(ratio);
+   for(const [key,label,help] of [
+     ['ratioCustom','Egyedi képarány','Például 720:580. Üresen a kiválasztott képarány érvényes.'],
+     ['ratioTabletCustom','Egyedi képarány tableten','Üresen az általános képarányt használja.'],
+     ['ratioMobileCustom','Egyedi képarány mobilon','Üresen az általános képarányt használja.']
+   ]){
+     const row=text(label,key,typeof model[key]==='string'?model[key]:'',(value,options)=>save({[key]:normalizeCustomAspectRatio(value)},options,key));
+     const input=row.querySelector('input');input.maxLength=20;
+     const hint=document.createElement('small');hint.id='legacy-image-ratio-'+crypto.randomUUID();hint.textContent=help;row.append(hint);
+     const described=input.getAttribute('aria-describedby');input.setAttribute('aria-describedby',[described,hint.id].filter(Boolean).join(' '));
+     section.append(row);
+   }
    for(const [key,label,value] of [['focalX','Kivágás vízszintesen',appearance.focalX],['focalY','Kivágás függőlegesen',appearance.focalY]]){
      const row=route(document.createElement('label'),key);row.className='inspector-image-focal';
      const title=document.createElement('span');title.textContent=label;

@@ -1,4 +1,4 @@
-import {isAuthoredContent,CONTENT_FIELDS,CONTENT_TYPES,STRUCTURAL_TYPES} from './authored-content.js?v=20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1';
+import {isAuthoredContent,CONTENT_FIELDS,CONTENT_TYPES,STRUCTURAL_TYPES} from './authored-content.js?v=20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1&image-ratio=v1';
 import {isStructuredType} from './element-content.js?v=20261208-editor-d-function-v3';
 
 // These describe existing version gates, not a new content schema or validator.

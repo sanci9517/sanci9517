@@ -1,7 +1,7 @@
 /* Sanci9517 Visual Editor v2 — isolated editor state. */
 
 import { cloneDocument, createDocument, getPage, getNode } from './schema.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1&image-ratio=v1';
 
 export const HISTORY_LIMIT = 100;
 

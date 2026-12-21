@@ -1224,3 +1224,24 @@ test('initial tab follows the marked item after reorder and falls back on remova
  execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{rows:[['First cell','Second cell']]}}});assert.deepEqual(activePage(state).nodes[id].props.rows,[['First cell','Second cell']]);
  execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id].props.rows,[['']]);
  });
+
+test('standalone Image: authored and legacy renderers share safe responsive ratio precedence',()=>{
+ const node={id:'standalone-image',type:'image',metadata:{contentVersion:1},props:{src:'/fixture.svg',alt:'Kép',ratio:'1 / 1'}};
+ const patch={ratioCustom:'720:580',ratioTabletCustom:'4:3',ratioMobileCustom:'3 / 4'};
+ const props=normalizeElementContent(node,patch);
+ assert.deepEqual([props.ratioCustom,props.ratioTabletCustom,props.ratioMobileCustom],['720 / 580','4 / 3','3 / 4']);
+ for(const [device,ratio] of [['desktop','720 / 580'],['tablet','4 / 3'],['mobile','3 / 4']]){
+  assert.ok(authoredNodeHtml({...node,props},{device}).includes('aspect-ratio:'+ratio));
+  assert.equal(legacyImagePresentation(props,{device}).ratio,ratio);
+ }
+ for(const invalid of ['720:580;background:red','0:1','1:21','10000:10000','3.5:4',null,{}]){
+  const corrupt={...props,ratioMobileCustom:invalid};
+  assert.ok(authoredNodeHtml({...node,props:corrupt},{device:'mobile'}).includes('aspect-ratio:720 / 580'));
+  assert.equal(legacyImagePresentation(corrupt,{device:'mobile'}).ratio,'720 / 580');
+  assert.throws(()=>normalizeElementContent(node,{ratioMobileCustom:invalid}),/Adj meg/);
+ }
+ const clean=normalizeElementContent(node,{ratioCustom:'',ratioMobileCustom:''});
+ assert.ok(authoredNodeHtml({...node,props:clean}).includes('aspect-ratio:1 / 1'));
+ assert.equal(legacyImagePresentation(clean).ratio,'1 / 1');
+ assert.equal(legacyImagePresentation({}).ratio,'auto');
+});

@@ -1,3 +1,4 @@
+import {customAspectRatioForDevice} from './media-aspect-ratio.js?v=20261221-editor-image-aspect-ratio-v1';
 import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 /* One source contract for legacy Page Model images in Editor and public pages.
  * Media-library image IDs have the same UUID shape as authored content fields.
@@ -95,9 +96,9 @@ const focal=(value,fallback)=>{
   return Number.isFinite(parsed)?Math.max(0,Math.min(100,Math.round(parsed))):fallback;
 };
 
-export function legacyImagePresentation(props){
+export function legacyImagePresentation(props,{device='desktop'}={}){
   const p=props??{},fit=IMAGE_FITS.has(p.objectFit)?p.objectFit:(IMAGE_FITS.has(p.fit)?p.fit:'cover');
-  const ratio=IMAGE_RATIOS.has(p.ratio)?p.ratio:'auto';
+  const customRatio=customAspectRatioForDevice(p,device),ratio=customRatio||(IMAGE_RATIOS.has(p.ratio)?p.ratio:'auto');
   // Never read inherited Object.prototype keys as preset coordinates.
   const preset=typeof p.focalPoint==='string'&&Object.hasOwn(LEGACY_FOCAL_POINTS,p.focalPoint)
     ?LEGACY_FOCAL_POINTS[p.focalPoint]:LEGACY_FOCAL_POINTS.center;
@@ -105,7 +106,7 @@ export function legacyImagePresentation(props){
   const focalX=focal(p.focalX,oldX),focalY=focal(p.focalY,oldY);
   const decorative=p.decorative===true;
   return {
-    fit,ratio,focalX,focalY,objectPosition:`${focalX}% ${focalY}%`,
+    fit,ratio,...(customRatio?{customRatio:true}:{}),focalX,focalY,objectPosition:`${focalX}% ${focalY}%`,
     loading:p.loading==='eager'?'eager':'lazy',
     // Invalid persisted structured values must not throw during Canvas/public rendering.
     alt:decorative?'':(typeof p.alt==='string'?p.alt:typeof p.alt==='number'&&Number.isFinite(p.alt)?String(p.alt):''),
