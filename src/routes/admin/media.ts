@@ -499,6 +499,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         path === "props.cardContent.imageSrc" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImageUrl() && compatible("image") ||
         path === "props.posterAssetId" && node.type === "video" && validVideoSource() && compatible("image") ||
         /^props\.items\[\d+\]\.assetId$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel", "accordion", "dropdown"].includes(node.type || "") && node.metadata?.contentVersion === 1 && compatible("image") ||
+        /^props\.items\[\d+\]\.(?:tabletAssetId|mobileAssetId)$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel"].includes(node.type || "") && node.metadata?.contentVersion === 1 && rendererAssetId((props?.items as Record<string, unknown>[] | undefined)?.[Number(path.match(/\[(\d+)\]/)?.[1])]?.assetId) && compatible("image") ||
         node.metadata?.contentVersion === 1 && creatorWidgetRenderedImageReference(node.type, props, path, assetId) && compatible("image") ||
         authoredRepeaterImageSource(path) && compatible("image") ||
         structuredGallerySource(path) && compatible("image") ||

@@ -470,7 +470,10 @@ test('responsive media sources are tenant Media Library IDs and render as art-di
  const html=authoredNodeHtml({id:'responsive-art-direction',type:'image',metadata:{contentVersion:1},props});
  assert.match(html,/<picture><source media="\(min-width: 641px\) and \(max-width: 1024px\)" srcset="\/media\/00000000-0000-4000-8000-000000000102" data-responsive-device="tablet"><source media="\(max-width: 640px\)" srcset="\/media\/00000000-0000-4000-8000-000000000103" data-responsive-device="mobile"><img src="\/media\/00000000-0000-4000-8000-000000000101"/);
  const gallery=authoredNodeHtml({id:'legacy-gallery-items',type:'gallery',metadata:{contentVersion:1},props:{items:[{assetId:desktop,tabletAssetId:tablet,mobileAssetId:mobile,alt:'Kép'}]}});
- assert.doesNotMatch(gallery,/<picture>/,'nested gallery items do not bypass the node-level publication reference contract');
+ assert.match(gallery,/<figure[^>]*><button[^>]*><picture><source media="\(min-width: 641px\) and \(max-width: 1024px\)" srcset="\/media\/00000000-0000-4000-8000-000000000102" data-responsive-device="tablet"><source media="\(max-width: 640px\)" srcset="\/media\/00000000-0000-4000-8000-000000000103" data-responsive-device="mobile"><img src="\/media\/00000000-0000-4000-8000-000000000101"/,'gallery items expose same-tenant art direction without changing the lightbox fallback');
+ assert.match(gallery,/data-lightbox-src="\/media\/00000000-0000-4000-8000-000000000101"/,'lightbox keeps the desktop fallback as its source');
+ assert.doesNotMatch(authoredNodeHtml({id:'unsafe-gallery-art-direction',type:'gallery',metadata:{contentVersion:1},props:{items:[{assetId:desktop,tabletAssetId:'/api/admin/media?id='+tablet,mobileAssetId:{toString(){throw Error('must not coerce')}}}]}}),/srcset="\/api\/admin\/media/,'malformed gallery overrides never reach the renderer');
+ assert.throws(()=>validateElementContent({id:'invalid-gallery-art-direction',type:'gallery',metadata:{contentVersion:1},props:{items:[{assetId:desktop,tabletAssetId:'not-an-asset-id',alt:'Kép'}]}}),/Érvénytelen Médiatár-azonosító/,'an invalid responsive picker value blocks the shared save/publish content gate');
  assert.doesNotMatch(authoredNodeHtml({id:'unsafe-art-direction',type:'image',metadata:{contentVersion:1},props:{assetId:desktop,mobileAssetId:'/api/admin/media?id='+mobile}}),/srcset="\/api\/admin\/media/);
 });
 

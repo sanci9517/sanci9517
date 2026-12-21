@@ -138,15 +138,17 @@ test('shared Media Picker fills only blank authored image descriptions and keeps
   assert.equal(await caption.inputValue(),'Médiatár képaláírás','the asset caption fills an empty authored field');
  }
  assert.equal(f.posts.length,0,'metadata prefill is a draft edit only');
- await f.select('image');const responsiveImage=f.scope('image');
- for(const key of ['tabletAssetId','mobileAssetId']){
-  const picker=responsiveImage.locator(`[data-content-key="${key}"]`);
-  await picker.getByRole('button',{name:'Médiatár megnyitása'}).click();
-  await picker.getByRole('button',{name:'Közös kép.png kiválasztása'}).click();
-  assert.equal(await picker.locator('.editor-media-selected').count(),1,`${key} shows its independent tenant Media Library selection`);
+ for(const type of ['image','gallery']){
+  await f.select(type);const responsiveImage=f.scope(type);
+  for(const key of ['tabletAssetId','mobileAssetId']){
+   const picker=responsiveImage.locator(`[data-content-key="${key}"]`);
+   await picker.getByRole('button',{name:'Médiatár megnyitása'}).click();
+   await picker.getByRole('button',{name:'Közös kép.png kiválasztása'}).click();
+   assert.equal(await picker.locator('.editor-media-selected').count(),1,`${type} ${key} shows its independent tenant Media Library selection`);
+  }
  }
  await f.save(false);
- for(const key of ['tabletAssetId','mobileAssetId'])assert.equal(f.posts.at(-1).document.pages[f.pageId].nodes[f.ids.image].props[key],assetId,`${key} is saved in the draft`);
+ for(const type of ['image','gallery'])for(const key of ['tabletAssetId','mobileAssetId'])assert.equal(target(f.posts.at(-1).document,f.pageId,f.ids,type)[key],assetId,`${type} ${key} is saved in the draft`);
  await f.editor.reload();
  for(const type of ['image','gallery','carousel']){
   await f.select(type);
@@ -157,8 +159,8 @@ test('shared Media Picker fills only blank authored image descriptions and keeps
   assert.equal(await f.node(f.live,type).locator('figcaption').first().textContent(),'Megőrzött képaláírás','draft metadata does not alter the published caption');
  }
  assert.equal(f.posts.at(-1).publish,false,'Save remains a draft-only operation');
- await f.editor.reload();await f.select('image');
- for(const key of ['tabletAssetId','mobileAssetId'])assert.equal((await f.draft()).pages[f.pageId].nodes[f.ids.image].props[key],assetId,`${key} survives Editor reload`);
+ await f.editor.reload();
+ for(const type of ['image','gallery'])for(const key of ['tabletAssetId','mobileAssetId'])assert.equal(target(f.draft(),f.pageId,f.ids,type)[key],assetId,`${type} ${key} survives Editor reload`);
  assert.equal(await f.node(f.live,'image').locator('picture source').count(),0,'saved art-direction remains private until separate Publish');
  await f.save(true);await f.live.reload();
  for(const type of ['image','gallery','carousel']){
@@ -168,6 +170,9 @@ test('shared Media Picker fills only blank authored image descriptions and keeps
  const publishedResponsive=f.node(f.live,'image').locator('picture');
  assert.equal(await publishedResponsive.locator('source[data-responsive-device=tablet]').getAttribute('srcset'),'/media/'+assetId);
  assert.equal(await publishedResponsive.locator('source[data-responsive-device=mobile]').getAttribute('srcset'),'/media/'+assetId);
+ const publishedGalleryResponsive=f.node(f.live,'gallery').locator('figure').first().locator('picture');
+ assert.equal(await publishedGalleryResponsive.locator('source[data-responsive-device=tablet]').getAttribute('srcset'),'/media/'+assetId);
+ assert.equal(await publishedGalleryResponsive.locator('source[data-responsive-device=mobile]').getAttribute('srcset'),'/media/'+assetId);
  assert.equal(f.posts.at(-1).publish,true,'the selected metadata reaches the public page only after separate Publish');
  assert.deepEqual(f.errors,[]);
 });

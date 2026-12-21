@@ -599,7 +599,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(await node(editor,'gallery').locator('.creator-image-zoom').nth(1).getAttribute('aria-label'),
     'Kép nagyítása: Frissített képaláírás','the gallery lightbox control tracks its edited accessible name');
   await galleryItem.getByLabel('Képleírás',{exact:true}).fill('');
-  await galleryItem.getByRole('button',{name:'Médiatár megnyitása'}).click();await galleryItem.locator('.editor-media-choice').click();
+  await galleryItem.locator('[data-content-key="assetId"]').getByRole('button',{name:'Médiatár megnyitása'}).click();await galleryItem.locator('[data-content-key="assetId"] .editor-media-choice').click();
   assert.equal(await node(editor,'gallery').locator('img').first().getAttribute('alt'),'Márkajel','gallery item inherits metadata only when its own alt is empty');
   assert.equal(await node(editor,'gallery').locator('.creator-image-zoom').first().getAttribute('data-lightbox-src'),'/api/admin/media?id='+assetId,'canvas zoom uses the selected private asset');
   await select('carousel');

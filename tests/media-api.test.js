@@ -763,7 +763,7 @@ test("publication and public media delivery reject assets used in a different me
   {id:"root",type:"root",metadata:{rootStyleVersion:1},style:{backgroundAssetId:image.id},children:[]},
   {id:"card",type:"card",metadata:{cardContentVersion:1},props:{cardContent:{version:1,title:"Card",description:"",variant:"solid",imageSrc:"",imageAssetId:image.id,imageAlt:"Cover",actionLabel:"",actionHref:"",newWindow:false}}},
   {id:"video-poster",type:"video",metadata:{contentVersion:1},props:{src:"https://example.test/clip.webm",posterAssetId:image.id}},
-  {id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:image.id,alt:"Cover",caption:""}]}},
+  {id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:image.id,tabletAssetId:image.id,mobileAssetId:image.id,alt:"Cover",caption:""}]}},
   {id:"disclosure",type:"dropdown",metadata:{contentVersion:1},props:{items:[{title:"Details",assetId:image.id,alt:"Cover"}]}}
  ];
  for(const node of valid)assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor(node)),null,`${node.type} accepts its matching media type`);
@@ -773,7 +773,7 @@ test("publication and public media delivery reject assets used in a different me
  const wrongAudio={id:"audio-node",type:"audio",metadata:{editorContentVersion:1},props:{assetId:video.id}};
  const background={id:"root",type:"root",metadata:{rootStyleVersion:1},style:{backgroundAssetId:video.id},children:[]};
  const poster={id:"video-node",type:"video",metadata:{contentVersion:1},props:{src:"https://example.test/clip.webm",posterAssetId:audio.id}};
- const gallery={id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:video.id,alt:"Clip",caption:""}]}};
+ const gallery={id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:image.id,mobileAssetId:video.id,alt:"Clip",caption:""}]}};
  const disclosure={id:"disclosure",type:"accordion",metadata:{contentVersion:1},props:{items:[{title:"Details",assetId:video.id,alt:"Clip"}]}};
  for(const [label,node] of [["image element",wrongImage],["video element",wrongVideo],["audio element",wrongAudio],["card image",card],["page background",background],["video poster",poster],["gallery item",gallery],["disclosure image",disclosure]]){
   assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor(node)),"MEDIA_NOT_FOUND",`${label} rejects MIME incompatible with its role`);
@@ -1737,6 +1737,8 @@ test("site-scoped search, safe alt metadata and published-only delivery",async t
   assert.equal((await media()).status,404,"legacy gallery props are not rendered by the authored gallery path");
   publish(tree({gallery}));
   assert.equal((await media()).status,200,"an authored gallery image remains available");
+  publish(tree({gallery:{...gallery,props:{items:[{assetId:asset.id,tabletAssetId:asset.id,mobileAssetId:asset.id,alt:"Portrait"}]}}}));
+  assert.equal((await media()).status,200,"published gallery art-direction variants remain available through the same site-scoped image contract");
   publish(tree({gallery:{...gallery,props:{items:[...Array.from({length:40},()=>({alt:"Other"})),{assetId:asset.id}]}}}));
   assert.equal((await media()).status,404,"gallery items past the rendered 40-item limit stay private");
   for(const type of ["accordion","dropdown"]){
@@ -2521,6 +2523,27 @@ test("schedule cover image is reported as site-scoped media usage and protects i
     [{pageId:"schedule:"+eventId,path:"schedule_items.artwork",source:"published"}]);
   const other=await f.call("GET","editor",null,{usage:asset.id,site:"other"});
   assert.equal(other.status,403,"other tenant cannot inspect this site's media");
+});
+
+test("gallery responsive variants stay in the site media usage index and block archival",async t=>{
+  const f=await fixture(t);
+  const upload=await f.call("POST","editor",png,{name:"responsive-gallery.png"});
+  assert.equal(upload.status,201);
+  const asset=(await upload.json()).data;
+  const document={pages:{"responsive-gallery-page":{id:"responsive-gallery-page",rootId:"root",nodes:{
+    root:{id:"root",type:"root",children:["gallery"]},
+    gallery:{id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:asset.id,tabletAssetId:asset.id,mobileAssetId:asset.id,alt:"Reszponzív kép"}]}}
+  }}}};
+  const snapshot=JSON.stringify(document);
+  f.db.prepare("INSERT INTO pages(id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)")
+    .run("responsive-gallery-page","site-default",null,1,snapshot,snapshot,"Reszponzív galéria","responsive-gallery");
+  const response=await f.call("GET","editor",null,{usage:asset.id});
+  assert.equal(response.status,200);
+  const usage=(await response.json()).data;
+  assert.equal(usage.complete,true);
+  assert.ok(usage.references.some(ref=>ref.path==="props.items[0].tabletAssetId"),"tablet source is indexed at its exact item path");
+  assert.ok(usage.references.some(ref=>ref.path==="props.items[0].mobileAssetId"),"mobile source is indexed at its exact item path");
+  assert.equal((await f.call("PATCH","editor",{archived:true},{id:asset.id})).status,409,"responsive-only consumers prevent archiving their media");
 });
 
 
