@@ -1,7 +1,7 @@
-import {listMediaReferenceSources,scanMediaReferenceReplacement} from '../core/media-reference-replacement.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1&image-ratio=v1&twitch-consent=v1';
-import {mediaAssetPicker} from './element-content-controls.js?v=20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1&image-ratio=v1&twitch-consent=v1';
+import {listMediaReferenceSources,scanMediaReferenceReplacement} from '../core/media-reference-replacement.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
+import {mediaAssetPicker} from './element-content-controls.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
-import {describeMediaReferenceNavigation,resolveMediaReferenceNavigation} from '../core/media-reference-navigation.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1&image-ratio=v1&twitch-consent=v1';
+import {describeMediaReferenceNavigation,resolveMediaReferenceNavigation} from '../core/media-reference-navigation.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 
 // A single page-scoped, explicitly confirmed change; the canonical command is
 // supplied by the editor. Opening, listing, verifying and cancelling do not

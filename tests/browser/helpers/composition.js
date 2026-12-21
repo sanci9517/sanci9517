@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-export async function exerciseComposition({page,input,selector,attribute,before,final,posts,restart=false,otherInput,attemptBlocked}){
+export async function exerciseComposition({page,input,selector,attribute,before,final,renderedFinal=final,posts,restart=false,otherInput,attemptBlocked}){
  const writes=posts.length,read=()=>attribute?page.locator(selector).getAttribute(attribute):page.locator(selector).textContent();
  await input.evaluate(el=>{
   el.focus();window.__compositionField=el;el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));el.value='Félkész';
@@ -28,19 +28,19 @@ export async function exerciseComposition({page,input,selector,attribute,before,
   const mirror=document.querySelector(selector);return attribute?mirror.getAttribute(attribute):mirror.textContent;
  },{final,selector,attribute});
  assert.equal(immediate,before,'the late final input stays pending until the next frame');
- await page.waitForFunction(({selector,attribute,final})=>{
-  const el=document.querySelector(selector);return (attribute?el?.getAttribute(attribute):el?.textContent)===final;
- },{selector,attribute,final});
+ await page.waitForFunction(({selector,attribute,renderedFinal})=>{
+  const el=document.querySelector(selector);return (attribute?el?.getAttribute(attribute):el?.textContent)===renderedFinal;
+ },{selector,attribute,renderedFinal});
  assert.equal(await input.evaluate(el=>el===window.__compositionField&&el===document.activeElement&&el.selectionStart===el.value.length),true,'finalization keeps DOM identity, focus and caret');
  await page.keyboard.press('Control+z');assert.equal(await read(),before,'one Undo reverts the composition');
- await page.keyboard.press('Control+Shift+z');assert.equal(await read(),final);
+ await page.keyboard.press('Control+Shift+z');assert.equal(await read(),renderedFinal);
  await input.evaluate(el=>{
   el.focus();el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));el.value='Elvetett';
   el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
   el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
  });
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
- assert.equal(await input.inputValue(),final);assert.equal(await read(),final,'Escape cancels the candidate and its queued callback');
+ assert.equal(await input.inputValue(),final);assert.equal(await read(),renderedFinal,'Escape cancels the candidate and its queued callback');
  assert.equal(await page.locator('#rightDock').evaluate(el=>el.classList.contains('closed')),false);
  assert.equal(posts.length,writes);
 }

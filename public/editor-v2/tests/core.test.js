@@ -2294,7 +2294,7 @@ test('Social Links: typed platforms, safe URLs, empty draft, accessible output, 
 });
 
 test('Creator Embed: allowlisted platform URLs, privacy URL, Twitch parent, XSS and Publish contract',async()=>{
- const {parseEmbedSource,normalizeEmbedContent,defaultEmbedContent,buildEmbedUrl,renderEmbedHtml}=await import('../core/creator-embed.js?v=20261203-integrations-tiktok-player-v1');
+ const {parseEmbedSource,normalizeEmbedContent,defaultEmbedContent,buildEmbedUrl,renderEmbedHtml}=await import('../core/creator-embed.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1');
  const testId='M7lc1UVf-VE';
  for(const source of [testId,'https://youtu.be/'+testId,'https://www.youtube.com/watch?v='+testId,
   'https://www.youtube.com/shorts/'+testId,'https://www.youtube.com/embed/'+testId]){
@@ -2334,6 +2334,12 @@ test('Creator Embed: allowlisted platform URLs, privacy URL, Twitch parent, XSS 
  assert.ok(!html.includes('<script>'));
  assert.match(html,/&lt;script&gt;/);
  assert.match(html,/data-embed-click="true"/);
+ const tracking=renderEmbedHtml({...valid,source:'https://www.youtube.com/watch?v='+testId+'&tracking_secret=do-not-publish'});
+ assert.ok(tracking.includes(`data-embed-source="${testId}"`));
+ assert.doesNotMatch(tracking,/tracking_secret|do-not-publish|youtube\.com\/watch/,'public embed markup contains only the validated video ID');
+ const vimeo=renderEmbedHtml({...valid,provider:'vimeo',source:'https://player.vimeo.com/video/12345?h=abcdef1234&tracking_secret=do-not-publish'});
+ assert.match(vimeo,/data-embed-source="https:\/\/player\.vimeo\.com\/video\/12345\?h=abcdef1234"/);
+ assert.doesNotMatch(vimeo,/tracking_secret|do-not-publish/,'Vimeo keeps only the playback hash');
  assert.ok(!renderEmbedHtml({...valid,source:'javascript:alert(1)'}).includes('data-embed-source='));
  execute(state,{type:'history.undo'});
  assert.equal(validatePublishDocument(state.document,pageId),'INVALID_EMBED_CONTENT');

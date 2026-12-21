@@ -1,6 +1,6 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 /* Safe single-video embedding controls; drafts can remain incomplete. */
-import {defaultEmbedContent,EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource} from '../core/creator-embed.js?v=20261203-integrations-tiktok-player-v1&twitch-consent=v1';
+import {defaultEmbedContent,EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource} from '../core/creator-embed.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 
 export function renderEmbedInspector(node,update,{pending=()=>{}}={}){
  const composition=createCompositionInputs(pending);

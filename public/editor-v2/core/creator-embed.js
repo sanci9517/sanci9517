@@ -79,13 +79,19 @@ export function buildEmbedUrl(config,parentHost=''){
 export function renderEmbedHtml(value,{editor=false,sandbox=false}={}){
  const cfg=value&&typeof value==='object'&&!Array.isArray(value)?{...defaultEmbedContent(),...value}:defaultEmbedContent();
  const ratio=EMBED_RATIOS.includes(cfg.ratio)?cfg.ratio:'landscape';
- let valid=false;
- try{parseEmbedSource(cfg.provider,cfg.source);valid=true}catch{}
- if(!valid)return '<div class="visual-embed-empty">Adj meg érvényes videólinket a Tartalom panelen. A lejátszó nincs betöltve.</div>';
+ let parsed;
+ try{parsed=parseEmbedSource(cfg.provider,cfg.source)}catch{}
+ if(!parsed)return '<div class="visual-embed-empty">Adj meg érvényes videólinket a Tartalom panelen. A lejátszó nincs betöltve.</div>';
+ // Public markup needs only the validated provider ID. Never echo unrelated
+ // source URL query parameters, fragments, tracking values or credentials.
+ // Vimeo's validated share hash is the sole extra value needed for playback.
+ const publicSource=parsed.provider==='vimeo'&&parsed.hash
+  ?'https://player.vimeo.com/video/'+parsed.id+'?h='+parsed.hash
+  :parsed.id;
  const button=editor
   ?'<div class="visual-embed-load"><span aria-hidden="true">▶</span><span>'+esc(cfg.title)+'<small>A lejátszó a biztonságos előnézetben vagy a publikált oldalon, kattintásra tölthető be.</small></span></div>'
   :'<button type="button" class="visual-embed-load" aria-label="'+esc(String(cfg.title)+' – külső videólejátszó betöltése')+'"><span aria-hidden="true">▶</span><span>'+esc(cfg.title)+'<small>A lejátszó csak aktiváláskor kapcsolódik a külső szolgáltatóhoz.</small></span></button>';
- return '<div class="visual-embed-player visual-embed-'+ratio+'" data-embed-provider="'+esc(cfg.provider)+'" data-embed-source="'+esc(cfg.source)+'" data-embed-title="'+esc(cfg.title)+'" data-embed-click="'+(editor||cfg.clickToLoad?'true':'false')+'"'+(editor?' data-embed-editor="true"':'')+(sandbox?' data-embed-sandbox="true"':'')+'>'+button+'</div>';
+ return '<div class="visual-embed-player visual-embed-'+ratio+'" data-embed-provider="'+esc(parsed.provider)+'" data-embed-source="'+esc(publicSource)+'" data-embed-title="'+esc(cfg.title)+'" data-embed-click="'+(editor||cfg.clickToLoad?'true':'false')+'"'+(editor?' data-embed-editor="true"':'')+(sandbox?' data-embed-sandbox="true"':'')+'>'+button+'</div>';
 }
 const activated=new WeakSet();
 export function activateEmbeds(root,{twitchChatConsent}={}){

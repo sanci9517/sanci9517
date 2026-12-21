@@ -69,19 +69,19 @@ test('the Editor and public renderer release tokens bust the structured accessib
   assert.doesNotMatch(colorModeCss,/\.editor-app\[data-workspace-color-mode="(?:light|system)"\]\s*\{\s*color-scheme/u,
     'the inherited page canvas never receives the Editor chrome color-scheme');
 
-  const recoveryVersion='20261208-editor-d-function-v3';
+  const recoveryVersion='20261221-embed-source-minimization-v1';
   const editorEntryVersion='20261208-editor-d-function-v3';
-  const editorScriptVersion='20261208-editor-d-function-v3';
-  const editorAppToken='20261221-editor-shared-twitch-consent-v1';
-  const editorDocumentAppToken='20261221-editor-shared-twitch-consent-v1';
+  const editorScriptVersion='20261221-embed-source-minimization-v1';
+  const editorAppToken='20261221-embed-source-minimization-v1';
+  const editorDocumentAppToken='20261221-embed-source-minimization-v1';
   const formInspectorVersion='20261208-editor-d-function-v3';
-  const authoredContentVersion='20261221-editor-carousel-aspect-ratio-v1';
-  const authoredContentSourceVersion='20261221-editor-carousel-aspect-ratio-v1';
+  const authoredContentVersion='20261221-embed-source-minimization-v1';
+  const authoredContentSourceVersion='20261221-embed-source-minimization-v1';
   const pageInteractionControlsVersion='20261208-editor-d-function-v3';
   const editorTreeVersion='20261221-edt013-account-switch-lock-v1';
   const trustedFormSubmitVersion=authoredContentSourceVersion;
   const mediaPlaybackVersion='20261208-editor-d-function-v3';
-  const publicRendererVersion='20261221-editor-shared-twitch-consent-v1';
+  const publicRendererVersion='20261221-embed-source-minimization-v1';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
@@ -103,12 +103,12 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the Editor Canvas must honor reduced motion for authored media');
   assert.match(app,new RegExp(`core/schema\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request the cache-busted shared Page Model validator');
   assert.match(app,new RegExp(`core/state\\.js\\?v=${editorScriptVersion}`),'the Editor entry must request state validation using the node-count contract');
- assert.match(app,/core\/commands\.js\?v=20261220-edt011-wrapper-v1/,'commands must request the layer-order-safe grouping core');
+ assert.match(app,/core\/commands\.js\?v=20261221-embed-source-minimization-v1/,'commands must request the layer-order-safe grouping core');
   assert.match(app,/ui\/command-palette\.js\?v=20261205-public-parity-v1/,'the editor entry must request the accessible command palette module');
   assert.match(app,/core\/node-clipboard\.js\?v=20261217-clipboard-tenant-fence-v1/,'the Editor entry must request the tenant-scoped clipboard policy');
   assert.match(commands,/node-clipboard\.js\?v=20261217-clipboard-tenant-fence-v1/,'the command engine must request the same clipboard policy');
   assert.match(nodeClipboard,/same site scope|same-site|site-scoped/u,'the clipboard source documents the tenant boundary');
-  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=20261209-conflict-copy-v1`),'templates must use the explicit tenant-scope contract');
+  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=20261221-embed-source-minimization-v1`),'templates must use the explicit tenant-scope contract');
   for(const path of ['core/state.js','core/commands.js','core/editor-templates.js']){const source=await readFile(resolve(root,path),'utf8');assert.match(source,new RegExp(`validation\\.js\\?v=${editorScriptVersion}`),`${path} must load the refreshed validator`)}
   assert.match(app,/core\/responsive\.js\?v=20261203-editor-components-responsive-v2/,
     'the versioned entry script must request the responsive resolver cache key');
@@ -120,7 +120,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the versioned entry script must request the save-locked Forms Inspector');
   assert.match(app,new RegExp(`ui\/page-interaction-controls\\.js\\?v=${pageInteractionControlsVersion}`),
     'the Editor loads the form-submit action controls');
-  assert.match(app,new RegExp(`ui\/element-content-controls\\.js\\?v=20261221-editor-carousel-aspect-ratio-v1`),
+  assert.match(app,new RegExp(`ui\/element-content-controls\\.js\\?v=20261221-embed-source-minimization-v1`),
     'the Inspector loads the publication warning for visibly named authored links and buttons');
   assert.ok(app.includes('ui/template-preferences.js?v=20261208-edt041-template-preferences-v1'),'template favorites are loaded from their versioned module');
   assert.ok(html.includes('id="newPageTemplateView"'),'the template picker exposes all, favorites and recent views');
@@ -165,7 +165,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   assert.match(html,/selection-breadcrumb\.css\?v=20261202-editor-feature-batch-v1/);
   assert.match(app,/selection-breadcrumb\.js\?v=20261208-editor-d-function-v3/);
   assert.match(app,/property-values\.js\?v=20261208-editor-d-function-v3/);
-  assert.match(publicRenderer,/canvas-engine\.js\?v=20261208-editor-d-function-v3/);
+  assert.match(publicRenderer,/canvas-engine\.js\?v=20261221-embed-source-minimization-v1/);
   for(const entry of [html,publicHtml])assert.match(entry,/element-content\.css\?v=20261208-editor-d-function-v3/);
   assert.match(publicRenderer,/element-content\.js\?v=20261208-editor-d-function-v3/,
     'the public renderer must request the shared collision-resistant content DOM ID helper');
@@ -197,10 +197,10 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const motionCssVersion='20261205-motion-components-v1';
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261208-editor-d-function-v3';
-  const editorScriptVersion='20261208-editor-d-function-v3';
-  const editorAppToken='20261221-editor-shared-twitch-consent-v1';
+  const editorScriptVersion='20261221-embed-source-minimization-v1';
+  const editorAppToken='20261221-embed-source-minimization-v1';
   const mediaPlaybackVersion='20261208-editor-d-function-v3';
-  const publicRendererVersion='20261221-editor-shared-twitch-consent-v1';
+  const publicRendererVersion='20261221-embed-source-minimization-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
   assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorAppToken}`));
   assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261208-editor-d-function-v3`));
@@ -222,8 +222,8 @@ test('new authored widgets refresh all public and editor renderers with shared c
  for(const mod of ['authored-navigation','authored-modal'])assert.ok(files[2].includes(mod+'.js?v=20261202-editor-widgets-v1'),mod);
  for(const html of files.slice(0,2)){for(const css of ['creator-widgets','form-appearance'])assert.ok(html.includes(css+'.css?v='+(css==='creator-widgets'?'20261221-handwritten-invitation-v1':'20261202-editor-advanced-v1')),css);assert.ok(html.includes('live-content.css?v=20261202-persistent-components-v1'));}
  for(const mod of ['authored-creator-widgets','form-appearance'])assert.ok(files[2].includes(mod+'.js?v='+(mod==='authored-creator-widgets'?'20261221-handwritten-invitation-v1':'20261208-editor-d-function-v3')),mod);assert.ok(files[2].includes('authored-live-content.js?v=20261208-editor-d-function-v3'));
- assert.ok(files[2].includes('authored-provider-content.js?v=20261203-integrations-tiktok-player-v1'));
- assert.ok(files[3].includes('creator-embed.js?v=20261203-integrations-tiktok-player-v1'));
+ assert.ok(files[2].includes('authored-provider-content.js?v=20261221-embed-source-minimization-v1'));
+ assert.ok(files[3].includes('creator-embed.js?v=20261221-embed-source-minimization-v1'));
 });
 
 
@@ -232,10 +232,10 @@ test('persistent component library entrypoints share exact new cache identity',a
  const [html,app,commands,capability,ui,core]=await Promise.all(paths.map(file=>readFile(resolve(root,file),'utf8')));
  const token='20261208-editor-d-function-v3';
  assert.ok(html.includes('component-library.css?v=20261208-editor-d-function-v3'));
- assert.ok(app.includes(`ui/component-library.js?v=${token}`));
- assert.ok(app.includes('component-instances.js?v=20261215-editor-page-seo-v1'));
- for(const source of [commands,capability,ui])assert.ok(source.includes(`component-instances.js?v=${token}`));
- assert.ok(core.includes(`capability-matrix.js?v=${token}`));
+ assert.ok(app.includes('ui/component-library.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1'));
+ assert.ok(app.includes('component-instances.js?v=20261221-embed-source-minimization-v1'));
+ for(const source of [commands,capability,ui])assert.ok(source.includes('component-instances.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1'));
+ assert.ok(core.includes('capability-matrix.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1'));
  assert.match(app,/block\.insert-library/);assert.match(app,/block\.refresh-library/);
 });
 
@@ -253,14 +253,14 @@ test('expanded component, source and viewport controls retain exact runtime iden
 
 test('save recovery, account viewport, mobile workspace and motion share the exact release closure',async()=>{
  const token='20261203-editor-pro-authoring-v1';
- const authoredContentSourceVersion='20261221-editor-carousel-aspect-ratio-v1';
+ const authoredContentSourceVersion='20261221-embed-source-minimization-v1';
  const [html,app,shell,templates,renderer,commands]=await Promise.all([
   readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'app.js'),'utf8'),
   readFile(resolve(root,'ui/shell.js'),'utf8'),readFile(resolve(root,'core/editor-templates.js'),'utf8'),
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261221-editor-shared-twitch-consent-v1'),'Editor entrypoint requests the current account-switch privacy guard');
+ assert.ok(html.includes('app.js?v=20261221-embed-source-minimization-v1'),'Editor entrypoint requests the current account-switch privacy guard');
  assert.ok(html.includes('ui/inspector-groups.js?v=20261215-editor-page-seo-v1'),'SEO Inspector first-open behavior bypasses the stale cached group module');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+'20261208-editor-d-function-v3'),asset);
@@ -269,8 +269,8 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
  assert.ok(app.includes('node-clipboard.js?v=20261217-clipboard-tenant-fence-v1'));
  assert.ok(app.includes('viewport-width.js?v=20261209-editor-custom-device-presets-v1'));
  for(const asset of ['richtext-table-operations.js','canvas-resize-geometry.js'])assert.ok(app.includes(asset+'?v='+'20261208-editor-d-function-v3'),asset);
- for(const asset of ['local-draft-recovery.js'])assert.ok(app.includes(asset+'?v=20261208-editor-d-function-v3'),asset);
- assert.ok(app.includes('property-controls.js?v=20261208-editor-d-function-v3'));
+ for(const asset of ['local-draft-recovery.js'])assert.ok(app.includes(asset+'?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1'),asset);
+ assert.ok(app.includes('property-controls.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1'));
  assert.ok(templates.includes('template-catalog.js?v=20261208-editor-d-function-v3'));
  assert.ok(commands.includes('node-clipboard.js?v=20261217-clipboard-tenant-fence-v1'));
  assert.ok(renderer.includes('authored-content.js?v='+authoredContentSourceVersion));
@@ -294,7 +294,7 @@ test('professional authoring modules share the closed cache graph',async()=>{
  };
  for(const [path,required] of Object.entries(deps)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of required)assert.ok(source.includes(name+'?v='+(name==='validation.js'?'20261208-editor-d-function-v3':['property-values.js','canvas-resize-geometry.js'].includes(name)?'20261208-editor-d-function-v3':v)),path+' -> '+name);
+  for(const name of required)assert.ok(source.includes(name+'?v='+(name==='validation.js'?'20261221-embed-source-minimization-v1':['property-values.js','canvas-resize-geometry.js'].includes(name)?'20261208-editor-d-function-v3':v)),path+' -> '+name);
  }
 });
 
@@ -319,15 +319,15 @@ test('brand authoring shares the new cache keys from both runtime entrypoints',a
  };
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261220-edt011-isolation-v1':name==='app.js'?'20261221-editor-shared-twitch-consent-v1':name==='core/commands.js'?'20261220-edt011-wrapper-v1':name==='core/hierarchy-deletion-preview.js'?'20261220-edt011-deletion-fail-closed-v1':name==='core/page-text-replace.js'?'20261209-editor-text-replace-name-safety-v2':name==='page-renderer.js'?'20261221-editor-shared-twitch-consent-v1':path==='app.js'&&name==='core/editor-blocks.js'?'20261217-clipboard-tenant-fence-v1':['page-renderer.js','core/editor-blocks.js','core/page-text-replace.js','core/canvas-engine.js','canvas-engine.js','core/layer-selection.js','core/property-registry.js','design-system/block-catalog.js','style-snapshot.js','property-registry.js'].includes(name)?'20261208-editor-d-function-v3':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261220-edt011-isolation-v1':name==='app.js'?'20261221-embed-source-minimization-v1':name==='core/commands.js'?'20261221-embed-source-minimization-v1':name==='core/canvas-engine.js'||name==='canvas-engine.js'?'20261221-embed-source-minimization-v1':name==='core/hierarchy-deletion-preview.js'?'20261220-edt011-deletion-fail-closed-v1':name==='core/page-text-replace.js'?'20261221-embed-source-minimization-v1':name==='page-renderer.js'?'20261221-embed-source-minimization-v1':path==='app.js'&&name==='core/editor-blocks.js'?'20261221-embed-source-minimization-v1':['page-renderer.js','core/editor-blocks.js','core/page-text-replace.js','core/canvas-engine.js','canvas-engine.js','core/layer-selection.js','core/property-registry.js','design-system/block-catalog.js','style-snapshot.js','property-registry.js'].includes(name)?'20261208-editor-d-function-v3':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
 test('SANCI picker uses one versioned native template source and site-scoped selection',async()=>{
  const [html,app,templates]=await Promise.all(['index.html','app.js','core/editor-templates.js'].map(file=>readFile(resolve(root,file),'utf8')));
  assert.ok(html.includes(`app.js?v=${cacheKeyFor(html,'app.js')}"`));
- assert.ok(app.includes('core/editor-templates.js?v=20261209-conflict-copy-v1'));
- assert.ok(templates.includes('sanci-native-templates.js?v=20261208-editor-d-function-v3'));
+ assert.ok(app.includes('core/editor-templates.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1'));
+ assert.ok(templates.includes('sanci-native-templates.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1'));
  assert.ok(app.includes('...pageStartScope()'));
 });
 
@@ -337,10 +337,10 @@ test('motion, interactive states and component alternatives use the shared runti
   'index.html','app.js','core/canvas-engine.js','../assets/page-renderer.js','../visual-page.html','core/property-registry.js','ui/component-library.js'
  ].map(path=>readFile(resolve(root,path),'utf8')));
  for(const entry of [html,publicHtml])assert.ok(entry.includes('editor-motion.css?v=20261205-motion-components-v1'));
- for(const name of ['core/motion-batch.js','core/motion-style.js','core/state-styles.js','core/property-registry.js','ui/component-library.js'])assert.ok(app.includes(name+'?v='+(name==='core/motion-style.js'?'20261205-motion-components-v1':name==='core/state-styles.js'?'20261208-editor-d-function-v3':['ui/component-library.js','core/motion-batch.js','core/property-registry.js'].includes(name)?'20261208-editor-d-function-v3':token)),name);
+ for(const name of ['core/motion-batch.js','core/motion-style.js','core/state-styles.js','core/property-registry.js','ui/component-library.js'])assert.ok(app.includes(name+'?v='+(name==='core/motion-style.js'?'20261205-motion-components-v1':name==='core/state-styles.js'?'20261208-editor-d-function-v3':['ui/component-library.js','core/motion-batch.js','core/property-registry.js'].includes(name)?(name==='ui/component-library.js'?'20261221-embed-source-minimization-v1':'20261208-editor-d-function-v3'):token)),name);
  for(const source of [canvas,renderer,registry])assert.ok(source.includes('motion-style.js?v=20261205-motion-components-v1'));
  assert.ok(renderer.includes('state-styles.js?v=20261208-editor-d-function-v3'));
- assert.ok(componentUi.includes('component-instances.js?v=20261208-editor-d-function-v3'));
+ assert.ok(componentUi.includes('component-instances.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1'));
 });
 
 test('Brand Studio shares exact keyframe, audit, fluid and component runtime/cache boundaries',async()=>{
@@ -348,7 +348,7 @@ test('Brand Studio shares exact keyframe, audit, fluid and component runtime/cac
  const edges={'index.html':['app.js','ui/shell.js','design-audit.css','motion-keyframes.css','creator-widgets.css'],'app.js':['core/motion-keyframes.js','ui/motion-keyframes.js','ui/design-audit.js','core/property-values.js','core/state-styles.js','core/component-instances.js'],'ui/design-audit.js':['core/design-audit.js'],'core/commands.js':['motion-keyframes.js'],'../visual-page.html':['motion-keyframes.css','creator-widgets.css','page-renderer.js'],'../assets/page-renderer.js':['motion-keyframes.js','state-styles.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
- for(const name of deps){const expected=name==='creator-widgets.css'?'20261221-handwritten-invitation-v1':name==='ui/shell.js'?'20261220-edt011-wrapper-v1':name==='app.js'?cacheKeyFor(source,name):path==='app.js'&&name==='ui/design-audit.js'?'20261221-edt011-fresh-design-audit-page-catalog-v1':name==='core/component-instances.js'?'20261215-editor-page-seo-v1':name==='page-renderer.js'?'20261221-editor-shared-twitch-consent-v1':['ui/design-audit.js','core/design-audit.js'].includes(name)?'20261220-d06-cross-page-anchor-audit-v2':(['page-renderer.js','ui/design-audit.js','core/design-audit.js','core/property-values.js','core/state-styles.js','state-styles.js'].includes(name)?'20261208-editor-d-function-v3':name==='motion-keyframes.css'?'20261208-editor-d-function-v3':name.endsWith('motion-keyframes.js')?'20261208-editor-d-function-v3':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+ for(const name of deps){const expected=name==='creator-widgets.css'?'20261221-handwritten-invitation-v1':name==='ui/shell.js'?'20261220-edt011-wrapper-v1':name==='app.js'?cacheKeyFor(source,name):path==='app.js'&&name==='ui/design-audit.js'?'20261221-embed-source-minimization-v1':name==='core/component-instances.js'?'20261221-embed-source-minimization-v1':name==='page-renderer.js'?'20261221-embed-source-minimization-v1':['ui/design-audit.js','core/design-audit.js'].includes(name)?'20261221-embed-source-minimization-v1':(['page-renderer.js','ui/design-audit.js','core/design-audit.js','core/property-values.js','core/state-styles.js','state-styles.js'].includes(name)?'20261208-editor-d-function-v3':name==='motion-keyframes.css'?'20261208-editor-d-function-v3':name.endsWith('motion-keyframes.js')?'20261208-editor-d-function-v3':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
@@ -356,8 +356,8 @@ test('canonical route and site shell use the same release keys in both entrypoin
  const files=await Promise.all(['index.html','app.js','core/editor-templates.js','core/sanci-native-templates.js','core/sanci-site-shell.js','../visual-page.html','../assets/page-renderer.js'].map(path=>readFile(resolve(root,path),'utf8')));
  const v='20261205-route-shell-v1';
  for(const source of [files[1],files[2],files[3],files[4],files[6]])assert.ok(source.includes('sanci-brand-routes.js?v='+v));
- for(const source of [files[1],files[2],files[6]])assert.ok(source.includes('sanci-site-shell.js?v=20261208-editor-d-function-v3'));
- assert.ok(files[0].includes('editor-templates.css?v=20261220-edt011-reference-usage-v1'));assert.ok(files[0].includes('app.js?v=20261221-editor-shared-twitch-consent-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
+ for(const source of [files[1],files[2],files[6]])assert.ok(source.includes('sanci-site-shell.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1'));
+ assert.ok(files[0].includes('editor-templates.css?v=20261220-edt011-reference-usage-v1'));assert.ok(files[0].includes('app.js?v=20261221-embed-source-minimization-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
 });
 
 test('visual fidelity assets and static site shell have consistent cache keys',async()=>{
@@ -366,11 +366,11 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  const elementContentVersion='20261208-editor-d-function-v3';
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
- const authoredContentVersion='20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1&image-ratio=v1&twitch-consent=v1';
+ const authoredContentVersion='20261221-embed-source-minimization-v1&schedule=day-layout-v1';
  assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion);
  for(const source of [templates,renderer,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion);
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
- assert.ok(worker.includes('page-renderer.js?v=20261221-editor-shared-twitch-consent-v1'));
+ assert.ok(worker.includes('page-renderer.js?v=20261221-embed-source-minimization-v1'));
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
 });
 
@@ -402,48 +402,15 @@ test('editor lifecycle, counter and structured-text release is transitive across
  }
  for(const {from,to,version} of links)if(scheduleClosure.has(to)){
   if([resolve(root,'app.js'),resolve(publicRoot,'assets/page-renderer.js')].includes(to))
-   assert.equal(version,'20261221-editor-shared-twitch-consent-v1');
+   assert.equal(version,'20261221-embed-source-minimization-v1');
   else{
    const source=await readFile(from,'utf8');
    assert.ok(source.includes(to.split('/').pop()+'?v='+version+'&schedule=day-layout-v1'),`${relative(publicRoot,from)} -> ${relative(publicRoot,to)} schedule cache`);
   }
  }
- // The Image ratio revision reaches both Page Model interpreters and their
- // inspectors; preserve the prior Schedule token where the graphs meet.
- const imageRatioClosure=new Set(['core/authored-content.js','core/legacy-media-source.js','ui/legacy-media-inspector.js','app.js'].map(path=>resolve(root,path)));
- imageRatioClosure.add(resolve(publicRoot,'assets/page-renderer.js'));
- for(let previous=-1;previous!==imageRatioClosure.size;){
-  previous=imageRatioClosure.size;
-  for(const {from,to} of links)if(imageRatioClosure.has(to))imageRatioClosure.add(from);
- }
- for(const {from,to,version} of links)if(imageRatioClosure.has(to)){
-  if([resolve(root,'app.js'),resolve(publicRoot,'assets/page-renderer.js')].includes(to))
-   assert.equal(version,'20261221-editor-shared-twitch-consent-v1');
-  else{
-   const source=await readFile(from,'utf8');
-   const file=to.split('/').pop()+'?v='+version;
-   assert.ok([...source.matchAll(/([./][^\s"'<>]*?\.js)\?v=([^\s"'<>;]+)/g)].some(match=>
-     match[0].includes(file)&&match[2].split('&').includes('image-ratio=v1')),`${relative(publicRoot,from)} -> ${relative(publicRoot,to)} Image ratio cache`);
-  }
- }
- // The newer opt-in flows through the provider/authoring import graph; all
- // legacy query identities remain intact on modules shared with prior releases.
- const twitchConsentClosure=new Set(['core/authored-twitch-chat.js','core/creator-embed.js'].map(path=>resolve(root,path)));
- twitchConsentClosure.add(resolve(publicRoot,'assets/page-renderer.js'));
- for(let previous=-1;previous!==twitchConsentClosure.size;){
-  previous=twitchConsentClosure.size;
-  for(const {from,to} of links)if(twitchConsentClosure.has(to))twitchConsentClosure.add(from);
- }
- for(const {from,to,version} of links)if(twitchConsentClosure.has(to)){
-  if([resolve(root,'app.js'),resolve(publicRoot,'assets/page-renderer.js')].includes(to))
-   assert.equal(version,'20261221-editor-shared-twitch-consent-v1');
-  else{
-   const source=await readFile(from,'utf8');
-   const file=to.split('/').pop()+'?v='+version;
-   assert.ok([...source.matchAll(/([./][^\s"'<>]*?\.js)\?v=([^\s"'<>;]+)/g)].some(match=>
-     match[0].includes(file)&&match[2].split('&').includes('twitch-consent=v1')),`${relative(publicRoot,from)} -> ${relative(publicRoot,to)} Twitch consent cache`);
-  }
- }
+ const embedClosure=new Set([resolve(root,'core/creator-embed.js')]);
+ for(let previous=-1;previous!==embedClosure.size;){previous=embedClosure.size;for(const {from,to} of links)if(embedClosure.has(to))embedClosure.add(from)}
+ for(const edge of links)if(embedClosure.has(edge.to))assert.equal(edge.version,'20261221-embed-source-minimization-v1',relative(publicRoot,edge.from)+' -> refreshed Embed cache');
  const closure=new Set(['core/carousel-drag.js','core/element-content.js','ui/structured-inspector.js','ui/component-usage.js','core/carousel-rotation.js','core/property-registry.js','core/canvas-engine.js','core/inspector-style-contract.js','core/style-snapshot.js','core/layout-presets.js','core/design-audit.js','core/authored-live-content.js','core/domain-source.js','core/page-text-replace.js','core/page-interactions.js','core/authored-content.js','ui/page-interaction-controls.js','ui/forms-inspector.js','core/component-instances.js','app.js','core/motion-batch.js','core/richtext-engine.js','core/richtext-import.js','core/richtext-paste.js','ui/component-library.js','core/canvas-alignment-account.js','core/canvas-alignment-preferences-contract.js','core/page-catalog-filter.js','core/page-reference-usages.js','core/media-reference-navigation.js','ui/media-reference-navigation.js','core/media-reference-replacement.js','ui/media-reference-replacement.js','core/motion-keyframes.js','ui/motion-keyframes.js','core/shared-motion-timeline.js','ui/shared-motion-timeline.js','core/state-styles.js','core/richtext-table-operations.js','core/richtext-table-clipboard.js','core/table-tsv.js','core/form-conditions.js','core/form-appearance.js','core/canvas-alignment.js','core/canvas-resize-geometry.js'].map(x=>resolve(root,x)));
  for(let previous=-1;previous!==closure.size;){
   previous=closure.size;
@@ -452,7 +419,7 @@ test('editor lifecycle, counter and structured-text release is transitive across
  assert.ok(closure.has(resolve(publicRoot,'visual-page.html')));
  assert.ok(closure.has(resolve(root,'index.html')));
  assert.ok(closure.size>=50,'includes dependent command, schema consumer and renderer paths');
- for(const edge of links)if(closure.has(edge.to)){const expected=edge.to===resolve(root,'core/authored-content.js')?'20261221-editor-carousel-aspect-ratio-v1':edge.to===resolve(root,'ui/element-content-controls.js')?'20261221-editor-carousel-aspect-ratio-v1':edge.to===resolve(root,'ui/legacy-media-inspector.js')?'20261218-video-captions-track-v1':edge.to===resolve(root,'core/page-reference-usages.js')?'20261222-edt011-creator-public-routes-v1':edge.to===resolve(root,'app.js')?'20261221-editor-shared-twitch-consent-v1':edge.to===resolve(root,'ui/media-reference-replacement.js')?'20261214-editor-media-search-v3':edge.to===resolve(root,'core/commands.js')?'20261220-edt011-wrapper-v1':edge.to===resolve(root,'core/hierarchy-deletion-preview.js')?'20261220-edt011-deletion-fail-closed-v1':edge.to===resolve(root,'core/page-anchor-references.js')?'20261220-edt011-anchor-deletion-v1':edge.to===resolve(root,'core/page-reference-usages.js')?'20261222-edt012-account-switch-layer-view-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/editor-blocks.js')?'20261217-clipboard-tenant-fence-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/component-instances.js')?'20261215-editor-page-seo-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'ui/design-audit.js')?'20261221-edt011-fresh-design-audit-page-catalog-v1':edge.to===resolve(root,'core/editor-templates.js')?'20261209-conflict-copy-v1':edge.to===resolve(root,'core/schedule-preview.js')?'20261215-creator-schedule-source-v1':edge.to===resolve(root,'ui/shared-motion-timeline.js')?'20261209-editor-qa-round2-v1':['ui/design-audit.js','core/design-audit.js'].some(asset=>edge.to===resolve(root,asset))?'20261220-d06-cross-page-anchor-audit-v2':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':edge.to===resolve(publicRoot,'assets/page-renderer.js')?'20261221-editor-shared-twitch-consent-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
+ for(const edge of links)if(closure.has(edge.to)){const expected=embedClosure.has(edge.to)?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/authored-content.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'ui/element-content-controls.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'ui/legacy-media-inspector.js')?'20261218-video-captions-track-v1':edge.to===resolve(root,'core/page-reference-usages.js')?'20261222-edt011-creator-public-routes-v1':edge.to===resolve(root,'app.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'ui/media-reference-replacement.js')?'20261214-editor-media-search-v3':edge.to===resolve(root,'core/commands.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/component-instances.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/canvas-engine.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/layout-presets.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/capability-matrix.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'ui/component-library.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/stretched-link.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/sanci-site-shell.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/hierarchy-deletion-preview.js')?'20261220-edt011-deletion-fail-closed-v1':edge.to===resolve(root,'core/page-anchor-references.js')?'20261220-edt011-anchor-deletion-v1':edge.to===resolve(root,'core/page-reference-usages.js')?'20261222-edt012-account-switch-layer-view-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/editor-blocks.js')?'20261217-clipboard-tenant-fence-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/component-instances.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/canvas-engine.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/layout-presets.js')?'20261221-embed-source-minimization-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'ui/design-audit.js')?'20261221-edt011-fresh-design-audit-page-catalog-v1':edge.to===resolve(root,'core/editor-templates.js')?'20261221-embed-source-minimization-v1':edge.to===resolve(root,'core/schedule-preview.js')?'20261215-creator-schedule-source-v1':edge.to===resolve(root,'ui/shared-motion-timeline.js')?'20261209-editor-qa-round2-v1':['ui/design-audit.js','core/design-audit.js'].some(asset=>edge.to===resolve(root,asset))?'20261220-d06-cross-page-anchor-audit-v2':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':edge.to===resolve(publicRoot,'assets/page-renderer.js')?'20261221-embed-source-minimization-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
 });
 
 test('custom disclosure defaults and portable component and motion workflows use the new exact cache generation',async()=>{
@@ -460,7 +427,7 @@ test('custom disclosure defaults and portable component and motion workflows use
  const edges={'index.html':['app.js','motion-keyframes.css'],'app.js':['core/canvas-interaction-state.js','core/authored-content.js','ui/page-interaction-controls.js','ui/component-library.js','ui/motion-keyframes.js','ui/structured-inspector.js'],'core/authored-content.js':['element-content.js','page-interactions.js'],'ui/component-library.js':['component-instances.js'],'ui/motion-keyframes.js':['motion-keyframes.js'],'../visual-page.html':['page-renderer.js','motion-keyframes.css'],'../assets/page-renderer.js':['authored-content.js','element-content.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
- for(const name of deps){const expected=name==='core/authored-content.js'||name==='authored-content.js'?'20261221-editor-carousel-aspect-ratio-v1':path==='index.html'&&name==='app.js'?'20261221-editor-shared-twitch-consent-v1':name==='page-renderer.js'?'20261221-editor-shared-twitch-consent-v1':v;assert.ok(source.includes(name+'?v='+expected),path+' -> '+name)}
+ for(const name of deps){const expected=name==='core/authored-content.js'||name==='authored-content.js'?'20261221-embed-source-minimization-v1':name==='ui/component-library.js'?'20261221-embed-source-minimization-v1':name==='component-instances.js'?'20261221-embed-source-minimization-v1':path==='index.html'&&name==='app.js'?'20261221-embed-source-minimization-v1':name==='page-renderer.js'?'20261221-embed-source-minimization-v1':v;assert.ok(source.includes(name+'?v='+expected),path+' -> '+name)}
  }
  assert.ok((await readFile(resolve(root,'app.js'),'utf8')).includes('core/structure-diagnostics.js?v=20261209-editor-d06-public-parity-v1'));
 });

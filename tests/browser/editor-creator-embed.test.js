@@ -75,13 +75,13 @@ for(const width of [390,1366])test(`Creator Embed keeps IME drafts, activation f
  assert.equal(await consent.isChecked(),true);
  assert.equal(posts.length,0,'changing video Inspector must not save automatically');
  assert.match(await node.locator('.visual-embed-load').textContent(),/Bemutatkozás/);
- const playerSelector=`.node[data-node-id="${embedId}"] .visual-embed-player`,finalTitle='Végleges bemutatkozás <script>alert(1)</script>',finalSource='https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+ const playerSelector=`.node[data-node-id="${embedId}"] .visual-embed-player`,finalTitle='Végleges bemutatkozás <script>alert(1)</script>',finalSource='https://www.youtube.com/watch?v=dQw4w9WgXcQ&tracking_secret=do-not-publish';
  await exerciseComposition({page:editor,input:inspector.getByRole('textbox',{name:'Lejátszó címe'}),selector:playerSelector,attribute:'data-embed-title',before:'Bemutatkozás <script>alert(1)</script>',final:finalTitle,posts,otherInput:inspector.getByRole('textbox',{name:'Videó URL vagy azonosító'}),attemptBlocked:async()=>{
   await inspector.getByRole('combobox',{name:'Videó arány'}).selectOption('portrait');
   assert.equal(await inspector.getByRole('combobox',{name:'Videó arány'}).inputValue(),'classic');
   await consent.click();assert.equal(await consent.isChecked(),true,'blocked consent edit restores the checkbox');
  }});
- await exerciseComposition({page:editor,input:inspector.getByRole('textbox',{name:'Videó URL vagy azonosító'}),selector:playerSelector,attribute:'data-embed-source',before:'https://www.youtube.com/watch?v=M7lc1UVf-VE',final:finalSource,posts,restart:true});
+ await exerciseComposition({page:editor,input:inspector.getByRole('textbox',{name:'Videó URL vagy azonosító'}),selector:playerSelector,attribute:'data-embed-source',before:'M7lc1UVf-VE',final:finalSource,renderedFinal:'dQw4w9WgXcQ',posts,restart:true});
  assert.match(await inspector.locator('.embed-inspector-status').textContent(),/Támogatott/);
  assert.equal(await inspector.locator('.embed-inspector-status.invalid').count(),0);
  const sourceField=inspector.getByRole('textbox',{name:'Videó URL vagy azonosító'});
@@ -108,6 +108,8 @@ for(const width of [390,1366])test(`Creator Embed keeps IME drafts, activation f
  await viewer.reload();
  await publicNode.locator('.visual-embed-player').waitFor({state:'visible'});
  assert.equal(await publicNode.locator('.visual-embed-player').count(),1);
+ assert.equal(await publicNode.locator('.visual-embed-player').getAttribute('data-embed-source'),'dQw4w9WgXcQ');
+ assert.doesNotMatch(await publicNode.locator('.visual-embed-player').evaluate(el=>el.outerHTML),/tracking_secret|do-not-publish/,'published embed markup omits non-playback source query data');
  assert.equal(await publicNode.locator('iframe').count(),0,'before consent no remote player frame');
  assert.equal(youtubeRequests,0,'no third-party request before click');
  assert.equal(await publicNode.locator('.visual-embed-load script').count(),0,'title cannot execute HTML');
@@ -129,7 +131,7 @@ for(const width of [390,1366])test(`Creator Embed keeps IME drafts, activation f
  assert.ok(rect.width<=390 && rect.width>180,'player fits mobile page');
  assert.ok(rect.height>=200,'player provides sufficient height');
  await viewer.evaluate(async()=>{
-  const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js?v=20261203-integrations-tiktok-player-v1');
+  const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js?v=20261221-embed-source-minimization-v1');
   for(const [provider,source] of [['twitch-live','sanci9517'],['twitch-vod','123456789']]){
    const host=document.createElement('div');host.style.width='320px';host.dataset.testProvider=provider;
    host.innerHTML=renderEmbedHtml({version:1,provider,source,title:'Twitch próba',ratio:'landscape',clickToLoad:true});
@@ -147,7 +149,7 @@ for(const width of [390,1366])test(`Creator Embed keeps IME drafts, activation f
  }
  for(const [provider,source] of [['vimeo','https://vimeo.com/76979871/abc123'],['twitch-live','sanci9517'],['twitch-vod','123456789']]){
   await viewer.evaluate(async({provider,source})=>{
-   const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js?v=20261203-integrations-tiktok-player-v1');
+   const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js?v=20261221-embed-source-minimization-v1');
    const host=document.createElement('div');host.style.width='480px';host.dataset.testPlayer=provider;
    host.innerHTML=renderEmbedHtml({version:1,provider,source,title:'Billentyűzetes '+provider,ratio:'landscape',clickToLoad:true});
    document.body.append(host);activateEmbeds(host);
@@ -166,7 +168,7 @@ for(const width of [390,1366])test(`Creator Embed keeps IME drafts, activation f
   await host.evaluate(el=>el.remove());
  }
  const focusGuards=await viewer.evaluate(async()=>{
-  const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js?v=20261203-integrations-tiktok-player-v1');
+  const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js?v=20261221-embed-source-minimization-v1');
   const outside=document.createElement('button');outside.textContent='Másik vezérlő';document.body.append(outside);outside.focus();
   const create=clickToLoad=>{
    const host=document.createElement('div');host.style.width='320px';

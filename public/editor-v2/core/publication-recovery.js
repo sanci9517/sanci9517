@@ -1,6 +1,6 @@
 import {getChildren} from './schema.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
-import {AUTHORED_ONLY_CONTENT_TYPES,isAuthoredContent} from './authored-content.js?v=20261221-editor-carousel-aspect-ratio-v1&schedule=day-layout-v1&image-ratio=v1&twitch-consent=v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1&image-ratio=v1&twitch-consent=v1';
+import {AUTHORED_ONLY_CONTENT_TYPES,isAuthoredContent} from './authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 
 /** Find the first node the server will reject, following visible layer order. */
 export function firstUnsupportedPublicationNode(page){
