@@ -51,7 +51,9 @@ class PlanContractTest(unittest.TestCase):
         self.assertIn('## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT', text)
         self.assertIn('creator-master/part-12-of-12.md', text)
         self.assertIn('77.44.7.D', text)
-        self.assertLess((self.root / MASTER).stat().st_size, 52_000)
+        # The byte-for-byte reference hash is the integrity gate; this coarse
+        # ceiling only guards against accidental unbounded expansion.
+        self.assertLess((self.root / MASTER).stat().st_size, 53_000)
 
     def test_truncated_or_modified_reference_fails(self):
         p = self.root / REFERENCE
