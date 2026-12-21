@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261221032804-79e65c04",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-21T03:28:04.721Z",
+  "finished_at": "2026-12-21T03:50:17.293Z",
+  "wall_seconds": 1333,
+  "paused_seconds": 0,
+  "measured_seconds": 1333,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Added fail-closed Social website route references to D-06 layer inventory; local tests, exact-SHA CI, and production verified.",
+  "evidence": [
+    "496efb0b9d2aa935e3f9dcb90f35546695b83e85",
+    "docs/evidence/editor-d06-social-website-route-usages-2026-12-21.md"
+  ],
+  "checks": "Editor 759/759; core 111/111; Chromium 18/18; publish guard 48/48; cache 19/19; typecheck; plan/traceability; migration gate; Wrangler dry-run; exact-SHA CI; production source smoke",
+  "started_revision": "b075cf9042488e3173794d3e251f3d9fcb9a4e1a",
+  "finished_revision": "496efb0b9d2aa935e3f9dcb90f35546695b83e85",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

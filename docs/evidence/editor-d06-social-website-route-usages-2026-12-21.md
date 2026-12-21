@@ -21,4 +21,11 @@ Scope: `77.44 / WEB-011 → 77.44.7.D`, EDT-011. A Social Links komponens érvé
 - A production D1 friss, csak olvasó preflightja: 80 migrációs sor, legutóbbi `0078_media_asset_caption.sql`, 1 ellenőrzött domain; `rowsWritten=0`.
 - Egy kezdeti böngészőteszt a Social fixture célhorgonyának hiánya miatt 17/18 lett; a fixture javítása után a célteszt 1/1, a teljes Chromium fájl 18/18 PASS.
 
-Runtime commit, exact-SHA CI és éles Worker asset-ellenőrzés a release után kerül ide. Nem történt D1 migráció/írás, R2 művelet vagy fizetős szolgáltatás-hívás. Ez az EDT-011 hivatkozásleltár egy szelete, a teljes hivatkozáskatalógus, EDT-011, D-06, 77.44.7.D és a teljes Visual Editor továbbra **OPEN / NOT CERTIFIED**.
+## Commit, exact-SHA CI és éles ellenőrzés
+
+- Runtime commit: `496efb0b9d2aa935e3f9dcb90f35546695b83e85` (`Track social website route usages in editor`), normál fast-forward push a `v2/foundation` ágra.
+- GitHub Actions exact-SHA: [Editor Core](https://github.com/sanci9517/sanci9517/actions/runs/50722788665), [Twitch Integration](https://github.com/sanci9517/sanci9517/actions/runs/50722788657), [F0](https://github.com/sanci9517/sanci9517/actions/runs/50722788643), [Canonical Plan](https://github.com/sanci9517/sanci9517/actions/runs/50722788646), [Active Point Audit](https://github.com/sanci9517/sanci9517/actions/runs/50722788700) — mind **PASS**.
+- Worker `sanci9517-streamer-brand`: `06ed1c9a-ec43-4855-a6c2-64b051b48bab`, deployment **100%** (2026-12-21 03:41:17 UTC). A [production source smoke](https://github.com/sanci9517/sanci9517/actions/runs/50722788644) PASS: `/api/health` HTTP 200 és a commitban változott public assetek pontos SHA-256 egyezése.
+- Nem történt D1 migráció/írás, R2 művelet vagy fizetős szolgáltatás-hívás.
+
+Ez az EDT-011 hivatkozásleltár egy szelete. A teljes hivatkozáskatalógus, EDT-011, D-06, 77.44.7.D és a teljes Visual Editor továbbra **OPEN / NOT CERTIFIED**.
