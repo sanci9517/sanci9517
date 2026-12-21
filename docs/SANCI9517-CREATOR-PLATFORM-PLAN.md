@@ -4,6 +4,8 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED. A terv szerkezeti egyszerűsítése nem termékelfogadás, nem runtime release és nem változtatja meg a jelenlegi Editor-kurzort.
 
+**2026-12-21 — EDT-041 / kétfiókos új oldalfolyamat (részblokk):** az Editor az új piszkozat létrehozása előtt ellenőrzi a befejezetlen/érvénytelen Inspector-mezőt, létrehozás után pedig csak sikeres oldalbetöltéskor jelzi a váltást. Izolált D1 + Chromium teszt 1/1, Editor 759/759, TypeScript és `EDT-041` template-start 1/1 PASS. Production D1 SELECT-only preflight 80 migrációval, `rowsWritten=0`; Wrangler dry-run 560 asset PASS. Exact-SHA CI és éles rollout a push után következik. [Részletek](evidence/editor-d06-creator-page-create-2026-12-21.md); D-06 és teljes Editor OPEN / NOT CERTIFIED.
+
 **2026-12-21 — EDT-011:** same-origin abszolút horgony [leltára](evidence/editor-d06-absolute-route-usages-2026-12-21.md); D-06 OPEN.
 
 **2026-12-20 — EDT-011 / rétegfa izolálás (részkiadás):** a kijelölt részfa session-only elkülönítése és keresése kiadva; Core 743/743, Chromium 18/18, cache 19/19, isolation 3/3 és CI PASS. Runtime `517ac2e`, Worker `8aeeb0c0` 100%; [részletek](evidence/editor-d06-layer-isolation-2026-12-20.md). A teljes EDT-011 és D-06 acceptance OPEN.

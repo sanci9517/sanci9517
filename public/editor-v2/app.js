@@ -5012,6 +5012,9 @@ function initializePageStartDialog(){
     if(!cleanTitle||cleanTitle.length>160){error.textContent='Az oldal neve 1–160 karakter legyen.';error.hidden=false;title.focus();return}
     if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cleanSlug)||cleanSlug.length>80){error.textContent='A slug kisbetűt, számot és egyes kötőjeleket tartalmazhat.';error.hidden=false;slug.focus();return}
     if(!flushLayerRename()||flushRichTextDraft?.()===false){error.textContent='Előbb fejezd be a mező szerkesztését.';error.hidden=false;return}
+    if(!commitActiveInspectorControl()||inspectorValidationError()){
+      error.textContent='Az aktuális oldal egyik mezője hibás vagy nincs befejezve. Javítsd a mezőt, majd próbáld újra az új oldal létrehozását.';error.hidden=false;return;
+    }
     if(state?.persistence?.saving){error.textContent='Várd meg az aktuális mentés végét.';error.hidden=false;return}
     if(state?.persistence?.dirty){error.textContent='Előbb mentsd az aktuális módosításokat. A helyi változtatások megmaradnak.';error.hidden=false;return}
     let createdId=null;pageCreateBusy=true;syncPageStartFilter();button.disabled=true;title.disabled=true;slug.disabled=true;cards.setAttribute('aria-busy','true');$('#newPageTemplateStatus').textContent='A sablon előkészítése…';
@@ -5028,7 +5031,9 @@ function initializePageStartDialog(){
       const id=document.activePageId;
       const result=await api('/api/admin/pages',{method:'POST',body:JSON.stringify({id,title:cleanTitle,slug:cleanSlug,description:document.pages[id].metadata.description||'',isPublished:false,document,expectedListLifecycleToken:pageListLifecycleToken})});
       if(result?.data?.id!==id||result?.data?.isPublished===true)throw new Error('A szerver nem igazolta vissza az új piszkozatot. Ellenőrizd az oldallistát, mielőtt újra próbálkozol.');
-      createdId=id;void recordRecentTemplate(pageStartTemplate);dialog.close();setStatus('Új oldal piszkozatként létrehozva');await loadPages();await loadPage(id);setStatus('Új piszkozat megnyitva — mentés és publikálás külön történik.');
+      createdId=id;void recordRecentTemplate(pageStartTemplate);dialog.close();setStatus('Új oldal piszkozatként létrehozva');await loadPages();
+      if(!await loadPage(id))throw new Error('Az új piszkozat létrejött, de az aktuális Editor nem váltott át rá. Ellenőrizd az oldallistát, mielőtt újra próbálkozol.');
+      setStatus('Új piszkozat megnyitva — mentés és publikálás külön történik.');
     }catch(e){if(createdId){setStatus('A piszkozat létrejött, de nem sikerült automatikusan megnyitni. Frissítsd az oldallistát.');try{await loadPages()}catch{}}else{const code=e?.code;error.textContent=code==='PAGE_LIMIT_REACHED'?'Elérted a webhely 10 oldalas keretét. Az archivált oldalak is beleszámítanak. Frissítsd az oldallistát.':e instanceof Error?e.message:String(e);error.hidden=false;$('#newPageTemplateStatus').textContent='A létrehozás nem sikerült. A kiválasztott sablon és az űrlap adatai megmaradtak.';}}
     finally{pageCreateBusy=false;title.disabled=false;slug.disabled=false;cards.removeAttribute('aria-busy');syncPageStartFilter()}
   });

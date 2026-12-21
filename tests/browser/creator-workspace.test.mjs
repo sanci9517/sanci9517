@@ -1050,6 +1050,25 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await componentCall('alpha',token,'GET',undefined,'?expectedOwnerId='+encodeURIComponent(ownUser)+'&expectedSiteId=site-default')).status,409);
  assert.equal((await componentCall('alpha',token,'POST',{action:'create',expectedOwnerId:ownUser,expectedSiteId:ownSiteId,snapshot:componentSnapshot},'','https://foreign.test')).status,403);
  assert.equal((await componentCall('alpha',token,'POST',{action:'create',expectedOwnerId:ownUser,expectedSiteId:ownSiteId,snapshot:{...componentSnapshot,clipboard:{...componentSnapshot.clipboard,siteId:'site-default'}}})).status,400);
+ const bravoStart=(await DB.prepare("SELECT id FROM pages WHERE site_id=(SELECT id FROM sites WHERE slug='bravo') AND archived_at IS NULL ORDER BY sort_order LIMIT 1").first());
+ assert.ok(bravoStart?.id,'Bravo receives its own initial draft before opening the Visual Editor');
+ await page.context().addCookies([{name:'__Host-creator',value:other.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
+ await page.goto(origin+'/creator/bravo/editor?pageId='+bravoStart.id);
+ await page.locator('#newPage').click();
+ await page.locator('#newPageDialog[open]').waitFor();
+ await page.locator('#newPageName').fill('Bravo új oldal');
+ await page.locator('#newPageSlug').fill('bravo-uj-oldal');
+ const [bravoCreated]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/bravo/editor-pages')),page.locator('#createNewPage').click()]);
+ const bravoCreatedText=await bravoCreated.text();assert.equal(bravoCreated.status(),200,bravoCreatedText);
+ const bravoCreatedData=JSON.parse(bravoCreatedText),bravoCreatedId=bravoCreatedData.data.id;
+ await page.waitForURL(url=>url.pathname==='/creator/bravo/editor'&&url.searchParams.get('pageId')===bravoCreatedId);
+ assert.equal(bravoCreatedData.data.id,bravoCreatedId);
+ assert.equal(bravoCreatedData.data.isPublished,false);
+ assert.equal((await DB.prepare('SELECT site_id FROM pages WHERE id=?').bind(bravoCreatedId).first()).site_id,(await DB.prepare("SELECT id FROM sites WHERE slug='bravo'").first()).id);
+ assert.equal((await visitor('bravo/bravo-uj-oldal')).status,404,'Bravo draft creation does not publish automatically');
+ await page.context().addCookies([{name:'__Host-creator',value:token.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
+ await page.goto(origin+'/creator/alpha/editor?pageId='+child);
+ await heading.first().waitFor();
  assert.equal((await pageCall('alpha',token,'DELETE',{id:'missing-page',expectedOwnerUserId:ownUser,expectedVersion:1,expectedLifecycleToken:'initial'})).status,404);
  // Renaming is a draft-only change; the old live path is kept until the
  // next explicit publish. The redirect targets the current live slug.
@@ -1334,7 +1353,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/alpha/pages',{slug:'too-many',title:'Extra'},token)).status,409);
  assert.equal((await (await call('/alpha/pages',null,token)).json()).data.length,10);
  assert.equal((await pageCall('alpha',token,'POST',{...await intent(child),sourcePageId:child,title:'Túl sok',slug:'tul-sok'})).status,409);
- assert.equal((await (await call('/bravo/pages',null,other)).json()).data.length,4);
+ assert.equal((await (await call('/bravo/pages',null,other)).json()).data.length,5,'Bravo owns the Editor-created draft in its own page list');
  const brandPut=(who,cookie,body,source=origin)=>worker.fetch(new Request(origin+'/creator/'+who+'/brand',{
   method:'PUT',headers:{Origin:source,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)}),env,{});
  assert.equal((await brandPut('bravo',other,{name:'Nem saját kép',logoId:asset.id,revision:0})).status,409);
