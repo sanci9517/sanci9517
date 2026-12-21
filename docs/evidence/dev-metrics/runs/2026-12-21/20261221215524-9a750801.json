@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221215524-9a750801",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-21T21:55:24.917Z",
+  "finished_at": "2026-12-21T21:56:40.874Z",
+  "wall_seconds": 76,
+  "paused_seconds": 0,
+  "measured_seconds": 76,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "A vágólap böngészőengedély nélküli, két-tenant tesztje 3/3 PASS; bizonyíték frissítve",
+  "evidence": [
+    "tests/browser/editor-node-clipboard.test.js; docs/evidence/editor-d06-edt013-account-switch-privacy-2026-12-21.md; CI 50906113527"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "28ad970e97295ed0e852c757632836f158815c0e",
+  "finished_revision": "28ad970e97295ed0e852c757632836f158815c0e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -28,3 +28,9 @@ A session owner eltérés most lezárja a megnyitott dialógusokat, elrejti és 
 ## Státusz és korlát
 
 EDT-013 **PARTIAL**. Ez az accountváltási UI-adatvédelmi és selection munkamenet-rész, nem a teljes EDT-013, D-06, a teljes Visual Editor vagy a két-user teljes acceptance igazolása. A konszolidált kézi/fizikai Editor-elfogadás a teljes Visual Editor terv szerinti kapujáig halasztott.
+
+## Vágólap tenant-határának célzott böngésző-ellenőrzése — 2026-12-21
+
+A tulajdonosi kézi próba a böngésző vágólap-engedélye nélkül nem tudta igazolni a Ctrl+C / Ctrl+V-t. A célzott regressziós teszt ezt közvetlenül lefedi: `tests/browser/editor-node-clipboard.test.js` **3/3 PASS**. A Chromium-tesztben a `navigator.clipboard` szándékosan hiányzik; Alpha Ctrl+C után az azonos logikai page/node ID-jű Bravo fiókban a beillesztés tiltott és nem küld Save/Publish írást. Bravo a saját rétegét vágólap-API nélkül másolja/beilleszti a piszkozatba, majd Alpha-ra visszaváltáskor az újratöltött munkamenetben Bravo vágólapja nem áll vissza. A teszt az exact-SHA Editor Core CI `50906113527` sikeres futásában is benne volt.
+
+Ez az automatizált, két-tenant vágólap-ellenőrzés feloldja a böngésző-engedélytől függő **vágólap-próba** blokkolóját; a két fiókos teljes munkafolyamat, szerepjogosultság-, médiatár-, integration-, publikus paritás- és összevont kézi/fizikai elfogadás továbbra is nyitott. Ehhez a vágólap részpróbához külön tulajdonosi kézi beavatkozás nem szükséges.
