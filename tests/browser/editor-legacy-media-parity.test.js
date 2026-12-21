@@ -647,7 +647,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
 
   assert.deepEqual(externalRequests,[],'invalid media are blocked at all viewport sizes');
   const recovery=await editor.evaluate(async()=>{
-    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1&responsive-assets=v1&responsive-assets=v1');const results=[];
+    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1&responsive-assets=v1');const results=[];
     const playbackNodes=[
       {id:'historic-playback',type:'audio',props:{src:'/historic.mp3',controls:false}},
       {id:'versioned-playback',type:'audio',metadata:{editorContentVersion:1},props:{src:'/new.mp3',controls:false}}
@@ -712,7 +712,7 @@ test('legacy media source edits atomically switch URL and asset ID without stale
     ['image','src','assetId',imageId,'sample.png'],['video','src','assetId',videoId,'sample.webm'],['audio','src','assetId',audioId,'sample.wav'],['video','poster','posterAssetId',imageId,'sample.png']
   ]){
     await page.evaluate(async({type,srcKey,idKey,id})=>{
-      const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1&responsive-assets=v1&responsive-assets=v1');
+      const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1&responsive-assets=v1');
       const old='/fixture-old.svg';
       const props={src:'/independent-source.webm',poster:'/independent-poster.svg',alt:'',caption:'Megőrzött képaláírás',controls:true,[srcKey]:old,[idKey]:id};
       window.__currentMediaProps=structuredClone(props);window.__mediaCommits=[];window.__rejectMedia=false;
@@ -747,7 +747,7 @@ test('legacy media source edits atomically switch URL and asset ID without stale
     assert.equal(await page.evaluate(()=>window.__mediaCommits.length),4,'every accepted source edit remains a single model command');
   }
   await page.evaluate(async()=>{
-    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1&responsive-assets=v1&responsive-assets=v1');
+    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1&responsive-assets=v1');
     const props={src:'',assetId:'',alt:'',caption:''};window.__currentMediaProps=structuredClone(props);
     const root=renderLegacyMediaInspector({id:'blank-legacy-image',type:'image',props},next=>{window.__currentMediaProps=structuredClone(next);return true;});document.body.replaceChildren(root);
   });
