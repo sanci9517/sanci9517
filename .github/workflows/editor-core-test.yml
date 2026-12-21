@@ -24,7 +24,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Verify the Workerd Linux package lock integrity
         run: node tests/workerd-linux-optional-lock.test.js
@@ -136,7 +136,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Verify the Workerd Linux package lock integrity
         run: node tests/workerd-linux-optional-lock.test.js
