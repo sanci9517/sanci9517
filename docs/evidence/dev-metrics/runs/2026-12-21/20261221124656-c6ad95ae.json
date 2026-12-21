@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221124656-c6ad95ae",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-21T12:46:56.945Z",
+  "finished_at": "2026-12-21T12:48:17.887Z",
+  "wall_seconds": 81,
+  "paused_seconds": 0,
+  "measured_seconds": 81,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-039 Chromium referencialeltár race-fix és elavult státusz assertion CI-korrekció",
+  "evidence": [
+    "docs/evidence/editor-d06-layer-reference-usage-2026-12-20.md"
+  ],
+  "checks": "targeted Chromium 1/1 PASS; plan contract; active audit; traceability; diff-check",
+  "started_revision": "d394dea5c10e0c12623b227d8ba309b047dabaaf",
+  "finished_revision": "d394dea5c10e0c12623b227d8ba309b047dabaaf",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

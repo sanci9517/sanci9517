@@ -34,3 +34,11 @@ A réteg-hivatkozás leltár a megnyitásakor most frissíti a tenant oldallist�
 - `node --check public/editor-v2/app.js`, `npm run typecheck`, `python3 scripts/plan_contract.py`, `python3 scripts/audit-active-plan-point.py`, `python3 scripts/build-feature-traceability.py --check`, `git diff --check` és `npm run test:web013:migration-gate`: **PASS**; a terv állapota továbbra `77.44 / WEB-011 → 77.44.7.D`, elfogadás `NOT_CERTIFIED`.
 - Wrangler 4.130.0 `npx wrangler deploy --dry-run`: **PASS**, 561 fájl ellenőrizve; D1 migration futtatása nélkül. Production D1 Studio kizárólagos `SELECT` előellenőrzése 80 `d1_migrations` sort és `0078_media_asset_caption.sql` legfrissebb markert adott, `rowsWritten=0`.
 - A commit, exact-SHA CI, automatikus Worker rollout, 100%-os verzió és élő asset hash ellenőrzése a kiadás után kerül ide. Addig a release **PENDING**, éles forrás nem állítva.
+
+## Exact-SHA CI race korrekció — 2026-12-21
+
+Az `d394dea` exact-SHA Editor Core run `50802946363` shard 3-ban egy EDT-039 réteg-hivatkozás teszt azonnal olvasta a `#layerReferenceStatus` mezőt, miközben a mostantól kötelező friss tenant-katalógus aszinkron betöltése még tartott. A hiba nem adat- vagy UI-runtime regresszió: az assertion tényleges értéke a szándékos „friss oldalmodelljeinek ... töltődnek” státusz volt. A teszt most a két elvárt találat megjelenésére vár.
+
+- Célzott `tests/browser/editor-page-interactions.test.js` teszt: **1/1 PASS**, 154.6 s. A korábbi exact-SHA futásban ugyanezen fájl második tesztje PASS volt.
+- A tesztforrás frissített, projekt-generált 396 ID traceability fingerprintje; tervszerződés, aktívpont-audit, traceability és `git diff --check`: **PASS**.
+- A test-only/evidence follow-up exact-SHA CI még **PENDING**. Nem módosít runtime assetet; új Worker deploy nem szükséges.

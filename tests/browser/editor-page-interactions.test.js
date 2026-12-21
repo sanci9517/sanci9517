@@ -116,6 +116,7 @@ test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and
   await editor.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
   const usageDialog=editor.locator('#layerReferenceDialog');
   await usageDialog.waitFor({state:'visible'});
+  await editor.waitForFunction(()=>/2 hivatkozás az aktív oldalon/.test(document.querySelector('#layerReferenceStatus')?.textContent||''));
   assert.match(await editor.locator('#layerReferenceStatus').textContent(),/2 hivatkozás az aktív oldalon/,'usage list combines the same-page Page Action and anchor link');
   assert.equal(await editor.locator('#layerReferenceList li').count(),2,'the usage list contains both typed references');
   assert.match(await editor.locator('#layerReferenceList').textContent(),/Ugrás/);
