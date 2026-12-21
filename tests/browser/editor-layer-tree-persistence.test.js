@@ -332,6 +332,21 @@ test('failed account preference writes keep collapse local without changing page
   assert.deepEqual(errors,[]);
 });
 
+test('a session owner change while syncing the layer tree clears the prior account view and fences the editor',async t=>{
+  const fixture=startServer();await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id,'user-a');
+  const row=page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`);
+  await page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"] .layer-caret`).click();
+  assert.equal(await row.getAttribute('aria-expanded'),'false');
+  await page.context().addCookies([{name:'test_user',value:'user-b',url:`http://127.0.0.1:${fixture.server.address().port}`}]);
+  await page.waitForFunction(()=>document.querySelector('#elementPaletteStatus')?.textContent?.includes('fiók megváltozott'));
+  await until(async()=>await row.getAttribute('aria-expanded')==='true',`the old account collapse state must be cleared after the server detects an owner change; rows=${JSON.stringify(await page.locator('#layersTree .layer-row').evaluateAll(rows=>rows.map(item=>({id:item.dataset.nodeId,expanded:item.getAttribute('aria-expanded')}))))} errors=${JSON.stringify(errors)}`);
+  assert.deepEqual(fixture.getPreferences('user-a').layerTreeByPage,{},'owner mismatch must not persist the old account state');
+  assert.deepEqual(fixture.getPreferences('user-b').layerTreeByPage,{},'owner mismatch must not write into the new account');
+  assert.deepEqual(fixture.saveWrites,[],'account preference fencing never saves or publishes the page');
+  assert.deepEqual(errors,[]);
+});
+
 test('layer-tree account persistence enforces its bounded collapsed-node preference budget',async t=>{
   const fixture=startServer({deep:2,secondDeep:100});
   const secondChain=[fixture.second.section];

@@ -260,6 +260,7 @@ function suspendLocalCrashRecovery(){
  syncLocalRecoveryButton();
 }
 function handleEditorAccountChanged(message='A bejelentkezett fiók megváltozott. A korábbi szerkesztett változat nem írható az új fiókból. Jelentkezz vissza az eredeti fiókba, vagy tölts be egy új oldalt.'){
+ clearTimeout(accountLayerTreeTimer);accountLayerTreeTimer=null;collapsedLayerNodesByPage.clear();touchedLayerTreePages.clear();
  layerIsolationByPage.clear();
  // The custom layer clipboard is an in-memory copy of private page content.
  // Clearing it on identity loss prevents a later switch back from reviving
@@ -268,6 +269,7 @@ function handleEditorAccountChanged(message='A bejelentkezett fiók megváltozot
  stopMotionPreview(false);
  canvasAlignmentAccount.invalidate();
  suspendLocalCrashRecovery();
+ if(state)renderLayers();
  if(!state||!loadedEditorScopes.has(state))return;
  state.persistence.accountChanged=true;
  syncNodeClipboardActions();
@@ -1071,7 +1073,10 @@ function queueAccountLayerTreeWrite(preferredPageId=null){
   }).catch(error=>{
    if(error?.code==='PREFERENCES_OWNER_CHANGED'){
     accountPreferenceConflicts.add('layerTreeByPage');
-    announceAccountPreferenceConflict('A bejelentkezett fiók megváltozott. A rétegfa helyi nézete megmaradt, de nem került át másik fiókba; töltsd újra az Editort.');return;
+    handleEditorAccountChanged('A bejelentkezett fiók megváltozott. A korábbi fiók rétegfa-nézetét töröltük erről a munkamenetről; töltsd újra az Editort az új fiókhoz.');
+    paletteFavoritesUserId=null;accountWorkspaceReady=false;
+    const status=$('#elementPaletteStatus');if(status)status.textContent='A fiók megváltozott; a régi rétegfa-nézet törölve. Töltsd újra az Editort.';
+    return;
    }
    if(error?.code==='PREFERENCES_CONFLICT'){
     accountPreferenceConflicts.add('layerTreeByPage');
