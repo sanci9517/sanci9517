@@ -41,7 +41,13 @@ TRANSFERRED_LAYOUT_FILES = {
     # existing jobs without adding a runner or changing suite coverage.
     "tests/browser/editor-inspector-lifecycle.test.js": "1",
     "tests/browser/editor-page-interactions.test.js": "3",
+    # Hosted timing put this suite at 95s in shard 4; move it to shard 7.
+    "tests/browser/editor-structured-content.test.js": "7",
 }
+PARTIAL_EFFECTS_TEST = "tests/browser/editor-inspector-visual-effects-partial-types.test.js"
+# Split the exhaustive visual-effects lifecycle test across existing runners.
+# Every declared PARTIAL type still executes once, with the same assertions.
+PARTIAL_EFFECTS_SHARDS = {"0": "0", "1": "1", "6": "2", "8": "3"}
 SHARD_IDS = tuple([*PLAN, *ISOLATED_LAYOUT_SHARDS])
 REMOVED_FROM_PLAN = {
     *(path for paths in ISOLATED_LAYOUT_SHARDS.values() for path in paths),
@@ -80,6 +86,10 @@ def validate_plan(shards: dict[str, dict[str, list[str]]]) -> None:
     expected_partial_groups = list(range(8))
     if sorted(partial_groups) != expected_partial_groups:
         raise ValueError("split Editor layout plan must run all eight PARTIAL type batches exactly once")
+    if set(PARTIAL_EFFECTS_SHARDS.values()) != {"0", "1", "2", "3"}:
+        raise ValueError("split visual-effects plan must run all four PARTIAL type batches exactly once")
+    if PARTIAL_EFFECTS_TEST not in ISOLATED_LAYOUT_SHARDS.get("8", ()):
+        raise ValueError("split visual-effects plan must retain the exhaustive suite in coverage accounting")
 
 
 def main() -> int:
@@ -94,10 +104,17 @@ def main() -> int:
         print(f"Editor layout split plan is invalid: {error}", file=sys.stderr)
         return 2
 
-    if args.shard in ISOLATED_LAYOUT_SHARDS:
+    if args.shard in ISOLATED_LAYOUT_SHARDS and args.shard not in PARTIAL_EFFECTS_SHARDS:
         files = list(ISOLATED_LAYOUT_SHARDS[args.shard])
         print(f"Editor layout shard {args.shard}/11: {len(files)} isolated long-running suite(s)", flush=True)
         return runner.invoke_subreaper(files, dry_run=args.dry_run)
+
+    if args.shard in ISOLATED_LAYOUT_SHARDS:
+        print(f"Editor layout shard {args.shard}/11: distributed visual-effects PARTIAL batch={PARTIAL_EFFECTS_SHARDS[args.shard]}", flush=True)
+        return runner.invoke_subreaper(
+            [PARTIAL_EFFECTS_TEST], dry_run=args.dry_run,
+            env_overrides={"EDITOR_PARTIAL_EFFECTS_SHARD": PARTIAL_EFFECTS_SHARDS[args.shard]},
+        )
 
     base_id, layout, preview, partial_index = files_for(shards, args.shard)
     print(
@@ -108,6 +125,13 @@ def main() -> int:
     result = runner.invoke_subreaper(layout, dry_run=args.dry_run)
     if result != 0:
         return result
+    if args.shard in PARTIAL_EFFECTS_SHARDS:
+        result = runner.invoke_subreaper(
+            [PARTIAL_EFFECTS_TEST], dry_run=args.dry_run,
+            env_overrides={"EDITOR_PARTIAL_EFFECTS_SHARD": PARTIAL_EFFECTS_SHARDS[args.shard]},
+        )
+        if result != 0:
+            return result
     if partial_index is not None:
         result = runner.invoke_subreaper(
             [runner.PARTIAL_TYPES_TEST], dry_run=args.dry_run,

@@ -13,7 +13,11 @@ import {getElementCapability} from '../../public/editor-v2/core/capability-matri
 import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
-const editablePartialTypeCount=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL').length;
+const partialEffectsShard=process.env.EDITOR_PARTIAL_EFFECTS_SHARD===undefined?null:Number(process.env.EDITOR_PARTIAL_EFFECTS_SHARD);
+if(partialEffectsShard!==null&&(!Number.isInteger(partialEffectsShard)||partialEffectsShard<0||partialEffectsShard>3))throw new Error('EDITOR_PARTIAL_EFFECTS_SHARD must be an integer from 0 to 3');
+const editablePartialTypes=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL');
+const selectedPartialTypes=partialEffectsShard===null?editablePartialTypes:editablePartialTypes.filter((_,index)=>index%4===partialEffectsShard);
+const editablePartialTypeCount=selectedPartialTypes.length;
 
 test('all PARTIAL types preserve three-breakpoint visual effects across Save, Publish, reset, and Undo/Redo',async t=>{
   const model=createEditorState(createDocument());
@@ -22,6 +26,7 @@ test('all PARTIAL types preserve three-breakpoint visual effects across Save, Pu
   const authoredTypes=new Set(['heading','text','richtext','link','button']);
   for(const type of Object.values(NODE_TYPES)){
     if(type===NODE_TYPES.ROOT||getElementCapability(type).status!=='PARTIAL')continue;
+    if(!selectedPartialTypes.includes(type))continue;
     addCapabilityFixture(model,type,rootId,{authored:authoredTypes.has(type)});
     const id=model.selection.primaryId;
     if(type==='richtext')execute(model,{type:'richtext.content.set',payload:{nodeId:id,document:plainTextToRichText('Inspector-típus próba')}});

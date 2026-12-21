@@ -76,7 +76,9 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
         layout_counts = [len(split.files_for(shards, shard_id)[1]) for shard_id in split.PLAN]
         isolated_count = sum(len(files) for files in split.ISOLATED_LAYOUT_SHARDS.values())
         self.assertEqual(sum(layout_counts) + isolated_count, sum(len(value["layout"]) for value in shards.values()))
-        self.assertLessEqual(max(layout_counts) - min(layout_counts), 4)
+        # One historically 95s suite is weighted to the faster job 7 even
+        # though the manifest file-count difference rises by one.
+        self.assertLessEqual(max(layout_counts) - min(layout_counts), 5)
         isolated = {path for paths in split.ISOLATED_LAYOUT_SHARDS.values() for path in paths}
         self.assertEqual(isolated, split.REMOVED_FROM_PLAN - set(split.TRANSFERRED_LAYOUT_FILES))
         self.assertTrue(all(path not in split.files_for(shards, shard_id)[1] for shard_id in split.PLAN for path in isolated))
@@ -86,6 +88,9 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
         self.assertIn("tests/browser/editor-inspector-lifecycle.test.js", split.files_for(shards, "1")[1])
         self.assertNotIn("tests/browser/editor-inspector-lifecycle.test.js", split.files_for(shards, "0")[1])
         self.assertIn("tests/browser/editor-page-interactions.test.js", split.files_for(shards, "3")[1])
+        self.assertIn("tests/browser/editor-structured-content.test.js", split.files_for(shards, "7")[1])
+        self.assertNotIn("tests/browser/editor-structured-content.test.js", split.files_for(shards, "4")[1])
+        self.assertEqual(set(split.PARTIAL_EFFECTS_SHARDS.values()), {"0", "1", "2", "3"})
 
         for shard_id in split.SHARD_IDS:
             result = subprocess.run(
@@ -94,6 +99,9 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f"Editor layout shard {shard_id}/11", result.stdout)
+            if shard_id in split.PARTIAL_EFFECTS_SHARDS:
+                self.assertIn("EDITOR_PARTIAL_EFFECTS_SHARD=" + split.PARTIAL_EFFECTS_SHARDS[shard_id], result.stdout)
+                self.assertIn(split.PARTIAL_EFFECTS_TEST, result.stdout)
 
     def test_split_test_files_keeps_node_options_and_each_file(self):
         spec = importlib.util.spec_from_file_location("runner", RUNNER)
