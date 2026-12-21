@@ -28,14 +28,16 @@ PLAN = {
 }
 ISOLATED_LAYOUT_SHARDS = {
     "12": ("tests/browser/editor-inspector-visual-effects-partial-types.test.js",),
-    "13": ("tests/browser/editor-inspector-background-image-partial-types.test.js",),
-    "14": ("tests/browser/editor-workspace-appearance.test.js",),
     "15": (
         "tests/browser/editor-inspector-opacity-shadow-reset.test.js",
         "tests/browser/editor-content-system.test.js",
         "tests/browser/editor-inspector-breakpoint-lifecycle.test.js",
     ),
 }
+BACKGROUND_IMAGE_TEST = "tests/browser/editor-inspector-background-image-partial-types.test.js"
+WORKSPACE_APPEARANCE_TEST = "tests/browser/editor-workspace-appearance.test.js"
+SPLIT_LAYOUT_FILES = {BACKGROUND_IMAGE_TEST, WORKSPACE_APPEARANCE_TEST}
+SPLIT_SUITE_SHARDS = {"8": 0, "9": 1, "10": 2, "11": 3}
 TRANSFERRED_LAYOUT_FILES = {
     # This hosted test took 206s; move it to one of the lightest
     # existing jobs without adding a runner or changing suite coverage.
@@ -51,10 +53,11 @@ PARTIAL_EFFECTS_TEST = "tests/browser/editor-inspector-visual-effects-partial-ty
 PARTIAL_EFFECTS_SHARDS = {"12": "0", "13": "1", "14": "2", "15": "3"}
 MEDIA_STORAGE_TEST = "tests/browser/media-worker-storage.test.mjs"
 MEDIA_STORAGE_SHARD = "12"
-SHARD_IDS = tuple([*PLAN, *ISOLATED_LAYOUT_SHARDS])
+SHARD_IDS = tuple(str(index) for index in range(16))
 REMOVED_FROM_PLAN = {
     *(path for paths in ISOLATED_LAYOUT_SHARDS.values() for path in paths),
     *TRANSFERRED_LAYOUT_FILES,
+    *SPLIT_LAYOUT_FILES,
 }
 
 
@@ -81,7 +84,11 @@ def validate_plan(shards: dict[str, dict[str, list[str]]]) -> None:
         if partial_index is not None:
             partial_groups.append(partial_index)
     expected_layout = [path for group in shards.values() for path in group["layout"]]
-    actual_layout = [*layout, *(path for paths in ISOLATED_LAYOUT_SHARDS.values() for path in paths)]
+    actual_layout = [
+        *layout,
+        *(path for paths in ISOLATED_LAYOUT_SHARDS.values() for path in paths),
+        *SPLIT_LAYOUT_FILES,
+    ]
     expected_preview = [path for group in shards.values() for path in group["preview"]]
     if len(actual_layout) != len(set(actual_layout)) or set(actual_layout) != set(expected_layout):
         raise ValueError("split Editor layout plan must cover every original layout file exactly once")
@@ -115,7 +122,7 @@ def main() -> int:
         print(f"Editor layout shard {args.shard}/15: {len(files)} isolated long-running suite(s)", flush=True)
         return runner.invoke_subreaper(files, dry_run=args.dry_run)
 
-    if args.shard in ISOLATED_LAYOUT_SHARDS:
+    if args.shard in PARTIAL_EFFECTS_SHARDS and args.shard not in PLAN:
         print(f"Editor layout shard {args.shard}/15: distributed visual-effects PARTIAL batch={PARTIAL_EFFECTS_SHARDS[args.shard]}", flush=True)
         result = runner.invoke_subreaper(
             [PARTIAL_EFFECTS_TEST], dry_run=args.dry_run,
@@ -124,6 +131,8 @@ def main() -> int:
         if result != 0:
             return result
         if args.shard == MEDIA_STORAGE_SHARD:
+            return result
+        if args.shard not in ISOLATED_LAYOUT_SHARDS:
             return result
         return runner.invoke_subreaper(list(ISOLATED_LAYOUT_SHARDS[args.shard]), dry_run=args.dry_run)
 
@@ -150,7 +159,27 @@ def main() -> int:
         )
         if result != 0:
             return result
-    return runner.invoke_subreaper(preview, with_loader=True, dry_run=args.dry_run)
+    result = runner.invoke_subreaper(preview, with_loader=True, dry_run=args.dry_run)
+    if result != 0 or args.shard not in SPLIT_SUITE_SHARDS:
+        return result
+
+    suite_part = SPLIT_SUITE_SHARDS[args.shard]
+    result = runner.invoke_subreaper(
+        [BACKGROUND_IMAGE_TEST], dry_run=args.dry_run,
+        env_overrides={
+            "EDITOR_BACKGROUND_IMAGE_TYPE_SHARD_INDEX": str(suite_part),
+            "EDITOR_BACKGROUND_IMAGE_TYPE_SHARD_COUNT": str(len(SPLIT_SUITE_SHARDS)),
+        },
+    )
+    if result != 0:
+        return result
+    return runner.invoke_subreaper(
+        [WORKSPACE_APPEARANCE_TEST], dry_run=args.dry_run,
+        env_overrides={
+            "EDITOR_WORKSPACE_TEST_SHARD_INDEX": str(suite_part),
+            "EDITOR_WORKSPACE_TEST_SHARD_COUNT": str(len(SPLIT_SUITE_SHARDS)),
+        },
+    )
 
 
 if __name__ == "__main__":

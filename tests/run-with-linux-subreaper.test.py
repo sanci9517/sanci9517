@@ -75,16 +75,22 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
         self.assertEqual(set(split.SHARD_IDS), {str(index) for index in range(16)})
         layout_counts = [len(split.files_for(shards, shard_id)[1]) for shard_id in split.PLAN]
         isolated_count = sum(len(files) for files in split.ISOLATED_LAYOUT_SHARDS.values())
-        self.assertEqual(sum(layout_counts) + isolated_count, sum(len(value["layout"]) for value in shards.values()))
+        self.assertEqual(sum(layout_counts) + isolated_count + len(split.SPLIT_LAYOUT_FILES), sum(len(value["layout"]) for value in shards.values()))
         # A few long files are deliberately moved by hosted-time weight, so
         # the file-count balance is secondary to observed elapsed time.
         self.assertLessEqual(max(layout_counts) - min(layout_counts), 6)
         isolated = {path for paths in split.ISOLATED_LAYOUT_SHARDS.values() for path in paths}
-        self.assertEqual(isolated, split.REMOVED_FROM_PLAN - set(split.TRANSFERRED_LAYOUT_FILES))
+        self.assertEqual(isolated, split.REMOVED_FROM_PLAN - set(split.TRANSFERRED_LAYOUT_FILES) - split.SPLIT_LAYOUT_FILES)
         self.assertTrue(all(path not in split.files_for(shards, shard_id)[1] for shard_id in split.PLAN for path in isolated))
         for shard_id, files in split.ISOLATED_LAYOUT_SHARDS.items():
             self.assertEqual(split.SHARD_IDS[int(shard_id)], shard_id)
             self.assertEqual(len(files), 3 if shard_id == "15" else 1)
+        self.assertEqual(set(split.SPLIT_SUITE_SHARDS), {"8", "9", "10", "11"})
+        self.assertEqual(set(split.SPLIT_SUITE_SHARDS.values()), {0, 1, 2, 3})
+        self.assertEqual(split.SPLIT_LAYOUT_FILES, {
+            "tests/browser/editor-inspector-background-image-partial-types.test.js",
+            "tests/browser/editor-workspace-appearance.test.js",
+        })
         self.assertIn("tests/browser/editor-inspector-lifecycle.test.js", split.files_for(shards, "1")[1])
         self.assertNotIn("tests/browser/editor-inspector-lifecycle.test.js", split.files_for(shards, "0")[1])
         self.assertIn("tests/browser/editor-page-interactions.test.js", split.files_for(shards, "10")[1])
@@ -109,6 +115,12 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
                 self.assertIn(split.PARTIAL_EFFECTS_TEST, result.stdout)
                 if shard_id == split.MEDIA_STORAGE_SHARD:
                     self.assertEqual(result.stdout.count(split.PARTIAL_EFFECTS_TEST), 1)
+            if shard_id in split.SPLIT_SUITE_SHARDS:
+                self.assertIn(split.BACKGROUND_IMAGE_TEST, result.stdout)
+                self.assertIn(split.WORKSPACE_APPEARANCE_TEST, result.stdout)
+                suite_part = str(split.SPLIT_SUITE_SHARDS[shard_id])
+                self.assertIn("EDITOR_BACKGROUND_IMAGE_TYPE_SHARD_INDEX=" + suite_part, result.stdout)
+                self.assertIn("EDITOR_WORKSPACE_TEST_SHARD_INDEX=" + suite_part, result.stdout)
 
     def test_split_test_files_keeps_node_options_and_each_file(self):
         spec = importlib.util.spec_from_file_location("runner", RUNNER)

@@ -14,7 +14,11 @@ import {listProperties} from '../../public/editor-v2/core/property-registry.js?v
 import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
-const editablePartialTypeCount=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL').length;
+const allEditablePartialTypes=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL');
+const backgroundTypeShardCount=Number(process.env.EDITOR_BACKGROUND_IMAGE_TYPE_SHARD_COUNT||1);
+const backgroundTypeShardIndex=Number(process.env.EDITOR_BACKGROUND_IMAGE_TYPE_SHARD_INDEX||0);
+if(!Number.isInteger(backgroundTypeShardCount)||backgroundTypeShardCount<1||backgroundTypeShardCount>8||!Number.isInteger(backgroundTypeShardIndex)||backgroundTypeShardIndex<0||backgroundTypeShardIndex>=backgroundTypeShardCount)throw new Error('Invalid Inspector background image type shard');
+const editablePartialTypes=allEditablePartialTypes.filter((_,index)=>index%backgroundTypeShardCount===backgroundTypeShardIndex);
 const backgroundAssets={
   desktop:{id:'a44f0ce3-6273-4a8f-991e-572c4a89cdd4',name:'Inspector-mátrix asztali háttér.png',color:'#16a34a'},
   tablet:{id:'a44f0ce3-6273-4a8f-991e-572c4a89cdd5',name:'Inspector-mátrix tablet háttér.png',color:'#2563eb'},
@@ -26,8 +30,7 @@ test('background image media picker reaches Canvas, draft and public renderer fo
   const pageId=model.document.activePageId,rootId=model.document.pages[pageId].rootId;
   const nodes=[{type:NODE_TYPES.ROOT,id:rootId}];
   const authoredTypes=new Set(['heading','text','richtext','link','button']);
-  for(const type of Object.values(NODE_TYPES)){
-    if(type===NODE_TYPES.ROOT||getElementCapability(type).status!=='PARTIAL')continue;
+  for(const type of editablePartialTypes){
     addCapabilityFixture(model,type,rootId,{authored:authoredTypes.has(type)});
     const id=model.selection.primaryId;
     if(type==='richtext')execute(model,{type:'richtext.content.set',payload:{nodeId:id,document:plainTextToRichText('Inspector háttér teszt')}});
@@ -36,8 +39,8 @@ test('background image media picker reaches Canvas, draft and public renderer fo
     nodes.push({type,id});
   }
   const applicable=nodes.filter(({type})=>listProperties({nodeType:type}).some(property=>property.id==='background.image'));
-  assert.equal(nodes.length,1+editablePartialTypeCount,'fixture contains root and all editable PARTIAL types');
-  assert.equal(applicable.length,1+editablePartialTypeCount,'root and all current PARTIAL types register the background image field');
+  assert.equal(nodes.length,1+editablePartialTypes.length,'fixture contains root and the assigned editable PARTIAL types');
+  assert.equal(applicable.length,1+editablePartialTypes.length,'root and assigned PARTIAL types register the background image field');
 
   let draft=structuredClone(model.document),published=structuredClone(draft),version=1;
   const server=createServer(async(req,res)=>{

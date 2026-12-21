@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
-import {after,test} from 'node:test';
+import {after,test as registerTest} from 'node:test';
 import {chromium} from 'playwright';
 import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import {activePage,createEditorState} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
@@ -13,6 +13,15 @@ import {workspacePreferenceStorageKey} from '../../public/editor-v2/ui/workspace
 
 const root=resolve(import.meta.dirname,'../../public');
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
+const workspaceTestShardCount=Number(process.env.EDITOR_WORKSPACE_TEST_SHARD_COUNT||1);
+const workspaceTestShardIndex=Number(process.env.EDITOR_WORKSPACE_TEST_SHARD_INDEX||0);
+if(!Number.isInteger(workspaceTestShardCount)||workspaceTestShardCount<1||workspaceTestShardCount>8||!Number.isInteger(workspaceTestShardIndex)||workspaceTestShardIndex<0||workspaceTestShardIndex>=workspaceTestShardCount)throw new Error('Invalid Editor workspace test shard');
+let workspaceTestIndex=0;
+function test(name,fn){
+  const index=workspaceTestIndex++;
+  const selected=index%workspaceTestShardCount===workspaceTestShardIndex;
+  return registerTest(name,{skip:!selected},fn);
+}
 let browserPromise;
 function getBrowser(){
   browserPromise??=chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
