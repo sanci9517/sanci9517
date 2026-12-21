@@ -22,7 +22,16 @@ Az ellenőrzött domain-leltár elérhetetlenségét a figyelmeztetés jelzi, me
 
 ## Kiadás
 
-Runtime módosítás. A dry-run és SELECT-only D1 előellenőrzés PASS; a távoli commit, GitHub exact-SHA CI, Worker rollout/health/live asset SHA ellenőrzés még PENDING. D1-en nem történt írás vagy migráció, R2-művelet és új fizetős szolgáltatás nem része a módosításnak.
+Runtime commitok: `58323af5117b18a7603d5a09c18e807162175509` és a katalógus-slug azonosságot szigorító `853865cfc24c4660d63b2602f7286c31242976e9`, normál fast-forward push a `v2/foundation` ágra.
+
+Az első `58323af` Canonical Plan futása `50779006679` a rövid terv 52,116 bájtos CI-méretküszöbe miatt fail lett. A státusz sorokat tömörítő `853865c` commit a tervet 51,996 bájtra csökkentette; az exact-SHA Canonical Plan újrafutás `50779680415` PASS. A funkciót nem változtató korrekció után az exact-SHA kapuk mind PASS:
+
+- [Editor Core](https://github.com/sanci9517/sanci9517/actions/runs/50779680526) — 13/13 job, 12/12 layout shard PASS.
+- [F0 baseline](https://github.com/sanci9517/sanci9517/actions/runs/50779680532), [Canonical Plan](https://github.com/sanci9517/sanci9517/actions/runs/50779680415), [aktívpont-audit](https://github.com/sanci9517/sanci9517/actions/runs/50779680338), [Twitch Integration](https://github.com/sanci9517/sanci9517/actions/runs/50779680390) és [Production Worker source smoke](https://github.com/sanci9517/sanci9517/actions/runs/50779680440) — PASS.
+
+Cloudflare `sanci9517-streamer-brand`: Worker verzió `6b5d3135-797b-458e-ba92-735ec87f0be4`, 100% traffic (2026-12-21 10:24:40 UTC). `/api/health` HTTP 200. A production smoke és közvetlen byte-ellenőrzés szerint a live assetek az exact forrás SHA-256 értékeit adják: `app.js` `37f15a8bf5ec7e65ce3480233f566243c35692de2dde06239c6320af9c10524f`; `core/design-audit.js` `b2c1f7ba1f9849f8939eb000fdb2891fb5a2d652b45e207de2822bac44d435a4`; `core/page-reference-usages.js` `6746eb4d1ed540ff6067d2294fcab126296e11201b8a0598cb8971bd200c5142`.
+
+A Cloudflare D1 Studio SELECT-only elő- és utóellenőrzés egyaránt 80 migrációt, legutóbbi `0078_media_asset_caption.sql` sort és `rowsWritten=0` értéket adott. D1 írás/migráció, R2-művelet és új fizetős szolgáltatás nem történt.
 
 ## Állapot és nyitott elfogadás
 
