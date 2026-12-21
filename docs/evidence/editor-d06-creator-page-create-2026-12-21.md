@@ -28,3 +28,11 @@
 - Production D1 utóellenőrzés kizárólag SELECT-tel: 80 migráció, legfrissebb `0078_media_asset_caption.sql`; SANCI 27 aktív/19 publikált oldal, Tina 10 aktív/9 publikált oldal, 1 verified domain. Minden lekérdezés `rowsWritten=0`; migráció, D1-írás, R2-változtatás és fizetős szolgáltatás nem történt.
 
 A teljes Visual Editor/D-06 kézi elfogadása továbbra nyitott. Ez a slice bizonyítja az automatikus két-tenant útvonalat; nem tanúsítja a teljes D-01–D-07 képességkészletet, a minden viewporton végzett tulajdonosi vizuális ellenőrzést vagy a teljes 48.A elfogadást.
+
+## 2026-12-21 — második Creator Editor Save/reload kiegészítő próba
+
+A Bravo fiók az Editorból létrehozott, üres saját piszkozatába beszúrt és átírt egy címsort. A valós Creator Worker útvonalon végrehajtott Save után a lokális Miniflare D1-ben a címsor pontos Page Model szövege a Bravo `site_id`-jú oldal `props.text` mezőjében szerepelt. A `published_content_json` továbbra is üres maradt. Editor újratöltés után ugyanazon tenant saját oldala és címsora jelent meg, a publikus `/bravo/bravo-uj-oldal` továbbra is HTTP 404 volt. Utána a teszt visszaváltott az Alpha fiókra, és a korábbi Alpha munkafolyamat folytatódott.
+
+- Friss kétfiókos Chromium/Worker/Miniflare D1 regresszió: **1/1 PASS (225.7 s)**. Ez a futás a teljes `registration, isolation, revocation and rollback` forgatókönyvet is végigvitte; minden új assertion PASS.
+- A módosított teszt JS-szintaxisa, kanonikus tervkapu, aktívpont-audit, 396 ID traceability és `git diff --check` PASS.
+- Ez test/evidence változás. Nincs production D1/R2 művelet, migration, runtime asset-módosítás vagy Worker deploy. A fennmaradó teljes D-06, 48.A, Editor és kézi fizikai eszközös elfogadás OPEN / NOT CERTIFIED.
