@@ -28,7 +28,26 @@ import { validatePublishDocument } from '../../../src/core/editor-validation.ts'
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectPageAnchorReferences} from '../core/page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
-import {collectPageReferenceUsages,collectPageRouteAnchorUsages} from '../core/page-reference-usages.js?v=20261221-edt011-social-page-route-usage-v1';
+import {collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages} from '../core/page-reference-usages.js?v=20261221-edt011-slug-route-dependency-preview-v1';
+
+test('EDT-011 page slug dependency preview inventories tenant-local route links and fails closed on incomplete catalogs',()=>{
+  const first=createPage({id:'target-page',name:'Céloldal',slug:'cel'}),second=createPage({id:'source-page',name:'Forrásoldal',slug:'forras'});
+  const root=second.nodes[second.rootId],relative=createNode(NODE_TYPES.LINK,{parentId:root.id,name:'Belső link',props:{href:'/p/cel?utm=private#resz'}}),absolute=createNode(NODE_TYPES.BUTTON,{parentId:root.id,name:'Domain link',props:{href:'https://creator.example/p/cel#resz'}}),foreign=createNode(NODE_TYPES.LINK,{parentId:root.id,name:'Külső link',props:{href:'https://foreign.example/p/cel'}});
+  for(const node of [relative,absolute,foreign]){second.nodes[node.id]=node;root.children.push(node.id)}
+  const catalog=[{id:first.id,slug:first.slug,page:first},{id:second.id,slug:second.slug,page:second}],before=JSON.stringify(catalog);
+  const result=collectPageSlugUsages(catalog,first.id,'cel',['https://creator.example']);
+  assert.equal(result.complete,true);
+  assert.deepEqual(result.references.map(({sourcePageId,sourceId,href,displayHref})=>({sourcePageId,sourceId,href,displayHref})),[
+    {sourcePageId:second.id,sourceId:relative.id,href:'/p/cel?utm=private#resz',displayHref:'/p/cel#resz'},
+    {sourcePageId:second.id,sourceId:absolute.id,href:'https://creator.example/p/cel#resz',displayHref:'https://creator.example/p/cel#resz'}
+  ]);
+  assert.equal(JSON.stringify(catalog),before,'preview is read-only');
+  assert.equal(collectPageSlugUsages(catalog,'missing-page','cel').complete,false,'missing target page fails closed');
+  assert.equal(collectPageSlugUsages([...catalog,{id:'duplicate',slug:'cel',page:{...first,id:'duplicate'}}],first.id,'cel').complete,false,'ambiguous routes fail closed');
+  assert.equal(collectPageSlugUsages([...catalog,{id:'broken',slug:'broken',page:{id:'broken',nodes:null}}],first.id,'cel').complete,false,'partial catalogs are never shown as complete');
+  relative.props.href=17;
+  assert.equal(collectPageSlugUsages(catalog,first.id,'cel').complete,false,'malformed typed link data fails closed');
+});
 
 test('selected layer reference inventory lists Page Actions and same-page anchors without changing the model',()=>{
   const document=createDocument(),page=document.pages[document.activePageId],root=page.nodes[page.rootId];

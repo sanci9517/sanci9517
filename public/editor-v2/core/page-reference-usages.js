@@ -138,6 +138,38 @@ export function collectPageRouteLinks(page,budget={scanned:0},origin=null){
   return collectPageRouteUsages(page,null,null,budget,true,origin);
 }
 
+/** Read-only incoming route inventory for a page slug change. Every page in
+ * the supplied tenant catalog must be valid; partial results could hide a
+ * draft link that the slug change would strand. */
+export function collectPageSlugUsages(pageCatalog,targetPageId,targetSlug,origin=null){
+  if(!Array.isArray(pageCatalog)||pageCatalog.length<1||pageCatalog.length>MAX_CATALOG_PAGES||
+    typeof targetPageId!=='string'||!targetPageId||typeof targetSlug!=='string'||!/^([a-z0-9]+(?:-[a-z0-9]+)*)$/.test(targetSlug))
+    return failure('Az oldalútvonal-hivatkozások nem vizsgálhatók teljesen.');
+  const trustedOrigins=origin instanceof Set?origin:normalizeTrustedOrigins(origin),ids=new Set(),slugs=new Map();let targets=0;
+  for(const item of pageCatalog){
+    if(!isRecord(item)||typeof item.id!=='string'||!item.id||ids.has(item.id)||typeof item.slug!=='string'||
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.slug)||!isRecord(item.page)||item.page.id!==item.id||
+      !isRecord(item.page.nodes)||Object.keys(item.page.nodes).length>MAX_PAGE_NODE_COUNT)
+      return failure('Az oldalkatalógus hiányos vagy hibás; részleges lista nem jeleníthető meg.');
+    ids.add(item.id);const matches=slugs.get(item.slug)||[];matches.push(item);slugs.set(item.slug,matches);
+    if(item.id===targetPageId&&item.slug===targetSlug)targets++;
+  }
+  if(targets!==1||!ids.has(targetPageId)||[...slugs.values()].some(items=>items.length!==1))return failure('A céloldal útvonala hiányzik vagy nem egyedi.');
+  const references=[],budget={scanned:0};
+  for(const item of pageCatalog){
+    const result=collectPageRouteLinks(item.page,budget,trustedOrigins);
+    if(!result.complete)return failure(result.reason||'Az oldalútvonal-hivatkozások nem vizsgálhatók teljesen.');
+    for(const reference of result.references){
+      if(reference.targetSlug!==targetSlug)continue;
+      if(references.length>=MAX_REFERENCES)return failure('Túl sok oldalútvonal-hivatkozás van az előnézet korlátjához.');
+      references.push({sourcePageId:item.id,sourcePageName:pageName(item.page),sourceId:reference.sourceId,sourceName:reference.sourceName,
+        href:reference.href,displayHref:reference.displayHref,location:reference.location,targetSlug});
+    }
+  }
+  references.sort((a,b)=>a.sourcePageName.localeCompare(b.sourcePageName,'hu')||a.sourceName.localeCompare(b.sourceName,'hu')||a.sourceId.localeCompare(b.sourceId));
+  return {complete:true,targetPageId,targetSlug,references};
+}
+
 /** Read-only inventory of Page Actions and anchors to one layer on one page. */
 export function collectPageReferenceUsages(page,targetId,pageCatalog=[],origin=null){
   if(!page||!isRecord(page.nodes)||Object.keys(page.nodes).length>MAX_PAGE_NODE_COUNT||typeof targetId!=='string'||!page.nodes[targetId])

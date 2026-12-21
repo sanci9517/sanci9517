@@ -6,6 +6,8 @@
 
 **2026-12-21 — EDT-041:** [új Editor-piszkozat](evidence/editor-d06-creator-page-create-2026-12-21.md); D-06 OPEN.
 
+**2026-12-21 — EDT-011:** [slug hivatkozási előnézet](evidence/editor-d06-page-slug-route-dependencies-2026-12-21.md); D-06 OPEN.
+
 **2026-12-21 — EDT-011:** same-origin abszolút horgony [leltára](evidence/editor-d06-absolute-route-usages-2026-12-21.md); D-06 OPEN.
 
 **2026-12-20 — EDT-011 / rétegfa izolálás (részkiadás):** a kijelölt részfa session-only elkülönítése és keresése kiadva; Core 743/743, Chromium 18/18, cache 19/19, isolation 3/3 és CI PASS. Runtime `517ac2e`, Worker `8aeeb0c0` 100%; [részletek](evidence/editor-d06-layer-isolation-2026-12-20.md). A teljes EDT-011 és D-06 acceptance OPEN.
