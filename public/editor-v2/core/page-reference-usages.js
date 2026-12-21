@@ -2,6 +2,7 @@ import {PAGE_ACTIONS} from './page-interactions.js?v=20261208-editor-d-function-
 import {effectiveAnchorId} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {collectPageAnchorReferences} from './page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
+import {socialLinkUrl} from './social-links.js';
 
 const MAX_REFERENCES=5000;
 const MAX_REFERENCE_SCAN=50000;
@@ -84,6 +85,18 @@ function collectPageRouteUsages(page,targetSlug,targetAnchorId,budget,includePag
         for(const field of ['href','url']){
           const error=inspectOptional(source,item[field],['props','items',String(index),field]);if(error)return failure(error);
         }
+      }
+    }
+    if(props.socialLinks!==undefined){
+      if(!isRecord(props.socialLinks)||!Array.isArray(props.socialLinks.items)||props.socialLinks.items.length>12)
+        return failure('A közösségi hivatkozáslista nem vizsgálható teljesen.');
+      for(let index=0;index<props.socialLinks.items.length;index++){
+        const item=props.socialLinks.items[index];
+        if(!isRecord(item))return failure('Egy közösségi hivatkozáselem hibás.');
+        if(item.href!==undefined&&typeof item.href!=='string')return failure('Egy közösségi hivatkozásmező hibás; a lista teljessége nem garantálható.');
+        const href=socialLinkUrl(item.href,item.platform);
+        if(!href)continue;
+        const error=inspect(source,href,['props','socialLinks','items',String(index),'href']);if(error)return failure(error);
       }
     }
     if(props.richText!==undefined){

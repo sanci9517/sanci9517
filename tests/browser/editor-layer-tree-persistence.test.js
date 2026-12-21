@@ -27,9 +27,9 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,verifiedRouteOrigins=[]}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,crossPageSocialReference=false,verifiedRouteOrigins=[]}={}){
   const first=treePage('page_first','Első oldal',{deep});
-  if(crossPageReference){first.page.slug='first-page';first.section.accessibility={...(first.section.accessibility||{}),id:'usage-anchor'};}
+  if(crossPageReference||crossPageSocialReference){first.page.slug='first-page';first.section.accessibility={...(first.section.accessibility||{}),id:'usage-anchor'};}
   for(let index=0;index<firstSiblings;index++){
     const node=createNode(NODE_TYPES.TEXT,{name:`Lista elem ${String(index+1).padStart(4,'0')}`,parentId:first.page.rootId,props:{text:`Elem ${index+1}`}});
     first.page.nodes[node.id]=node;first.page.nodes[first.page.rootId].children.push(node.id);
@@ -38,9 +38,14 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
   first.leaf.props.text=firstLeafText;
   const second=treePage('page_second','Második oldal',{deep:secondDeep});
   let crossPageLink=null;
+  let crossPageSocial=null;
   if(crossPageReference){
     crossPageLink=createNode(NODE_TYPES.LINK,{name:'Másik oldal hivatkozása',parentId:second.page.nodes[second.page.rootId].id,props:{text:'Ugrás a célhoz',href:'/p/first-page#usage-anchor'}});
     second.page.nodes[crossPageLink.id]=crossPageLink;second.page.nodes[second.page.rootId].children.push(crossPageLink.id);
+  }
+  if(crossPageSocialReference){
+    crossPageSocial=createNode(NODE_TYPES.SOCIAL,{name:'Weboldal közösségi hivatkozása',parentId:second.page.rootId,props:{socialLinks:{version:1,variant:'pills',layout:'wrap',showIcons:true,items:[{id:'website-target',platform:'website',label:'Céloldal',href:'/p/first-page#usage-anchor',newWindow:false}]}}});
+    second.page.nodes[crossPageSocial.id]=crossPageSocial;second.page.nodes[second.page.rootId].children.push(crossPageSocial.id);
   }
   if(structured){
     const table=createNode(NODE_TYPES.TABLE,{name:'Strukturált táblázat',parentId:first.section.id,metadata:{contentVersion:1},props:{caption:'Márka',rows:[['Márka','Más'],['Adat','Márka']],header:true}});
@@ -91,7 +96,7 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
     try{res.setHeader('content-type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
     catch{return res.writeHead(404).end()}
   });
-  return {server,first,second,crossPageLink,draft,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
+  return {server,first,second,crossPageLink,crossPageSocial,draft,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
 }
 
 async function openPage(t,fixture,pageId,userId='user-a'){
@@ -166,6 +171,27 @@ test('layer reference inventory opens a verified custom-domain route anchor with
   assert.match(await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.crossPageLink.id}"]`).getAttribute('class'),/\bactive\b/,'the source layer is selected after navigation');
   assert.equal(await editor.page.locator('.page-row.active strong').textContent(),'Második oldal','the source layer opens on its own page');
   assert.equal(fixture.saveWrites.length,0,'reference navigation does not save the source draft');
+  assert.deepEqual(editor.errors,[]);
+});
+
+test('layer reference inventory opens a social website route anchor without saving or publishing',async t=>{
+  const fixture=startServer({crossPageSocialReference:true,verifiedRouteOrigins:['https://creator.example.test']});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  fixture.draft.pages[fixture.second.page.id].nodes[fixture.crossPageSocial.id].props.socialLinks.items[0].href='https://creator.example.test/p/first-page?from=social#usage-anchor';
+  const editor=await openPage(t,fixture,fixture.first.page.id);
+  await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
+  await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
+  await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
+  assert.match(await editor.page.locator('#layerReferenceStatus').textContent(),/1 oldalútvonal/);
+  assert.match(await editor.page.locator('#layerReferenceList').textContent(),/Weboldal közösségi hivatkozása/);
+  assert.doesNotMatch(await editor.page.locator('#layerReferenceList').textContent(),/from=social/,'social route query values stay hidden');
+  const referenceButton=editor.page.locator(`#layerReferenceList [data-reference-source-id="${fixture.crossPageSocial.id}"]`);
+  assert.equal(await referenceButton.getAttribute('data-reference-source-page-id'),fixture.second.page.id);
+  await referenceButton.click();
+  await editor.page.locator('#layerReferenceDialog').waitFor({state:'hidden'});
+  await editor.page.waitForFunction(()=>document.querySelector('.page-row.active strong')?.textContent==='Második oldal');
+  assert.match(await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.crossPageSocial.id}"]`).getAttribute('class'),/\bactive\b/,'the social-link source layer is selected after navigation');
+  assert.equal(fixture.saveWrites.length,0,'social reference navigation does not save or publish');
   assert.deepEqual(editor.errors,[]);
 });
 

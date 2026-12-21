@@ -293,8 +293,10 @@
     },
     {
       "id": "EDT-011",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-social-website-route-usages-2026-12-21.md"
+      ]
     },
     {
       "id": "EDT-012",
