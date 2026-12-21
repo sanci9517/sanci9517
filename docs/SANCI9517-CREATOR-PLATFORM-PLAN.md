@@ -6,23 +6,15 @@
 
 **2026-12-21 — EDT-041:** [piszkozat](evidence/editor-d06-creator-page-create-2026-12-21.md).
 
-**2026-12-21 — EDT-041 éles részkiadás:** a SANCI tulajdonosi Editorban a Creator-only 10 oldalas UI-korlát miatti újpiszkozat-tiltást javító `46f7406` exact-SHA hat GitHub workflow-ja PASS. A production D1 preflight kizárólag SELECT volt (`0078_media_asset_caption.sql`, 0 írás); migration gate, Wrangler dry-run és `deploy:safe` PASS. Worker `65e147e8-330d-4652-bcdb-57465a94042b` 100%-on, `/api/health` 200; az `app.js` és Editor HTML production SHA-ja egyezik. A tulajdonos kézzel igazolta az új piszkozat létrehozását, mentését és újranyitását a 10 oldal feletti saját munkatérben, publikálás nélkül. [Bizonyíték](evidence/editor-sanci-owner-page-cap-2026-12-21.md). D-06 OPEN.
+**2026-12-20–22. — Editor-részkiadások és korlátok:** [megőrzött részletek](evidence/editor-current-state-dec20-22-2026.md).
 
-**2026-12-22 — Tulajdonosi korlátok szétválasztása:** a SANCI tulajdonosi/Admin útvonalán az oldalszám nincs korlátozva; az új Creator tenantokra érvényes 10 oldalas szerveroldali korlát változatlan. A tulajdonosi webhely médiatárának 5 GB alkalmazásszintű kvótája a tulajdonos döntése szerint megmarad; az új Creator munkaterek 100 MB-os keretet kapnak. A fájlonkénti és szerkezeti validáció, illetve a request-rate védelem technikai/biztonsági korlát, nem szerepköri csomaglimitet jelent. [Részletes állapot](evidence/editor-sanci-owner-page-cap-2026-12-21.md).
+**2026-12-21 — EDT-041:** [SANCI 29 útvonal és kézírásos szponzorsáv](evidence/sanci-v3-editor-parity-2026-12-21.md). A teljes vizuális egyezés OPEN.
 
 **2026-12-21 — EDT-011:** [slug](evidence/editor-d06-page-slug-route-dependencies-2026-12-21.md).
-
-**2026-12-22 — EDT-011:** Tina éles próbája PASS: a fejléc/lábléc sora `/tina#manual-probe-heading` célt mutatott query nélkül; a próbalinkeket törölte, az eredeti menüpiszkozatokat visszaállította, publikálás nélkül. A tesztelt runtime asset az aktív production Workerben van; `/api/health` 200, a `public/editor-v2/app.js` és `index.html` SHA-ja egyezik. A Worker újraellenőrzött kiadása `65e147e8-330d-4652-bcdb-57465a94042b`, 100%. [Evidence](evidence/editor-d06-layer-navigation-published-route-references-2026-12-22.md). D-06 OPEN.
 
 **2026-12-21 — EDT-011:** abszolút horgony [leltár](evidence/editor-d06-absolute-route-usages-2026-12-21.md).
 
 **2026-12-21 — EDT-011 Design Check:** friss, teljes tenant oldalkatalógus és elavult audit-válasz eldobása; éles részkiadás és exact-SHA utókövetés [bizonyítéka](evidence/editor-d06-layer-reference-usage-2026-12-20.md). A teljes referencia-mátrix és D-06 OPEN.
-
-**2026-12-20 — EDT-011 / rétegfa izolálás (részkiadás):** a kijelölt részfa session-only elkülönítése és keresése kiadva; Core 743/743, Chromium 18/18, cache 19/19, isolation 3/3 és CI PASS. Runtime `517ac2e`, Worker `8aeeb0c0` 100%; [részletek](evidence/editor-d06-layer-isolation-2026-12-20.md). A teljes EDT-011 és D-06 acceptance OPEN.
-
-**2026-12-20 — EDT-011 törlési függőségi előnézet (részkiadás):** Page Action célfüggőségek láthatók; hibás hierarchiánál fail-closed. `d4bdf6c`, Worker `013a68c1` 100%, CI és kiadásellenőrzések PASS. [Bizonyíték](evidence/editor-d06-layer-deletion-preview-2026-12-20.md). Teljes referencia-katalógus OPEN.
-
-**2026-12-20 — EDT-011 törlési preview (részkiadás):** hibás Action-lista leállítja a törlést. `9007774`, Worker `7d4e4bfe` 100%, tesztek és CI PASS. [Bizonyíték](evidence/editor-d06-deletion-preview-fail-closed-2026-12-20.md). Teljes Editor OPEN / NOT CERTIFIED.
 
 **Kötelező platformelv (2026-12-14, OPEN).** Minden meglévő és új modul többfelhasználós. Az ellenőrzött regisztráció automatikusan létrehozza a Creator saját munkaterét, webcímét és elkülönített szolgáltatásait. A második Creator teljes folyamatát az első eredménycsoportban kell igazolni a Visual Editorral együtt. A részletes követelményeket és az elfogadási próbát a 48.A rögzíti. A közös V3 Admin minden meglévő és új alkotói fióknak ugyanazt a kiadott funkciókészletet adja a saját munkaterén, a regisztráció módjától és a webhely címétől függetlenül. Külön korlátozott Creator-admin nem lehet végállapot.
 
