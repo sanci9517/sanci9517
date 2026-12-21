@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221211911-7c3e3c80",
+  "task": "77.44.7.D-D06-EDT-035-WEB-029",
+  "trigger": "manual",
+  "started_at": "2026-12-21T21:19:11.138Z",
+  "finished_at": "2026-12-21T21:22:02.678Z",
+  "wall_seconds": 172,
+  "paused_seconds": 0,
+  "measured_seconds": 172,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Natív SANCI közös keret mentett piszkozatának kapcsolható előnézete; korábbi preview és publikált nézet megmarad; hitelesített helyi Worker/Chromium és WEB-013 PASS",
+  "evidence": [
+    "docs/evidence/editor-d06-sanci-private-shell-preview-2026-12-21.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "f318c60b7423348cd9d84f9ef51e82418be393cb",
+  "finished_revision": "f318c60b7423348cd9d84f9ef51e82418be393cb",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
