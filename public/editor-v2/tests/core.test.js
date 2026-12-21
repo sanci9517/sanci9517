@@ -28,7 +28,7 @@ import { validatePublishDocument } from '../../../src/core/editor-validation.ts'
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectPageAnchorReferences} from '../core/page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
-import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages,collectPublishedPageSlugUsages} from '../core/page-reference-usages.js?v=20261222-edt011-navigation-route-references-published-v2';
+import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages,collectPublishedPageSlugUsages} from '../core/page-reference-usages.js?v=20261222-edt011-creator-public-routes-v1';
 
 test('EDT-011 header and footer route references are bounded, origin-scoped and query-redacted',()=>{
  const tree={schemaVersion:1,items:[
@@ -46,6 +46,22 @@ test('EDT-011 header and footer route references are bounded, origin-scoped and 
  assert.equal(collectNavigationRouteAnchorUsages(tree,'cel','section','navigation',['https://creator.example'],'invalid').complete,false,'unknown navigation version fails closed');
  assert.equal(collectNavigationRouteAnchorUsages({...tree,items:[...tree.items,tree.items[0]]},'cel','section').complete,false,'duplicate global navigation ids fail closed');
  assert.equal(collectNavigationRouteAnchorUsages({schemaVersion:1,items:[{id:'bad',type:'external',label:'Hibás',url:'javascript:alert(1)',children:[]}]},'cel','section').complete,false,'unsafe navigation data cannot produce a partial inventory');
+});
+
+test('EDT-011 Creator tenant public routes map to only the supplied page catalog and redact queries',()=>{
+ const tree={schemaVersion:1,items:[
+  {id:'home',type:'external',label:'Kezdőlap horgonya',url:'https://creator.example/tina?manual=probe#hero',children:[]},
+  {id:'article',type:'external',label:'Másik oldal horgonya',url:'https://creator.example/tina/naplo?manual=probe#hero',children:[]},
+  {id:'foreign-tenant',type:'external',label:'Másik webhely',url:'https://creator.example/another/naplo?manual=probe#hero',children:[]}
+ ]};
+ const paths=new Map([['/tina','kezdolap'],['/tina/naplo','naplo']]);
+ const inventory=collectNavigationRouteAnchorUsages(tree,'kezdolap','hero','navigation',['https://creator.example'],'draft',paths);
+ assert.equal(inventory.complete,true);assert.equal(inventory.references.length,1);
+ assert.equal(inventory.references[0].sourceName,'Kezdőlap horgonya');
+ assert.equal(inventory.references[0].displayHref,'https://creator.example/tina#hero');
+ assert.doesNotMatch(inventory.references[0].displayHref,/manual=probe/);
+ const article=collectNavigationRouteAnchorUsages(tree,'naplo','hero','footer',['https://creator.example'],'draft',paths);
+ assert.deepEqual(article.references.map(reference=>reference.sourceName),['Másik oldal horgonya']);
 });
 
 test('EDT-011 page slug dependency preview inventories tenant-local route links and fails closed on incomplete catalogs',()=>{

@@ -23,7 +23,7 @@ function normalizeTrustedOrigins(value){
   return origins;
 }
 
-function routeTarget(href,allowPageOnly=false,origin=null){
+function routeTarget(href,allowPageOnly=false,origin=null,routePaths=null){
   if(typeof href!=='string')return null;
   let absoluteOrigin='';
   if(/^https?:\/\//i.test(href)){
@@ -31,8 +31,12 @@ function routeTarget(href,allowPageOnly=false,origin=null){
   }
   const hash=href.indexOf('#');if(hash===0||hash===href.length-1||(!allowPageOnly&&hash<1))return null;
   const route=hash<0?href:href.slice(0,hash),query=route.indexOf('?'),path=query<0?route:route.slice(0,query);
-  if(!path.startsWith('/p/'))return null;
-  let slug,anchorId=null;try{slug=decodeURIComponent(path.slice(3));if(hash>=0)anchorId=decodeURIComponent(href.slice(hash+1))}catch{return null}
+  let slug,anchorId=null;try{
+    if(path.startsWith('/p/'))slug=decodeURIComponent(path.slice(3));
+    else if(routePaths instanceof Map)slug=routePaths.get(path);
+    else return null;
+    if(hash>=0)anchorId=decodeURIComponent(href.slice(hash+1));
+  }catch{return null}
   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||(anchorId!==null&&!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(anchorId)))return null;
   return {slug,anchorId,displayHref:absoluteOrigin+path+(hash<0?'':href.slice(hash))};
 }
@@ -205,7 +209,7 @@ export function collectPublishedPageSlugUsages(snapshots,targetSlug,siteId,origi
 /** Read-only inventory of Page Actions and anchors to one layer on one page. */
 /** Read-only references from tenant header/footer navigation snapshots. The
  * menu has no editable layer source, so results are informational only. */
-export function collectNavigationRouteAnchorUsages(tree,targetSlug,targetAnchorId,placement='navigation',origin=null,version='draft'){
+export function collectNavigationRouteAnchorUsages(tree,targetSlug,targetAnchorId,placement='navigation',origin=null,version='draft',routePaths=null){
   if(!isRecord(tree)||tree.schemaVersion!==1||!Array.isArray(tree.items)||
     typeof targetSlug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetSlug)||
     typeof targetAnchorId!=='string'||!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(targetAnchorId)||
@@ -222,7 +226,7 @@ export function collectNavigationRouteAnchorUsages(tree,targetSlug,targetAnchorI
       }else if(item.type==='external'){
         if(typeof item.url!=='string'||item.url.length>2048||typeof item.label!=='string')return failure('Egy külső navigációs hivatkozás hibás.');
         try{const url=new URL(item.url);if(url.protocol!=='https:'||!url.hostname||url.username||url.password)return failure('Egy külső navigációs hivatkozás nem biztonságos.')}catch{return failure('Egy külső navigációs hivatkozás nem olvasható.')}
-        const target=routeAnchor(item.url,trustedOrigins);
+        const target=routeTarget(item.url,false,trustedOrigins,routePaths);
         if(target?.slug===targetSlug&&target.anchorId===targetAnchorId){
           if(references.length>=MAX_REFERENCES)return failure('Túl sok navigációs hivatkozás van az előnézet korlátjához.');
           const placementName=placement==='footer'?'Lábléc':'Fejléc',versionName=version==='published'?'közzétett':'piszkozat';

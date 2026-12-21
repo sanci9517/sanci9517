@@ -27,16 +27,17 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,crossPageSocialReference=false,stalePageCatalog=false,pageInventoryFailurePageId=null,verifiedRouteOrigins=[],siteNavigationReferences=false,navigationFailurePlacement=null,navigationMissingPublishedPlacement=null}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,crossPageSocialReference=false,omitFirstAnchor=false,stalePageCatalog=false,pageInventoryFailurePageId=null,verifiedRouteOrigins=[],siteNavigationReferences=false,creatorWorkspace=false,navigationFailurePlacement=null,navigationMissingPublishedPlacement=null}={}){
   const first=treePage('page_first','Első oldal',{deep});
-  if(crossPageReference||crossPageSocialReference){first.page.slug='first-page';first.section.accessibility={...(first.section.accessibility||{}),id:'usage-anchor'};}
+  const second=treePage('page_second','Második oldal',{deep:secondDeep});
+  if(creatorWorkspace){first.page.slug='kezdolap';second.page.slug='naplo'}
+  if(crossPageReference||crossPageSocialReference){first.page.slug=creatorWorkspace?'kezdolap':'first-page';if(!omitFirstAnchor)first.section.accessibility={...(first.section.accessibility||{}),id:'usage-anchor'};}
   for(let index=0;index<firstSiblings;index++){
     const node=createNode(NODE_TYPES.TEXT,{name:`Lista elem ${String(index+1).padStart(4,'0')}`,parentId:first.page.rootId,props:{text:`Elem ${index+1}`}});
     first.page.nodes[node.id]=node;first.page.nodes[first.page.rootId].children.push(node.id);
   }
   if(firstLeafId){const oldId=first.leaf.id;delete first.page.nodes[oldId];first.leaf.id=firstLeafId;first.page.nodes[firstLeafId]=first.leaf;first.section.children=first.section.children.map(id=>id===oldId?firstLeafId:id)}
   first.leaf.props.text=firstLeafText;
-  const second=treePage('page_second','Második oldal',{deep:secondDeep});
   let crossPageLink=null;
   let crossPageSocial=null;
   if(crossPageReference){
@@ -62,6 +63,11 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
   const getPreferences=user=>{if(!preferences.has(user))preferences.set(user,defaults());return preferences.get(user)};
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),user=getUser(req);
+    if(creatorWorkspace&&url.pathname.startsWith('/creator/tina/')){
+      const suffix=url.pathname.slice('/creator/tina/'.length);
+      const aliases={session:'/api/auth/session',pages:'/api/admin/pages','page-management':'/api/admin/pages',document:'/api/admin/editor',navigation:'/api/admin/navigation','editor-preferences':'/api/admin/editor/preferences'};
+      if(suffix==='editor'){url.pathname='/editor-v2/index.html'}else if(aliases[suffix])url.pathname=aliases[suffix];
+    }
     const json=(value,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(value))};
     if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:user}}});
     if(url.pathname==='/api/admin/editor/preferences'){
@@ -87,8 +93,10 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
     if(url.pathname==='/api/admin/navigation'){
       const placement=url.searchParams.get('placement')==='footer'?'footer':'navigation';
       if(placement===navigationFailurePlacement)return json({ok:false,error:{code:'NAVIGATION_UNAVAILABLE'}},503);
-      const items=siteNavigationReferences?[{id:`${placement}-target`,type:'external',label:placement==='footer'?'Lábléc célhivatkozása':'Fejléc célhivatkozása',url:'https://creator.example.test/p/first-page?from=global-nav#usage-anchor',children:[]}]:[];
-      const publishedItems=siteNavigationReferences?[{id:`${placement}-published-target`,type:'external',label:placement==='footer'?'Közzétett lábléc célhivatkozása':'Közzétett fejléc célhivatkozása',url:'https://creator.example.test/p/first-page?from=published-nav#usage-anchor',children:[]}]:[];
+      const target=creatorWorkspace?'https://creator.example.test/tina?manual=probe#usage-anchor':'https://creator.example.test/p/first-page?from=global-nav#usage-anchor';
+      const publishedTarget=creatorWorkspace?'https://creator.example.test/tina?manual=probe#usage-anchor':'https://creator.example.test/p/first-page?from=published-nav#usage-anchor';
+      const items=siteNavigationReferences?[{id:`${placement}-target`,type:'external',label:placement==='footer'?'Lábléc célhivatkozása':'Fejléc célhivatkozása',url:target,children:[]}]:[];
+      const publishedItems=siteNavigationReferences?[{id:`${placement}-published-target`,type:'external',label:placement==='footer'?'Közzétett lábléc célhivatkozása':'Közzétett fejléc célhivatkozása',url:publishedTarget,children:[]}]:[];
       return json({ok:true,data:{draft:{schemaVersion:1,items},...(placement===navigationMissingPublishedPlacement?{}:{published:{schemaVersion:1,items:publishedItems}})}});
     }
     if(url.pathname==='/api/admin/editor'){
@@ -108,12 +116,12 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
   return {server,first,second,crossPageLink,crossPageSocial,draft,pageCatalogSnapshot,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
 }
 
-async function openPage(t,fixture,pageId,userId='user-a'){
+async function openPage(t,fixture,pageId,userId='user-a',pathname=null){
   const context=await (await getBrowser()).newContext({viewport:{width:1366,height:900}});t.after(()=>context.close());
   const address=`http://127.0.0.1:${fixture.server.address().port}`;
   await context.addCookies([{name:'test_user',value:userId,url:address}]);
   const page=await context.newPage();page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(`${address}/editor-v2/index.html?pageId=${encodeURIComponent(pageId)}`,{waitUntil:'load'});
+  await page.goto(`${address}${pathname||'/editor-v2/index.html'}?pageId=${encodeURIComponent(pageId)}`,{waitUntil:'load'});
   await page.locator('.page-canvas .node').first().waitFor();
   await page.locator('.rail-btn[data-tab="layers"]').click();
   return {page,errors};
@@ -257,6 +265,22 @@ test('layer reference inventory includes draft and published header/footer links
   assert.deepEqual(fixture.saveWrites,[],'fresh menu reads never save or publish a page');assert.deepEqual(editor.errors,[]);
 });
 
+test('layer reference inventory recognizes the Creator tenant public homepage route and redacts its query',async t=>{
+  const fixture=startServer({crossPageReference:true,siteNavigationReferences:true,creatorWorkspace:true,verifiedRouteOrigins:['https://creator.example.test']});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const editor=await openPage(t,fixture,fixture.first.page.id,'user-a','/creator/tina/editor');
+  await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
+  await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
+  await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
+  await editor.page.waitForFunction(()=>/4 további útvonal/.test(document.querySelector('#layerReferenceStatus')?.textContent||''));
+  const status=await editor.page.locator('#layerReferenceStatus').textContent(),inventory=await editor.page.locator('#layerReferenceList').textContent();
+  assert.match(status,/4 további útvonal/);
+  assert.match(inventory,/https:\/\/creator\.example\.test\/tina#usage-anchor/);
+  assert.doesNotMatch(inventory,/manual=probe/,'Creator route query stays redacted in the list');
+  assert.equal(await editor.page.locator('#layerReferenceList [data-reference-source-id^="navigation:"]').count(),0);
+  assert.deepEqual(fixture.saveWrites,[],'Creator route inventory is read-only');assert.deepEqual(editor.errors,[]);
+});
+
 test('layer reference inventory fails closed when header or footer navigation cannot be loaded',async t=>{
   const fixture=startServer({crossPageReference:true,navigationFailurePlacement:'footer'});
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
@@ -279,6 +303,21 @@ test('layer reference inventory fails closed when a published navigation snapsho
   await editor.page.getByText('A tenant teljes, friss oldal- és navigációs hivatkozáslistája nem tölthető be; részleges eredmény nem jeleníthető meg.').waitFor();
   assert.equal(await editor.page.locator('#layerReferenceList li').count(),0,'missing published state cannot leave a draft-only partial inventory');
   assert.deepEqual(fixture.saveWrites,[],'fail-closed reads do not save or publish');assert.deepEqual(editor.errors,[]);
+});
+
+test('layer reference inventory explains a missing public anchor and gives exact Inspector field guidance',async t=>{
+  const fixture=startServer({crossPageReference:true,omitFirstAnchor:true,siteNavigationReferences:true,verifiedRouteOrigins:['https://creator.example.test']});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const editor=await openPage(t,fixture,fixture.first.page.id);
+  await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
+  await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
+  await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
+  await editor.page.getByText('A réteghez előbb horgonyazonosító kell',{exact:true}).waitFor();
+  assert.match(await editor.page.locator('#layerReferenceStatus').textContent(),/nincs publikus horgonyazonosító/);
+  assert.doesNotMatch(await editor.page.locator('#layerReferenceList').textContent(),/from=global-nav|from=published-nav/);
+  assert.match(await editor.page.locator('#layerReferenceList').textContent(),/Haladó fül „Oldalbeli hivatkozási azonosító” mezőjében/);
+  assert.match(await editor.page.locator('#layerReferenceList').textContent(),/URL #fragmentuma pontosan ezzel az ID-val egyezzen/);
+  assert.deepEqual(fixture.saveWrites,[],'guidance never saves or publishes');assert.deepEqual(editor.errors,[]);
 });
 
 test('failed account preference writes keep collapse local without changing page content',async t=>{
