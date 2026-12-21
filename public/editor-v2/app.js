@@ -5011,7 +5011,7 @@ function emptyTemplateViewMessage(){const view=$('#newPageTemplateView')?.value;
 function syncPageStartFilter(){
   const cards=$('#newPageTemplates'),search=$('#newPageTemplateSearch'),category=$('#newPageTemplateCategory');
   if(!cards||!search||!category)return;
-  const pageCount=pages.length+archivedPages.length,pageLimitReached=pageCount>=10,capacityError=$('#newPageError');
+  const pageCount=pages.length+archivedPages.length,pageLimitReached=Boolean(creatorScope)&&pageCount>=10,capacityError=$('#newPageError');
   if(capacityError){if(pageLimitReached){capacityError.textContent=`Elérted a webhely 10 oldalas keretét (${pageCount}/10). Az archivált oldalak is beleszámítanak.`;capacityError.hidden=false}else if(capacityError.textContent.startsWith('Elérted a webhely 10 oldalas keretét')){capacityError.textContent='';capacityError.hidden=true}}
   const matching=new Set(pageStartTemplateItems().map(item=>item.id));
   const buttons=[...cards.querySelectorAll('[data-template-id]')];

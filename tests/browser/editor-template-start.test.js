@@ -479,8 +479,13 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   archivedPages.push({id:'capacity-archived',slug:'capacity-archived',title:'Archivált kapacitás',revision:1,isPublished:false,publishedRevisionVersion:0});
   await editor.reload();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve');
   await editor.locator('#newPage').click();await editor.locator('#newPageDialog[open]').waitFor();
-  await editor.locator('#newPageError').getByText(/10 oldalas keretét \(10\/10\).*archivált oldalak is beleszámítanak/).waitFor();
-  assert.equal(await editor.locator('#createNewPage').isDisabled(),true,'the page-start dialog blocks creation at the account cap');
-  assert.equal(pageCreates.length,4,'a capacity warning never submits a page create request');
+  assert.equal(await editor.locator('#createNewPage').isDisabled(),false,'the owner Editor remains available at ten rows');
+  await editor.locator('#newPageName').fill('Tulajdonosi SANCI-piszkozat');
+  await editor.locator('#newPageSlug').fill('tulajdonosi-sanci-piszkozat');
+  await editor.locator('#createNewPage').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.includes('Új piszkozat megnyitva'));
+  assert.equal(pageCreates.length,5,'the owner can create a new draft above the Creator cap');
+  assert.equal(pageCreates[4].isPublished,false);
+  assert.equal(JSON.stringify(publishedDocuments.get(originalId)),originalPublishedBytes);
   assert.deepEqual(errors, [], `no browser errors: ${errors.join('; ')}`);
 });
