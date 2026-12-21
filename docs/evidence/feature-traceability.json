@@ -1339,6 +1339,7 @@
         "public/editor-v2/tests/core.test.js",
         "tests/browser/editor-page-interactions.test.js",
         "tests/web013-tenant-pages-editor.test.js",
+        "tests/browser/creator-workspace.test.mjs",
         "public/editor-v2/tests/editor-templates.test.js",
         "public/editor-v2/tests/sanci-site-shell.test.js",
         "tests/sanci-canonical-routes.test.js",
@@ -1354,7 +1355,6 @@
         "public/editor-v2/tests/stretched-link.test.js",
         "public/editor-v2/tests/page-catalog-filter.test.js",
         "tests/browser/editor-page-paths.test.js",
-        "tests/browser/creator-workspace.test.mjs",
         "tests/browser/editor-draft-preview-binding.test.js",
         "tests/editor-public-asset-cache-bust.test.js"
       ],
@@ -4813,7 +4813,8 @@
         "tests/editor-templates-routes.test.js",
         "tests/editor-workspace-appearance.test.js",
         "tests/f0-3-route-integration.test.js",
-        "tests/web013-tenant-pages-editor.test.js"
+        "tests/web013-tenant-pages-editor.test.js",
+        "tests/browser/creator-workspace.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",

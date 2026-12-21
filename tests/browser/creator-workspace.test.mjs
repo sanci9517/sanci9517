@@ -993,6 +993,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const ownUser=(await (await call('/alpha/session',null,token)).json()).data.user.id;
  const pageCall=(slug,cookie,method='GET',body,query='',source=origin)=>worker.fetch(new Request(origin+'/creator/'+slug+'/page-management'+query,{method,headers:{Cookie:cookie,Origin:source,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
  const readPages=async(query='')=>{const res=await pageCall('alpha',token,'GET',undefined,query);assert.equal(res.status,200,await res.clone().text());return res.json();};
+ const publishedRouteUsages=await pageCall('alpha',token,'GET',undefined,'?publishedRouteUsages=1&slug=kapcsolat');assert.equal(publishedRouteUsages.status,200,await publishedRouteUsages.clone().text());assert.deepEqual((await publishedRouteUsages.json()).data,{complete:true,targetSlug:'kapcsolat',references:[]},'Creator workspace routes published dependency preview through the site-fenced canonical endpoint');
+ assert.equal((await pageCall('alpha',other,'GET',undefined,'?publishedRouteUsages=1&slug=kapcsolat')).status,403,'another account cannot inspect a tenant published route inventory');
+ assert.equal((await pageCall('alpha',token,'GET',undefined,'?publishedRouteUsages=1&slug=kapcsolat&extra=1')).status,403,'Creator workspace rejects unexpected dependency query fields');
  const intent=async id=>{const data=await readPages();const row=data.data.find(p=>p.id===id);assert.ok(row);return {expectedOwnerUserId:ownUser,expectedVersion:row.revision,expectedLifecycleToken:row.lifecycleToken,expectedListLifecycleToken:data.listLifecycleToken};};
  const oldIntent=await intent(child);
  assert.equal((await pageCall('alpha',other,'GET')).status,403);
