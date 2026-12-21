@@ -72,20 +72,28 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   const model=createPage();
   model.slug='audit';
   const link=createNode('link',{name:'Broken target',parentId:model.rootId,props:{text:'Target',href:'#missing'},metadata:{contentVersion:1}});
-  const routeLink=createNode('link',{name:'Broken page-only target',parentId:model.rootId,props:{text:'Broken page-only target',href:'/p/not-in-catalog?private=never-display'},metadata:{contentVersion:1}});
+  const routeLink=createNode('link',{name:'Broken page-only target',parentId:model.rootId,props:{text:'Broken page-only target',href:'/p/destination?private=never-display#present-anchor'},metadata:{contentVersion:1}});
   const overflowProbe=createNode('text',{name:'Overflow probe',parentId:model.rootId,props:{text:'Probe'}});
   const routeTarget=createPage({id:'route-target',name:'Céloldal',slug:'destination'});
   const routeAnchor=createNode('heading',{name:'Célhorgony',parentId:routeTarget.rootId,props:{text:'Cél',level:'2'},accessibility:{id:'present-anchor'},metadata:{contentVersion:1}});
   routeTarget.nodes[routeAnchor.id]=routeAnchor;routeTarget.nodes[routeTarget.rootId].children.push(routeAnchor.id);
   model.nodes[link.id]=link;model.nodes[routeLink.id]=routeLink;model.nodes[overflowProbe.id]=overflowProbe;model.nodes[model.rootId].children.push(link.id,routeLink.id,overflowProbe.id);
   const documentModel={type:'sanci-page-document',schemaVersion:1,siteId:'site',activePageId:model.id,revision:1,pages:{[model.id]:model,[routeTarget.id]:routeTarget}};
+  const stalePageList=structuredClone(documentModel);delete stalePageList.pages[routeTarget.id].nodes[routeAnchor.id];stalePageList.pages[routeTarget.id].nodes[routeTarget.rootId].children=stalePageList.pages[routeTarget.id].nodes[routeTarget.rootId].children.filter(id=>id!==routeAnchor.id);
+  const editorReads=[];
+  let failTargetRefresh=false;
   const writes=[];
   const server=createServer(async(req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     const json=data=>{res.setHeader('content-type','application/json');return res.end(JSON.stringify(data))};
     if(req.method!=='GET')writes.push([req.method,path]);
-    if(path==='/api/admin/editor')return json({ok:true,data:{page:{id:model.id,document:documentModel,publishedRevisionId:'existing'},revisions:[{id:'revision-1',version:1}]}});
-    if(path==='/api/admin/pages')return json({ok:true,data:[{id:model.id,slug:'audit',title:'Audit',revision:1,isPublished:true,content:documentModel},{id:routeTarget.id,slug:'destination',title:'Céloldal',revision:1,isPublished:true,content:documentModel}]});
+    if(path==='/api/admin/editor'){
+      const url=new URL(req.url,'http://localhost'),pageId=url.searchParams.get('pageId')||model.id;editorReads.push(pageId);
+      if(failTargetRefresh&&pageId===routeTarget.id){res.writeHead(503,{'content-type':'application/json'});return res.end(JSON.stringify({ok:false,error:{code:'EDITOR_PAGE_UNAVAILABLE'}}))}
+      const document=structuredClone(documentModel);document.activePageId=pageId;
+      return json({ok:true,data:{page:{id:pageId,document,publishedRevisionId:'existing'},revisions:[{id:'revision-1',version:1}]}});
+    }
+    if(path==='/api/admin/pages')return json({ok:true,data:[{id:model.id,slug:'audit',title:'Audit',revision:1,isPublished:true,content:stalePageList},{id:routeTarget.id,slug:'destination',title:'Céloldal',revision:1,isPublished:true,content:stalePageList}]});
     if(path.startsWith('/api/'))return json({ok:true,data:{}});
     const file=resolve(publicRoot,'.'+path);
     if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -105,9 +113,16 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   await page.keyboard.press('Enter');
   const dialog=page.locator('#designAuditDialog');
   await dialog.waitFor({state:'visible'});
-  assert.match(await dialog.locator('#designAuditStatus').textContent(),/2 figyelmeztetés/);
-  assert.match(await dialog.locator('#designAuditResults').textContent(),/\/p\/not-in-catalog céloldal nem található/);
+  await page.waitForFunction(()=>/1 figyelmeztetés/.test(document.querySelector('#designAuditStatus')?.textContent||''));
+  assert.match(await dialog.locator('#designAuditStatus').textContent(),/1 figyelmeztetés/);
+  assert.doesNotMatch(await dialog.locator('#designAuditResults').textContent(),/\/p\/destination céloldalon nincs/,'fresh tenant Editor page model contains the anchor missing from the stale cached page list');
+  assert.ok(editorReads.includes(routeTarget.id),'design audit fetches the target page through the authenticated Editor read path');
   assert.equal((await dialog.locator('#designAuditResults').textContent()).includes('private=never-display'),false,'private query values are not exposed in findings');
+  failTargetRefresh=true;await dialog.getByRole('button',{name:'Újraellenőrzés'}).click();
+  await page.waitForFunction(()=>/Részleges vizsgálat/.test(document.querySelector('.design-audit-note')?.textContent||''));
+  assert.match(await dialog.locator('#designAuditStatus').textContent(),/tájékoztatás/,await dialog.locator('#designAuditStatus').textContent());
+  assert.match(await dialog.locator('#designAuditResults').textContent(),/oldalkatalógus nem teljes/,'unavailable fresh route data produces an explicit incomplete finding instead of a stale or partial route result');
+  assert.match(await dialog.locator('.design-audit-note').textContent(),/Részleges vizsgálat/);
   await dialog.getByRole('button',{name:'Ugrás az elemhez: Broken target'}).click();
   await dialog.waitFor({state:'hidden'});
   await node.waitFor({state:'attached'});

@@ -20,7 +20,7 @@ export function createDesignAuditPanel({getPage=()=>null,getPageCatalog=null,get
   const status=el('p','Ellenőrzés még nem futott.','design-audit-status');status.id='designAuditStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');
   const list=el('ul',undefined,'design-audit-list');list.id='designAuditResults';list.setAttribute('aria-label','Oldalellenőrzési találatok');
   const note=el('p','','design-audit-note');
-  let current=null,currentPageId=null;
+  let current=null,currentPageId=null,refreshSequence=0;
   function renderRows(){
     list.replaceChildren();if(!current)return;
     const selected=filter.value;
@@ -38,7 +38,7 @@ export function createDesignAuditPanel({getPage=()=>null,getPageCatalog=null,get
         jump.setAttribute('aria-label',`Ugrás az elemhez: ${issue.name}`);
         jump.addEventListener('click',()=>{
           const live=getPage();
-          if(live?.id!==issuePageId||!Object.hasOwn(live?.nodes??{},issue.nodeId)){refresh();status.textContent+=' A kijelölt találat már nem érhető el. A lista frissült.';return}
+          if(live?.id!==issuePageId||!Object.hasOwn(live?.nodes??{},issue.nodeId)){void refresh().then(()=>{status.textContent+=' A kijelölt találat már nem érhető el. Ellenőrizd a friss listát.'});return}
           try{
             const result=onJump(issue.nodeId,issue);
             if(result===false)status.textContent+=' Az elemhez most nem lehet ugrani.';
@@ -55,10 +55,16 @@ export function createDesignAuditPanel({getPage=()=>null,getPageCatalog=null,get
     if(!visible.length)messages.push(current.complete&&!current.truncated?'Nincs találat a kiválasztott szűrőben.':'A megjelenített részjelentésben nincs ilyen találat.');
     note.textContent=messages.join(' ');note.hidden=!messages.length;
   }
-  function refresh(){
-    const page=getPage();currentPageId=page?.id??null;
-    try{current=auditPageDesign(page,{viewportWidths:getViewportWidths(),getFormReadiness,pageCatalog:typeof getPageCatalog==='function'?getPageCatalog():null});renderRows();return current}
+  async function refresh(){
+    const page=getPage(),pageId=page?.id??null,request=++refreshSequence;current=null;currentPageId=pageId;list.replaceChildren();list.setAttribute('aria-busy','true');note.hidden=true;
+    status.textContent=typeof getPageCatalog==='function'?'A tenant friss oldalmodelljei töltődnek az útvonal-ellenőrzéshez.':'Az oldalmodell ellenőrzése folyamatban.';
+    let pageCatalog=null;
+    if(typeof getPageCatalog==='function')try{pageCatalog=await getPageCatalog()}catch{pageCatalog=[]}
+    if(request!==refreshSequence)return null;
+    if(getPage()?.id!==pageId){list.removeAttribute('aria-busy');status.textContent='Az aktív oldal az ellenőrzés közben megváltozott. Indítsd újra az ellenőrzést.';return null}
+    try{current=auditPageDesign(getPage(),{viewportWidths:getViewportWidths(),getFormReadiness,pageCatalog});renderRows();return current}
     catch{current=null;list.replaceChildren();note.hidden=true;status.textContent='Az oldalellenőrzés nem futtatható. A piszkozat változatlan.';return null}
+    finally{if(request===refreshSequence)list.removeAttribute('aria-busy')}
   }
   refreshButton.addEventListener('click',refresh);filter.addEventListener('change',renderRows);
   element.append(heading,help,controls,status,note,list);

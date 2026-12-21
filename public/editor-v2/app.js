@@ -38,7 +38,7 @@ import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-function-v3';
 import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-function-v3';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261208-editor-d-function-v3';
-import {createDesignAuditPanel} from './ui/design-audit.js?v=20261220-d06-cross-page-anchor-audit-v2';
+import {createDesignAuditPanel} from './ui/design-audit.js?v=20261221-edt011-fresh-design-audit-page-catalog-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
 import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261208-editor-d-function-v3';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
@@ -1362,7 +1362,7 @@ function mountDesignAudit(){
  const dialog=$('#designAuditDialog'),trigger=$('#openDesignAudit'),mount=$('#designAuditMount'),close=$('#closeDesignAudit');
  if(!dialog||!trigger||!mount||!close)return;
  let jumped=false;
- const panel=createDesignAuditPanel({getPage:page,getPageCatalog:layerReferencePageCatalog,getViewportWidths:()=>({...sizes}),getFormReadiness:id=>featureScope().previews.get(id),onCompare:()=>{dialog.close();openPublicParity()},onJump:(id,issue)=>{
+ const panel=createDesignAuditPanel({getPage:page,getPageCatalog:loadCompletePageRouteCatalog,getViewportWidths:()=>({...sizes}),getFormReadiness:id=>featureScope().previews.get(id),onCompare:()=>{dialog.close();openPublicParity()},onJump:(id,issue)=>{
   const current=page();if(!current||!getNode(current,id)||!prepareSelectionChange())return false;
   const preferred=issue.devices?.[0];
   if(preferred&&!issue.devices.includes(state.viewport.device)&&!setDevice(preferred,{fit:true}))return false;

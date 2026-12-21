@@ -42,3 +42,13 @@ Az `d394dea` exact-SHA Editor Core run `50802946363` shard 3-ban egy EDT-039 ré
 - Célzott `tests/browser/editor-page-interactions.test.js` teszt: **1/1 PASS**, 154.6 s. A korábbi exact-SHA futásban ugyanezen fájl második tesztje PASS volt.
 - A tesztforrás frissített, projekt-generált 396 ID traceability fingerprintje; tervszerződés, aktívpont-audit, traceability és `git diff --check`: **PASS**.
 - A test-only/evidence follow-up exact-SHA CI még **PENDING**. Nem módosít runtime assetet; új Worker deploy nem szükséges.
+
+## Design Check: friss keresztoldali útvonal-leltár (2026-12-21)
+
+A Design Check már nem a korábban betöltött `pages[].content` snapshot alapján ítéli meg a másik oldali anchorokat: az ellenőrzés frissíti tenant oldallistát, az aktív oldalon kívüli Page Modelt pedig az autentikált, tenant-fenced Editor GET-tel olvassa be. Hiányzó vagy hibás teljes katalógusnál a lokális vizsgálat részleges státuszt és route-katalógus figyelmeztetést jelez, nem mond tévesen „nincs találatot”. A válasz csak a még aktív oldalobjektumra alkalmazható; oldalváltás közben a korábbi eredmény eldobódik. Sem Save, sem Publish nem fut.
+
+- A valós Editor Chromium teszt elavult `pages[].content` snapshotban hiányzó, friss GET-tel igazolt `destination#present-anchor` célt ellenőriz; a Design Check a friss célt használja. Második esetben a tenant-fenced GET 503-ra fail-closed, „részleges vizsgálat” jelzéssel, stale anchor ítélet nélkül: `tests/browser/editor-design-audit.test.js` **2/2 PASS**.
+- `npm run test:editor` **761/761 PASS**; `npm run test:editor:publish-guard` **48/48 PASS**; cache-bust **19/19 PASS**.
+- JavaScript syntax, `npm run typecheck`, tervszerződés és aktívpont-audit **PASS**; traceability **396/396**, státusz `NOT_CERTIFIED`; `git diff --check` **PASS**.
+- Éles D1 friss SELECT-only preflight: **80** migration marker, legutóbbi `0078_media_asset_caption.sql`, `rowsWritten=0`. `npm run test:web013:migration-gate` **PASS**. Wrangler 4.130.0 `deploy --dry-run` **PASS**, 561 asset, D1 módosítás nélkül.
+- A Design Check runtime commit/automatikus éles rollout és annak új exact-SHA CI ellenőrzése **PENDING**; a munkafa D1/R2 írást, új szolgáltatást vagy díjköteles műveletet nem tartalmaz.
