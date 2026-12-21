@@ -1,5 +1,15 @@
 # D-06 / EDT-011 — oldal-slug hivatkozási előnézet
 
+## Friss folytatás — 2026-12-21
+
+Az első bejelentett Creator workspace teszt után a böngészőteszt most olyan piszkozat-hivatkozást is létrehoz, amely a betöltött oldallista régi cache-ében még nem szerepelt. A slug-előnézet a tenant minden másik oldalmodelljét az API-ból frissen kéri le; így a stale workspace cache nem hagyhat ki új belső útvonalat. A megerősítő dialógus egy publikált és egy piszkozat-hivatkozást mutat, a query értéket kitakarja, elutasításakor pedig a slug változatlan.
+
+A hosted Editor Core layout shard 4 korábbi `2443b6c` hibáját célzottan megszüntettem: a Countdown teszt a címmező `aria-invalid=true` állapotára vár, nem azonnal olvassa ki. `npm run test:editor` **761/761 PASS**, célzott New York Countdown teszt **1/1 PASS**, Creator route/integrációs Chromium teszt **1/1 PASS (234.4 s)**, clipboard izolációs Chromium teszt **3/3 PASS**, page-path teszt izolált újrafuttatása **2/2 PASS**. A page-path próba egy előző, több Chromium-teszttel párhuzamos futásban időtúllépett; önálló, soros futásban zöld.
+
+Pontos forráscommit: `93128c1aec8a539cbc6d64e5daab41d4eedac532`, `v2/foundation`, normál fast-forward push. `npm run typecheck`, tervszerződés, aktívpont-audit, 396-ID traceability, `git diff --check` és Wrangler 4.130.0 `deploy --dry-run` PASS; 561 asset. Production `/api/health` HTTP 200; az élő `editor-v2/app.js` SHA-256 `6ded868b1d85563921541a1b5ab1afc2d598f24ae398a1e3403e3c0b0f6d9b07`, azonos a forráséval. Cloudflare deployment `125d908a-6ce6-41d3-b326-55faee092e41`, Worker verzió `63c19232-02fb-4101-bdf9-28302e9b583a`, **100%**. Exact-SHA production source smoke **PASS** ([run 50798134454](https://github.com/sanci9517/sanci9517/actions/runs/50798134454)), F0 ([50798134441](https://github.com/sanci9517/sanci9517/actions/runs/50798134441)), Canonical Plan ([50798134332](https://github.com/sanci9517/sanci9517/actions/runs/50798134332)), Active Point Audit ([50798134345](https://github.com/sanci9517/sanci9517/actions/runs/50798134345)), Twitch Integration ([50798134363](https://github.com/sanci9517/sanci9517/actions/runs/50798134363)) és Editor Core ([50798134393](https://github.com/sanci9517/sanci9517/actions/runs/50798134393)) mind **PASS**; Editor Core mind a 12 layout shardja zöld, a korábban hibás 4-es is.
+
+Ez a részkiadás nem tanúsítja a teljes Editort vagy D-06-ot. Tulajdonosi, bejelentkezett UI-ellenőrzés továbbra is nyitott.
+
 ## 2026-12-21 — publikált pillanatképek leltára (kiterjesztés)
 
 A slug-változás előtti előnézet már a tenant összes megőrzött publikált Page Model-pillanatképét is átvizsgálja, nem csak a betöltött piszkozatokat. Az autentikált `/api/admin/pages?publishedRouteUsages=1&slug=…` útvonal a már meglévő tenant/membership-fence-en belül fut; Creator workspace-en át is ugyanazt a kanonikus szerverútvonalat használja. A szerver csak a forrásoldal/réteg nevét és query-adatoktól tisztított útvonalat küldi vissza, a publikált tartalom és nyers href nem kerül a válaszba.
