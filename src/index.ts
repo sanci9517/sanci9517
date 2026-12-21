@@ -434,8 +434,11 @@ export default {
       pageUrl.searchParams.set("slug", slug);
       if (preview) {
         // Forward all binding values, including duplicates, to the strict API.
-        for(const key of ["preview","binding","pageId","revision"])for(const value of url.searchParams.getAll(key))pageUrl.searchParams.append(key,value);
+        for(const key of ["preview","binding","pageId","revision","shellDraft","shellBinding"])for(const value of url.searchParams.getAll(key))pageUrl.searchParams.append(key,value);
       }
+      if(preview&&url.searchParams.get('embed')==='1'&&url.searchParams.has('shellDraft')&&
+        (!DRAFT_BINDING_PATTERN.test(url.searchParams.get('binding')||'')||!DRAFT_BINDING_PATTERN.test(url.searchParams.get('shellBinding')||'')))
+        return draftPreviewErrorHtml(400);
       const pageResponse = await publicPagesRoute(new Request(pageUrl, { method: "GET", headers: request.headers }), env, siteId);
       if(preview&&!pageResponse.ok)return draftPreviewErrorHtml(pageResponse.status);
       if (pageResponse.status === 404) {
@@ -477,7 +480,7 @@ export default {
 };
 function assetRequest(pathname: string, request: Request): Request { const url = new URL(pathname, request.url); url.search = new URL(request.url).search; return new Request(url.toString(), { method: "GET", headers: request.headers }); }
 
-type DraftPreviewMeta={pageId:string;revision:number|null;binding:string};
+type DraftPreviewMeta={pageId:string;revision:number|null;binding:string;shellBinding?:string};
 type PublicPageSeo = { title?: string; description?: string;openGraphTitle?:string;openGraphDescription?:string;preview?:DraftPreviewMeta };
 const escapeHtml = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
@@ -530,7 +533,8 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
     canonicalUrl && canonicalPageSlug && !draft ? `<meta name="sanci-page-slug" content="${escapeHtml(canonicalPageSlug)}">` : "",
     canonicalUrl && seo ? `<meta property="og:title" content="${escapeHtml(openGraphTitle)}"><meta property="og:url" content="${escapeHtml(canonicalUrl)}">` : "",
     canonicalUrl && openGraphDescription ? `<meta property="og:description" content="${escapeHtml(openGraphDescription)}">` : "",
-    draft&&seo?.preview ? `<meta name="sanci-draft-binding" content="${escapeHtml(seo.preview.binding)}"><meta name="sanci-draft-page-id" content="${escapeHtml(seo.preview.pageId)}">${seo.preview.revision===null?'':`<meta name="sanci-draft-revision" content="${seo.preview.revision}">`}` : ""
+    draft&&seo?.preview ? `<meta name="sanci-draft-binding" content="${escapeHtml(seo.preview.binding)}"><meta name="sanci-draft-page-id" content="${escapeHtml(seo.preview.pageId)}">${seo.preview.revision===null?'':`<meta name="sanci-draft-revision" content="${seo.preview.revision}">`}` : "",
+    draft&&seo?.preview?.shellBinding&&DRAFT_BINDING_PATTERN.test(seo.preview.shellBinding)?`<meta name="sanci-draft-shell-binding" content="${escapeHtml(seo.preview.shellBinding)}">`:""
   ].join("");
   // Brand imagery is explicitly canonical-site scoped. Future creator tenants receive
   // their own site-name fallback, never the SANCI logo or contact details by accident.

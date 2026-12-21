@@ -25,16 +25,18 @@ export function withDraftPreviewHeaders(response:Response):Response{
  for(const field of ['ETag','Last-Modified','Age','Expires'])headers.delete(field);
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
-export type DraftPreviewRequest={slug:string;pageId:string|null;binding:string|null;revision:number|null};
+export type DraftPreviewRequest={slug:string;pageId:string|null;binding:string|null;revision:number|null;shellDraft:boolean;shellBinding:string|null};
 export function parseDraftPreviewRequest(url:URL):DraftPreviewRequest|null{
  const params=url.searchParams;
- const allowed=['preview','slug','pageId','binding','revision'];
+ const allowed=['preview','slug','pageId','binding','revision','shellDraft','shellBinding'];
  if([...params.keys()].some(key=>!allowed.includes(key))||allowed.some(key=>params.getAll(key).length>1)||params.get('preview')!=='1')return null;
  const slug=params.get('slug')||'',pageId=params.get('pageId'),binding=params.get('binding'),rawRevision=params.get('revision');
  if(!slug||slug.length>180||!DRAFT_SLUG_PATTERN.test(slug)||pageId!==null&&!DRAFT_PAGE_ID_PATTERN.test(pageId)||binding!==null&&!DRAFT_BINDING_PATTERN.test(binding))return null;
+ const shellDraft=params.get('shellDraft'),shellBinding=params.get('shellBinding');
+ if(shellDraft!==null&&shellDraft!=='1'||shellBinding!==null&&(shellDraft!=='1'||!DRAFT_BINDING_PATTERN.test(shellBinding)))return null;
  const revision=rawRevision===null?null:Number(rawRevision);
  if(rawRevision!==null&&(!/^(?:0|[1-9]\d{0,15})$/.test(rawRevision)||revision===null||!Number.isSafeInteger(revision)||revision<0))return null;
- return {slug,pageId,binding,revision};
+ return {slug,pageId,binding,revision,shellDraft:shellDraft==='1',shellBinding};
 }
 export async function savedDraftBinding(siteId:string,row:{id:string;slug:string;title:string;description:string;content_json:string}):Promise<string>{
  const bytes=new TextEncoder().encode(JSON.stringify([1,siteId,row.id,row.slug,row.title,row.description,row.content_json]));

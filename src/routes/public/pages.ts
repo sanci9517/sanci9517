@@ -1,3 +1,4 @@
+import {validatePublicSanciShell} from '../../../public/editor-v2/core/sanci-site-shell.js';
 import {SANCI_SITE_SHELL_SLUG,sanciPageRoute} from '../../../public/editor-v2/core/sanci-brand-routes.js';
 import {publishedSanciShellSnapshot} from './sanci-brand';
 import { error, ok } from "../../core/response";
@@ -54,6 +55,25 @@ async function publishedSiteShell(env:Env,siteId:string,slug:string){
  if(siteId!==DEFAULT_SITE_ID||slug===SANCI_SITE_SHELL_SLUG)return null;
  return publishedSanciShellSnapshot(env,siteId);
 }
+// This reader is reachable only after the body preview's session/grant
+// check. It projects the one same-site shared shell, not arbitrary draft IDs.
+type ShellDraftRow=Pick<PageRow,'id'|'slug'|'title'|'description'|'content_json'|'updated_at'>;
+async function savedSiteShell(env:Env,siteId:string){
+ const row=await env.DB.prepare('SELECT id,slug,title,description,content_json,updated_at FROM pages WHERE site_id=? AND slug=? AND archived_at IS NULL LIMIT 1')
+   .bind(siteId,SANCI_SITE_SHELL_SLUG).first<ShellDraftRow>();
+ if(!row||row.slug!==SANCI_SITE_SHELL_SLUG||typeof row.content_json!=='string'||row.content_json.length>180000||
+  new TextEncoder().encode(row.content_json).length>180000)return null;
+ const raw=parse(row.content_json);
+ if(raw?.type!=='sanci-page-document'||raw.schemaVersion!==1||raw.siteId!==siteId)return null;
+ const document=normalizeEditorDocument(raw,row.id,row.title,row.slug,row.description);
+ const page=document?.pages?.[row.id];
+ // Validate before projecting, so unsafe raw/custom markup cannot be
+ // silently removed and mistaken for an eligible native shell draft.
+ if(!page||!validatePublicSanciShell(page,{siteId}))return null;
+ const snapshot:Record<string,any>={...projectPublicPage(page),type:'sanci-document'};
+ if(!validatePublicSanciShell(snapshot,{siteId}))return null;
+ return {row,snapshot,binding:await savedDraftBinding(siteId,row)};
+}
 export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonicalSiteContext().siteId):Promise<Response>{
  const url=new URL(request.url),slug=url.searchParams.get('slug')?.trim().toLowerCase()||'',explicitPreview=isDraftPreviewRequested(url);const finish=explicitPreview?withDraftPreviewHeaders:noStore;
  try{
@@ -80,6 +100,8 @@ export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonic
  if(request.method!=='GET')return finish(error('METHOD_NOT_ALLOWED',405));
  const previewRequest=explicitPreview?parseDraftPreviewRequest(url):null;
  if(explicitPreview&&!previewRequest)return finish(invalidDraftPreview());
+ if(previewRequest?.shellDraft&&siteId!==DEFAULT_SITE_ID)return finish(error('PREVIEW_SHELL_NOT_AVAILABLE',404));
+ if(previewRequest?.shellDraft&&previewRequest.slug===SANCI_SITE_SHELL_SLUG)return finish(invalidDraftPreview());
  if(!slug){const result=await env.DB.prepare('SELECT id,slug,title,description,published_slug,published_title,published_description,published_content_json,content_json,sort_order,updated_at,published_at FROM pages WHERE site_id=? AND archived_at IS NULL AND is_published=1 ORDER BY sort_order ASC LIMIT 100').bind(siteId).all<PageRow>();return finish(ok(result.results.map(r=>mapPage(r,false)).filter(Boolean)))}
  const useDraft=explicitPreview;
  const row=await env.DB.prepare(`SELECT id,slug,title,description,published_slug,published_title,published_description,published_content_json,content_json,sort_order,updated_at,published_at FROM pages WHERE site_id=?1 AND archived_at IS NULL AND ${useDraft?'slug':'published_slug'}=?2 ${useDraft?'':'AND is_published=1'} LIMIT 1`).bind(siteId,previewRequest?.slug??slug).first<PageRow>();
@@ -94,13 +116,18 @@ export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonic
  const revision=Number.isSafeInteger(storedRevision)&&storedRevision>=0?storedRevision:null;
  const binding=await savedDraftBinding(siteId,row);
  if((previewRequest.binding!==null&&previewRequest.binding!==binding)||(previewRequest.revision!==null&&previewRequest.revision!==revision))return finish(staleDraftPreview());
- const shell=sanciPageRoute(page.content,siteId)?await publishedSiteShell(env,siteId,slug):null;
+ const box=previewRequest.shellDraft?await savedSiteShell(env,siteId):null;
+ if(previewRequest.shellDraft&&(!box||previewRequest.shellBinding!==null&&previewRequest.shellBinding!==box.binding||
+  Object.keys(box.snapshot.nodes).some(id=>Object.hasOwn(page.content.nodes,id))))return finish(staleDraftPreview());
+ const shell=box?.snapshot??(sanciPageRoute(page.content,siteId)?await publishedSiteShell(env,siteId,slug):null);
  // Hashing/normalizing/shell lookup can yield. Before returning a private
  // payload, prove that the *same* raw row and the initiating session,
  // local role, site and host are still valid in one SQL snapshot.
  const fence=previewAccess!.fence;
- const current=await env.DB.prepare(`SELECT 1 AS authorized FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND slug=? AND title=? AND description=? AND content_json=? AND ${fence.sql} LIMIT 1`).bind(row.id,siteId,row.slug,row.title,row.description,row.content_json,...fence.args).first<{authorized:number}>();
+ const unchangedShell=box?' AND EXISTS (SELECT 1 FROM pages preview_shell WHERE preview_shell.id=? AND preview_shell.site_id=? AND preview_shell.archived_at IS NULL AND preview_shell.slug=? AND preview_shell.title=? AND preview_shell.description=? AND preview_shell.content_json=?)':'';
+ const shellArgs=box?[box.row.id,siteId,box.row.slug,box.row.title,box.row.description,box.row.content_json]:[];
+ const current=await env.DB.prepare(`SELECT 1 AS authorized FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND slug=? AND title=? AND description=? AND content_json=?${unchangedShell} AND ${fence.sql} LIMIT 1`).bind(row.id,siteId,row.slug,row.title,row.description,row.content_json,...shellArgs,...fence.args).first<{authorized:number}>();
  if(current?.authorized!==1){const denied=await previewAccess!.denial();return finish(denied??staleDraftPreview());}
- return finish(ok({...page,...(shell?{siteShell:shell}:{}),preview:{pageId:row.id,revision,binding}}));
+ return finish(ok({...page,...(shell?{siteShell:shell}:{}),preview:{pageId:row.id,revision,binding,...(box?{shellBinding:box.binding}:{})}}));
  }catch(cause){if(explicitPreview)return finish(error('PREVIEW_UNAVAILABLE',503,'Az előnézet átmenetileg nem tölthető be.'));throw cause;}
 }

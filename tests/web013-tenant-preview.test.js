@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { hashSessionToken } from '../src/core/auth/session.ts';
+import { instantiateSanciSiteShell } from '../public/editor-v2/core/sanci-site-shell.js';
 import { publicPagesRoute } from '../src/routes/public/pages.ts';
 
 const doc = id => JSON.stringify({
@@ -55,7 +56,7 @@ async function fixture(t, { enabled=true }={}) {
       let args=[];
       return {
         bind(...values){args=values;return this;},
-        async first(){const result=statement.get(...args)??null;if(afterRow&&sql.includes('SELECT id,slug,title,description')){const hook=afterRow;afterRow=null;hook();}return result;},
+        async first(){const result=statement.get(...args)??null;if(afterRow&&sql.includes('SELECT id,slug,title,description')&&afterRow.matches(args)){const {hook}=afterRow;afterRow=null;hook();}return result;},
         async all(){return {results:statement.all(...args)};}
       };
     }}
@@ -65,7 +66,7 @@ async function fixture(t, { enabled=true }={}) {
       headers:id?{Cookie:`sanci9517_session=${id}`}:{}
     }),env,siteId
   );
-  return {db,fetch,env,afterRead(hook){afterRow=hook;}};
+  return {db,fetch,env,afterRead(hook,matches=()=>true){afterRow={hook,matches};}};
 }
 
 test('cross-site drafts require membership even for a global admin',async t=>{
@@ -195,4 +196,47 @@ test('preview final private response is bound to the exact current snapshot, ses
   const f=await fixture(t);const original=await f.fetch('viewer','other','draft-other');assert.equal(original.status,200);
   f.afterRead(()=>mutate(f.db));const response=await f.fetch('viewer','other','draft-other');assert.equal(response.status,status,name);assertPrivatePreviewHeaders(response);const payload=await response.json();assert.equal(payload.data,undefined,name);
  }
+});
+
+
+test('explicit shared shell draft preview pins both saved same-site models without public or cross-site exposure',async t=>{
+ const f=await fixture(t),id='draft-default',shellId='shared-shell',slug='sanci-site-shell';
+ const shell=instantiateSanciSiteShell({id:shellId,slug});shell.siteId='site-default';
+ const label=Object.values(shell.pages[shellId].nodes).find(node=>node.metadata.sanciShellMenuLabel);
+ label.props.text='Fixture private shell';
+ shell.pages[shellId].metadata.privateMemo='not a client projection';
+ f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,sort_order,updated_at,is_published) VALUES(?,?,?,?,?,?,?,?,0)')
+  .run(shellId,'site-default',slug,'Shell draft','',JSON.stringify(shell),0,'2026-12-21');
+ const read=(query,auth='editor',site='site-default')=>publicPagesRoute(new Request('https://'+(site==='other'?'other.':'')+'example.test/api/public/pages?'+query,{headers:auth?{Cookie:'sanci9517_session='+auth}:{}}),f.env,site);
+ const original='preview=1&slug='+id, chosen=original+'&shellDraft=1';
+ const ordinary=(await (await read(original)).json()).data;
+ assert.equal(ordinary.siteShell,undefined);assert.equal(ordinary.preview.shellBinding,undefined);
+ const allowed=await read(chosen);assert.equal(allowed.status,200);assertPrivatePreviewHeaders(allowed);
+ const {data}=await allowed.json();
+ assert.equal(data.preview.binding,ordinary.preview.binding);
+ assert.match(data.preview.shellBinding,/^[a-f0-9]{64}$/);
+ assert.equal(data.siteShell.nodes[label.id].props.text,'Fixture private shell');
+ assert.equal(data.siteShell.metadata.privateMemo,undefined);
+ assert.equal((await read(chosen+'&binding='+data.preview.binding+'&shellBinding='+data.preview.shellBinding)).status,200);
+ for(const [query,user,site,status] of [
+  [chosen,'','site-default',401],[chosen,'viewer','site-default',403],
+  ['preview=1&slug=draft-other&shellDraft=1','viewer','other',404],
+  [original+'&shellBinding='+data.preview.shellBinding,'editor','site-default',400],
+  [chosen+'&shellDraft=1','editor','site-default',400],
+  ['preview=1&slug='+slug+'&shellDraft=1','editor','site-default',400],
+  [chosen+'&shellBinding='+ordinary.preview.binding,'editor','site-default',409]
+ ]){
+  const denied=await read(query,user,site);assert.equal(denied.status,status);assertPrivatePreviewHeaders(denied);
+  assert.doesNotMatch(await denied.text(),/Fixture private shell/);
+ }
+ assert.equal((await read('slug='+slug+'&shellDraft=1','')).status,404,'public cannot access the saved shell row');
+ const pinned=chosen+'&shellBinding='+data.preview.shellBinding;
+ f.afterRead(()=>f.db.prepare('UPDATE pages SET title=? WHERE id=?').run('Changed after read',shellId),args=>args[1]===slug);
+ assert.equal((await read(pinned)).status,409,'one final fence detects changes to the shell snapshot after it was read');
+ assert.equal((await read(pinned)).status,409,'a previously issued shell binding cannot identify the new draft');
+ label.props.text='Unrenderable';
+ shell.pages[shellId].settings.customCode={head:'<script>throw 1</script>'};
+ f.db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(JSON.stringify(shell),shellId);
+ const bad=await read(chosen);assert.equal(bad.status,409);
+ assert.doesNotMatch(await bad.text(),/Unrenderable/);
 });
