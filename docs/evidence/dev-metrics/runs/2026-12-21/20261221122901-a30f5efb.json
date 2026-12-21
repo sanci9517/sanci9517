@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221122901-a30f5efb",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-21T12:29:01.081Z",
+  "finished_at": "2026-12-21T12:41:19.008Z",
+  "wall_seconds": 738,
+  "paused_seconds": 0,
+  "measured_seconds": 738,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-011 friss tenant oldalmodell leltár, fail-closed hivatkozáslista, navigációs újraellenőrzés és teljes réteg UI-regresszió",
+  "evidence": [
+    "docs/evidence/editor-d06-layer-reference-usage-2026-12-20.md"
+  ],
+  "checks": "20/20 Chromium; 761/761 Editor; 48/48 publish guard; 19/19 cache; typecheck; plan; traceability; D1 SELECT; Wrangler dry-run",
+  "started_revision": "3927a524a0b9cb1cf3918f58a06a84f5c7141f9e",
+  "finished_revision": "3927a524a0b9cb1cf3918f58a06a84f5c7141f9e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

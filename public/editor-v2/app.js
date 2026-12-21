@@ -136,6 +136,7 @@ let activeMotionPreview=null,sharedMotionTimeline=null;
 let pendingLayerRename=null;
 let bulkRenameScope=null;
 let layerReferenceScope=null;
+let layerReferenceRequest=0;
 const MAX_ACCOUNT_LAYER_TREE_PAGES=24;
 const MAX_ACCOUNT_COLLAPSED_LAYER_NODES=96;
 let collapsedLayerNodesByPage=new Map();
@@ -1269,11 +1270,16 @@ function mountBulkRename(){
  form.addEventListener('submit',event=>{event.preventDefault();event.stopPropagation();if(!bulkRenameScope)return;updateBulkRenamePreview();if($('#applyBulkRename').disabled)return;const scope=bulkRenameScope;if(page()?.id!==scope.pageId){updateBulkRenamePreview();return}const search=$('#bulkRenameSearch').value,replace=$('#bulkRenameReplace').value;if(command('hierarchy.rename',{nodeIds:scope.ids,search,replace})){bulkRenameScope=null;dialog.close();render();setStatus('A kijelölt rétegek átnevezve a piszkozatban — Mentés szükséges.');syncPublishControls();$('#bulkRenameSelection').focus()}});
  dialog.addEventListener('close',()=>{bulkRenameScope=null});
 }
-function renderLayerReferenceUsages(){
+async function renderLayerReferenceUsages(){
  const list=$('#layerReferenceList'),status=$('#layerReferenceStatus');if(!list||!status||!layerReferenceScope)return;
- list.replaceChildren();const current=page();
- if(!current||current.id!==layerReferenceScope.pageId){status.setAttribute('role','alert');status.textContent='Az aktív oldal megváltozott; a korábbi hivatkozáslista nem használható.';return}
- const result=collectPageReferenceUsages(current,layerReferenceScope.targetId,layerReferencePageCatalog(),[location.origin,...verifiedRouteOrigins]);
+ const scope=layerReferenceScope,request=++layerReferenceRequest;list.replaceChildren();list.setAttribute('aria-busy','true');const current=page();
+ if(!current||current.id!==scope.pageId){list.removeAttribute('aria-busy');status.setAttribute('role','alert');status.textContent='Az aktív oldal megváltozott; a korábbi hivatkozáslista nem használható.';return}
+ status.setAttribute('role','status');status.textContent='A tenant friss oldalmodelljeinek hivatkozásai töltődnek.';
+ let catalog;try{catalog=await loadCompletePageRouteCatalog()}catch{if(layerReferenceScope===scope&&layerReferenceRequest===request){list.removeAttribute('aria-busy');status.setAttribute('role','alert');status.textContent='A tenant teljes, friss oldalmodell-listája nem tölthető be; részleges hivatkozáslista nem jeleníthető meg.'}return}
+ if(layerReferenceScope!==scope||layerReferenceRequest!==request||page()?.id!==scope.pageId)return;
+ const freshCurrent=page();
+ const result=collectPageReferenceUsages(freshCurrent,scope.targetId,catalog,[location.origin,...verifiedRouteOrigins]);
+ list.removeAttribute('aria-busy');
  if(!result.complete){status.setAttribute('role','alert');status.textContent=result.reason||'A hivatkozáslista nem teljes; nem jeleníthető meg részleges eredmény.';return}
  const crossPage=result.references.filter(reference=>reference.kind==='page-link').length;
  status.setAttribute('role','status');const inventoryWarning=verifiedRouteOriginsComplete?'':' Az ellenőrzött domainek listája nem érhető el; a másik hoston levő abszolút útvonalak kimaradhatnak.';status.textContent=(result.references.length?result.targetName+': '+result.references.length+' hivatkozás'+(crossPage?` az oldalak között is (${crossPage} oldalútvonal).`:' az aktív oldalon.') :result.targetName+': nincs támogatott Page Action vagy horgonyhivatkozás az elérhető piszkozatoldalakon.')+inventoryWarning;
@@ -1290,7 +1296,8 @@ function layerReferencePageCatalog(){
  return pages.map(item=>{const document=item.id===current?.id?state?.document:item.content,model=document?.pages?.[item.id];return{id:item.id,slug:model?.slug??item.slug,title:model?.name??item.title,page:model}});
 }
 async function loadCompletePageRouteCatalog(){
- const current=page();if(!current||!state?.document)throw new Error('Az aktív oldal nem tölthető be az útvonalvizsgálathoz.');
+ const current=page(),activePageId=current?.id;if(!current||!state?.document)throw new Error('Az aktív oldal nem tölthető be az útvonalvizsgálathoz.');
+ await loadPages();if(page()?.id!==activePageId||!state?.document)throw new Error('Az aktív oldal az oldal-katalógus frissítése közben megváltozott.');
  return await Promise.all(pages.map(async item=>{
   let document=state.document;
   if(item.id!==current.id){const response=await api('/api/admin/editor?pageId='+encodeURIComponent(item.id),{persistence:true});document=response?.data?.page?.document}
@@ -1306,10 +1313,11 @@ function mountLayerReferenceUsages(){
   if(trigger.disabled||!flushLayerRename())return;
   const current=page(),targetId=state?.selection?.primaryId;
   if(!current||!targetId||!getNode(current,targetId))return;
-  layerReferenceScope={pageId:current.id,targetId};renderLayerReferenceUsages();dialog.showModal();$('#closeLayerReferenceDialog')?.focus();
+  layerReferenceScope={pageId:current.id,targetId};dialog.showModal();renderLayerReferenceUsages();$('#closeLayerReferenceDialog')?.focus();
  });
  $('#closeLayerReferenceDialog')?.addEventListener('click',()=>dialog.close());
  dialog.addEventListener('close',()=>{
+  layerReferenceRequest++;list.removeAttribute('aria-busy');
   layerReferenceScope=null;
   if(focusSourceId){const id=focusSourceId;focusSourceId=null;requestAnimationFrame(()=>focusVisibleLayer($('#layersTree'),page(),id))}
   else trigger.focus();
@@ -1317,28 +1325,32 @@ function mountLayerReferenceUsages(){
  list.addEventListener('click',async event=>{
   const button=event.target.closest?.('[data-reference-source-id]');if(!button||!layerReferenceScope)return;
   const current=page(),sourceId=button.dataset.referenceSourceId,scope=layerReferenceScope;
-  if(!current||current.id!==scope.pageId){renderLayerReferenceUsages();return}
+  if(!current||current.id!==scope.pageId){await renderLayerReferenceUsages();return}
   const sourcePageId=button.dataset.referenceSourcePageId||current.id;
   if(sourcePageId!==current.id){
    if(state?.persistence?.dirty||pendingEditorInput()||state?.persistence?.saving){$('#layerReferenceStatus').textContent='Másik oldal megnyitásához előbb mentsd az aktuális piszkozatot.';return}
-   try{await loadPages()}catch{$('#layerReferenceStatus').textContent='Az oldalak friss listája nem tölthető be; az előző találat nem használható.';return}
+   let catalog;try{catalog=await loadCompletePageRouteCatalog()}catch{$('#layerReferenceStatus').textContent='A friss tenant-oldalkatalógus nem tölthető be; a hivatkozás megnyitása megszakadt.';return}
    if(layerReferenceScope!==scope||page()?.id!==scope.pageId)return;
-   const targetMeta=pages.find(item=>item.id===scope.pageId),sourceMeta=pages.find(item=>item.id===sourcePageId),targetPage=targetMeta?.content?.pages?.[scope.pageId],sourcePage=sourceMeta?.content?.pages?.[sourcePageId],anchorId=button.dataset.referenceAnchorId;
-   if(!targetMeta||!sourceMeta||!targetPage||!sourcePage||effectiveAnchorId(targetPage.nodes?.[scope.targetId])!==anchorId){$('#layerReferenceStatus').textContent='A cél- vagy hivatkozó oldal már nem érhető el. Frissítsd a listát.';return}
+   const targetMeta=catalog.find(item=>item.id===scope.pageId),sourceMeta=catalog.find(item=>item.id===sourcePageId),targetPage=targetMeta?.page,sourcePage=sourceMeta?.page,anchorId=button.dataset.referenceAnchorId;
+   if(!targetMeta||!sourceMeta||!targetPage||!sourcePage||effectiveAnchorId(targetPage.nodes?.[scope.targetId])!==anchorId){await renderLayerReferenceUsages();$('#layerReferenceStatus').textContent='A cél- vagy hivatkozó oldal már nem érhető el. Frissítsd a listát.';return}
    const refreshed=collectPageRouteAnchorUsages(sourcePage,targetPage.slug,anchorId,undefined,[location.origin,...verifiedRouteOrigins]);
    const anchor=refreshed.references.find(reference=>reference.sourceId===sourceId);
    if(!refreshed.complete||!anchor){
-    renderLayerReferenceUsages();if(refreshed.complete)$('#layerReferenceStatus').textContent='A hivatkozás közben megváltozott. Ellenőrizd a friss listát.';return;
+    await renderLayerReferenceUsages();if(refreshed.complete)$('#layerReferenceStatus').textContent='A hivatkozás közben megváltozott. Ellenőrizd a friss listát.';return;
    }
    if(!await loadPage(sourcePageId))return;
-   const latest=collectPageRouteAnchorUsages(page(),targetMeta.slug,anchor.targetAnchorId,undefined,[location.origin,...verifiedRouteOrigins]);
+   let latestCatalog;try{latestCatalog=await loadCompletePageRouteCatalog()}catch{dialog.close();setStatus('A friss céloldal nem ellenőrizhető. A hivatkozás megnyitása megszakadt; adatot nem módosítottunk.');return}
+   const latestTarget=latestCatalog.find(item=>item.id===scope.pageId);
+   const latest=latestTarget?collectPageRouteAnchorUsages(page(),latestTarget.slug,anchor.targetAnchorId,undefined,[location.origin,...verifiedRouteOrigins]):{complete:false,references:[]};
    if(!latest.complete||!latest.references.some(reference=>reference.sourceId===sourceId&&reference.href===anchor.href)){dialog.close();setStatus('A hivatkozás közben megváltozott. A hivatkozó oldalt újraellenőrizted; semmit nem módosítottunk.');return}
    if(!getNode(page(),sourceId)||!prepareSelectionChange())return;
    if(!selectNodeInteraction(sourceId,{ctrlKey:false,metaKey:false,shiftKey:false,pointerType:'mouse'},{focusLayerRow:true})){setStatus('A hivatkozó réteg nem jelölhető ki. Ellenőrizd az oldal állapotát.');return}
    focusSourceId=sourceId;dialog.close();return;
   }
-  const latest=collectPageReferenceUsages(current,scope.targetId,layerReferencePageCatalog(),[location.origin,...verifiedRouteOrigins]);
-  if(!latest.complete||!latest.references.some(reference=>reference.sourceId===sourceId&&(!reference.sourcePageId||reference.sourcePageId===current.id))){renderLayerReferenceUsages();if(latest.complete)$('#layerReferenceStatus').textContent='A hivatkozás közben megváltozott. Ellenőrizd a friss listát.';return}
+  let catalog;try{catalog=await loadCompletePageRouteCatalog()}catch{$('#layerReferenceStatus').textContent='A friss tenant-oldalkatalógus nem tölthető be; a hivatkozás kijelölése megszakadt.';return}
+  if(layerReferenceScope!==scope||page()?.id!==scope.pageId)return;
+  const latest=collectPageReferenceUsages(page(),scope.targetId,catalog,[location.origin,...verifiedRouteOrigins]);
+  if(!latest.complete||!latest.references.some(reference=>reference.sourceId===sourceId&&(!reference.sourcePageId||reference.sourcePageId===current.id))){await renderLayerReferenceUsages();if(latest.complete)$('#layerReferenceStatus').textContent='A hivatkozás közben megváltozott. Ellenőrizd a friss listát.';return}
   if(!getNode(current,sourceId)||!prepareSelectionChange())return;
   focusSourceId=sourceId;setSelection(state,[sourceId],sourceId);dialog.close();render();
  });

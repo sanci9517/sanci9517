@@ -27,7 +27,7 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,crossPageSocialReference=false,verifiedRouteOrigins=[]}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,crossPageSocialReference=false,stalePageCatalog=false,pageInventoryFailurePageId=null,verifiedRouteOrigins=[]}={}){
   const first=treePage('page_first','Első oldal',{deep});
   if(crossPageReference||crossPageSocialReference){first.page.slug='first-page';first.section.accessibility={...(first.section.accessibility||{}),id:'usage-anchor'};}
   for(let index=0;index<firstSiblings;index++){
@@ -52,7 +52,8 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
     first.page.nodes[table.id]=table;first.section.children.push(table.id);first.table=table;
   }
   const document=createDocument(first.page);document.pages[second.page.id]=second.page;
-  const draft=structuredClone(document),published=structuredClone(document),saveWrites=[];
+  const draft=structuredClone(document),published=structuredClone(document),pageCatalogSnapshot=structuredClone(document),saveWrites=[];
+  if(stalePageCatalog&&crossPageLink){delete pageCatalogSnapshot.pages[second.page.id].nodes[crossPageLink.id];pageCatalogSnapshot.pages[second.page.id].nodes[second.page.rootId].children=pageCatalogSnapshot.pages[second.page.id].nodes[second.page.rootId].children.filter(id=>id!==crossPageLink.id)}
   const layerWrites=[];let releaseFirstLayerWrite;
   const firstLayerWriteGate=new Promise(resolve=>{releaseFirstLayerWrite=resolve});
   const preferences=new Map(Object.entries(seedPreferences).map(([userId,value])=>[userId,structuredClone(value)]));
@@ -81,10 +82,11 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
     }
     if(url.pathname==='/api/admin/pages'){
       if(url.searchParams.get('archived')==='1')return json({ok:true,data:[]});
-      return json({ok:true,data:[first,second].map(({page})=>({id:page.id,slug:page.slug,title:page.name,revision:1,isPublished:false,content:draft})),verifiedRouteOrigins,verifiedRouteOriginsComplete:true});
+      return json({ok:true,data:[first,second].map(({page})=>({id:page.id,slug:page.slug,title:page.name,revision:1,isPublished:false,content:pageCatalogSnapshot})),verifiedRouteOrigins,verifiedRouteOriginsComplete:true});
     }
     if(url.pathname==='/api/admin/editor'){
       const pageId=url.searchParams.get('pageId')||first.page.id;
+      if(req.method==='GET'&&pageId===pageInventoryFailurePageId)return json({ok:false,error:{code:'EDITOR_PAGE_UNAVAILABLE'}},503);
       if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:{...draft,activePageId:pageId},publishedRevisionId:null},revisions:[{id:`revision-${pageId}`,version:1}]}});
       let body='';for await(const chunk of req)body+=chunk;const saved=JSON.parse(body);saveWrites.push(saved);return json({ok:true,data:{pageId,version:2,revisionId:'revision-saved',published:Boolean(saved.publish)}});
     }
@@ -96,7 +98,7 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
     try{res.setHeader('content-type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
     catch{return res.writeHead(404).end()}
   });
-  return {server,first,second,crossPageLink,crossPageSocial,draft,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
+  return {server,first,second,crossPageLink,crossPageSocial,draft,pageCatalogSnapshot,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
 }
 
 async function openPage(t,fixture,pageId,userId='user-a'){
@@ -158,6 +160,7 @@ test('layer reference inventory opens a verified custom-domain route anchor with
   await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
   await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
   await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
+  await editor.page.waitForFunction(()=>/1 oldalútvonal/.test(document.querySelector('#layerReferenceStatus')?.textContent||''));
   assert.match(await editor.page.locator('#layerReferenceStatus').textContent(),/1 oldalútvonal/);
   assert.match(await editor.page.locator('#layerReferenceList').textContent(),/Második oldal/);
   assert.match(await editor.page.locator('#layerReferenceList').textContent(),/https:\/\/creator\.example\.test\/p\/first-page#usage-anchor/);
@@ -174,6 +177,40 @@ test('layer reference inventory opens a verified custom-domain route anchor with
   assert.deepEqual(editor.errors,[]);
 });
 
+test('layer reference inventory refreshes tenant pages and catches links missing from a stale cached catalog',async t=>{
+  const fixture=startServer({crossPageReference:true,stalePageCatalog:true,verifiedRouteOrigins:['https://creator.example.test']});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  assert.equal(fixture.pageCatalogSnapshot.pages[fixture.second.page.id].nodes[fixture.crossPageLink.id],undefined);
+  assert.ok(fixture.draft.pages[fixture.second.page.id].nodes[fixture.crossPageLink.id]);
+  const editor=await openPage(t,fixture,fixture.first.page.id);
+  await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
+  await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
+  await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
+  await editor.page.waitForFunction(()=>/1 oldalútvonal/.test(document.querySelector('#layerReferenceStatus')?.textContent||''));
+  assert.match(await editor.page.locator('#layerReferenceStatus').textContent(),/1 oldalútvonal/);
+  assert.match(await editor.page.locator('#layerReferenceList').textContent(),/Második oldal/);
+  const referenceButton=editor.page.locator(`#layerReferenceList [data-reference-source-id="${fixture.crossPageLink.id}"]`);
+  await referenceButton.click();
+  await editor.page.locator('#layerReferenceDialog').waitFor({state:'hidden'});
+  await editor.page.waitForFunction(()=>document.querySelector('.page-row.active strong')?.textContent==='Második oldal');
+  assert.match(await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.crossPageLink.id}"]`).getAttribute('class'),/\bactive\b/);
+  assert.equal(fixture.saveWrites.length,0,'fresh inventory and navigation never save or publish');
+  assert.deepEqual(editor.errors,[]);
+});
+
+test('layer reference inventory fails closed when any tenant page snapshot cannot be refreshed',async t=>{
+  const fixture=startServer({crossPageReference:true,pageInventoryFailurePageId:'page_second'});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const editor=await openPage(t,fixture,fixture.first.page.id);
+  await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
+  await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
+  await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
+  await editor.page.getByText('A tenant teljes, friss oldalmodell-listája nem tölthető be; részleges hivatkozáslista nem jeleníthető meg.').waitFor();
+  assert.equal(await editor.page.locator('#layerReferenceList [data-reference-source-id]').count(),0,'partial references are never shown');
+  assert.equal(fixture.saveWrites.length,0,'failed inventory is read-only');
+  assert.deepEqual(editor.errors,[]);
+});
+
 test('layer reference inventory opens a social website route anchor without saving or publishing',async t=>{
   const fixture=startServer({crossPageSocialReference:true,verifiedRouteOrigins:['https://creator.example.test']});
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
@@ -182,6 +219,7 @@ test('layer reference inventory opens a social website route anchor without savi
   await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
   await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
   await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
+  await editor.page.waitForFunction(()=>/1 oldalútvonal/.test(document.querySelector('#layerReferenceStatus')?.textContent||''));
   assert.match(await editor.page.locator('#layerReferenceStatus').textContent(),/1 oldalútvonal/);
   assert.match(await editor.page.locator('#layerReferenceList').textContent(),/Weboldal közösségi hivatkozása/);
   assert.doesNotMatch(await editor.page.locator('#layerReferenceList').textContent(),/from=social/,'social route query values stay hidden');
