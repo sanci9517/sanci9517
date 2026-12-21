@@ -589,6 +589,11 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(await node(editor,'gallery').locator('img').first().getAttribute('alt'),'Márkajel','gallery item inherits metadata only when its own alt is empty');
   assert.equal(await node(editor,'gallery').locator('.creator-image-zoom').first().getAttribute('data-lightbox-src'),'/api/admin/media?id='+assetId,'canvas zoom uses the selected private asset');
   await select('carousel');
+  const authoredRatio=editor.getByRole('textbox',{name:'Egyedi diaképarány',exact:true});
+  await authoredRatio.fill('720:580');
+  await editor.getByRole('textbox',{name:'Egyedi diaképarány mobilon',exact:true}).fill('3:4');
+  const ratioValue=(surface)=>node(surface,'carousel').locator('.creator-carousel').evaluate(el=>el.style.getPropertyValue('--creator-carousel-ratio'));
+  assert.equal(await ratioValue(editor),'720 / 580','the native Inspector ratio updates the Canvas immediately');
   const carouselRepeater=editor.locator('.content-repeater[data-content-key="items"]');
   await carouselRepeater.getByRole('button',{name:'Lapozható képek hozzáadása',exact:true}).press('Enter');
   await editor.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Külső média címe'&&
@@ -854,6 +859,8 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     'explicit Save retains exactly the two surviving Gallery rows after Add/reorder/Delete');
   assert.deepEqual(posts.at(-1).document.pages[pageId].nodes[ids.gallery].props.items.map(item=>item.alt),
     ['Márkajel','  Frissített képleírás  '],'Save preserves Gallery row order and exact authored description values');
+  assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.carousel].props.ratioCustom,'720 / 580');
+  assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.carousel].props.ratioMobileCustom,'3 / 4');
   assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.carousel].props.items.length,2,
     'explicit Save retains exactly the two surviving Carousel slides after Add/reorder/Delete');
   assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.carousel].props.items[1].alt,'Márkajel',
@@ -937,6 +944,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     ['További részletek','Másik rész'],'draft Save leaves the public Dropdown items unchanged');
   assert.equal(await node(live,'dropdown').locator('details').first().evaluate(el=>el.open),false,
     'first-open setting remains private after Save');
+  assert.equal(await ratioValue(live),'','draft-only ratio must not affect old public markup');
   assert.equal(await node(live,'carousel').locator('img').count(),2,'draft Save does not expose the authored Carousel structure');
   assert.deepEqual(await node(live,'carousel').locator('img').evaluateAll(items=>items.map(item=>item.getAttribute('alt'))),
     ['Első dia','Második dia'],'draft Save leaves the old public Carousel slides unchanged');
@@ -1034,6 +1042,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(await editor.locator('.content-repeater fieldset').nth(1).getByLabel('Képaláírás',{exact:true}).inputValue(),
     '  Frissített képaláírás  ','Editor reload restores the exact authored gallery caption');
   await select('carousel');
+  assert.equal(await authoredRatio.inputValue(),'720 / 580','reload restores the exact authored ratio');
   assert.equal(await carouselRepeater.locator(':scope > fieldset').count(),2,'Editor reload restores the exact saved Carousel row count');
   assert.deepEqual(await node(editor,'carousel').locator('img').evaluateAll(items=>items.map(item=>item.getAttribute('alt'))),
     ['Első dia','Márkajel'],'Editor reload restores the saved Carousel slide order and inherited media metadata');
@@ -1122,6 +1131,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(await node(live,'gallery').locator('img').count(),2,'separate Publish exposes only the two saved Gallery rows');
   assert.deepEqual(await node(live,'gallery').locator('img').evaluateAll(items=>items.map(item=>item.getAttribute('alt'))),
     ['Márkajel','Frissített képleírás'],'separate Publish exposes the saved Gallery row order and descriptions');
+  assert.equal(await ratioValue(live),'720 / 580','separate Publish applies the exact carousel ratio');
   assert.equal(await node(live,'carousel').locator('img').count(),2,'separate Publish exposes only the two saved Carousel slides');
   assert.deepEqual(await node(live,'carousel').locator('img').evaluateAll(items=>items.map(item=>item.getAttribute('alt'))),
     ['Első dia','Márkajel'],'separate Publish exposes the saved Carousel row order and media metadata');

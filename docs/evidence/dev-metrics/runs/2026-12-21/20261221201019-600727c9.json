@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261221201019-600727c9",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-21T20:10:19.713Z",
+  "finished_at": "2026-12-21T20:13:53.533Z",
+  "wall_seconds": 214,
+  "paused_seconds": 0,
+  "measured_seconds": 214,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Carousel egyedi képarány és desktop/tablet/mobile variáns; célzott unit és Chromium igazolás.",
+  "evidence": [
+    "docs/evidence/editor-d06-carousel-custom-aspect-ratio-2026-12-21.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "f14a89d787493f8cfda21fbde3f7614fa4473fa0",
+  "finished_revision": "f14a89d787493f8cfda21fbde3f7614fa4473fa0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

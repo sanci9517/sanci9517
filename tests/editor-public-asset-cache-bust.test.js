@@ -72,16 +72,16 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261208-editor-d-function-v3';
   const editorEntryVersion='20261208-editor-d-function-v3';
   const editorScriptVersion='20261208-editor-d-function-v3';
-  const editorAppToken='20261221-creator-only-page-cap-v1';
-  const editorDocumentAppToken='20261221-creator-only-page-cap-v1';
+  const editorAppToken='20261221-editor-carousel-aspect-ratio-v1';
+  const editorDocumentAppToken='20261221-editor-carousel-aspect-ratio-v1';
   const formInspectorVersion='20261208-editor-d-function-v3';
-  const authoredContentVersion='20261218-page-action-target-type-guards-v1';
-  const authoredContentSourceVersion='20261218-page-action-target-type-guards-v1';
+  const authoredContentVersion='20261221-editor-carousel-aspect-ratio-v1';
+  const authoredContentSourceVersion='20261221-editor-carousel-aspect-ratio-v1';
   const pageInteractionControlsVersion='20261208-editor-d-function-v3';
   const editorTreeVersion='20261221-edt013-account-switch-lock-v1';
-  const trustedFormSubmitVersion='20261218-page-action-target-type-guards-v1';
+  const trustedFormSubmitVersion=authoredContentSourceVersion;
   const mediaPlaybackVersion='20261208-editor-d-function-v3';
-  const publicRendererVersion='20261218-video-captions-track-v1';
+  const publicRendererVersion='20261221-editor-carousel-aspect-ratio-v1';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
@@ -120,7 +120,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the versioned entry script must request the save-locked Forms Inspector');
   assert.match(app,new RegExp(`ui\/page-interaction-controls\\.js\\?v=${pageInteractionControlsVersion}`),
     'the Editor loads the form-submit action controls');
-  assert.match(app,new RegExp(`ui\/element-content-controls\\.js\\?v=20261218-caption-vtt-upload-fallback-v1`),
+  assert.match(app,new RegExp(`ui\/element-content-controls\\.js\\?v=20261221-editor-carousel-aspect-ratio-v1`),
     'the Inspector loads the publication warning for visibly named authored links and buttons');
   assert.ok(app.includes('ui/template-preferences.js?v=20261208-edt041-template-preferences-v1'),'template favorites are loaded from their versioned module');
   assert.ok(html.includes('id="newPageTemplateView"'),'the template picker exposes all, favorites and recent views');
@@ -198,9 +198,9 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261208-editor-d-function-v3';
   const editorScriptVersion='20261208-editor-d-function-v3';
-  const editorAppToken='20261221-creator-only-page-cap-v1';
+  const editorAppToken='20261221-editor-carousel-aspect-ratio-v1';
   const mediaPlaybackVersion='20261208-editor-d-function-v3';
-  const publicRendererVersion='20261218-video-captions-track-v1';
+  const publicRendererVersion='20261221-editor-carousel-aspect-ratio-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
   assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorAppToken}`));
   assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261208-editor-d-function-v3`));
@@ -253,14 +253,14 @@ test('expanded component, source and viewport controls retain exact runtime iden
 
 test('save recovery, account viewport, mobile workspace and motion share the exact release closure',async()=>{
  const token='20261203-editor-pro-authoring-v1';
- const authoredContentSourceVersion='20261218-page-action-target-type-guards-v1';
+ const authoredContentSourceVersion='20261221-editor-carousel-aspect-ratio-v1';
  const [html,app,shell,templates,renderer,commands]=await Promise.all([
   readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'app.js'),'utf8'),
   readFile(resolve(root,'ui/shell.js'),'utf8'),readFile(resolve(root,'core/editor-templates.js'),'utf8'),
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261221-creator-only-page-cap-v1'),'Editor entrypoint requests the current account-switch privacy guard');
+ assert.ok(html.includes('app.js?v=20261221-editor-carousel-aspect-ratio-v1'),'Editor entrypoint requests the current account-switch privacy guard');
  assert.ok(html.includes('ui/inspector-groups.js?v=20261215-editor-page-seo-v1'),'SEO Inspector first-open behavior bypasses the stale cached group module');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+'20261208-editor-d-function-v3'),asset);
@@ -319,7 +319,7 @@ test('brand authoring shares the new cache keys from both runtime entrypoints',a
  };
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261220-edt011-isolation-v1':name==='app.js'?'20261221-creator-only-page-cap-v1':name==='core/commands.js'?'20261220-edt011-wrapper-v1':name==='core/hierarchy-deletion-preview.js'?'20261220-edt011-deletion-fail-closed-v1':name==='core/page-text-replace.js'?'20261209-editor-text-replace-name-safety-v2':name==='page-renderer.js'?'20261218-video-captions-track-v1':path==='app.js'&&name==='core/editor-blocks.js'?'20261217-clipboard-tenant-fence-v1':['page-renderer.js','core/editor-blocks.js','core/page-text-replace.js','core/canvas-engine.js','canvas-engine.js','core/layer-selection.js','core/property-registry.js','design-system/block-catalog.js','style-snapshot.js','property-registry.js'].includes(name)?'20261208-editor-d-function-v3':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261220-edt011-isolation-v1':name==='app.js'?'20261221-editor-carousel-aspect-ratio-v1':name==='core/commands.js'?'20261220-edt011-wrapper-v1':name==='core/hierarchy-deletion-preview.js'?'20261220-edt011-deletion-fail-closed-v1':name==='core/page-text-replace.js'?'20261209-editor-text-replace-name-safety-v2':name==='page-renderer.js'?'20261221-editor-carousel-aspect-ratio-v1':path==='app.js'&&name==='core/editor-blocks.js'?'20261217-clipboard-tenant-fence-v1':['page-renderer.js','core/editor-blocks.js','core/page-text-replace.js','core/canvas-engine.js','canvas-engine.js','core/layer-selection.js','core/property-registry.js','design-system/block-catalog.js','style-snapshot.js','property-registry.js'].includes(name)?'20261208-editor-d-function-v3':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
@@ -348,7 +348,7 @@ test('Brand Studio shares exact keyframe, audit, fluid and component runtime/cac
  const edges={'index.html':['app.js','ui/shell.js','design-audit.css','motion-keyframes.css','creator-widgets.css'],'app.js':['core/motion-keyframes.js','ui/motion-keyframes.js','ui/design-audit.js','core/property-values.js','core/state-styles.js','core/component-instances.js'],'ui/design-audit.js':['core/design-audit.js'],'core/commands.js':['motion-keyframes.js'],'../visual-page.html':['motion-keyframes.css','creator-widgets.css','page-renderer.js'],'../assets/page-renderer.js':['motion-keyframes.js','state-styles.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
- for(const name of deps){const expected=name==='creator-widgets.css'?'20261221-handwritten-invitation-v1':name==='ui/shell.js'?'20261220-edt011-wrapper-v1':name==='app.js'?cacheKeyFor(source,name):path==='app.js'&&name==='ui/design-audit.js'?'20261221-edt011-fresh-design-audit-page-catalog-v1':name==='core/component-instances.js'?'20261215-editor-page-seo-v1':name==='page-renderer.js'?'20261218-video-captions-track-v1':['ui/design-audit.js','core/design-audit.js'].includes(name)?'20261220-d06-cross-page-anchor-audit-v2':(['page-renderer.js','ui/design-audit.js','core/design-audit.js','core/property-values.js','core/state-styles.js','state-styles.js'].includes(name)?'20261208-editor-d-function-v3':name==='motion-keyframes.css'?'20261208-editor-d-function-v3':name.endsWith('motion-keyframes.js')?'20261208-editor-d-function-v3':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+ for(const name of deps){const expected=name==='creator-widgets.css'?'20261221-handwritten-invitation-v1':name==='ui/shell.js'?'20261220-edt011-wrapper-v1':name==='app.js'?cacheKeyFor(source,name):path==='app.js'&&name==='ui/design-audit.js'?'20261221-edt011-fresh-design-audit-page-catalog-v1':name==='core/component-instances.js'?'20261215-editor-page-seo-v1':name==='page-renderer.js'?'20261221-editor-carousel-aspect-ratio-v1':['ui/design-audit.js','core/design-audit.js'].includes(name)?'20261220-d06-cross-page-anchor-audit-v2':(['page-renderer.js','ui/design-audit.js','core/design-audit.js','core/property-values.js','core/state-styles.js','state-styles.js'].includes(name)?'20261208-editor-d-function-v3':name==='motion-keyframes.css'?'20261208-editor-d-function-v3':name.endsWith('motion-keyframes.js')?'20261208-editor-d-function-v3':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
@@ -357,7 +357,7 @@ test('canonical route and site shell use the same release keys in both entrypoin
  const v='20261205-route-shell-v1';
  for(const source of [files[1],files[2],files[3],files[4],files[6]])assert.ok(source.includes('sanci-brand-routes.js?v='+v));
  for(const source of [files[1],files[2],files[6]])assert.ok(source.includes('sanci-site-shell.js?v=20261208-editor-d-function-v3'));
- assert.ok(files[0].includes('editor-templates.css?v=20261220-edt011-reference-usage-v1'));assert.ok(files[0].includes('app.js?v=20261221-creator-only-page-cap-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
+ assert.ok(files[0].includes('editor-templates.css?v=20261220-edt011-reference-usage-v1'));assert.ok(files[0].includes('app.js?v=20261221-editor-carousel-aspect-ratio-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
 });
 
 test('visual fidelity assets and static site shell have consistent cache keys',async()=>{
@@ -366,11 +366,11 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  const elementContentVersion='20261208-editor-d-function-v3';
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
- const authoredContentVersion='20261218-page-action-target-type-guards-v1';
+ const authoredContentVersion='20261221-editor-carousel-aspect-ratio-v1';
  assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion);
  for(const source of [templates,renderer,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion);
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
- assert.ok(worker.includes('page-renderer.js?v=20261218-video-captions-track-v1'));
+ assert.ok(worker.includes('page-renderer.js?v=20261221-editor-carousel-aspect-ratio-v1'));
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
 });
 
@@ -400,7 +400,7 @@ test('editor lifecycle, counter and structured-text release is transitive across
  assert.ok(closure.has(resolve(publicRoot,'visual-page.html')));
  assert.ok(closure.has(resolve(root,'index.html')));
  assert.ok(closure.size>=50,'includes dependent command, schema consumer and renderer paths');
- for(const edge of links)if(closure.has(edge.to)){const expected=edge.to===resolve(root,'core/authored-content.js')?'20261218-page-action-target-type-guards-v1':edge.to===resolve(root,'ui/element-content-controls.js')?'20261218-caption-vtt-upload-fallback-v1':edge.to===resolve(root,'ui/legacy-media-inspector.js')?'20261218-video-captions-track-v1':edge.to===resolve(root,'core/page-reference-usages.js')?'20261222-edt011-creator-public-routes-v1':edge.to===resolve(root,'app.js')?'20261221-creator-only-page-cap-v1':edge.to===resolve(root,'ui/media-reference-replacement.js')?'20261214-editor-media-search-v3':edge.to===resolve(root,'core/commands.js')?'20261220-edt011-wrapper-v1':edge.to===resolve(root,'core/hierarchy-deletion-preview.js')?'20261220-edt011-deletion-fail-closed-v1':edge.to===resolve(root,'core/page-anchor-references.js')?'20261220-edt011-anchor-deletion-v1':edge.to===resolve(root,'core/page-reference-usages.js')?'20261222-edt012-account-switch-layer-view-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/editor-blocks.js')?'20261217-clipboard-tenant-fence-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/component-instances.js')?'20261215-editor-page-seo-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'ui/design-audit.js')?'20261221-edt011-fresh-design-audit-page-catalog-v1':edge.to===resolve(root,'core/editor-templates.js')?'20261209-conflict-copy-v1':edge.to===resolve(root,'core/schedule-preview.js')?'20261215-creator-schedule-source-v1':edge.to===resolve(root,'ui/shared-motion-timeline.js')?'20261209-editor-qa-round2-v1':['ui/design-audit.js','core/design-audit.js'].some(asset=>edge.to===resolve(root,asset))?'20261220-d06-cross-page-anchor-audit-v2':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':edge.to===resolve(publicRoot,'assets/page-renderer.js')?'20261218-video-captions-track-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
+ for(const edge of links)if(closure.has(edge.to)){const expected=edge.to===resolve(root,'core/authored-content.js')?'20261221-editor-carousel-aspect-ratio-v1':edge.to===resolve(root,'ui/element-content-controls.js')?'20261221-editor-carousel-aspect-ratio-v1':edge.to===resolve(root,'ui/legacy-media-inspector.js')?'20261218-video-captions-track-v1':edge.to===resolve(root,'core/page-reference-usages.js')?'20261222-edt011-creator-public-routes-v1':edge.to===resolve(root,'app.js')?'20261221-editor-carousel-aspect-ratio-v1':edge.to===resolve(root,'ui/media-reference-replacement.js')?'20261214-editor-media-search-v3':edge.to===resolve(root,'core/commands.js')?'20261220-edt011-wrapper-v1':edge.to===resolve(root,'core/hierarchy-deletion-preview.js')?'20261220-edt011-deletion-fail-closed-v1':edge.to===resolve(root,'core/page-anchor-references.js')?'20261220-edt011-anchor-deletion-v1':edge.to===resolve(root,'core/page-reference-usages.js')?'20261222-edt012-account-switch-layer-view-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/editor-blocks.js')?'20261217-clipboard-tenant-fence-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/component-instances.js')?'20261215-editor-page-seo-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'ui/design-audit.js')?'20261221-edt011-fresh-design-audit-page-catalog-v1':edge.to===resolve(root,'core/editor-templates.js')?'20261209-conflict-copy-v1':edge.to===resolve(root,'core/schedule-preview.js')?'20261215-creator-schedule-source-v1':edge.to===resolve(root,'ui/shared-motion-timeline.js')?'20261209-editor-qa-round2-v1':['ui/design-audit.js','core/design-audit.js'].some(asset=>edge.to===resolve(root,asset))?'20261220-d06-cross-page-anchor-audit-v2':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':edge.to===resolve(publicRoot,'assets/page-renderer.js')?'20261221-editor-carousel-aspect-ratio-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
 });
 
 test('custom disclosure defaults and portable component and motion workflows use the new exact cache generation',async()=>{
@@ -408,7 +408,7 @@ test('custom disclosure defaults and portable component and motion workflows use
  const edges={'index.html':['app.js','motion-keyframes.css'],'app.js':['core/canvas-interaction-state.js','core/authored-content.js','ui/page-interaction-controls.js','ui/component-library.js','ui/motion-keyframes.js','ui/structured-inspector.js'],'core/authored-content.js':['element-content.js','page-interactions.js'],'ui/component-library.js':['component-instances.js'],'ui/motion-keyframes.js':['motion-keyframes.js'],'../visual-page.html':['page-renderer.js','motion-keyframes.css'],'../assets/page-renderer.js':['authored-content.js','element-content.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
- for(const name of deps){const expected=name==='core/authored-content.js'||name==='authored-content.js'?'20261218-page-action-target-type-guards-v1':path==='index.html'&&name==='app.js'?'20261221-creator-only-page-cap-v1':name==='page-renderer.js'?'20261218-video-captions-track-v1':v;assert.ok(source.includes(name+'?v='+expected),path+' -> '+name)}
+ for(const name of deps){const expected=name==='core/authored-content.js'||name==='authored-content.js'?'20261221-editor-carousel-aspect-ratio-v1':path==='index.html'&&name==='app.js'?'20261221-editor-carousel-aspect-ratio-v1':name==='page-renderer.js'?'20261221-editor-carousel-aspect-ratio-v1':v;assert.ok(source.includes(name+'?v='+expected),path+' -> '+name)}
  }
  assert.ok((await readFile(resolve(root,'app.js'),'utf8')).includes('core/structure-diagnostics.js?v=20261209-editor-d06-public-parity-v1'));
 });

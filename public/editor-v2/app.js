@@ -88,9 +88,9 @@ import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-edi
 import {opaqueContrast,effectiveAnchorId} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
 import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261208-editor-d-function-v3';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261218-page-action-target-type-guards-v1';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261221-editor-carousel-aspect-ratio-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261208-editor-d-function-v3';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261221-editor-carousel-aspect-ratio-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-function-v3';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,resolveCanvasDragPosition,resolveCanvasResizeSize,parseCanvasGridSpacing} from './core/canvas-alignment.js?v=20261208-editor-d-function-v3';
 import {createCanvasAlignmentAccountSync} from './core/canvas-alignment-account.js?v=20261208-editor-d-function-v3';

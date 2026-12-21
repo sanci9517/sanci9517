@@ -1,4 +1,4 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261218-page-action-target-type-guards-v1';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261221-editor-carousel-aspect-ratio-v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261208-editor-d-function-v3';
 import {getProperty} from '../core/property-registry.js?v=20261208-editor-d-function-v3';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-function-v3';

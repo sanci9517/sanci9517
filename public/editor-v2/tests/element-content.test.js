@@ -774,6 +774,28 @@ test('authored carousel has a safe optional authored aspect ratio and a legacy d
  assert.throws(()=>validateElementContent(invalid));assert.doesNotMatch(authoredNodeHtml(invalid),/--creator-carousel-ratio/);
 });
 
+test('carousel ratios support exact base and independent tablet/mobile canvas and public output',()=>{
+ const base={id:'slides',type:'carousel',metadata:{contentVersion:1},props:{ratio:'4 / 3',items:[{src:'/fixture.svg',alt:'Kép'}]}};
+ const props=normalizeElementContent(base,{ratioCustom:'720:580',ratioTabletCustom:'800 / 640',ratioMobileCustom:'3:4'});
+ assert.equal(props.ratioCustom,'720 / 580');
+ assert.equal(props.ratioTabletCustom,'800 / 640');
+ assert.equal(props.ratioMobileCustom,'3 / 4');
+ for(const [device,ratio] of Object.entries({desktop:'720 / 580',tablet:'800 / 640',mobile:'3 / 4'})){
+  for(const scope of [{editor:true},{preview:true},{}]){
+   assert.ok(authoredNodeHtml({...base,props},{device,...scope}).includes('--creator-carousel-ratio:'+ratio));
+  }
+ }
+ const inherit={...base,props:{...props,ratioMobileCustom:''}};
+ assert.ok(authoredNodeHtml(inherit,{device:'mobile'}).includes('--creator-carousel-ratio:720 / 580'));
+ for(const ratioCustom of [false,null,0,'0:1','1:0','2:100','99999:99999','10.5:8','720:580; background:red','720:580" onmouseover="evil']){
+  const invalid={...base,props:{...base.props,ratioCustom}};
+  assert.throws(()=>validateElementContent(invalid),/Adj meg/);
+  const html=authoredNodeHtml(invalid);
+  assert.ok(html.includes('--creator-carousel-ratio:4 / 3'));
+  assert.doesNotMatch(html,/background:red|onmouseover/);
+ }
+});
+
 test('tabs optionally render a semantic panel title and SANCI appearance, while default markup is unchanged',()=>{
  const base={id:'title-tabs',type:'tabs',metadata:{contentVersion:1},props:{items:[{title:'Videók',text:'Videók leírása'}]}};
  assert.doesNotMatch(authoredNodeHtml(base),/creator-tab-panel-title|data-appearance=/);
