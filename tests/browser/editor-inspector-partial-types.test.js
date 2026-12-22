@@ -278,7 +278,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     await fields.fontWeight.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].fontWeight);
     await fields.lineHeight.locator('.property-preset').filter({hasText:'Laza · 1.75'}).click();
     await fields.textAlign.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].textAlign);
-    await fields.fontFamily.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].fontFamily);
+    await fields.fontFamily.locator('select:not(.property-token-picker)').first().selectOption(typographyValues[index].fontFamily);
     await fields.fontStyle.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].fontStyle);
     const letterSpacing=fields.letterSpacing.locator('.dimension-controls input[type="number"]');
     await letterSpacing.fill('1.5');await letterSpacing.press('Tab');
