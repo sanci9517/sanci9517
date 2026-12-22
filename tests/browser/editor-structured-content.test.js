@@ -454,7 +454,15 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(draft.pages[pageId].nodes[ids.accordion].props.singleOpen,undefined,'local toggle does not write to the API draft before Save');
  await select(ids.icon);
  const iconPicker=editor.locator('.basic-content-inspector').getByRole('combobox',{name:'Ikon',exact:true});
+ const iconSearch=editor.locator('.basic-content-inspector').getByRole('searchbox',{name:'Ikon keresése',exact:true});
  assert.deepEqual(await iconPicker.evaluate(el=>{const route=el.closest('[data-inspector-command]');return {command:route?.dataset.inspectorCommand,key:route?.dataset.inspectorKey}}),{command:'element.update',key:'props.icon'});
+ await iconSearch.fill('email');
+ assert.deepEqual((await iconPicker.locator('option').evaluateAll(options=>options.filter(option=>option.value).map(option=>option.value))).sort(),[await iconPicker.inputValue(),'mail'].sort(),'icon search matches stable IDs and keeps the selection control keyboard-native');
+ await iconSearch.fill('kapcsolat');
+ assert.deepEqual((await iconPicker.locator('option').evaluateAll(options=>options.filter(option=>option.value).map(option=>option.value))).sort(),[...ICON_CHOICES.filter(icon=>icon.category==='Kapcsolat').map(icon=>icon.id),await iconPicker.inputValue()].sort(),'icon search also filters by category and preserves the current icon');
+ await iconSearch.fill('nincs ilyen');
+ assert.equal(await iconSearch.getAttribute('aria-description'),'0 ikon található.','no-result search is announced without changing the current icon');
+ await iconSearch.fill('');
  for(const width of [390,1366]){
   await editor.setViewportSize({width,height:900});
   assert.deepEqual(await iconPicker.locator('option').evaluateAll(options=>options.map(option=>({id:option.value,label:option.textContent}))),
@@ -888,13 +896,13 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.ok(await mobile.evaluate(el=>getComputedStyle(el).minHeight==='44px'));
  await editor.screenshot({path:'/tmp/creator-ux-p0-structured-mobile.png'});
  const recovery=await editor.evaluate(async()=>{
-  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1');const results=[];
+  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261222-editor-icon-search-v1');const results=[];
   for(const type of ['badge','quote','icon'])for(const mode of ['false','throw']){
    const original={text:'Mentett szöveg',attribution:'Mentett szerző',icon:'heart',label:'Mentett leírás',unknown:{keep:'same'}};
    const node={id:'basic-recovery',type,props:structuredClone(original)};let allow=false,accepted,guard;
    const root=renderBasicContentInspector(node,next=>{if(!allow){if(mode==='throw')throw Error('Fixture rejection');return false;}accepted=structuredClone(next);return true;},{pending:fn=>{guard=fn;}});
    document.querySelector('#inspectorBody').append(root);
-   const input=root.querySelector(type==='quote'?'textarea':'input');const before=input.value;
+   const input=type==='icon'?root.querySelector('[aria-label="Ikon leírása"]'):root.querySelector(type==='quote'?'textarea':'input');const before=input.value;
    input.focus();input.value='Elutasított';input.dispatchEvent(new InputEvent('input',{bubbles:true}));
    const rejected=input.hasAttribute('aria-invalid')&&!guard()&&!accepted;
    input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));const escaped=input.value===before&&guard();
@@ -913,21 +921,21 @@ test('structured Inspector editing survives Save, Publish and public interaction
  });
  for(const result of recovery)for(const key of ['rejected','escaped','fresh','unchanged','lockedSafe'])assert.equal(result[key],true,JSON.stringify(result));
  const legacyIconRecovery=await editor.evaluate(async()=>{
-  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1');
-  const original={icon:'camera',label:'Megőrzendő képleírás'},node={id:'legacy-icon',type:'icon',props:{...original}};
+  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261222-editor-icon-search-v1');
+  const original={icon:'old-camera-v1',label:'Megőrzendő képleírás'},node={id:'legacy-icon',type:'icon',props:{...original}};
   let calls=0,accepted;
   const panel=renderBasicContentInspector(node,next=>{calls++;accepted=structuredClone(next);return true;});
-  const picker=panel.querySelector('select'),notice=panel.querySelector('[role="status"]');
+  const picker=panel.querySelector('select'),notice=panel.querySelector('.property-validation[role="status"]');
   const opened={selected:picker.value,notice:notice?.textContent,noticeHidden:notice?.hidden,calls,original:structuredClone(node.props)};
   picker.value='sparkles';picker.dispatchEvent(new Event('change',{bubbles:true}));
   return {opened,values:[...picker.options].map(option=>option.value),calls,accepted,noticeHidden:notice.hidden,original:node.props};
  });
- assert.deepEqual(legacyIconRecovery.opened,{selected:'camera',notice:'A korábban mentett ikonazonosító nem támogatott. Válassz egy elérhető ikont a javításhoz; a megnyitás nem módosítja a piszkozatot.',noticeHidden:false,calls:0,original:{icon:'camera',label:'Megőrzendő képleírás'}});
- assert.deepEqual(legacyIconRecovery.values,['camera',...ICON_CHOICES.map(({id})=>id)]);
+ assert.deepEqual(legacyIconRecovery.opened,{selected:'old-camera-v1',notice:'A korábban mentett ikonazonosító nem támogatott. Válassz egy elérhető ikont a javításhoz; a megnyitás nem módosítja a piszkozatot.',noticeHidden:false,calls:0,original:{icon:'old-camera-v1',label:'Megőrzendő képleírás'}});
+ assert.deepEqual(legacyIconRecovery.values,['old-camera-v1',...ICON_CHOICES.map(({id})=>id)]);
  assert.equal(legacyIconRecovery.calls,1,'an explicit supported replacement is the only recovery write');
  assert.deepEqual(legacyIconRecovery.accepted,{icon:'sparkles',label:'Megőrzendő képleírás'},'unsupported icon repair preserves the accessible label');
  assert.equal(legacyIconRecovery.noticeHidden,true,'the recovery warning clears only after a valid choice');
- assert.deepEqual(legacyIconRecovery.original,{icon:'camera',label:'Megőrzendő képleírás'},'opening the Inspector never mutates the legacy Page Model');
+ assert.deepEqual(legacyIconRecovery.original,{icon:'old-camera-v1',label:'Megőrzendő képleírás'},'opening the Inspector never mutates the legacy Page Model');
  const structuredRecovery=await editor.evaluate(async()=>{
   const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-components-responsive-v2');
   const {createElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2');const results=[];

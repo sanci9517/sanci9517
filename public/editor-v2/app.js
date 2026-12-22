@@ -68,7 +68,7 @@ import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-preset
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261208-editor-d-function-v3';
 import {legacyImageSource,legacyResponsiveImageSources,responsiveImageCandidates,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261208-editor-d-function-v3&responsive-srcset=v2';
 import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261208-editor-d-function-v3';
-import {ICON_CHOICES,iconById} from './core/icon-options.js';
+import {ICON_CHOICES,iconById} from './core/icon-options.js?v=20261222-editor-icon-catalog-v1';
 import {DIVIDER_LINE_STYLES,normalizeDividerStyle} from './core/decorative-elements.js';
 import {defaultCardContent,cardImageSrc} from './core/card-content.js?v=20261208-editor-d-function-v3';
 import {defaultCountdownContent,renderCountdownContent,activateCountdowns} from './core/countdown-content.js?v=20261114-next-stream-clock-v1';
@@ -76,7 +76,7 @@ import {renderCountdownInspector} from './ui/countdown-inspector.js?v=20261202-e
 import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
-import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
+import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261222-editor-icon-search-v1';
 import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2';
 import {renderCardInspector} from './ui/card-content-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';

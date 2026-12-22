@@ -1,4 +1,5 @@
 import {normalizeCustomAspectRatio,customAspectRatioForDevice} from './media-aspect-ratio.js?v=20261221-editor-image-aspect-ratio-v1';
+import {iconById} from './icon-options.js?v=20261222-editor-icon-catalog-v1';
 import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from './authored-twitch-chat.js?v=20261205-public-parity-v1&twitch-consent=v1';
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1';
@@ -386,7 +387,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     return `<div class="creator-public-form"${attributes} data-public-form-id="${esc(p.formId)}" data-public-page-id="${esc(pageId)}" role="region" aria-label="${esc(label)}"><p role="status" aria-live="polite">Űrlap betöltése…</p></div>`;
   }
   if(node.type==='quote'){const citation=displayText(p.citation);return `<div>${text}</div>${citation?`<cite>${esc(citation)}</cite>`:''}`}
-  if(node.type==='icon'){const icon=typeof p.icon==='string'?p.icon:'';return `<span aria-hidden="true">${({star:'★',heart:'♥',play:'▶',check:'✓',arrow:'➜',bolt:'ϟ',camera:'📷',music:'♫',globe:'◎',mail:'✉'})[icon]||'★'}</span>`}
+  if(node.type==='icon'){return `<span aria-hidden="true">${esc(iconById(p.icon).glyph)}</span>`}
   if(node.type==='image'){
     const ratio=customAspectRatioForDevice(p,device)||(IMAGE_RATIOS.includes(p.ratio)?p.ratio:'');
     return `<figure class="creator-authored-image"><div class="creator-image-frame"${ratio?` style="aspect-ratio:${ratio}"`:''}>${image(p,true)}</div>${imageCaption(p)?`<figcaption>${esc(imageCaption(p))}</figcaption>`:''}</figure>`;

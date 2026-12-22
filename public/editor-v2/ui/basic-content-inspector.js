@@ -1,5 +1,5 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
-import {ICON_CHOICES,isSupportedIcon} from '../core/icon-options.js';
+import {ICON_CHOICES,isSupportedIcon} from '../core/icon-options.js?v=20261222-editor-icon-catalog-v1';
 
 export function renderBasicContentInspector(node,apply,{pending=()=>{}}={}){
  const model={...(node.props||{})},composition=createCompositionInputs(pending);
@@ -19,15 +19,31 @@ export function renderBasicContentInspector(node,apply,{pending=()=>{}}={}){
  else if(node.type==='quote'){
   text('Idézet szövege','text',true);text('Forrás vagy szerző','attribution');
  }else{
+  const searchLabel=document.createElement('label');searchLabel.className='field icon-search-field';searchLabel.append(document.createTextNode('Ikon keresése'));
+  const search=document.createElement('input');search.type='search';search.autocomplete='off';search.setAttribute('aria-label','Ikon keresése');search.disabled=Boolean(node.locked);searchLabel.append(search);section.append(searchLabel);
   const select=route(document.createElement('select'),'icon');select.setAttribute('aria-label','Ikon');select.disabled=Boolean(node.locked);
   const currentIcon=typeof model.icon==='string'&&model.icon?model.icon:'star';
   const hasUnsupportedIcon=!isSupportedIcon(currentIcon);
-  if(hasUnsupportedIcon){
-   const legacy=document.createElement('option');legacy.value=currentIcon;legacy.disabled=true;
-   legacy.textContent=`Nem támogatott ikon (${currentIcon.slice(0,80)})`;select.append(legacy);
-  }
-  for(const {id,label} of ICON_CHOICES)select.append(Object.assign(document.createElement('option'),{value:id,textContent:label}));
-  select.value=currentIcon;
+  const searchKey=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('hu').replace(/[^a-z0-9]/g,'');
+  const renderChoices=()=>{
+   const selected=select.value||currentIcon,query=searchKey(search.value);
+   select.replaceChildren();
+   if(hasUnsupportedIcon){const legacy=document.createElement('option');legacy.value=currentIcon;legacy.disabled=true;legacy.textContent=`Nem támogatott ikon (${currentIcon.slice(0,80)})`;select.append(legacy)}
+   const matches=ICON_CHOICES.filter(icon=>!query||searchKey(`${icon.id} ${icon.label} ${icon.category}`).includes(query));
+   for(const category of [...new Set(matches.map(icon=>icon.category))]){
+    const group=document.createElement('optgroup');group.label=category;
+    for(const {id,label} of matches.filter(icon=>icon.category===category))group.append(Object.assign(document.createElement('option'),{value:id,textContent:label}));
+    select.append(group);
+   }
+   if(!matches.length){const empty=document.createElement('option');empty.disabled=true;empty.textContent='Nincs ilyen ikon';empty.value='';select.append(empty)}
+   const selectedStillVisible=[...select.options].some(option=>option.value===selected);
+   if(!selectedStillVisible&&isSupportedIcon(selected)){
+    const selectedIcon=ICON_CHOICES.find(icon=>icon.id===selected),group=document.createElement('optgroup');group.label='Kiválasztott ikon';group.append(Object.assign(document.createElement('option'),{value:selectedIcon.id,textContent:selectedIcon.label}));select.append(group);
+   }
+   select.value=selected;
+   const count=matches.length;search.setAttribute('aria-description',`${count} ikon található.`);
+  };
+  select.value=currentIcon;renderChoices();
   let unsupportedNotice;
   if(hasUnsupportedIcon){
    unsupportedNotice=document.createElement('p');unsupportedNotice.className='property-validation';
@@ -39,6 +55,7 @@ export function renderBasicContentInspector(node,apply,{pending=()=>{}}={}){
    if(save({icon:select.value})===false)select.value=model.icon||'star';
    else if(unsupportedNotice)unsupportedNotice.hidden=isSupportedIcon(model.icon);
   };
+  search.oninput=renderChoices;
   text('Ikon leírása','label');section.append(select);
  }
  return section;

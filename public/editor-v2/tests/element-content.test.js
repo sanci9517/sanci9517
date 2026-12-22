@@ -10,6 +10,7 @@ import {normalizeAccessibility,opaqueContrast} from '../core/accessibility.js';
 import {legacyImageSource,legacyResponsiveImageSources,responsiveImageCandidates,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,legacyMediaInspectorValues,applyReducedMotionVideoPlayback} from '../core/legacy-media-source.js';
 import {createCarouselRotationController} from '../core/carousel-rotation.js';
 import {safePublishedMediaUrl as safeStructuredPublishedMediaUrl,handleTabNavigation,resetManualTabFocus} from '../core/element-content.js';
+import {ICON_CHOICES} from '../core/icon-options.js';
 
 test('typed content edits preserve unknown legacy data and undo restores the complete node',()=>{
   const state=createEditorState(createDocument());execute(state,{type:'element.add',payload:{type:'heading',props:{text:'Eredeti cím',legacy:{kept:true}},style:{width:'240px'}}});
@@ -201,6 +202,18 @@ test('authored markup escapes text, preserves link security and uses native acce
   const escapedTable=authoredNodeHtml({...node,type:'table',props:{caption:'Éves <eredmények>',rows:[['Név'],['Teszt']]}});
   assert.match(escapedTable,/<table aria-label="Éves &lt;eredmények&gt;"><caption>Éves &lt;eredmények&gt;<\/caption>/,'caption text is escaped in both visible and accessible names');
   assert.match(authoredNodeHtml({...node,type:'image',props:{src:'/image.svg',alt:'Illusztráció',ratio:'1 / 1',fit:'contain'}}),/alt="Illusztráció"/);
+});
+
+test('every registered icon has one escaped, accessible public glyph projection',()=>{
+ for(const icon of ICON_CHOICES){
+  const html=authoredNodeHtml({id:'icon-'+icon.id,type:'icon',metadata:{contentVersion:1},props:{icon:icon.id,ariaLabel:icon.label}});
+  assert.ok(html.includes(`<span aria-hidden="true">${icon.glyph}</span>`),icon.id);
+  assert.equal(contentAttributes({id:'icon-'+icon.id,type:'icon',metadata:{contentVersion:1},props:{icon:icon.id,ariaLabel:icon.label}})['aria-label'],icon.label,icon.id);
+ }
+ const escapedNode={id:'icon-escape',type:'icon',metadata:{contentVersion:1},props:{icon:'star',ariaLabel:'<img onerror=alert(1)>'}};
+ const escaped=contentAttributes(escapedNode)['aria-label'];
+ assert.equal(escaped,'<img onerror=alert(1)>','attribute text remains a text value for the shared safe renderer');
+ assert.ok(authoredNodeHtml(escapedNode).includes('<span aria-hidden="true">★</span>'));
 });
 
 test('legacy accessibility attributes have one canonical Canvas/Public interpretation',()=>{

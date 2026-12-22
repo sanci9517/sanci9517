@@ -106,6 +106,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
  assert.match(app,/core\/commands\.js\?v=20261221-embed-source-minimization-v1/,'commands must request the layer-order-safe grouping core');
   assert.match(app,/ui\/command-palette\.js\?v=20261205-public-parity-v1/,'the editor entry must request the accessible command palette module');
   assert.match(app,/core\/node-clipboard\.js\?v=20261217-clipboard-tenant-fence-v1/,'the Editor entry must request the tenant-scoped clipboard policy');
+  assert.match(app,/core\/icon-options\.js\?v=20261222-editor-icon-catalog-v1/,'the Editor entry must request the categorized icon registry');
+  assert.match(app,/ui\/basic-content-inspector\.js\?v=20261222-editor-icon-search-v1/,'the Inspector entry must request the searchable icon control');
   assert.match(commands,/node-clipboard\.js\?v=20261217-clipboard-tenant-fence-v1/,'the command engine must request the same clipboard policy');
   assert.match(nodeClipboard,/same site scope|same-site|site-scoped/u,'the clipboard source documents the tenant boundary');
   assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=20261221-embed-source-minimization-v1`),'templates must use the explicit tenant-scope contract');

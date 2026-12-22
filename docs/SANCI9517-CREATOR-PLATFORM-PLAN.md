@@ -164,7 +164,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 - **EDT-003–007:** history 15/15; viewport 2/2 PASS; IDs OPEN. [Evidence](evidence/editor-edt007-viewport-selection-preservation-2026-12-18.md).
 - **EDT-037:** announcement 4/4; CI 12/12; Worker 100%. [Evidence](evidence/editor-edt037-canvas-selection-announcement-2026-12-18.md).
 - **EDT-008/009:** scoped move/resize browser E2E 5/5 PASS; full acceptance OPEN. [Evidence](evidence/editor-d06-canvas-geometry-2026-12-19.md).
-- **D-06 Media:** picker 4/4/cache 19/19; responsive asset `srcset`/`sizes` and tenant gates PASS. [Evidence](evidence/editor-d06-responsive-srcset-2026-12-22.md). Partial; OPEN.
+- **D-06 Media/Icons:** `srcset`/`sizes` + 24 searchable icons PASS. [Media](evidence/editor-d06-responsive-srcset-2026-12-22.md), [icons](evidence/d06-icons-2026-12-22.md). Partial; OPEN.
 - **EDT-014:** 8 shards, 73 types. [Evidence](evidence/editor-d06-edt014-visibility-2026-12-19.md).
 - **EDT-015:** több szavas alias-keresés; browser 10/10, Editor 763/763, cache 19/19, typecheck és migration gate PASS. [Evidence](evidence/editor-d06-edt015-component-library-search-2026-12-21.md). Partial; D-06 OPEN.
 - **EDT-010/011 drag/drop:** a dock nem foglalja el a rétegfa natív drag/drop eseményeit; Chromium Save/reload/Publish regresszió és pontos [CI/éles bizonyíték](evidence/editor-d06-native-layer-drag-2026-12-20.md). Részbatch; D-06 OPEN.
