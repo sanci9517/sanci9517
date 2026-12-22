@@ -1,8 +1,8 @@
 import {parseInspectorGradient,formatInspectorGradient,MAX_GRADIENT_STOPS} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 import {parseTokenReference,compatibleTokens} from './design-tokens.js';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {FONT_FAMILIES} from './font-registry.js?v=20261222-res013-font-registry-v2';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {FONT_FAMILIES,isFontFamily} from './font-registry.js?v=20261222-res013-font-registry-v3';
 /*
  * Typed Inspector value validation. This module deliberately covers only the
  * controls the current Canvas/Renderer property map can actually consume.
@@ -251,7 +251,7 @@ export function normalizeInspectorValue(property, input) {
     return value;
   }
   if (type === 'font') {
-    if (!INSPECTOR_FONTS.includes(value)) throw new Error('Csak a támogatott betűcsaládok választhatók.');
+    if (!isFontFamily(value)) throw new Error('Csak a támogatott betűcsaládok választhatók.');
     return value;
   }
   if (type === 'shadow') {

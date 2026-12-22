@@ -1,6 +1,6 @@
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1';
-import { normalizePageInteractions } from './page-interactions.js?v=20261222-res013-font-registry-v1';
-import {FONT_FAMILIES} from './font-registry.js?v=20261222-res013-font-registry-v2';
+import { normalizePageInteractions } from './page-interactions.js?v=20261222-res013-font-registry-v2';
+import {FONT_FAMILIES,isFontFamily} from './font-registry.js?v=20261222-res013-font-registry-v3';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageNodes, hasExcessPageChildReferences } from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import { validateRichTextTables } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
@@ -258,7 +258,7 @@ function normalizeRichTextInlineChildren(children) {
       }
       if (inline.styles.fontFamily != null && inline.styles.fontFamily !== '') {
         const family = String(inline.styles.fontFamily).trim();
-        if (!RICH_TEXT_FONT_FAMILIES.includes(family)) throw new Error('Unsupported Rich Text font family');
+        if (!isFontFamily(family)) throw new Error('Unsupported Rich Text font family');
         styles.fontFamily = family;
       }
       if (Object.keys(styles).length) result.styles = styles;

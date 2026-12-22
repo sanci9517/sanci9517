@@ -3,9 +3,10 @@ import {
   normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS, INSPECTOR_SHADOW_BOUNDS,
   parseInspectorShadows, formatInspectorShadows, MAX_INSPECTOR_SHADOW_LAYERS, inspectorColorChannels, inspectorColorWithAlpha,
   parseInspectorFluidDimension,formatInspectorFluidDimension,fluidDimensionLimit
-} from '../core/property-values.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+} from '../core/property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 import {TOKEN_SPECS,compatibleTokens,parseTokenReference,tokenReference,tokenValue,defaultTokens} from '../core/design-tokens.js';
-import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {fontAssetId,fontAssetToken} from '../core/font-registry.js?v=20261222-res013-font-registry-v3';
 
 // Scoped to a synchronous property callback/render only; never persists a
 // selected layer between pages, sessions, users, or unrelated Inspector views.
@@ -134,6 +135,14 @@ export function renderPropertyInput(property, label, current, onChange, {
       select.value=value;
     };
     wrap.append(select);
+    if(type==='font'){
+      const fontPicker=mediaAssetPicker(fontAssetId(current)||'',id=>{const next=id?fontAssetToken(id):'inherit';if(!save(next))return false;if(id)showCustomOption(next,'Saját betűtípus · Médiatár');else select.value=next;return true},{
+        disabled:Boolean(property.disabled),mimes:['font/woff2'],selectedKind:'font',ariaLabelledBy:title.id,ariaDescribedBy:error.id
+      });
+      fontPicker.dataset.fontAssetPicker='true';
+      const pickerLabel=document.createElement('small');pickerLabel.className='content-field-help';pickerLabel.textContent='Saját WOFF2 betűtípus';
+      wrap.append(pickerLabel,fontPicker);
+    }
     if(type==='shadow'&&contract.kind==='shadow'){
       const details=document.createElement('details');details.className='typed-shadow-controls';
       const summary=document.createElement('summary');summary.textContent='Egyedi árnyék';details.append(summary);

@@ -8,7 +8,7 @@
 
 **2026-12-22 — D-06 Canvas tipográfiai öröklés:** az üres `fontFamily` most a publikus rendererrel azonos öröklést használja; célzott Flex/Grid böngészőpróba, exact-SHA Editor Core/F0/Twitch CI és éles asset-hash/health ellenőrzés PASS. [Release- és tesztbizonyíték](evidence/editor-d06-res013-font-registry-2026-12-22.md). Nincs D1/R2 módosítás. Ez részkiadás; D-06, RES-013 és a Visual Editor teljes elfogadása OPEN / NOT CERTIFIED.
 
-**2026-12-22 — RES-013 privát WOFF2:** tenant-scope-olt, validált feltöltés; nyilvános fontkiszolgálás tiltott. `9143737` CI, Worker 100%, health/hash PASS; nincs migráció vagy éles adatírás. [Részletek](evidence/editor-d06-res013-private-woff2-2026-12-22.md). Editor-választás, használati gráf, teljes életciklus, D-06 és 77.44.7.D OPEN.
+**2026-12-22 — RES-013 saját WOFF2 betűkészlet:** UUID-tokenes Inspector-választás és Canvas/Preview betöltés; Publish csak az aktív, saját, publikált-látható hivatkozású fájlt teszi nyilvánossá. Tenant-negatív, route, schema, media és browser tesztek hozzáadva; D1-migráció nincs. Worker/CI és két-Creator éles kézi save/reload/publish acceptance még kapu. [Részletek](evidence/editor-d06-res013-private-woff2-2026-12-22.md). D-06 és 77.44.7.D OPEN.
 
 **2026-12-21 — EDT-041:** [piszkozat](evidence/editor-d06-creator-page-create-2026-12-21.md).
 

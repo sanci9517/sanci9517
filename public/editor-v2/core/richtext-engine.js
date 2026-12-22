@@ -1,7 +1,8 @@
 /* Sanci9517 Visual Editor v2 — structured Rich Text DOM bridge. */
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 import { textOffsetWithin, isRichTextHardBreak } from './richtext-selection-offset.js';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1';
+import {isFontFamily,fontFamilyStack,fontAssetId} from './font-registry.js?v=20261222-res013-font-registry-v3';
 import { richTextTableGrid, readRichTextTableRows, MAX_RICH_TEXT_TABLE_CELLS } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 export function plainTextToRichText(text=''){
@@ -95,7 +96,7 @@ function inlineElement(inline){
   for(const [key,value] of Object.entries(inline.styles??{})){
     if(['color','backgroundColor'].includes(key)&&/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(value))node.style[key]=value;
     if(key==='fontSize'&&/^(?:[8-9]|[1-8]\d|9[0-6])px$/.test(value))node.style.fontSize=value;
-    if(key==='fontFamily'&&RICH_TEXT_FONT_FAMILIES.includes(value))node.style.fontFamily=value;
+    if(key==='fontFamily'&&isFontFamily(value))node.style.fontFamily=fontFamilyStack(value);
   }
   for(const [mark,tag] of [['bold','strong'],['italic','em'],['underline','u'],['strikethrough','s'],['subscript','sub'],['superscript','sup'],['code','code']]){
     if(inline.marks?.includes(mark)){const wrapper=document.createElement(tag);wrapper.append(node);node=wrapper;}
@@ -167,7 +168,7 @@ export function normalizeRichTextCssColor(value){
   const alpha=rgb[4]===undefined?255:Math.round(Number(rgb[4])*255);
   return `#${rgb.slice(1,4).map(hex).join('')}${alpha===255?'':hex(alpha)}`;
 }
-function canonicalFontFamily(value){const first=String(value??'').split(',')[0].trim().replace(/^['\"]|['\"]$/g,'');return RICH_TEXT_FONT_FAMILIES.find(family=>family.toLowerCase()===first.toLowerCase())}
+function canonicalFontFamily(value){const first=String(value??'').split(',')[0].trim().replace(/^['\"]|['\"]$/g,'');const customId=first.match(/^creator-font-(.+)$/i)?.[1];const token=customId?`media:${customId}`:'';return RICH_TEXT_FONT_FAMILIES.find(family=>family.toLowerCase()===first.toLowerCase())||(isFontFamily(first)?first:fontAssetId(token)?token:null)}
 function stylesFromNode(node,block){
   const styles={};
   // Walk from the text outward. CSS uses the closest explicitly declared

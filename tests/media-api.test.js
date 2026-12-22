@@ -160,7 +160,20 @@ test("WOFF2 font uploads are signature-checked private site assets",async t=>{
   assert.equal(privateAsset.headers.get("X-Content-Type-Options"),"nosniff");
   assert.deepEqual(new Uint8Array(await privateAsset.arrayBuffer()),woff2);
   const publicFont=await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}`),f.env,"site-default",asset.id);
-  assert.equal(publicFont.status,404,"a WOFF2 registry asset remains unavailable through public media delivery");
+  assert.equal(publicFont.status,404,"an unreferenced WOFF2 registry asset remains unavailable through public media delivery");
+  assert.equal(await validatePublicationAssets(f.env.DB,"site-default",{type:"sanci-page-document",pages:{font:{rootId:"root",nodes:{root:{type:"root",style:{fontFamily:`media:${asset.id}`}}}}}}),null,
+    "publication validates an owned WOFF2 token as a font role");
+  assert.equal(await validatePublicationAssets(f.env.DB,"other",{style:{fontFamily:`media:${asset.id}`}}),"MEDIA_NOT_FOUND",
+    "font tokens cannot be published from another tenant");
+  const published={type:"sanci-page-document",schemaVersion:1,activePageId:"font-page",pages:{"font-page":{id:"font-page",rootId:"font-root",nodes:{"font-root":{id:"font-root",type:"root",style:{fontFamily:`media:${asset.id}`},children:[]}}}}};
+  f.db.prepare("INSERT INTO pages(id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)")
+    .run("font-page","site-default",null,1,JSON.stringify(published),"{}","Font page","font-page");
+  assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}`),f.env,"site-default",asset.id)).status,200,
+    "the exact font token on a published visible site node authorizes public font delivery");
+  published.pages["font-page"].nodes["font-root"].visibility=false;
+  f.db.prepare("UPDATE pages SET published_content_json=? WHERE id='font-page'").run(JSON.stringify(published));
+  assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}`),f.env,"site-default",asset.id)).status,404,
+    "a hidden node's font token cannot authorize public font delivery");
   assert.equal((await f.call("GET","editor",null,{id:asset.id,site:"other"})).status,403);
   f.db.prepare("INSERT INTO users VALUES (?,?,?,?,1)").run("other-editor","other@test.local","Other editor","editor");
   f.db.prepare("INSERT INTO site_memberships VALUES (?,?,?,'active')").run("other","other-editor","editor");

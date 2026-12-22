@@ -4,7 +4,7 @@ import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
  * Media-library image IDs have the same UUID shape as authored content fields.
  * A selected image takes precedence over any older external source URL.
  */
-import {safeMediaUrl,safePublishedMediaUrl} from './element-content.js?v=20261222-res013-font-registry-v1';
+import {safeMediaUrl,safePublishedMediaUrl} from './element-content.js?v=20261222-res013-font-registry-v2';
 
 const MEDIA_ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const legacySource=(src,editor)=>{

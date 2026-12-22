@@ -2,12 +2,13 @@ import type { Env } from "../types/env";
 import { safeMediaUrl } from "../../public/editor-v2/core/authored-content.js";
 import { normalizeElementContent } from "../../public/editor-v2/core/element-content.js";
 
-const PUBLISHABLE_MEDIA_MIMES=new Set(['image/png','image/jpeg','image/gif','image/webp','audio/mpeg','audio/ogg','audio/wav','video/webm','text/vtt']);
+const PUBLISHABLE_MEDIA_MIMES=new Set(['image/png','image/jpeg','image/gif','image/webp','audio/mpeg','audio/ogg','audio/wav','video/webm','text/vtt','font/woff2']);
 const ROLE_MIMES={
  image:new Set(['image/png','image/jpeg','image/gif','image/webp']),
  audio:new Set(['audio/mpeg','audio/ogg','audio/wav']),
  video:new Set(['video/webm']),
  captions:new Set(['text/vtt']),
+ font:new Set(['font/woff2']),
  unsupported:new Set<string>()
 } as const;
 type MediaRole=keyof typeof ROLE_MIMES|'any';
@@ -16,6 +17,7 @@ const IMAGE_REFERENCE_KEYS=new Set(['backgroundAssetId','imageAssetId','posterAs
 const CAPTION_LANGUAGE=/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const ROUTE_ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ASSET_ID=ROUTE_ASSET_ID;
+const fontAssetId=(value:unknown):string|null=>typeof value==='string'?value.match(/^media:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i)?.[1]?.toLowerCase()||null:null;
 const INVALID_MEDIA_REFERENCE='invalid-media-route';
 const decodedMediaPath=(pathname:string)=>{try{return decodeURIComponent(pathname);}catch{return null;}};
 const isPrivateMediaPath=(pathname:string)=>{
@@ -110,6 +112,10 @@ function collectPublicationAssetRoles(value:any,out=new Map<string,Set<MediaRole
  const nodeRole=typeof value.type==='string'?MEDIA_NODE_ROLES[value.type]||inheritedRole:inheritedRole;
  const captionTrackAllowed=value.type==='video'||value.type==='audio'||inheritedCaptionTrack;
  for(const [key,item] of Object.entries(value)){
+  if(key==='fontFamily'){
+   const id=fontAssetId(item);
+   if(id){const roles=out.get(id)||new Set<MediaRole>();roles.add('font');out.set(id,roles)}
+  }
   if((key==='assetId'||IMAGE_REFERENCE_KEYS.has(key)||key==='captionsAssetId')&&typeof item==='string'&&ASSET_ID.test(item)){
    const role:MediaRole=IMAGE_REFERENCE_KEYS.has(key)?'image':key==='captionsAssetId'?(captionTrackAllowed&&['video','audio'].includes(nodeRole)&&typeof value.captionsLanguage==='string'&&CAPTION_LANGUAGE.test(value.captionsLanguage)?'captions':'unsupported'):nodeRole;
    const id=item.toLowerCase();

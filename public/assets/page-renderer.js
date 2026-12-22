@@ -1,42 +1,41 @@
-import {stretchedLinkAttributes} from '../editor-v2/core/stretched-link.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {stretchedLinkAttributes} from '../editor-v2/core/stretched-link.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 import {sanciRouteForSlug,sanciRouteForPath,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG} from '../editor-v2/core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell,activateSanciSiteShell,applySanciShellCurrentRoute} from '../editor-v2/core/sanci-site-shell.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {validatePublicSanciShell,activateSanciSiteShell,applySanciShellCurrentRoute} from '../editor-v2/core/sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 import {activateTwitchChats} from '../editor-v2/core/authored-twitch-chat.js?v=20261205-public-parity-v1&twitch-consent=v1';
 import {activateCommunityStates} from '../editor-v2/core/authored-community-state.js?v=20261205-public-parity-v1';
 import {activateTwitchFeeds} from '../editor-v2/core/authored-twitch-feed.js?v=20261205-public-parity-v1';
-import {activateYoutubeFeeds} from '../editor-v2/core/authored-youtube-feed.js?v=20261222-res013-font-registry-v1&youtube-feed=v1';
-import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {activateYoutubeFeeds} from '../editor-v2/core/authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v1';
+import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../editor-v2/core/form-field-validation.js?v=20261203-editor-components-responsive-v2";
-import {hasFormCondition,evaluateFormFieldVisibility} from "../editor-v2/core/form-conditions.js?v=20261222-res013-font-registry-v1";
+import {hasFormCondition,evaluateFormFieldVisibility} from "../editor-v2/core/form-conditions.js?v=20261222-res013-font-registry-v2";
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,PREVIEW_HEIGHTS,PREVIEW_DEVICE_LABELS,PREVIEW_DEVICE_PRESETS,previewDimensions,comparisonViewports,previewWidthsFromParams} from "../editor-v2/core/viewport-width.js?v=20261209-editor-custom-device-presets-v1";
-import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText, textPresentationStyle } from "../editor-v2/core/canvas-engine.js?v=20261222-d06-font-inherit-v1&schedule=day-layout-v1";
+import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText, textPresentationStyle } from "../editor-v2/core/canvas-engine.js?v=20261222-d06-font-inherit-v2&schedule=day-layout-v1";
 import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261205-motion-components-v1";
-import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v1";
+import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2";
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_CELLS,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from '../editor-v2/core/richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
-import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1";
-import { fontFamilyStack } from "../editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v2";
-import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1";
-import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1";
-import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261222-res013-font-registry-v1";
-import {legacyImageSource,legacyResponsiveImageSources,responsiveImageCandidates,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261222-res013-font-registry-v1&responsive-srcset=v2";
+import { fontFamilyStack, isFontFamily, collectFontAssetIds } from "../editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v3";
+import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1";
+import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1";
+import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261222-res013-font-registry-v2";
+import {legacyImageSource,legacyResponsiveImageSources,responsiveImageCandidates,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261222-res013-font-registry-v2&responsive-srcset=v2";
 import {iconById} from "../editor-v2/core/icon-options.js";
 import {normalizeDividerStyle} from "../editor-v2/core/decorative-elements.js";
-import {normalizeCardContent,cardImageSrc} from "../editor-v2/core/card-content.js?v=20261222-res013-font-registry-v1";
+import {normalizeCardContent,cardImageSrc} from "../editor-v2/core/card-content.js?v=20261222-res013-font-registry-v2";
 import {renderCountdownContent,activateCountdowns} from "../editor-v2/core/countdown-content.js?v=20261116-countdown-malformed-text-fallback-v1";
 import {renderSocialLinksHtml} from "../editor-v2/core/social-links.js";
-import {renderEmbedHtml,activateEmbeds} from "../editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1";
+import {renderEmbedHtml,activateEmbeds} from "../editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1";
 import {renderCodeSnippet,activateCodeBlocks} from "../editor-v2/core/code-snippet.js";
-import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v1";
+import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v1";
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
-import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1";
+import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1";
 import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek,weekScheduleDays,scheduleCalendarFile} from "../editor-v2/core/schedule-week.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1";
 import {scheduleUsesDayPicker,normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1";
-import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1";
-import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1";
+import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1";
+import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
-import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1";
+import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1";
 (()=>{
  const reducedMotionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  const prefersReducedMotion=()=>reducedMotionQuery?.matches===true;
@@ -148,7 +147,7 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
    if(runText.includes('\n'))label=`<span style="white-space:pre-wrap">${label}</span>`;
    for(const [mark,tag] of [['bold','strong'],['italic','em'],['underline','u'],['strikethrough','s'],['subscript','sub'],['superscript','sup'],['code','code']])if(Array.isArray(item?.marks)&&item.marks.includes(mark))label=`<${tag}>${label}</${tag}>`;
    const safeColor=value=>typeof value==='string'&&/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)?value:'';
-   const styles=[];const color=safeColor(item?.styles?.color),highlight=safeColor(item?.styles?.backgroundColor);if(color)styles.push(`color:${color}`);if(highlight)styles.push(`background-color:${highlight}`);const fontSize=typeof item?.styles?.fontSize==='string'&&/^(?:[8-9]|[1-8]\d|9[0-6])px$/.test(item.styles.fontSize)?item.styles.fontSize:'';if(fontSize)styles.push(`font-size:${fontSize}`);const fontFamily=RICH_TEXT_FONT_FAMILIES.includes(item?.styles?.fontFamily)?item.styles.fontFamily:'';if(fontFamily)styles.push(`font-family:${esc(fontFamilyStack(fontFamily))}`);if(styles.length)label=`<span style="${styles.join(';')}">${label}</span>`;
+   const styles=[];const color=safeColor(item?.styles?.color),highlight=safeColor(item?.styles?.backgroundColor);if(color)styles.push(`color:${color}`);if(highlight)styles.push(`background-color:${highlight}`);const fontSize=typeof item?.styles?.fontSize==='string'&&/^(?:[8-9]|[1-8]\d|9[0-6])px$/.test(item.styles.fontSize)?item.styles.fontSize:'';if(fontSize)styles.push(`font-size:${fontSize}`);const fontFamily=isFontFamily(item?.styles?.fontFamily)?item.styles.fontFamily:'';if(fontFamily)styles.push(`font-family:${esc(fontFamilyStack(fontFamily))}`);if(styles.length)label=`<span style="${styles.join(';')}">${label}</span>`;
    const href=typeof item?.link?.href==='string'?safeRichUrl(item.link.href):'';
    if(!href)return label;
    const requestedTarget=['_self','_blank'].includes(item.link.target)?item.link.target:'auto';
@@ -323,6 +322,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  let schedulePageId=null;
  let scheduleActiveNodes=new Map();
  const scheduleWeekPending=new Map();
+ function syncPublicFontFaces(documentModel,preview){let sheet=document.getElementById('published-media-font-faces');if(!sheet){sheet=document.createElement('style');sheet.id='published-media-font-faces';document.head.append(sheet)}const creatorScope=preview?creatorPreviewScope:creatorPublicScope;sheet.textContent=[...collectFontAssetIds(documentModel)].map(id=>{const url=creatorScope?(preview?creatorScope+'/media?id='+id:creatorScope+'/published-media/'+id):preview?'/api/admin/media?id='+id:'/media/'+id;return `@font-face{font-family:"creator-font-${id}";src:url("${url}") format("woff2");font-style:normal;font-weight:100 900;font-display:swap}`}).join('')}
  let pageLoadToken=0;
  let cleanupMotionKeyframes=()=>{};
  const scheduleConfig=value=>normalizeScheduleConfig(value??{});
@@ -1086,7 +1086,7 @@ function enhanceInvitationManualScroll(root){
 const draftShell=preview&&!creatorSnapshot&&params.get('shellDraft')==='1';
 const expectedShellBinding=document.querySelector('meta[name="sanci-draft-shell-binding"]')?.content;
 if(draftShell&&(!/^[a-f0-9]{64}$/.test(expectedShellBinding||'')||p.preview?.shellBinding!==expectedShellBinding)){previewStatus=409;throw new Error('stale-shell-preview');}
-document.body.classList.toggle('sanci-editorial-page',document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1);const isSanciShowcase=document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1&&c.metadata?.heroOverlayVersion===1;document.body.toggleAttribute('data-sanci-showcase-ready',isSanciShowcase);if(isSanciShowcase){document.body.dataset.sanciShowcase='depth-v2';document.body.dataset.sanciPage=slug;}else{delete document.body.dataset.sanciShowcase;delete document.body.dataset.sanciPage;}const canonicalShell=document.body.dataset.sanciShell==='1';const pageTitle=typeof p.title==='string'&&p.title.trim()?p.title.trim():(canonicalShell?'Sanci9517':'Tartalom');document.title=canonicalShell?pageTitle+' — Sanci9517':pageTitle;title.textContent=pageTitle;desc.textContent=p.description||'';ensureStyle();const rootId=c.rootId;const page=c;if(!rootId||!page.nodes?.[rootId])throw new Error('invalid-document');const root=page.nodes[rootId];if(route&&sanciPageRoute(page,'site-default')?.path!==route.path)throw new Error('invalid-bound-route');const shellPreview=applyNativeRouteFrame(page,route,preview);const scheduleScope=page.id??p.id??p.slug??slug;if(schedulePageId!==scheduleScope){schedulePageId=scheduleScope;scheduleWeekByNode.clear();scheduleWeekViewByNode.clear();schedulePickedDayByNode.clear();scheduleWeekPending.clear()}const scheduleNodes=collectVisibleDescendants(page,currentDevice).filter(n=>n.type==='schedule');for(const node of scheduleNodes){let key;try{const cfg=scheduleConfig(node.props?.schedule);const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(node.id)||currentBudapestMonday()):null;key=scheduleKey(cfg,weekStart);if(!nextScheduleCache.has(key)&&!failures.has(key)){nextScheduleCache.set(key,await fetchScopedSchedule(cfg,weekStart))}}catch{if(key)failures.add(key)}if(loadToken!==pageLoadToken)return}scheduleCache=nextScheduleCache;scheduleFailures=failures;scheduleActiveNodes=new Map(scheduleNodes.map(node=>[node.id,node]));canvas.className='content-canvas visual-editor-canvas';canvas.style.cssText='';canvas.removeAttribute('data-node-id');
+document.body.classList.toggle('sanci-editorial-page',document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1);const isSanciShowcase=document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1&&c.metadata?.heroOverlayVersion===1;document.body.toggleAttribute('data-sanci-showcase-ready',isSanciShowcase);if(isSanciShowcase){document.body.dataset.sanciShowcase='depth-v2';document.body.dataset.sanciPage=slug;}else{delete document.body.dataset.sanciShowcase;delete document.body.dataset.sanciPage;}const canonicalShell=document.body.dataset.sanciShell==='1';const pageTitle=typeof p.title==='string'&&p.title.trim()?p.title.trim():(canonicalShell?'Sanci9517':'Tartalom');document.title=canonicalShell?pageTitle+' — Sanci9517':pageTitle;title.textContent=pageTitle;desc.textContent=p.description||'';ensureStyle();const rootId=c.rootId;const page=c;if(!rootId||!page.nodes?.[rootId])throw new Error('invalid-document');syncPublicFontFaces(page,preview);const root=page.nodes[rootId];if(route&&sanciPageRoute(page,'site-default')?.path!==route.path)throw new Error('invalid-bound-route');const shellPreview=applyNativeRouteFrame(page,route,preview);const scheduleScope=page.id??p.id??p.slug??slug;if(schedulePageId!==scheduleScope){schedulePageId=scheduleScope;scheduleWeekByNode.clear();scheduleWeekViewByNode.clear();schedulePickedDayByNode.clear();scheduleWeekPending.clear()}const scheduleNodes=collectVisibleDescendants(page,currentDevice).filter(n=>n.type==='schedule');for(const node of scheduleNodes){let key;try{const cfg=scheduleConfig(node.props?.schedule);const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(node.id)||currentBudapestMonday()):null;key=scheduleKey(cfg,weekStart);if(!nextScheduleCache.has(key)&&!failures.has(key)){nextScheduleCache.set(key,await fetchScopedSchedule(cfg,weekStart))}}catch{if(key)failures.add(key)}if(loadToken!==pageLoadToken)return}scheduleCache=nextScheduleCache;scheduleFailures=failures;scheduleActiveNodes=new Map(scheduleNodes.map(node=>[node.id,node]));canvas.className='content-canvas visual-editor-canvas';canvas.style.cssText='';canvas.removeAttribute('data-node-id');
 
 // Explicit root editing opts into the same responsive style as the canvas.
 // The canvas keeps its technical ID; explicit root accessibility owns only these attributes.

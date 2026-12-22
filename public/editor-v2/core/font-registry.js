@@ -32,7 +32,22 @@ export const FONT_REGISTRY=Object.freeze([
 const byFamily=new Map(FONT_REGISTRY.map(entry=>[entry.family,entry]));
 export const FONT_FAMILIES=Object.freeze(FONT_REGISTRY.map(entry=>entry.family));
 export const FONT_OPTIONS=Object.freeze(FONT_REGISTRY.filter(entry=>entry.family!=='inherit').map(entry=>Object.freeze([entry.label,entry.family])));
+const FONT_ASSET_TOKEN=/^media:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+export function fontAssetId(value){return typeof value==='string'?value.match(FONT_ASSET_TOKEN)?.[1]?.toLowerCase()||null:null}
+export function fontAssetToken(id){return typeof id==='string'&&FONT_ASSET_TOKEN.test('media:'+id)?'media:'+id.toLowerCase():null}
+export function isFontFamily(value){return typeof value==='string'&&(byFamily.has(value)||fontAssetId(value)!==null)}
+export function collectFontAssetIds(value,out=new Set(),depth=0){
+  if(depth>32||!value||typeof value!=='object')return out;
+  if(Array.isArray(value)){for(const item of value)collectFontAssetIds(item,out,depth+1);return out}
+  for(const [key,item] of Object.entries(value)){
+    if(key==='fontFamily'){const id=fontAssetId(item);if(id)out.add(id)}
+    if(item&&typeof item==='object')collectFontAssetIds(item,out,depth+1);
+  }
+  return out;
+}
 export function fontFamilyStack(family){
+  const assetId=fontAssetId(family);
+  if(assetId)return `"creator-font-${assetId}", system-ui, sans-serif`;
   const entry=byFamily.get(family);
   return entry?.fallback||'system-ui, sans-serif';
 }

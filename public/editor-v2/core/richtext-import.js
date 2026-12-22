@@ -1,7 +1,8 @@
-import { normalizeRichTextCssColor as normalizeColor } from './richtext-engine.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
-import { parseTableTsv } from './table-tsv.js?v=20261222-res013-font-registry-v1';
+import { normalizeRichTextCssColor as normalizeColor } from './richtext-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1';
+import {fontAssetId} from './font-registry.js?v=20261222-res013-font-registry-v3';
+import { parseTableTsv } from './table-tsv.js?v=20261222-res013-font-registry-v2';
 import { readRichTextTableRows } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 const MAX_CLIPBOARD_CHARS = 250_000;
@@ -24,7 +25,7 @@ const DROPPED_HTML_SELECTOR=[...DROPPED_HTML_TAGS].map(tag=>tag.toLowerCase()).j
 
 function safeFontFamily(value) {
   const candidates = String(value ?? '').split(',').map(item => item.trim().replace(/^['\"]|['\"]$/g, ''));
-  return candidates.map(candidate => RICH_TEXT_FONT_FAMILIES.find(family => family.toLowerCase() === candidate.toLowerCase())).find(Boolean) ?? null;
+  return candidates.map(candidate => RICH_TEXT_FONT_FAMILIES.find(family => family.toLowerCase() === candidate.toLowerCase())||(()=>{const id=candidate.match(/^creator-font-(.+)$/i)?.[1],token=id?`media:${id}`:'';return fontAssetId(token)?token:null})()).find(Boolean) ?? null;
 }
 
 function safeFontSize(value) {

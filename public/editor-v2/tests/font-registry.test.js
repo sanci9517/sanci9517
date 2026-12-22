@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {normalizeRichText,RICH_TEXT_FONT_FAMILIES} from '../core/schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {INSPECTOR_FONTS,normalizeInspectorValue} from '../core/property-values.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {FONT_REGISTRY,FONT_OPTIONS,getFontDefinition,fontFamilyStack} from '../core/font-registry.js?v=20261222-res013-font-registry-v2';
+import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {normalizeRichText,RICH_TEXT_FONT_FAMILIES} from '../core/schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {INSPECTOR_FONTS,normalizeInspectorValue} from '../core/property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {FONT_REGISTRY,FONT_OPTIONS,getFontDefinition,fontFamilyStack,fontAssetId,fontAssetToken,isFontFamily,collectFontAssetIds} from '../core/font-registry.js?v=20261222-res013-font-registry-v3';
 
 const root=new URL('../../',import.meta.url);
 const read=path=>readFileSync(new URL(path,root),'utf8');
@@ -60,4 +60,21 @@ test('all typography entry points share one bounded font registry and explicit f
   assert.equal(fontFamilyStack('Caveat'),'Caveat, "Comic Sans MS", cursive');
   assert.equal(getFontDefinition('url(javascript:alert(1))'),null);
   assert.throws(()=>normalizeRichText({schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'tiltott',marks:[],styles:{fontFamily:'url(javascript:alert(1))'}}]}]}));
+});
+
+test('tenant WOFF2 tokens stay UUID-only through Inspector, Rich Text and safe CSS family mapping',()=>{
+  const id='f1234567-89ab-4cde-8fab-0123456789ab',token=fontAssetToken(id),property=getProperty('typography.fontFamily');
+  assert.equal(token,'media:'+id);
+  assert.equal(fontAssetId(token),id);
+  assert.equal(isFontFamily(token),true);
+  assert.equal(fontFamilyStack(token),`"creator-font-${id}", system-ui, sans-serif`);
+  assert.equal(normalizeInspectorValue(property,token),token);
+  const document=normalizeRichText({schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'Saját betű',marks:[],styles:{fontFamily:token}}]}]});
+  assert.equal(document.blocks[0].children[0].styles.fontFamily,token);
+  assert.deepEqual([...collectFontAssetIds({style:{fontFamily:token},responsive:{desktop:{fontFamily:'Georgia'}},props:{contentModel:document}})],[id]);
+  for(const unsafe of ['media:00000000-0000-0000-0000-000000000000','media:../x','media:'+id+';url(x)','https://example.test/font.woff2']){
+    assert.equal(isFontFamily(unsafe),false);
+    assert.throws(()=>normalizeInspectorValue(property,unsafe));
+    assert.throws(()=>normalizeRichText({schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'tiltott',marks:[],styles:{fontFamily:unsafe}}]}]}));
+  }
 });

@@ -1,7 +1,7 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2';
-import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261222-res013-font-registry-v1';
-import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2';
+import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261222-res013-font-registry-v2';
+import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 export {IMAGE_MIMES};
 const creatorMedia=globalThis.location?.pathname?.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];
 const mediaApi=creatorMedia?creatorMedia+'/media':'/api/admin/media';
@@ -93,7 +93,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     selection.replaceChildren();selection.classList.remove('is-unavailable');status.textContent='';if(!id)return;
     const mediaKind=asset?.mimeType?.split('/')[0]||selectedKind;
     const isImage=mediaKind==='image';
-    const kindLabel=asset?.mimeType==='text/vtt'||mediaKind==='text'?'felirat':mediaKind==='video'?'videó':mediaKind==='audio'?'hang':mediaKind==='image'?'kép':'médiafájl';
+    const kindLabel=asset?.mimeType==='font/woff2'||mediaKind==='font'?'betűtípus':asset?.mimeType==='text/vtt'||mediaKind==='text'?'felirat':mediaKind==='video'?'videó':mediaKind==='audio'?'hang':mediaKind==='image'?'kép':'médiafájl';
     const preview=document.createElement(isImage?'img':'span');preview.className='editor-media-selected';
     if(isImage){
       preview.src=mediaApi+'?id='+encodeURIComponent(id);preview.alt='Kiválasztott kép';
@@ -103,7 +103,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
       preview.addEventListener('error',()=>unavailable(preview,revision),{once:true});
     }
     else{
-      preview.textContent=(mediaKind==='video'?'🎬 ':mediaKind==='audio'?'🔊 ':'📎 ')+`Kiválasztott ${kindLabel}`;
+      preview.textContent=(mediaKind==='video'?'🎬 ':mediaKind==='audio'?'🔊 ':mediaKind==='font'?'🔤 ':'📎 ')+`Kiválasztott ${kindLabel}`;
       preview.setAttribute('aria-label',`Kiválasztott ${kindLabel}`);
       // Restored playable IDs do not create a media element in the Inspector.
       // Probe only authenticated object metadata so unavailable drafts get the

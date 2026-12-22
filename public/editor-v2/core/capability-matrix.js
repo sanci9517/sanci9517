@@ -1,9 +1,9 @@
-import {isLinkedComponentInstance} from './component-instances.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {isDetachedReusableBlock} from './design-system/block-catalog.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {AUTHORED_ONLY_CONTENT_TYPES,CONTENT_TYPES,STRUCTURAL_TYPES,isAuthoredContent} from './authored-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v1';
-import { NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
-import { listProperties } from './property-registry.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {getInspectorValueContract} from './property-values.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {isLinkedComponentInstance} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {isDetachedReusableBlock} from './design-system/block-catalog.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES,CONTENT_TYPES,STRUCTURAL_TYPES,isAuthoredContent} from './authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v1';
+import { NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1';
+import { listProperties } from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {getInspectorValueContract} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 
 // A palette entry is only complete when Inspector, canvas and public behavior
 // are all verified. The current Editor has no such blanket acceptance yet.
@@ -77,4 +77,4 @@ export function getElementInspectorContract(type) {
 }
 
 // Content versions share the same gates as Inspector and server publication.
-export {getElementContentContract} from './content-profiles.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+export {getElementContentContract} from './content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';

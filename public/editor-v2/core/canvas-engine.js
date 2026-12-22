@@ -7,13 +7,13 @@
  */
 
 import { resolveResponsiveValue } from './responsive.js?v=20261203-editor-components-responsive-v2';
-import { contentDefaults } from './authored-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v1';
-import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import { contentDefaults } from './authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v1';
+import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261205-motion-components-v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {previewFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {fontFamilyStack} from './font-registry.js?v=20261222-res013-font-registry-v2';
-export {legacyBackgroundColor} from './background-asset.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {previewFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {fontFamilyStack} from './font-registry.js?v=20261222-res013-font-registry-v3';
+export {legacyBackgroundColor} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 
 export const STYLE_MAP = Object.freeze({
   width: 'width',

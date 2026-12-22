@@ -1,4 +1,4 @@
-import {constrainCanvasResize} from './canvas-resize-geometry.js?v=20261222-res013-font-registry-v1';
+import {constrainCanvasResize} from './canvas-resize-geometry.js?v=20261222-res013-font-registry-v2';
 
 export const CANVAS_ALIGNMENT_DEFAULTS=Object.freeze({
   version:1,

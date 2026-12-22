@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {providerFields,providerDefaults,providerIssue,providerHtml,providerLinkUrl} from '../core/authored-provider-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {buildEmbedUrl,renderEmbedHtml} from '../core/creator-embed.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {providerFields,providerDefaults,providerIssue,providerHtml,providerLinkUrl} from '../core/authored-provider-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {buildEmbedUrl,renderEmbedHtml} from '../core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 
 const field=(key,label,type,extra)=>({key,label,type,...extra});
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));

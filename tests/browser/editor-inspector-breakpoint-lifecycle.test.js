@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
-import {fontFamilyStack} from '../../public/editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v2';
+import {fontFamilyStack} from '../../public/editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v3';
 
 test('Inspector color keeps independent desktop/tablet/mobile values through draft Save and explicit Publish',async t=>{
   const model=createEditorState(createDocument()),pageId=model.document.activePageId;

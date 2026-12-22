@@ -1,6 +1,6 @@
-import { NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
-import {FONT_OPTIONS} from './font-registry.js?v=20261222-res013-font-registry-v2';
-import { normalizeInspectorValue } from './property-values.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import { NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1';
+import {FONT_OPTIONS,isFontFamily} from './font-registry.js?v=20261222-res013-font-registry-v3';
+import { normalizeInspectorValue } from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } from './motion-style.js?v=20261205-motion-components-v1';
@@ -349,6 +349,7 @@ export function isAllowlistedDesignControlStyle(key,value,nodeType){
     // New edge colors accept only typed color literals, not arbitrary CSS/token references.
     return /^(?:#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})|transparent)$/i.test(value);
   }
+  if(property.type==='font')return isFontFamily(value);
   return property.options.includes(value);
 }
 

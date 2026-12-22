@@ -13,7 +13,7 @@ import {getElementCapability,getElementInspectorContract} from '../../public/edi
 import {listProperties} from '../../public/editor-v2/core/property-registry.js?v=20261205-public-parity-v1';
 import {isLayoutPropertyRelevant} from '../../public/editor-v2/core/layout-presets.js?v=20261205-public-parity-v1';
 import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1';
-import {fontFamilyStack} from '../../public/editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v2';
+import {fontFamilyStack} from '../../public/editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v3';
 import {editorPartialTypesForShard} from '../helpers/editor-partial-type-shards.mjs';
 
 const publicDir=resolve(import.meta.dirname,'../../public');

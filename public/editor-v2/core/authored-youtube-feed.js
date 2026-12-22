@@ -1,4 +1,4 @@
-import {renderEmbedHtml,activateEmbeds} from './creator-embed.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {renderEmbedHtml,activateEmbeds} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 const TYPE='youtubefeed',CHANNEL=/^UC[A-Za-z0-9_-]{22}$/,VIDEO=/^[A-Za-z0-9_-]{11}$/;
 const KINDS=Object.freeze({all:'Minden feltöltés',videos:'Videók és teljes adások',shorts:'Shorts'});
 const LIMITS=Object.freeze(Object.fromEntries(Array.from({length:15},(_,i)=>[String(i+1),String(i+1)])));

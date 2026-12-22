@@ -35,9 +35,10 @@ type MediaRow = {
 };
 
 const PLAYABLE_MIMES = ["audio/mpeg", "audio/ogg", "audio/wav", "video/webm"] as const;
-const PUBLIC_MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES, "text/vtt"] as const;
-const MEDIA_MIMES = [...PUBLIC_MEDIA_MIMES, "font/woff2"] as const;
+const PUBLIC_MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES, "text/vtt", "font/woff2"] as const;
+const MEDIA_MIMES = [...PUBLIC_MEDIA_MIMES] as const;
 const MEDIA_ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const fontAssetId=(value:unknown):string|null=>typeof value==='string'?value.match(/^media:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i)?.[1]?.toLowerCase()||null:null;
 const WEBVTT_LANGUAGE = /^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const validWebVttLanguage = (value: unknown): value is string => typeof value === "string" && WEBVTT_LANGUAGE.test(value);
 function normalizedMediaFile(input: Uint8Array): { bytes: Uint8Array; mime: string } | null {
@@ -339,6 +340,7 @@ function assetPaths(value: unknown, assetId: string, path = "", depth = 0, scan?
     if (scan && !visitAssetReference(scan)) break;
     const item = record[key];
     const next = path ? `${path}.${key}` : key;
+    if (key === "fontFamily" && fontAssetId(item) === assetId) paths.push(next);
     if ((key === "assetId" || key === "backgroundAssetId" || key === "imageAssetId" || key === "posterAssetId" || key === "tabletAssetId" || key === "mobileAssetId" || key === "captionsAssetId") && typeof item === "string" && MEDIA_ASSET_ID.test(item) && item.toLowerCase() === assetId) paths.push(next);
     else if ((key === "src" || key === "poster" || key === "imageSrc") && publicMediaUrlAssetId(item, allowedOrigins) === assetId) paths.push(next);
     else if (item && typeof item === "object") paths.push(...assetPaths(item, assetId, next, depth + 1, scan, allowedOrigins));
@@ -504,9 +506,25 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         return typeof effective === "string" && effective.toLowerCase() === assetId;
       });
     };
+    const renderedFont = (path: string): boolean => {
+      if (!mime || mime !== "font/woff2") return false;
+      if (/^(?:style|responsive\.(?:desktop|tablet|mobile))\.fontFamily$/.test(path)) {
+        const style = node.style as Record<string, unknown> | undefined;
+        const responsive = node.responsive as Record<string, Record<string, unknown>> | undefined;
+        return [...(visibleDevices || [])].some(device => {
+          let effective = style?.fontFamily;
+          for (const viewport of device === "mobile" ? ["tablet", "mobile"] : device === "tablet" ? ["tablet"] : []) {
+            const override = responsive?.[viewport]?.fontFamily;
+            if (override !== undefined && override !== null && override !== "") effective = override;
+          }
+          return fontAssetId(effective) === assetId;
+        });
+      }
+      return node.type === "richtext" && /^props\..+\.styles\.fontFamily$/.test(path);
+    };
     const renderedReference = (path: string): boolean => {
       if (!publicOnly) return true;
-      if (nodeId === page.rootId) return renderedBackground(path) && compatible("image");
+      if (nodeId === page.rootId) return renderedBackground(path) && compatible("image") || renderedFont(path);
       // Legacy media renderers resolve the same shared asset IDs without a
       // contentVersion marker. Public delivery must match that rendered path,
       // while the node type and stored MIME still constrain the media role.
@@ -539,7 +557,8 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         node.metadata?.contentVersion === 1 && creatorWidgetRenderedImageReference(node.type, props, path, assetId) && compatible("image") ||
         authoredRepeaterImageSource(path) && compatible("image") ||
         structuredGallerySource(path) && compatible("image") ||
-        renderedBackground(path) && compatible("image");
+        renderedBackground(path) && compatible("image") ||
+        renderedFont(path);
     };
     for (const field of ["props", "style", "responsive"] as const) {
       const paths = assetPaths(node[field], assetId, field, 0, scanStatus, allowedOrigins);

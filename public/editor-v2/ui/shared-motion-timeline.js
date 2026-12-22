@@ -1,4 +1,4 @@
-import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS} from '../core/shared-motion-timeline.js?v=20261222-res013-font-registry-v1';
+import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS} from '../core/shared-motion-timeline.js?v=20261222-res013-font-registry-v2';
 const deviceLabels={desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'};
 const ms=value=>Math.round(value)+' ms';
 export function createSharedMotionTimeline({getContext,getElement,prefersReducedMotion=()=>false,onBeforePreview=()=>{},document:doc=globalThis.document}){

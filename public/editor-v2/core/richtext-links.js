@@ -1,4 +1,5 @@
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1';
+import {isFontFamily} from './font-registry.js?v=20261222-res013-font-registry-v3';
 import { textOffsetWithin, locateRichTextOffset } from './richtext-selection-offset.js';
 
 /*
@@ -112,7 +113,7 @@ export function updateRichTextInlineStyle(documentModel,range,key,value){
   const normalized=String(value??'').trim();
   if(['color','backgroundColor'].includes(key)&&!/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(normalized))throw new Error('Válassz érvényes színt.');
   if(key==='fontSize'&&normalized&&!/^(?:[8-9]|[1-8]\d|9[0-6])px$/.test(normalized))throw new Error('A betűméret 8 és 96 képpont között lehet.');
-  if(key==='fontFamily'&&normalized&&!RICH_TEXT_FONT_FAMILIES.includes(normalized))throw new Error('Válassz támogatott betűcsaládot.');
+  if(key==='fontFamily'&&normalized&&!isFontFamily(normalized))throw new Error('Válassz támogatott betűcsaládot.');
   if(Array.isArray(range?.segments))return range.segments.reduce((next,segment)=>updateRichTextInlineStyle(next,segment,key,normalized),documentModel);
   const block=documentModel?.blocks?.[range.blockIndex];if(!block)throw new Error('Érvénytelen szövegkijelölés.');
   const targets=[];

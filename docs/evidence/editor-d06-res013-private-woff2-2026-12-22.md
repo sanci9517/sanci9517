@@ -6,7 +6,7 @@ The existing site-scoped Media Library can now store a WOFF2 font through the sa
 
 The server identifies the `wOF2` signature and validates the fixed header length, table count, reserved field, compressed byte range and optional metadata/private blocks before registering the file. A conflicting declared MIME is rejected. The Admin list identifies a font file accessibly and supports an exact `font/woff2` filter.
 
-The public media MIME allowlist deliberately excludes WOFF2. Uploaded font files remain private and cannot be used from a published page or downloaded cross-site. The Editor font registry still exposes only its existing bundled and system families; page-bound custom font references, browser loading, use/reference indexing and replacement impact remain future RES-013 work. The existing license/source/right-holder fields remain visible and warning-producing; their recorded state does not prove permission.
+At the original upload-only checkpoint the public media MIME allowlist deliberately excluded WOFF2. The follow-on implementation below now permits a font only when a same-site, active WOFF2 is referenced by a published and visible page style. The existing license/source/right-holder fields remain visible and warning-producing; their recorded state does not prove permission.
 
 ## Verification
 
@@ -25,3 +25,16 @@ Production D1 preflight and postflight were read-only: migration 80 `0078_media_
 ## Remaining acceptance
 
 This is an upload/storage slice, not custom-font authoring or full Editor acceptance. Full RES-013 / D-06 remains OPEN / NOT CERTIFIED. Next code work must add safe, site-owned font selection and Page Model references, verify all draft/published/revision/library use sites before archive/replacement, keep fonts private until explicit same-site publication, and cover two-tenant save/reload/public-renderer parity. The owner-controlled Editor Canvas/Preview manual check remains outstanding. A separate manual check of this WOFF2 UI slice has been requested and has no user result recorded yet.
+
+
+## Follow-on implementation — safe custom font selection and publication
+
+The `typography.fontFamily` Inspector now offers the tenant's exact `font/woff2` Media Library filter. Selection stores only `media:<canonical UUID>`; arbitrary CSS, URLs, malformed UUIDs and unsupported media are rejected by Inspector and Rich Text schema validation. Editor Canvas and private preview construct a same-origin authenticated `@font-face` name from that ID. The public renderer resolves the same ID through `/media/{id}` or the Creator published-media route.
+
+Publication validation requires an active WOFF2 owned by the publishing site. Public delivery also scans the published snapshot and authorizes only a reachable, visible node's effective font style (or a rendered Rich Text inline style); draft-only, hidden, archived, foreign-site and unreferenced files remain unavailable. No migration or production data write is needed. Save remains separate from Publish.
+
+Automated evidence for this follow-on: `tests/media-api.test.js` checks matching-role publication, foreign-site rejection, private-before-reference and public-after-visible-reference; `tests/browser/editor-font-asset-picker.test.js` checks exact MIME filtering and stable model-token selection; `public/editor-v2/tests/font-registry.test.js` checks token validation, normalization and safe CSS mapping. Full Editor Core **776/776 PASS**, typecheck PASS, media suite **150/150 PASS**, cache graph **19/19 PASS**; the broad Chromium Editor layout suite is running. Production deploy and exact-commit CI are not yet claimed.
+
+## Remaining acceptance
+
+The Editor/Preview typography checkpoint still needs the normal production release and owner-controlled manual test: upload/select/save/reload in two separate Creator accounts, verify the same tenant font ID never crosses accounts, inspect the actual Canvas and saved public Preview, and prove that Save alone does not change the public font while explicit Publish does. Then unpublish/revert and verify the font route is denied again if no visible published page references it. The complete D-06 / RES-013 / 77.44.7.D and full Visual Editor acceptance remain OPEN / NOT CERTIFIED.
