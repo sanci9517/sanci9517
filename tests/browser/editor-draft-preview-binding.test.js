@@ -136,7 +136,8 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  // reads JSON. The bound API must refuse that new document as well.
  race();
  await tab.locator('[data-preview-device="tablet"]').click();
- await iframe.getByText(/A piszkozat időközben megváltozott/).waitFor();
+ await iframe.locator('#public-page-loading-message').filter({hasText:/A piszkozat időközben megváltozott/}).waitFor({state:'visible'});
+ assert.equal(await iframe.locator('#public-page-loading-retry').isVisible(),false,'a stale binding refuses a blind retry');
  assert.ok(requests.some(r=>r.url.pathname==='/api/public/pages'&&r.url.searchParams.get('binding')===newBinding&&r.status===409));
  assert.equal(await iframe.getByText('Draft v5',{exact:true}).count(),0);
 

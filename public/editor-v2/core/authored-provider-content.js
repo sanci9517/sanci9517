@@ -1,7 +1,7 @@
 // Authored creator blocks share the existing project-owned provider and social
 // link contracts. No OAuth, remote metadata fetch, arbitrary iframe HTML or
 // visitor tracking is added here.
-import {EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource,renderEmbedHtml} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1';
+import {EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource,renderEmbedHtml} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v1';
 import {SOCIAL_PLATFORMS,socialLinkUrl,renderSocialLinksHtml} from './social-links.js';
 
 const PLAYERS=Object.freeze({
@@ -25,7 +25,8 @@ export function providerFields(field){
     ...(type==='iframe'?[field('embedProvider','Videóplatform','select',{options:providerChoices,help:'Csak a jóváhagyott YouTube, Twitch, Vimeo és TikTok lejátszók, illetve a nyilvános TikTok-profil használható. Tetszőleges iframe HTML vagy webcím nem engedélyezett.'})]:[]),
     field('source',config.sourceLabel,'text',{max:2048,help:type==='shorts'?'Egyetlen YouTube Shorts videó hivatkozása vagy videóazonosítója. A rendszer nem kérdez le csatornaadatokat.':'Adj meg egy támogatott videólinket vagy azonosítót, ne HTML/iframe kódot.'}),
     field('title','Lejátszó címe','text',{max:140,help:'A látogatók és képernyőolvasók számára is érthető cím.'}),
-    field('playerRatio','Videó arány','select',{options:ratioChoices,help:'A külső lejátszó csak a látogató kifejezett kattintására töltődik be.'})
+    field('playerRatio','Videó arány','select',{options:ratioChoices,help:'A külső lejátszó csak a látogató kifejezett kattintására töltődik be.'}),
+    ...(type==='twitch'?[field('adaptiveTwitch','Alkalmazkodó Twitch-lejátszó','boolean',{help:'400 × 300 képponttól beleegyezéssel beágyazott lejátszó; kisebb helyen közvetlen Twitch megnyitás. A látogató az adott böngészőlapon engedélyezheti és bezárhatja.'})]:[])
   ]]);
   for(const [type,config] of Object.entries(LINKS))entries.push([type,[
     field('source',config.sourceLabel,'text',{max:2048,help:type==='discord'?'Hivatalos https://discord.gg/… vagy https://discord.com/invite/… meghívó. Nem jelenít meg privát szerveradatokat.':'Hivatalos https://www.tiktok.com/@… profil vagy videó. A blokk nem tölt be külső widgetet.'}),
@@ -38,7 +39,7 @@ export function providerFields(field){
 export function providerDefaults(type){
   if(owns(PLAYERS,type)){
     const config=PLAYERS[type];
-    return {source:'',title:config.title,playerRatio:config.ratio,...(type==='iframe'?{embedProvider:'youtube'}:{})};
+    return {source:'',title:config.title,playerRatio:config.ratio,...(type==='twitch'?{adaptiveTwitch:false}:{}),...(type==='iframe'?{embedProvider:'youtube'}:{})};
   }
   if(owns(LINKS,type))return {source:'',title:LINKS[type].title,newWindow:true};
   return {};
@@ -84,6 +85,7 @@ function playerConfig(type,p){
   }catch(error){return {issue:{field:'source',message:error.message||'Érvénytelen videóhivatkozás.'}}}
   const title=cleanLabel(p.title,140);
   if(!title)return {issue:{field:'title',message:'Adj meg érthető, legfeljebb 140 karakteres lejátszócímet.'}};
+  if(type==='twitch'&&Object.hasOwn(p,'adaptiveTwitch')&&typeof p.adaptiveTwitch!=='boolean')return {issue:{field:'adaptiveTwitch',message:'Válassz érvényes Twitch-megjelenítést.'}};
   if(!EMBED_RATIOS.includes(p.playerRatio))return {issue:{field:'playerRatio',message:'Válassz támogatott videóarányt.'}};
   // Only the canonical ID (and Vimeo's validated video hash, when needed) is
   // required by the existing renderer. No unrelated tracking query is copied
@@ -112,7 +114,7 @@ export function providerHtml(node,p,{esc,editor=false}){
     return '<div class="visual-embed-empty">'+esc(editor?issue.message:'Ez a külső tartalom jelenleg nem érhető el.')+'</div>';
   }
   if(owns(PLAYERS,type)){
-    return renderEmbedHtml(playerConfig(type,p).value,{editor,sandbox:true});
+    return renderEmbedHtml(playerConfig(type,p).value,{editor,sandbox:true,adaptiveTwitch:type==='twitch'&&p.adaptiveTwitch===true});
   }
   const href=providerLinkUrl(type,p.source),title=cleanLabel(p.title,70);
   if(editor){

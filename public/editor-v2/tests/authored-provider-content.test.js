@@ -107,3 +107,19 @@ test('TikTok and Discord are real restricted external links, with no widget or i
     assert.doesNotMatch(html(type,{source}),/<a[\s>]|href=|<iframe/);
   }
 });
+
+
+test('adaptive Twitch is a native opt-in with inert author view and safe immediate external fallback',()=>{
+ const valid={source:'https://www.twitch.tv/TwItChDeV',adaptiveTwitch:true};
+ assert.equal(providerDefaults('twitch').adaptiveTwitch,false);
+ assert.equal(providerIssue('twitch',withProps('twitch',{...valid,adaptiveTwitch:'true'})).field,'adaptiveTwitch');
+ assert.equal(providerIssue('twitch',withProps('twitch',valid)),null);
+ const publicHtml=html('twitch',valid);
+ assert.match(publicHtml,/data-embed-adaptive-twitch="true"/);
+ assert.match(publicHtml,/<button hidden style="display:none"/);
+ assert.match(publicHtml,/href="https:\/\/www.twitch.tv\/TwItChDeV" target="_blank" rel="noopener noreferrer"/);
+ assert.doesNotMatch(publicHtml,/<iframe/);
+ assert.doesNotMatch(html('twitch',valid,true),/<iframe|<a[\\s>]|<button/);
+ assert.doesNotMatch(html('twitch',{source:'twitchdev'}),/data-embed-adaptive-twitch|visual-embed-adaptive-fallback/);
+ assert.doesNotMatch(html('youtube',{source:'dQw4w9WgXcQ',adaptiveTwitch:true}),/data-embed-adaptive-twitch/);
+});

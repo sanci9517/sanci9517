@@ -2,6 +2,7 @@
 // arbitrary provider URL or manually entered viewer count. It makes no
 // requests in Canvas / safe preview. Legacy bindings require a click; an
 // explicitly authored visitor mode reads the same scoped projection on arrival.
+import {isAdaptiveTwitchCloseControl} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v1';
 import {domainBlockSource} from './domain-source.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1';
 const kinds=Object.freeze({live:'Élő állapot',streamcount:'Élő nézőszám',followers:'Követők száma',subs:'Feliratkozók száma'});
 const aggregate=type=>type==='followers'||type==='subs';
@@ -164,7 +165,7 @@ function offlinePlaybackTargets(widget){
   if(all.length!==1)return [];
   const matchesLeaf=leaf=>{
     const candidates=[...leaf.querySelectorAll('[data-embed-provider],[data-twitch-chat-channel]')];
-    return candidates.length===1&&candidates.every(item=>item.dataset.embedProvider==='twitch-live'&&liveChannelLogin(item.dataset.embedSource)===login||liveChannelLogin(item.dataset.twitchChatChannel)===login)&&leaf.querySelectorAll('[data-node-id]').length===0&&[...leaf.children].every(child=>child===candidates[0]||child.contains(candidates[0])&&child.children.length===1);
+    return candidates.length===1&&candidates.every(item=>item.dataset.embedProvider==='twitch-live'&&liveChannelLogin(item.dataset.embedSource)===login||liveChannelLogin(item.dataset.twitchChatChannel)===login)&&leaf.querySelectorAll('[data-node-id]').length===0&&[...leaf.children].every(child=>child===candidates[0]||child.contains(candidates[0])&&child.children.length===1||isAdaptiveTwitchCloseControl(candidates[0],child));
   };
   return siblings.filter(sibling=>matchesLeaf(sibling)||([...(sibling.children||[])].length>0&&[...sibling.children].every(child=>child.hasAttribute('data-node-id')&&matchesLeaf(child))));
 }

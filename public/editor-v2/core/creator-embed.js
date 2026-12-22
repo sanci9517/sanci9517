@@ -81,7 +81,7 @@ export function buildEmbedUrl(config,parentHost=''){
  if(!/^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(host)||host.includes('..'))return '';
  return 'https://player.twitch.tv/?'+(parsed.provider==='twitch-live'?'channel='+encodeURIComponent(id):'video='+encodeURIComponent('v'+id))+'&parent='+encodeURIComponent(host)+'&autoplay=false';
 }
-export function renderEmbedHtml(value,{editor=false,sandbox=false}={}){
+export function renderEmbedHtml(value,{editor=false,sandbox=false,adaptiveTwitch=false}={}){
  const cfg=value&&typeof value==='object'&&!Array.isArray(value)?{...defaultEmbedContent(),...value}:defaultEmbedContent();
  const ratio=EMBED_RATIOS.includes(cfg.ratio)?cfg.ratio:'landscape';
  let parsed;
@@ -94,13 +94,107 @@ export function renderEmbedHtml(value,{editor=false,sandbox=false}={}){
   ?'https://player.vimeo.com/video/'+parsed.id+'?h='+parsed.hash
   :parsed.id;
  const profile=parsed.provider==='tiktok-profile';
+ const adaptive=adaptiveTwitch===true&&parsed.provider==='twitch-live';
  const button=editor
   ?'<div class="visual-embed-load"><span aria-hidden="true">▶</span><span>'+esc(cfg.title)+'<small>A lejátszó a biztonságos előnézetben vagy a publikált oldalon, kattintásra tölthető be.</small></span></div>'
   :'<button type="button" class="visual-embed-load" aria-label="'+esc(String(cfg.title)+(profile?' – TikTok-profil betöltése':' – külső videólejátszó betöltése'))+'"><span aria-hidden="true">▶</span><span>'+esc(cfg.title)+'<small>'+(profile?'A TikTok nyilvános profilja csak a kattintás után töltődik be.':'A lejátszó csak aktiváláskor kapcsolódik a külső szolgáltatóhoz.')+'</small></span></button>';
- return '<div class="visual-embed-player visual-embed-'+ratio+'" data-embed-provider="'+esc(parsed.provider)+'" data-embed-source="'+esc(publicSource)+'" data-embed-title="'+esc(cfg.title)+'" data-embed-click="'+(editor||profile||cfg.clickToLoad?'true':'false')+'"'+(editor?' data-embed-editor="true"':'')+(sandbox?' data-embed-sandbox="true"':'')+'>'+button+'</div>';
+ const fallback=adaptive&&!editor?'<a class="visual-embed-load visual-embed-external visual-embed-adaptive-fallback" href="'+esc('https://www.twitch.tv/'+encodeURIComponent(parsed.id))+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(cfg.title+' – megnyitás a Twitchen (új lapon)')+'"><span aria-hidden="true">▶</span><span>Twitch lejátszó ↗</span></a>':'';
+ const controls=adaptive&&!editor?button.replace('<button type="button"','<button hidden style="display:none" type="button"')+fallback:button;
+ return '<div class="visual-embed-player visual-embed-'+ratio+'" data-embed-provider="'+esc(parsed.provider)+'" data-embed-source="'+esc(publicSource)+'" data-embed-title="'+esc(cfg.title)+'" data-embed-click="'+(editor||profile||adaptive||cfg.clickToLoad?'true':'false')+'"'+(adaptive?' data-embed-adaptive-twitch="true"':'')+(editor?' data-embed-editor="true"':'')+(sandbox?' data-embed-sandbox="true"':'')+'>'+controls+'</div>';
+}
+// The opt-in is first-party, session-tab scoped, per public page and channel.
+// It contains no identity, cookies or provider tokens. Draft preview supplies no scope.
+function twitchConsentKey(scope,channel){
+ const login=twitchName(String(channel??'')).toLowerCase();
+ if(!scope||!login||typeof scope.pageId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(scope.pageId)||typeof scope.siteScope!=='string'||scope.siteScope&&!new RegExp('^/creator/[a-z0-9-]+$').test(scope.siteScope))return '';
+ return 'sanci:twitch-session-consent:v1:'+JSON.stringify([scope.siteScope,scope.pageId,login]);
+}
+export function readTwitchSessionConsent(view,scope,channel){
+ const key=twitchConsentKey(scope,channel);if(!key)return '';
+ try{const value=view.sessionStorage.getItem(key);return value==='joint'||value==='player'?value:''}catch{return ''}
+}
+function grantTwitchSessionConsent(view,scope,channel,mode,event){
+ const key=twitchConsentKey(scope,channel);if(!key||!(event instanceof view.Event)||!event.isTrusted||!['joint','player'].includes(mode))return;
+ try{view.sessionStorage.setItem(key,mode)}catch{}
+}
+function revokeTwitchSessionConsent(view,scope,channel){
+ const key=twitchConsentKey(scope,channel);if(key)try{view.sessionStorage.removeItem(key)}catch{}
+}
+// Closed identity fence for the one runtime-owned sibling control. A
+// similarly named authored button is intentionally not accepted by live hide.
+const adaptiveCloseByPlayer=new WeakMap();
+export function isAdaptiveTwitchCloseControl(player,control){
+ return Boolean(player&&control&&adaptiveCloseByPlayer.get(player)===control);
+}
+function activateAdaptiveTwitch(host,view,login,partner,scope){
+ const button=host.querySelector('button.visual-embed-load'),fallback=host.querySelector('a.visual-embed-adaptive-fallback');
+ if(!button||!fallback||!login)return;
+ const small=button.querySelector('small'),title=host.dataset.embedTitle||'Twitch';
+ const originalMinHeight=host.style.minHeight,originalLabel=button.getAttribute('aria-label');
+ let frame=null,observer,localConsent='',jointAnnounced=false,disposed=false;
+ // Do not overlay a live player with controls. This sibling appears below it.
+ const revoke=host.ownerDocument.createElement('button');revoke.type='button';revoke.textContent='Twitch bezárása';revoke.className='visual-embed-adaptive-close';revoke.hidden=true;
+ revoke.style.cssText='display:none;min-height:44px;margin:6px auto 0;padding:6px 12px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;cursor:pointer';
+ host.after(revoke);adaptiveCloseByPlayer.set(host,revoke);
+ const display=(element,visible)=>{element.hidden=!visible;element.style.display=visible?'':'none'};
+ const consent=()=>readTwitchSessionConsent(view,scope,login)||localConsent;
+ const clientSize=axis=>{
+  const box=host.getBoundingClientRect(),width=axis==='width';
+  const client=width?host.clientWidth:host.clientHeight,offset=width?host.offsetWidth:host.offsetHeight,actual=width?box.width:box.height;
+  // Include border and any transformed size in the fit calculation, never
+  // count an artificially scaled-up 399px iframe as satisfying the minimum.
+  return Math.min(client,offset?actual*client/offset:0);
+ };
+ const fits=()=>{
+  const visibleWidth=clientSize('width');
+  if(visibleWidth<400||view.location.protocol!=='https:'){host.style.minHeight=originalMinHeight;return false}
+  const border=Math.max(0,host.offsetHeight-host.clientHeight);
+  host.style.minHeight=(300+border)+'px';
+  return clientSize('height')>=300;
+ };
+ const releaseFrame=()=>{if(!frame)return;const focused=host.ownerDocument.activeElement===frame;frame.remove();frame=null;if(focused){const next=fits()?button:fallback;display(next,true);next.focus({preventScroll:true})}};
+ const open=()=>{
+  if(frame||!fits())return false;
+  const url=buildEmbedUrl({provider:'twitch-live',source:host.dataset.embedSource},view.location.hostname);if(!url)return false;
+  const iframe=host.ownerDocument.createElement('iframe');iframe.className='visual-embed-frame';iframe.title=title;iframe.loading='lazy';iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.allow='encrypted-media; picture-in-picture; fullscreen';iframe.allowFullscreen=true;
+  if(host.dataset.embedSandbox==='true')iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+  const focus=host.ownerDocument.activeElement===button;
+  display(button,false);display(fallback,false);host.append(iframe);frame=iframe;
+  const box=iframe.getBoundingClientRect();
+  if(box.width<400||box.height<300){releaseFrame();display(button,false);display(fallback,true);return false}
+  iframe.src=url;if(focus)iframe.focus({preventScroll:true});return true;
+ };
+ const reconcile=()=>{
+  if(!host.isConnected){if(!disposed){disposed=true;observer?.disconnect();if(!observer)view.removeEventListener('resize',reconcile);revoke.remove()}return}
+  const wide=fits(),mode=consent();
+  if(!wide)releaseFrame();
+  if(wide&&mode&&!frame)open();
+  if(wide&&frame&&mode==='joint')partner?.openRemembered?.();
+  const actualFrame=frame?.getBoundingClientRect();
+  if(actualFrame&&(actualFrame.width<400||actualFrame.height<300))releaseFrame();
+  jointAnnounced=Boolean(wide&&partner?.available());
+  button.setAttribute('aria-label',jointAnnounced?title+' – Twitch-lejátszó és chat betöltése':originalLabel||title);
+  if(small)small.textContent=jointAnnounced?'A lejátszó és a chat erre a böngészőlapra engedélyezhető.':'A lejátszó erre a böngészőlapra engedélyezhető.';
+  display(button,wide&&!frame);display(fallback,!wide);display(revoke,Boolean(mode||frame));
+ };
+ button.addEventListener('click',event=>{
+  if(!(event instanceof view.Event)||!event.isTrusted||!host.isConnected||button.hidden||!fits())return;
+  const joint=jointAnnounced&&partner?.available();
+  if(!open())return;
+  localConsent=joint?'joint':'player';grantTwitchSessionConsent(view,scope,login,localConsent,event);
+  if(joint)partner.open(event);reconcile();
+ });
+ revoke.addEventListener('click',event=>{
+  if(!(event instanceof view.Event)||!event.isTrusted)return;
+  revokeTwitchSessionConsent(view,scope,login);localConsent='';releaseFrame();partner?.close?.();
+  reconcile();(button.hidden?fallback:button).focus({preventScroll:true});
+ });
+ if(typeof view.ResizeObserver==='function'){observer=new view.ResizeObserver(reconcile);observer.observe(host);if(partner?.host)observer.observe(partner.host)}
+ else view.addEventListener('resize',reconcile,{passive:true});
+ reconcile();
 }
 const activated=new WeakSet();
-export function activateEmbeds(root,{twitchChatConsent}={}){
+export function activateEmbeds(root,{twitchChatConsent,twitchConsentScope}={}){
  if(!root||typeof root.querySelectorAll!=='function')return;
  const view=(root.ownerDocument??root).defaultView;
  if(!view)return;
@@ -124,6 +218,7 @@ export function activateEmbeds(root,{twitchChatConsent}={}){
   // loading configured. Ambiguity never authorizes more than a player alone.
   const requiresClick=Boolean(selection?.count);
   const partner=selection?.count===1&&channels.get(login)===1?selection:null;
+  if(host.dataset.embedAdaptiveTwitch==='true'&&login){activateAdaptiveTwitch(host,view,login,partner,channels.get(login)===1?twitchConsentScope:undefined);continue}
   const originalLabel=button?.getAttribute('aria-label'),small=button?.querySelector('small'),originalNotice=small?.textContent;
   const originalMinHeight=host.style.minHeight;
   let jointAnnounced=false,observer;

@@ -87,7 +87,7 @@ function prepareHost(host,view){
   const channel=login(host.dataset.twitchChatChannel),label=title(host.dataset.twitchChatTitle);
   const externalUrl=channelUrl(channel);
   if(!channel||!label||!externalUrl)return null;
-  const state={preview:false,button,frame,fallback,status};
+  const state={preview:false,button,frame,fallback,status,consentScope:null,readConsent:null,manualClosed:false};
   const text=value=>{if(status.textContent!==value)status.textContent=value};
   const collapse=({restoreFocus=false}={})=>{
     if(frame.childElementCount)frame.replaceChildren();
@@ -112,9 +112,8 @@ function prepareHost(host,view){
     return true;
   };
   const available=()=>host.isConnected&&!state.preview&&Boolean(chatUrl())&&wide();
-  const open=event=>{
-    // A real player or chat button event may consent, never a custom event.
-    if(!(event instanceof view.Event)||!event.isTrusted||!available()||!fit()||!frame.hidden)return false;
+  const openFrame=()=>{
+    if(!available()||!fit()||!frame.hidden)return false;
     const url=chatUrl();
     if(!url)return false;
     const iframe=host.ownerDocument.createElement('iframe');
@@ -132,19 +131,26 @@ function prepareHost(host,view){
     text('A Twitch-chat beágyazása aktív.');
     return true;
   };
+  const open=event=>{
+    // A real player or chat button event may consent, never a custom event.
+    if(!(event instanceof view.Event)||!event.isTrusted)return false;
+    state.manualClosed=false;return openFrame();
+  };
+  const openRemembered=()=>!state.manualClosed&&state.readConsent?.(view,state.consentScope,channel)==='joint'&&openFrame();
+  const close=()=>{state.manualClosed=true;collapse();text('A Twitch-chat bezárva.')};
   const click=event=>{
     if(!event.isTrusted||!available()||button.disabled||!fit())return;
-    if(!frame.hidden){collapse();text('A Twitch-chat bezárva.');return}
+    if(!frame.hidden){close();return}
     open(event);
   };
   button.addEventListener('click',click);
-  return {state,fit,available,open,channel,dispose:()=>{button.removeEventListener('click',click);collapse()}};
+  return {state,fit,available,open,openRemembered,close,channel,dispose:()=>{button.removeEventListener('click',click);collapse()}};
 }
 
 /** Call with the published canvas and its preview flag after every render.
  * One root observer tracks current hosts and unloads disconnected old hosts
  * on refresh. Preview and Editor never instantiate a remote frame. */
-export function activateTwitchChats(root,{preview=false}={}){
+export function activateTwitchChats(root,{preview=false,twitchConsentScope,readTwitchConsent}={}){
   if(!root?.querySelectorAll||!root.ownerDocument?.defaultView)return;
   const view=root.ownerDocument.defaultView;
   let runtime=activeRoots.get(root);
@@ -173,6 +179,8 @@ export function activateTwitchChats(root,{preview=false}={}){
       runtime.hosts.set(host,entry);runtime.observer?.observe(host);
     }
     entry.state.preview=preview===true;
+    entry.state.consentScope=preview?null:twitchConsentScope;
+    entry.state.readConsent=preview?null:readTwitchConsent;
     entry.fit();
   }
   if(preview)return undefined;
@@ -184,6 +192,6 @@ export function activateTwitchChats(root,{preview=false}={}){
     const matches=[...runtime.hosts].filter(([host,entry])=>root.contains(host)&&host.dataset.twitchChatWithPlayer==='true'&&entry.channel===normalized&&!entry.state.preview);
     if(matches.length!==1)return {count:matches.length};
     const [[host,entry]]=matches;
-    return {count:1,host,available:entry.available,open:entry.open};
+    return {count:1,host,available:entry.available,open:entry.open,openRemembered:entry.openRemembered,close:entry.close};
   };
 }

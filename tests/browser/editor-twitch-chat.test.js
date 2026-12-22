@@ -81,12 +81,13 @@ test('Twitch chat: real user consent only, narrow fallback, unload, no preview r
 
 
 test('native Editor and real public renderer: one trusted Twitch player click opens only its opted-in, eligible chat',async t=>{
- const make=(key,{optIn=true,channel='twitchdev',duplicate=false,duplicatePlayer=false,legacyAuto=false,hidePlayer=false,chatWidth=480}={})=>{
+ const make=(key,{optIn=true,channel='twitchdev',duplicate=false,duplicatePlayer=false,legacyAuto=false,hidePlayer=false,chatWidth=480,adaptive=false,playerWidth=480}={})=>{
   const page=createPage({id:'page-'+key,name:'Twitch fixture',slug:key}),root=page.nodes[page.rootId];
+  if(adaptive)root.style={padding:'0px',margin:'0px',width:'100%'};
   const add=(type,id,props,width,metadata)=>{const node=createNode(type,{id,parentId:root.id,style:{width:'100%',maxWidth:width+'px',minWidth:'0'},props,metadata});page.nodes[node.id]=node;root.children.push(node.id)};
   if(!hidePlayer){
    if(legacyAuto)add('embed','player-'+key,{embedContent:{version:1,provider:'twitch-live',source:'TwItChDeV',title:'Élő lejátszó',ratio:'landscape',clickToLoad:false}},480,{embedContentVersion:1});
-   else add('twitch','player-'+key,{source:'https://www.twitch.tv/TwItChDeV',title:'Élő lejátszó',playerRatio:'landscape'},480,{contentVersion:1});
+   else add('twitch','player-'+key,{source:'https://www.twitch.tv/TwItChDeV',title:'Élő lejátszó',playerRatio:'landscape',...(adaptive?{adaptiveTwitch:true}:{})},playerWidth,{contentVersion:1});
   }
   if(duplicatePlayer)add('twitch','other-player-'+key,{source:'twitchdev',title:'Második lejátszó',playerRatio:'landscape'},480,{contentVersion:1});
   add('twitchchat','chat-'+key,{channel,title:'Twitch beszélgetés',...(optIn?{loadWithPlayer:true}:{})},chatWidth,{contentVersion:1});
@@ -96,7 +97,7 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  const models={
   joint:make('joint'),separate:make('separate',{optIn:false}),mismatch:make('mismatch',{channel:'otherchannel'}),
   duplicate:make('duplicate',{duplicate:true}),duplicateplayer:make('duplicateplayer',{duplicatePlayer:true}),
-  automatic:make('automatic',{legacyAuto:true}),missing:make('missing',{hidePlayer:true}),smallchat:make('smallchat',{chatWidth:320})
+  automatic:make('automatic',{legacyAuto:true}),missing:make('missing',{hidePlayer:true}),smallchat:make('smallchat',{chatWidth:320}),adaptive:make('adaptive',{adaptive:true,playerWidth:1320,chatWidth:1320}),adaptiveOther:make('adaptiveOther',{adaptive:true,playerWidth:1320,chatWidth:1320})
  };
  const pageFor=(doc)=>doc.pages[doc.activePageId],published=()=>pageFor(models.joint);
  let draft=structuredClone(models.joint),revision=1;
@@ -155,6 +156,16 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
  await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
  assert.equal(await checkbox.isChecked(),true);
+ // The new presentation option is native and opt-in; toggling in the Inspector
+ // never creates a remote frame or changes the published page without Publish.
+ await editor.locator('.node[data-node-id="player-joint"]').evaluate(el=>el.click());
+ await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
+ const adaptiveOption=editor.getByRole('checkbox',{name:'Alkalmazkodó Twitch-lejátszó'});
+ assert.equal(await adaptiveOption.isChecked(),false);await adaptiveOption.check();
+ assert.equal(await editor.locator('.visual-embed-player[data-embed-adaptive-twitch="true"] iframe').count(),0);
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(pageFor(draft).nodes['player-joint'].props.adaptiveTwitch,true);assert.equal(published().nodes['player-joint'].props.adaptiveTwitch,undefined);
+ await adaptiveOption.uncheck();await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
  assert.deepEqual(requests,[]);
  const player=()=>pub.locator('#content-canvas button.visual-embed-load').first();
  const chat=()=>pub.locator('#content-canvas [data-twitch-chat-toggle]').first();
@@ -216,5 +227,35 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  assert.equal(requests.length,beforeNarrow);
  await Promise.all([waitOne('player.twitch.tv'),player().click()]);
  assert.equal(await chatFrames().count(),0);assert.equal(requests.length,beforeNarrow+1);
+
+ // Renderer still obeys real available CSS width, not device name. The fixture
+ // uses an edge-to-edge container matching the intended native mobile design.
+ const edge=async()=>pub.addStyleTag({content:'.wrap.content-page,#content-canvas{width:100%!important;max-width:none!important;margin:0!important;padding:0!important} main.page{padding-inline:0!important}'});
+ const fallback=()=>pub.locator('a.visual-embed-adaptive-fallback');
+ const revoke=()=>pub.getByRole('button',{name:'Twitch bezárása'});
+ const adaptiveGo=async(key,width)=>{await go(key,width);await edge();};
+ let start=requests.length;
+ for(const width of [320,390]){
+  await adaptiveGo('adaptive',width);await fallback().waitFor({state:'visible'});
+  assert.equal(await player().isVisible(),false);assert.equal(await fallback().getAttribute('href'),'https://www.twitch.tv/TwItChDeV');assert.equal(await fallback().getAttribute('target'),'_blank');assert.equal(await playerFrames().count(),0);assert.equal(requests.length,start);
+ }
+ for(const width of [430,667,1440]){
+  await adaptiveGo('adaptive',width);await player().waitFor({state:'visible'});assert.equal(await fallback().isVisible(),false);assert.equal(await playerFrames().count(),0);assert.equal(requests.length,start);
+ }
+ await adaptiveGo('adaptive',430);
+ await player().waitFor({state:'visible'});
+ await player().evaluate(el=>el.click());assert.equal(await playerFrames().count(),0);assert.equal(requests.length,start);
+ await Promise.all([waitOne('player.twitch.tv'),waitOne('www.twitch.tv'),player().press('Enter')]);assert.equal(await playerFrames().count(),1);assert.equal(await chatFrames().count(),1);
+ const checkFrame=async()=>{const box=await playerFrames().boundingBox();assert.ok(box.width>=400&&box.height>=300,JSON.stringify(box));assert.equal(new URL(await playerFrames().getAttribute('src')).searchParams.get('autoplay'),'false')};
+ await checkFrame();await revoke().waitFor({state:'visible'});
+ await pub.setViewportSize({width:390,height:844});await fallback().waitFor({state:'visible'});assert.equal(await playerFrames().count(),0);
+ await pub.setViewportSize({width:667,height:430});await playerFrames().waitFor({state:'attached'});await checkFrame();assert.equal(await fallback().isVisible(),false);
+ await adaptiveGo('adaptive',1440);await playerFrames().waitFor({state:'attached'});await checkFrame();await chatFrames().waitFor({state:'attached'});
+ // Same browser tab but a different page/channel authorization scope must
+ // never inherit an approval. Preview likewise never inherits live consent.
+ await adaptiveGo('adaptiveOther',430);await player().waitFor({state:'visible'});assert.equal(await playerFrames().count(),0);assert.equal(await chatFrames().count(),0);
+ await pub.goto(domain+'/p/adaptive?preview=1&embed=1',{waitUntil:'domcontentloaded'});await edge();await player().waitFor({state:'visible'});assert.equal(await playerFrames().count(),0);assert.equal(await chatFrames().count(),0);
+ await adaptiveGo('adaptive',430);await playerFrames().waitFor({state:'attached'});await revoke().click();assert.equal(await playerFrames().count(),0);assert.equal(await chatFrames().count(),0);
+ await adaptiveGo('adaptive',430);await player().waitFor({state:'visible'});assert.equal(await playerFrames().count(),0);assert.equal(await chatFrames().count(),0);
  assert.deepEqual(errors,[]);
 });
