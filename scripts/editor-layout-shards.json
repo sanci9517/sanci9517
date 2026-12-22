@@ -56,7 +56,8 @@
       "tests/browser/editor-sanci-creator-visual.test.js",
       "tests/browser/editor-mobile-workspace-focus.test.js",
       "tests/browser/editor-publish-unsupported-recovery.test.js",
-      "tests/browser/editor-richtext-nested-styles.test.js"
+      "tests/browser/editor-richtext-nested-styles.test.js",
+      "tests/browser/editor-font-asset-picker.test.js"
     ],
     "preview": [
       "tests/browser/editor-sanci-fixed-shell.test.js"
