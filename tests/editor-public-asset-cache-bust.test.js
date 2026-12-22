@@ -365,7 +365,7 @@ test('canonical route and site shell use the same release keys in both entrypoin
 test('visual fidelity assets and static site shell have consistent cache keys',async()=>{
  const [editor,app,templates,publicHtml,renderer,worker]=await Promise.all(['index.html','app.js','core/sanci-native-templates.js','../visual-page.html','../assets/page-renderer.js','../../src/routes/public/sanci-brand.ts'].map(path=>readFile(resolve(root,path),'utf8')));
  for(const html of [editor,publicHtml])assert.ok(html.includes('/assets/sanci-v3/type/type.css'));
- const elementContentVersion='20261222-res013-font-registry-v2&youtube-feed=v1&visitor-mode=v1&creator-layout=v1';
+ const elementContentVersion='20261222-res013-font-registry-v2&youtube-feed=v1&visitor-mode=v1&creator-layout=v1&brand-fit=v1';
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
  const authoredContentVersion='20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v1&visitor-mode=v1&creator-layout=v1';
