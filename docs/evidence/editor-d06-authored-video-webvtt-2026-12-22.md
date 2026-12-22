@@ -1,0 +1,27 @@
+# D-06 — WebVTT felirat az authored Video elemen
+
+**Állapot:** EDT-018 és a közös Asset Picker/renderer részblokk. `77.44.7.D`, EDT-018, D-06 és a teljes Visual Editor OPEN / NOT CERTIFIED.
+
+## Változás
+
+- Az authored Video Inspector a tenant saját Médiatárából választhat `text/vtt` feliratot és BCP 47 nyelvkódot. A kiválasztott ID-val `<track kind="captions">` kerül az Editor Canvasra hitelesített privát útvonalon.
+- A publikus renderer csak a publikált videó pontos, site-scoped VTT-hivatkozását jeleníti meg. A mentett piszkozat nem ad publikus hozzáférést; a külön Publish után a Worker csak az aktív, azonos webhelyhez tartozó `text/vtt` assetet szolgálja ki. Hiányzó/hibás azonosító, nyelv, MIME, videoforrás és idegen tenant továbbra is blokkolt.
+- Nincs séma-, D1- vagy R2-módosítás; nem jött létre fizetős szolgáltatás vagy új díj.
+
+## Ellenőrzés
+
+- `node --test public/editor-v2/tests/element-content.test.js tests/editor-content-initial-publication-contract.test.js` — **PASS**; WebVTT mező, BCP 47 pozitív/negatív, Editor/public renderer.
+- `npm run test:media` — **148/148 PASS**, privát WebVTT, MIME-szerep, publikált azonos site, archív és draft usage.
+- `node --test tests/browser/editor-legacy-media-parity.test.js` — **4/4 PASS**, authored Inspector Picker, Save, újratöltés, privát preview és külön Publish.
+- `npm run test:editor` — **769/769 PASS**.
+- `npm run typecheck`, `npm run test:web013:migration-gate`, plan contract **22/22**, traceability **396 mapping**, canonical-plan és `git diff --check` — **PASS**.
+- `npx wrangler deploy --dry-run` — **PASS**, 562 asset; deploy nem történt.
+- Production D1 ledger SELECT: `0078_media_asset_caption.sql` a legfrissebb bejegyzés, `rowsWritten: 0`.
+
+## Kiadás
+
+A runtime commit, exact-SHA CI, production Worker verzió/forgalom, health és source-smoke az éles ellenőrzés után kerül ide.
+
+## Korlát
+
+Ez a részblokk nem zárja le a teljes médiatár/Editor tenant-paritást, D-06-ot vagy a Visual Editort. Teljes kézi acceptance-t még nem kértünk.

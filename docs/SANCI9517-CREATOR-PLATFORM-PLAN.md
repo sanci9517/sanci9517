@@ -16,9 +16,11 @@
 
 **2026-12-21 — EDT-011 Design Check:** friss, teljes tenant oldalkatalógus és elavult audit-válasz eldobása; éles részkiadás és exact-SHA utókövetés [bizonyítéka](evidence/editor-d06-layer-reference-usage-2026-12-20.md). A teljes referencia-mátrix és D-06 OPEN.
 
-**2026-12-21 — EDT-018 responsive Media Library kép-, galéria- és Carousel-források:** desktop fallback mellett külön tablet/mobil assetválasztás, natív `<picture>` renderelés, tenant/MIME publication gate és usage/archive-védelem. Save/reload/külön Publish Chromium, Editor Core, média, typecheck és tervkapuk PASS; a kiadási eredmény és korlátok [itt](evidence/editor-d06-responsive-gallery-media-sources-2026-12-21.md). A teljes responsive srcset/sizes és media workflow, EDT-018, D-06 és Visual Editor OPEN.
+**2026-12-21 — EDT-018 reszponzív képek:** Gallery/Carousel tablet és mobil Media Library assetek, `<picture>`, tenant/MIME és usage/archive kapu; Save/reload/külön Publish és regressziók PASS. [Evidence](evidence/editor-d06-responsive-gallery-media-sources-2026-12-21.md). EDT-018, D-06, Visual Editor OPEN.
 
 **2026-12-22 — EDT-018:** a képek dekoratív jelölése, alt-kapu és külön publikálás [bizonyítéka](evidence/editor-d06-decorative-media-2026-12-22.md). EDT-018, D-06 és Visual Editor OPEN.
+
+**2026-12-22 — EDT-018:** authored Video WebVTT Media Library mező, BCP 47 nyelv, privát előnézet és csak publikált azonos webhelyi track [bizonyítéka](evidence/editor-d06-authored-video-webvtt-2026-12-22.md). EDT-018, D-06 és Visual Editor OPEN.
 
 
 **2026-12-21 — EDT-018 / EDT-020 kézi éles próba:** a tulajdonos **10/10** ellenőrzést PASS-ra jelentett. A Carousel desktop/tablet/mobil egyedi arányai mentés és újratöltés után is megmaradtak; a hibás `21:1` értéket az Editor elutasította. A heti Adásrend napválasztása, üres/adásos állapotai, billentyűzetes kezelése és hétnapos rácsa szintén PASS. Mindkét piszkozat vissza lett állítva, publikálás nem történt. [Carousel](evidence/editor-d06-carousel-custom-aspect-ratio-2026-12-21.md), [Adásrend](evidence/editor-d06-schedule-day-layout-2026-12-21.md). Ezek a részpróbák nem igazolják a teljes EDT-018, EDT-020, D-06 vagy Visual Editor elfogadást.

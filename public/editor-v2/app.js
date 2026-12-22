@@ -88,7 +88,7 @@ import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-edi
 import {opaqueContrast,effectiveAnchorId} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
 import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&video-captions=v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261208-editor-d-function-v3';
 import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-function-v3';

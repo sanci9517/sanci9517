@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createDocument} from '../core/schema.js?v=20261202-editor-advanced-v1';
 import {createEditorState,activePage} from '../core/state.js?v=20261205-studio-tools-v1';
 import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
-import {AUTHORED_TABLE_LIMITS,MAX_AUTHORED_TABLE_JSON_CHARS,MAX_AUTHORED_TABLE_TSV_CHARS,authoredNodeHtml,contentAttributes,contentTag,normalizeElementContent,normalizeContentField,CONTENT_FIELDS,validateElementContent,validatePageForPublication,contentProperties,imageFocalPosition} from '../core/authored-content.js?v=20261216-safe-svg-v1';
+import {AUTHORED_TABLE_LIMITS,MAX_AUTHORED_TABLE_JSON_CHARS,MAX_AUTHORED_TABLE_TSV_CHARS,authoredNodeHtml,contentAttributes,contentTag,normalizeElementContent,normalizeContentField,CONTENT_FIELDS,validateElementContent,validatePageForPublication,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261216-safe-svg-v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js';
 import {normalizeAccessibility,opaqueContrast} from '../core/accessibility.js';
 import {legacyImageSource,legacyResponsiveImageSources,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,legacyMediaInspectorValues,applyReducedMotionVideoPlayback} from '../core/legacy-media-source.js';
@@ -22,6 +22,22 @@ test('typed content edits preserve unknown legacy data and undo restores the com
   assert.equal(contentTag(activePage(state).nodes[id]),'h1');
   execute(state,{type:'element.lock.set',payload:{nodeId:id,locked:true}});
   assert.throws(()=>execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{level:'2'}}}),/locked/);
+});
+
+test('authored Video exposes a validated WebVTT picker track and keeps its source private until Publish',()=>{
+ const videoId='00000000-0000-4000-8000-000000000121',captionId='00000000-0000-4000-8000-000000000122';
+ const captionField=CONTENT_FIELDS.video.find(field=>field.key==='captionsAssetId');
+ assert.equal(captionField.type,'asset');assert.deepEqual(captionField.mimes,['text/vtt']);assert.equal(captionField.selectedKind,'text');
+ const video={id:'captioned-video',type:'video',metadata:{contentVersion:1},props:{assetId:videoId,captionsAssetId:captionId,captionsLanguage:'en-US',controls:true}};
+ assert.equal(getPublicationContentGuidance(video),null);
+ assert.match(authoredNodeHtml(video,{editor:true}),new RegExp(`<track kind="captions" src="/api/admin/media\\?id=${captionId}" srclang="en-US" label="Felirat \\(en-US\\)" default>`));
+ assert.match(authoredNodeHtml(video),new RegExp(`<track kind="captions" src="/media/${captionId}" srclang="en-US"`));
+ for(const [props,key] of [
+  [{assetId:videoId,captionsAssetId:'invalid',captionsLanguage:'hu'},'captionsAssetId'],
+  [{assetId:videoId,captionsAssetId:captionId,captionsLanguage:'../hu'},'captionsLanguage'],
+  [{assetId:videoId,captionsLanguage:'hu'},'captionsAssetId'],
+  [{assetId:videoId,captionsAssetId:captionId},'captionsLanguage']
+ ])assert.equal(getPublicationContentGuidance({...video,props}).fieldKey,key);
 });
 
 test('links, media, repeaters and table contents reject unsafe or invalid values',()=>{

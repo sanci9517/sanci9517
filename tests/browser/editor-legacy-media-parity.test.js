@@ -12,7 +12,7 @@ import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public
 import {safeMediaUrl} from '../../public/editor-v2/core/element-content.js';
 import './d06-media-archive-save-publish.test.js';
 
-test('legacy image video audio share guarded media URLs in Inspector Canvas and public Save/Publish',async t=>{
+test('legacy and authored media share guarded source, caption, and Save/Publish behavior',async t=>{
   const model=createEditorState(createDocument());
   const pageId=model.document.activePageId,rootId=activePage(model).rootId,ids={};
   const corrupt={toString:'not callable',valueOf:'not callable'};
@@ -42,6 +42,9 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   const audioMediaId='00000000-0000-4000-8000-000000000125',unavailablePosterId='00000000-0000-4000-8000-000000000126';
   execute(model,{type:'element.add',payload:{type:'video',parentId:rootId,props:{src:'/fixture.webm',assetId:videoMediaId}}});
   ids.libraryVideo=model.selection.primaryId;
+  execute(model,{type:'element.add',payload:{type:'video',parentId:rootId}});
+  ids.authoredVideo=model.selection.primaryId;
+  execute(model,{type:'content.properties.set',payload:{nodeId:ids.authoredVideo,patch:{src:'/fixture.webm',controls:true}}});
   execute(model,{type:'element.add',payload:{type:'video',parentId:rootId,props:{src:'/fixture.webm',poster:'/fixture.svg',posterAssetId:unavailablePosterId,controls:true,muted:false,autoplay:false,loop:false}}});
   ids.unavailablePoster=model.selection.primaryId;
   execute(model,{type:'element.add',payload:{type:'audio',parentId:rootId,props:{src:'/fixture.webm',assetId:audioMediaId}}});
@@ -493,6 +496,16 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   assert.equal(await soundPreview.getAttribute('src'),'/api/admin/media?id='+audioMediaId,'audio selection previews through the authenticated media route');
   assert.equal(await publishedNode(ids.goodAudio).evaluate(el=>new URL(el.getAttribute('src'),location.href).pathname),'/fixture.webm','audio media selection remains draft-only before Save');
 
+  await canvasNode(ids.authoredVideo).evaluate(el=>el.click());
+  const authoredCaptionField=editor.locator('.content-schema-field[data-content-key="captionsAssetId"]');
+  await authoredCaptionField.waitFor();
+  await authoredCaptionField.locator('.editor-media-picker').getByRole('button',{name:'Médiatár megnyitása'}).click();
+  await authoredCaptionField.getByRole('button',{name:'felirat.vtt kiválasztása'}).click();
+  const authoredLanguage=editor.locator('.content-schema-field[data-content-key="captionsLanguage"] input');
+  await authoredLanguage.fill('hu');await authoredLanguage.press('Tab');
+  assert.equal(await canvasNode(ids.authoredVideo).locator('video track').getAttribute('src'),'/api/admin/media?id='+captionMediaId,'authored video previews the selected VTT through the private route');
+  assert.equal(await publishedNode(ids.authoredVideo).locator('track').count(),0,'authored captions remain private before Save and Publish');
+
   await editor.locator('#save').click();
   try{await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'),undefined,{timeout:5000})}
   catch(error){throw new Error(`audio Save did not complete: status=${await editor.locator('#saveStatus').textContent()}; requests=${posts.length}; pageErrors=${errors.join(' | ')}`,{cause:error})}
@@ -502,6 +515,8 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   assert.equal(draft.pages[pageId].nodes[ids.goodAudio].props.controls,false,'Save preserves an incomplete-but-recoverable audio playback draft');
   assert.equal(draft.pages[pageId].nodes[ids.goodVideo].props.captionsAssetId,captionMediaId,'Save persists the selected VTT ID with the video draft');
   assert.equal(draft.pages[pageId].nodes[ids.goodVideo].props.captionsLanguage,'hu','Save persists the selected caption language');
+  assert.equal(draft.pages[pageId].nodes[ids.authoredVideo].props.captionsAssetId,captionMediaId,'Save persists the authored Video VTT asset reference');
+  assert.equal(draft.pages[pageId].nodes[ids.authoredVideo].props.captionsLanguage,'hu','Save persists the authored Video BCP 47 language');
   await viewer.reload();
   assert.equal(await publishedNode(ids.goodVideo).getAttribute('poster'),null,'Save keeps old public video');
   assert.equal(await publishedNode(ids.goodVideo).locator('track').count(),0,'Save does not publish the caption track');
@@ -518,6 +533,11 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   assert.equal(await reloadedVideoInspector.getByRole('textbox',{name:'Felirat nyelve (BCP 47)'}).inputValue(),'hu','the caption language survives Editor reload');
   assert.equal(await reloadedVideoInspector.locator('.editor-media-picker').nth(2).locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott felirat','the selected WebVTT asset is restored after Editor reload');
   assert.equal(await canvasNode(ids.goodVideo).locator('video track').getAttribute('src'),'/api/admin/media?id='+captionMediaId,'reloaded Canvas retains its private caption preview route');
+  await canvasNode(ids.authoredVideo).evaluate(el=>el.click());
+  const authoredVideoField=editor.locator('.content-schema-field[data-content-key="captionsAssetId"]');
+  assert.equal(await authoredVideoField.locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott felirat','authored WebVTT selection survives Editor reload');
+  assert.equal(await editor.locator('.content-schema-field[data-content-key="captionsLanguage"] input').inputValue(),'hu','authored BCP 47 language survives Editor reload');
+  assert.equal(await canvasNode(ids.authoredVideo).locator('video track').getAttribute('src'),'/api/admin/media?id='+captionMediaId,'reloaded authored Canvas retains its private caption preview route');
   await canvasNode(ids.goodAudio).evaluate(el=>el.click());
   assert.equal(await editor.locator('.legacy-media-inspector').getByRole('textbox',{name:'Hang URL'}).inputValue(),'','the audio asset ID and empty companion URL survive Editor reload');
   assert.equal(await editor.locator('.legacy-media-inspector').locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott hang','the audio picker restores its selected media kind after reload');
@@ -529,6 +549,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
   await viewer.reload();
   assert.equal(await publishedNode(ids.goodVideo).locator('track').evaluate(el=>new URL(el.getAttribute('src'),location.href).pathname),'/media/'+captionMediaId,'separate Publish exposes the VTT track through the public media route');
+  assert.equal(await publishedNode(ids.authoredVideo).locator('video track').evaluate(el=>new URL(el.getAttribute('src'),location.href).pathname),'/media/'+captionMediaId,'separate Publish exposes the authored Video VTT track through the public media route');
   assert.equal(await publishedNode(ids.goodVideo).locator('track').getAttribute('srclang'),'hu');
   assert.equal(posts.at(-1).publish,true);
   const publishedMovie=publishedNode(ids.goodVideo),publishedSound=publishedNode(ids.goodAudio);

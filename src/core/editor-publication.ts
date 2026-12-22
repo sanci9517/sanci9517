@@ -1,5 +1,5 @@
 import type { Env } from "../types/env";
-import { isAuthoredContent, safeMediaUrl } from "../../public/editor-v2/core/authored-content.js";
+import { safeMediaUrl } from "../../public/editor-v2/core/authored-content.js";
 import { normalizeElementContent } from "../../public/editor-v2/core/element-content.js";
 
 const PUBLISHABLE_MEDIA_MIMES=new Set(['image/png','image/jpeg','image/gif','image/webp','audio/mpeg','audio/ogg','audio/wav','video/webm','text/vtt']);
@@ -108,7 +108,7 @@ function collectPublicationAssetRoles(value:any,out=new Map<string,Set<MediaRole
  if(depth>24||!value||typeof value!=='object')return out;
  if(Array.isArray(value)){for(const item of value)collectPublicationAssetRoles(item,out,inheritedRole,depth+1,allowedOrigins,inheritedCaptionTrack);return out;}
  const nodeRole=typeof value.type==='string'?MEDIA_NODE_ROLES[value.type]||inheritedRole:inheritedRole;
- const captionTrackAllowed=value.type==='video'?!isAuthoredContent(value):inheritedCaptionTrack;
+ const captionTrackAllowed=value.type==='video'||inheritedCaptionTrack;
  for(const [key,item] of Object.entries(value)){
   if((key==='assetId'||IMAGE_REFERENCE_KEYS.has(key)||key==='captionsAssetId')&&typeof item==='string'&&ASSET_ID.test(item)){
    const role:MediaRole=IMAGE_REFERENCE_KEYS.has(key)?'image':key==='captionsAssetId'?(captionTrackAllowed&&nodeRole==='video'&&typeof value.captionsLanguage==='string'&&CAPTION_LANGUAGE.test(value.captionsLanguage)?'captions':'unsupported'):nodeRole;

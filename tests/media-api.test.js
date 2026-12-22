@@ -813,7 +813,8 @@ test("WebVTT captions stay private until a same-site published video references 
  const videoNode={id:"video",type:"video",props:{assetId:video,captionsAssetId:caption.id,captionsLanguage:"hu"}};
  const documentFor=node=>({type:"sanci-page-document",schemaVersion:1,activePageId:"captions-page",pages:{"captions-page":{id:"captions-page",rootId:"root",nodes:{root:{id:"root",type:"root",children:["video"]},video:node}}}});
  assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor(videoNode)),null,"only the captions role accepts text/vtt");
- assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor({...videoNode,metadata:{contentVersion:1}})),"MEDIA_NOT_FOUND","a renderer without the legacy caption track cannot publish a private VTT reference");
+ const authoredVideo={...videoNode,metadata:{contentVersion:1}};
+ assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor(authoredVideo),new Set()),null,"the authored video renderer's explicit track is a published VTT use");
  f.db.prepare("INSERT INTO pages (id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)")
   .run("captions-page","site-default",null,0,null,JSON.stringify(documentFor(videoNode)),"Captions","captions");
  const draftUsage=(await (await f.call("GET","editor",null,{usage:caption.id})).json()).data;
@@ -825,10 +826,14 @@ test("WebVTT captions stay private until a same-site published video references 
  assert.equal(delivered.headers.get("Content-Type"),"text/vtt");
  assert.deepEqual(new Uint8Array(await delivered.arrayBuffer()),webvtt);
  assert.equal((await publishedMediaRoute(new Request("https://example.test/media/"+caption.id),f.env,"other",caption.id)).status,404,"another tenant cannot read the caption asset");
+ page(documentFor(authoredVideo));
+ const authoredDelivered=await media();
+ assert.equal(authoredDelivered.status,200,"separate Publish enables the authored video's same-site VTT track");
+ assert.equal(authoredDelivered.headers.get("Content-Type"),"text/vtt");
+ assert.deepEqual(new Uint8Array(await authoredDelivered.arrayBuffer()),webvtt);
  for(const node of [
   {...videoNode,props:{...videoNode.props,captionsLanguage:""}},
   {...videoNode,type:"audio"},
-  {...videoNode,metadata:{contentVersion:1}},
   {...videoNode,props:{...videoNode.props,assetId:"",src:""}}
  ]){
   page(documentFor(node));

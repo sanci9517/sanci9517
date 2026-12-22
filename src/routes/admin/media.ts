@@ -494,7 +494,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         path === "props.src" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "video" && !rendererAssetId(props?.assetId) && compatible("video") ||
         path === "props.src" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "audio" && !rendererAssetId(props?.assetId) && compatible("audio") ||
         path === "props.poster" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "video" && !rendererAssetId(props?.posterAssetId) && validVideoSource() && compatible("image") ||
-        path === "props.captionsAssetId" && node.type === "video" && !isAuthoredContent(node) && validVideoSource() && validWebVttLanguage(props?.captionsLanguage) && compatible("captions") ||
+        path === "props.captionsAssetId" && node.type === "video" && validVideoSource() && validWebVttLanguage(props?.captionsLanguage) && compatible("captions") ||
         path === "props.cardContent.imageAssetId" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImage() && compatible("image") ||
         path === "props.cardContent.imageSrc" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImageUrl() && compatible("image") ||
         path === "props.posterAssetId" && node.type === "video" && validVideoSource() && compatible("image") ||
