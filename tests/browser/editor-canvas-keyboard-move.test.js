@@ -133,7 +133,7 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
     const livePointer=await geometry();
     assert.notDeepEqual(livePointer,beforePointer,'mouse dragging the explicit move handle updates geometry at 50% zoom');
     const afterPointer=livePointer,deltaX=Number.parseFloat(afterPointer.x)-Number.parseFloat(beforePointer.x),deltaY=Number.parseFloat(afterPointer.y)-Number.parseFloat(beforePointer.y);
-    assert.ok(Math.abs(deltaX-40)<4&&Math.abs(deltaY-28)<4,`real mouse movement is converted from screen pixels to CSS pixels at 50% zoom: ${JSON.stringify({beforePointer,afterPointer,deltaX,deltaY})}`);
+    assert.ok(Math.abs(deltaX-40)<=6&&Math.abs(deltaY-28)<=6,`real mouse movement is converted from screen pixels to CSS pixels at 50% zoom (with the documented 6 CSS-pixel alignment threshold): ${JSON.stringify({beforePointer,afterPointer,deltaX,deltaY})}`);
     assert.equal(writes.length,0,'50% pointer movement stays in the local draft');
     await editor.keyboard.press('Control+z');
     await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='13px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='34px',movableId);

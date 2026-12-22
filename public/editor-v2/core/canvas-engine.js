@@ -240,6 +240,9 @@ export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth
     if(property==='backgroundImage')continue;
     if(!isAllowlistedMotionStyle(property,style[property]))continue;
     const raw = safeCssText(style[property]);
+    // An absent family inherits from its parent in the public renderer. Do not
+    // turn that absence into an Editor-only fallback declaration.
+    if(property==='fontFamily'&&!raw)continue;
     const fluidProperty=getFluidDimensionProperty(property);
     const value=property==='fontFamily'?fontFamilyStack(raw):fluidProperty?previewFluidDimension(fluidProperty,raw,viewportWidth):raw;
     if (!cssProperty || value === '') continue;

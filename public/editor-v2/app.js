@@ -18,7 +18,7 @@ import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistence
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261222-res013-font-registry-v1';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261222-d06-font-inherit-v1&schedule=day-layout-v1';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261222-res013-font-registry-v1';

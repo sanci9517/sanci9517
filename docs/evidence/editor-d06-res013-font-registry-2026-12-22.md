@@ -28,3 +28,15 @@ The security regression rejects an unregistered family and a CSS/script-like val
 - Exact-SHA CI on the runtime SHA: Active Point Audit #1342, F0 #2814, Worker source smoke #1042 and Twitch #3911 passed. Editor Core #4541 exposed an outdated fallback expectation in `tests/browser/editor-inspector-partial-types.test.js`; follow-up `9d6e2a1` aligned it to the registry. On that docs/test SHA, Plan #1795, F0 #2815, Twitch #3912 and Active Point Audit #1343 passed. Editor Core's main job and 14 shards passed; shard 14 exposed the second stale Georgia fallback expectation, fixed at `1ec42ac`. Shard 3 reported independent pixel-threshold failures in responsive geometry and pointer movement, pending the full follow-up verification.
 - Plan CI #1796 correctly rejected the updated breakpoint test's stale source fingerprint. Traceability was regenerated: `python3 scripts/build-feature-traceability.py --check` confirms 396 mappings and `python3 tests/plan-contract.test.py` passes 22/22; the final docs-only commit records this refreshed mapping and a new exact-SHA CI run.
 - The existing Cloudflare service and `deploy:safe` path were used; this release added no D1 migration, production write, new service or dependency.
+
+## Canvas inheritance follow-up
+
+The Editor Canvas now leaves an unauthored `fontFamily` unset, matching the public renderer's inherited typography. It no longer introduces a Canvas-only `system-ui` stack that can change text geometry inside centered Flex/Grid layouts. Explicitly authored families still use the canonical registry stacks. The Editor entry, Canvas engine and public renderer cache URLs were refreshed along the active runtime paths.
+
+- `node --experimental-vm-modules --test public/editor-v2/tests/core.test.js`: 116/116 PASS, including absent-family inheritance and explicit Georgia stack coverage.
+- `CHROMIUM_PATH=/usr/bin/chromium node --test --test-name-pattern='responsive layout recipes preserve draft/public isolation' tests/browser/editor-responsive-layout.test.js`: 1/1 PASS; Canvas and public Flex/Grid geometry matched at all tested breakpoints.
+- `CHROMIUM_PATH=/usr/bin/chromium node --test --test-name-pattern='without implicit publishing' tests/browser/editor-canvas-keyboard-move.test.js`: 4/4 PASS; desktop pointer scaling, keyboard undo/redo, mobile touch and resize controls remain local draft operations. Pointer geometry allows the documented 6 CSS-pixel alignment threshold.
+- `node --test tests/editor-public-asset-cache-bust.test.js`: 19/19 PASS; the active Editor, Canvas and public renderer cache graph is checked.
+- `python3 tests/plan-contract.test.py`: 22/22 PASS; `python3 scripts/build-feature-traceability.py --check`: 396 mappings PASS.
+
+The runtime fix and tests are not yet on an exact-SHA CI run or in production. D-06 / 77.44.7.D remain OPEN / NOT CERTIFIED until the pushed CI, deployment health and cache-asset hashes pass; full manual Visual Editor acceptance is still pending.

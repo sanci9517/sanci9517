@@ -450,6 +450,15 @@ test('legacy background accepts only exact color references from the Brand Kit t
  const element={style:{}};applyNodeStyle(element,node);assert.equal(element.style.background,token);
 });
 
+test('Canvas leaves an unauthored font family inherited like the public renderer',()=>{
+ const element={style:{}};
+ applyNodeStyle(element,{id:'inherited-font',type:'text',style:{fontSize:'16px'},responsive:{}});
+ assert.equal(element.style.fontFamily,undefined,'an empty family does not add an Editor-only system fallback');
+ const explicit={style:{}};
+ applyNodeStyle(explicit,{id:'explicit-font',type:'text',style:{fontFamily:'Georgia'},responsive:{}});
+ assert.equal(explicit.style.fontFamily,'Georgia, "Times New Roman", serif','an explicit family still uses its canonical stack');
+});
+
 test('Rich Text schema normalizes Office-friendly tables, safe inline styles and extended semantic marks',()=>{
   const document=normalizeRichText({schemaVersion:1,type:'richtext-document',blocks:[
     {type:'paragraph',align:'center',children:[{type:'text',text:'Marked',marks:['bold','strikethrough','superscript'],styles:{color:'#AbC',backgroundColor:'#ffee99'}}]},
