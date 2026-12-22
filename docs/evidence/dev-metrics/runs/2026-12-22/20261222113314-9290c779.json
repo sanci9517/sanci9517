@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261222113314-9290c779",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-22T11:33:14.643Z",
+  "finished_at": "2026-12-22T12:00:03.784Z",
+  "wall_seconds": 1609,
+  "paused_seconds": 0,
+  "measured_seconds": 1609,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "RES-013 privát WOFF2 feltöltési szelet; D-06 és teljes Editor elfogadás nyitott",
+  "evidence": [
+    "docs/evidence/editor-d06-res013-private-woff2-2026-12-22.md:PASS"
+  ],
+  "checks": "150 média; 5 Admin browser; 776 Editor; TypeScript; Editor Core #4550 rerun PASS; Worker 100% health/hash PASS; kézi ellenőrzés függő",
+  "started_revision": "52d3b6d0ced7bc9309b62c7ce16f6cad9281bfe2",
+  "finished_revision": "9143737edd8feef0ca16e47ca9913743abd560ba",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
