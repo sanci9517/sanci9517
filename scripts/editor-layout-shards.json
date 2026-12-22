@@ -24,7 +24,8 @@
       "tests/browser/editor-publication-guidance.test.js",
       "tests/browser/editor-richtext-empty-selection.test.js",
       "tests/browser/editor-palette-info-hover.test.js",
-      "tests/browser/editor-twitch-chat.test.js"
+      "tests/browser/editor-twitch-chat.test.js",
+      "tests/browser/editor-youtube-feed.test.js"
     ],
     "preview": [
       "tests/browser/editor-draft-preview-binding.test.js"
@@ -119,8 +120,7 @@
       "tests/browser/editor-public-parity.test.js",
       "tests/browser/editor-diagnostics-redaction.test.js",
       "tests/browser/editor-media-accessibility-safety.test.js",
-      "tests/browser/editor-twitch-feed.test.js",
-      "tests/browser/editor-youtube-feed.test.js"
+      "tests/browser/editor-twitch-feed.test.js"
     ],
     "preview": []
   }
