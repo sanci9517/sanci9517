@@ -13,6 +13,7 @@
 - `node --test public/editor-v2/tests/element-content.test.js tests/editor-content-initial-publication-contract.test.js` — **PASS**; WebVTT mező, BCP 47 pozitív/negatív, Editor/public renderer.
 - `npm run test:media` — **148/148 PASS**, privát WebVTT, MIME-szerep, publikált azonos site, archív és draft usage.
 - `node --test tests/browser/editor-legacy-media-parity.test.js` — **4/4 PASS**, authored Inspector Picker, Save, újratöltés, privát preview és külön Publish.
+- `node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/creator-workspace.test.mjs` — **1/1 PASS** (~206 s), izolált D1/R2 + Worker + Chromium két-Creator folyamat. A Bravo által feltöltött VTT-t Alpha sem privát útvonalon, sem Alpha Médiatárából nem olvashatja; a Save piszkozat marad; az újratöltés megőrzi a tracket; a külön Publish csak Bravo oldalán teszi elérhetővé; a publikus track nyelve `hu`.
 - `npm run test:editor` — **769/769 PASS**.
 - `npm run typecheck`, `npm run test:web013:migration-gate`, plan contract **22/22**, traceability **396 mapping**, canonical-plan és `git diff --check` — **PASS**.
 - `npx wrangler deploy --dry-run` — **PASS**, 562 asset; deploy nem történt.
@@ -29,4 +30,4 @@
 
 ## Korlát
 
-Ez a részblokk nem zárja le a teljes médiatár/Editor tenant-paritást, D-06-ot vagy a Visual Editort. Teljes kézi acceptance-t még nem kértünk.
+Ez a részblokk nem zárja le a teljes médiatár/Editor tenant-paritást, D-06-ot vagy a Visual Editort. A két-Creator WebVTT ellenőrzés automatizált, izolált tesztfixture; nem éles fiókok kézi acceptance-e. Teljes kézi acceptance-t még nem kértünk.

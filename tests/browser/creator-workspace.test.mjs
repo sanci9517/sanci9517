@@ -457,21 +457,54 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(bravoCaptionUpdate.status,200,await bravoCaptionUpdate.clone().text());
  assert.equal((await call('/alpha/media?id='+bravoCaptionAsset.id,null,token)).status,404,'the first creator cannot read the second creator asset');
  assert.equal((await call('/bravo/media?id='+bravoCaptionAsset.id,null,token)).status,403,'the first creator cannot access the second creator route');
+ const bravoWebVtt=Buffer.from('WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nBravo saját videófelirata\n');
+ const bravoWebVttUpload=await worker.fetch(new Request(origin+'/creator/bravo/media?name=bravo-captions.vtt',{
+  method:'POST',headers:{Origin:origin,Cookie:other,'Content-Type':'text/vtt'},body:bravoWebVtt
+ }),env,{});
+ assert.equal(bravoWebVttUpload.status,201,await bravoWebVttUpload.clone().text(),'the second Creator can upload a validated WebVTT asset to their own media library');
+ const bravoWebVttAsset=(await bravoWebVttUpload.json()).data;
+ assert.equal(bravoWebVttAsset.mimeType,'text/vtt');
+ assert.equal((await call('/bravo/media?id='+bravoWebVttAsset.id,null,other)).status,200,'Bravo can privately read the second-tenant caption bytes');
+ assert.equal((await call('/bravo/media?id='+bravoWebVttAsset.id,null,token)).status,403,'Alpha cannot read Bravo WebVTT through the second-tenant private route');
+ assert.equal((await call('/alpha/media?id='+bravoWebVttAsset.id,null,token)).status,404,'Bravo WebVTT is absent from Alpha media lookup');
+ assert.equal((await visitor('creator/bravo/published-media/'+bravoWebVttAsset.id)).status,404,'the VTT stays private until Bravo separately publishes a referencing video');
  const bravoDraftRow=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  const bravoDocument=JSON.parse(bravoDraftRow.content_json),bravoPageDocument=bravoDocument.pages[createdId];
  const bravoImageNode=createNode('image',{name:'Bravo képe',parentId:bravoPageDocument.rootId,props:{}});
+ const bravoVideoNode=createNode('video',{name:'Bravo feliratos videó',parentId:bravoPageDocument.rootId,metadata:{contentVersion:1},props:{src:'/fixture.webm',controls:true}});
  const bravoRichTextNode=createNode('richtext',{name:'Bravo formázott tartalom',parentId:bravoPageDocument.rootId,props:{richText:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'Bravo saját formázott tartalom',marks:[]}]}]}}});
  const bravoKeyboardDeleteNode=createNode('text',{name:'Bravo billentyűzet törlés cél',parentId:bravoPageDocument.rootId,props:{text:'Törlés teszt'}});
  const bravoAnchorButtonNode=createNode('button',{name:'Bravo horgony gomb',parentId:bravoPageDocument.rootId,props:{text:'Ugrás a Bravo tartalomhoz',href:''},metadata:{contentVersion:1}});
  const bravoAnchorTargetNode=createNode('heading',{name:'Bravo horgony cél',parentId:bravoPageDocument.rootId,props:{text:'Bravo oldal tartalma',level:'2'},metadata:{contentVersion:1}});
  bravoAnchorTargetNode.accessibility={anchorId:'bravo-tartalom'};
- for(const node of [bravoImageNode,bravoRichTextNode,bravoKeyboardDeleteNode,bravoAnchorButtonNode,bravoAnchorTargetNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
+ for(const node of [bravoImageNode,bravoVideoNode,bravoRichTextNode,bravoKeyboardDeleteNode,bravoAnchorButtonNode,bravoAnchorTargetNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
  const bravoDocumentJson=JSON.stringify(bravoDocument);
  await DB.prepare('UPDATE pages SET content_json=? WHERE id=? AND site_id=?').bind(bravoDocumentJson,createdId,createdRow.site_id).run();
  await DB.prepare('UPDATE editor_revisions SET document_json=? WHERE page_id=? AND version=(SELECT max(version) FROM editor_revisions WHERE page_id=?)').bind(bravoDocumentJson,createdId,createdId).run();
  await secondPage.setViewportSize({width:1366,height:900});
  await secondPage.goto(origin+'/creator/bravo/editor?pageId='+createdId);
  const bravoImage=secondPage.locator(`.node[data-node-id="${bravoImageNode.id}"]`);await bravoImage.waitFor();
+ if(await secondPage.locator('#rightDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await secondPage.locator('#openInspector').click();
+ await secondPage.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+ await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoVideoNode.id}"]`).click();
+ await secondPage.locator('.inspector-tabs button').nth(1).click();
+ const bravoVideoCaptionField=secondPage.locator('.content-schema-field[data-content-key="captionsAssetId"]');
+ await bravoVideoCaptionField.waitFor();
+ await bravoVideoCaptionField.locator('.editor-media-picker').getByRole('button',{name:'Médiatár megnyitása'}).click();
+ await secondPage.getByRole('button',{name:'bravo-captions.vtt kiválasztása'}).click();
+ const bravoVideoLanguage=secondPage.locator('.content-schema-field[data-content-key="captionsLanguage"] input');
+ await bravoVideoLanguage.fill('hu');await bravoVideoLanguage.press('Tab');
+ assert.equal(await secondPage.locator(`.node[data-node-id="${bravoVideoNode.id}"] video track`).getAttribute('src'),'/creator/bravo/media?id='+bravoWebVttAsset.id,'Bravo authored Video previews its own VTT through the authenticated tenant route');
+ assert.equal(await secondPage.locator(`.node[data-node-id="${bravoVideoNode.id}"] video track`).getAttribute('srclang'),'hu');
+ const [bravoCaptionSave]=await Promise.all([
+  secondPage.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/bravo/document'),
+  secondPage.locator('#save').click()
+ ]);
+ assert.equal(bravoCaptionSave.status(),200,await bravoCaptionSave.text(),'Bravo explicitly saves the authored WebVTT draft');
+ const bravoCaptionDraft=JSON.parse((await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first()).content_json).pages[createdId].nodes[bravoVideoNode.id];
+ assert.equal(bravoCaptionDraft.props.captionsAssetId,bravoWebVttAsset.id,'Bravo Save persists the selected VTT only in the second tenant draft');
+ assert.equal(bravoCaptionDraft.props.captionsLanguage,'hu');
+ assert.equal((await visitor('creator/bravo/published-media/'+bravoWebVttAsset.id)).status,404,'draft Save alone does not make Bravo WebVTT public');
  const bravoPageModelBeforePreferences=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  const bravoOwnerId=(await DB.prepare("SELECT user_id FROM site_memberships WHERE site_id=? AND role='admin' AND status='active'").bind(createdRow.site_id).first()).user_id;
  const viewportMenu=secondPage.locator('#canvasViewportMenu'),customViewportMenu=secondPage.locator('.canvas-custom-presets');
@@ -498,6 +531,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  // Exercise the common Editor's keyboard alternative inside the second
  // tenant's authenticated Creator route, then carry it through Save/reload/
  // explicit Publish in this same real Worker/D1/R2 browser workflow.
+ const bravoDocumentWritesBeforeKeyboard=secondWrites.filter(path=>path==='/creator/bravo/document').length;
  await secondPage.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
  const keyboardDevice=await secondPage.locator('.canvas-device-btn.active').getAttribute('data-device');
  const bravoImageRow=secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoImageNode.id}"]`);
@@ -512,13 +546,13 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const keyboardMoveOriginal={left:beforeKeyboardMove.originalLeft,top:beforeKeyboardMove.originalTop};
  await bravoMove.press('ArrowRight');await secondPage.keyboard.press('Shift+ArrowDown');
  await secondPage.waitForFunction(({id,x,y})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===`${x}px`&&el?.style.top===`${y}px`},{id:bravoImageNode.id,...keyboardMoveExpected});
- assert.equal(secondWrites.includes('/creator/bravo/document'),false,'keyboard edits stay local until the Creator explicitly saves');
+ assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoDocumentWritesBeforeKeyboard,'keyboard edits stay local until the Creator explicitly saves');
  await secondPage.keyboard.press('Control+z');
  await secondPage.waitForFunction(({id,left,top})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===left&&el?.style.top===top},{id:bravoImageNode.id,...keyboardMoveOriginal});
- assert.equal(secondWrites.includes('/creator/bravo/document'),false,'keyboard Undo stays local until the Creator explicitly saves');
+ assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoDocumentWritesBeforeKeyboard,'keyboard Undo stays local until the Creator explicitly saves');
  await secondPage.keyboard.press('Control+Shift+z');
  await secondPage.waitForFunction(({id,x,y})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===`${x}px`&&el?.style.top===`${y}px`},{id:bravoImageNode.id,...keyboardMoveExpected});
- assert.equal(secondWrites.includes('/creator/bravo/document'),false,'keyboard Redo stays local until the Creator explicitly saves');
+ assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoDocumentWritesBeforeKeyboard,'keyboard Redo stays local until the Creator explicitly saves');
  if(await secondPage.locator('#rightDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await secondPage.locator('#openInspector').click();
  await secondPage.locator('.inspector-tabs button').nth(1).click();
  const bravoCaptionField=secondPage.locator('[data-content-key="caption"] input,[data-content-key="caption"] textarea,.legacy-media-inspector [data-inspector-key="props.caption"] input,.legacy-media-inspector [data-inspector-key="props.caption"] textarea').first();
@@ -588,10 +622,19 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await persistBravo('#save');
  let bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  const bravoSavedRichText=JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoRichTextNode.id].props.richText;
+ const bravoSavedVideo=JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoVideoNode.id];
+ assert.equal(bravoSavedVideo.props.captionsAssetId,bravoWebVttAsset.id,'Save stores the second tenant WebVTT asset reference in its own draft');
+ assert.equal(bravoSavedVideo.props.captionsLanguage,'hu','Save stores the second tenant caption language');
  assert.ok(bravoSavedRichText.blocks.flatMap(block=>block.children||[]).some(run=>run.text==='formázott'&&run.marks.includes('bold')),'Rich Text Save stores the structured mark only in Bravo D1');
  assert.ok(bravoSavedRichText.blocks.flatMap(block=>block.children||[]).some(run=>run.text==='Biztonságos'&&run.marks.includes('bold')),'sanitized pasted text persists as structured, safe Rich Text');
  assert.equal(bravoPageRow.published_content_json,null,'Rich Text draft Save does not publish to the public site');
- await secondPage.reload();await secondPage.locator(`.node[data-node-id="${bravoRichTextNode.id}"]`).click();await secondPage.locator('.inspector-tabs button').nth(1).click();
+ await secondPage.reload();await secondPage.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+ await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoVideoNode.id}"]`).evaluate(el=>el.click());
+ await secondPage.locator('.inspector-tabs button').nth(1).click();
+ assert.equal(await bravoVideoCaptionField.locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott felirat','Bravo caption selection survives Editor reload');
+ assert.equal(await bravoVideoLanguage.inputValue(),'hu','Bravo caption language survives Editor reload');
+ assert.equal(await secondPage.locator(`.node[data-node-id="${bravoVideoNode.id}"] video track`).getAttribute('src'),'/creator/bravo/media?id='+bravoWebVttAsset.id,'reloaded Bravo Editor retains the private WebVTT preview route');
+ await secondPage.locator(`.node[data-node-id="${bravoRichTextNode.id}"]`).click();await secondPage.locator('.inspector-tabs button').nth(1).click();
  await secondPage.locator('.richtext-editor-surface strong').filter({hasText:'formázott'}).waitFor();
  assert.equal(await secondPage.locator('.richtext-editor-surface strong').filter({hasText:'formázott'}).textContent(),'formázott','the second tenant Rich Text mark survives Editor reload');
  assert.equal(await secondPage.locator('.richtext-editor-surface script,.richtext-editor-surface img,.richtext-editor-surface [onerror],.richtext-editor-surface a[href^="javascript:"]').count(),0,'unsafe Rich Text paste remains absent after reload');
@@ -691,6 +734,11 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  bravoPageRow=await DB.prepare('SELECT content_json,published_content_json,published_revision_id FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  assert.ok(bravoPageRow.published_content_json&&bravoPageRow.published_revision_id,'second creator Publish creates the published revision independently');
  const bravoPublishedNode=JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoImageId];
+ const bravoPublishedVideo=JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoVideoNode.id];
+ assert.equal(bravoPublishedVideo.props.captionsAssetId,bravoWebVttAsset.id,'separate Publish includes the authored Video track in Bravo published content');
+ assert.equal((await visitor('creator/bravo/published-media/'+bravoWebVttAsset.id)).status,200,'separate Publish exposes only Bravo referenced VTT through its published media route');
+ assert.equal((await call('/bravo/media?id='+bravoWebVttAsset.id,null,token)).status,403,'Alpha still cannot access Bravo private media after publication');
+ assert.equal((await call('/alpha/media?id='+bravoWebVttAsset.id,null,token)).status,404,'Bravo published VTT is not returned from Alpha media route');
  assert.equal(bravoPublishedNode.responsive[keyboardDevice].x,`${keyboardMoveExpected.x}px`,'only separate Publish applies the keyboard layout change publicly');
  assert.equal(bravoPublishedNode.responsive[keyboardDevice].y,`${keyboardMoveExpected.y}px`);
  assert.ok(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoKeyboardCopyId],'only separate Publish makes the keyboard duplicate public');
@@ -699,6 +747,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoRichTextNode.id].props.richText.blocks[0].children.some(run=>run.text==='formázott'&&run.marks.includes('bold')),'separate Publish exposes Bravo Rich Text to visitors');
  await secondPage.setViewportSize({width:390,height:844});
  await secondPage.goto(origin+'/bravo/masodik-sajat-oldal');
+ const bravoPublicVideo=secondPage.locator(`.creator-node[data-page-node-id="${bravoVideoNode.id}"] video`);
+ await bravoPublicVideo.waitFor();
+ assert.equal(await bravoPublicVideo.locator('track').getAttribute('src'),'/creator/bravo/published-media/'+bravoWebVttAsset.id,'public Bravo page uses its published VTT route');
+ assert.equal(await bravoPublicVideo.locator('track').getAttribute('srclang'),'hu','public Bravo page preserves the authored track language');
  const bravoPublicRichText=secondPage.locator('.visual-richtext');
  await bravoPublicRichText.locator('strong').filter({hasText:'formázott'}).waitFor();
  assert.equal(await bravoPublicRichText.locator('strong').filter({hasText:'formázott'}).textContent(),'formázott','the published Bravo page renders the Rich Text mark safely');
@@ -792,7 +844,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/alpha/media?orphanAudit=1',null,token)).status,403);
  assert.equal((await call('/alpha/media?name=x',{},token,'https://foreign.test')).status,403);
  const bravoOwnMedia=(await (await call('/bravo/media',null,other)).json()).data.assets;
- assert.deepEqual(bravoOwnMedia.map(row=>row.id),[bravoCaptionAsset.id],'the second creator sees its own newly captioned asset only');
+ assert.deepEqual(bravoOwnMedia.map(row=>row.id).sort(),[bravoCaptionAsset.id,bravoWebVttAsset.id].sort(),'the second creator sees only its own image and WebVTT assets');
  const publicAsset=()=>visitor('creator/alpha/published-media/'+asset.id);
  const sendImage=(name,body=png)=>worker.fetch(new Request(origin+'/creator/bravo/media?name='+name,{
   method:'POST',headers:{Origin:origin,Cookie:other,'Content-Type':'image/png'},body

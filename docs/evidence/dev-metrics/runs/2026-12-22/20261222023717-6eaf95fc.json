@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261222023717-6eaf95fc",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-22T02:37:17.765Z",
+  "finished_at": "2026-12-22T02:59:56.860Z",
+  "wall_seconds": 1359,
+  "paused_seconds": 0,
+  "measured_seconds": 1359,
+  "status": "pass",
+  "kind": "test",
+  "summary": "Két Creator Worker/Chromium VTT tenant-izoláció és külön publikálási próba",
+  "evidence": [
+    "tests/browser/creator-workspace.test.mjs:PASS",
+    "docs/evidence/editor-d06-authored-video-webvtt-2026-12-22.md"
+  ],
+  "checks": "creator-workspace 1/1; media 148/148; typecheck; plan contract 22/22; traceability 396; diff-check",
+  "started_revision": "faa6465892fe2db9762242fd0d2a299f10665034",
+  "finished_revision": "faa6465892fe2db9762242fd0d2a299f10665034",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
