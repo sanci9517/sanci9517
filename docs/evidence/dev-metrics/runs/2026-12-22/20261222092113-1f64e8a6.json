@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261222092113-1f64e8a6",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-22T09:21:13.264Z",
+  "finished_at": "2026-12-22T09:26:05.544Z",
+  "wall_seconds": 292,
+  "paused_seconds": 0,
+  "measured_seconds": 292,
+  "status": "pass",
+  "kind": "test",
+  "summary": "Fixed the CSS-only static shell fixture after exact-SHA F0 CI exposed a stale matcher; the focused shell tests and full test:web013 pass locally, and follow-up F0 run #2813 passes.",
+  "evidence": [
+    "tests/sanci-fixed-shell.test.js;GitHub Actions F0 run 2813; npm run test:web013"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "ac48ce8ba4c3899ed7c177508b73529de685da6c",
+  "finished_revision": "93d802dbb66ed299f378ba938ae4cd70d32ed488",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
