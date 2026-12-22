@@ -278,7 +278,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     await fields.fontWeight.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].fontWeight);
     await fields.lineHeight.locator('.property-preset').filter({hasText:'Laza · 1.75'}).click();
     await fields.textAlign.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].textAlign);
-    await fields.fontFamily.locator('select[aria-required="true"]').first().selectOption(typographyValues[index].fontFamily);
+    await fields.fontFamily.locator('select[aria-required="true"]:not(.property-token-picker)').first().selectOption(typographyValues[index].fontFamily);
     await fields.fontStyle.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].fontStyle);
     const letterSpacing=fields.letterSpacing.locator('.dimension-controls input[type="number"]');
     await letterSpacing.fill('1.5');await letterSpacing.press('Tab');
@@ -317,7 +317,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     assert.equal(await fields.fontWeight.locator('select:not(.property-token-picker)').inputValue(),typographyValues[index].fontWeight,`${type}: saved font weight survives Editor reload`);
     assert.equal(await fields.lineHeight.locator('input[type="number"]').inputValue(),typographyValues[index].lineHeight,`${type}: saved line height survives Editor reload`);
     assert.equal(await fields.textAlign.locator('select:not(.property-token-picker)').inputValue(),typographyValues[index].textAlign,`${type}: saved alignment survives Editor reload`);
-    assert.equal(await fields.fontFamily.locator('select[aria-required="true"]').inputValue(),typographyValues[index].fontFamily,`${type}: saved font family survives Editor reload`);
+    assert.equal(await fields.fontFamily.locator('select[aria-required="true"]:not(.property-token-picker)').inputValue(),typographyValues[index].fontFamily,`${type}: saved font family survives Editor reload`);
     assert.equal(await fields.fontStyle.locator('select:not(.property-token-picker)').inputValue(),typographyValues[index].fontStyle,`${type}: saved font style survives Editor reload`);
     assert.equal(await fields.letterSpacing.locator('.dimension-controls input[type="number"]').inputValue(),'1.5',`${type}: saved letter spacing survives Editor reload`);
     assert.equal(await fields.textTransform.locator('select:not(.property-token-picker)').inputValue(),typographyValues[index].textTransform,`${type}: saved text transform survives Editor reload`);
@@ -360,7 +360,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     await fields.fontWeight.locator('select:not(.property-token-picker)').selectOption(mobileTypographyValues.fontWeight);
     await fields.lineHeight.locator('.property-preset').filter({hasText:'Kompakt · 1.4'}).click();
     await fields.textAlign.locator('select:not(.property-token-picker)').selectOption(mobileTypographyValues.textAlign);
-    await fields.fontFamily.locator('select[aria-required="true"]').selectOption(mobileTypographyValues.fontFamily);
+    await fields.fontFamily.locator('select[aria-required="true"]:not(.property-token-picker)').selectOption(mobileTypographyValues.fontFamily);
     await fields.fontStyle.locator('select:not(.property-token-picker)').selectOption(mobileTypographyValues.fontStyle);
     const letterSpacing=fields.letterSpacing.locator('.dimension-controls input[type="number"]');
     await letterSpacing.fill('2');await letterSpacing.press('Tab');
@@ -398,7 +398,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     assert.equal(await inspector.locator('[data-property-id="typography.fontSize"] input[type="number"]').inputValue(),'24',`${type}: mobile font size survives Editor reload`);
     assert.equal(await inspector.locator('[data-property-id="typography.fontWeight"] select:not(.property-token-picker)').inputValue(),mobileTypographyValues.fontWeight,`${type}: mobile font weight survives Editor reload`);
     assert.equal(await inspector.locator('[data-property-id="typography.textAlign"] select:not(.property-token-picker)').inputValue(),mobileTypographyValues.textAlign,`${type}: mobile text alignment survives Editor reload`);
-    assert.equal(await inspector.locator('[data-property-id="typography.fontFamily"] select:not(.property-token-picker)').inputValue(),mobileTypographyValues.fontFamily,`${type}: mobile font family survives Editor reload`);
+    assert.equal(await inspector.locator('[data-property-id="typography.fontFamily"] select[aria-required="true"]:not(.property-token-picker)').inputValue(),mobileTypographyValues.fontFamily,`${type}: mobile font family survives Editor reload`);
     assert.equal(await inspector.locator('[data-property-id="typography.fontStyle"] select:not(.property-token-picker)').inputValue(),mobileTypographyValues.fontStyle,`${type}: mobile font style survives Editor reload`);
     assert.equal(await inspector.locator('[data-property-id="typography.letterSpacing"] .dimension-controls input[type="number"]').inputValue(),'2',`${type}: mobile letter spacing survives Editor reload`);
     assert.equal(await inspector.locator('[data-property-id="typography.textTransform"] select:not(.property-token-picker)').inputValue(),mobileTypographyValues.textTransform,`${type}: mobile text transform survives Editor reload`);
