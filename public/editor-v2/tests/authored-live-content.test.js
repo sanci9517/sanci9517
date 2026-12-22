@@ -72,7 +72,7 @@ test('live observation age and strict UTC DTO classification never invent status
 test('aggregate bindings render only inert authored fields; values come only from an approved snapshot',()=>{
  for(const type of ['followers','subs']){
   const value=props(type,{channelLogin:'FixtureChannel',aggregateCount:7777777,viewerCount:8888888});
-  assert.deepEqual(Object.keys(liveDefaults(type)),['channelLogin','title','showLink']);
+  assert.deepEqual(Object.keys(liveDefaults(type)),['channelLogin','title','showLink','visitorMode']);
   assert.match(liveFields(field)[type][0].help,/külön kell jóváhagyni/);
   const published=liveHtml({id:'counter',type},value,{esc});
   assert.match(published,/időponti összesítés, nem valós idejű adat/);
@@ -123,4 +123,16 @@ test('aggregate UI sends one same-origin bound query per deliberate click; previ
  authorized=false;await publicView.button.click();assert.equal(requests.length,2);
  assert.equal(publicView.widget.dataset.creatorLiveState,'unavailable');assert.doesNotMatch(publicView.result.textContent,/0 követő/);
  t.mock.timers.reset();
+});
+
+test('automatic aggregate is opt-in and legacy defaults remain click-to-read',()=>{
+ for(const type of ['followers','subs']){
+  const legacy={channelLogin:'FixtureChannel',title:'Követők',showLink:true};
+  assert.equal(liveIssue(type,legacy),null);
+  assert.doesNotMatch(html(type,legacy),/data-creator-aggregate-visitor/);
+  assert.match(html(type,{...legacy,visitorMode:true}),/data-creator-aggregate-visitor="1"/);
+  assert.match(html(type,{...legacy,visitorMode:true}),/data-creator-live-refresh hidden/);
+  assert.match(html(type,{...legacy,visitorMode:true},{editor:true}),/data-creator-live-refresh disabled/);
+  assert.equal(liveIssue(type,{...legacy,visitorMode:'true'}).field,'visitorMode');
+ }
 });

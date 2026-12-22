@@ -9,7 +9,7 @@ const counterLabel=type=>type==='followers'?'követő':'feliratkozó';
 const actionLabel=(type,refresh=false)=>type==='live'?(refresh?'Élő állapot frissítése':'Élő állapot ellenőrzése'):type==='streamcount'?(refresh?'Nézőszám frissítése':'Nézőszám ellenőrzése'):(refresh?'Közzétett összesítés frissítése':'Közzétett összesítés lekérése');
 const previewNotice=type=>aggregate(type)?'Csak az Adminban jóváhagyott, nem lejárt összesítés jelenhet meg, külön oldalpublikálás után.':'Közzétéve, látogatói kattintásra lekérhető.';
 const supported=type=>typeof type==='string'&&Object.hasOwn(kinds,type);
-const viewerMode=(type,p)=>type==='live'&&p?.visitorMode===true;
+const viewerMode=(type,p)=>(type==='live'||aggregate(type))&&p?.visitorMode===true;
 // Strict local path/anchor only; no protocol-relative URL, query, escape or
 // administration path. These are authored navigation links, not fetch URLs.
 export function liveFallbackPath(value){
@@ -47,6 +47,7 @@ export function liveFields(field){
     field('channelLogin','Csatlakoztatott Twitch-csatorna neve','text',{max:25,help:aggregate(type)?'Az ehhez a webhelyhez csatlakoztatott Twitch-csatorna neve. Az összesítést külön kell jóváhagyni és frissíteni a Twitch Adminban; lejárat vagy hozzáférés hiányában nincs számláló.':'A webhelyhez már csatlakoztatott Twitch-csatorna felhasználóneve, nem URL. A nyilvános adat a közzétett blokkban olvasható; az élő állapotnál választható automatikus látogatói nézet.'}),
     field('title','Blokk címe','text',{max:80}),
     field('showLink','Twitch-csatorna hivatkozásának megjelenítése','boolean'),
+    ...(aggregate(type)?[field('visitorMode','Összesítés automatikus megjelenítése','boolean',{help:'A közzétett, jóváhagyott összesítést látogatói kattintás nélkül jeleníti meg. Nem indít Twitch API-hívást; lejárt vagy hiányzó adat nem látszik számként.'})]:[]),
     ...(type==='live'?[...detailFields.map(detail=>field(detail.setting,detail.settingLabel,'boolean',{help:'Csak éppen nyilvánosan listázott adás esetén, a Twitch válaszából.'})),
       field('visitorMode','Egyszerűsített látogatói nézet','boolean',{help:'Az élő állapot automatikusan, a webhelyhez tartozó nyilvános adatból frissül. Az előnézet és az Editor nem kér le Twitch-adatot.'}),
       field('hideOfflinePlayback','Offline állapotban a kapcsolódó lejátszó és chat elrejtése','boolean',{help:'Csak frissen igazolt offline állapotnál, ugyanabban a szakaszban és azonos Twitch-csatornához. A már megnyitott lejátszót nem szakítja meg.'}),
@@ -55,13 +56,14 @@ export function liveFields(field){
   ]]));
 }
 export function liveDefaults(type){
-  return supported(type)?{channelLogin:'',title:kinds[type],showLink:true,...(type==='live'?{...Object.fromEntries(detailFields.map(detail=>[detail.setting,false])),visitorMode:false,hideOfflinePlayback:false,offlineFallbackPath:'',offlineFallbackLabel:'Korábbi adások és klipek'}:{})}:{};
+  return supported(type)?{channelLogin:'',title:kinds[type],showLink:true,...(type==='live'?{...Object.fromEntries(detailFields.map(detail=>[detail.setting,false])),visitorMode:false,hideOfflinePlayback:false,offlineFallbackPath:'',offlineFallbackLabel:'Korábbi adások és klipek'}:aggregate(type)?{visitorMode:false}:{})}:{};
 }
 export function liveIssue(type,p){
   if(!supported(type))return null;
   if(!liveChannelLogin(p?.channelLogin))return {field:'channelLogin',message:'Adj meg csatlakoztatott Twitch-csatornanevet (1–25 betű, szám vagy aláhúzás).'};
   if(!cleanTitle(p?.title))return {field:'title',message:'Adj meg legfeljebb 80 karakteres, érthető címet.'};
   if(typeof p?.showLink!=='boolean')return {field:'showLink',message:'Döntsd el, hogy látszódjon-e a csatorna hivatkozása.'};
+  if(aggregate(type)&&Object.hasOwn(p,'visitorMode')&&typeof p.visitorMode!=='boolean')return {field:'visitorMode',message:'Válaszd ki az automatikus megjelenítést.'};
   // Missing legacy fields are disabled by default; only explicit true opts in.
   if(type==='live'){
     for(const setting of [...detailFields.map(detail=>detail.setting),'visitorMode','hideOfflinePlayback'])if(Object.hasOwn(p,setting)&&typeof p[setting]!=='boolean')return {field:setting,message:'Válaszd ki, megjelenjen-e ez az élő adat.'};
@@ -76,14 +78,14 @@ export function liveHtml(node,p,{esc,editor=false,device='desktop'}={}){
   if(issue||!validNodeId(node.id))return '<div class="creator-live-widget"><p>'+esc(editor?(issue?.message||'Érvénytelen elem-azonosító.'):'Az élő adat jelenleg nem érhető el.')+'</p></div>';
   const login=liveChannelLogin(p.channelLogin),title=cleanTitle(p.title);
   const action=actionLabel(type);
-  const visitor=viewerMode(type,p),fallback=visitor?liveFallbackPath(p.offlineFallbackPath):'',fallbackLabel=cleanTitle(p.offlineFallbackLabel)||'Korábbi adások és klipek';
+  const visitor=viewerMode(type,p),fallback=type==='live'&&visitor?liveFallbackPath(p.offlineFallbackPath):'',fallbackLabel=cleanTitle(p.offlineFallbackLabel)||'Korábbi adások és klipek';
   const initial=aggregate(type)?'A közzétett összesítés még nincs lekérve.':type==='live'?'Élő állapot még nem ellenőrizve.':'Élő nézőszám még nem ellenőrizve.';
   const details=type==='live'?detailFields.filter(detail=>p[detail.setting]===true):[];
   const detailMarkup=details.length?`<dl class="creator-live-details" data-creator-live-details${editor?'':' hidden'}>${details.map(detail=>`<div class="creator-live-detail" data-creator-live-detail="${detail.key}"${editor?'':' hidden'}><dt>${esc(detail.label)}</dt><dd>${editor?'Lekérdezés után':''}</dd></div>`).join('')}</dl>`:'';
-  return `<div class="creator-live-widget" data-creator-live-type="${type}" data-creator-live-node="${esc(node.id)}" data-creator-live-device="${deviceNames.includes(device)?device:'desktop'}" data-creator-live-state="unknown"${visitor?` data-creator-live-visitor="1" data-creator-live-login="${esc(login)}" data-creator-live-hide-offline="${p.hideOfflinePlayback===true}"`:''}>
+  return `<div class="creator-live-widget" data-creator-live-type="${type}" data-creator-live-node="${esc(node.id)}" data-creator-live-device="${deviceNames.includes(device)?device:'desktop'}" data-creator-live-state="unknown"${visitor?` data-creator-live-visitor="1"${aggregate(type)?' data-creator-aggregate-visitor="1"':''} data-creator-live-login="${esc(login)}" data-creator-live-hide-offline="${p.hideOfflinePlayback===true}"`:''}>
     <div class="creator-live-heading"><span class="creator-live-dot" aria-hidden="true"></span><strong>${esc(title)}</strong><span class="creator-live-provider">Twitch</span></div>
     <p class="creator-live-channel">@${esc(login)}</p>
-    <div class="creator-live-result" role="status" aria-live="polite" aria-atomic="true"><div data-creator-live-result>${esc(editor?previewNotice(type):visitor?'Hamarosan kiderül, élőben vagyunk-e.':initial)}</div>${detailMarkup}</div>
+    <div class="creator-live-result" role="status" aria-live="polite" aria-atomic="true"><div data-creator-live-result>${esc(editor?previewNotice(type):visitor?(aggregate(type)?'Friss összesítés betöltése…':'Hamarosan kiderül, élőben vagyunk-e.'):initial)}</div>${detailMarkup}</div>
     <div class="creator-live-actions"><button type="button" class="creator-live-refresh" data-creator-live-refresh${editor?' disabled':visitor?' hidden':''}>${esc(action)}</button>${p.showLink?(editor?'<span class="creator-live-link">Twitch-csatorna</span>':`<a class="creator-live-link" href="https://www.twitch.tv/${esc(login)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Twitch-csatorna</a>`):''}${fallback?(editor?`<span class="creator-live-link">${esc(fallbackLabel)}</span>`:`<a data-creator-live-fallback hidden class="creator-live-link" href="${esc(fallback)}">${esc(fallbackLabel)}</a>`):''}</div>
     <small class="creator-live-notice"${visitor&&!editor?' hidden':''}>${editor?'A szerkesztő nem kér le élő adatot.':aggregate(type)?'A webhely által jóváhagyott időponti összesítés, nem valós idejű adat.':'Az adat a legutóbbi ellenőrzés időpontját tükrözi.'}</small>
   </div>`;
@@ -134,9 +136,10 @@ function showResult(widget,result,type,data,visitor=false){
   showDetails(widget);
   const set=(state,message)=>{widget.dataset.creatorLiveState=state;result.textContent=message};
   const observation=classifyLiveObservation(type,data);
-  if(!observation){set('unavailable',visitor?'Most nézz körül a csatornán!':aggregate(type)?'A jóváhagyott összesítés jelenleg nem érhető el.':'Az élő adat jelenleg nem érhető el. Próbáld később újra.');return null;}
+  if(!observation){if(visitor&&aggregate(type))result.removeAttribute('aria-label');set('unavailable',visitor?(aggregate(type)?'Az összesítés most nem érhető el.':'Most nézz körül a csatornán!'):aggregate(type)?'A jóváhagyott összesítés jelenleg nem érhető el.':'Az élő adat jelenleg nem érhető el. Próbáld később újra.');return null;}
   const {state,streamStatus,observedAt,stale,viewerCount}=observation;
   if(visitor){
+    if(aggregate(type)){set(state,numberFormat.format(observation.aggregateCount)+' '+counterLabel(type));result.setAttribute('aria-label',numberFormat.format(observation.aggregateCount)+' '+counterLabel(type)+' · '+(stale?'Legutóbbi ellenőrzött adat':'Ellenőrzött összesítés'));return observation;}
     if(stale){set('stale','Most nézz körül a csatornán!');return observation;}
     if(streamStatus==='not_listed'){set(state,'Most nincs nyilvánosan látható élő adás. Találkozunk a következő streamen!');return observation;}
     set(state,'Most élőben!');showDetails(widget,data,observedAt);return observation;
@@ -157,7 +160,7 @@ function offlinePlaybackTargets(widget){
   const node=widget.closest?.('[data-node-id]'),parent=node?.parentElement,login=liveChannelLogin(widget.dataset.creatorLiveLogin);
   if(!parent||!login||widget.dataset.creatorLiveHideOffline!=='true')return [];
   const siblings=[...parent.children].filter(child=>child!==node&&child.hasAttribute('data-node-id'));
-  const all=[...parent.querySelectorAll('[data-creator-live-visitor][data-creator-live-login]')].filter(item=>item.dataset.creatorLiveLogin===login);
+  const all=[...parent.querySelectorAll('[data-creator-live-visitor][data-creator-live-type="live"][data-creator-live-login]')].filter(item=>item.dataset.creatorLiveLogin===login);
   if(all.length!==1)return [];
   const matchesLeaf=leaf=>{
     const candidates=[...leaf.querySelectorAll('[data-embed-provider],[data-twitch-chat-channel]')];
@@ -174,10 +177,10 @@ export function activateLiveContent(host,{slug='',preview=false,fetchImpl=global
     const node=widget.dataset.creatorLiveNode,device=widget.dataset.creatorLiveDevice;
     if(!supported(type)||!validNodeId(node)||!validSlug(slug)||!deviceNames.includes(device)){button.disabled=true;continue;}
     initialised.add(widget);
-    const visitor=type==='live'&&widget.dataset.creatorLiveVisitor==='1',fallback=widget.querySelector('[data-creator-live-fallback]'),hiddenTargets=new Set();
+    const visitor=(type==='live'||aggregate(type))&&widget.dataset.creatorLiveVisitor==='1',fallback=widget.querySelector('[data-creator-live-fallback]'),hiddenTargets=new Set();
     if(visitor)button.hidden=true;
     const updateVisitor=observation=>{
-      if(!visitor)return;
+      if(!visitor||type!=='live')return;
       const verifiedOffline=observation?.state==='not_listed'&&!observation.stale;
       if(fallback)fallback.hidden=observation?.state==='live'&&!observation.stale;
       for(const target of hiddenTargets){if(target.getAttribute('data-creator-live-offline-hidden')===node)target.removeAttribute('data-creator-live-offline-hidden');}
@@ -202,7 +205,7 @@ export function activateLiveContent(host,{slug='',preview=false,fetchImpl=global
     const refresh=async()=>{
       if(visitor&&refreshTimer!==null){clearTimeout(refreshTimer);refreshTimer=null;}
       if(pending||!widget.isConnected)return;
-      pending=true;if(!visitor)clearExpiry();button.setAttribute('aria-disabled','true');widget.setAttribute('aria-busy','true');if(!visitor||widget.dataset.creatorLiveState==='unknown'){widget.dataset.creatorLiveState='loading';result.textContent=visitor?'Felfedezésre vár a csatorna.':aggregate(type)?'Jóváhagyott összesítés lekérése…':'Élő adat ellenőrzése…';showDetails(widget);}
+      pending=true;if(!visitor)clearExpiry();button.setAttribute('aria-disabled','true');widget.setAttribute('aria-busy','true');if(!visitor||widget.dataset.creatorLiveState==='unknown'){widget.dataset.creatorLiveState='loading';result.textContent=visitor?(aggregate(type)?'Friss összesítés betöltése…':'Felfedezésre vár a csatorna.'):aggregate(type)?'Jóváhagyott összesítés lekérése…':'Élő adat ellenőrzése…';showDetails(widget);}
       try{
         const query=new URLSearchParams({slug,node,device});
         const response=await fetchImpl(domainBlockSource(type).endpoint+'?'+query,{cache:'no-store',credentials:'omit',headers:{'X-Creator-Live-Refresh':'1'},signal:AbortSignal.timeout(12_000)});
@@ -222,7 +225,7 @@ export function activateLiveContent(host,{slug='',preview=false,fetchImpl=global
         if(!widget.isConnected)return;
         if(widget.ownerDocument?.visibilityState==='hidden'){scheduleRefresh();return}
         void refresh();
-      },30_000);
+      },aggregate(type)?60_000:30_000);
     };
     button.addEventListener('click',refresh);
     if(visitor){if(widget.ownerDocument?.visibilityState==='hidden')scheduleRefresh();else void refresh();}

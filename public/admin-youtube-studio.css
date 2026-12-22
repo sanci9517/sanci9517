@@ -18,3 +18,9 @@
 .youtube-video-filters>*{min-width:0}
 .youtube-video-list .row[hidden]{display:none!important}
 @media(max-width:540px){.youtube-video-filters{grid-template-columns:minmax(0,1fr)}}
+
+/* Explicit local consent controls: separate from provider management. */
+#youtube-public-counter:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+#youtube-public-counter>strong,#youtube-public-counter>p,#youtube-public-counter>small{flex:1 0 100%;min-width:0;margin:0;overflow-wrap:anywhere}
+#youtube-public-counter>small{color:var(--muted)}
+#youtube-public-counter button{max-width:100%;min-height:44px;text-align:left;overflow-wrap:anywhere}

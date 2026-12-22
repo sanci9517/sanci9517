@@ -215,6 +215,9 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 
 /* Native YouTube uploads: inherits the site's brand tokens and remains usable
    at 320px. Player consent uses the existing safe embed component. */
+.creator-youtube-counter{display:grid;min-width:0;gap:.3em;overflow-wrap:anywhere}
+.creator-youtube-counter [data-youtube-counter-value]{font-size:1.25em;line-height:1.2;color:inherit}
+.creator-youtube-counter[data-youtube-counter-state="unavailable"] [data-youtube-counter-value]{font-weight:400;font-size:1em}
 .creator-youtube-feed{display:grid;min-width:0;gap:14px}
 .creator-youtube-feed-title,.creator-youtube-feed [data-youtube-status]{margin:0}
 .creator-youtube-feed [data-youtube-status]{font-size:.875em;opacity:.8}

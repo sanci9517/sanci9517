@@ -580,5 +580,18 @@
   }
   tabs.addEventListener("click",event=>{const target=event.target.closest("button[data-tab]");if(target)run(()=>openTab(target.dataset.tab))});
   $("refresh").addEventListener("click",()=>run(async()=>{channel=null;canEdit=false;canAnalytics=false;canUpgradeAnalytics=false;$("public-channel").hidden=true;$("public-channel").removeAttribute("href");$("channel-summary").textContent="A kapcsolt csatorna ellenőrzése…";$("permission").textContent="";workspace.replaceChildren();await readChannel();await openTab(tab);message("Frissítve.")}));
+  // Explicit local consent is separate from the provider connection and page publish.
+  const counterPanel=$("youtube-public-counter"),counterState=$("youtube-public-counter-state"),counterEnable=$("youtube-public-counter-enable"),counterDisable=$("youtube-public-counter-disable");
+  async function counterPermission(intent){
+    if(!counterPanel||!counterState||!counterEnable||!counterDisable)return;
+    counterEnable.disabled=counterDisable.disabled=true;
+    try{const response=await fetch("/api/admin/youtube-public-counter",{method:intent===undefined?"GET":"PUT",credentials:"same-origin",cache:"no-store",...(intent===undefined?{}:{headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:intent,confirm:true})})});
+      const payload=await response.json();if(!response.ok||payload?.ok!==true)throw Error("unavailable");const c=payload.data;counterPanel.hidden=!c.available&&!c.storedConsent;counterEnable.disabled=!c.canEnable||c.enabled;counterDisable.disabled=!c.storedConsent;
+      counterState.textContent=!c.available?"A szolgáltatás szünetel. A korábbi engedély visszavonható.":c.enabled?(["fresh","stale"].includes(c.state)&&Number.isSafeInteger(c.subscriberCount)?"Engedélyezett · "+new Intl.NumberFormat("hu-HU").format(c.subscriberCount)+(c.subscriberCount>=1000?"+":"")+" nyilvános feliratkozó"+(c.state==="stale"?" (legutóbbi adat).":"."):"Engedélyezett. A következő ütemezett ellenőrzésre vár."):c.canEnable?"A nyilvános összesítés közzététele nincs engedélyezve.":"A csatlakoztatott YouTube-fiókot összekötő aktív webhely-admin engedélyezheti.";
+    }catch{if(intent!==undefined){counterPanel.hidden=false;counterState.textContent="A módosítást nem sikerült igazolni. Frissítsd az oldalt az ellenőrzéshez."}else counterPanel.hidden=true;}
+  }
+  counterEnable?.addEventListener("click",()=>{if(confirm("Engedélyezed a csatlakoztatott YouTube-csatorna nyilvános feliratkozószámának automatikus mintavételét és közzétételét a publikált weboldalon?"))void counterPermission(true)});
+  counterDisable?.addEventListener("click",()=>void counterPermission(false));
+  void counterPermission();
   run(async()=>{await readChannel();await openTab("channel")});
 })();

@@ -29,3 +29,8 @@
 .creator-live-widget[data-creator-live-visitor] .creator-live-channel{display:none}
 .creator-live-widget[data-creator-live-visitor] .creator-live-provider{margin-inline-start:.35em}
 .creator-live-widget[data-creator-live-visitor] .creator-live-actions:empty{display:none}
+
+/* Opt-in numeric summary is styled independently from live-state status.
+   Unknown/expired data remains ordinary text, not a fictional zero. */
+.creator-live-widget[data-creator-aggregate-visitor] .creator-live-dot{display:none}
+.creator-live-widget[data-creator-aggregate-visitor]:is([data-creator-live-state="fresh"],[data-creator-live-state="stale"]) .creator-live-result{font-size:1.75em;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}

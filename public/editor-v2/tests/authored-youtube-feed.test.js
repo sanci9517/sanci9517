@@ -21,3 +21,13 @@ test('compact columns are opt-in, allowlisted and ignored by classic styling',()
  assert.doesNotMatch(youtubeFeedHtml(node,{...defaults,cardStyle:'compact',desktopColumns:'auto'}),/data-youtube-desktop-columns/);
  for(const count of ['7','2',6,'6" onclick="x'])assert.equal(youtubeFeedIssue(type,{...defaults,desktopColumns:count}).field,'desktopColumns');
 });
+
+import {normalizeYoutubeCounterResponse} from '../core/authored-youtube-feed.js';
+test('subscriber display is a native selectable mode, inert in editor, no arbitrary channel/count property',()=>{
+ const p={...youtubeFeedDefaults('youtubefeed'),title:'YouTube',displayMode:'subscribers'};assert.equal(youtubeFeedIssue('youtubefeed',p),null);
+ const live=youtubeFeedHtml({type:'youtubefeed'},p);assert.match(live,/data-creator-youtube-counter/);assert.doesNotMatch(live,/iframe|data-youtube-grid|data-youtube-refresh/);
+ assert.match(youtubeFeedHtml({type:'youtubefeed'},p,{editor:true}),/data-youtube-inert/);assert.match(youtubeFeedHtml({type:'youtubefeed'},p,{preview:true}),/data-youtube-inert/);
+ assert.equal(youtubeFeedIssue('youtubefeed',{...p,displayMode:'invalid'}).field,'displayMode');
+ const now=Date.now(),dto={ok:true,data:{state:'fresh',observedAt:new Date(now).toISOString(),subscriberCount:0,rounded:false}};assert.equal(normalizeYoutubeCounterResponse(dto,now).subscriberCount,0);
+ assert.equal(normalizeYoutubeCounterResponse({ok:true,data:{...dto.data,state:'unavailable'}},now),null);assert.equal(normalizeYoutubeCounterResponse(dto,now+3600000),null);
+});

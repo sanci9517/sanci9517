@@ -33,6 +33,8 @@ import { creatorInviteRoute } from "./routes/auth/creator-invite";
 import { authLoginRoute } from "./routes/auth/login";
 import { authLogoutRoute } from "./routes/auth/logout";
 import { authSessionRoute } from "./routes/auth/session";
+import {adminYoutubePublicCounter} from "./routes/admin/youtube-public-counter";
+import {runYoutubeCounterCron,purgeExpiredYoutubeCounterSamples} from "./core/youtube-counter-storage";
 import {adminTwitchPublicCountersRoute} from "./routes/admin/twitch-public-counters";
 import {runPublicTwitchCounterRefresh} from "./core/twitch-public-counter-cron";
 import {twitchPublicCountersAllowed} from "./core/tenant-admin-boundary";
@@ -101,13 +103,14 @@ import type { Env } from "./types/env";
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    if(_controller.cron==="* * * * *"){if(env.TWITCH_PUBLIC_COUNTER_AUTO_REFRESH_READY==="enabled")ctx.waitUntil(runPublicTwitchCounterRefresh(env,_controller.scheduledTime).catch(()=>console.error("Public Twitch counter refresh unavailable")));if(managedTimerFeatureReady(env))ctx.waitUntil(runManagedTenantTimers(env,_controller.scheduledTime).catch(()=>console.error("Managed timer runner unavailable")));ctx.waitUntil((async()=>{const recovered=await maintainChatbotInbox(env,getCanonicalSiteContext().siteId,chatbotInboxProcessor(env)).catch(()=>false);if(!recovered)await runDueChatbotTimers(env);})().catch(()=>console.error("Chatbot minute runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0){ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));if(env.TWITCH_MANAGED_BOT_MAINTENANCE_READY==="enabled"&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==="d1")ctx.waitUntil(runScheduledManagedOperatorMaintenance(env,_controller.scheduledTime).then(code=>{if(["storage_uncertain","storage_unavailable","provider_uncertain","reauthorization_required","operator_recovery_required"].includes(code))console.warn("Managed operator maintenance requires attention:",code);}).catch(()=>console.error("Managed operator maintenance unavailable")));}return;}
+    if(_controller.cron==="* * * * *"){if(env.YOUTUBE_PUBLIC_COUNTER_READY==="enabled")ctx.waitUntil(runYoutubeCounterCron(env,_controller.scheduledTime).catch(()=>console.error("Public YouTube counter refresh unavailable")));if(env.TWITCH_PUBLIC_COUNTER_AUTO_REFRESH_READY==="enabled")ctx.waitUntil(runPublicTwitchCounterRefresh(env,_controller.scheduledTime).catch(()=>console.error("Public Twitch counter refresh unavailable")));if(managedTimerFeatureReady(env))ctx.waitUntil(runManagedTenantTimers(env,_controller.scheduledTime).catch(()=>console.error("Managed timer runner unavailable")));ctx.waitUntil((async()=>{const recovered=await maintainChatbotInbox(env,getCanonicalSiteContext().siteId,chatbotInboxProcessor(env)).catch(()=>false);if(!recovered)await runDueChatbotTimers(env);})().catch(()=>console.error("Chatbot minute runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0){ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));if(env.TWITCH_MANAGED_BOT_MAINTENANCE_READY==="enabled"&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==="d1")ctx.waitUntil(runScheduledManagedOperatorMaintenance(env,_controller.scheduledTime).then(code=>{if(["storage_uncertain","storage_unavailable","provider_uncertain","reauthorization_required","operator_recovery_required"].includes(code))console.warn("Managed operator maintenance requires attention:",code);}).catch(()=>console.error("Managed operator maintenance unavailable")));}return;}
     if(_controller.cron==="*/2 * * * *"){ctx.waitUntil(runDueChatbotFlows(env).catch(()=>console.error("Chatbot flow runner unavailable")));return;}
     if(_controller.cron==="*/30 * * * *"){
       if([env.TWITCH_MANAGED_BOT_SCHEMA_READY,env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY,env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY,env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY].includes("enabled"))ctx.waitUntil(maintainManagedTenantRetention(env,_controller.scheduledTime).catch(()=>console.error("Managed retention unavailable")));
       ctx.waitUntil(validateDueTwitchBotConnections(env).catch(()=>console.error("Chatbot token maintenance unavailable")));
       ctx.waitUntil(validateDueTwitchChannelConnections(env,_controller.scheduledTime).then(result=>{if(result.failed||result.remaining)console.warn("Twitch channel maintenance needs attention",result.failed,result.remaining);}).catch(()=>console.error("Twitch channel maintenance unavailable")));return;}
     if(_controller.cron==="19 3 * * *"){
+    ctx.waitUntil(purgeExpiredYoutubeCounterSamples(env,_controller.scheduledTime).catch(()=>console.error("Public YouTube counter retention unavailable")));
     ctx.waitUntil(purgeExpiredChatbotFlowRuns(env.DB).catch(()=>console.error("Chatbot flow retention unavailable")));
     ctx.waitUntil(purgeChatbotTimerData(env).catch(()=>console.error("Chatbot timer retention unavailable")));
     ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));
@@ -202,6 +205,7 @@ export default {
     if (pathname === "/api/admin/presentation") return adminPresentationRoute(request, env, siteId);
     if (pathname === "/api/public/presentation") return publicPresentationRoute(request, env, siteId);
     if (pathname === "/admin/design") { const user=await presentationAccess(request,env,siteId);if(user instanceof Response)return user.status===401?Response.redirect(new URL("/admin/login",request.url).toString(),302):user;return env.ASSETS.fetch(assetRequest("/admin-design.html",request)); }
+    if(pathname==="/api/admin/youtube-public-counter")return adminYoutubePublicCounter(request,env,siteId);
     if(pathname==="/api/admin/twitch-public-counters")return twitchPublicCountersAllowed(env,siteId)?adminTwitchPublicCountersRoute(request,env,siteId):new Response(null,{status:403,headers:{"Cache-Control":"no-store"}});
     if (pathname === "/api/admin/settings") return adminSettingsRoute(request, env, siteId, site.siteName);
     if (pathname === "/api/admin/ui-preferences") return adminUiPreferencesRoute(request, env, siteId);

@@ -5,7 +5,7 @@ import {
   parseInspectorFluidDimension,formatInspectorFluidDimension,fluidDimensionLimit
 } from '../core/property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {TOKEN_SPECS,compatibleTokens,parseTokenReference,tokenReference,tokenValue,defaultTokens} from '../core/design-tokens.js';
-import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1';
+import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1';
 import {fontAssetId,fontAssetToken} from '../core/font-registry.js?v=20261222-res013-font-registry-v3';
 
 // Scoped to a synchronous property callback/render only; never persists a

@@ -1,6 +1,7 @@
 import {error,ok} from '../../core/response';
 import {normalizeEditorDocument} from '../../core/page-model';
 import {readYoutubePublicFeed,YOUTUBE_CHANNEL_ID} from '../../core/youtube-public-feed';
+import {publicYoutubeCounter} from './youtube-counter';
 import type {Env} from '../../types/env';
 
 type Binding={id:string;connection_id:string;channel_id:string;published_content_json:string};
@@ -13,6 +14,7 @@ const query=`SELECT p.id,c.id AS connection_id,c.account_id AS channel_id,p.publ
 export async function publicYoutubeFeed(request:Request,env:Env,siteId:string,reader=readYoutubePublicFeed){
  if(request.method!=='GET')return error('METHOD_NOT_ALLOWED',405);
  const url=new URL(request.url),origin=request.headers.get('Origin');
+ if(url.searchParams.get('metric')==='subscribers')return publicYoutubeCounter(request,env,siteId);
  const id=url.searchParams.get('page');
  if(!id||!/^[A-Za-z0-9_-]{1,128}$/.test(id)||url.searchParams.size!==1||request.headers.get('X-YouTube-Public-Feed')!=='1'||origin&&origin!==url.origin||request.headers.get('Sec-Fetch-Site')==='cross-site')return error('INVALID_YOUTUBE_FEED_REQUEST',403);
  const unavailable=()=>ok({state:'unavailable',channelId:null,observedAt:null,items:[]});

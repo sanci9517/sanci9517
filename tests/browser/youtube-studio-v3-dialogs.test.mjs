@@ -61,3 +61,23 @@ test('YouTube V3 native authoring dialogs preserve explicit consent and isolate 
  await b.page.getByLabel('Videócím').waitFor();assert.equal(await b.page.getByLabel('Videócím').inputValue(),'Árnyék B');assert.equal(await b.page.getByLabel('Videócím').isDisabled(),true);assert.equal(b.writes.length,0);
  assert.equal(await a.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
 });
+
+test('YouTube subscriber-publication consent is explicit, revocable and tenant-local',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ async function fixture(letter){
+  const origin='https://youtube-counter-'+letter.toLowerCase()+'.test',id='UC'+letter.repeat(22),writes=[],errors=[];let enabled=false,approve=false;
+  const page=await browser.newPage({viewport:{width:320,height:680}});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>approve?d.accept():d.dismiss());
+  await page.route('**/*',async route=>{const req=route.request(),u=new URL(req.url());assert.equal(u.origin,origin);
+   if(u.pathname==='/api/admin/youtube-public-counter'){if(req.method()==='PUT'){const body=req.postDataJSON();assert.deepEqual(Object.keys(body).sort(),['confirm','enabled']);assert.equal(body.confirm,true);enabled=body.enabled;writes.push(body)}else assert.equal(req.method(),'GET');return route.fulfill({json:{ok:true,data:{available:true,canEnable:true,storedConsent:enabled,enabled,state:enabled?'pending':'unavailable',subscriberCount:null}}})}
+   if(u.pathname==='/api/integrations/youtube/studio')return route.fulfill({json:{ok:true,data:{channel:{id,etag:'channel-'+letter,snippet:{title:'Creator '+letter},brandingSettings:{channel:{description:'Private '+letter}}},canEdit:false}}});
+   const path=u.pathname==='/admin/youtube'?'admin-youtube-studio.html':u.pathname.slice(1);if(path==='admin-shell.js')return route.fulfill({body:'',contentType:'application/javascript'});
+   if(!['admin-youtube-studio.html','admin-youtube-studio.js','admin-youtube-studio.css','admin-shell.css','assets/admin-v3-provider-workspaces.css','assets/admin-action-dialog.css'].includes(path))return route.fulfill({status:404});
+   return route.fulfill({body:await readFile(new URL(path,root),'utf8'),contentType:path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':'text/html'});
+  });
+  await page.goto(origin+'/admin/youtube');await page.locator('#youtube-public-counter').waitFor({state:'visible'});return {page,writes,errors,approve(){approve=true}};
+ }
+ const a=await fixture('A'),b=await fixture('B');assert.equal(a.writes.length,0);assert.equal(b.writes.length,0);
+ await a.page.locator('#youtube-public-counter-enable').click();assert.equal(a.writes.length,0);
+ a.approve();await a.page.locator('#youtube-public-counter-enable').click();await a.page.waitForFunction(()=>!document.querySelector('#youtube-public-counter-disable').disabled);assert.deepEqual(a.writes,[{enabled:true,confirm:true}]);assert.equal(b.writes.length,0);assert.equal(await b.page.locator('#youtube-public-counter-disable').isDisabled(),true);
+ await a.page.locator('#youtube-public-counter-disable').click();await a.page.waitForFunction(()=>!document.querySelector('#youtube-public-counter-enable').disabled);assert.deepEqual(a.writes,[{enabled:true,confirm:true},{enabled:false,confirm:true}]);assert.equal(await a.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+});
