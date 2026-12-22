@@ -13,12 +13,13 @@ const blocks=[
  {name:'Twitch',type:'twitch',source:'sanci9517',label:'Twitch-csatorna URL vagy név'},
  {name:'VOD',type:'vod',source:'https://www.twitch.tv/videos/123456789',label:'Twitch VOD URL vagy azonosító'},
  {name:'Shorts',type:'shorts',source:'https://www.youtube.com/shorts/dQw4w9WgXcQ',label:'YouTube Shorts URL vagy videóazonosító',player:'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0'},
- {name:'Iframe',type:'iframe',source:'https://www.tiktok.com/@sanci9517/video/1234567890?is_copy_url=1',label:'Videó URL vagy azonosító',player:'https://www.tiktok.com/player/v1/1234567890?autoplay=0'},
+ {name:'Iframe',type:'iframe',source:'https://www.tiktok.com/@sanci9517/video/1234567890?is_copy_url=1',label:'Videó URL vagy azonosító',player:'https://www.tiktok.com/player/v1/1234567890?autoplay=1'},
  {name:'TikTok',type:'tiktok',source:'https://www.tiktok.com/@sanci9517/video/1234567890?is_copy_url=1',label:'TikTok-profil vagy videó URL',href:'https://www.tiktok.com/@sanci9517/video/1234567890'},
  {name:'Discord',type:'discord',source:'https://discord.com/invite/exampleInvite?utm_source=tracking',label:'Discord-meghívó URL',href:'https://discord.gg/exampleInvite'}
 ];
 
 test('Authored provider palette, Inspector, restricted links, consent and Save / Preview / Publish isolation',async t=>{
+ const coverA='11111111-2222-4333-8444-555555555555',coverB='66666666-7777-4888-8999-aaaaaaaaaaaa';
  const initial=createDocument(),pageId=initial.activePageId,rootId=initial.pages[pageId].rootId;
  let draft=structuredClone(initial),published=structuredClone(initial),version=1;const posts=[];
  const publicDir=resolve(import.meta.dirname,'../../public');
@@ -34,6 +35,8 @@ test('Authored provider palette, Inspector, restricted links, consent and Save /
    return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
   }
   if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:(url.searchParams.get('preview')==='1'?draft:published).pages[pageId]}});
+  if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id'))return json({ok:true,data:{assets:[{id:coverA,name:'Első borító.png',mimeType:'image/png',previewUrl:'/api/admin/media?id='+coverA},{id:coverB,name:'Második borító.png',mimeType:'image/png',previewUrl:'/api/admin/media?id='+coverB}],nextCursor:null}});
+  if(url.pathname==='/api/admin/media'||url.pathname.startsWith('/media/')){res.setHeader('content-type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="180"><rect width="100" height="180" fill="purple"/></svg>')}
   if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
   if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
   if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:false,user:null}});
@@ -79,6 +82,16 @@ test('Authored provider palette, Inspector, restricted links, consent and Save /
   const title=block.type==='youtube'?'Videó <script>alert(1)</script>':block.name+' próba';
   const titleInput=editor.getByRole('textbox',{name:block.href?'Hivatkozás felirata':'Lejátszó címe',exact:true});await titleInput.fill(title);await titleInput.press('Tab');
   if(block.type==='youtube')await editor.getByRole('combobox',{name:'Videó arány',exact:true}).selectOption('classic');
+  if(block.type==='iframe'){
+   await editor.getByRole('combobox',{name:'Videó arány',exact:true}).selectOption('portrait');
+   const picker=editor.locator('[data-content-key="posterAssetId"]');
+   await picker.getByRole('button',{name:'Médiatár megnyitása'}).click();await picker.getByRole('button',{name:'Első borító.png kiválasztása'}).click();
+   assert.equal(await node('iframe').locator('img.visual-embed-poster').getAttribute('src'),'/api/admin/media?id='+coverA);
+   await source.fill('7717255573099646230');await source.press('Tab');assert.equal(await node('iframe').locator('img.visual-embed-poster').getAttribute('src'),'/api/admin/media?id='+coverA);
+   await source.fill(block.source);await source.press('Tab');
+   await picker.getByRole('button',{name:'Médiatár megnyitása'}).click();await picker.getByRole('button',{name:'Második borító.png kiválasztása'}).click();
+   assert.equal(await source.inputValue(),block.source);assert.equal(await node('iframe').locator('img.visual-embed-poster').getAttribute('src'),'/api/admin/media?id='+coverB);
+  }
   if(block.type==='discord')await editor.getByRole('checkbox',{name:'Megnyitás új lapon',exact:true}).uncheck();
   assert.equal(await editor.locator('.editor-publication-warning').isVisible(),false,block.type+' source resolves the publication warning');
   if(block.href){assert.equal(await node(block.type).locator('.visual-social-link').count(),1);assert.equal(await node(block.type).locator('a[href]').count(),0,'canvas links remain inert');}
@@ -91,12 +104,14 @@ test('Authored provider palette, Inspector, restricted links, consent and Save /
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
  assert.equal(posts.length,2);assert.equal(posts.at(-1).publish,false);
  for(const block of blocks){const saved=draft.pages[pageId].nodes[ids[block.type]];assert.equal(saved.props.source,block.source);assert.equal(saved.metadata.contentVersion,1);assert.equal(published.pages[pageId].nodes[ids[block.type]],undefined);}
+ assert.equal(draft.pages[pageId].nodes[ids.iframe].props.posterAssetId,coverB);
  await live.reload();assert.equal(await live.locator('.visual-embed-player, .visual-social-link').count(),0,'draft Save leaves public page unchanged');
  await editor.reload();await select('youtube');assert.equal(await editor.getByRole('combobox',{name:'Videó arány',exact:true}).inputValue(),'classic');
  assert.equal(await editor.getByRole('textbox',{name:blocks[0].label,exact:true}).inputValue(),blocks[0].source);
  const popup=editor.waitForEvent('popup');await editor.locator('#preview').click();const preview=await popup;preview.setDefaultTimeout(15000);
  const previewFrame=preview.frameLocator('.preview-viewport');const previewPlayer=previewFrame.locator(`[data-page-node-id="${ids.youtube}"] .visual-embed-player`);
- await previewPlayer.waitFor({state:'attached'});assert.equal(await previewPlayer.locator('iframe').count(),0);assert.deepEqual(providerRequests,[]);
+ await previewPlayer.waitFor({state:'attached'});assert.equal(await previewPlayer.locator('iframe').count(),0);
+ assert.equal(await previewFrame.locator('[data-page-node-id="'+ids.iframe+'"] img.visual-embed-poster').getAttribute('src'),'/api/admin/media?id='+coverB);assert.deepEqual(providerRequests,[]);
  const previewResponse=preview.waitForResponse(item=>item.url()===blocks[0].player);
  await previewPlayer.locator('button.visual-embed-load').click();await previewPlayer.locator('iframe').waitFor();
  assert.equal((await previewResponse).status(),200,'Safe Preview only activates the saved draft player after explicit consent');
@@ -117,6 +132,7 @@ test('Authored provider palette, Inspector, restricted links, consent and Save /
   const player=publicNode(block.type).locator('.visual-embed-player'),button=player.locator('button.visual-embed-load');
   if(block.type==='youtube'){assert.equal(await button.locator('script').count(),0);assert.match(await button.textContent(),/<script>alert\(1\)<\/script>/);}
   if(block.type==='shorts')assert.match(await player.getAttribute('class'),/visual-embed-portrait/);
+  if(block.type==='iframe'){assert.equal(await player.locator('img.visual-embed-poster').getAttribute('src'),'/media/'+coverB);await button.evaluate(el=>el.click());assert.equal(await player.locator('iframe').count(),0);}
   const response=live.waitForResponse(item=>item.url()===block.player);await button.focus();if(block.type==='iframe')await button.click();else await button.press('Enter');
   const frame=player.locator('iframe');await frame.waitFor();assert.equal((await response).status(),200);
   assert.equal(await frame.getAttribute('sandbox'),'allow-scripts allow-same-origin allow-presentation');
@@ -124,8 +140,8 @@ test('Authored provider palette, Inspector, restricted links, consent and Save /
   if(block.type==='iframe'){
    const url=new URL(await frame.getAttribute('src'));
    assert.equal(url.origin,'https://www.tiktok.com');assert.equal(url.pathname,'/player/v1/1234567890');
-   assert.equal(url.searchParams.get('autoplay'),'0');
-   assert.equal(await frame.getAttribute('title'),'Iframe próba');
+   assert.equal(url.searchParams.get('autoplay'),'1');assert.match(await frame.getAttribute('allow'),/autoplay/);
+   assert.equal(await frame.getAttribute('title'),'Iframe próba');assert.equal(await player.locator('img.visual-embed-poster').count(),0);
   }
  }
  // Public Twitch frames use the real host as provider parent at adequate

@@ -78,3 +78,9 @@ test('bounded or ambiguous hierarchy cannot produce a navigable target',()=>{
  const target=targetFor(document,node.id,['props','assetId']);root.children.push(node.id);assert.equal(resolveMediaReferenceNavigation(document,target.request),null,'duplicate parent edge is ambiguous');root.children.pop();
  for(let i=0;i<200;i++)add(page,'image',{props:{assetId:ID}});assert.equal(listMediaReferenceSources(document).complete,false);assert.equal(resolveMediaReferenceNavigation(document,target.request),null,'incomplete report cannot silently target an arbitrary partial result');
 });
+
+test('individual TikTok poster has an exact native Inspector media picker route',()=>{
+ const {document,page}=fixture(),node=add(page,'iframe',{metadata:{contentVersion:1},props:{embedProvider:'tiktok',source:'7718889650709957910',title:'Clip',playerRatio:'portrait',posterAssetId:ID}});
+ const target=targetFor(document,node.id,['props','posterAssetId']);
+ assert.deepEqual(target.route,{tab:'content',device:null,fieldKind:'inspectorKey',key:'props.posterAssetId',label:'TikTok-borítókép',exact:true});
+});

@@ -6,7 +6,7 @@ import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../..
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import type { Env } from "../../types/env";
 import { normalizeCardContent } from "../../../public/editor-v2/core/card-content.js";
-import { CONTENT_TYPES, IMAGE_MIMES, isAuthoredContent, safeMediaUrl } from "../../../public/editor-v2/core/authored-content.js";
+import { CONTENT_TYPES, IMAGE_MIMES, isAuthoredContent, safeMediaUrl, providerPosterAssetId } from "../../../public/editor-v2/core/authored-content.js";
 import { creatorWidgetRenderedImageReference } from "../../../public/editor-v2/core/authored-creator-widgets.js";
 import { isLeafType } from "../../../public/editor-v2/core/schema.js";
 import { isStructuredType, normalizeElementContent } from "../../../public/editor-v2/core/element-content.js";
@@ -551,6 +551,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         path === "props.cardContent.imageAssetId" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImage() && compatible("image") ||
         path === "props.cardContent.imageSrc" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImageUrl() && compatible("image") ||
         path === "props.posterAssetId" && node.type === "video" && validPlayableSource() && compatible("image") ||
+        path === "props.posterAssetId" && node.metadata?.contentVersion === 1 && providerPosterAssetId(node.type, props) === assetId && compatible("image") ||
         /^props\.items\[\d+\]\.assetId$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel", "accordion", "dropdown"].includes(node.type || "") && node.metadata?.contentVersion === 1 && compatible("image") ||
         Boolean(nestedResponsiveCandidate) && nestedItemIndex < 40 && ["gallery", "carousel"].includes(node.type || "") && node.metadata?.contentVersion === 1 && Boolean(validNestedResponsiveCandidate) && compatible("image") ||
         /^props\.items\[\d+\]\.(?:tabletAssetId|mobileAssetId)$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel"].includes(node.type || "") && node.metadata?.contentVersion === 1 && rendererAssetId((props?.items as Record<string, unknown>[] | undefined)?.[Number(path.match(/\[(\d+)\]/)?.[1])]?.assetId) && compatible("image") ||

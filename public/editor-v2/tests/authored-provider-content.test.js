@@ -136,3 +136,18 @@ test('adaptive Twitch is a native opt-in with inert author view and safe immedia
  assert.doesNotMatch(html('twitch',{source:'twitchdev'}),/data-embed-adaptive-twitch|visual-embed-adaptive-fallback/);
  assert.doesNotMatch(html('youtube',{source:'dQw4w9WgXcQ',adaptiveTwitch:true}),/data-embed-adaptive-twitch/);
 });
+
+test('individual TikTok poster is a first-party image asset, independent of the video source and unavailable on profile embeds',()=>{
+ const assetId='11111111-2222-4333-8444-555555555555',props=withProps('iframe',{embedProvider:'tiktok',source:'7718889650709957910',playerRatio:'portrait',posterAssetId:assetId});
+ const publicHtml=providerHtml({type:'iframe'},props,{esc});
+ assert.match(publicHtml,/visual-embed-poster/);assert.match(publicHtml,new RegExp('src="/media/'+assetId+'"'));
+ assert.match(publicHtml,/data-embed-click="true"/);assert.match(publicHtml,/data-embed-poster="true"/);assert.doesNotMatch(publicHtml,/<iframe|https:\/\/www.tiktok.com/);
+ const swapped=providerHtml({type:'iframe'},{...props,source:'7717255573099646230'},{esc});
+ assert.match(swapped,new RegExp('src="/media/'+assetId+'"'));assert.match(swapped,/data-embed-source="7717255573099646230"/);
+ assert.match(providerHtml({type:'iframe'},props,{esc,editor:true}),new RegExp('/api/admin/media\\?id='+assetId));
+ assert.match(providerHtml({type:'iframe'},props,{esc,preview:true}),new RegExp('/api/admin/media\\?id='+assetId));
+ assert.equal(providerIssue('iframe',{...props,posterAssetId:'https://tracker.test/pixel'}).field,'posterAssetId');
+ assert.equal(providerIssue('iframe',{...props,embedProvider:'tiktok-profile',source:'https://www.tiktok.com/@sanci9517'}).field,'posterAssetId');
+ assert.doesNotMatch(providerHtml({type:'iframe'},{...props,embedProvider:'tiktok-profile',source:'https://www.tiktok.com/@sanci9517'},{esc}),/visual-embed-poster/);
+ assert.doesNotMatch(renderEmbedHtml({version:1,provider:'tiktok',source:'7718889650709957910',title:'Clip',ratio:'portrait',clickToLoad:false},{posterAssetId:'https://tracker.test/pixel'}),/tracker.test|visual-embed-poster/);
+});

@@ -115,3 +115,12 @@ test('canonical command commits one history entry, exact single-step Undo/Redo, 
  const after=structuredClone(state.document);execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);assert.equal(state.persistence.dirty,false);execute(state,{type:'history.redo'});assert.deepEqual(state.document,after);
  const noHistory=state.history.past.length;assert.throws(()=>execute(state,{type:'media.references.replace',payload}));assert.deepEqual(state.document,after);assert.equal(state.history.past.length,noHistory);
 });
+
+test('individual authored TikTok cover can be replaced without changing source; profile cover is blocked',()=>{
+ const {document,page}=fixture(),node=add(page,'iframe',{metadata:{contentVersion:1},props:{embedProvider:'tiktok',source:'7718889650709957910',title:'Clip',playerRatio:'portrait',posterAssetId:OLD}});
+ const plan=scanMediaReferenceReplacement(document,OLD);assert.equal(plan.eligible,true);assert.equal(plan.family,'image');assert.equal(plan.references.length,1);
+ replacePageMediaReferences(document,applyPayload(document));
+ assert.equal(document.pages[page.id].nodes[node.id].props.posterAssetId,NEW);assert.equal(document.pages[page.id].nodes[node.id].props.source,'7718889650709957910');
+ const {document:profileDoc,page:profilePage}=fixture();add(profilePage,'iframe',{metadata:{contentVersion:1},props:{embedProvider:'tiktok-profile',source:'https://www.tiktok.com/@sanci9517',posterAssetId:OLD}});
+ assert.equal(scanMediaReferenceReplacement(profileDoc,OLD).eligible,false);
+});

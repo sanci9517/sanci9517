@@ -1,7 +1,7 @@
 // Authored creator blocks share the existing project-owned provider and social
 // link contracts. No OAuth, remote metadata fetch, arbitrary iframe HTML or
 // visitor tracking is added here.
-import {EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource,renderEmbedHtml} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v6';
+import {EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource,renderEmbedHtml} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
 import {SOCIAL_PLATFORMS,socialLinkUrl,renderSocialLinksHtml} from './social-links.js';
 
 const PLAYERS=Object.freeze({
@@ -18,6 +18,7 @@ const LINKS=Object.freeze({
 const owns=(object,key)=>typeof key==='string'&&Object.hasOwn(object,key);
 const providerChoices=Object.freeze(Object.fromEntries(EMBED_PROVIDERS.map(({id,label})=>[id,label])));
 const ratioChoices=Object.freeze({landscape:'16:9 – széles videó',classic:'4:3 – hagyományos',square:'1:1 – négyzetes',portrait:'9:16 – álló videó'});
+const POSTER_ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const cleanLabel=(value,max)=>typeof value==='string'&&value.trim().length>0&&value.length<=max&&!/[\u0000-\u001f\u007f]/u.test(value)?value.trim():'';
 
 export function providerFields(field){
@@ -26,6 +27,7 @@ export function providerFields(field){
     field('source',config.sourceLabel,'text',{max:2048,help:type==='shorts'?'Egyetlen YouTube Shorts videó hivatkozása vagy videóazonosítója. A rendszer nem kérdez le csatornaadatokat.':'Adj meg egy támogatott videólinket vagy azonosítót, ne HTML/iframe kódot.'}),
     field('title','Lejátszó címe','text',{max:140,help:'A látogatók és képernyőolvasók számára is érthető cím.'}),
     field('playerRatio','Videó arány','select',{options:ratioChoices,help:'A külső lejátszó csak a látogató kifejezett kattintására töltődik be.'}),
+    ...(type==='iframe'?[field('posterAssetId','TikTok-borítókép a Médiatárból','asset',{help:'Csak egyedi TikTok-videóhoz: saját képfájl a lejátszó előlapjára. A videó és a kép külön cserélhető; a TikTok kapcsolódás és lejátszás csak kattintásra történik.'})]:[]),
     ...(type==='twitch'?[field('adaptiveTwitch','Alkalmazkodó Twitch-lejátszó','boolean',{help:'400 × 300 képponttól beleegyezéssel beágyazott lejátszó; kisebb helyen közvetlen Twitch megnyitás. A látogató engedélyezheti és bezárhatja.'}),field('rememberTwitchConsent','Twitch-engedély megjegyzése','boolean',{help:'Csak alkalmazkodó módban: a látogató kifejezett engedélye e böngészőben legfeljebb 180 napig érvényes, bármikor visszavonható.'}),field('compactTwitchArena','Letisztult Twitch-nézet','boolean',{help:'Csak az alkalmazkodó, megjegyzett engedélyű lejátszó és hozzá kapcsolt chat esetében: engedélyezés után csak a Twitch tartalom és a közös bezárógomb látszik.'}),field('mobileTwitchArenaViewport','Twitch-aréna mobil nézet','boolean',{help:'Csak egyetlen, összekapcsolt letisztult Twitch-lejátszó és chat esetében: 320–415 px-es érintős álló kijelzőn az egész oldal 424 CSS képpontos böngésző-nézetet használ, nagyítás korlátozása nélkül. Kisebb kijelzőn közvetlen link, fekvő nézetben normál elrendezés.'})]:[])
   ]]);
   for(const [type,config] of Object.entries(LINKS))entries.push([type,[
@@ -39,7 +41,7 @@ export function providerFields(field){
 export function providerDefaults(type){
   if(owns(PLAYERS,type)){
     const config=PLAYERS[type];
-    return {source:'',title:config.title,playerRatio:config.ratio,...(type==='twitch'?{adaptiveTwitch:false,rememberTwitchConsent:false,compactTwitchArena:false,mobileTwitchArenaViewport:false}:{}),...(type==='iframe'?{embedProvider:'youtube'}:{})};
+    return {source:'',title:config.title,playerRatio:config.ratio,...(type==='twitch'?{adaptiveTwitch:false,rememberTwitchConsent:false,compactTwitchArena:false,mobileTwitchArenaViewport:false}:{}),...(type==='iframe'?{embedProvider:'youtube',posterAssetId:''}:{})};
   }
   if(owns(LINKS,type))return {source:'',title:LINKS[type].title,newWindow:true};
   return {};
@@ -89,6 +91,10 @@ function playerConfig(type,p){
   if(type==='twitch'&&Object.hasOwn(p,'compactTwitchArena')&&typeof p.compactTwitchArena!=='boolean')return {issue:{field:'compactTwitchArena',message:'Válassz érvényes Twitch-nézetet.'}};
   if(type==='twitch'&&Object.hasOwn(p,'rememberTwitchConsent')&&typeof p.rememberTwitchConsent!=='boolean')return {issue:{field:'rememberTwitchConsent',message:'Válassz érvényes Twitch-engedélyezési módot.'}};
   if(type==='twitch'&&Object.hasOwn(p,'adaptiveTwitch')&&typeof p.adaptiveTwitch!=='boolean')return {issue:{field:'adaptiveTwitch',message:'Válassz érvényes Twitch-megjelenítést.'}};
+  if(type==='iframe'&&p.posterAssetId!==undefined&&p.posterAssetId!==''){
+    if(typeof p.posterAssetId!=='string'||!POSTER_ASSET_ID.test(p.posterAssetId))return {issue:{field:'posterAssetId',message:'Érvénytelen borítókép Médiatár-azonosító.'}};
+    if(provider!=='tiktok')return {issue:{field:'posterAssetId',message:'A borítókép csak egyedi TikTok-videóhoz használható. Töröld a borítóképet más platform választásakor.'}};
+  }
   if(!EMBED_RATIOS.includes(p.playerRatio))return {issue:{field:'playerRatio',message:'Válassz támogatott videóarányt.'}};
   // Only the canonical ID (and Vimeo's validated video hash, when needed) is
   // required by the existing renderer. No unrelated tracking query is copied
@@ -108,7 +114,13 @@ export function providerIssue(type,p){
   return null;
 }
 
-export function providerHtml(node,p,{esc,editor=false}){
+// The public media endpoint shares the exact renderer admission contract:
+ // only an authored individual TikTok, valid source and canonical image ID.
+export function providerPosterAssetId(type,p){
+  if(type!=='iframe'||p?.embedProvider!=='tiktok'||typeof p.posterAssetId!=='string'||!POSTER_ASSET_ID.test(p.posterAssetId)||providerIssue(type,p))return '';
+  return p.posterAssetId.toLowerCase();
+}
+export function providerHtml(node,p,{esc,editor=false,preview=false}){
   const type=node?.type;
   if(!owns(PLAYERS,type)&&!owns(LINKS,type))return null;
   const issue=providerIssue(type,p);
@@ -117,7 +129,7 @@ export function providerHtml(node,p,{esc,editor=false}){
     return '<div class="visual-embed-empty">'+esc(editor?issue.message:'Ez a külső tartalom jelenleg nem érhető el.')+'</div>';
   }
   if(owns(PLAYERS,type)){
-    return renderEmbedHtml(playerConfig(type,p).value,{editor,sandbox:true,adaptiveTwitch:type==='twitch'&&p.adaptiveTwitch===true,rememberTwitchConsent:type==='twitch'&&p.rememberTwitchConsent===true,compactTwitchArena:type==='twitch'&&p.compactTwitchArena===true,mobileTwitchArenaViewport:type==='twitch'&&p.mobileTwitchArenaViewport===true});
+    return renderEmbedHtml(playerConfig(type,p).value,{editor,sandbox:true,adaptiveTwitch:type==='twitch'&&p.adaptiveTwitch===true,rememberTwitchConsent:type==='twitch'&&p.rememberTwitchConsent===true,compactTwitchArena:type==='twitch'&&p.compactTwitchArena===true,mobileTwitchArenaViewport:type==='twitch'&&p.mobileTwitchArenaViewport===true,posterAssetId:providerPosterAssetId(type,p),posterPreview:preview});
   }
   const href=providerLinkUrl(type,p.source),title=cleanLabel(p.title,70);
   if(editor){

@@ -301,7 +301,7 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  await fresh.setViewportSize({width:667,height:430});await freshPlayer.waitFor({state:'attached'});
  // Scope/channel mismatch and unauthenticated preview never read a saved grant.
  const modes=await fresh.evaluate(async()=>{
-  const {readTwitchSessionConsent:read}=await import('/editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v6');
+  const {readTwitchSessionConsent:read}=await import('/editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7');
   return [read(window,{pageId:'page-remember',siteScope:''},'twitchdev',true),read(window,{pageId:'page-remember',siteScope:'/creator/other'},'twitchdev',true),read(window,{pageId:'page-remember',siteScope:''},'otherchannel',true),read(window,undefined,'twitchdev',true)];
  });
  assert.deepEqual(modes,['joint','','','']);
@@ -464,15 +464,15 @@ test('published shared footer site consent: home to Twitch, direct decision, den
  const closeToggle=p=>p.getByRole('button',{name:'Twitch bezárása',exact:true});
  const startToggle=p=>p.getByRole('button',{name:'Twitch indítása',exact:true});
  const accepted=await pub.evaluate(k=>localStorage.getItem(k),key);
- assert.equal(await closeToggle(pub).textContent(),'Bezárás');
+ assert.equal(await closeToggle(pub).textContent(),'Bezárás');assert.equal(await closeToggle(pub).evaluate(el=>el.previousElementSibling?.classList.contains('visual-embed-player')),true,'desktop stays below the player');
  assert.equal(await closeToggle(pub).locator('img').getAttribute('src'),'/assets/platform-marks/twitch-glitch-white.svg');
  await closeToggle(pub).evaluate(el=>el.click());assert.equal(await player(pub).count(),1);
  await closeToggle(pub).click();await player(pub).waitFor({state:'detached'});await chat(pub).waitFor({state:'detached'});
  assert.equal(await startToggle(pub).textContent(),'Indítás');assert.equal(await pub.evaluate(k=>localStorage.getItem(k),key),accepted);
  const stoppedRequests=requests.length;await pub.waitForTimeout(150);assert.equal(requests.length,stoppedRequests);
  // The same document's responsive Page Model rebuild cannot reopen media.
- await pub.setViewportSize({width:667,height:430});await startToggle(pub).waitFor({state:'visible'});assert.equal(await player(pub).count(),0);assert.equal(await chat(pub).count(),0);
- await pub.setViewportSize({width:1366,height:900});await startToggle(pub).waitFor({state:'visible'});assert.equal(await requests.length,stoppedRequests);
+ await pub.setViewportSize({width:667,height:430});await pub.waitForFunction(()=>document.querySelector('.visual-embed-adaptive-close')?.previousElementSibling?.classList.contains('creator-twitch-chat'));await startToggle(pub).waitFor({state:'visible'});assert.equal(await startToggle(pub).evaluate(el=>el.previousElementSibling?.classList.contains('creator-twitch-chat')),true,'stacked mobile puts the sole control below chat');assert.equal(await player(pub).count(),0);assert.equal(await chat(pub).count(),0);
+ await pub.setViewportSize({width:1366,height:900});await pub.waitForFunction(()=>document.querySelector('.visual-embed-adaptive-close')?.previousElementSibling?.classList.contains('visual-embed-player'));await startToggle(pub).waitFor({state:'visible'});assert.equal(await startToggle(pub).evaluate(el=>el.previousElementSibling?.classList.contains('visual-embed-player')),true);assert.equal(await requests.length,stoppedRequests);
  await startToggle(pub).click();await player(pub).waitFor({state:'attached'});await chat(pub).waitFor({state:'attached'});
  assert.equal(await pub.evaluate(k=>localStorage.getItem(k),key),accepted);assert.equal(await pub.evaluate(()=>window.__tinyReconcileTimers),0,'site controller owns expiry, no zero-date polling');
  // A real reload and fresh browser tab respect the unchanged global grant.

@@ -2,16 +2,16 @@ import {OFFICIAL_MARK_OPTIONS,officialPlatformMark} from './official-platform-ma
 import {normalizeCustomAspectRatio,customAspectRatioForDevice} from './media-aspect-ratio.js?v=20261221-editor-image-aspect-ratio-v1';
 import {iconById} from './icon-options.js?v=20261222-editor-icon-catalog-v1';
 import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
-import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from './authored-twitch-chat.js?v=20261205-public-parity-v1&twitch-consent=v1&twitch-adaptive=v6';
+import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from './authored-twitch-chat.js?v=20261205-public-parity-v1&twitch-consent=v1&twitch-adaptive=v7';
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1&visitor-mode=v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1&visitor-mode=v1';
-import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v6';
+import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
-import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v6';
+import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261222-res013-font-registry-v2';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
-import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v6';
+import { providerFields,providerDefaults,providerIssue,providerHtml,providerPosterAssetId } from './authored-provider-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261221-handwritten-invitation-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, DISCLOSURE_GROUP_ACTIONS, applyDisclosureGroupAction, readClickSequence, createPageSequenceRunner, PAGE_VISIBILITY_ACTIONS, applyPageVisibility, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261222-res013-font-registry-v2';
@@ -21,6 +21,7 @@ import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './c
 import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261222-res013-font-registry-v2';
 import {legacyResponsiveImageSources,responsiveImageCandidates} from './legacy-media-source.js?v=20261222-res013-font-registry-v2&responsive-srcset=v2';
 
+export {providerPosterAssetId};
 export const CONTENT_VERSION=1;
 const acceptedPublicFormSubmissions=new WeakSet();
 export function emitAcceptedPublicFormSubmission(form){

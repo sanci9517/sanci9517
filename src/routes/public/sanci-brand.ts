@@ -74,7 +74,7 @@ const STATIC_SHELL_ASSETS=[
  '<link rel="stylesheet" href="/editor-v2/sanci-site-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/sanci-static-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/schedule-compact.css?v=20261215-mobile-week-v1&creator-layout=v1">',
- '<script type="module" src="/assets/page-renderer.js?v=20261222-d06-font-inherit-v2&responsive-assets=v1&media-captions=v2&youtube-feed=v2&visitor-mode=v1&hydration=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v6"></script>'
+ '<script type="module" src="/assets/page-renderer.js?v=20261222-d06-font-inherit-v2&responsive-assets=v1&media-captions=v2&youtube-feed=v2&visitor-mode=v1&hydration=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7"></script>'
 ].join('');
 /** Attach only inert published Page Model data to the repository-owned fixed
  * asset. Original main content, scripts and fallback chrome remain byte-for-

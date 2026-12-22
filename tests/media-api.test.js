@@ -1869,6 +1869,12 @@ test("site-scoped search, safe alt metadata and published-only delivery",async t
   assert.equal((await media()).status,404,"other node types cannot pretend to be a Card");
   publish({rootId:"root",nodes:{root:{type:"root",children:[]},card:cardNode}});
   assert.equal((await media()).status,404,"detached Card cannot expose a private asset");
+  const tiktokPoster={type:"iframe",metadata:{contentVersion:1},props:{embedProvider:"tiktok",source:"7718889650709957910",title:"TikTok-video",playerRatio:"portrait",posterAssetId:asset.id}};
+  publish(tree({tiktok:tiktokPoster}));assert.equal((await media()).status,200,"a valid published individual TikTok poster is available");
+  publish(tree({tiktok:{...tiktokPoster,props:{...tiktokPoster.props,embedProvider:"tiktok-profile",source:"https://www.tiktok.com/@sanci9517"}}}));assert.equal((await media()).status,404,"a profile embed cannot expose its unused poster");
+  publish(tree({tiktok:{...tiktokPoster,props:{...tiktokPoster.props,source:"https://www.tiktok.com.evil.example/video/1"}}}));assert.equal((await media()).status,404,"an invalid TikTok source cannot expose an asset");
+  publish(tree({tiktok:{...tiktokPoster,metadata:{}}}));assert.equal((await media()).status,404,"legacy arbitrary iframe cannot expose an authored private poster");
+  publish(tree({tiktok:{...tiktokPoster,visibility:{desktop:false,tablet:false,mobile:false}}}));assert.equal((await media()).status,404,"hidden TikTok poster stays private");
   const posterNode={type:"video",metadata:{contentVersion:1},props:{src:"/videos/external.webm",posterAssetId:asset.id}};
   publish(tree({video:posterNode}));
   assert.equal((await media()).status,200,"published video poster is available");

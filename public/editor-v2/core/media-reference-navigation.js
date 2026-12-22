@@ -1,7 +1,7 @@
 /* Read-only draft media usage locations. The replacement scan remains the
  * canonical source of reference paths; navigation never trusts a caller's
  * selector or rewrites any Page Model value. */
-import {listMediaReferenceSources} from './media-reference-replacement.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v6';
+import {listMediaReferenceSources} from './media-reference-replacement.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
@@ -36,6 +36,7 @@ function mediaLayerAncestry(page,nodeId){
 function inspectorRoute(node,path){
   const key=path.at(-1),authored=node.metadata?.contentVersion===1;
   const content=(fieldKey,fieldLabel,extra={})=>({tab:'content',device:null,fieldKind:'inspectorKey',key:fieldKey,label:fieldLabel,exact:true,...extra});
+  if(path.length===2&&path[0]==='props'&&key==='posterAssetId'&&authored&&node.type==='iframe'&&node.props?.embedProvider==='tiktok')return content('props.posterAssetId','TikTok-borítókép');
   if(path.length===2&&path[0]==='props'&&MEDIA_TYPES.has(node.type)){
     if(key==='assetId'||key==='src'||node.type==='video'&&['posterAssetId','poster'].includes(key))return content('props.'+key,DIRECT_FIELDS[key]);
   }

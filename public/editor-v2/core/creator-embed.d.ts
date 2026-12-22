@@ -6,7 +6,7 @@ export function defaultEmbedContent():EmbedContent;
 export function parseEmbedSource(provider:EmbedProvider,source:string):{provider:EmbedProvider,id:string,hash:string};
 export function normalizeEmbedContent(value:unknown):EmbedContent;
 export function buildEmbedUrl(config:Pick<EmbedContent,'provider'|'source'>,parentHost?:string):string;
-export function renderEmbedHtml(value:unknown,options?:{editor?:boolean;sandbox?:boolean;adaptiveTwitch?:boolean;rememberTwitchConsent?:boolean;compactTwitchArena?:boolean;mobileTwitchArenaViewport?:boolean}):string;
+export function renderEmbedHtml(value:unknown,options?:{editor?:boolean;sandbox?:boolean;adaptiveTwitch?:boolean;rememberTwitchConsent?:boolean;compactTwitchArena?:boolean;mobileTwitchArenaViewport?:boolean;posterAssetId?:string;posterPreview?:boolean}):string;
 export type TwitchConsentScope={pageId:string;siteScope:string};
 export function isAdaptiveTwitchCloseControl(player:unknown,control:unknown):boolean;
 export function readTwitchSessionConsent(view:unknown,scope:TwitchConsentScope|undefined,channel:string,remember?:boolean):''|'player'|'joint';

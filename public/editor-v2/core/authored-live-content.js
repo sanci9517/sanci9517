@@ -2,7 +2,7 @@
 // arbitrary provider URL or manually entered viewer count. It makes no
 // requests in Canvas / safe preview. Legacy bindings require a click; an
 // explicitly authored visitor mode reads the same scoped projection on arrival.
-import {isAdaptiveTwitchCloseControl} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v6';
+import {isAdaptiveTwitchCloseControl} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
 import {domainBlockSource} from './domain-source.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1';
 const kinds=Object.freeze({live:'Élő állapot',streamcount:'Élő nézőszám',followers:'Követők száma',subs:'Feliratkozók száma'});
 const aggregate=type=>type==='followers'||type==='subs';
