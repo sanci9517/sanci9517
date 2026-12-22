@@ -1,7 +1,7 @@
 /* Sanci9517 Visual Editor v2 — structured Rich Text DOM bridge. */
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
 import { textOffsetWithin, isRichTextHardBreak } from './richtext-selection-offset.js';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1&visitor-mode=v1';
 import {isFontFamily,fontFamilyStack,fontAssetId} from './font-registry.js?v=20261222-res013-font-registry-v3';
 import { richTextTableGrid, readRichTextTableRows, MAX_RICH_TEXT_TABLE_CELLS } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 

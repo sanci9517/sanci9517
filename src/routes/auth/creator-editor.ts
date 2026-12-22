@@ -62,6 +62,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  if(!shell.ok)return error('RENDERER_UNAVAILABLE',503);
  const template=await shell.text();
  const styles=template.split('</head>')[0].match(/<link rel="stylesheet"[^>]+>|<style>[\s\S]*?<\/style>/g)?.join('')||'';
+ const watchdog=template.match(/<script src="\/assets\/page-hydration-watchdog\.js\?v=20261222-hydration-v1"><\/script>/)?.[0]||'';
  const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261221-embed-source-minimization-v1');
  if(!renderer)return error('RENDERER_UNAVAILABLE',503);
  const presentation=await loadPresentation(env,siteId).catch(()=>null);
@@ -103,7 +104,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeAttribute(headTitle)}</title>${seo}${meta}${styles}${!draft&&navigationHtml?creatorMenuPresentation(page.content):''}</head>
  <body data-creator-snapshot="1"${draft?' data-creator-draft="1"':''} data-creator-media="/creator/${slug}/${draft?'media':'published-media/'}">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}
  ${navigationHtml}<main>${fallback}<h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas" class="content-canvas"></div></main>${footer}
- ${outer?'':`<script type="application/json" id="creator-snapshot">${snapshot}</script>`}${renderer}</body></html>`,{headers:responseHeaders});
+ ${outer?'':`<script type="application/json" id="creator-snapshot">${snapshot}</script>`}${watchdog}${renderer}</body></html>`,{headers:responseHeaders});
 }
 
 type Context={pageSlug:string;slug:string;site:string;uid:string;id:string;fence:{sql:string;args:string[]}};

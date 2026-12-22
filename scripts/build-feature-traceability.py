@@ -148,7 +148,7 @@ EXACT_TESTS = {
 }
 BLOCK_TESTS = ['public/editor-v2/tests/editor-blocks.test.js','tests/browser/editor-blocks.test.js','tests/browser/editor-streamer-templates.test.js','tests/browser/editor-component-library.test.js','public/editor-v2/tests/component-library-ui.test.js','public/editor-v2/tests/component-instances.test.js','tests/editor-components-migration.test.js','tests/editor-components-routes.test.js','tests/web013-tenant-preview.test.js','tests/web013-manual-migration-chain.test.js']
 FORM_TESTS = ['tests/forms-palette-contract.test.js','tests/forms-routes.test.js','public/editor-v2/tests/form-appearance.test.js','tests/browser/editor-form-field-palette.test.js','tests/browser/editor-form-appearance.test.js']
-LIVE_TESTS = ['tests/creator-live-route.test.js','public/editor-v2/tests/authored-live-content.test.js','tests/browser/editor-live-content.test.js']
+LIVE_TESTS = ['tests/creator-live-route.test.js','public/editor-v2/tests/authored-live-content.test.js','tests/browser/editor-live-content.test.js','tests/browser/editor-visitor-mode.test.js']
 for requirement in ['DSN-010','DSN-011','DSN-012','DSN-014','DSN-015','EDT-015']:
     EXACT_TESTS[requirement] = BLOCK_TESTS + (['tests/browser/editor-element-insertion.test.js','tests/editor-palette-capability.test.js','public/editor-v2/tests/authored-widget-contract.test.js','tests/browser/editor-form-field-palette.test.js'] if requirement == 'EDT-015' else [])
 EXACT_TESTS['WEB-020'] += FORM_TESTS

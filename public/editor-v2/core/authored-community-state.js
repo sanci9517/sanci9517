@@ -20,31 +20,33 @@ export function communityStateFields(field){
   field('showCount','Várakozók vagy érvényes nevezések száma','boolean'),
   field('showDeadline','Határidő megjelenítése','boolean'),
   field('showRules','Program szabályainak megjelenítése','boolean'),
-  field('showWinner','Közzétett nyertes megjelenítése','boolean',{help:'Csak valódi, már közzétett nyertes a nyereményjáték modulból.'})
+  field('showWinner','Közzétett nyertes megjelenítése','boolean',{help:'Csak valódi, már közzétett nyertes a nyereményjáték modulból.'}),
+  field('visitorMode','Egyszerűsített látogatói nézet','boolean',{help:'Eltűnik az ellenőrzési időpont és a technikai frissítésgomb; a valós program állapota továbbra is automatikusan betöltődik.'})
  ]};
 }
 export function communityStateDefaults(type){
- return type===TYPE?{programKind:'game',title:'Jelenlegi állapot',showCount:true,showDeadline:true,showRules:true,showWinner:true}:{};
+ return type===TYPE?{programKind:'game',title:'Jelenlegi állapot',showCount:true,showDeadline:true,showRules:true,showWinner:true,visitorMode:false}:{};
 }
 export function communityStateIssue(type,p){
  if(type!==TYPE)return null;
  if(!kindFor(p?.programKind))return issue('programKind','Válassz valódi közösségi programot.');
  if(!safeTitle(p.title))return issue('title','Adj meg érthető címet (legfeljebb 100 karakter).');
  for(const key of toggles)if(typeof p[key]!=='boolean')return issue(key,'Válassz megjelenítési beállítást.');
+ if(Object.hasOwn(p,'visitorMode')&&typeof p.visitorMode!=='boolean')return issue('visitorMode','Válassz megjelenítési beállítást.');
  return null;
 }
 export function communityStateHtml(node,p,{esc=escDefault,editor=false}={}){
  if(node?.type!==TYPE)return null;
  const problem=communityStateIssue(TYPE,p);
  if(problem)return '<p class="creator-community-state-status" role="status">'+esc(editor?problem.message:'A program állapota jelenleg nem ellenőrizhető.')+'</p>';
- const config=kinds[p.programKind];
+ const config=kinds[p.programKind],visitor=p.visitorMode===true;
  return '<section class="creator-community-state" aria-label="'+esc(p.title)+'" data-creator-community-state="'+p.programKind+'"'+
   toggles.map(key=>' data-community-'+key.replace(/[A-Z]/g,ch=>'-'+ch.toLowerCase())+'="'+String(p[key])+'"').join('')+
-  (editor?' data-community-editor="1"':'')+' data-community-state="idle">'+
+  (editor?' data-community-editor="1"':'')+(visitor?' data-community-visitor="1"':'')+' data-community-state="idle">'+
   '<h2 class="creator-community-state-title">'+esc(p.title)+'</h2>'+
   '<p class="creator-community-state-kind">'+config.label+'</p>'+
   '<p class="creator-community-state-status" data-community-status role="status" aria-live="polite" aria-atomic="true">'+
-   (editor?'A szerkesztő nem kér le közösségi adatot.':'Az állapot még nincs ellenőrizve. A chatparancsokat csak a meghirdetett programnál használd.')+'</p>'+
+   (editor?'A szerkesztő nem kér le közösségi adatot.':visitor?'Hamarosan mutatjuk az aktuális programot.':'Az állapot még nincs ellenőrizve. A chatparancsokat csak a meghirdetett programnál használd.')+'</p>'+
   '<div class="creator-community-state-details" data-community-details hidden></div>'+
   '<button class="creator-community-state-refresh" type="button" data-community-refresh'+(editor?' disabled':' hidden')+'>Állapot frissítése</button>'+
   '</section>';
@@ -111,7 +113,7 @@ export function activateCommunityStates(root,{preview=false,enabled=true,fetchIm
    status.textContent=enabled?'Az előnézet nem kér le közösségi adatot.':'Ez a közösségi adatforrás ezen a webhelyen nem érhető el.';
    continue;
   }
-  active.add(host);button.hidden=false;
+  const visitor=host.dataset.communityVisitor==='1';active.add(host);button.hidden=visitor;
   const doc=host.ownerDocument,view=doc.defaultView;
   let busy=false,expiryTimer=null;
   const show=(state,message)=>{host.dataset.communityState=state;status.textContent=message};
@@ -124,22 +126,22 @@ export function activateCommunityStates(root,{preview=false,enabled=true,fetchIm
    const warning=()=>{
     expiryTimer=null;if(!host.isConnected)return;
     renderDetails(doc,host,round,kind,'expired');
-    show('expired','A határidő lejárt. Ellenőrizd újra az aktuális állapotot. · Ellenőrizve: '+checkedAt+' (magyar idő)');
+    show('expired',visitor?'A jelentkezési idő lejárt. Találkozunk a következő alkalommal!':'A határidő lejárt. Ellenőrizd újra az aktuális állapotot. · Ellenőrizve: '+checkedAt+' (magyar idő)');
    };
    if(until<=0)warning();else expiryTimer=view.setTimeout(warning,until+1);
   };
   const load=async()=>{
    if(busy||!host.isConnected)return;
    busy=true;button.disabled=true;host.setAttribute('aria-busy','true');if(expiryTimer!==null){view?.clearTimeout(expiryTimer);expiryTimer=null;}
-   details.replaceChildren();details.hidden=true;show('loading','A program állapotának ellenőrzése…');
+   details.replaceChildren();details.hidden=true;show('loading',visitor?'Hamarosan mutatjuk az aktuális programot.':'A program állapotának ellenőrzése…');
    try{
     const result=await request(doc,kind,fetchImpl);
     if(!host.isConnected)return;
-    if(!result){show('unavailable','Az állapot most nem ellenőrizhető. Nézz vissza később, vagy próbáld újra.');return}
+    if(!result){show('unavailable',visitor?'Nézz vissza hamarosan a következő programért!':'Az állapot most nem ellenőrizhető. Nézz vissza később, vagy próbáld újra.');return}
     const checkedAt=stamp.format(new Date());
     const label={open:config.open,closed:config.closed,empty:config.empty,paused:'A chatjelentkezés szünetel',expired:'A határidő lejárt. Ellenőrizd újra az aktuális állapotot.'}[result.state];
     renderDetails(doc,host,result.round,kind,result.state);
-    show(result.state,label+' · Ellenőrizve: '+checkedAt+' (magyar idő)');
+    show(result.state,visitor?(result.state==='empty'?(kind==='game'?'Most pihen a játéktér. Találkozunk a következő közös játékon!':'Most nincs aktív nyereményjáték. Nézz vissza a következő alkalommal!'):result.state==='expired'?'A jelentkezési idő lejárt.':label):label+' · Ellenőrizve: '+checkedAt+' (magyar idő)');
     if(result.state==='open')expire(result.round,checkedAt);
    }finally{
     busy=false;if(host.isConnected){button.disabled=false;host.removeAttribute('aria-busy')}

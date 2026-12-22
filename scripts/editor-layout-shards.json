@@ -68,6 +68,7 @@
       "tests/browser/editor-workspace-appearance.test.js",
       "tests/browser/editor-structured-content.test.js",
       "tests/browser/editor-live-content.test.js",
+      "tests/browser/editor-visitor-mode.test.js",
       "tests/browser/editor-structural-parity.test.js",
       "tests/browser/editor-layout.test.js",
       "tests/browser/editor-card-content.test.js",

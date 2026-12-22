@@ -1,6 +1,6 @@
-import { normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1';
-import {renderScheduleWeek,currentBudapestMonday} from './schedule-week.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1';
-import {fetchPublicSchedule,scheduleSourceQuery,renderScheduleList} from './domain-source.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import { normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1';
+import {renderScheduleWeek,currentBudapestMonday} from './schedule-week.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1';
+import {fetchPublicSchedule,scheduleSourceQuery,renderScheduleList} from './domain-source.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
 
 const PREVIEW_ITEMS = Object.freeze([
   {
@@ -65,7 +65,7 @@ export function renderSchedulePreview(container, config = {}, {scopeKey=null,all
   const state=allowSource?sourceState(scopeKey,query):sourceState(null,query);
   const header=document.createElement('div');header.className='schedule-preview-header';
   const title=document.createElement('strong');title.textContent='Adásrend';
-  const badge=document.createElement('span');badge.textContent='ELŐNÉZET';header.append(title,badge);container.append(header);
+  const badge=document.createElement('span');badge.textContent='ELŐNÉZET';if(!normalized.hideHeading||normalized.mode==='week')header.append(title);header.append(badge);container.append(header);
   const status=document.createElement('p');status.className='schedule-preview-notes';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const refresh=document.createElement('button');refresh.type='button';refresh.className='schedule-preview-source-refresh';refresh.style.minHeight='44px';refresh.style.cursor='pointer';refresh.style.marginBottom='8px';refresh.style.touchAction='manipulation';refresh.style.pointerEvents='auto';for(const type of ['pointerdown','pointermove','pointerup','pointercancel','dblclick'])refresh.addEventListener(type,event=>event.stopPropagation());refresh.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation()});
   const content=document.createElement('div');content.className='schedule-preview-source-content';

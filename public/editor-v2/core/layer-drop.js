@@ -1,4 +1,4 @@
-import {canContain,getNode} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1';
+import {canContain,getNode} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1&visitor-mode=v1';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 // A single bounded placement planner is used by previews, keyboard/Inspector

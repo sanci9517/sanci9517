@@ -23,11 +23,12 @@ export function twitchFeedFields(field){
   field('showThumbnail','Borítóképek','boolean'),
   field('showDate','Dátum megjelenítése','boolean'),
   field('showDuration','Időtartam megjelenítése','boolean'),
-  field('showViews','VOD megtekintésszám','boolean',{help:'Csak az adásarchívumban, elérhető tényleges Twitch-adatból.'})
+  field('showViews','VOD megtekintésszám','boolean',{help:'Csak az adásarchívumban, elérhető tényleges Twitch-adatból.'}),
+  field('visitorMode','Egyszerűsített látogatói nézet','boolean',{help:'A lista automatikusan töltődik be; nincs technikai frissítésgomb vagy ellenőrzési időpont.'})
  ]};
 }
 export function twitchFeedDefaults(type){
- return type===TYPES?{feedKind:'clips',title:'Friss Twitch-klipek',limit:'3',showThumbnail:true,showDate:true,showDuration:true,showViews:true}:{};
+ return type===TYPES?{feedKind:'clips',title:'Friss Twitch-klipek',limit:'3',showThumbnail:true,showDate:true,showDuration:true,showViews:true,visitorMode:false}:{};
 }
 export function twitchFeedIssue(type,p){
  if(type!==TYPES)return null;
@@ -35,19 +36,20 @@ export function twitchFeedIssue(type,p){
  if(!safeText(p.title,160))return issue('title','Adj meg érthető címet (legfeljebb 160 karakter).');
  if(typeof p.limit!=='string'||!Object.hasOwn(limits,p.limit))return issue('limit','Válassz 1–6 elemet.');
  for(const field of fields)if(typeof p[field]!=='boolean')return issue(field,'Válassz megjelenítési beállítást.');
+ if(Object.hasOwn(p,'visitorMode')&&typeof p.visitorMode!=='boolean')return issue('visitorMode','Válassz megjelenítési beállítást.');
  return null;
 }
 export function twitchFeedHtml(node,p,{esc=escDefault,editor=false}={}){
  if(node?.type!==TYPES)return null;
  const problem=twitchFeedIssue(TYPES,p);
  if(problem)return '<p class="creator-twitch-feed-status" role="status">'+esc(editor?problem.message:'A Twitch-lista jelenleg nem érhető el.')+'</p>';
- const config=kinds[p.feedKind],title=safeText(p.title,160);
+ const config=kinds[p.feedKind],title=safeText(p.title,160),visitor=p.visitorMode===true;
  return '<section class="creator-twitch-feed" aria-label="'+esc(title)+'" data-creator-twitch-feed="'+p.feedKind+'"'+
   ' data-feed-limit="'+Math.min(Number(p.limit),config.limit)+'"'+fields.map(field=>' data-feed-'+field.replace(/[A-Z]/g,ch=>'-'+ch.toLowerCase())+'="'+String(p[field])+'"').join('')+
-  (editor?' data-feed-editor="1"':'')+' data-feed-state="idle">'+
+  (editor?' data-feed-editor="1"':'')+(visitor?' data-feed-visitor="1"':'')+' data-feed-state="idle">'+
   '<h3 class="creator-twitch-feed-title">'+esc(title)+'</h3>'+
   '<p class="creator-twitch-feed-status" data-feed-status role="status" aria-live="polite" aria-atomic="true">'+
-   esc(editor?'A szerkesztő nem kér le Twitch-adatot.':p.feedKind==='clips'?'A lista a publikált oldalon tölthető be.':'Az archívum megnyitásához kérd a lista betöltését.')+'</p>'+
+   esc(editor?'A szerkesztő nem kér le Twitch-adatot.':visitor?'Egy pillanat és jönnek a videók…':p.feedKind==='clips'?'A lista a publikált oldalon tölthető be.':'Az archívum megnyitásához kérd a lista betöltését.')+'</p>'+
   '<ul class="creator-twitch-feed-grid" data-feed-grid role="list" aria-label="'+esc(title)+'" hidden></ul>'+
   '<div class="creator-twitch-feed-actions"><button class="creator-twitch-feed-refresh" type="button" data-feed-load'+(editor?' disabled':' hidden')+'>'+config.action+'</button>'+
   (editor?'<span class="creator-twitch-feed-archive">'+config.archiveLabel+'</span>':'<a class="creator-twitch-feed-archive" href="'+config.archive+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+config.archiveLabel+'</a>')+'</div></section>';
@@ -159,17 +161,17 @@ export function activateTwitchFeeds(root,{preview=false,enabled=true,fetchImpl=g
   }
   const doc=host.ownerDocument,limit=Math.min(Number(limitRaw),config.limit);
   const settings=Object.fromEntries(fields.map(field=>[field,host.dataset['feed'+field[0].toUpperCase()+field.slice(1)]==='true']));
-  active.add(host);button.hidden=false;
+  const visitor=host.dataset.feedVisitor==='1';active.add(host);button.hidden=visitor;
   let busy=false;
-  const show=(state,message)=>{host.dataset.feedState=state;status.textContent=message};
+  const show=(state,message)=>{host.dataset.feedState=state;status.textContent=message;if(visitor)status.hidden=!message};
   const load=async()=>{
    if(busy||!host.isConnected)return;
    busy=true;button.disabled=true;host.setAttribute('aria-busy','true');grid.replaceChildren();grid.hidden=true;
-   show('loading',kind==='clips'?'Klipek betöltése…':'A Twitch-archívum betöltése…');
+   show('loading',visitor?'Egy pillanat és jönnek a videók…':kind==='clips'?'Klipek betöltése…':'A Twitch-archívum betöltése…');
    try{
     const result=await request(doc,kind,fetchImpl);
     if(!host.isConnected)return;
-    if(!result||result.state==='unavailable'){show('unavailable','A lista jelenleg nem érhető el. Próbáld később újra, vagy nyisd meg a Twitchet.');return;}
+    if(!result||result.state==='unavailable'){show('unavailable',visitor?(kind==='clips'?'Fedezd fel a kedvenc pillanatokat a Twitchen!':'Nézz körül a korábbi adások között a Twitchen!'):'A lista jelenleg nem érhető el. Próbáld később újra, vagy nyisd meg a Twitchet.');return;}
     const items=result.items.slice(0,limit);
     for(const item of items)grid.append(renderCard(doc,item,settings));
     grid.hidden=!items.length;
@@ -177,12 +179,12 @@ export function activateTwitchFeeds(root,{preview=false,enabled=true,fetchImpl=g
      (items.length?'Korábbi, legutóbb elérhető Twitch-adatok.':'A legutóbbi elérhető listában nem volt elem.'):
      items.length?(kind==='clips'?'A Twitch legújabb klipjei az elmúlt 180 napból.':'A csatorna legutóbbi archív adásai.'):
       (kind==='clips'?'Az elmúlt 180 napban nincs új klip a válogatottakon kívül.':'Most nincs nyilvánosan visszanézhető adás.');
-    show(result.state,message+' · Ellenőrizve: '+stamp.format(new Date(result.observedAt))+' (magyar idő)');
+    show(result.state,visitor?(items.length?'':kind==='clips'?'Hamarosan újabb pillanatokkal jövünk.':'Most nincs visszanézhető adás. Nézz be a csatornára!'):message+' · Ellenőrizve: '+stamp.format(new Date(result.observedAt))+' (magyar idő)');
    }finally{
     busy=false;if(host.isConnected){button.disabled=false;button.textContent=kind==='clips'?'Klipek frissítése':'Lista frissítése';host.removeAttribute('aria-busy')}
    }
   };
   button.addEventListener('click',()=>{void load()});
-  if(kind==='clips')void load();
+  if(kind==='clips'||visitor)void load();
  }
 }

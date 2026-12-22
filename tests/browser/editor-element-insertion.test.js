@@ -974,7 +974,7 @@ for(const width of [390,1366])test(`new YouTube feed palette is configurable and
   await editor.locator('#save').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   assert.equal(posts.at(-1)?.publish,false,'draft Save does not publish the new YouTube feed');
-  assert.deepEqual(draft.pages[pageId].nodes[scheduleId].props,{title:'Friss Shorts',feedKind:'shorts',limit:'3',showThumbnail:false,showDate:true,showViews:true,showFilters:true,text:'YouTube · automatikus videótár'});
+  assert.deepEqual(draft.pages[pageId].nodes[scheduleId].props,{title:'Friss Shorts',feedKind:'shorts',limit:'3',showThumbnail:false,showDate:true,showViews:true,showFilters:true,visitorMode:false,text:'YouTube · automatikus videótár'});
   assert.equal(await viewer.locator(`[data-node-id="${scheduleId}"]`).count(),0,'Save alone leaves the public YouTube feed unchanged');
 
   await editor.locator('#publish').click();

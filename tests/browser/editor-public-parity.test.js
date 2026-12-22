@@ -68,3 +68,41 @@ test('native Shop category filter authoring, Save/Publish separation, responsive
  assert.equal(await live.locator(':scope > [data-catalog-category]:visible').count(),1);
  assert.deepEqual(errors,[]);
 });
+
+test('actual public page entry recovers once from 503, distinguishes 404 and offers reload after module or network failure',async t=>{
+ const doc=instantiateEditorTemplate('sanci-native-shop',{siteId:'site-default',title:'Helyreállt oldal',slug:'recovery-test'});
+ const id=doc.activePageId,model=doc.pages[id];
+ let mode='recover',calls=0,presentationCalls=0;
+ const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  const json=(status,data)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(data))};
+  if(path==='/api/public/pages'){
+   calls++;
+   if(mode==='missing')return json(404,{ok:false});
+   if(mode==='fail'||mode==='recover'&&calls===1)return json(503,{ok:false});
+   return json(200,{ok:true,data:{id,slug:'recovery-test',title:'Helyreállt oldal',description:'',content:model}});
+  }
+  if(path==='/api/public/presentation'){presentationCalls++;return json(503,{ok:false})}
+  if(path.startsWith('/api/'))return json(200,{ok:true,data:{items:[],tokens:{}}});
+  if(mode==='module'&&path==='/assets/page-hydration.js')return res.writeHead(503).end();
+  const file=resolve(publicDir,'.'+(path==='/p/recovery-test'?'/visual-page.html':path));
+  if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox']});
+ t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+ const base='http://127.0.0.1:'+server.address().port,page=await browser.newPage();
+ await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
+ const url=base+'/p/recovery-test',retry=page.getByRole('button',{name:'Újrapróbálás',exact:true});
+ await page.goto(url);await page.locator('#content-canvas [data-node-id]').first().waitFor();
+ await page.waitForFunction(()=>document.documentElement.dataset.pageRendererStarted==='1');
+ assert.equal(calls,2);await page.waitForFunction(()=>document.querySelector('#content-canvas [data-catalog-filter]')||document.querySelector('#content-canvas .creator-catalog-filter')||document.querySelector('#content-canvas button'));
+ assert.equal(await retry.count(),0);
+ mode='missing';calls=0;await page.reload();await page.getByRole('heading',{name:'404',exact:true}).waitFor();assert.equal(calls,1);assert.equal(await retry.count(),0);
+ mode='fail';calls=0;await page.reload();await retry.waitFor();assert.equal(calls,2);assert.equal(await page.getByRole('heading',{name:'404',exact:true}).count(),0);
+ mode='ok';await retry.click();await page.locator('#content-canvas [data-node-id]').first().waitFor();
+ mode='module';const fresh=await browser.newPage();await fresh.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort());await fresh.goto(url);
+ await fresh.getByRole('button',{name:'Újrapróbálás',exact:true}).waitFor();assert.equal(await fresh.getByRole('heading',{name:'404',exact:true}).count(),0);
+ assert.ok(presentationCalls>=2);
+});

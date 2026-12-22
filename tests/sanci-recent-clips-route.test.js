@@ -96,8 +96,8 @@ test('cold status and recent clip reads can both use official app auth without s
 test('public route refuses arbitrary channel selection, crossing sites, unsigned navigation and inactive pages',async()=>{
  let count=0,args,providerCalls=0;
  const model=(access='public')=>JSON.stringify({type:'sanci-page-document',schemaVersion:1,pages:{p:{rootId:'root',nodes:{root:{id:'root'}},settings:{access}}}});
- let rows=[{id:'p',broadcaster_id:'123',published_content_json:model()}];
- const env={DB:{prepare:sql=>{count++;assert.match(sql,/c.status='connected'/);assert.match(sql,/p.published_slug='twitch'/);return{bind:(...x)=>{args=x;return{all:async()=>({results:rows})}}}}}};
+ let rows=[{id:'p',published_slug:'twitch',broadcaster_id:'123',published_content_json:model()}];
+ const env={DB:{prepare:sql=>{count++;assert.match(sql,/c.status='connected'/);assert.match(sql,/p.published_slug IN \('twitch','sanci-route-twitch'\)/);return{bind:(...x)=>{args=x;return{all:async()=>({results:rows})}}}}}};
  const reader={readRecentClips:async()=>{providerCalls++;return{state:'ready',clips:[],observedAt:new Date(now).toISOString(),windowDays:180}}};
  const request=(suffix='',headers={'X-Sanci-Clip-Feed':'1'})=>new Request('https://sanci.example.test/api/public/twitch-clips'+suffix,{headers});
  assert.equal((await publicTwitchClips(request(),env,'other-site',reader)).status,404);
@@ -107,7 +107,20 @@ test('public route refuses arbitrary channel selection, crossing sites, unsigned
  assert.equal(count,0);
  assert.equal((await (await publicTwitchClips(request(),env,'site-default',reader)).json()).data.state,'ready');
  assert.deepEqual(args,['site-default','sanci9517']);
- rows=[{id:'p',broadcaster_id:'123',published_content_json:model('private')}];
+ rows=[{id:'p',published_slug:'twitch',broadcaster_id:'123',published_content_json:model('private')}];
  assert.equal((await (await publicTwitchClips(request(),env,'site-default',reader)).json()).data.state,'unavailable');
  assert.equal(providerCalls,1);
+});
+
+test('canonical SANCI published Twitch route is authorized only with exact site and page metadata',async()=>{
+ let calls=0,rows=[];
+ const env={DB:{prepare(sql){assert.match(sql,/p\.published_slug IN \('twitch','sanci-route-twitch'\)/);return{bind:()=>({all:async()=>({results:rows})})}}}};
+ const reader={readRecentClips:async()=>{calls++;return {state:'ready',clips:[],observedAt:new Date().toISOString(),windowDays:180};}};
+ const request=()=>new Request('https://sanci.test/api/public/twitch-clips',{headers:{'X-Sanci-Clip-Feed':'1'}});
+ const canonical=(patch={},siteId='site-default')=>({id:'p',published_slug:'sanci-route-twitch',broadcaster_id:'123',published_content_json:JSON.stringify({type:'sanci-page-document',schemaVersion:1,siteId,pages:{p:{rootId:'root',nodes:{root:{id:'root'}},slug:'sanci-route-twitch',metadata:{sanciPublicRoute:'/twitch/'},settings:{access:'public'},...patch}}})});
+ rows=[canonical()];assert.equal((await (await publicTwitchClips(request(),env,'site-default',reader)).json()).data.state,'ready');
+ for(const bad of [canonical({slug:'different'}),canonical({metadata:{sanciPublicRoute:'/other/'}}),canonical({settings:{access:'private'}}),canonical({settings:{}}),canonical({},'other-site')]){
+  rows=[bad];assert.equal((await (await publicTwitchClips(request(),env,'site-default',reader)).json()).data.state,'unavailable');
+ }
+ rows=[canonical(),canonical()];assert.equal((await (await publicTwitchClips(request(),env,'site-default',reader)).json()).data.state,'unavailable');assert.equal(calls,1);
 });

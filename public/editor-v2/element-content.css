@@ -240,3 +240,5 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 .creator-youtube-feed-facts{display:flex;flex-wrap:wrap;gap:5px 12px;color:inherit;opacity:.8;font-size:.85em}
 .creator-youtube-feed[data-youtube-current-kind=shorts] .creator-youtube-feed-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
 .creator-youtube-feed-player .visual-embed-load.creator-youtube-has-thumbnail>span:nth-of-type(2){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+.creator-community-state[data-community-visitor] [hidden]{display:none!important}

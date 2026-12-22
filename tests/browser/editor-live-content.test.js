@@ -125,5 +125,22 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
  await live.clock.fastForward(31_000);assert.equal(await widget('live').getAttribute('data-creator-live-state'),'stale');assert.match(await widget('live').textContent(),/Korábbi adat/);
  await live.clock.fastForward(5*60_000);assert.equal(await widget('live').getAttribute('data-creator-live-state'),'unavailable');assert.equal(await widget('live').locator('[data-creator-live-details]').isVisible(),false);
  assert.equal(requests.length,refreshCount,'aging an observed DTO never triggers another provider or Worker query');
+ // Opt into the new visitor view via the actual native Inspector, not a
+ // manually crafted public Page Model. Save must remain inert until Publish.
+ await live.clock.setSystemTime(new Date());mode='not_listed';await select('live');
+ await editor.getByRole('checkbox',{name:'Egyszerűsített látogatói nézet',exact:true}).check();
+ await editor.getByRole('checkbox',{name:'Offline állapotban a kapcsolódó lejátszó és chat elrejtése',exact:true}).check();
+ const fallbackField=editor.getByRole('textbox',{name:'Offline ajánló hivatkozása',exact:true});await fallbackField.fill('#kiemelt-klip');await fallbackField.press('Tab');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+ assert.equal(draft.pages[pageId].nodes[ids.live].props.visitorMode,true);
+ assert.equal(published.pages[pageId].nodes[ids.live].props.visitorMode,false);
+ const before=requests.length;await live.reload();await widget('live').waitFor({state:'visible'});assert.equal(requests.length,before);
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');
+ await live.reload();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='not_listed');
+ assert.match(await widget('live').locator('[data-creator-live-result]').textContent(),/Most nincs nyilvánosan látható élő adás/);
+ assert.equal(await widget('live').locator('[data-creator-live-refresh]').isVisible(),false);
+ assert.equal(await widget('live').locator('.creator-live-notice').isVisible(),false);
+ assert.equal(await widget('live').locator('[data-creator-live-fallback]').getAttribute('href'),'#kiemelt-klip');
+ assert.equal(requests.length,before+1);
  assert.deepEqual(errors,[]);assert.ok(!external.some(url=>/twitch\.tv|upstream\.test/.test(url)),'no browser provider API, iframe or provider markup calls');
 });

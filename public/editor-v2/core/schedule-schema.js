@@ -140,6 +140,12 @@ export function normalizeScheduleConfig(value = {}) {
   if (!SCHEDULE_WEEK_DAY_LAYOUTS.includes(weekDayLayout)) throw new Error('Unsupported Schedule week day layout');
   if (weekDayLayout!=='auto') normalized.weekDayLayout=weekDayLayout;
 
+  // Optional display-only preferences leave legacy serialization and owner
+  // schedule queries unchanged. Only a deliberate true opts in.
+  for (const field of ['compactEmptyDays','hideHeading']) {
+    if (value[field]!==undefined&&normalizeBoolean(value[field],field)) normalized[field]=true;
+  }
+
   for (const field of booleans) {
     normalized[field] = normalizeBoolean(
       value[field] ?? DEFAULT_SCHEDULE_CONFIG[field],

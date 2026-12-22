@@ -138,3 +138,16 @@ test('explicit day layout enables a selected week day or overrides snapshot pick
  assert.match(list,/sanci-week-list/);
  assert.doesNotMatch(list,/data-schedule-pick-day/);
 });
+
+test('compact empty-day display is opt-in and keeps the seven dates and accessible empty state',()=>{
+ const config=normalizeScheduleConfig({mode:'week',compactEmptyDays:true,emptyText:'Ezen a héten még nincs meghirdetett stream.'});
+ const html=renderScheduleWeek([], '2026-11-09',config);
+ assert.equal((html.match(/<section class="sanci-week-day/g)||[]).length,7);
+ assert.doesNotMatch(html,/sanci-week-day-empty/);
+ assert.equal((html.match(/sanci-week-global-empty/g)||[]).length,1);
+ assert.match(html,/aria-label="Hétfő, 2026-11-09, nincs adás"/);
+ assert.equal(scheduleSourceQuery(config,'2026-11-09'),scheduleSourceQuery(normalizeScheduleConfig({mode:'week'}),'2026-11-09'));
+ assert.equal(normalizeScheduleConfig({compactEmptyDays:false}).compactEmptyDays,undefined);
+ assert.equal(normalizeScheduleConfig({hideHeading:true}).hideHeading,true);
+ assert.throws(()=>normalizeScheduleConfig({compactEmptyDays:'true'}));
+});

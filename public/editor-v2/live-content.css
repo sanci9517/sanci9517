@@ -21,3 +21,11 @@
 .creator-live-refresh{cursor:pointer;background:color-mix(in srgb,currentColor 8%,transparent)}
 .creator-live-refresh:focus-visible,.creator-live-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .creator-live-refresh[aria-disabled="true"],.creator-live-refresh:disabled{opacity:.7;cursor:default}
+
+/* Visitor mode is presentation only; the authored binding and provider consent
+   stay intact. Hide only a group selected by the scoped live-status runtime. */
+.creator-live-widget[data-creator-live-visitor] [hidden], [data-creator-live-offline-hidden]{display:none!important}
+.creator-live-widget[data-creator-live-visitor]{gap:.5em}
+.creator-live-widget[data-creator-live-visitor] .creator-live-channel{display:none}
+.creator-live-widget[data-creator-live-visitor] .creator-live-provider{margin-inline-start:.35em}
+.creator-live-widget[data-creator-live-visitor] .creator-live-actions:empty{display:none}
