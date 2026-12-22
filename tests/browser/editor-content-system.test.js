@@ -107,9 +107,10 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   for(const type of Object.keys(definitions)){
     await select(type);
     const fields=await editor.locator('.content-schema-field').evaluateAll((elements,type)=>elements.map(field=>{
-      const repeater=field.closest('.content-repeater');
-      const path=type==='table'&&field.dataset.contentKey==='rows'?'rows[][]':
-        (repeater?repeater.dataset.contentKey+'[].':'')+field.dataset.contentKey;
+      const repeaters=[];for(let parent=field;parent;parent=parent.parentElement)if(parent.matches('.content-repeater'))repeaters.unshift(parent);
+      const selfRepeater=field.matches('.content-repeater');
+      const prefix=repeaters.map((repeater,index)=>repeater.dataset.contentKey+(!selfRepeater||index<repeaters.length-1?'[]':'')).join('.');
+      const path=type==='table'&&field.dataset.contentKey==='rows'?'rows[][]':selfRepeater?prefix:(prefix?prefix+'.':'')+field.dataset.contentKey;
       return {contentKey:field.dataset.contentKey,key:field.dataset.inspectorKey,command:field.dataset.inspectorCommand,expected:'props.'+path};
     }),type);
     const plainTextTypes=new Set(['heading','text','button','link']);
@@ -202,14 +203,14 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
         'the header toggle preserves every first-row table cell');
       assert.equal(posts.length,0,'authored table caption and header edits remain local until explicit Save');
     }
-    const repeater=editor.locator('.content-repeater');
-    if(await repeater.count()){
-      const collection=repeater.getAttribute('data-content-key');
+    for(const repeater of await editor.locator('.content-repeater').all()){
+      const key=await repeater.getAttribute('data-inspector-key');
       assert.equal(await repeater.getAttribute('data-inspector-command'),'content.properties.set');
-      assert.equal(await repeater.getAttribute('data-inspector-key'),`props.${await collection}`);
-      for(const action of await repeater.locator('.content-repeater-actions button, :scope > button').all()){
-        assert.equal(await action.getAttribute('data-inspector-command'),'content.properties.set',`${type}/${await action.getAttribute('aria-label')||await action.textContent()} action route`);
-        assert.equal(await action.getAttribute('data-inspector-key'),`props.${await collection}`);
+      assert.ok(key,`${type} repeater has a Page Model route`);
+      const actions=await repeater.evaluate(el=>[...el.querySelectorAll('.content-repeater-actions button, :scope > button')].filter(button=>button.closest('.content-repeater')===el).map(button=>({command:button.dataset.inspectorCommand,key:button.dataset.inspectorKey,label:button.getAttribute('aria-label')||button.textContent})));
+      for(const action of actions){
+        assert.equal(action.command,'content.properties.set',`${type}/${action.label} action route`);
+        assert.equal(action.key,key);
       }
     }
   }

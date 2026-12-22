@@ -439,7 +439,7 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
   };
   const control=(definition,value,save,register,path=definition.key,registerReady=()=>{},readValue=()=>value)=>{
     if(definition.type==='repeater'){
-      const section=document.createElement('details');section.className='content-repeater content-nested-repeater';section.dataset.contentKey=definition.key;section.open=true;route(section,path);
+      const section=document.createElement('details');section.className='content-repeater content-nested-repeater content-schema-field';section.dataset.contentKey=definition.key;section.open=true;route(section,path);
       const summary=document.createElement('summary');summary.textContent=definition.label;section.append(summary);
       const current=()=>{const latest=readValue();return Array.isArray(latest)?latest:[]};
       const rows=current();
@@ -459,9 +459,9 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
           updated[index]={...updated[index],[child.key]:next};return save(updated,typingGroup,asset,render);
         },()=>{},`${path}[].${child.key}`,()=>{},()=>current()[index]?.[child.key]));
         const actions=document.createElement('div');actions.className='content-repeater-actions';
-        const remove=document.createElement('button');remove.type='button';remove.textContent='Eltávolítás';remove.setAttribute('aria-label',`${index+1}. változat eltávolítása`);remove.disabled=Boolean(node.locked);remove.onclick=()=>{const next=structuredClone(current());if(!next[index])return;next.splice(index,1);commitStructure(next,Math.min(index,next.length-1));};actions.append(remove);card.append(actions);section.append(card);
+        const remove=document.createElement('button');remove.type='button';remove.textContent='Eltávolítás';remove.setAttribute('aria-label',`${index+1}. változat eltávolítása`);remove.disabled=Boolean(node.locked);route(remove,path);remove.onclick=()=>{const next=structuredClone(current());if(!next[index])return;next.splice(index,1);commitStructure(next,Math.min(index,next.length-1));};actions.append(remove);card.append(actions);section.append(card);
       });
-      const add=document.createElement('button');add.type='button';add.textContent=definition.label+' hozzáadása';add.disabled=Boolean(node.locked)||rows.length>=(definition.maxItems??40);add.onclick=()=>{const next=structuredClone(current());if(next.length>=(definition.maxItems??40))return;next.push(emptyItem());commitStructure(next,next.length-1);};section.append(add);return section;
+      const add=document.createElement('button');add.type='button';add.textContent=definition.label+' hozzáadása';add.disabled=Boolean(node.locked)||rows.length>=(definition.maxItems??40);route(add,path);add.onclick=()=>{const next=structuredClone(current());if(next.length>=(definition.maxItems??40))return;next.push(emptyItem());commitStructure(next,next.length-1);};section.append(add);return section;
     }
     const wrap=document.createElement('div');wrap.className='field content-schema-field';wrap.dataset.contentKey=definition.key;
     route(wrap,path);
