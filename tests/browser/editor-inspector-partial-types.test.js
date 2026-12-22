@@ -54,7 +54,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Inspector test'}});
     const file=resolve(publicDir,'.'+(url.pathname==='/p/test'?'/visual-page.html':url.pathname));
     if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
-    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
     catch{res.writeHead(404).end()}
   });
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
@@ -253,7 +253,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   // Every registered desktop typography control must share the same
   // registry-backed renderer lifecycle, including the wrapping and spacing
   // fields which were previously only exercised on representative nodes.
-  const typographyValues=editableNodes.map(()=>({fontSize:'20px',fontWeight:'600',lineHeight:'1.75',textAlign:'right',fontFamily:'Georgia',fontStyle:'italic',letterSpacing:'1.5px',textTransform:'uppercase',textDecoration:'underline',textWrap:'pretty',overflowWrap:'break-word',wordSpacing:'1.5px',textIndent:'6px',textShadow:'0 4px 16px #000a'}));
+  const typographyValues=editableNodes.map((_,index)=>({fontSize:'20px',fontWeight:'600',lineHeight:'1.75',textAlign:'right',fontFamily:index===0?'Caveat':'Georgia',fontStyle:index===0?'normal':'italic',letterSpacing:'1.5px',textTransform:'uppercase',textDecoration:'underline',textWrap:'pretty',overflowWrap:'break-word',wordSpacing:'1.5px',textIndent:'6px',textShadow:'0 4px 16px #000a'}));
   const typographyKeys=Object.keys(typographyValues[0]);
   const publishedTypographyBaseline=Object.fromEntries(editableNodes.map(({id})=>{
     const responsive=published.pages[pageId].nodes[id].responsive?.desktop||{};
@@ -262,7 +262,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   const computedTypography=node=>node.evaluate(el=>{const css=getComputedStyle(el);return{fontSize:css.fontSize,fontWeight:css.fontWeight,lineHeight:css.lineHeight,textAlign:css.textAlign,fontFamily:css.fontFamily,fontStyle:css.fontStyle,letterSpacing:css.letterSpacing,textTransform:css.textTransform,textDecoration:css.textDecorationLine,textWrap:css.textWrap,overflowWrap:css.overflowWrap,wordSpacing:css.wordSpacing,textIndent:css.textIndent,textShadow:css.textShadow}});
   const publicTypographyBaseline=Object.fromEntries(await Promise.all(editableNodes.map(async({id})=>[id,await computedTypography(publicNode(id))])));
   const expectedShadow=await editor.evaluate(()=>{const el=document.createElement('span');el.style.textShadow='0 4px 16px #000a';document.body.append(el);const value=getComputedStyle(el).textShadow;el.remove();return value});
-  const expectedTypography={fontSize:'20px',fontWeight:'600',lineHeight:'35px',textAlign:'right',fontFamily:'Georgia',fontStyle:'italic',letterSpacing:'1.5px',textTransform:'uppercase',textDecoration:'underline',textWrap:'pretty',overflowWrap:'break-word',wordSpacing:'1.5px',textIndent:'6px',textShadow:expectedShadow};
+  const expectedTypography=index=>({fontSize:'20px',fontWeight:'600',lineHeight:'35px',textAlign:'right',fontFamily:typographyValues[index].fontFamily,fontStyle:typographyValues[index].fontStyle,letterSpacing:'1.5px',textTransform:'uppercase',textDecoration:'underline',textWrap:'pretty',overflowWrap:'break-word',wordSpacing:'1.5px',textIndent:'6px',textShadow:expectedShadow});
   for(const [index,{type,id}] of editableNodes.entries()){
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
@@ -290,8 +290,10 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     const textIndent=fields.textIndent.locator('.dimension-controls input[type="number"]');
     await textIndent.fill('6');await textIndent.press('Tab');
     await fields.textShadow.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].textShadow);
-    assert.deepEqual(await computedTypography(canvasNode),expectedTypography,`${type}: Inspector typography reaches Canvas`);
+    assert.deepEqual(await computedTypography(canvasNode),expectedTypography(index),`${type}: Inspector typography reaches Canvas`);
   }
+  const caveatFont=await editor.evaluate(async()=>({loaded:(await document.fonts.load('600 20px Caveat','Kézírás próba')).length>0,available:document.fonts.check('600 20px Caveat','Kézírás próba')}));
+  assert.deepEqual(caveatFont,{loaded:true,available:true},'the Editor loads the registered local Caveat font face');
   await editor.locator('#save').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
   for(const [index,{type,id}] of editableNodes.entries()){
@@ -328,7 +330,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
   await viewer.reload();
-  for(const {type,id} of editableNodes)assert.deepEqual(await computedTypography(publicNode(id)),expectedTypography,`${type}: explicit Publish renders the saved typography`);
+  for(const [index,{type,id}] of editableNodes.entries())assert.deepEqual(await computedTypography(publicNode(id)),expectedTypography(index),`${type}: explicit Publish renders the saved typography`);
 
   // Responsive typography overrides must also remain distinct from the
   // published desktop values across every PARTIAL renderer. Exercise all
@@ -341,7 +343,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   const mobileTypographyValues={fontSize:'24px',fontWeight:'700',lineHeight:'1.4',textAlign:'center',fontFamily:'Arial',fontStyle:'normal',letterSpacing:'2px',textTransform:'lowercase',textDecoration:'none',textWrap:'nowrap',overflowWrap:'anywhere',wordSpacing:'2px',textIndent:'12px',textShadow:'0 2px 8px #0006'};
   const mobileTypographyKeys=typographyKeys;
   const mobileShadow=await editor.evaluate(()=>{const el=document.createElement('span');el.style.textShadow='0 2px 8px #0006';document.body.append(el);const value=getComputedStyle(el).textShadow;el.remove();return value});
-  const expectedMobileTypography={...expectedTypography,...mobileTypographyValues,fontSize:'24px',lineHeight:'33.6px',letterSpacing:'2px',wordSpacing:'2px',textIndent:'12px',textShadow:mobileShadow};
+  const expectedMobileTypography={...expectedTypography(0),...mobileTypographyValues,fontSize:'24px',lineHeight:'33.6px',letterSpacing:'2px',wordSpacing:'2px',textIndent:'12px',textShadow:mobileShadow};
   for(const [index,{type,id}] of editableNodes.entries()){
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
@@ -413,7 +415,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     assert.deepEqual(await computedTypography(publicNode(id)),expectedMobileTypography,`${type}: separate Publish applies all mobile typography overrides`);
     assert.equal((await computedTypography(publicNode(id))).fontSize,'24px',`${type}: mobile Publish applies the mobile font-size override`);
   }
-  for(const {type,id} of editableNodes){
+  for(const [index,{type,id}] of editableNodes.entries()){
     await editor.locator(`.node[data-node-id="${id}"]`).evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').first().click();
     const group=inspector.locator('[data-property-id="typography.lineHeight"]').locator('xpath=ancestor::section[1]'),title=group.locator(':scope > .inspector-group-title');
@@ -428,7 +430,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     assert.equal(await lineHeightReset.count(),1,`${type}: mobile line-height exposes inheritance reset`);
     assert.equal(await lineHeightReset.getAttribute('data-property-command'),'responsive.set',`${type}: mobile line-height reset uses responsive command`);
     await lineHeightReset.click();
-    assert.deepEqual(await computedTypography(editor.locator(`.node[data-node-id="${id}"]`)),expectedTypography,`${type}: resets restore the complete desktop typography on mobile Canvas`);
+    assert.deepEqual(await computedTypography(editor.locator(`.node[data-node-id="${id}"]`)),expectedTypography(index),`${type}: resets restore the complete desktop typography on mobile Canvas`);
   }
   const lastTypographyNode=editableNodes.at(-1);
   const lastCanvasTypography=()=>computedTypography(editor.locator(`.node[data-node-id="${lastTypographyNode.id}"]`));
@@ -450,13 +452,13 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
   await viewer.reload();
-  for(const {type,id} of editableNodes){
-    assert.deepEqual(await computedTypography(publicNode(id)),expectedTypography,`${type}: reset Publish restores inherited desktop typography`);
+  for(const [index,{type,id}] of editableNodes.entries()){
+    assert.deepEqual(await computedTypography(publicNode(id)),expectedTypography(index),`${type}: reset Publish restores inherited desktop typography`);
     for(const key of mobileTypographyKeys)assert.equal(published.pages[pageId].nodes[id].responsive.mobile[key],undefined,`${type}: reset Publish removes mobile typography.${key} override`);
   }
   await viewer.setViewportSize({width:1366,height:900});
   await viewer.reload();
-  for(const {type,id} of editableNodes)assert.deepEqual(await computedTypography(publicNode(id)),expectedTypography,`${type}: mobile resets preserve desktop public typography`);
+  for(const [index,{type,id}] of editableNodes.entries())assert.deepEqual(await computedTypography(publicNode(id)),expectedTypography(index),`${type}: mobile resets preserve desktop public typography`);
 
   // The same Inspector route must write a distinct mobile override for every
   // PARTIAL type without replacing its already-published desktop style.

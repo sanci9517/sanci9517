@@ -2294,7 +2294,7 @@ test('Social Links: typed platforms, safe URLs, empty draft, accessible output, 
 });
 
 test('Creator Embed: allowlisted platform URLs, privacy URL, Twitch parent, XSS and Publish contract',async()=>{
- const {parseEmbedSource,normalizeEmbedContent,defaultEmbedContent,buildEmbedUrl,renderEmbedHtml}=await import('../core/creator-embed.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1');
+ const {parseEmbedSource,normalizeEmbedContent,defaultEmbedContent,buildEmbedUrl,renderEmbedHtml}=await import('../core/creator-embed.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1');
  const testId='M7lc1UVf-VE';
  for(const source of [testId,'https://youtu.be/'+testId,'https://www.youtube.com/watch?v='+testId,
   'https://www.youtube.com/shorts/'+testId,'https://www.youtube.com/embed/'+testId]){

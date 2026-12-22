@@ -1,5 +1,5 @@
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1';
-import { normalizePageInteractions } from './page-interactions.js?v=20261208-editor-d-function-v3';
+import { normalizePageInteractions } from './page-interactions.js?v=20261222-res013-font-registry-v1';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageNodes, hasExcessPageChildReferences } from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import { validateRichTextTables } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
@@ -170,7 +170,7 @@ export const RICH_TEXT_MARKS = Object.freeze(new Set([
 // Keep imported and editor-authored font choices predictable and safe in both
 // the editable DOM and the public renderer. These include common Office fonts.
 export const RICH_TEXT_FONT_FAMILIES = Object.freeze([
-  'Arial', 'Aptos', 'Calibri', 'Cambria', 'Georgia', 'Tahoma', 'Trebuchet MS',
+  'Arial', 'Aptos', 'Calibri', 'Cambria', 'Caveat', 'Georgia', 'Tahoma', 'Trebuchet MS',
   'Verdana', 'Times New Roman', 'Courier New', 'system-ui', 'serif', 'sans-serif', 'monospace', 'Inter', 'Bricolage Grotesque'
 ]);
 

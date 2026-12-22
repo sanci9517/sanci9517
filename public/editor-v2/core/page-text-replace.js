@@ -3,10 +3,10 @@
  * canonical command payloads; the caller must rebuild it from the live page
  * immediately before an atomic executeBatch, never mutate the Page Model here.
  */
-import {createDocument,getNode,normalizeRichText} from './schema.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
-import {validateHierarchy,assertValidEditorDocument} from './validation.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
-import {AUTHORED_TABLE_LIMITS,CONTENT_FIELDS,isAuthoredContent,normalizeContentField,validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2';
-import {isStructuredType,normalizeElementContent as normalizeStructuredContent} from './element-content.js?v=20261208-editor-d-function-v3';
+import {createDocument,getNode,normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {validateHierarchy,assertValidEditorDocument} from './validation.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {AUTHORED_TABLE_LIMITS,CONTENT_FIELDS,isAuthoredContent,normalizeContentField,validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2';
+import {isStructuredType,normalizeElementContent as normalizeStructuredContent} from './element-content.js?v=20261222-res013-font-registry-v1';
 import {LAYOUT_TYPES} from './layout-types.js?v=20261203-editor-functional-batch-v1';
 
 export const TEXT_REPLACE_LIMITS=Object.freeze({

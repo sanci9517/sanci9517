@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {NODE_TYPES} from '../core/schema.js?v=20261208-editor-d-function-v3';
-import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261208-editor-d-function-v3';
-import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261208-editor-d-function-v3';
-import {STYLE_MAP} from '../core/canvas-engine.js?v=20261208-editor-d-function-v3';
+import {NODE_TYPES} from '../core/schema.js?v=20261222-res013-font-registry-v1';
+import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261222-res013-font-registry-v1';
+import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261222-res013-font-registry-v1';
+import {STYLE_MAP} from '../core/canvas-engine.js?v=20261222-res013-font-registry-v1';
 import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261216-safe-svg-v1';
 
 test('every declared type exposes its actual registry fields without certifying readiness',()=>{

@@ -1,4 +1,4 @@
-import {PAGE_ACTIONS} from './page-interactions.js?v=20261208-editor-d-function-v3';
+import {PAGE_ACTIONS} from './page-interactions.js?v=20261222-res013-font-registry-v1';
 import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {collectPageAnchorReferences} from './page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
 

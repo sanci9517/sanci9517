@@ -1,4 +1,4 @@
-import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, PAGE_ACTION_MAX_PER_NODE, PAGE_STEP_WAIT_MS, pageStepConditions, PAGE_VISIBILITY_ACTIONS, canTargetPageVisibility } from '../core/page-interactions.js?v=20261208-editor-d-function-v3';
+import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, PAGE_ACTION_MAX_PER_NODE, PAGE_STEP_WAIT_MS, pageStepConditions, PAGE_VISIBILITY_ACTIONS, canTargetPageVisibility } from '../core/page-interactions.js?v=20261222-res013-font-registry-v1';
 
 const ACTION_OPTIONS = Object.freeze(Object.entries(PAGE_ACTIONS).map(([id, definition]) => Object.freeze([id, definition.label])));
 const EVENT_OPTIONS = Object.freeze([
