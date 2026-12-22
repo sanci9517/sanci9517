@@ -20,7 +20,12 @@
 
 ## Kiadás
 
-A runtime commit, exact-SHA CI, production Worker verzió/forgalom, health és source-smoke az éles ellenőrzés után kerül ide.
+- Runtime commit: `d683362256b8b5af3e7b06c7f9281de8cca7adef` (`feat(editor): support authored video captions`), `v2/foundation` push PASS.
+- `npm run deploy:safe` PASS; a kapu ellenőrizte a migrációkat, és nem futtatott D1-migrációt.
+- Production Worker version `f9736cbf-38e2-4ba2-b3e0-75f018157d60`, deployment `c949087d-383e-4b86-95fa-2d82c03b9c58`, traffic **100%**.
+- `/api/health?release=d683362256b8b5af3e7b06c7f9281de8cca7adef` — HTTP 200, `ok: true`.
+- Exact-SHA GitHub workflows: Editor Core #4528 PASS; F0 baseline #2801 PASS; Twitch Integration #3898 PASS; Canonical Plan #1782 PASS; Active Point Audit #1331 PASS; Production Worker source smoke #1032 PASS.
+- A source-smoke az éles publikus fájlok pontos SHA-256 értékét ellenőrizte a commit ellen.
 
 ## Korlát
 

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261222013336-e2f3898c",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-22T01:33:36.638Z",
+  "finished_at": "2026-12-22T01:48:04.108Z",
+  "wall_seconds": 867,
+  "paused_seconds": 0,
+  "measured_seconds": 867,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Authored Video WebVTT mező, privát előnézet és publikált azonos webhelyi track; célzott és teljes Editor, media, browser, typecheck és release-gate tesztek zöldek.",
+  "evidence": [
+    "docs/evidence/editor-d06-authored-video-webvtt-2026-12-22.md"
+  ],
+  "checks": "Editor 769/769; media 148/148; browser 4/4; plan 22/22; traceability 396; typecheck; migration gate; wrangler dry-run",
+  "started_revision": "930500731f4f5bb5f01431120a532df70fac7aa7",
+  "finished_revision": "930500731f4f5bb5f01431120a532df70fac7aa7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
