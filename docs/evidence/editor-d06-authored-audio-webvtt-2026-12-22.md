@@ -23,7 +23,12 @@
 - Production D1 preflight kizárólag `SELECT name, applied_at FROM d1_migrations ORDER BY id DESC LIMIT 5`; **0 rows written**, a legfrissebb migration `0078_media_asset_caption.sql`.
 - `npx wrangler deploy --dry-run` — **PASS**, 562 public asset; nem telepített.
 - A release előtti Worker deployment `c949087d-383e-4b86-95fa-2d82c03b9c58`, verzió `f9736cbf-38e2-4ba2-b3e0-75f018157d60`, traffic **100%**.
-- Az új forráscommit, exact-SHA CI, Worker rollout, health és deployed asset hash ellenőrzése még hátravan.
+- Forráscommit: `e226b9eddba88c06456d837461de7e2580134be4` (`feat(editor): add authored audio WebVTT transcripts`), `v2/foundation` ágra pusholva.
+- `npm run deploy:safe` — **PASS**; nem futott D1 migration. Worker verzió `ff7dbc43-3e45-4074-b487-b704b8e256c9`, deployment `c7062617-8008-445a-8894-8f49697e54e8`, traffic **100%**.
+- Production `/api/health?release=e226b9eddba88c06456d837461de7e2580134be4` — **HTTP 200**, `ok: true`.
+- `Production Worker source smoke`, exact commit `e226b9eddba88c06456d837461de7e2580134be4`, Actions run `50966352769` — **PASS**, telepített publikus asset hash-ek ellenőrizve.
+- A release utáni D1 preflight ugyanazzal a csak olvasó SELECT-tel lefutott: `0078_media_asset_caption.sql` a legfrissebb, **0 rows written**.
+- Exact-SHA Actions futások: F0 baseline `50966352761` — **PASS**; canonical plan `50966352767` — **PASS**; active-point audit `50966352770` — **PASS**; production source smoke `50966352769` — **PASS**; Editor Core `50966352788` — **PASS**; Twitch integration `50966352823` — **PASS**.
 
 ## Korlát
 
