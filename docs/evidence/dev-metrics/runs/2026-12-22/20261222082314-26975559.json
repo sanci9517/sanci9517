@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261222082314-26975559",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-22T08:23:14.996Z",
+  "finished_at": "2026-12-22T08:39:52.502Z",
+  "wall_seconds": 998,
+  "paused_seconds": 0,
+  "measured_seconds": 998,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Added accessible live glyph and label preview to the categorized Editor icon picker; local mobile/desktop lifecycle, release gates, production rollout and exact-SHA CI verified.",
+  "evidence": [
+    "docs/evidence/d06-icons-2026-12-22.md"
+  ],
+  "checks": "Editor Core 115/115; targeted Chromium structured Inspector Save/Publish 1/1; cache bust 19/19; typecheck; migration gate; canonical plan; active audit; plan contract 22/22; traceability 396/396; Wrangler dry-run 562 assets; production D1 read-only zero writes; exact-SHA Editor Core 4537 PASS, all 16 layout shards PASS, F0 2810 PASS, Twitch 3907 PASS, plan 1791 PASS, audit 1339 PASS, production smoke 1040 PASS; Worker 61d90da4 100%, health 200",
+  "started_revision": "455a69b02fdd3f6be8513a7d49f635341228f455",
+  "finished_revision": "1629bae812797e93ce9e243c70c67636316305ca",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
