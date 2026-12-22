@@ -278,7 +278,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     await fields.fontWeight.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].fontWeight);
     await fields.lineHeight.locator('.property-preset').filter({hasText:'Laza · 1.75'}).click();
     await fields.textAlign.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].textAlign);
-    await fields.fontFamily.locator('select:not(.property-token-picker)').first().selectOption(typographyValues[index].fontFamily);
+    await fields.fontFamily.locator('select[aria-required="true"]').first().selectOption(typographyValues[index].fontFamily);
     await fields.fontStyle.locator('select:not(.property-token-picker)').selectOption(typographyValues[index].fontStyle);
     const letterSpacing=fields.letterSpacing.locator('.dimension-controls input[type="number"]');
     await letterSpacing.fill('1.5');await letterSpacing.press('Tab');
@@ -317,7 +317,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     assert.equal(await fields.fontWeight.locator('select:not(.property-token-picker)').inputValue(),typographyValues[index].fontWeight,`${type}: saved font weight survives Editor reload`);
     assert.equal(await fields.lineHeight.locator('input[type="number"]').inputValue(),typographyValues[index].lineHeight,`${type}: saved line height survives Editor reload`);
     assert.equal(await fields.textAlign.locator('select:not(.property-token-picker)').inputValue(),typographyValues[index].textAlign,`${type}: saved alignment survives Editor reload`);
-    assert.equal(await fields.fontFamily.locator('select:not(.property-token-picker)').inputValue(),typographyValues[index].fontFamily,`${type}: saved font family survives Editor reload`);
+    assert.equal(await fields.fontFamily.locator('select[aria-required="true"]').inputValue(),typographyValues[index].fontFamily,`${type}: saved font family survives Editor reload`);
     assert.equal(await fields.fontStyle.locator('select:not(.property-token-picker)').inputValue(),typographyValues[index].fontStyle,`${type}: saved font style survives Editor reload`);
     assert.equal(await fields.letterSpacing.locator('.dimension-controls input[type="number"]').inputValue(),'1.5',`${type}: saved letter spacing survives Editor reload`);
     assert.equal(await fields.textTransform.locator('select:not(.property-token-picker)').inputValue(),typographyValues[index].textTransform,`${type}: saved text transform survives Editor reload`);
@@ -360,7 +360,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     await fields.fontWeight.locator('select:not(.property-token-picker)').selectOption(mobileTypographyValues.fontWeight);
     await fields.lineHeight.locator('.property-preset').filter({hasText:'Kompakt · 1.4'}).click();
     await fields.textAlign.locator('select:not(.property-token-picker)').selectOption(mobileTypographyValues.textAlign);
-    await fields.fontFamily.locator('select:not(.property-token-picker)').selectOption(mobileTypographyValues.fontFamily);
+    await fields.fontFamily.locator('select[aria-required="true"]').selectOption(mobileTypographyValues.fontFamily);
     await fields.fontStyle.locator('select:not(.property-token-picker)').selectOption(mobileTypographyValues.fontStyle);
     const letterSpacing=fields.letterSpacing.locator('.dimension-controls input[type="number"]');
     await letterSpacing.fill('2');await letterSpacing.press('Tab');
