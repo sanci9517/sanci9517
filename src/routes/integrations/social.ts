@@ -7,7 +7,7 @@ import { requestHostSiteBinding,resolvedRequestSite } from "../../core/site-doma
 import { readTwitchConnectionProjection } from "./twitch.ts";
 import { managedLifecycleActor, managedLifecycleActorFence } from "../../core/twitch-managed-bot-admin-authorization.ts";
 import { decryptTwitchToken } from "../../core/twitch-crypto.ts";
-import { completeSocialAuthorization, createSocialAuthorizationUrl, getSocialIntegrationsOverview, getSocialProviderConfig, getSocialProviderConnection, getValidSocialProviderAccessToken, isSocialProvider, revokeSocialProviderConnection } from "../../core/social-integrations.ts";
+import { completeSocialAuthorization, createSocialAuthorizationUrl, getSocialIntegrationsOverview, getSocialProviderConfig, getSocialProviderConnection, getValidSocialProviderAccessToken, isSocialProvider, revokeSocialProviderConnection, listConnectedTikTokVideos } from "../../core/social-integrations.ts";
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from "../../core/twitch-site-ownership.ts";
 import { getTwitchConnection, getValidTwitchAccessToken, revokeTwitchConnection, finalizePendingTwitchDisconnect } from "../../core/twitch-oauth.ts";
 import { readTwitchBroadcastInfo, searchTwitchCategories, TWITCH_BROADCAST_MANAGE_SCOPE, updateTwitchBroadcast, normalizeTwitchBroadcastUpdate, createTwitchStreamMarker, normalizeTwitchStreamMarkerInput } from "../../core/twitch-broadcast.ts";
@@ -32,6 +32,7 @@ import { normalizeTwitchUnbanRequestCursor, normalizeTwitchUnbanRequestId, norma
 import { twitchEventSubAdminRoute } from "./twitch-eventsub-admin.ts";
 import { fencedTwitchRead, twitchExtraRoute, TWITCH_EXTRA_ROUTES, type TwitchExtraRoute } from "./twitch-extra.ts";
 import { error, ok } from "../../core/response.ts";
+import { normalizeTikTokCursor } from "../../core/tiktok-display-api.ts";
 import type { Env } from "../../types/env.ts";
 
 type Provider = "twitch" | "youtube" | "tiktok";
@@ -249,6 +250,24 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
   const provider = providerParam;
   const access = await authorize(request, env, siteId);
   if (access instanceof Response) return access;
+  if (action === "videos" && provider === "tiktok") {
+    if (request.method !== "GET") return error("METHOD_NOT_ALLOWED",405);
+    const url = new URL(request.url), origin = request.headers.get("origin");
+    if ((origin && origin !== url.origin) || ![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))) return error("CSRF_ORIGIN_INVALID",403);
+    if ([...url.searchParams.keys()].some(key => key !== "cursor") || url.searchParams.getAll("cursor").length > 1) return error("TIKTOK_CURSOR_INVALID",400);
+    const cursor = normalizeTikTokCursor(url.searchParams.get("cursor"));
+    if (cursor === null) return error("TIKTOK_CURSOR_INVALID",400);
+    try {
+      const checkActor = async () => { const actor = await requireSiteAdminAccess(request,env,siteId); if (actor instanceof Response || actor.id !== access.user.id) throw Error("SITE_ACCESS_DENIED"); };
+      return ok(await listConnectedTikTokVideos(env,siteId,cursor,checkActor));
+    } catch (cause) {
+      const code=cause instanceof Error?cause.message:"";
+      if (code === "SITE_ACCESS_DENIED" || code === "TIKTOK_VIDEO_SCOPE_REQUIRED") return error(code,403);
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TIKTOK_CONNECTION_CHANGED" || code === "INTEGRATION_REAUTHORIZATION_REQUIRED") return error(code,409);
+      if (code === "TIKTOK_VIDEO_RATE_LIMITED") return error(code,429);
+      return error("TIKTOK_VIDEO_LIST_UNAVAILABLE",502);
+    }
+  }
   if (action === "studio") {
     if (provider !== "youtube") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
     return (await import("./youtube-studio.ts")).youtubeStudioRoute(request, env, siteId);

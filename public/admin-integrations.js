@@ -122,6 +122,51 @@
     "A művelet eredménye nem igazolható. Ne ismételd meg; ellenőrizd a Twitch állapotát és töltsd újra az oldalt." :
     "A Twitch-hozzáférés vagy a kapcsolt fiók megváltozott; töltsd újra az oldalt.";
 
+  function renderTikTokVideoLibrary(card) {
+    const panel = element("section", "tiktok-video-library twitch-insights");
+    panel.setAttribute("aria-label", "Saját TikTok-videók");
+    panel.append(element("h3", "", "Saját TikTok-videók"), element("p", "card-help", "Kérd le a kapcsolt fiók nyilvános videóit. A hivatkozás a Visual Editor TikTok elemébe illeszthető; ha csak videóazonosító van, válaszd a Beágyazás elemet TikTok platformmal. A lista nem tesz közzé semmit."));
+    const status = element("p", "insights-status", "Még nincs betöltve."); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+    const list = element("ul", "tiktok-video-list"); list.setAttribute("aria-label", "TikTok-videók");
+    const get = element("button", "action primary", "Videók betöltése"); get.type = "button";
+    const more = element("button", "action", "Következő videók"); more.type = "button"; more.hidden = true;
+    const editor = element("a", "action", "Visual Editor megnyitása"); editor.href = "/admin/editor";
+    const controls = element("div","card-actions"); controls.append(get, more, editor);
+    panel.append(controls,status,list); card.append(panel);
+    let cursor = null, busy = false; const seen = new Set();
+    function validLink(raw, id) { try { const u = new URL(raw); return u.protocol === "https:" && u.hostname === "www.tiktok.com" && !u.port && !u.username && !u.password && !u.search && !u.hash && /^\/@[A-Za-z0-9._]{1,24}\/video\/\d{1,24}$/u.test(u.pathname) && u.pathname.split("/")[3] === id ? u.href : null; } catch { return null; } }
+    function makeRow(item) {
+      if (!item || typeof item.id !== "string" || !/^\d{1,24}$/u.test(item.id) || typeof item.title !== "string" || seen.has(item.id)) return null;
+      seen.add(item.id); const row = element("li", "tiktok-video-row"); const text = element("div", "insight-video-body"); text.append(element("strong", "", item.title || "TikTok-videó"));
+      const date = new Date(item.publishedAt); if (Number.isFinite(date.valueOf())) text.append(element("time", "", new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium" }).format(date)));
+      if (Number.isSafeInteger(item.durationSeconds) && item.durationSeconds >= 0) text.append(element("span", "", `${item.durationSeconds} mp`));
+      const link = validLink(item.shareUrl,item.id); const source = link || item.id;
+      const code = element("code","",source); code.setAttribute("aria-label", "A Visual Editorba másolható videóhivatkozás vagy azonosító");
+      const copy = element("button", "action", "Másolás az Editorhoz"); copy.type = "button";
+      copy.addEventListener("click",async()=>{ try { await navigator.clipboard.writeText(source); status.textContent = "Kimásolva. Illeszd be a Visual Editor TikTok vagy TikTok-beágyazás elemének forrásmezőjébe."; } catch { status.textContent = "A böngésző nem engedte a másolást. Jelöld ki és másold a megjelenített hivatkozást vagy azonosítót."; }});
+      row.append(text,code,copy);
+      if (link) { const open = element("a","action","Megnézem a TikTokon"); open.href=link;open.target="_blank";open.rel="noopener noreferrer";open.referrerPolicy="no-referrer";row.append(open); }
+      return row;
+    }
+    async function read(append) {
+      if (busy || (append && cursor === null)) return; busy = true; get.disabled = true; more.disabled = true;
+      if (!append) { list.replaceChildren(); seen.clear(); cursor=null; more.hidden=true; }
+      status.textContent = "Videók betöltése…";
+      try {
+        const result = await api("/api/integrations/tiktok/videos" + (append ? "?cursor=" + encodeURIComponent(cursor) : ""));
+        if (!panel.isConnected) return;
+        if (!Array.isArray(result?.items) || result.items.length > 20 || (result.nextCursor !== null && (!Number.isSafeInteger(result.nextCursor) || result.nextCursor < 0 || append && result.nextCursor === cursor))) throw Error("TIKTOK_VIDEO_LIST_UNAVAILABLE");
+        for (const item of result.items) { const row=makeRow(item); if (row) list.append(row); }
+        cursor=result.nextCursor;more.hidden=cursor===null;
+        status.textContent=seen.size ? `${seen.size} nyilvános videó. Válassz egyet, és másold a hivatkozását a szerkesztőbe.` : cursor===null ? "A kapcsolt fióknak nincs nyilvános videója." : "Ezen a lapon nincs megjeleníthető videó. További videók érhetők el.";
+      } catch(cause) {
+        if (!panel.isConnected) return; list.replaceChildren();seen.clear();cursor=null;more.hidden=true;
+        status.textContent= cause?.message === "TIKTOK_VIDEO_RATE_LIMITED" ? "A TikTok most korlátozza a lekérést. Próbáld később." : cause?.message === "TIKTOK_VIDEO_SCOPE_REQUIRED" ? "A videólista jogosultsága nincs engedélyezve." : ["TIKTOK_CONNECTION_CHANGED","INTEGRATION_CONNECTION_NOT_FOUND","INTEGRATION_REAUTHORIZATION_REQUIRED","SITE_ACCESS_DENIED"].includes(cause?.message) ? "A kapcsolat vagy a jogosultság megváltozott. Ellenőrizd a kapcsolatot és töltsd újra az oldalt." : "A TikTok-videólista most nem érhető el. Nem jelenítünk meg korábbi vagy kitalált adatokat.";
+      } finally { busy=false;get.disabled=false;more.disabled=false; }
+    }
+    get.addEventListener("click",()=>void read(false));more.addEventListener("click",()=>void read(true));
+  }
+
   function renderProvider(provider, configured, schemaReady, connection, requestedScopes = [], permissionCatalog = null) {
     const definition = labels[provider];
     const card = element("article", "provider-card");
@@ -171,8 +216,13 @@
     if(isTwitchAdmin){
       const details=element("details","scope-disclosure");details.append(element("summary","",`Technikai scope-lista · ${visibleScopes.filter(scope=>typeof scope==="string").length} tétel`),scopeList);scopes.append(details);
     }else scopes.append(scopeList);
-    if (provider === "tiktok" && granted.includes("video.list")) scopes.append(element("p", "card-help", "A TikTok videólista-hozzáférés meg lett adva."));
-    else if (provider === "tiktok") scopes.append(element("p", "card-help", "Videók nem érhetők el addig, amíg TikTok nem hagyja jóvá a video.list scope-ot."));
+    if (provider === "tiktok") {
+      const videoAllowed = requestedScopes.includes("video.list");
+      scopes.append(element("p", "card-help", videoAllowed && granted.includes("video.list") ? "A TikTok-videólista engedélyezve van." : videoAllowed ? "A videólista használatához adj újra engedélyt a kapcsolt TikTok-fiókra." : "A nyilvános videólista csak TikTok-app-jóváhagyás után kapcsolható be."));
+      if (active && configured && schemaReady && videoAllowed && !granted.includes("video.list")) {
+        const upgrade=element("a","action primary","TikTok-videók engedélyezése");upgrade.href="/api/integrations/tiktok/connect";scopes.append(upgrade);
+      }
+    }
     if (provider === "twitch" && active && (!granted.includes("moderator:read:followers") || !granted.includes("channel:read:subscriptions") || !granted.includes("channel:read:goals"))) {
       scopes.append(element("p", "card-help", "Az élő adat, a VOD-ok és a klipek ettől még elérhetők. A követő-, feliratkozói és Creator Goals adatokhoz csak a hiányzó olvasási jogosultságokat kell külön jóváhagyni."));
     }
@@ -305,6 +355,7 @@
         : "Hiányzó secret: TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET vagy INTEGRATIONS_TOKEN_ENCRYPTION_KEY."));
     if (!schemaReady && provider !== "twitch") card.append(element("p", "card-help", "Az új OAuth-táblák még nincsenek telepítve. Adminisztratív aktiválás szükséges."));
     if (actions.childNodes.length) card.append(actions);
+    if (!isTwitchAdmin && provider === "tiktok" && configured && schemaReady && active && granted.includes("video.list") && requestedScopes.includes("video.list")) renderTikTokVideoLibrary(card);
     if (isTwitchAdmin && provider === "twitch" && active) {
       renderTwitchChatters(card, granted.includes("moderator:read:chatters"));
       renderTwitchChatSettings(card, granted.includes("moderator:read:chat_settings") || granted.includes("moderator:manage:chat_settings"), granted.includes("moderator:manage:chat_settings"), connection.account);

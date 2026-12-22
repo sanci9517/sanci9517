@@ -187,9 +187,9 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261212-setup-disclosure-v1">/,
+  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261222-tiktok-display-v2">/,
     "the Twitch Management UI must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261211-connections-v3" defer><\/script>/,
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261222-tiktok-display-v2" defer><\/script>/,
     "the shared provider UI must use the current versioned Admin script after YouTube integration changes");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);

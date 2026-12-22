@@ -9,7 +9,8 @@ import {
   getSocialProviderConnection,
   getSocialProviderScopes,
   getValidSocialProviderAccessToken,
-  revokeSocialProviderConnection
+  revokeSocialProviderConnection,
+  listConnectedTikTokVideos
 } from "../src/core/social-integrations.ts";
 import { decryptIntegrationToken, encryptIntegrationToken, hashIntegrationOAuthState } from "../src/core/integration-crypto.ts";
 
@@ -41,7 +42,7 @@ function d1Fake({stateRow = { id: "oauth-state" }, consumeChanges = 1, allRows =
         bind(...args) { values = args; statement.values = values; return statement; },
         async first() {
           if (sql.includes("FROM social_provider_oauth_states")) return fake.stateRow;
-          if (sql.includes("FROM social_provider_connections")) return fake.allRows[0] || null;
+          if (sql.includes("FROM social_provider_connections")) return fake.allRows[0] ? { ...fake.allRows[0] } : null;
           return null;
         },
         async all() {
@@ -56,6 +57,24 @@ function d1Fake({stateRow = { id: "oauth-state" }, consumeChanges = 1, allRows =
               accountName: values[5], avatarUrl: values[6], accessCiphertext: values[7], accessIv: values[8], refreshCiphertext: values[9],
               refreshIv: values[10], scopesJson: values[11], expiresAt: values[12], refreshExpiresAt: values[13], status: "connected",
               refreshLockToken: null, refreshLockUntil: null, lastValidatedAt: null, lastErrorCode: null }];
+          }
+          if (sql.includes("SET refresh_lock_token=?")) {
+            const row = fake.allRows[0];
+            if (!row || row.id !== values[2] || row.siteId !== values[3] || row.refreshLockToken) return { meta: { changes: 0 } };
+            row.refreshLockToken = values[0]; row.refreshLockUntil = values[1];
+          }
+          if (sql.includes("SET access_token_ciphertext=?")) {
+            const row = fake.allRows[0];
+            if (!row || row.id !== values[7] || row.siteId !== values[8] || row.refreshLockToken !== values[9]) return { meta: { changes: 0 } };
+            Object.assign(row, { accessCiphertext: values[0], accessIv: values[1], refreshCiphertext: values[2] ?? row.refreshCiphertext,
+              refreshIv: values[3] ?? row.refreshIv, scopesJson: values[4], expiresAt: values[5], refreshExpiresAt: values[6],
+              refreshLockToken: null, refreshLockUntil: null });
+          }
+          if (sql.includes("SET status=?,last_error_code=?")) {
+            const row = fake.allRows[0];
+            if (row && row.id === values[2] && row.siteId === values[3] && row.refreshLockToken === values[4]) {
+              Object.assign(row, { status: values[0], lastErrorCode: values[1], refreshLockToken: null, refreshLockUntil: null });
+            }
           }
           if (sql.includes("SET status='revoked'")) {
             if (fake.allRows[0]?.id !== values[0]) return { meta: { changes: 0 } };
@@ -438,4 +457,151 @@ test("YouTube analytics callback fails closed when scope or matching channel is 
   await assert.rejects(finish,/INTEGRATION_SCOPES_INSUFFICIENT/);assert.equal(profileCalls,0);assert.equal(db.writes.length,0);
   scope=[read,write,analytics].join(" ");channelId="channel-b";await assert.rejects(finish,/INTEGRATION_ACCOUNT_MISMATCH/);assert.equal(db.writes.length,0);
   channelId="channel-a";await finish();assert.equal(db.writes.length,1);assert.deepEqual(new Set(JSON.parse(db.writes[0].values[8])),new Set([read,write,analytics]));
+});
+
+
+// TikTok's current OAuth v2 docs define top-level token fields; /user/info/
+// intentionally retains its different data.user envelope.
+const tikTokTokens = (overrides = {}) => ({
+  access_token: "tt-access", refresh_token: "tt-refresh", expires_in: 7200,
+  refresh_expires_in: 15552000, open_id: "tt-owner-1", token_type: "Bearer",
+  scope: "user.info.basic,video.list", ...overrides
+});
+const tikTokProfile = (id = "tt-owner-1") => ({ data: { user: { open_id: id,
+  display_name: "Test creator", avatar_url: "https://example.test/avatar.png" } }, error: { code: "ok" } });
+const ttResponse = (body, status = 200) => new Response(JSON.stringify(body), { status });
+const ttCallback = (env) => completeSocialAuthorization(new Request("https://creator.example.test/api/integrations/tiktok/callback"),
+  env, "tiktok", "auth-code", "A".repeat(43), "admin-a", "site-a");
+
+test("TikTok v2 exchanges direct token JSON, reads the matching profile, and persists only ciphertext", async t => {
+  const oldFetch = globalThis.fetch; t.after(() => { globalThis.fetch = oldFetch; });
+  const requests = [];
+  globalThis.fetch = async (input, init) => {
+    requests.push([String(input), init]);
+    if (String(input).endsWith("/v2/oauth/token/")) return ttResponse(tikTokTokens());
+    if (String(input).includes("/v2/user/info/")) return ttResponse(tikTokProfile());
+    throw Error("unexpected provider call");
+  };
+  const db = d1Fake(); const env = { ...baseEnv(), DB: db, TIKTOK_VIDEO_LIST_APPROVED: "enabled" };
+  await ttCallback(env);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0][1].body.get("redirect_uri"), "https://creator.example.test/api/integrations/tiktok/callback");
+  assert.equal(requests[0][1].body.get("grant_type"), "authorization_code");
+  assert.equal(requests[1][1].headers.authorization, "Bearer tt-access");
+  const row = db.allRows[0];
+  assert.equal(row.accountId, "tt-owner-1");
+  assert.deepEqual(JSON.parse(row.scopesJson), ["user.info.basic", "video.list"]);
+  assert.equal(await decryptIntegrationToken(SECRET, row.accessCiphertext, row.accessIv), "tt-access");
+  assert.equal(await decryptIntegrationToken(SECRET, row.refreshCiphertext, row.refreshIv), "tt-refresh");
+  assert.notEqual(row.refreshCiphertext, "tt-refresh");
+});
+
+test("TikTok v2 rejects error envelopes, legacy wrappers, missing scope and mismatched profile identities before persistence", async t => {
+  const oldFetch = globalThis.fetch; t.after(() => { globalThis.fetch = oldFetch; });
+  for (const [body, profileId, error, calls] of [
+    [{ ...tikTokTokens(), error: "invalid_request" }, "tt-owner-1", /INTEGRATION_TOKEN_RESPONSE_INVALID/, 1],
+    [{ data: tikTokTokens() }, "tt-owner-1", /INTEGRATION_TOKEN_RESPONSE_INVALID/, 1],
+    [tikTokTokens({ scope: "video.list" }), "tt-owner-1", /INTEGRATION_SCOPES_INSUFFICIENT/, 1],
+    [tikTokTokens(), "different-account", /INTEGRATION_ACCOUNT_MISMATCH/, 2]
+  ]) {
+    let n = 0;
+    globalThis.fetch = async input => { n++; return String(input).includes("/oauth/token/") ? ttResponse(body) : ttResponse(tikTokProfile(profileId)); };
+    const db = d1Fake();
+    await assert.rejects(() => ttCallback({ ...baseEnv(), DB: db }), error);
+    assert.equal(n, calls);
+    assert.equal(db.allRows.length, 0);
+  }
+});
+
+test("TikTok refresh rotates both encrypted tokens and rejects a different OAuth account", async t => {
+  const oldFetch = globalThis.fetch; t.after(() => { globalThis.fetch = oldFetch; });
+  globalThis.fetch = async input => String(input).includes("/oauth/token/") ? ttResponse(tikTokTokens()) : ttResponse(tikTokProfile());
+  const db = d1Fake(); const env = { ...baseEnv(), DB: db };
+  await ttCallback(env);
+  db.allRows[0].expiresAt = "2000-01-01T00:00:00.000Z";
+  globalThis.fetch = async (input, init) => {
+    assert.equal(String(input), "https://open.tiktokapis.com/v2/oauth/token/");
+    assert.equal(init.body.get("grant_type"), "refresh_token");
+    assert.equal(init.body.get("refresh_token"), "tt-refresh");
+    return ttResponse(tikTokTokens({ access_token: "tt-access-2", refresh_token: "tt-refresh-2" }));
+  };
+  assert.equal(await getValidSocialProviderAccessToken(env, "tiktok", "site-a"), "tt-access-2");
+  const row = db.allRows[0];
+  assert.equal(await decryptIntegrationToken(SECRET, row.refreshCiphertext, row.refreshIv), "tt-refresh-2");
+  row.expiresAt = "2000-01-01T00:00:00.000Z";
+  globalThis.fetch = async () => ttResponse(tikTokTokens({ open_id: "foreign-owner", access_token: "foreign-token" }));
+  await assert.rejects(() => getValidSocialProviderAccessToken(env, "tiktok", "site-a"), /INTEGRATION_REAUTHORIZATION_REQUIRED/);
+  assert.equal(row.status, "reauthorization_required");
+  assert.equal(await decryptIntegrationToken(SECRET, row.accessCiphertext, row.accessIv), "tt-access-2");
+});
+
+test("TikTok disconnect sends the access token; provider errors retain the connection and successful revoke clears tokens", async t => {
+  const oldFetch = globalThis.fetch; t.after(() => { globalThis.fetch = oldFetch; });
+  globalThis.fetch = async input => String(input).includes("/oauth/token/") ? ttResponse(tikTokTokens()) : ttResponse(tikTokProfile());
+  const db = d1Fake(); const env = { ...baseEnv(), DB: db };
+  await ttCallback(env);
+  let calls = 0; let reject = true;
+  globalThis.fetch = async (input, init) => {
+    calls++;
+    assert.equal(String(input), "https://open.tiktokapis.com/v2/oauth/revoke/");
+    assert.equal(init.body.get("token"), "tt-access");
+    assert.notEqual(init.body.get("token"), "tt-refresh");
+    return reject ? ttResponse({ error: "invalid_request" }) : ttResponse({});
+  };
+  await assert.rejects(() => revokeSocialProviderConnection(env, "tiktok", "site-a"), /INTEGRATION_REVOCATION_FAILED/);
+  assert.equal(db.allRows[0].status, "connected");
+  reject = false;
+  await revokeSocialProviderConnection(env, "tiktok", "site-a");
+  assert.equal(db.allRows[0].status, "revoked");
+  assert.equal(db.allRows[0].accessCiphertext, "");
+  assert.equal(db.allRows[0].refreshCiphertext, "");
+  await revokeSocialProviderConnection(env, "tiktok", "site-a");
+  assert.equal(calls, 2);
+});
+
+test("TikTok disconnect with expired access refreshes before revoking the new access token", async t => {
+  const oldFetch = globalThis.fetch; t.after(() => { globalThis.fetch = oldFetch; });
+  globalThis.fetch = async input => String(input).includes("/oauth/token/") ? ttResponse(tikTokTokens()) : ttResponse(tikTokProfile());
+  const db = d1Fake(); const env = { ...baseEnv(), DB: db };
+  await ttCallback(env);
+  db.allRows[0].expiresAt = "2000-01-01T00:00:00.000Z";
+  const calls = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push(String(input));
+    if (String(input).includes("/oauth/token/")) return ttResponse(tikTokTokens({access_token: "fresh-access", refresh_token: "fresh-refresh"}));
+    assert.equal(init.body.get("token"), "fresh-access");
+    return new Response(null, {status: 200});
+  };
+  await revokeSocialProviderConnection(env, "tiktok", "site-a");
+  assert.deepEqual(calls, ["https://open.tiktokapis.com/v2/oauth/token/", "https://open.tiktokapis.com/v2/oauth/revoke/"]);
+  assert.equal(db.allRows[0].status, "revoked");
+});
+
+
+test("TikTok video library requires platform approval and actual granted scope, and releases only normalized public records", async t=>{
+  const oldFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=oldFetch});
+  globalThis.fetch=async input=>String(input).includes("/oauth/token/")?ttResponse(tikTokTokens()):ttResponse(tikTokProfile());
+  const db=d1Fake();const env={...baseEnv(),DB:db,TIKTOK_VIDEO_LIST_APPROVED:"enabled"};await ttCallback(env);
+  let calls=0;let actorChecks=0;
+  globalThis.fetch=async(input,init)=>{calls++;const u=new URL(String(input));assert.equal(u.origin,"https://open.tiktokapis.com");assert.equal(u.pathname,"/v2/video/list/");
+    assert.equal(init.redirect,"error");assert.equal(init.method,"POST");assert.equal(init.headers.authorization,"Bearer tt-access");
+    assert.deepEqual(JSON.parse(init.body),{max_count:20,cursor:123});
+    return ttResponse({data:{videos:[{id:"1234567890123456789",title:"A clip",create_time:1700000000,duration:20,share_url:"https://www.tiktok.com/@creator/video/1234567890123456789?utm_source=tracking",embed_html:"<script>alert(1)</script>",private_material:"not returned"}],cursor:456,has_more:true},error:{code:"ok"}});};
+  const result=await listConnectedTikTokVideos(env,"site-a",123,async()=>{actorChecks++});
+  assert.equal(calls,1);assert.equal(actorChecks,3);assert.deepEqual(result,{items:[{id:"1234567890123456789",title:"A clip",publishedAt:new Date(1700000000000).toISOString(),durationSeconds:20,shareUrl:"https://www.tiktok.com/@creator/video/1234567890123456789"}],nextCursor:456});
+  await assert.rejects(()=>listConnectedTikTokVideos({...env,TIKTOK_VIDEO_LIST_APPROVED:"disabled"},"site-a",undefined,async()=>{}),/TIKTOK_VIDEO_SCOPE_REQUIRED/);
+  db.allRows[0].scopesJson='["user.info.basic"]';
+  await assert.rejects(()=>listConnectedTikTokVideos(env,"site-a",undefined,async()=>{}),/TIKTOK_VIDEO_SCOPE_REQUIRED/);
+  assert.equal(calls,1);
+});
+
+test("TikTok video response fails closed if admission changes after request",async t=>{
+  const oldFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=oldFetch});
+  globalThis.fetch=async input=>String(input).includes("/oauth/token/")?ttResponse(tikTokTokens()):ttResponse(tikTokProfile());
+  const db=d1Fake();const env={...baseEnv(),DB:db,TIKTOK_VIDEO_LIST_APPROVED:"enabled"};await ttCallback(env);
+  const response={data:{videos:[],cursor:0,has_more:false},error:{code:"ok"}};
+  globalThis.fetch=async()=>{db.allRows[0].id="new-connection";return ttResponse(response)};
+  await assert.rejects(()=>listConnectedTikTokVideos(env,"site-a",undefined,async()=>{}),/TIKTOK_CONNECTION_CHANGED/);
+  globalThis.fetch=async()=>ttResponse(response);let checks=0;
+  await assert.rejects(()=>listConnectedTikTokVideos(env,"site-a",undefined,async()=>{if(++checks===3)throw Error("SITE_ACCESS_DENIED")}),/SITE_ACCESS_DENIED/);
 });

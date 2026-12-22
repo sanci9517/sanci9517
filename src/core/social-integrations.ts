@@ -1,4 +1,5 @@
 import type { Env } from "../types/env.ts";
+import { fetchTikTokVideoPage, type TikTokVideoPage } from "./tiktok-display-api.ts";
 import { decryptIntegrationToken, encryptIntegrationToken, hashIntegrationOAuthState } from "./integration-crypto.ts";
 
 export type SocialProvider = "youtube" | "tiktok";
@@ -104,8 +105,9 @@ async function exchangeCode(request: Request, env: Env, provider: SocialProvider
   });
   const response = await postForm(provider === "youtube" ? "https://oauth2.googleapis.com/token" : "https://open.tiktokapis.com/v2/oauth/token/", body);
   if (!response.ok) throw new Error("INTEGRATION_TOKEN_EXCHANGE_FAILED");
-  const result = await response.json() as OAuthTokens | { data?: OAuthTokens; error?: { code?: string } };
-  const tokens = provider === "tiktok" ? (result as { data?: OAuthTokens }).data : result as OAuthTokens;
+  const result: unknown = await response.json();
+  // TikTok OAuth v2 returns token fields at the top level, unlike its user-info API.
+  const tokens = provider === "tiktok" ? readTikTokOAuthTokens(result) : result as OAuthTokens;
   if (!tokens?.access_token || !tokens.refresh_token || !Number.isFinite(tokens.expires_in) || Number(tokens.expires_in) <= 0) {
     throw new Error("INTEGRATION_TOKEN_RESPONSE_INVALID");
   }
@@ -140,6 +142,21 @@ async function fetchProfile(provider: SocialProvider, accessToken: string): Prom
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Token endpoint v2 has a top-level success/error contract. Never accept tokens
+// from a provider error envelope, an unrelated identity, or a legacy data wrapper.
+function readTikTokOAuthTokens(result: unknown): OAuthTokens | undefined {
+  if (!isRecord(result) || (result.error !== undefined && result.error !== "ok" && result.error !== "")) return undefined;
+  if (typeof result.access_token !== "string" || !result.access_token ||
+      typeof result.refresh_token !== "string" || !result.refresh_token ||
+      typeof result.open_id !== "string" || !result.open_id || result.open_id.length > 200 ||
+      typeof result.token_type !== "string" || result.token_type.toLowerCase() !== "bearer" ||
+      typeof result.expires_in !== "number" || !Number.isSafeInteger(result.expires_in) || result.expires_in <= 0 || result.expires_in > 365 * 86400 ||
+      typeof result.refresh_expires_in !== "number" || !Number.isSafeInteger(result.refresh_expires_in) || result.refresh_expires_in <= 0 || result.refresh_expires_in > 10 * 365 * 86400 ||
+      typeof result.scope !== "string" || !result.scope.trim()) return undefined;
+  return { access_token: result.access_token, refresh_token: result.refresh_token, open_id: result.open_id,
+    expires_in: result.expires_in, refresh_expires_in: result.refresh_expires_in, scope: result.scope };
 }
 
 function normalizeScopes(value: OAuthTokens["scope"]): string[] {
@@ -180,6 +197,7 @@ export async function completeSocialAuthorization(request: Request, env: Env, pr
   if (managementId && (!previous || previous.id !== managementId || !["connected","reauthorization_required"].includes(previous.status))) throw new Error("INTEGRATION_OAUTH_STATE_INVALID");
   if (previous && (!scopes.includes(YOUTUBE_MANAGEMENT_SCOPE) || analyticsUpgrade && !scopes.includes(YOUTUBE_ANALYTICS_SCOPE) || !normalizeScopes(JSON.parse(previous.scopesJson)).every(scope => scopes.includes(scope)))) throw new Error("INTEGRATION_SCOPES_INSUFFICIENT");
   const profile = await fetchProfile(provider, tokens.access_token!);
+  if (provider === "tiktok" && tokens.open_id !== profile.id) throw new Error("INTEGRATION_ACCOUNT_MISMATCH");
   if (previous && profile.id !== previous.accountId) throw new Error("INTEGRATION_ACCOUNT_MISMATCH");
   const access = await encryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, tokens.access_token!);
   const refresh = await encryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, tokens.refresh_token!);
@@ -265,8 +283,8 @@ async function refreshAccessToken(env: Env, provider: SocialProvider, refreshTok
     ...(provider === "youtube" ? { client_id: env.YOUTUBE_CLIENT_ID!, client_secret: env.YOUTUBE_CLIENT_SECRET! } : { client_key: env.TIKTOK_CLIENT_KEY!, client_secret: env.TIKTOK_CLIENT_SECRET! }) });
   const response = await postForm(provider === "youtube" ? "https://oauth2.googleapis.com/token" : "https://open.tiktokapis.com/v2/oauth/token/", body);
   if (!response.ok) throw new Error("INTEGRATION_REAUTHORIZATION_REQUIRED");
-  const json = await response.json() as OAuthTokens | { data?: OAuthTokens };
-  const tokens = provider === "tiktok" ? (json as { data?: OAuthTokens }).data : json as OAuthTokens;
+  const json: unknown = await response.json();
+  const tokens = provider === "tiktok" ? readTikTokOAuthTokens(json) : json as OAuthTokens;
   if (!tokens?.access_token || !Number.isFinite(tokens.expires_in) || Number(tokens.expires_in) <= 0 || provider === "tiktok" && !tokens.refresh_token) {
     throw new Error("INTEGRATION_REAUTHORIZATION_REQUIRED");
   }
@@ -298,6 +316,7 @@ export async function getValidSocialProviderAccessToken(env: Env, provider: Soci
   try {
     const refreshToken = await decryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, connection.refreshCiphertext, connection.refreshIv);
     const tokens = await refreshAccessToken(env, provider, refreshToken);
+    if (provider === "tiktok" && tokens.open_id !== connection.accountId) throw new Error("INTEGRATION_REAUTHORIZATION_REQUIRED");
     const access = await encryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, tokens.access_token!);
     const nextRefresh = tokens.refresh_token ? await encryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, tokens.refresh_token) : null;
     const refreshedScopes = normalizeScopes(tokens.scope);
@@ -325,17 +344,61 @@ export async function revokeSocialProviderConnection(env: Env, provider: SocialP
   const connection = await readConnection(env, provider, siteId);
   if (!connection) return;
   if (!isSocialProviderConfigured(provider, env)) throw new Error("INTEGRATION_NOT_CONFIGURED");
-  const refreshToken = await decryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, connection.refreshCiphertext, connection.refreshIv);
+  if (connection.status === "revoked") return;
   let response: Response;
   if (provider === "youtube") {
+    const refreshToken = await decryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, connection.refreshCiphertext, connection.refreshIv);
     response = await postForm("https://oauth2.googleapis.com/revoke", new URLSearchParams({ token: refreshToken }));
   } else {
-    response = await postForm("https://open.tiktokapis.com/v2/oauth/revoke/", new URLSearchParams({ client_key: env.TIKTOK_CLIENT_KEY!, client_secret: env.TIKTOK_CLIENT_SECRET!, token: refreshToken }));
+    // TikTok v2 revokes an access token, not a refresh token. Refresh only
+    // when required, then verify the exact initiating connection still owns it.
+    const token = Date.parse(connection.expiresAt) > Date.now()
+      ? await decryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, connection.accessCiphertext, connection.accessIv)
+      : await getValidSocialProviderAccessToken(env, provider, siteId);
+    const current = await readConnection(env, provider, siteId);
+    if (!current || current.id !== connection.id || current.accountId !== connection.accountId || current.status === "revoked" ||
+        current.refreshLockToken || await decryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, current.accessCiphertext, current.accessIv) !== token)
+      throw new Error("INTEGRATION_REVOCATION_FAILED");
+    response = await postForm("https://open.tiktokapis.com/v2/oauth/revoke/", new URLSearchParams({ client_key: env.TIKTOK_CLIENT_KEY!, client_secret: env.TIKTOK_CLIENT_SECRET!, token }));
   }
   if (!response.ok) throw new Error("INTEGRATION_REVOCATION_FAILED");
-  await env.DB.prepare(`UPDATE social_provider_connections SET status='revoked',access_token_ciphertext='',access_token_iv='',refresh_token_ciphertext='',refresh_token_iv='',
+  if (provider === "tiktok") {
+    // The documented success response is empty or {}. An HTTP 200 carrying
+    // an error must not be reported as a successful provider revocation.
+    const raw = (await response.text()).trim();
+    if (raw) {
+      let body: unknown;
+      try { body = JSON.parse(raw); } catch { throw new Error("INTEGRATION_REVOCATION_FAILED"); }
+      if (!isRecord(body) || Object.keys(body).length !== 0) throw new Error("INTEGRATION_REVOCATION_FAILED");
+    }
+  }
+  const revoked = await env.DB.prepare(`UPDATE social_provider_connections SET status='revoked',access_token_ciphertext='',access_token_iv='',refresh_token_ciphertext='',refresh_token_iv='',
     last_error_code=NULL,refresh_lock_token=NULL,refresh_lock_until=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=?`)
     .bind(connection.id, siteId).run();
+  if (provider === "tiktok" && revoked.meta.changes !== 1) throw Error("INTEGRATION_REVOCATION_FAILED");
+}
+
+/** Admin-only, permission-gated read. The caller must fence the request's
+ * current site administrator before and after the provider request. */
+export async function listConnectedTikTokVideos(env: Env, siteId: string, cursor: number | undefined, checkActor: () => Promise<void>): Promise<TikTokVideoPage> {
+  if (env.TIKTOK_VIDEO_LIST_APPROVED !== "enabled") throw Error("TIKTOK_VIDEO_SCOPE_REQUIRED");
+  const original = await readConnection(env, "tiktok", siteId);
+  if (!original || original.status !== "connected") throw Error("INTEGRATION_CONNECTION_NOT_FOUND");
+  const hasScope = (row: ConnectionRow) => { try { return connectionHasRequiredScopes("tiktok",row.scopesJson) && normalizeScopes(JSON.parse(row.scopesJson)).includes("video.list"); } catch { return false; } };
+  if (!hasScope(original)) throw Error("TIKTOK_VIDEO_SCOPE_REQUIRED");
+  await checkActor();
+  const token = await getValidSocialProviderAccessToken(env,"tiktok",siteId);
+  const current = await readConnection(env,"tiktok",siteId);
+  if (!current || current.id !== original.id || current.accountId !== original.accountId || current.status !== "connected" || !hasScope(current) ||
+    current.refreshLockToken || await decryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!,current.accessCiphertext,current.accessIv) !== token)
+    throw Error("TIKTOK_CONNECTION_CHANGED");
+  await checkActor();
+  const result = await fetchTikTokVideoPage(token,cursor);
+  const after = await readConnection(env,"tiktok",siteId);
+  if (env.TIKTOK_VIDEO_LIST_APPROVED !== "enabled" || !after || after.id !== current.id || after.accountId !== current.accountId || after.status !== "connected" ||
+    !hasScope(after) || after.accessCiphertext !== current.accessCiphertext || after.accessIv !== current.accessIv || after.refreshLockToken) throw Error("TIKTOK_CONNECTION_CHANGED");
+  await checkActor();
+  return result;
 }
 
 export function getSocialProviderConfig(env: Env, provider: SocialProvider) {
