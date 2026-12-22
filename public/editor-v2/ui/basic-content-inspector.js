@@ -22,11 +22,18 @@ export function renderBasicContentInspector(node,apply,{pending=()=>{}}={}){
   const searchLabel=document.createElement('label');searchLabel.className='field icon-search-field';searchLabel.append(document.createTextNode('Ikon keresése'));
   const search=document.createElement('input');search.type='search';search.autocomplete='off';search.setAttribute('aria-label','Ikon keresése');search.disabled=Boolean(node.locked);searchLabel.append(search);section.append(searchLabel);
   const select=route(document.createElement('select'),'icon');select.setAttribute('aria-label','Ikon');select.disabled=Boolean(node.locked);
+  const preview=document.createElement('div');preview.className='icon-choice-preview';preview.setAttribute('role','img');
+  const previewGlyph=document.createElement('span');previewGlyph.className='icon-choice-preview-glyph';previewGlyph.setAttribute('aria-hidden','true');
+  const previewLabel=document.createElement('span');previewLabel.className='icon-choice-preview-label';preview.append(previewGlyph,previewLabel);section.append(preview);
   const currentIcon=typeof model.icon==='string'&&model.icon?model.icon:'star';
   const hasUnsupportedIcon=!isSupportedIcon(currentIcon);
   const searchKey=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('hu').replace(/[^a-z0-9]/g,'');
   const renderChoices=()=>{
    const selected=select.value||currentIcon,query=searchKey(search.value);
+   const previewChoice=ICON_CHOICES.find(icon=>icon.id===selected);
+   previewGlyph.textContent=previewChoice?.glyph||'◇';
+   previewLabel.textContent=previewChoice?.label||`Nem támogatott ikon (${selected.slice(0,80)})`;
+   preview.setAttribute('aria-label',`Ikon előnézete: ${previewLabel.textContent}`);
    select.replaceChildren();
    if(hasUnsupportedIcon){const legacy=document.createElement('option');legacy.value=currentIcon;legacy.disabled=true;legacy.textContent=`Nem támogatott ikon (${currentIcon.slice(0,80)})`;select.append(legacy)}
    const matches=ICON_CHOICES.filter(icon=>!query||searchKey(`${icon.id} ${icon.label} ${icon.category}`).includes(query));

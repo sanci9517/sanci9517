@@ -455,9 +455,14 @@ test('structured Inspector editing survives Save, Publish and public interaction
  await select(ids.icon);
  const iconPicker=editor.locator('.basic-content-inspector').getByRole('combobox',{name:'Ikon',exact:true});
  const iconSearch=editor.locator('.basic-content-inspector').getByRole('searchbox',{name:'Ikon keresése',exact:true});
+ const iconPreview=editor.locator('.basic-content-inspector .icon-choice-preview');
+ const selectedIconId=await iconPicker.inputValue(),initialIcon=ICON_CHOICES.find(icon=>icon.id===selectedIconId);
  assert.deepEqual(await iconPicker.evaluate(el=>{const route=el.closest('[data-inspector-command]');return {command:route?.dataset.inspectorCommand,key:route?.dataset.inspectorKey}}),{command:'element.update',key:'props.icon'});
+ assert.equal(await iconPreview.getAttribute('aria-label'),`Ikon előnézete: ${initialIcon.label}`);
+ assert.equal(await iconPreview.locator('.icon-choice-preview-glyph').textContent(),initialIcon.glyph);
  await iconSearch.fill('email');
  assert.deepEqual((await iconPicker.locator('option').evaluateAll(options=>options.filter(option=>option.value).map(option=>option.value))).sort(),[await iconPicker.inputValue(),'mail'].sort(),'icon search matches stable IDs and keeps the selection control keyboard-native');
+ assert.equal(await iconPreview.getAttribute('aria-label'),`Ikon előnézete: ${initialIcon.label}`,'search filtering does not change the authored preview');
  await iconSearch.fill('kapcsolat');
  assert.deepEqual((await iconPicker.locator('option').evaluateAll(options=>options.filter(option=>option.value).map(option=>option.value))).sort(),[...ICON_CHOICES.filter(icon=>icon.category==='Kapcsolat').map(icon=>icon.id),await iconPicker.inputValue()].sort(),'icon search also filters by category and preserves the current icon');
  await iconSearch.fill('nincs ilyen');
@@ -470,6 +475,8 @@ test('structured Inspector editing survives Save, Publish and public interaction
    'the Icon Inspector exposes exactly the canonical, server-validated icon registry');
   for(const choice of ICON_CHOICES){
    await iconPicker.selectOption(choice.id);
+   assert.equal(await iconPreview.getAttribute('aria-label'),`Ikon előnézete: ${choice.label}`);
+   assert.equal(await iconPreview.locator('.icon-choice-preview-glyph').textContent(),choice.glyph);
    assert.equal(await editor.locator('.node[data-node-id="'+ids.icon+'"] .visual-icon').textContent(),choice.glyph,
     `selecting ${choice.id} renders the same registered glyph on the canvas at ${width}px`);
   }
@@ -896,7 +903,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.ok(await mobile.evaluate(el=>getComputedStyle(el).minHeight==='44px'));
  await editor.screenshot({path:'/tmp/creator-ux-p0-structured-mobile.png'});
  const recovery=await editor.evaluate(async()=>{
-  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261222-editor-icon-search-v1');const results=[];
+  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261222-editor-icon-preview-v1');const results=[];
   for(const type of ['badge','quote','icon'])for(const mode of ['false','throw']){
    const original={text:'Mentett szöveg',attribution:'Mentett szerző',icon:'heart',label:'Mentett leírás',unknown:{keep:'same'}};
    const node={id:'basic-recovery',type,props:structuredClone(original)};let allow=false,accepted,guard;
@@ -921,7 +928,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  });
  for(const result of recovery)for(const key of ['rejected','escaped','fresh','unchanged','lockedSafe'])assert.equal(result[key],true,JSON.stringify(result));
  const legacyIconRecovery=await editor.evaluate(async()=>{
-  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261222-editor-icon-search-v1');
+  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261222-editor-icon-preview-v1');
   const original={icon:'old-camera-v1',label:'Megőrzendő képleírás'},node={id:'legacy-icon',type:'icon',props:{...original}};
   let calls=0,accepted;
   const panel=renderBasicContentInspector(node,next=>{calls++;accepted=structuredClone(next);return true;});

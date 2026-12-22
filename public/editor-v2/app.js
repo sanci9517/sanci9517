@@ -76,7 +76,7 @@ import {renderCountdownInspector} from './ui/countdown-inspector.js?v=20261202-e
 import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
-import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261222-editor-icon-search-v1';
+import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261222-editor-icon-preview-v1';
 import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2';
 import {renderCardInspector} from './ui/card-content-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
