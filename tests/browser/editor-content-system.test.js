@@ -637,14 +637,14 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   const carouselRegion=node(editor,'carousel').locator('.creator-carousel[role="region"]');
   assert.equal(await carouselRegion.getAttribute('aria-label'),'Képes történeteim & fotók',
     'Inspector name must be exposed on the actual keyboard-focusable canvas carousel');
-  const carouselItem=editor.locator('.content-repeater fieldset').first();
-  const carouselMetadata=await assertNamedMediaPicker(carouselItem.locator('.editor-media-picker'));assert.equal(carouselMetadata.labelText,'Médiatár');
-  await carouselItem.getByRole('button',{name:'Médiatár megnyitása'}).click();await carouselItem.locator('.editor-media-choice').click();
+  const carouselItem=editor.locator('.content-repeater fieldset').first(),carouselPrimaryAsset=carouselItem.locator('[data-content-key="assetId"]');
+  const carouselMetadata=await assertNamedMediaPicker(carouselPrimaryAsset.locator('.editor-media-picker'));assert.equal(carouselMetadata.labelText,'Médiatár');
+  await carouselPrimaryAsset.getByRole('button',{name:'Médiatár megnyitása'}).click();await carouselPrimaryAsset.locator('.editor-media-choice').click();
   assert.equal(await node(editor,'carousel').locator('.creator-image-zoom').first().getAttribute('data-lightbox-src'),'/api/admin/media?id='+assetId);
   assert.equal(await node(editor,'carousel').locator('img').first().getAttribute('alt'),'Első dia','a manually written carousel alt is preserved');
-  const carouselSecondItem=editor.locator('.content-repeater fieldset').nth(1);
+  const carouselSecondItem=editor.locator('.content-repeater fieldset').nth(1),carouselSecondPrimaryAsset=carouselSecondItem.locator('[data-content-key="assetId"]');
   await carouselSecondItem.getByLabel('Képleírás',{exact:true}).fill('');
-  await carouselSecondItem.getByRole('button',{name:'Médiatár megnyitása'}).click();await carouselSecondItem.locator('.editor-media-choice').click();
+  await carouselSecondPrimaryAsset.getByRole('button',{name:'Médiatár megnyitása'}).click();await carouselSecondPrimaryAsset.locator('.editor-media-choice').click();
   assert.equal(await node(editor,'carousel').locator('img').nth(1).getAttribute('alt'),'Márkajel',
     'an empty carousel alt inherits Media Library metadata while a manual alt remains unchanged');
   await select('video');
