@@ -30,7 +30,7 @@ SOURCES = {
 PARTIAL = {
  'ADM': [1,3,7,8,9,10,11], 'WEB': list(range(1,15))+[16,20,28,29,30,31,32],
  'EDT': list(range(1,40))+[40,41,42,43,44], 'DSN':[1,2,4,5,6,7],
- 'RES':[1,2,3,4,5,6,7,8,9,10,11,15], 'INT':list(range(1,12))+[19,20],
+ 'RES':[1,2,3,4,5,6,7,8,9,10,11,12,15], 'INT':list(range(1,12))+[19,20],
  'SCH':[1,2,3,5,7,8,9,10,11], 'SEC':[1,2,3,4,5,6,8,10],
  'OPS':[1,2,4,5,6,7,9], 'QA':list(range(1,10)), 'SET':[1,2,3,4],
  'SEO':[1,2,4,5], 'DYN':[5,6,7], 'HELP':[1], 'TEAM':[3,5],
@@ -80,6 +80,7 @@ EXACT_SOURCES = {
  'EDT-042':['public/editor-v2/diagnostics.js','public/editor-v2/editor.css','public/editor-v2/tests/diagnostics.test.js','public/editor-v2/app.js','public/editor-v2/index.html','tests/browser/editor-diagnostics-redaction.test.js','tests/browser/editor-page-load-recovery.test.js'],
  'EDT-044':['src/routes/admin/editor-preferences.ts','src/index.ts','migrations/0002_editor_platform.sql','public/editor-v2/ui/palette-preferences.js','public/editor-v2/ui/workspace-preference-storage.js','public/editor-v2/ui/workspace-appearance.js','public/editor-v2/ui/shell.js','public/editor-v2/app.js','public/editor-v2/index.html','tests/editor-preferences-route.test.js','tests/browser/editor-element-insertion.test.js','tests/editor-palette-preferences.test.js','tests/browser/editor-workspace-appearance.test.js'],
  'RES-011':['public/editor-v2/core/icon-options.js','public/editor-v2/ui/basic-content-inspector.js'],
+ 'RES-012':['src/core/sanitize-svg.ts','src/routes/admin/media.ts','tests/svg-sanitizer.test.js','tests/media-api.test.js'],
  'DSN-007':['public/editor-v2/core/property-values.js','public/editor-v2/ui/property-controls.js'],
  'SEC-001':['src/routes/auth/login.ts','src/routes/auth/logout.ts','src/core/auth/session.ts'],
  'SEC-003':['src/index.ts','src/core/site-domain.ts','src/core/auth/site-access.ts'],

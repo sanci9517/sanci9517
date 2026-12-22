@@ -18,6 +18,12 @@ Az Editor médiafeltöltői és javító-feltöltői engedélyezik az SVG MIME-t
 - `CHROMIUM_PATH=/usr/bin/chromium npm run test:media:storage` — 4/4 PASS; a valódi Worker+D1/R2+Chromium SVG-teszt mellett a képfeltöltés/draft/publication/archive, audio/video Save-reload-Publish/playback, valamint a D-06 bulk replacement és revision restore regresszió is zöld.
 - `node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 --test-name-pattern='real Worker sanitizes uploaded SVG' tests/browser/media-worker-storage.test.mjs` — 1/1 PASS, valódi Worker + izolált D1/R2 + Chromium; ellenőrzi a kanonizált tárolást és kiszolgálást, a publikus URL publikálás előtti 404-ét, a scriptes SVG elutasítását és az írásmentességet.
 
+## 2026-12-22 biztonsági regresszió-utóellenőrzés
+
+- A kanonizációs teszt idempotenciát is követel; a negatív mátrix lefedi a `foreignObject`, animáció, xlink/namespace, lokális URL/hivatkozás, duplikált attribútum, beágyazott SVG, hibás XML-entitás/zárás és trailing comment eseteket, valamint a BOM-ot és a túlméretes path attribútumot.
+- A médiaroute-integráció az aktív script, `foreignObject`/iframe, xlink és lokális URL payloadot egyaránt 415-tel elutasítja; a próbák után D1-ben és R2-ben csak az egy korábban elfogadott canonical asset marad.
+- `npm run test:media` — 149/149 PASS. A traceability generator `RES-012` pontos forrásai a sanitizer, feltöltési route, unit teszt és médiaroute-integráció; ez csak részleges forráskövethetőségi jelzés, nem elfogadási státusz.
+
 ## Kiadás és exact-source CI
 
 - Commit: `86c6b467a4c3c9c96ad19feafcf79df86c3382be`, fast-forward a `v2/foundation` ágra.

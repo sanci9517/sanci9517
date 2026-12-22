@@ -309,6 +309,7 @@
     "src/core/page-lifecycle-epoch.ts": "5641620ab57e40e5adaed26e482151e325652748fc938d15ed254a1368c2f124",
     "src/core/page-model.ts": "0b3b60b5a31912c30322efcb2a91f94a9bf15849b5c7189021a6cadb7d158c84",
     "src/core/page-redirects.ts": "5e4cab4b3ab9d01f3072058c93ec8b91b35aa41e139f459c66aa85b887e5f06f",
+    "src/core/sanitize-svg.ts": "5b8bead640c1a3965d02acc935846f6054d5a3613c53b2251313bea528e4c0d1",
     "src/core/schedule-read.ts": "e1f9bb722505d17c7d54ba0aeaa2db9cd6bc619175ab687ae0dd1ce20b6bfcf9",
     "src/core/schedule/twitch-adapter.ts": "9c6421bb3c08dd4466ff71633a8bd2f4e3f9717d60ca03af80f3ee2a65a5022c",
     "src/core/schedule/twitch-sync.ts": "6fd0c4dcd1590ea8373fd5cc4a62847c0b4d63440831fb58182a83dbc67a37c6",
@@ -481,8 +482,9 @@
     "tests/forms-upload-migration-candidate.test.js": "1aef4d48b381a11bdbd965e57592f38ffbb0cffab66554c2ed2a8a6aa3af7388",
     "tests/forms-upload-migration-release.test.js": "b74161b695e380a350b5a09513dffa0795c53715e6ff8de912a3acd854911175",
     "tests/forms-upload-policy.test.js": "ad9605948b4f8b185b660fb549e9bada25bd18cadec427d5033d0aa5222283c7",
-    "tests/media-api.test.js": "09a1ba9874f5530157c7fa7157aed4d19bf2b34f947ccf8eb68a4a10aaff0d29",
+    "tests/media-api.test.js": "168b851a9ecb636ae96ef228883d0c0c536b14e3ceee5d615b001d35dbaf0439",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
+    "tests/svg-sanitizer.test.js": "fb926268a504dd3af9d6b5f2c5a108a60059bada15593e47540466a84204b48e",
     "tests/web013-live-activation-contract.test.js": "3792ecdd2fcd321954f0b9fe71bc2b10fa3d05840c960e2b7b1a5531db48b87d",
     "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138",
     "wrangler.jsonc": "42e68cf9ff9a1883c8e9c219a9faa3d6b0e5e98aa0ef599f808df02bf27d5458"
@@ -10657,11 +10659,35 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 172
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/sanitize-svg.ts",
+        "src/routes/admin/media.ts",
+        "tests/svg-sanitizer.test.js",
+        "tests/media-api.test.js"
+      ],
+      "test_candidates": [
+        "tests/browser/admin-media-integrity.test.js",
+        "tests/browser/admin-media-library.test.js",
+        "tests/browser/admin-media-organization.test.js",
+        "tests/browser/admin-media-pagination.test.js",
+        "tests/browser/admin-media-retention.test.js",
+        "tests/browser/admin-media-workspace.test.js",
+        "tests/browser/editor-media-accessibility-safety.test.js",
+        "tests/browser/editor-media-picker-pagination.test.js",
+        "tests/browser/editor-media-source-switch.test.js",
+        "tests/media-api.test.js",
+        "tests/media-archive-additive-unicode.test.js",
+        "tests/media-archive-trigger-casefold.test.js",
+        "tests/media-reference-sql.test.js",
+        "tests/media-retention-migration.test.js",
+        "tests/media-retention-policy.test.js",
+        "tests/media-retention-queries.test.js",
+        "tests/media-retention-request.test.js",
+        "tests/media-rights-migration.test.js"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
