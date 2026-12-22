@@ -2059,7 +2059,7 @@ test('badge, quote and icon use real defaults, safe publish validation and undo'
  const quote=nodes.find(n=>n.type==='quote'),badge=nodes.find(n=>n.type==='badge'),icon=nodes.find(n=>n.type==='icon');
  assert.ok(quote.props.text.trim()&&badge.props.text.trim());
  assert.equal(iconById(icon.props.icon).glyph,'★');
- assert.equal(ICON_CHOICES.length,10);
+ assert.equal(ICON_CHOICES.length,24,'the searchable categorized catalog has the 24 reviewed built-in choices');
  execute(state,{type:'element.update',payload:{nodeId:icon.id,patch:{props:{icon:'<script>'}}}});
  assert.equal(validatePublishDocument(state.document,state.document.activePageId),'INVALID_ICON_TYPE');
  execute(state,{type:'history.undo'});
