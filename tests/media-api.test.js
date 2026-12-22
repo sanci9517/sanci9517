@@ -595,6 +595,27 @@ test("same-origin absolute media URLs remain protected references and publishabl
   assert.equal(foreignDelivery.status,404,"a foreign absolute source must not authorize this tenant's stored media");
 });
 
+test("published responsive srcset assets are site-scoped, usage-visible and archive-protected",async t=>{
+  const f=await fixture(t);
+  const base=(await (await f.call("POST","editor",png,{name:"srcset-base.png"})).json()).data;
+  const candidate=(await (await f.call("POST","editor",png,{name:"srcset-960.png"})).json()).data;
+  const document={type:"sanci-page-document",schemaVersion:1,activePageId:"srcset-page",pages:{"srcset-page":{id:"srcset-page",rootId:"root",nodes:{
+    root:{id:"root",type:"root",children:["image"]},
+    image:{id:"image",type:"image",metadata:{contentVersion:1},props:{assetId:base.id,alt:"Változatok",sizes:"100vw",responsiveAssets:[{assetId:candidate.id,width:960}]},children:[]}
+  }}}};
+  f.db.prepare("INSERT INTO pages (id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)")
+    .run("srcset-page","site-default",null,1,JSON.stringify(document),JSON.stringify(document),"Responsive srcset","responsive-srcset");
+  const usage=(await (await f.call("GET","editor",null,{usage:candidate.id})).json()).data;
+  assert.equal(usage.complete,true);
+  assert.ok(usage.references.some(reference=>reference.pageId==="srcset-page"&&reference.path==="props.responsiveAssets[0].assetId"));
+  assert.equal((await f.call("PATCH","editor",JSON.stringify({archived:true}),{id:candidate.id})).status,409,
+    "archiving a responsive candidate cannot break the published source set");
+  const delivery=await publishedMediaRoute(new Request(`https://example.test/media/${candidate.id}`),f.env,"site-default",candidate.id);
+  assert.equal(delivery.status,200,"only the published same-site candidate receives a public media path");
+  assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${candidate.id}`),f.env,"site-other",candidate.id)).status,404,
+    "another tenant cannot use the responsive candidate's public delivery path");
+});
+
 test("verified media origin lookup failure fails closed for archive and public delivery",async t=>{
   const f=await fixture(t);
   const upload=await f.call("POST","editor",png,{name:"origin-query-failure.png"});

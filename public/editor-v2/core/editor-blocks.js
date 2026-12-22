@@ -5,7 +5,7 @@
  */
 import { SCHEMA_VERSION, canContain, createDocument, createNode, createPage, getNode, getPage } from './schema.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import { assertValidEditorDocument } from './validation.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
-import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2';
+import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v1';
 import { normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1';
 import { createNodeClipboard, isNodeClipboardForPage } from './node-clipboard.js?v=20261217-clipboard-tenant-fence-v1';
 import { hasPublicNodeCapability } from './capability-matrix.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';

@@ -1,4 +1,4 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261208-editor-d-function-v3';
 import {getProperty} from '../core/property-registry.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
@@ -454,7 +454,7 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
       if(definition.help){const help=document.createElement('small');help.className='content-field-help';help.textContent=definition.help;wrap.append(help)}return wrap;
     }
     input.setAttribute('aria-label',definition.label);input.setAttribute('aria-describedby',fail.id);input.disabled=Boolean(node.locked);input.dataset.typingGroup=crypto.randomUUID();
-    const rangeOutput=definition.type==='range'?document.createElement('output'):null;if(rangeOutput){rangeOutput.className='content-range-value';rangeOutput.value=String(input.value);rangeOutput.textContent=`${input.value}%`;rangeOutput.setAttribute('aria-live','polite')}
+    const rangeOutput=definition.type==='range'?document.createElement('output'):null,rangeUnit=definition.unit||'%';if(rangeOutput){rangeOutput.className='content-range-value';rangeOutput.value=String(input.value);rangeOutput.textContent=`${input.value}${rangeUnit}`;rangeOutput.setAttribute('aria-live','polite')}
     let committed=value,composing=false,dirty=false,compositionRevision=0;
     registerReady(()=>!composing&&!dirty);
     register(next=>{
@@ -472,7 +472,7 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
         dirty=false;
         save(next,input.dataset.typingGroup);
         committed=next;
-        if(rangeOutput){rangeOutput.value=String(next);rangeOutput.textContent=`${next}%`}
+        if(rangeOutput){rangeOutput.value=String(next);rangeOutput.textContent=`${next}${rangeUnit}`}
         return true;
       }catch(error){dirty=true;input.setAttribute('aria-invalid','true');fail.textContent=error.message;return false}
     };
@@ -550,6 +550,7 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
       };
       const summary=document.createElement('summary');summary.textContent=definition.label;section.append(summary);
       const items=Array.isArray(working[definition.key])?working[definition.key]:[];
+      const emptyItem=()=>Object.fromEntries((definition.itemFields||[]).filter(child=>child.defaultValue!==undefined).map(child=>[child.key,child.defaultValue]));
       items.forEach((item,index)=>{
         const rowValue=inspectorRecord(item);
         const crop=['gallery','carousel'].includes(node.type)?imageFocalPosition(rowValue):{};
@@ -576,19 +577,20 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
         // repeatedly. Duplicate uses the existing record (including optional
         // asset IDs and unknown metadata), never writing or copying media bytes.
         for(const [label,duplicate] of [['Beszúrás alá',false],['Másolat alá',true]]){
-          rowAction(label,items.length>=40,next=>{
-            if(next.length>=40)return null;
-            next.splice(index+1,0,duplicate?structuredClone(next[index]):{});
+          rowAction(label,items.length>=(definition.maxItems??40),next=>{
+            if(next.length>=(definition.maxItems??40))return null;
+            next.splice(index+1,0,duplicate?structuredClone(next[index]):emptyItem());
             return {rowIndex:index+1,editField:true};
           });
         }
         card.append(actions);section.append(card);
       });
-      const add=document.createElement('button');add.type='button';add.textContent=definition.label+' hozzáadása';add.disabled=Boolean(node.locked)||items.length>=40;
+      const itemLimit=definition.maxItems??40;
+      const add=document.createElement('button');add.type='button';add.textContent=definition.label+' hozzáadása';add.disabled=Boolean(node.locked)||items.length>=itemLimit;
       route(add,definition.key);
       add.onclick=()=>structuralEdit(add,next=>{
-        if(next.length>=40)return null;
-        next.push({});return {rowIndex:next.length-1,editField:true};
+        if(next.length>=itemLimit)return null;
+        next.push(emptyItem());return {rowIndex:next.length-1,editField:true};
       });
       section.append(add);root.append(section);
     }else if(definition.type==='table'){

@@ -9,6 +9,7 @@ import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-e
 import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
 const assetId='6b1c2e65-e46e-4764-b234-123456789abc';
+const candidateAssetId='7b1c2e65-e46e-4764-b234-123456789abc';
 const types=['image','gallery','carousel','video'];
 const target=(document,pageId,ids,type)=>{const props=document.pages[pageId].nodes[ids[type]].props;return ['gallery','carousel'].includes(type)?props.items[0]:props;};
 const keys=type=>type==='video'?['poster','posterAssetId']:['src','assetId'];
@@ -39,7 +40,7 @@ async function fixture(t,width){
   if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});
   if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
   if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
-  if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id'))return json({ok:true,data:{assets:[{id:assetId,name:'Közös kép.png',mimeType:'image/png',altText:'Médiatár leírás',caption:'Médiatár képaláírás',previewUrl:'/api/admin/media?id='+assetId}],nextCursor:null}});
+  if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id'))return json({ok:true,data:{assets:[{id:assetId,name:'Közös kép.png',mimeType:'image/png',altText:'Médiatár leírás',caption:'Médiatár képaláírás',previewUrl:'/api/admin/media?id='+assetId},{id:candidateAssetId,name:'Képváltozat.png',mimeType:'image/png',altText:'',caption:'',previewUrl:'/api/admin/media?id='+candidateAssetId}],nextCursor:null}});
   if(url.pathname.endsWith('.svg')||url.pathname.startsWith('/media/')||url.pathname==='/api/admin/media'){
    res.writeHead(200,{'content-type':'image/svg+xml'});return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="purple"/></svg>');
   }
@@ -147,7 +148,19 @@ test('shared Media Picker fills only blank authored image descriptions and keeps
    assert.equal(await picker.locator('.editor-media-selected').count(),1,`${type} ${key} shows its independent tenant Media Library selection`);
   }
  }
+ await f.select('image');
+ const variants=f.scope('image').locator('[data-content-key="responsiveAssets"]');
+ await variants.getByRole('button',{name:'Képváltozatok hozzáadása'}).click();
+ const variant=variants.locator(':scope > fieldset').first();
+ await variant.getByRole('button',{name:/Médiatár megnyitása/}).click();
+ await variant.getByRole('button',{name:/Képváltozat\.png kiválasztása/}).click();
+ await variant.locator('input[type="range"]').evaluate(el=>{el.value='960';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))});
+ assert.equal(await variant.locator('output').textContent(),'960px','the width descriptor is explained in pixels');
+ await f.scope('image').locator('[data-content-key="sizes"] select').selectOption('(max-width: 640px) 100vw, 50vw');
+ assert.equal(await f.media(f.editor,'image').getAttribute('srcset'),'/api/admin/media?id='+candidateAssetId+' 960w','Editor preview uses the private asset route for responsive candidates');
  await f.save(false);
+ assert.deepEqual(target(f.posts.at(-1).document,f.pageId,f.ids,'image').responsiveAssets,[{assetId:candidateAssetId,width:960}]);
+ assert.equal(target(f.posts.at(-1).document,f.pageId,f.ids,'image').sizes,'(max-width: 640px) 100vw, 50vw');
  for(const type of ['image','gallery','carousel'])for(const key of ['tabletAssetId','mobileAssetId'])assert.equal(target(f.posts.at(-1).document,f.pageId,f.ids,type)[key],assetId,`${type} ${key} is saved in the draft`);
  await f.editor.reload();
  for(const type of ['image','gallery','carousel']){
@@ -162,7 +175,10 @@ test('shared Media Picker fills only blank authored image descriptions and keeps
  await f.editor.reload();
  for(const type of ['image','gallery','carousel'])for(const key of ['tabletAssetId','mobileAssetId'])assert.equal(target(f.draft(),f.pageId,f.ids,type)[key],assetId,`${type} ${key} survives Editor reload`);
  assert.equal(await f.node(f.live,'image').locator('picture source').count(),0,'saved art-direction remains private until separate Publish');
+ assert.equal(await f.media(f.live,'image').getAttribute('srcset'),null,'a saved srcset candidate stays private until Publish');
  await f.save(true);await f.live.reload();
+ assert.equal(await f.media(f.live,'image').getAttribute('srcset'),'/media/'+candidateAssetId+' 960w','separate Publish activates the width candidate on the public image');
+ assert.equal(await f.media(f.live,'image').getAttribute('sizes'),'(max-width: 640px) 100vw, 50vw','the selected layout size profile reaches the published page');
  for(const type of ['image','gallery','carousel']){
   assert.equal(await f.media(f.live,type).getAttribute('alt'),'Médiatár leírás');
   assert.equal(await f.node(f.live,type).locator('figcaption').first().textContent(),'Médiatár képaláírás');

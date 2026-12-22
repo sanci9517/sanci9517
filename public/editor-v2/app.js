@@ -66,7 +66,7 @@ import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyR
 import {resolveElementInsertion} from './core/element-insertion.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261208-editor-d-function-v3';
-import {legacyImageSource,legacyResponsiveImageSources,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261208-editor-d-function-v3&image-ratio=v1&responsive-assets=v1';
+import {legacyImageSource,legacyResponsiveImageSources,responsiveImageCandidates,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261208-editor-d-function-v3&responsive-srcset=v1';
 import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261208-editor-d-function-v3';
 import {ICON_CHOICES,iconById} from './core/icon-options.js';
 import {DIVIDER_LINE_STYLES,normalizeDividerStyle} from './core/decorative-elements.js';
@@ -88,7 +88,7 @@ import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-edi
 import {opaqueContrast,effectiveAnchorId} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
 import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261208-editor-d-function-v3';
 import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-function-v3';
@@ -1877,7 +1877,8 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
       media.src=src;media.style.maxWidth='100%';media.style.width='100%';
       if(node.type===NODE_TYPES.IMAGE){
         const cfg=legacyImagePresentation(node.props,{device:state.viewport.device});
-        const image=media,variants=legacyResponsiveImageSources(node.props,{editor:true});
+        const image=media,variants=legacyResponsiveImageSources(node.props,{editor:true}),candidates=responsiveImageCandidates(node.props,{editor:true});
+        if(candidates.length){image.srcset=candidates.map(candidate=>`${candidate.src} ${candidate.width}w`).join(', ');image.sizes=['100vw','(max-width: 640px) 100vw, 50vw','(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'].includes(node.props?.sizes)?node.props.sizes:'100vw'}
         if(variants.length){const picture=document.createElement('picture');for(const variant of variants){const source=document.createElement('source');source.media=variant.media;source.srcset=variant.src;source.dataset.responsiveDevice=variant.device;picture.append(source)}picture.append(image);media=picture;media.style.maxWidth='100%';media.style.width='100%'}
         image.alt=cfg.alt;image.style.objectFit=cfg.fit;image.style.objectPosition=cfg.objectPosition;
         image.style.aspectRatio=cfg.ratio;image.loading=cfg.loading;

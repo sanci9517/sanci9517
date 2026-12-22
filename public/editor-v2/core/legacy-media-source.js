@@ -52,6 +52,21 @@ export function legacyResponsiveImageSources(props,{editor=false}={}){
   return result;
 }
 
+/** Width-descriptor candidates are explicitly selected tenant assets; this
+ * renderer never invents transformation URLs or accepts a raw author URL. */
+export function responsiveImageCandidates(props,{editor=false}={}){
+  if(!Array.isArray(props?.responsiveAssets))return [];
+  const seenIds=new Set(),seenWidths=new Set(),result=[];
+  for(const item of props.responsiveAssets.slice(0,8)){
+    if(!item||typeof item!=='object'||Array.isArray(item))continue;
+    const id=item.assetId,width=item.width;
+    if(typeof id!=='string'||!MEDIA_ASSET_ID.test(id)||typeof props?.assetId==='string'&&id.toLowerCase()===props.assetId.toLowerCase()||!Number.isInteger(width)||width<320||width>7680||seenIds.has(id.toLowerCase())||seenWidths.has(width))continue;
+    seenIds.add(id.toLowerCase());seenWidths.add(width);
+    result.push({assetId:id,width,src:mediaPath(id,editor)});
+  }
+  return result.sort((a,b)=>a.width-b.width).slice(0,8);
+}
+
 /** Shared, non-coercing source check for old video and audio elements. */
 export function legacyPlayableSource(props,{editor=false}={}){
   const id=props?.assetId;

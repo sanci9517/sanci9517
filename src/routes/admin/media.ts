@@ -487,7 +487,11 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
       // Legacy media renderers resolve the same shared asset IDs without a
       // contentVersion marker. Public delivery must match that rendered path,
       // while the node type and stored MIME still constrain the media role.
-      return (path === "props.assetId" || path === "props.tabletAssetId" || path === "props.mobileAssetId") && node.type === "image" && compatible("image") ||
+      const responsiveCandidate = path.match(/^props\.responsiveAssets\[(\d+)\]\.assetId$/);
+      const responsiveCandidateIndex = responsiveCandidate ? Number(responsiveCandidate[1]) : -1;
+      const responsiveCandidateRow = responsiveCandidateIndex >= 0 && responsiveCandidateIndex < 8 ? (props?.responsiveAssets as Record<string, unknown>[] | undefined)?.[responsiveCandidateIndex] : undefined;
+      const validResponsiveCandidate = responsiveCandidateRow && Number.isInteger(responsiveCandidateRow.width) && (responsiveCandidateRow.width as number) >= 320 && (responsiveCandidateRow.width as number) <= 7680 && rendererAssetId(responsiveCandidateRow.assetId);
+      return (path === "props.assetId" || path === "props.tabletAssetId" || path === "props.mobileAssetId" || (Boolean(responsiveCandidate) && Boolean(validResponsiveCandidate))) && node.type === "image" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && compatible("image") ||
         path === "props.assetId" && node.type === "video" && compatible("video") ||
         path === "props.assetId" && node.type === "audio" && compatible("audio") ||
         path === "props.src" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "image" && !rendererAssetId(props?.assetId) && compatible("image") ||

@@ -7,7 +7,7 @@ import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
 import {AUTHORED_TABLE_LIMITS,MAX_AUTHORED_TABLE_JSON_CHARS,MAX_AUTHORED_TABLE_TSV_CHARS,authoredNodeHtml,contentAttributes,contentTag,normalizeElementContent,normalizeContentField,CONTENT_FIELDS,validateElementContent,validatePageForPublication,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261216-safe-svg-v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js';
 import {normalizeAccessibility,opaqueContrast} from '../core/accessibility.js';
-import {legacyImageSource,legacyResponsiveImageSources,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,legacyMediaInspectorValues,applyReducedMotionVideoPlayback} from '../core/legacy-media-source.js';
+import {legacyImageSource,legacyResponsiveImageSources,responsiveImageCandidates,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,legacyMediaInspectorValues,applyReducedMotionVideoPlayback} from '../core/legacy-media-source.js';
 import {createCarouselRotationController} from '../core/carousel-rotation.js';
 import {safePublishedMediaUrl as safeStructuredPublishedMediaUrl,handleTabNavigation,resetManualTabFocus} from '../core/element-content.js';
 
@@ -522,6 +522,21 @@ test('responsive media sources are tenant Media Library IDs and render as art-di
  assert.doesNotMatch(authoredNodeHtml({id:'unsafe-gallery-art-direction',type:'gallery',metadata:{contentVersion:1},props:{items:[{assetId:desktop,tabletAssetId:'/api/admin/media?id='+tablet,mobileAssetId:{toString(){throw Error('must not coerce')}}}]}}),/srcset="\/api\/admin\/media/,'malformed gallery overrides never reach the renderer');
  assert.throws(()=>validateElementContent({id:'invalid-gallery-art-direction',type:'gallery',metadata:{contentVersion:1},props:{items:[{assetId:desktop,tabletAssetId:'not-an-asset-id',alt:'Kép'}]}}),/Érvénytelen Médiatár-azonosító/,'an invalid responsive picker value blocks the shared save/publish content gate');
  assert.doesNotMatch(authoredNodeHtml({id:'unsafe-art-direction',type:'image',metadata:{contentVersion:1},props:{assetId:desktop,mobileAssetId:'/api/admin/media?id='+mobile}}),/srcset="\/api\/admin\/media/);
+});
+
+test('image width candidates are bounded, sorted tenant assets and render as responsive srcset',()=>{
+ const desktop='00000000-0000-4000-8000-000000000101',large='00000000-0000-4000-8000-000000000104',small='00000000-0000-4000-8000-000000000105';
+ const props={assetId:desktop,alt:'Reszponzív kép',sizes:'(max-width: 640px) 100vw, 50vw',responsiveAssets:[{assetId:large,width:1920},{assetId:small,width:640},{assetId:'/api/admin/media?id='+large,width:320},{assetId:desktop,width:640},{assetId:large,width:640},{assetId:small,width:9000}]};
+ assert.deepEqual(responsiveImageCandidates(props).map(({assetId,width,src})=>({assetId,width,src})),[
+  {assetId:small,width:640,src:'/media/'+small},{assetId:large,width:1920,src:'/media/'+large}
+ ]);
+ const html=authoredNodeHtml({id:'responsive-srcset',type:'image',metadata:{contentVersion:1},props});
+ assert.match(html,/srcset="\/media\/00000000-0000-4000-8000-000000000105 640w, \/media\/00000000-0000-4000-8000-000000000104 1920w" sizes="\(max-width: 640px\) 100vw, 50vw"/);
+ const privateHtml=authoredNodeHtml({id:'responsive-srcset-editor',type:'image',metadata:{contentVersion:1},props},{editor:true});
+ assert.match(privateHtml,/srcset="\/api\/admin\/media\?id=00000000-0000-4000-8000-000000000105 640w, \/api\/admin\/media\?id=00000000-0000-4000-8000-000000000104 1920w"/);
+ const guidance=getPublicationContentGuidance({id:'invalid-srcset',type:'image',metadata:{contentVersion:1},props:{assetId:desktop,alt:'Kép',responsiveAssets:[{assetId:small,width:640},{assetId:large,width:640}]}});
+ assert.equal(guidance?.fieldKey,'responsiveAssets','duplicate width descriptors must block publication');
+ assert.throws(()=>validateElementContent({id:'invalid-srcset',type:'image',metadata:{contentVersion:1},props:{assetId:desktop,alt:'Kép',responsiveAssets:[{assetId:desktop,width:640}]} }),/különbözők/,'server publication validation rejects a candidate that aliases the base asset');
 });
 
 test('legacy image crop, ratio and load settings share allowlisted defaults and safe bounds',()=>{

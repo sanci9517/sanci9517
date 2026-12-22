@@ -16,7 +16,7 @@ import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, ren
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v3';
 import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-function-v3';
-import {legacyResponsiveImageSources} from './legacy-media-source.js?v=20261208-editor-d-function-v3&image-ratio=v1&responsive-assets=v1';
+import {legacyResponsiveImageSources,responsiveImageCandidates} from './legacy-media-source.js?v=20261208-editor-d-function-v3&responsive-srcset=v1';
 
 export const CONTENT_VERSION=1;
 const acceptedPublicFormSubmissions=new WeakSet();
@@ -66,7 +66,9 @@ const customRatioFields=([label,tablet,mobile])=>[
 const carouselRatioForDevice=(props,device)=>customAspectRatioForDevice(props,device)||
   (props.ratio!=='auto'&&typeof props.ratio==='string'&&Object.hasOwn(carouselRatioOptions,props.ratio)?props.ratio:'');
 const IMAGE_RATIOS=['16 / 9','4 / 3','1 / 1','3 / 4'];
-const imageFields=[...media,field('tabletAssetId','Tablet kép a Médiatárból','asset',{help:'Opcionális külön kivágás tabletre; üresen az alapképet használja.'}),field('mobileAssetId','Mobil kép a Médiatárból','asset',{help:'Opcionális külön kivágás mobilra; üresen az alapképet használja.'}),field('alt','Kép szöveges leírása','text',{max:500}),field('decorative','Csak díszítő kép','boolean'),field('caption','Képaláírás','textarea',{max:1000}),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép',fill:'Nyújtás',none:'Eredeti méret', 'scale-down':'Csak kicsinyítés'}}),field('ratio','Képarány','select',{options:{auto:'Eredeti','16 / 9':'16:9','4 / 3':'4:3','1 / 1':'Négyzet','3 / 4':'Álló 3:4'}}),...customRatioFields(['Egyedi képarány','Egyedi képarány tableten','Egyedi képarány mobilon']),...focalFields,field('loading','Betöltés','select',{options:{lazy:'Késleltetett',eager:'Azonnali'}})];
+const responsiveAssets=field('responsiveAssets','Képváltozatok','repeater',{maxItems:8,itemFields:[field('assetId','Változat a Médiatárból','asset'),field('width','Szélesség (px)','range',{min:320,max:7680,step:1,unit:'px',defaultValue:960,help:'A kép tényleges szélessége.'})],help:'Opcionális, legfeljebb 8 feltöltött változat. Minden fájl a webhely saját Médiatárában marad.'});
+const responsiveSizes=field('sizes','Várható megjelenítési szélesség','select',{options:{'100vw':'Teljes szélesség','(max-width: 640px) 100vw, 50vw':'Két oszlop','(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw':'Három oszlop'},help:'A böngésző ennek alapján választ a megadott képváltozatok közül.'});
+const imageFields=[...media,field('tabletAssetId','Tablet kép a Médiatárból','asset',{help:'Opcionális külön kivágás tabletre; üresen az alapképet használja.'}),field('mobileAssetId','Mobil kép a Médiatárból','asset',{help:'Opcionális külön kivágás mobilra; üresen az alapképet használja.'}),responsiveAssets,responsiveSizes,field('alt','Kép szöveges leírása','text',{max:500}),field('decorative','Csak díszítő kép','boolean'),field('caption','Képaláírás','textarea',{max:1000}),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép',fill:'Nyújtás',none:'Eredeti méret', 'scale-down':'Csak kicsinyítés'}}),field('ratio','Képarány','select',{options:{auto:'Eredeti','16 / 9':'16:9','4 / 3':'4:3','1 / 1':'Négyzet','3 / 4':'Álló 3:4'}}),...customRatioFields(['Egyedi képarány','Egyedi képarány tableten','Egyedi képarány mobilon']),...focalFields,field('loading','Betöltés','select',{options:{lazy:'Késleltetett',eager:'Azonnali'}})];
 // New authored element families share the same Page Model, editable field
 // registry and publication gate. No separate editor state or renderer.
 const authoredExtensions=Object.freeze([
@@ -155,7 +157,8 @@ export function normalizeContentField(definition,value){
   if(definition.listStart===true)return normalizeListStart(value);
   if(definition.type==='boolean'){if(typeof value!=='boolean')throw new Error('Logikai érték szükséges.');return value}
   if(definition.type==='repeater'){
-    if(!Array.isArray(value)||value.length>40)throw new Error('Legfeljebb 40 elem adható meg.');
+    const maxItems=Number.isInteger(definition.maxItems)?definition.maxItems:40;
+    if(!Array.isArray(value)||value.length>maxItems)throw new Error(`Legfeljebb ${maxItems} elem adható meg.`);
     return value.map(item=>{if(!item||typeof item!=='object'||Array.isArray(item))throw new Error('Hibás listaelem.');const result={...item};for(const def of definition.itemFields)if(item[def.key]!==undefined)result[def.key]=normalizeContentField(def,item[def.key]);return result});
   }
   if(definition.type==='table'){
@@ -196,7 +199,11 @@ export function validateElementContent(node){
   if(!isAuthoredContent(node)||!CONTENT_FIELDS[node.type])return;
   if(node.type==='form')normalizeFormAppearance(node.props?.formAppearance);
   const patch=Object.fromEntries(CONTENT_FIELDS[node.type].filter(field=>node.props?.[field.key]!==undefined).map(field=>[field.key,node.props[field.key]]));
-  normalizeElementContent(node,patch);
+  const normalized=normalizeElementContent(node,patch);
+  if(node.type==='image'&&Array.isArray(normalized.responsiveAssets)){
+    const candidates=normalized.responsiveAssets.filter(item=>item.assetId),ids=candidates.map(item=>typeof item.assetId==='string'&&MEDIA_ASSET_ID.test(item.assetId)?item.assetId.toLowerCase():null),widths=candidates.map(item=>item.width);
+    if(candidates.some(item=>typeof item.assetId!=='string'||!MEDIA_ASSET_ID.test(item.assetId)||!Number.isInteger(item.width))||new Set([...(typeof normalized.assetId==='string'&&MEDIA_ASSET_ID.test(normalized.assetId)?[normalized.assetId.toLowerCase()]:[]),...ids]).size!==ids.length+(typeof normalized.assetId==='string'&&MEDIA_ASSET_ID.test(normalized.assetId)?1:0)||new Set(widths).size!==widths.length)throw new Error('A képváltozatok kitöltött Médiatár-fájljai és szélességei legyenek különbözők.');
+  }
   const props=contentProperties(node),hasAsset=id=>typeof id==='string'&&MEDIA_ASSET_ID.test(id);
   const assertPublicSource=(value,assetId,field)=>{
     if(!hasAsset(assetId)&&isEditorOnlyMediaUrl(safeSrc(value)||value))throw new Error(`${field}: a privát szerkesztői előnézet nem publikálható.`);
@@ -222,6 +229,12 @@ export function getPublicationContentGuidance(node,{pageNodes=null}={}){
   const rows=Array.isArray(p.rows)?p.rows:[];
   let missing=null;
   const requireField=(fieldKey,message)=>{missing={fieldKey,message}};
+  if(node.type==='image'&&Array.isArray(p.responsiveAssets)){
+    const candidates=p.responsiveAssets;
+    const ids=candidates.map(item=>hasAssetId(item?.assetId)?item.assetId.toLowerCase():null);
+    if(candidates.length>8||candidates.some(item=>!item||typeof item!=='object'||Array.isArray(item)||!hasAssetId(item.assetId)||!Number.isInteger(item.width)||item.width<320||item.width>7680)||new Set([...(hasAssetId(p.assetId)?[p.assetId.toLowerCase()]:[]),...ids]).size!==candidates.length+(hasAssetId(p.assetId)?1:0)||new Set(candidates.map(item=>item.width)).size!==candidates.length)requireField('responsiveAssets','Legfeljebb 8 külön Médiatár-fájl és egyedi, 320–7680 px közötti szélesség adható meg.');
+  }
+  if(node.type==='image'&&p.sizes!==undefined&&!['100vw','(max-width: 640px) 100vw, 50vw','(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'].includes(p.sizes))requireField('sizes','Válassz egy támogatott képszélesség-profilt.');
   if(['image','video','audio'].includes(node.type)&&hasInvalidAssetId(p.assetId))requireField('assetId','A Médiatár-azonosító érvénytelen. Válassz új fájlt, vagy töröld a Médiatár-választást.');
   if(node.type==='video'&&hasInvalidAssetId(p.posterAssetId))requireField('posterAssetId','A borítókép Médiatár-azonosítója érvénytelen. Válassz új borítóképet, vagy töröld a választást.');
   if(['video','audio'].includes(node.type)&&!missing&&hasInvalidAssetId(p.captionsAssetId))requireField('captionsAssetId','A felirat Médiatár-azonosítója érvénytelen. Válassz WebVTT-fájlt, vagy töröld a választást.');
@@ -339,7 +352,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     const markup=extension.html(node,p,{esc,safeHref,id,editor,preview,device,mediaSrc:imageSource});
     if(typeof markup==='string')return markup;
   }
-  const image=(item,allowResponsive=false)=>{const responsiveSources=allowResponsive?legacyResponsiveImageSources(item,{editor}):[],src=imageSource(item),{focalX:x,focalY:y}=imageFocalPosition(item);if(!src)return `<span class="creator-media-empty">${editor?'Válassz képet a Médiatárból vagy adj meg képcímet.':'A kép nem érhető el.'}</span>`;const sources=responsiveSources.map(source=>`<source media="${source.media}" srcset="${esc(source.src)}" data-responsive-device="${source.device}">`).join('');const img=`<img src="${esc(src)}" alt="${esc(imageAlt(item))}" loading="${item.loading==='eager'?'eager':'lazy'}" decoding="async" style="object-fit:${['cover','contain','fill','none','scale-down'].includes(item.fit)?item.fit:'cover'};object-position:${x}% ${y}%">`;return sources?`<picture>${sources}${img}</picture>`:img};
+  const image=(item,allowResponsive=false)=>{const responsiveSources=allowResponsive?legacyResponsiveImageSources(item,{editor}):[],candidates=allowResponsive?responsiveImageCandidates(item,{editor}):[],src=imageSource(item),{focalX:x,focalY:y}=imageFocalPosition(item);if(!src)return `<span class="creator-media-empty">${editor?'Válassz képet a Médiatárból vagy adj meg képcímet.':'A kép nem érhető el.'}</span>`;const sources=responsiveSources.map(source=>`<source media="${source.media}" srcset="${esc(source.src)}" data-responsive-device="${source.device}">`).join('');const srcset=candidates.map(candidate=>`${esc(candidate.src)} ${candidate.width}w`).join(', '),sizeOptions=['100vw','(max-width: 640px) 100vw, 50vw','(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'],sizes=sizeOptions.includes(item.sizes)?item.sizes:'100vw',widths=srcset?` srcset="${srcset}" sizes="${esc(sizes)}"`:'';const img=`<img src="${esc(src)}"${widths} alt="${esc(imageAlt(item))}" loading="${item.loading==='eager'?'eager':'lazy'}" decoding="async" style="object-fit:${['cover','contain','fill','none','scale-down'].includes(item.fit)?item.fit:'cover'};object-position:${x}% ${y}%">`;return sources?`<picture>${sources}${img}</picture>`:img};
   const items=Array.isArray(p.items)?p.items.slice(0,40).map(item=>item&&typeof item==='object'&&!Array.isArray(item)?item:{}):[];
   const authoredLabel=trimmedText(p.ariaLabel).slice(0,160);
   const carouselName=authoredLabel||'Képgaléria';
