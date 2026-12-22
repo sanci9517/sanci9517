@@ -103,7 +103,7 @@ test('all editable PARTIAL types preserve typed typography fields through Inspec
     assert.equal(await control.count(),1,`${type}: ${property.id} renders as one typed Inspector field`);
     assert.equal(await control.getAttribute('data-property-command'),'responsive.set',`${type}: ${property.id} uses the responsive command`);
     assert.equal(await control.getAttribute('data-property-key'),property.key,`${type}: ${property.id} maps to the Page Model key`);
-    if(property.type==='select')await control.locator('select:not(.property-token-picker)').selectOption(value);
+    if(property.type==='select')await control.locator(property.id==='typography.fontFamily'?'select[aria-required="true"]:not(.property-token-picker)':'select:not(.property-token-picker)').selectOption(value);
     else if(property.type==='dimension'){
       await control.locator('.dimension-controls select:not(.property-token-picker)').selectOption('px');
       const input=control.locator('.dimension-controls input[type="number"]');await input.fill(value.replace(/px$/,''));await input.press('Tab');
@@ -129,7 +129,7 @@ test('all editable PARTIAL types preserve typed typography fields through Inspec
     await canvas(id).evaluate(el=>el.click());await editor.locator('.inspector-tabs button').first().click();
     for(const property of properties){
       const control=field(property.id);await ensureGroupOpen(control);
-      const input=property.type==='select'?control.locator('select:not(.property-token-picker)'):property.type==='dimension'?control.locator('.dimension-controls input[type="number"]'):control.locator('input[type="number"]');
+      const input=property.type==='select'?control.locator(property.id==='typography.fontFamily'?'select[aria-required="true"]:not(.property-token-picker)':'select:not(.property-token-picker)'):property.type==='dimension'?control.locator('.dimension-controls input[type="number"]'):control.locator('input[type="number"]');
       assert.equal(await input.inputValue(),property.type==='dimension'?property.desktop.value.replace(/px$/,''):property.desktop.value,`${type}: ${property.key} restores in Inspector after reload`);
     }
   }
@@ -147,7 +147,7 @@ test('all editable PARTIAL types preserve typed typography fields through Inspec
       await canvas(id).evaluate(el=>el.click());await editor.locator('.inspector-tabs button').first().click();
       for(const property of properties){
         const control=field(property.id);await ensureGroupOpen(control);
-        const input=property.type==='select'?control.locator('select:not(.property-token-picker)'):property.type==='dimension'?control.locator('.dimension-controls input[type="number"]'):control.locator('input[type="number"]');
+        const input=property.type==='select'?control.locator(property.id==='typography.fontFamily'?'select[aria-required="true"]:not(.property-token-picker)':'select:not(.property-token-picker)'):property.type==='dimension'?control.locator('.dimension-controls input[type="number"]'):control.locator('input[type="number"]');
         const expectedValue=property[device].value;
         assert.equal(await input.inputValue(),property.type==='dimension'?expectedValue.replace(/px$/,''):expectedValue,`${type}: ${device} ${property.key} restores after Editor reload`);
       }

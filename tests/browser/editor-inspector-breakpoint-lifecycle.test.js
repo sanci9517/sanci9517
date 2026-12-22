@@ -375,7 +375,7 @@ test('Inspector color keeps independent desktop/tablet/mobile values through dra
   await tabletShadowTextField.locator('select:not(.property-token-picker)').selectOption('0 4px 16px #000a');
   const tabletFontSizeInput=tabletFontSizeField.locator('.dimension-controls input[type="number"]');await tabletFontSizeInput.fill('20');await tabletFontSizeInput.press('Tab');
   await tabletTextAlignField.locator('select:not(.property-token-picker)').selectOption('right');
-  await tabletFontFamilyField.locator('select:not(.property-token-picker)').selectOption('Georgia');
+  await tabletFontFamilyField.locator('select[aria-required="true"]:not(.property-token-picker)').selectOption('Georgia');
   await tabletFontWeightField.locator('select:not(.property-token-picker)').selectOption('700');
   await tabletFontStyleField.locator('select:not(.property-token-picker)').selectOption('italic');
   const tabletLineHeightInput=tabletLineHeightField.locator('input[type="number"]');await tabletLineHeightInput.fill('1.75');await tabletLineHeightInput.press('Tab');
@@ -401,7 +401,7 @@ test('Inspector color keeps independent desktop/tablet/mobile values through dra
   assert.equal(await editor.locator('[data-property-id="typography.fontSize"] input[type="number"]').inputValue(),'20','tablet font size survives Editor reload');
   assert.equal(await editor.locator('[data-property-id="typography.textAlign"] select:not(.property-token-picker)').inputValue(),'right','tablet text alignment survives Editor reload');
   for(const [id,value] of [['fontFamily','Georgia'],['fontWeight','700'],['fontStyle','italic'],['lineHeight','1.75'],['letterSpacing','1.5'],['textTransform','uppercase'],['textDecoration','underline']]){
-    const control=editor.locator(`[data-property-id="typography.${id}"]`).locator(id==='lineHeight'?'input[type="number"]':id==='letterSpacing'?'.dimension-controls input[type="number"]':'select:not(.property-token-picker)');
+    const control=editor.locator(`[data-property-id="typography.${id}"]`).locator(id==='lineHeight'?'input[type="number"]':id==='letterSpacing'?'.dimension-controls input[type="number"]':id==='fontFamily'?'select[aria-required="true"]:not(.property-token-picker)':'select:not(.property-token-picker)');
     assert.equal(await control.inputValue(),value,`tablet ${id} survives Editor reload`);
   }
   assert.equal(await editor.locator('[data-property-id="typography.color"] input[type="color"]').inputValue(),'#dc2626','tablet text color survives Editor reload');

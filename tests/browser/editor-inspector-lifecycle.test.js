@@ -847,7 +847,7 @@ test('real Inspector layout survives selection, undo, save/reload and separate p
   };
   await verifyInspectorFieldLifecycle({
     propertyId:'typography.fontFamily',cssProperty:'fontFamily',label:'font family',
-    edit:control=>control.locator('select:not(.property-token-picker)').selectOption('Georgia')
+    edit:control=>control.locator('select[aria-required="true"]:not(.property-token-picker)').selectOption('Georgia')
   });
   await verifyInspectorFieldLifecycle({
     propertyId:'typography.fontWeight',cssProperty:'fontWeight',label:'font weight',
