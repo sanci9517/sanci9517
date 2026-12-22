@@ -8,6 +8,7 @@ import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
+import {fontFamilyStack} from '../../public/editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v2';
 
 test('Inspector color keeps independent desktop/tablet/mobile values through draft Save and explicit Publish',async t=>{
   const model=createEditorState(createDocument()),pageId=model.document.activePageId;
@@ -383,7 +384,7 @@ test('Inspector color keeps independent desktop/tablet/mobile values through dra
   await tabletTextDecorationField.locator('select:not(.property-token-picker)').selectOption('underline');
   await tabletTextColorField.locator('input[type="color"]').evaluate(input=>{input.value='#dc2626';input.dispatchEvent(new Event('change',{bubbles:true}))});
   const tabletCanvasTypography=await textStyles(canvas),publishedTabletTypography=await textStyles(live);
-  assert.deepEqual({fontFamily:tabletCanvasTypography.fontFamily,fontWeight:tabletCanvasTypography.fontWeight,fontStyle:tabletCanvasTypography.fontStyle,lineHeight:tabletCanvasTypography.lineHeight,letterSpacing:tabletCanvasTypography.letterSpacing,textTransform:tabletCanvasTypography.textTransform,textDecoration:tabletCanvasTypography.textDecoration,color:tabletCanvasTypography.color},{fontFamily:'Georgia',fontWeight:'700',fontStyle:'italic',lineHeight:'35px',letterSpacing:'1.5px',textTransform:'uppercase',textDecoration:'underline',color:'rgb(220, 38, 38)'},'tablet font family, weight, style, line height, letter spacing, casing, decoration and color reach Canvas CSS');
+  assert.deepEqual({fontFamily:tabletCanvasTypography.fontFamily,fontWeight:tabletCanvasTypography.fontWeight,fontStyle:tabletCanvasTypography.fontStyle,lineHeight:tabletCanvasTypography.lineHeight,letterSpacing:tabletCanvasTypography.letterSpacing,textTransform:tabletCanvasTypography.textTransform,textDecoration:tabletCanvasTypography.textDecoration,color:tabletCanvasTypography.color},{fontFamily:fontFamilyStack('Georgia'),fontWeight:'700',fontStyle:'italic',lineHeight:'35px',letterSpacing:'1.5px',textTransform:'uppercase',textDecoration:'underline',color:'rgb(220, 38, 38)'},'tablet font family, weight, style, line height, letter spacing, casing, decoration and color reach Canvas CSS');
   assert.deepEqual({textWrap:tabletCanvasTypography.textWrap,overflowWrap:tabletCanvasTypography.overflowWrap,wordSpacing:tabletCanvasTypography.wordSpacing,textIndent:tabletCanvasTypography.textIndent,fontSize:tabletCanvasTypography.fontSize,textAlign:tabletCanvasTypography.textAlign},{textWrap:'pretty',overflowWrap:'break-word',wordSpacing:'1.5px',textIndent:'6px',fontSize:'20px',textAlign:'right'},'tablet typography Inspector edits reach Canvas CSS');
   assert.notEqual(tabletCanvasTypography.textShadow,publishedTabletTypography.textShadow,'tablet text shadow reaches Canvas CSS');
   assert.deepEqual(await textStyles(live),publishedTabletTypography,'tablet typography draft leaves public CSS unchanged');
