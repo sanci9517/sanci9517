@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261222063449-9b21719d",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-22T06:34:49.552Z",
+  "finished_at": "2026-12-22T07:15:02.724Z",
+  "wall_seconds": 2413,
+  "paused_seconds": 1087,
+  "measured_seconds": 1326,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Gallery and Carousel responsive asset candidates implemented, browser-validated, shipped and documented; full Visual Editor acceptance remains open.",
+  "evidence": [
+    "docs/evidence/editor-d06-responsive-image-candidates-2026-12-22.md"
+  ],
+  "checks": "unit 102/102;media 87/87;browser 6/6 + 2/2;editor 772/772;typecheck;CI 4534+3904+2807+1788+1336+1037;Worker 100%;health 200",
+  "started_revision": "515f8c6003dbcaf74554a1727e6f80ed12af9b76",
+  "finished_revision": "104b7ebd50ec826eda8a0755ce7cae623e2e7f0a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
