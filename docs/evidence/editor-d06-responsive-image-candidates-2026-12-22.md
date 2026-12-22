@@ -22,3 +22,11 @@
 ## Korlát
 
 Ez a részblokk nem igazolja a két-tenant teljes D-06 paritást, az összes tervezett Editor funkciót, a teljes D-06-ot vagy a Visual Editor lezárását. Az ezzel a blokkban végzett automatizált browser teszt nem helyettesíti a később esedékes, egyesített kézi acceptance-t. A tesztek nem publikáltak felhasználói adatot.
+
+## Éles kiadás és exact-SHA CI
+
+- A `v2/foundation` runtime commit `cd7254cdb90f90e33c46a15c1de1a44ec2655f03` automatikusan kiadásra került. A böngészős schema-teszt első CI-futása feltárta, hogy az addigi mezőlefedettség-ellenőrzés nem kezelte a nested repeater-szintet; a teszt a következő commitban javult. A `tests/twitch-managed-bot-timer-store.test.mjs:545` egyetlen állítása az első futásban elbukott, de a teljes fájl helyi futása 26/26 PASS, majd a következő exact-SHA Editor Core futás is PASS lett.
+- A `v2/foundation` ellenőrző commit `1f495d39ea6cc37e909254add135307aab3ed6c9` pontos GitHub eredményei: Editor Core #4534 **PASS**, a fő job és mind a 16 layout shard sikeres; Twitch Integration Check #3904 **PASS**; F0 #2807 **PASS**; Canonical Creator Platform Plan #1788 **PASS**; Canonical Plan Active Point Audit #1336 **PASS**; Production Worker source smoke #1037 **PASS**.
+- A végső éles Worker-verzió `2cebf4bc-da2f-47b4-b4d7-05c51740c65e`, **100%** forgalmon. A production `/api/health` HTTP **200**. Az `element-content-controls.js` éles SHA-256 `c7e0fa4c8a9e9a4c8b743d435371d447989d9e1a667ef214c2fa8c93b2db2df4`, pontosan egyezik a `1f495d3` commit forrásával. A CI production source smoke is ugyanezt az exact-SHA kiadást igazolta.
+- A két runtime commit előtt futtatott `npx wrangler deploy --dry-run` **PASS**, 562 statikus assettel; a deploy automatikus Worker-buildként érkezett, nem volt szükség külön kézi telepítésre. A kiadások előtt és után is csak SELECT olvasta a D1 migration ledgert (`rows_written: 0`); legutóbbi migráció `0078_media_asset_caption.sql`. D1 migráció vagy adatírás nem történt.
+- Új fizetős szolgáltatás, csomagváltás, ismert díj vagy billable overage nem történt.
