@@ -1,6 +1,6 @@
 import {isLinkedComponentInstance} from './component-instances.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {isDetachedReusableBlock} from './design-system/block-catalog.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
-import {AUTHORED_ONLY_CONTENT_TYPES,CONTENT_TYPES,STRUCTURAL_TYPES,isAuthoredContent} from './authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&video-captions=v1';
+import {AUTHORED_ONLY_CONTENT_TYPES,CONTENT_TYPES,STRUCTURAL_TYPES,isAuthoredContent} from './authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2';
 import { NODE_TYPES } from './schema.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import { listProperties } from './property-registry.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {getInspectorValueContract} from './property-values.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';

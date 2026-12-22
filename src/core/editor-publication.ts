@@ -108,10 +108,10 @@ function collectPublicationAssetRoles(value:any,out=new Map<string,Set<MediaRole
  if(depth>24||!value||typeof value!=='object')return out;
  if(Array.isArray(value)){for(const item of value)collectPublicationAssetRoles(item,out,inheritedRole,depth+1,allowedOrigins,inheritedCaptionTrack);return out;}
  const nodeRole=typeof value.type==='string'?MEDIA_NODE_ROLES[value.type]||inheritedRole:inheritedRole;
- const captionTrackAllowed=value.type==='video'||inheritedCaptionTrack;
+ const captionTrackAllowed=value.type==='video'||value.type==='audio'||inheritedCaptionTrack;
  for(const [key,item] of Object.entries(value)){
   if((key==='assetId'||IMAGE_REFERENCE_KEYS.has(key)||key==='captionsAssetId')&&typeof item==='string'&&ASSET_ID.test(item)){
-   const role:MediaRole=IMAGE_REFERENCE_KEYS.has(key)?'image':key==='captionsAssetId'?(captionTrackAllowed&&nodeRole==='video'&&typeof value.captionsLanguage==='string'&&CAPTION_LANGUAGE.test(value.captionsLanguage)?'captions':'unsupported'):nodeRole;
+   const role:MediaRole=IMAGE_REFERENCE_KEYS.has(key)?'image':key==='captionsAssetId'?(captionTrackAllowed&&['video','audio'].includes(nodeRole)&&typeof value.captionsLanguage==='string'&&CAPTION_LANGUAGE.test(value.captionsLanguage)?'captions':'unsupported'):nodeRole;
    const id=item.toLowerCase();
    const roles=out.get(id)||new Set<MediaRole>();roles.add(role);out.set(id,roles);
   }

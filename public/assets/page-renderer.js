@@ -25,7 +25,7 @@ import {renderCountdownContent,activateCountdowns} from "../editor-v2/core/count
 import {renderSocialLinksHtml} from "../editor-v2/core/social-links.js";
 import {renderEmbedHtml,activateEmbeds} from "../editor-v2/core/creator-embed.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1";
 import {renderCodeSnippet,activateCodeBlocks} from "../editor-v2/core/code-snippet.js";
-import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&video-captions=v1";
+import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2";
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
 import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1";
@@ -237,7 +237,11 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   return u?`<video class="visual-editor-node visual-video" style="${st}" src="${esc(u)}"${motionAttrs}${cfg.controls?' controls':''}${cfg.loop?' loop':''}${cfg.muted?' muted':''}${cfg.autoplay?' autoplay':''}${poster?` poster="${esc(poster)}"`:''} playsinline preload="metadata">${captionsTrack}</video>`:`<div class="visual-editor-node visual-card" style="${st}">Videó még nincs beállítva</div>`;
 }if(n.type==='audio'){
   const u=safeUrl(legacyPlayableSource(p)),cfg=legacyPlaybackSettings(p);
-  return u?`<audio class="visual-editor-node visual-audio" style="${st}" src="${esc(u)}"${cfg.controls?' controls':''}${cfg.loop?' loop':''} preload="none"></audio>`:`<div class="visual-editor-node visual-card" style="${st}">Hang még nincs beállítva</div>`;
+  const captionsId=typeof p.captionsAssetId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(p.captionsAssetId)?p.captionsAssetId:'';
+  const captionsLanguage=typeof p.captionsLanguage==='string'&&/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(p.captionsLanguage)?p.captionsLanguage:'';
+  const captionsSource=captionsId&&captionsLanguage?safeUrl(legacyPlayableSource({assetId:captionsId},{editor:previewMedia})):'';
+  const captionsTrack=captionsSource?`<track kind="captions" src="${esc(captionsSource)}" srclang="${esc(captionsLanguage)}" label="Átirat (${esc(captionsLanguage)})" default>`:'';
+  return u?`<audio class="visual-editor-node visual-audio" style="${st}" src="${esc(u)}"${cfg.controls?' controls':''}${cfg.loop?' loop':''} preload="none">${captionsTrack}</audio>`:`<div class="visual-editor-node visual-card" style="${st}">Hang még nincs beállítva</div>`;
 }if(n.type==='divider'){
  if(n.metadata?.decorativeVersion===1){
   const cfg=normalizeDividerStyle(p.decoration);

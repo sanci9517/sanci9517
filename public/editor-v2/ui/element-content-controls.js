@@ -1,4 +1,4 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&video-captions=v1';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261208-editor-d-function-v3';
 import {getProperty} from '../core/property-registry.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';

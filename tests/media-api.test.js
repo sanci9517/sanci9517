@@ -792,7 +792,7 @@ test("publication and public media delivery reject assets used in a different me
  }
 });
 
-test("WebVTT captions stay private until a same-site published video references them",async t=>{
+test("WebVTT captions and transcripts stay private until a same-site published media node references them",async t=>{
  const f=await fixture(t);
  const upload=async(bytes,name,contentType)=>f.call("POST","editor",bytes,{name,contentType});
  const valid=await upload(webvtt,"felirat.vtt","text/vtt");
@@ -831,9 +831,21 @@ test("WebVTT captions stay private until a same-site published video references 
  assert.equal(authoredDelivered.status,200,"separate Publish enables the authored video's same-site VTT track");
  assert.equal(authoredDelivered.headers.get("Content-Type"),"text/vtt");
  assert.deepEqual(new Uint8Array(await authoredDelivered.arrayBuffer()),webvtt);
+ const audio="40000000-0000-4000-8000-000000000002";
+ f.db.prepare("INSERT INTO media(id,object_key,original_name,mime_type,size_bytes,alt_text,site_id) VALUES(?,?,?,?,?,?,?)")
+  .run(audio,"audio.wav","audio.wav","audio/wav",16,"","site-default");
+ f.files.set("audio.wav",new Uint8Array(16));
+ const audioNode={id:"audio",type:"audio",props:{assetId:audio,captionsAssetId:caption.id,captionsLanguage:"en-US"},metadata:{contentVersion:1}};
+ assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor(audioNode),new Set()),null,"audio transcript is compatible with a same-site text/vtt asset");
+ page(documentFor(audioNode));
+ const audioDelivered=await media();
+ assert.equal(audioDelivered.status,200,"separate Publish exposes the authored Audio transcript");
+ assert.equal(audioDelivered.headers.get("Content-Type"),"text/vtt");
+ assert.deepEqual(new Uint8Array(await audioDelivered.arrayBuffer()),webvtt);
+ assert.equal((await publishedMediaRoute(new Request("https://example.test/media/"+caption.id),f.env,"other",caption.id)).status,404,"another tenant cannot read an audio transcript");
  for(const node of [
   {...videoNode,props:{...videoNode.props,captionsLanguage:""}},
-  {...videoNode,type:"audio"},
+  {...videoNode,type:"image"},
   {...videoNode,props:{...videoNode.props,assetId:"",src:""}}
  ]){
   page(documentFor(node));

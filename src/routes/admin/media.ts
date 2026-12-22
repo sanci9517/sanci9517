@@ -448,7 +448,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         return !rendererAssetId(card.imageAssetId) && publicMediaUrlAssetId(card.imageSrc, allowedOrigins) === assetId;
       } catch { return false; }
     };
-    const validVideoSource = () => {
+    const validPlayableSource = () => {
       try { return (typeof props?.assetId === "string" && MEDIA_ASSET_ID.test(props.assetId)) || (typeof props?.src === "string" && Boolean(safeMediaUrl(props.src))); }
       catch { return false; }
     };
@@ -493,11 +493,11 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         path === "props.src" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "image" && !rendererAssetId(props?.assetId) && compatible("image") ||
         path === "props.src" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "video" && !rendererAssetId(props?.assetId) && compatible("video") ||
         path === "props.src" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "audio" && !rendererAssetId(props?.assetId) && compatible("audio") ||
-        path === "props.poster" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "video" && !rendererAssetId(props?.posterAssetId) && validVideoSource() && compatible("image") ||
-        path === "props.captionsAssetId" && node.type === "video" && validVideoSource() && validWebVttLanguage(props?.captionsLanguage) && compatible("captions") ||
+        path === "props.poster" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "video" && !rendererAssetId(props?.posterAssetId) && validPlayableSource() && compatible("image") ||
+        path === "props.captionsAssetId" && ["video", "audio"].includes(node.type || "") && validPlayableSource() && validWebVttLanguage(props?.captionsLanguage) && compatible("captions") ||
         path === "props.cardContent.imageAssetId" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImage() && compatible("image") ||
         path === "props.cardContent.imageSrc" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImageUrl() && compatible("image") ||
-        path === "props.posterAssetId" && node.type === "video" && validVideoSource() && compatible("image") ||
+        path === "props.posterAssetId" && node.type === "video" && validPlayableSource() && compatible("image") ||
         /^props\.items\[\d+\]\.assetId$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel", "accordion", "dropdown"].includes(node.type || "") && node.metadata?.contentVersion === 1 && compatible("image") ||
         /^props\.items\[\d+\]\.(?:tabletAssetId|mobileAssetId)$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel"].includes(node.type || "") && node.metadata?.contentVersion === 1 && rendererAssetId((props?.items as Record<string, unknown>[] | undefined)?.[Number(path.match(/\[(\d+)\]/)?.[1])]?.assetId) && compatible("image") ||
         node.metadata?.contentVersion === 1 && creatorWidgetRenderedImageReference(node.type, props, path, assetId) && compatible("image") ||

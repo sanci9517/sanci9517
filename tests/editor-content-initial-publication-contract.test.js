@@ -77,6 +77,22 @@ test('video caption references require an asset ID and BCP 47 language tag',()=>
   }
 });
 
+test('audio transcript references require the same asset ID and BCP 47 contract as video captions',()=>{
+  const assetId='00000000-0000-4000-8000-000000000123';
+  assert.ok(CONTENT_FIELDS.audio.some(field=>field.key==='captionsAssetId'&&field.mimes?.includes('text/vtt')),'Audio Inspector offers only WebVTT transcript assets');
+  for(const [props,expected] of [
+    [{src:'/clip.wav',captionsAssetId:assetId,captionsLanguage:'hu'},null],
+    [{src:'/clip.wav',captionsAssetId:assetId,captionsLanguage:'en-US'},null],
+    [{src:'/clip.wav',captionsAssetId:assetId},'INVALID_AUDIO_CAPTIONS'],
+    [{src:'/clip.wav',captionsAssetId:assetId,captionsLanguage:'../hu'},'INVALID_AUDIO_CAPTIONS'],
+    [{src:'/clip.wav',captionsAssetId:'bad',captionsLanguage:'hu'},'INVALID_AUDIO_CAPTIONS'],
+    [{src:'/clip.wav',captionsLanguage:'hu'},'INVALID_AUDIO_CAPTIONS']
+  ]){
+    const {publish}=probe('audio',{metadata:{editorContentVersion:1},props:{controls:true,...props}});
+    assert.equal(publish(),expected,JSON.stringify(props));
+  }
+});
+
 test('server publication rejects unknown node types even when a client bypasses the disabled palette',()=>{
   for(const type of ['input','__proto__','unknown-block']){
     const {document,publish}=probe(type);

@@ -472,12 +472,13 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const bravoDocument=JSON.parse(bravoDraftRow.content_json),bravoPageDocument=bravoDocument.pages[createdId];
  const bravoImageNode=createNode('image',{name:'Bravo képe',parentId:bravoPageDocument.rootId,props:{}});
  const bravoVideoNode=createNode('video',{name:'Bravo feliratos videó',parentId:bravoPageDocument.rootId,metadata:{contentVersion:1},props:{src:'/fixture.webm',controls:true}});
+ const bravoAudioNode=createNode('audio',{name:'Bravo átiratos hang',parentId:bravoPageDocument.rootId,metadata:{contentVersion:1},props:{src:'/fixture.webm',controls:true}});
  const bravoRichTextNode=createNode('richtext',{name:'Bravo formázott tartalom',parentId:bravoPageDocument.rootId,props:{richText:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'Bravo saját formázott tartalom',marks:[]}]}]}}});
  const bravoKeyboardDeleteNode=createNode('text',{name:'Bravo billentyűzet törlés cél',parentId:bravoPageDocument.rootId,props:{text:'Törlés teszt'}});
  const bravoAnchorButtonNode=createNode('button',{name:'Bravo horgony gomb',parentId:bravoPageDocument.rootId,props:{text:'Ugrás a Bravo tartalomhoz',href:''},metadata:{contentVersion:1}});
  const bravoAnchorTargetNode=createNode('heading',{name:'Bravo horgony cél',parentId:bravoPageDocument.rootId,props:{text:'Bravo oldal tartalma',level:'2'},metadata:{contentVersion:1}});
  bravoAnchorTargetNode.accessibility={anchorId:'bravo-tartalom'};
- for(const node of [bravoImageNode,bravoVideoNode,bravoRichTextNode,bravoKeyboardDeleteNode,bravoAnchorButtonNode,bravoAnchorTargetNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
+ for(const node of [bravoImageNode,bravoVideoNode,bravoAudioNode,bravoRichTextNode,bravoKeyboardDeleteNode,bravoAnchorButtonNode,bravoAnchorTargetNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
  const bravoDocumentJson=JSON.stringify(bravoDocument);
  await DB.prepare('UPDATE pages SET content_json=? WHERE id=? AND site_id=?').bind(bravoDocumentJson,createdId,createdRow.site_id).run();
  await DB.prepare('UPDATE editor_revisions SET document_json=? WHERE page_id=? AND version=(SELECT max(version) FROM editor_revisions WHERE page_id=?)').bind(bravoDocumentJson,createdId,createdId).run();
@@ -496,6 +497,15 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await bravoVideoLanguage.fill('hu');await bravoVideoLanguage.press('Tab');
  assert.equal(await secondPage.locator(`.node[data-node-id="${bravoVideoNode.id}"] video track`).getAttribute('src'),'/creator/bravo/media?id='+bravoWebVttAsset.id,'Bravo authored Video previews its own VTT through the authenticated tenant route');
  assert.equal(await secondPage.locator(`.node[data-node-id="${bravoVideoNode.id}"] video track`).getAttribute('srclang'),'hu');
+ await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoAudioNode.id}"]`).click();
+ await secondPage.locator('.inspector-tabs button').nth(1).click();
+ const bravoAudioCaptionField=secondPage.locator('.content-schema-field[data-content-key="captionsAssetId"]');
+ await bravoAudioCaptionField.locator('.editor-media-picker').getByRole('button',{name:'Médiatár megnyitása'}).click();
+ await secondPage.getByRole('button',{name:'bravo-captions.vtt kiválasztása'}).click();
+ const bravoAudioLanguage=secondPage.locator('.content-schema-field[data-content-key="captionsLanguage"] input');
+ await bravoAudioLanguage.fill('en-US');await bravoAudioLanguage.press('Tab');
+ assert.equal(await secondPage.locator(`.node[data-node-id="${bravoAudioNode.id}"] audio track`).getAttribute('src'),'/creator/bravo/media?id='+bravoWebVttAsset.id,'Bravo authored Audio previews its own VTT through the authenticated tenant route');
+ assert.equal(await secondPage.locator(`.node[data-node-id="${bravoAudioNode.id}"] audio track`).getAttribute('srclang'),'en-US');
  const [bravoCaptionSave]=await Promise.all([
   secondPage.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/bravo/document'),
   secondPage.locator('#save').click()
@@ -504,6 +514,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const bravoCaptionDraft=JSON.parse((await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first()).content_json).pages[createdId].nodes[bravoVideoNode.id];
  assert.equal(bravoCaptionDraft.props.captionsAssetId,bravoWebVttAsset.id,'Bravo Save persists the selected VTT only in the second tenant draft');
  assert.equal(bravoCaptionDraft.props.captionsLanguage,'hu');
+ const bravoAudioDraft=JSON.parse((await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first()).content_json).pages[createdId].nodes[bravoAudioNode.id];
+ assert.equal(bravoAudioDraft.props.captionsAssetId,bravoWebVttAsset.id,'Bravo Save persists its own Audio transcript asset');
+ assert.equal(bravoAudioDraft.props.captionsLanguage,'en-US');
  assert.equal((await visitor('creator/bravo/published-media/'+bravoWebVttAsset.id)).status,404,'draft Save alone does not make Bravo WebVTT public');
  const bravoPageModelBeforePreferences=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  const bravoOwnerId=(await DB.prepare("SELECT user_id FROM site_memberships WHERE site_id=? AND role='admin' AND status='active'").bind(createdRow.site_id).first()).user_id;
@@ -634,6 +647,11 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(await bravoVideoCaptionField.locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott felirat','Bravo caption selection survives Editor reload');
  assert.equal(await bravoVideoLanguage.inputValue(),'hu','Bravo caption language survives Editor reload');
  assert.equal(await secondPage.locator(`.node[data-node-id="${bravoVideoNode.id}"] video track`).getAttribute('src'),'/creator/bravo/media?id='+bravoWebVttAsset.id,'reloaded Bravo Editor retains the private WebVTT preview route');
+ await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoAudioNode.id}"]`).evaluate(el=>el.click());
+ await secondPage.locator('.inspector-tabs button').nth(1).click();
+ assert.equal(await bravoAudioCaptionField.locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott felirat','Bravo Audio transcript selection survives Editor reload');
+ assert.equal(await bravoAudioLanguage.inputValue(),'en-US','Bravo Audio transcript language survives Editor reload');
+ assert.equal(await secondPage.locator(`.node[data-node-id="${bravoAudioNode.id}"] audio track`).getAttribute('src'),'/creator/bravo/media?id='+bravoWebVttAsset.id,'reloaded Bravo Editor keeps the private Audio transcript route');
  await secondPage.locator(`.node[data-node-id="${bravoRichTextNode.id}"]`).click();await secondPage.locator('.inspector-tabs button').nth(1).click();
  await secondPage.locator('.richtext-editor-surface strong').filter({hasText:'formázott'}).waitFor();
  assert.equal(await secondPage.locator('.richtext-editor-surface strong').filter({hasText:'formázott'}).textContent(),'formázott','the second tenant Rich Text mark survives Editor reload');
@@ -735,10 +753,13 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(bravoPageRow.published_content_json&&bravoPageRow.published_revision_id,'second creator Publish creates the published revision independently');
  const bravoPublishedNode=JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoImageId];
  const bravoPublishedVideo=JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoVideoNode.id];
+ const bravoPublishedAudio=JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoAudioNode.id];
  assert.equal(bravoPublishedVideo.props.captionsAssetId,bravoWebVttAsset.id,'separate Publish includes the authored Video track in Bravo published content');
+ assert.equal(bravoPublishedAudio.props.captionsAssetId,bravoWebVttAsset.id,'separate Publish includes the authored Audio transcript in Bravo published content');
  assert.equal((await visitor('creator/bravo/published-media/'+bravoWebVttAsset.id)).status,200,'separate Publish exposes only Bravo referenced VTT through its published media route');
  assert.equal((await call('/bravo/media?id='+bravoWebVttAsset.id,null,token)).status,403,'Alpha still cannot access Bravo private media after publication');
  assert.equal((await call('/alpha/media?id='+bravoWebVttAsset.id,null,token)).status,404,'Bravo published VTT is not returned from Alpha media route');
+ assert.equal((await call('/bravo/media?id='+bravoWebVttAsset.id,null,token)).status,403,'Alpha cannot access Bravo Audio transcript through its private media route');
  assert.equal(bravoPublishedNode.responsive[keyboardDevice].x,`${keyboardMoveExpected.x}px`,'only separate Publish applies the keyboard layout change publicly');
  assert.equal(bravoPublishedNode.responsive[keyboardDevice].y,`${keyboardMoveExpected.y}px`);
  assert.ok(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoKeyboardCopyId],'only separate Publish makes the keyboard duplicate public');
@@ -751,6 +772,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await bravoPublicVideo.waitFor();
  assert.equal(await bravoPublicVideo.locator('track').getAttribute('src'),'/creator/bravo/published-media/'+bravoWebVttAsset.id,'public Bravo page uses its published VTT route');
  assert.equal(await bravoPublicVideo.locator('track').getAttribute('srclang'),'hu','public Bravo page preserves the authored track language');
+ const bravoPublicAudio=secondPage.locator(`.creator-node[data-page-node-id="${bravoAudioNode.id}"] audio`);
+ await bravoPublicAudio.waitFor();
+ assert.equal(await bravoPublicAudio.locator('track').getAttribute('src'),'/creator/bravo/published-media/'+bravoWebVttAsset.id,'public Bravo page uses its separately published Audio transcript route');
+ assert.equal(await bravoPublicAudio.locator('track').getAttribute('srclang'),'en-US','public Bravo page preserves the Audio transcript language');
  const bravoPublicRichText=secondPage.locator('.visual-richtext');
  await bravoPublicRichText.locator('strong').filter({hasText:'formázott'}).waitFor();
  assert.equal(await bravoPublicRichText.locator('strong').filter({hasText:'formázott'}).textContent(),'formázott','the published Bravo page renders the Rich Text mark safely');

@@ -5,7 +5,7 @@ import {effectiveAnchorId,opaqueContrast} from './accessibility.js?v=20261203-ed
 import {VISIBILITY_DEVICES,isVisibleOnDevice} from './visibility.js?v=20261112-safe-node-children';
 import {resolveNodeStyle} from './canvas-engine.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {VIEWPORT_WIDTHS,normalizeViewportWidths} from './viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&video-captions=v1';
+import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2';
 import {legacyImageSource,legacyImagePresentation,legacyPlayableSource} from './legacy-media-source.js?v=20261208-editor-d-function-v3&image-ratio=v1';
 import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {normalizePageInteractions} from './page-interactions.js?v=20261208-editor-d-function-v3';

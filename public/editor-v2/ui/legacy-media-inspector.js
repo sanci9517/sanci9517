@@ -134,13 +134,13 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
      section.append(text('Videó borítókép URL','poster',values.poster,(value,options)=>updateMediaUrl('poster','posterAssetId',value,options)));
      const posterLabelId=mediaPickerLabel('Videó borítóképe a Médiatárból');
      section.append(posterPicker=mediaAssetPicker(values.posterAssetId,id=>save({posterAssetId:id,poster:''},undefined,'posterAssetId'),{disabled:Boolean(node.locked),mimes:IMAGE_MIMES,ariaLabelledBy:posterLabelId}));route(posterPicker,'posterAssetId');
-     const captionLabelId=mediaPickerLabel('Videó felirata a Médiatárból');
-     section.append(captionsPicker=mediaAssetPicker(model.captionsAssetId,id=>save({captionsAssetId:id,captionsLanguage:id?(typeof model.captionsLanguage==='string'&&model.captionsLanguage.trim()?model.captionsLanguage:'hu'):''},undefined,'captionsAssetId'),{disabled:Boolean(node.locked),mimes:['text/vtt'],selectedKind:'text',ariaLabelledBy:captionLabelId}));route(captionsPicker,'captionsAssetId');
-     section.append(text('Felirat nyelve (BCP 47)','captionsLanguage',typeof model.captionsLanguage==='string'?model.captionsLanguage:'',(value,options)=>save({captionsLanguage:value.trim()},options,'captionsLanguage')));
-     const notice=document.createElement('small');notice.className='content-field-help';
-     notice.textContent='A felirat a mentés után is piszkozat marad; csak a külön közzétett videón jelenik meg. Példa nyelvkód: hu vagy en-US.';
-     section.append(notice);
    }
+   const captionLabelId=mediaPickerLabel(isVideo?'Videó felirata a Médiatárból':'Hang átirata / felirata a Médiatárból');
+   section.append(captionsPicker=mediaAssetPicker(model.captionsAssetId,id=>save({captionsAssetId:id,captionsLanguage:id?(typeof model.captionsLanguage==='string'&&model.captionsLanguage.trim()?model.captionsLanguage:'hu'):''},undefined,'captionsAssetId'),{disabled:Boolean(node.locked),mimes:['text/vtt'],selectedKind:'text',ariaLabelledBy:captionLabelId}));route(captionsPicker,'captionsAssetId');
+   section.append(text('Felirat nyelve (BCP 47)','captionsLanguage',typeof model.captionsLanguage==='string'?model.captionsLanguage:'',(value,options)=>save({captionsLanguage:value.trim()},options,'captionsLanguage')));
+   const notice=document.createElement('small');notice.className='content-field-help';
+   notice.textContent='A felirat vagy átirat a mentés után is piszkozat marad; csak a külön közzétett médiaelemen jelenik meg. Példa nyelvkód: hu vagy en-US.';
+   section.append(notice);
  }
  const help=document.createElement('p');help.className='content-field-help';
  help.textContent='HTTPS/HTTP hivatkozás vagy / jellel kezdődő webhelyútvonal használható. A szerkesztő és a publikus oldal ugyanúgy ellenőrzi.';
@@ -179,22 +179,26 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
       const message=warning('Sérült médiaadat található az elemben. A hibás mező üresen jelenik meg; válassz fájlt vagy adj meg új értéket a javításhoz. A megnyitás nem módosítja a mentett adatot.',invalid);
       message.classList.add('legacy-media-type-warning');nextWarnings.append(message);
     }
-    if(node.type==='video'){
+    if(node.type==='video'||node.type==='audio'){
+        const captionLabel=node.type==='video'?'videó feliratához':'hang átiratához / feliratához';
+        const captionsId=typeof model?.captionsAssetId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(model.captionsAssetId);
+        const captionsLanguage=typeof model?.captionsLanguage==='string'&&/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(model.captionsLanguage);
+        const hasCaption=Boolean(model?.captionsAssetId),hasLanguage=Boolean(model?.captionsLanguage);
+        if(hasCaption&&(!captionsId||!captionsLanguage)||!hasCaption&&hasLanguage)nextWarnings.append(warning(`A ${captionLabel} válassz WebVTT-fájlt és adj meg érvényes nyelvkódot, például hu vagy en-US.`,['captionsAssetId','captionsLanguage'],{publicationOnly:true}));
+        if(node.type==='video'){
         const poster=values.poster.trim();
         if(poster&&!safeMediaUrl(poster)&&!model?.posterAssetId){
           nextWarnings.append(warning('Érvénytelen borítókép URL. Használj biztonságos HTTPS vagy belső képútvonalat.',['poster','posterAssetId']));
         }
-        const captionsId=typeof model?.captionsAssetId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(model.captionsAssetId);
-        const captionsLanguage=typeof model?.captionsLanguage==='string'&&/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(model.captionsLanguage);
-        const hasCaption=Boolean(model?.captionsAssetId),hasLanguage=Boolean(model?.captionsLanguage);
-        if(hasCaption&&(!captionsId||!captionsLanguage)||!hasCaption&&hasLanguage)nextWarnings.append(warning('A videó feliratához válassz WebVTT-fájlt és adj meg érvényes nyelvkódot, például hu vagy en-US.',['captionsAssetId','captionsLanguage'],{publicationOnly:true}));
         if(enforcePlaybackSafety&&model?.autoplay===true&&model?.muted!==true){
           nextWarnings.append(warning('Az automatikus videóindítás csak némítva publikálható.',['autoplay','muted'],{publicationOnly:true}));
         }
         if(enforcePlaybackSafety&&model?.controls===false&&!(model?.autoplay===true&&model?.muted===true)){
           nextWarnings.append(warning('A videó vezérlői csak némítva induló háttérvideónál rejthetők el.',['controls','autoplay','muted'],{publicationOnly:true}));
         }
-    }else if(enforcePlaybackSafety&&node.type==='audio'&&model?.controls===false){
+        }
+    }
+    if(enforcePlaybackSafety&&node.type==='audio'&&model?.controls===false){
         nextWarnings.append(warning('A hanglejátszó vezérlőit nem rejtheted el.',['controls'],{publicationOnly:true}));
     }
     const source=values.src.trim();

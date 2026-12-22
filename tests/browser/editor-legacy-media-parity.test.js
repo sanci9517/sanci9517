@@ -45,6 +45,9 @@ test('legacy and authored media share guarded source, caption, and Save/Publish 
   execute(model,{type:'element.add',payload:{type:'video',parentId:rootId}});
   ids.authoredVideo=model.selection.primaryId;
   execute(model,{type:'content.properties.set',payload:{nodeId:ids.authoredVideo,patch:{src:'/fixture.webm',controls:true}}});
+  execute(model,{type:'element.add',payload:{type:'audio',parentId:rootId}});
+  ids.authoredAudio=model.selection.primaryId;
+  execute(model,{type:'content.properties.set',payload:{nodeId:ids.authoredAudio,patch:{src:'/fixture.webm',controls:true}}});
   execute(model,{type:'element.add',payload:{type:'video',parentId:rootId,props:{src:'/fixture.webm',poster:'/fixture.svg',posterAssetId:unavailablePosterId,controls:true,muted:false,autoplay:false,loop:false}}});
   ids.unavailablePoster=model.selection.primaryId;
   execute(model,{type:'element.add',payload:{type:'audio',parentId:rootId,props:{src:'/fixture.webm',assetId:audioMediaId}}});
@@ -171,7 +174,7 @@ test('legacy and authored media share guarded source, caption, and Save/Publish 
       const storedWarning=inspector.locator('.legacy-media-type-warning');await storedWarning.waitFor();
       assert.equal(await storedWarning.getAttribute('data-validation-kind'),'stored');
       const mediaPickerAccessibility=await inspector.locator('.editor-media-picker').evaluateAll(pickers=>pickers.map(picker=>({role:picker.getAttribute('role'),labelledBy:picker.getAttribute('aria-labelledby'),labelText:document.getElementById(picker.getAttribute('aria-labelledby'))?.textContent.trim()})));
-      const expectedPickerLabels=type==='image'?['Kép a Médiatárból','Tablet kép a Médiatárból','Mobil kép a Médiatárból']:type==='video'?['Videó a Médiatárból','Videó borítóképe a Médiatárból','Videó felirata a Médiatárból']:['Hang a Médiatárból'];
+      const expectedPickerLabels=type==='image'?['Kép a Médiatárból','Tablet kép a Médiatárból','Mobil kép a Médiatárból']:type==='video'?['Videó a Médiatárból','Videó borítóképe a Médiatárból','Videó felirata a Médiatárból']:['Hang a Médiatárból','Hang átirata / felirata a Médiatárból'];
       assert.deepEqual(mediaPickerAccessibility.map(item=>item.labelText),expectedPickerLabels,`${type}: each media picker is named by a visible field label`);
       assert.ok(mediaPickerAccessibility.every(item=>item.role==='group'&&item.labelledBy),`${type}: each media picker exposes its named group semantics`);
       await assertDescribes(inspector.getByRole('textbox',{name:label,exact:true}),storedWarning,`${type} source`);
@@ -182,7 +185,7 @@ test('legacy and authored media share guarded source, caption, and Save/Publish 
         ?['src','assetId','tabletAssetId','mobileAssetId','alt','caption','objectFit','ratio','ratioCustom','ratioTabletCustom','ratioMobileCustom','focalX','focalY','loading','decorative']
         :type==='video'
           ?['src','assetId','controls','loop','muted','autoplay','poster','posterAssetId','captionsAssetId','captionsLanguage']
-          :['src','assetId','controls','loop']).map(key=>'props.'+key);
+          :['src','assetId','controls','loop','captionsAssetId','captionsLanguage']).map(key=>'props.'+key);
       const renderedRoutes=await inspector.locator('[data-inspector-command="element.update"]').evaluateAll(controls=>controls.map(control=>control.dataset.inspectorKey));
       assert.deepEqual(renderedRoutes,expectedRoutes,type+' Inspector fields expose their exact Page Model routes');
       const source=inspector.getByRole('textbox',{name:label,exact:true});
@@ -487,7 +490,7 @@ test('legacy and authored media share guarded source, caption, and Save/Publish 
   const soundPreview=canvasNode(ids.goodAudio).locator('audio');
   assert.equal(await soundPreview.evaluate(el=>el.controls),false);
   assert.equal(await soundPreview.evaluate(el=>el.loop),true);
-  const audioPicker=audioInspector.getByRole('button',{name:'Médiatár megnyitása'});
+  const audioPicker=audioInspector.getByRole('button',{name:'Médiatár megnyitása'}).first();
   await audioPicker.click();
   await audioInspector.getByRole('button',{name:'hangminta.wav kiválasztása'}).click();
   const audioControlsWarning=audioInspector.getByText(/hanglejátszó vezérlőit nem rejtheted el/i);
@@ -495,6 +498,12 @@ test('legacy and authored media share guarded source, caption, and Save/Publish 
   assert.equal(await audioInspector.getByRole('textbox',{name:'Hang URL'}).inputValue(),'','selecting an audio asset clears the previous URL source');
   assert.equal(await soundPreview.getAttribute('src'),'/api/admin/media?id='+audioMediaId,'audio selection previews through the authenticated media route');
   assert.equal(await publishedNode(ids.goodAudio).evaluate(el=>new URL(el.getAttribute('src'),location.href).pathname),'/fixture.webm','audio media selection remains draft-only before Save');
+  const legacyAudioCaptionPicker=audioInspector.locator('.editor-media-picker').nth(1);
+  await legacyAudioCaptionPicker.getByRole('button',{name:'Médiatár megnyitása'}).click();
+  await legacyAudioCaptionPicker.getByRole('button',{name:'felirat.vtt kiválasztása'}).click();
+  await audioInspector.getByRole('textbox',{name:'Felirat nyelve (BCP 47)'}).fill('en-US');
+  assert.equal(await soundPreview.locator('track').getAttribute('src'),'/api/admin/media?id='+captionMediaId,'legacy Audio previews its VTT transcript through the private route');
+  assert.equal(await publishedNode(ids.goodAudio).locator('track').count(),0,'legacy Audio transcript remains private before Save and Publish');
 
   await canvasNode(ids.authoredVideo).evaluate(el=>el.click());
   const authoredCaptionField=editor.locator('.content-schema-field[data-content-key="captionsAssetId"]');
@@ -505,6 +514,13 @@ test('legacy and authored media share guarded source, caption, and Save/Publish 
   await authoredLanguage.fill('hu');await authoredLanguage.press('Tab');
   assert.equal(await canvasNode(ids.authoredVideo).locator('video track').getAttribute('src'),'/api/admin/media?id='+captionMediaId,'authored video previews the selected VTT through the private route');
   assert.equal(await publishedNode(ids.authoredVideo).locator('track').count(),0,'authored captions remain private before Save and Publish');
+  await canvasNode(ids.authoredAudio).evaluate(el=>el.click());
+  const authoredAudioField=editor.locator('.content-schema-field[data-content-key="captionsAssetId"]');
+  await authoredAudioField.locator('.editor-media-picker').getByRole('button',{name:'Médiatár megnyitása'}).click();
+  await authoredAudioField.getByRole('button',{name:'felirat.vtt kiválasztása'}).click();
+  await editor.locator('.content-schema-field[data-content-key="captionsLanguage"] input').fill('en-US');
+  assert.equal(await canvasNode(ids.authoredAudio).locator('audio track').getAttribute('src'),'/api/admin/media?id='+captionMediaId,'authored Audio previews its VTT transcript through the private route');
+  assert.equal(await publishedNode(ids.authoredAudio).locator('track').count(),0,'authored Audio transcript remains private before Save and Publish');
 
   await editor.locator('#save').click();
   try{await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'),undefined,{timeout:5000})}
@@ -517,11 +533,16 @@ test('legacy and authored media share guarded source, caption, and Save/Publish 
   assert.equal(draft.pages[pageId].nodes[ids.goodVideo].props.captionsLanguage,'hu','Save persists the selected caption language');
   assert.equal(draft.pages[pageId].nodes[ids.authoredVideo].props.captionsAssetId,captionMediaId,'Save persists the authored Video VTT asset reference');
   assert.equal(draft.pages[pageId].nodes[ids.authoredVideo].props.captionsLanguage,'hu','Save persists the authored Video BCP 47 language');
+  assert.equal(draft.pages[pageId].nodes[ids.goodAudio].props.captionsAssetId,captionMediaId,'Save persists the legacy Audio transcript VTT');
+  assert.equal(draft.pages[pageId].nodes[ids.goodAudio].props.captionsLanguage,'en-US','Save persists the legacy Audio transcript language');
+  assert.equal(draft.pages[pageId].nodes[ids.authoredAudio].props.captionsAssetId,captionMediaId,'Save persists the authored Audio transcript VTT');
+  assert.equal(draft.pages[pageId].nodes[ids.authoredAudio].props.captionsLanguage,'en-US','Save persists the authored Audio transcript language');
   await viewer.reload();
   assert.equal(await publishedNode(ids.goodVideo).getAttribute('poster'),null,'Save keeps old public video');
   assert.equal(await publishedNode(ids.goodVideo).locator('track').count(),0,'Save does not publish the caption track');
   assert.equal(await publishedNode(ids.goodAudio).evaluate(el=>new URL(el.getAttribute('src'),location.href).pathname),'/fixture.webm','Save does not expose a private audio asset');
   assert.equal(await publishedNode(ids.goodAudio).evaluate(el=>el.controls),true,'Save keeps old public audio');
+  assert.equal(await publishedNode(ids.authoredAudio).locator('track').count(),0,'Save does not publish the authored Audio transcript');
   await editor.reload();
   await canvasNode(ids.goodVideo).evaluate(el=>el.click());
   const reloadedVideoInspector=editor.locator('.legacy-media-inspector'),videoPosterPicker=reloadedVideoInspector.locator('.editor-media-picker').nth(1);
@@ -538,18 +559,34 @@ test('legacy and authored media share guarded source, caption, and Save/Publish 
   assert.equal(await authoredVideoField.locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott felirat','authored WebVTT selection survives Editor reload');
   assert.equal(await editor.locator('.content-schema-field[data-content-key="captionsLanguage"] input').inputValue(),'hu','authored BCP 47 language survives Editor reload');
   assert.equal(await canvasNode(ids.authoredVideo).locator('video track').getAttribute('src'),'/api/admin/media?id='+captionMediaId,'reloaded authored Canvas retains its private caption preview route');
+  await canvasNode(ids.authoredAudio).evaluate(el=>el.click());
+  assert.equal(await editor.locator('.content-schema-field[data-content-key="captionsAssetId"] .editor-media-selected').getAttribute('aria-label'),'Kiválasztott felirat','authored Audio VTT selection survives Editor reload');
+  assert.equal(await editor.locator('.content-schema-field[data-content-key="captionsLanguage"] input').inputValue(),'en-US','authored Audio transcript language survives Editor reload');
+  assert.equal(await canvasNode(ids.authoredAudio).locator('audio track').getAttribute('src'),'/api/admin/media?id='+captionMediaId,'reloaded authored Audio keeps the private transcript route');
   await canvasNode(ids.goodAudio).evaluate(el=>el.click());
   assert.equal(await editor.locator('.legacy-media-inspector').getByRole('textbox',{name:'Hang URL'}).inputValue(),'','the audio asset ID and empty companion URL survive Editor reload');
-  assert.equal(await editor.locator('.legacy-media-inspector').locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott hang','the audio picker restores its selected media kind after reload');
+  assert.equal(await editor.locator('.legacy-media-inspector').getByLabel('Kiválasztott hang').getAttribute('aria-label'),'Kiválasztott hang','the audio picker restores its selected media kind after reload');
   const publishControls=editor.locator('.legacy-media-inspector').getByRole('checkbox',{name:'Lejátszóvezérlők megjelenítése'});
   assert.equal(await publishControls.isChecked(),false,'the saved draft retains its unsupported playback choice until the user repairs it');
   await publishControls.check();
+  assert.equal(await editor.locator('.legacy-media-inspector').getByRole('textbox',{name:'Felirat nyelve (BCP 47)'}).inputValue(),'en-US','legacy Audio transcript language survives Editor reload');
   assert.equal(await editor.locator('.property-validation[data-validation-kind="publication"]').count(),0,'restoring native audio controls clears the Publish-only warning');
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
   await viewer.reload();
   assert.equal(await publishedNode(ids.goodVideo).locator('track').evaluate(el=>new URL(el.getAttribute('src'),location.href).pathname),'/media/'+captionMediaId,'separate Publish exposes the VTT track through the public media route');
   assert.equal(await publishedNode(ids.authoredVideo).locator('video track').evaluate(el=>new URL(el.getAttribute('src'),location.href).pathname),'/media/'+captionMediaId,'separate Publish exposes the authored Video VTT track through the public media route');
+  try{
+    await viewer.waitForFunction(id=>document.querySelector(`[data-node-id="${id}"] track`),ids.goodAudio,{timeout:15000});
+  }catch(error){
+    const rendered=await publishedNode(ids.goodAudio).evaluate(el=>el.outerHTML);
+    throw new Error(`published legacy Audio transcript did not render; publishedProps=${JSON.stringify(published.pages[pageId].nodes[ids.goodAudio]?.props)}; rendered=${rendered}`,{cause:error});
+  }
+  const publishedLegacyAudio=await publishedNode(ids.goodAudio).evaluate(el=>({html:el.outerHTML,track:el.querySelector('track')?.getAttribute('src')||''}));
+  assert.ok(publishedLegacyAudio.track,`separate Publish exposes the legacy Audio transcript; rendered=${publishedLegacyAudio.html}`);
+  assert.equal(new URL(publishedLegacyAudio.track,base).pathname,'/media/'+captionMediaId,
+    'separate Publish exposes the legacy Audio transcript through the public media route');
+  assert.equal(await publishedNode(ids.authoredAudio).locator('audio track').evaluate(el=>new URL(el.getAttribute('src'),location.href).pathname),'/media/'+captionMediaId,'separate Publish exposes the authored Audio transcript through the public media route');
   assert.equal(await publishedNode(ids.goodVideo).locator('track').getAttribute('srclang'),'hu');
   assert.equal(posts.at(-1).publish,true);
   const publishedMovie=publishedNode(ids.goodVideo),publishedSound=publishedNode(ids.goodAudio);
@@ -580,7 +617,7 @@ test('legacy and authored media share guarded source, caption, and Save/Publish 
   const savedAudioInspector=editor.locator('.legacy-media-inspector'),audioUrl=savedAudioInspector.getByRole('textbox',{name:'Hang URL'});
   await audioUrl.fill('/fixture.webm?manual=1');await audioUrl.press('Tab');
   assert.equal(await audioUrl.inputValue(),'/fixture.webm?manual=1','manual audio URL replaces the selected library source');
-  assert.equal(await savedAudioInspector.locator('.editor-media-selected').count(),0,'manual audio URL clears the stale media picker selection');
+  assert.equal(await savedAudioInspector.locator('.editor-media-picker').first().locator('.editor-media-selected').count(),0,'manual audio URL clears the stale audio picker selection');
   assert.equal(await soundPreview.getAttribute('src'),'/fixture.webm?manual=1','manual audio source reaches the Editor Canvas');
   assert.equal(await draft.pages[pageId].nodes[ids.goodAudio].props.assetId,audioMediaId,'unsaved manual override does not mutate the persisted draft');
   assert.equal(await publishedSound.evaluate(el=>new URL(el.getAttribute('src'),location.href).pathname),'/media/'+audioMediaId,'manual source remains private to the unsaved Editor draft');
@@ -594,7 +631,7 @@ test('legacy and authored media share guarded source, caption, and Save/Publish 
   await canvasNode(ids.goodAudio).evaluate(el=>el.click());
   const reloadedAudioInspector=editor.locator('.legacy-media-inspector');
   assert.equal(await reloadedAudioInspector.getByRole('textbox',{name:'Hang URL'}).inputValue(),'/fixture.webm?manual=1','the manual audio URL survives Editor reload');
-  assert.equal(await reloadedAudioInspector.locator('.editor-media-selected').count(),0,'reload does not restore the superseded audio asset ID');
+  assert.equal(await reloadedAudioInspector.locator('.editor-media-picker').first().locator('.editor-media-selected').count(),0,'reload does not restore the superseded audio asset ID');
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
   assert.equal(posts.at(-1).publish,true,'the manual audio source reaches public output only through separate Publish');

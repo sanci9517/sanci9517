@@ -21,7 +21,7 @@ const D_CONTENT_FIELDS = Object.freeze({
   icon: ['icon', 'ariaLabel'],
   image: ['src', 'assetId', 'tabletAssetId', 'mobileAssetId', 'alt', 'decorative', 'caption', 'fit', 'ratio', 'ratioCustom', 'ratioTabletCustom', 'ratioMobileCustom', 'focalX', 'focalY', 'loading'],
   video: ['src', 'assetId', 'poster', 'posterAssetId', 'captionsAssetId', 'captionsLanguage', 'controls', 'muted', 'loop', 'autoplay'],
-  audio: ['src', 'assetId', 'controls', 'loop'],
+  audio: ['src', 'assetId', 'captionsAssetId', 'captionsLanguage', 'controls', 'loop'],
   list: ['ordered', 'orderedMarker', 'unorderedMarker', 'listStart', 'listReversed', 'items'],
   table: ['caption', 'header', 'rowHeader', 'sortable', 'rows'],
   tabs: ['ariaLabel', 'appearance', 'showPanelTitle', 'tabActivation', 'tabOrientation', 'items'],
@@ -111,6 +111,24 @@ test('D authored one-slide carousel disables both impossible navigation actions'
     'authored previous navigation is natively disabled when no other slide exists');
   assert.match(html, /data-carousel-step="1"[^>]* disabled>/,
     'authored next navigation is natively disabled when no other slide exists');
+});
+
+test('D authored Audio renders its WebVTT transcript through the editor or public media route', () => {
+  const assetId = '00000000-0000-4000-8000-000000000123';
+  const html = authoredNodeHtml({
+    id: 'audio-with-transcript',
+    type: 'audio',
+    metadata: { contentVersion: 1 },
+    props: { src: '/clip.wav', captionsAssetId: assetId, captionsLanguage: 'hu' }
+  });
+  assert.match(html, /<audio[^>]*src="\/clip\.wav"/);
+  assert.match(html, /<track kind="captions" src="\/media\/00000000-0000-4000-8000-000000000123" srclang="hu" label="Átirat \(hu\)" default>/);
+  const editorHtml = authoredNodeHtml({
+    id: 'audio-with-transcript', type: 'audio', metadata: { contentVersion: 1 },
+    props: { src: '/clip.wav', captionsAssetId: assetId, captionsLanguage: 'hu' }
+  }, { editor: true });
+  assert.match(editorHtml, /src="\/api\/admin\/media\?id=00000000-0000-4000-8000-000000000123"/,
+    'Editor Canvas keeps the transcript behind the authenticated media route');
 });
 
 test('D structured content repeaters share the same minimum-content contract in Inspector guidance and Publish', () => {

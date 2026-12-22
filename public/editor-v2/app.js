@@ -77,7 +77,7 @@ import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2';
 import {renderCardInspector} from './ui/card-content-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
@@ -88,7 +88,7 @@ import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-edi
 import {opaqueContrast,effectiveAnchorId} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
 import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&video-captions=v1';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261208-editor-d-function-v3';
 import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-function-v3';
@@ -1896,9 +1896,11 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
         media.autoplay=false;media.preload=node.type===NODE_TYPES.VIDEO?'metadata':'none';
         if(node.type===NODE_TYPES.VIDEO){
           media.playsInline=true;if(cfg.poster)media.poster=cfg.poster;
+        }
+        if(node.type===NODE_TYPES.VIDEO||node.type===NODE_TYPES.AUDIO){
           const captionsId=node.props?.captionsAssetId,captionsLanguage=node.props?.captionsLanguage;
           if(typeof captionsId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(captionsId)&&typeof captionsLanguage==='string'&&/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(captionsLanguage)){
-            const track=document.createElement('track');track.kind='captions';track.src=legacyPlayableSource({assetId:captionsId},{editor:true});track.srclang=captionsLanguage;track.label=`Felirat (${captionsLanguage})`;track.default=true;media.append(track);
+            const track=document.createElement('track');track.kind='captions';track.src=legacyPlayableSource({assetId:captionsId},{editor:true});track.srclang=captionsLanguage;track.label=`${node.type===NODE_TYPES.AUDIO?'Átirat':'Felirat'} (${captionsLanguage})`;track.default=true;media.append(track);
           }
         }
         media.addEventListener('pointerdown',event=>event.stopPropagation());
