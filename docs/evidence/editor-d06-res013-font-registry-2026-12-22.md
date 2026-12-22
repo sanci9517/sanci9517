@@ -39,4 +39,8 @@ The Editor Canvas now leaves an unauthored `fontFamily` unset, matching the publ
 - `node --test tests/editor-public-asset-cache-bust.test.js`: 19/19 PASS; the active Editor, Canvas and public renderer cache graph is checked.
 - `python3 tests/plan-contract.test.py`: 22/22 PASS; `python3 scripts/build-feature-traceability.py --check`: 396 mappings PASS.
 
-The runtime fix and tests are not yet on an exact-SHA CI run or in production. D-06 / 77.44.7.D remain OPEN / NOT CERTIFIED until the pushed CI, deployment health and cache-asset hashes pass; full manual Visual Editor acceptance is still pending.
+The follow-up runtime fix is commit `dbf198ca0a321d0ef07c446ce4d15c118aef759f` on `v2/foundation`, pushed by normal fast-forward. Exact-SHA Editor Core #4547 passed all 17 jobs (main plus 16 shards); F0 #2820 and Twitch #3917 passed. The shard manifest includes the public YouTube feed browser test and the shard-balance/subreaper check passed. The deploy-safe migration gate passed with no D1 migration applied.
+
+Production verification on 2026-12-22: Worker `sanci9517-streamer-brand` version `dcfd9ec8-a311-4b14-a72c-e73285953c31` is the latest deployment at 100%. `/api/health` returned HTTP 200 with `ok:true`. SHA-256 matched the local source for the deployed Canvas engine (`0057f637806eecc102d20eea6c627eaea467ee78d05876864612fb1178f8f606`), Editor entry (`9d6bab99809ddef6773ba78b56ca832a243b260be2fe2e611602386053c6e1c7`) and public page renderer (`2e908608492153dba6cf168b3ea92e31e8f86ac2f54491ab747200ce168942b5`). No production D1 or R2 changes were made.
+
+The Canvas inheritance/runtime follow-up therefore has exact-SHA CI and production source verification. This does not close D-06 / 77.44.7.D: RES-013 stays PARTIAL_SOURCE / NOT_RECERTIFIED, and the full Visual Editor acceptance plus site-owned font upload, rights and lifecycle requirements remain open. Owner-controlled manual Visual Editor acceptance is now the next gate.

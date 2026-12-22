@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261222093709-0b37dc33",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-22T09:37:09.316Z",
+  "finished_at": "2026-12-22T11:25:27.010Z",
+  "wall_seconds": 6498,
+  "paused_seconds": 0,
+  "measured_seconds": 6498,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Canvas font inheritance fix passed exact-SHA Editor Core, F0 and Twitch CI and production health/asset verification; D-06 remains open for full manual acceptance and font asset lifecycle requirements.",
+  "evidence": [
+    "docs/evidence/editor-d06-res013-font-registry-2026-12-22.md"
+  ],
+  "checks": "Editor Core #4547 all 17 jobs PASS; F0 #2820 PASS; Twitch #3917 PASS; deploy:safe migration gate PASS/no D1 migration; Worker dcfd9ec8-a311-4b14-a72c-e73285953c31 latest/100%; /api/health 200; Canvas, Editor app and public renderer SHA-256 match production; local focused checks PASS; D-06 manual acceptance OPEN",
+  "started_revision": "d0739e7f8140c805246ceb38d6ba62434c320773",
+  "finished_revision": "dbf198ca0a321d0ef07c446ce4d15c118aef759f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
