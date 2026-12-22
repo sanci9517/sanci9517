@@ -29,7 +29,7 @@ test('opt-in visitor widgets hide technical controls, keep truthful content, res
  <div id=preview>${live('preview-node')}${counter('count-preview')}${feed('twitchfeed',{feedKind:'videos'},twitchFeedHtml,twitchFeedDefaults)}${feed('youtubefeed',{},youtubeFeedHtml,youtubeFeedDefaults)}${feed('communitystate',{},communityStateHtml,communityStateDefaults)}</div>
  <script type=module>
  import {activateLiveContent} from '/core/authored-live-content.js';
- import {activateEmbeds} from '/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v3';
+ import {activateEmbeds} from '/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v4';
  import {activateTwitchFeeds} from '/core/authored-twitch-feed.js';
  import {activateYoutubeFeeds} from '/core/authored-youtube-feed.js';
  import {activateCommunityStates} from '/core/authored-community-state.js';

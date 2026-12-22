@@ -1,4 +1,4 @@
-import { resolveNodeStyle } from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v3';
+import { resolveNodeStyle } from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v4';
 import { LAYOUT_TYPES, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 export { LAYOUT_TYPES } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 

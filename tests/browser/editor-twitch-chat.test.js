@@ -81,7 +81,7 @@ test('Twitch chat: real user consent only, narrow fallback, unload, no preview r
 
 
 test('native Editor and real public renderer: one trusted Twitch player click opens only its opted-in, eligible chat',async t=>{
- const make=(key,{optIn=true,channel='twitchdev',duplicate=false,duplicatePlayer=false,legacyAuto=false,hidePlayer=false,chatWidth=480,adaptive=false,remember=false,compact=false,mobileArena=false,playerWidth=480}={})=>{
+ const make=(key,{optIn=true,channel='twitchdev',duplicate=false,duplicatePlayer=false,legacyAuto=false,hidePlayer=false,chatWidth=480,adaptive=false,remember=false,compact=false,mobileArena=false,darkTheme=false,playerWidth=480}={})=>{
   const page=createPage({id:'page-'+key,name:'Twitch fixture',slug:key}),root=page.nodes[page.rootId];
   if(adaptive)root.style={padding:'0px',margin:'0px',width:'100%'};
   const add=(type,id,props,width,metadata)=>{const node=createNode(type,{id,parentId:root.id,style:{width:'100%',maxWidth:width+'px',minWidth:'0'},props,metadata});page.nodes[node.id]=node;root.children.push(node.id)};
@@ -90,14 +90,14 @@ test('native Editor and real public renderer: one trusted Twitch player click op
    else add('twitch','player-'+key,{source:'https://www.twitch.tv/TwItChDeV',title:'Élő lejátszó',playerRatio:'landscape',...(adaptive?{adaptiveTwitch:true,rememberTwitchConsent:remember,compactTwitchArena:compact,mobileTwitchArenaViewport:mobileArena}:{})},playerWidth,{contentVersion:1});
   }
   if(duplicatePlayer)add('twitch','other-player-'+key,{source:'twitchdev',title:'Második lejátszó',playerRatio:'landscape'},480,{contentVersion:1});
-  add('twitchchat','chat-'+key,{channel,title:'Twitch beszélgetés',...(optIn?{loadWithPlayer:true}:{})},chatWidth,{contentVersion:1});
+  add('twitchchat','chat-'+key,{channel,title:'Twitch beszélgetés',darkTheme,...(optIn?{loadWithPlayer:true}:{})},chatWidth,{contentVersion:1});
   if(duplicate)add('twitchchat','other-chat-'+key,{channel,title:'Külön második chat',loadWithPlayer:true},480,{contentVersion:1});
   return createDocument(page,{modern:true});
  };
  const models={
   joint:make('joint'),separate:make('separate',{optIn:false}),mismatch:make('mismatch',{channel:'otherchannel'}),
   duplicate:make('duplicate',{duplicate:true}),duplicateplayer:make('duplicateplayer',{duplicatePlayer:true}),
-  automatic:make('automatic',{legacyAuto:true}),missing:make('missing',{hidePlayer:true}),smallchat:make('smallchat',{chatWidth:320}),adaptive:make('adaptive',{adaptive:true,playerWidth:1320,chatWidth:1320}),adaptiveOther:make('adaptiveOther',{adaptive:true,playerWidth:1320,chatWidth:1320}),remember:make('remember',{adaptive:true,remember:true,compact:true,playerWidth:1320,chatWidth:1320}),rememberDelayed:make('rememberDelayed',{adaptive:true,remember:true,compact:true,playerWidth:1320,chatWidth:320}),arena:make('arena',{adaptive:true,remember:true,compact:true,mobileArena:true,playerWidth:1320,chatWidth:1320}),arenaMismatch:make('arenaMismatch',{adaptive:true,remember:true,compact:true,mobileArena:true,channel:'otherchannel',playerWidth:1320,chatWidth:1320}),rememberMismatch:make('rememberMismatch',{adaptive:true,remember:true,channel:'otherchannel',playerWidth:1320,chatWidth:1320}),rememberDuplicate:make('rememberDuplicate',{adaptive:true,remember:true,duplicate:true,playerWidth:1320,chatWidth:1320})
+  automatic:make('automatic',{legacyAuto:true}),missing:make('missing',{hidePlayer:true}),smallchat:make('smallchat',{chatWidth:320}),adaptive:make('adaptive',{adaptive:true,playerWidth:1320,chatWidth:1320}),adaptiveOther:make('adaptiveOther',{adaptive:true,playerWidth:1320,chatWidth:1320}),remember:make('remember',{adaptive:true,remember:true,compact:true,playerWidth:1320,chatWidth:1320}),rememberDelayed:make('rememberDelayed',{adaptive:true,remember:true,compact:true,playerWidth:1320,chatWidth:320}),arena:make('arena',{adaptive:true,remember:true,compact:true,mobileArena:true,darkTheme:true,playerWidth:1320,chatWidth:1320}),arenaMismatch:make('arenaMismatch',{adaptive:true,remember:true,compact:true,mobileArena:true,channel:'otherchannel',playerWidth:1320,chatWidth:1320}),rememberMismatch:make('rememberMismatch',{adaptive:true,remember:true,channel:'otherchannel',playerWidth:1320,chatWidth:1320}),rememberDuplicate:make('rememberDuplicate',{adaptive:true,remember:true,duplicate:true,playerWidth:1320,chatWidth:1320})
  };
  const pageFor=(doc)=>doc.pages[doc.activePageId],published=()=>pageFor(models.joint);
  let draft=structuredClone(models.joint),revision=1;
@@ -144,6 +144,8 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
  const checkbox=editor.getByRole('checkbox',{name:'Betöltés a Twitch-lejátszó gombjával'});
  assert.equal(await checkbox.isChecked(),true);
+ const themeOption=editor.getByRole('checkbox',{name:'Sötét Twitch-chat'});
+ assert.equal(await themeOption.isChecked(),false);await themeOption.check();
  await checkbox.uncheck();await checkbox.check();
  assert.equal(await editor.locator('.creator-twitch-chat-preview iframe').count(),0);
  assert.match(await editor.locator('.creator-twitch-chat-preview').textContent(),/publikált oldalon/);
@@ -151,7 +153,7 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  await editor.locator('#save').click();
  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
  assert.equal(writes.at(-1).publish,false);
- assert.equal(pageFor(draft).nodes['chat-joint'].props.loadWithPlayer,true);
+ assert.equal(pageFor(draft).nodes['chat-joint'].props.loadWithPlayer,true);assert.equal(pageFor(draft).nodes['chat-joint'].props.darkTheme,true);
  assert.equal(published().nodes['chat-joint'].props.loadWithPlayer,true);
  await editor.reload();await editor.locator('.node[data-node-id="chat-joint"]').evaluate(el=>el.click());
  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
@@ -299,7 +301,7 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  await fresh.setViewportSize({width:667,height:430});await freshPlayer.waitFor({state:'attached'});
  // Scope/channel mismatch and unauthenticated preview never read a saved grant.
  const modes=await fresh.evaluate(async()=>{
-  const {readTwitchSessionConsent:read}=await import('/editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v3');
+  const {readTwitchSessionConsent:read}=await import('/editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v4');
   return [read(window,{pageId:'page-remember',siteScope:''},'twitchdev',true),read(window,{pageId:'page-remember',siteScope:'/creator/other'},'twitchdev',true),read(window,{pageId:'page-remember',siteScope:''},'otherchannel',true),read(window,undefined,'twitchdev',true)];
  });
  assert.deepEqual(modes,['joint','','','']);
@@ -354,20 +356,26 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  const meta=phone.locator('meta[name=viewport]'),phoneFrame=phone.locator('iframe.visual-embed-frame'),phoneChat=phone.locator('.creator-twitch-chat iframe'),phoneButton=phone.locator('button.visual-embed-load'),phoneFallback=phone.locator('a.visual-embed-adaptive-fallback');
  const geometry=()=>phone.evaluate(()=>({layout:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,visual:visualViewport.width,scale:visualViewport.scale,screen:screen.width}));
  let noProvider=requests.length;
- for(const width of [320,360]){
+ for(const width of [300,319]){
   await phoneOpen('arena',width);await phoneFallback.waitFor({state:'visible'});assert.match(await phoneFallback.textContent(),/fordítsd el/);
   assert.equal(await meta.getAttribute('content'),'width=device-width,initial-scale=1');assert.equal(await phoneFrame.count(),0);assert.equal(requests.length,noProvider);
  }
  await phoneOpen('arenaMismatch',390);await phoneFallback.waitFor({state:'visible'});assert.equal(await meta.getAttribute('content'),'width=device-width,initial-scale=1');
- for(const width of [375,390,415]){
+ for(const width of [320,340,360,375,390,415]){
   await phoneOpen('arena',width);await phoneButton.waitFor({state:'visible'});
   assert.equal(await meta.getAttribute('content'),'width=424');
   const g=await geometry();assert.equal(g.layout,424);assert.ok(Math.abs(g.visual-424)<2,JSON.stringify(g));assert.ok(g.scroll<=g.layout+1,JSON.stringify(g));assert.equal(await phoneFrame.count(),0);assert.equal(requests.length,noProvider);
  }
- await phoneOpen('arena',390);await phoneButton.waitFor({state:'visible'});await phoneButton.click();
+ await phoneOpen('arena',320);await phoneButton.waitFor({state:'visible'});await phoneButton.click();
  await phoneFrame.waitFor({state:'attached'});await phoneChat.waitFor({state:'attached'});
+ assert.ok(new URL(await phoneChat.getAttribute('src')).searchParams.has('darkpopout'));
  const arenaBox=await phoneFrame.boundingBox();assert.ok(arenaBox.width>=400&&arenaBox.height>=300,JSON.stringify(arenaBox));
  const orientation=await geometry();assert.ok(orientation.scroll<=orientation.layout+1,JSON.stringify(orientation));
+ const closeBox=await phone.getByRole('button',{name:'Twitch bezárása'}).boundingBox();
+ assert.ok(closeBox.width*orientation.scale>=44&&closeBox.height*orientation.scale>=44,JSON.stringify({closeBox,orientation}));
+ await phoneOpen('arena',360);await phoneFrame.waitFor({state:'attached'});await phoneChat.waitFor({state:'attached'});
+ assert.equal(await meta.getAttribute('content'),'width=424');
+ assert.equal(await phone.locator('.visual-embed-player').getAttribute('data-embed-fallback-reason'),null);
  assert.equal(await phoneFrame.evaluate(el=>getComputedStyle(el).transform),'none');
  assert.equal(new URL(await phoneFrame.getAttribute('src')).searchParams.get('autoplay'),'false');
  assert.equal(await phone.locator('.creator-twitch-chat-controls').isVisible(),false);
@@ -381,6 +389,16 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  await phoneFrame.waitFor({state:'attached'});assert.ok((await phoneFrame.boundingBox()).width>=400);
  await phone.getByRole('button',{name:'Twitch bezárása'}).click();await phoneFrame.waitFor({state:'detached'});await phoneChat.waitFor({state:'detached'});
  await phoneOpen('arena',430);await phoneButton.waitFor({state:'visible'});assert.equal(await meta.getAttribute('content'),'width=device-width,initial-scale=1');
- await mobile.close();
+ // Desktop-site mode on a touchscreen has a wide document despite the
+ // physical screen dimensions. It must not be forced back into portrait mode.
+ const desktopPhone=await browser.newContext({viewport:{width:980,height:1200},screen:{width:360,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:3});
+ await desktopPhone.route('**/*',routeHandler);
+ const desktopPage=await desktopPhone.newPage();
+ await desktopPage.goto(domain+'/p/arena',{waitUntil:'domcontentloaded'});
+ await desktopPage.locator('button.visual-embed-load').waitFor({state:'visible'});
+ assert.equal(await desktopPage.locator('meta[name=viewport]').getAttribute('content'),'width=device-width,initial-scale=1');
+ assert.ok(await desktopPage.evaluate(()=>document.documentElement.clientWidth)>=900);
+ assert.equal(await desktopPage.locator('iframe.visual-embed-frame').count(),0);
+ await desktopPhone.close();await mobile.close();
  assert.deepEqual(errors,[]);
 });

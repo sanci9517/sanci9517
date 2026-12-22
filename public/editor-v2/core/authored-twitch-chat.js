@@ -35,12 +35,13 @@ function hostname(value){
   return host.split('.').every(part=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))?host:'';
 }
 
-export function buildTwitchChatUrl(channel,parentHost,protocol){
+export function buildTwitchChatUrl(channel,parentHost,protocol,darkTheme=false){
   const name=login(channel),parent=hostname(parentHost);
   if(!name||!parent||protocol!=='https:')return '';
   const url=new URL('https://www.twitch.tv/embed/'+encodeURIComponent(name)+'/chat');
   url.searchParams.set('parent',parent);
-  return url.href;
+  // Twitch staff recommends the standalone embed darkpopout flag.
+  return url.href+(darkTheme===true?'&darkpopout':'');
 }
 const channelUrl=channel=>{
   const name=login(channel);
@@ -50,15 +51,17 @@ export function twitchChatFields(field){
   return {[TYPE]:[
     field('channel','Twitch-csatorna neve','text',{max:25,help:'A csatorna Twitch-felhasználóneve (3–25 betű, szám vagy aláhúzás). Nem URL vagy beágyazási kód.'}),
     field('title','Chat címe','text',{max:140,help:'A chat látható, akadálymentes címe. A külső szolgáltatás csak a látogató kattintására töltődik be.'}),
+    field('darkTheme','Sötét Twitch-chat','boolean',{help:'A Twitch saját darkpopout beállítását kéri a beágyazott chathez; kikapcsolva marad a Twitch alapértelmezett témája.'}),
     field('loadWithPlayer','Betöltés a Twitch-lejátszó gombjával','boolean',{help:'Azonos csatornához egyetlen élő Twitch-lejátszó és egyetlen ilyen chat szükséges. A chat külön gombja is megmarad.'})
   ]};
 }
 export function twitchChatDefaults(type){
-  return type===TYPE?{channel:'',title:'Twitch-chat',loadWithPlayer:false}:{};
+  return type===TYPE?{channel:'',title:'Twitch-chat',loadWithPlayer:false,darkTheme:false}:{};
 }
 export function twitchChatIssue(type,props){
   if(type!==TYPE)return null;
   if(!login(props?.channel))return {field:'channel',message:'Adj meg érvényes, 3–25 karakteres Twitch-csatornanevet.'};
+  if(Object.hasOwn(props??{},'darkTheme')&&typeof props.darkTheme!=='boolean')return {field:'darkTheme',message:'Válassz érvényes Twitch-chat témát.'};
   if(!title(props?.title))return {field:'title',message:'Adj meg érthető, legfeljebb 140 karakteres chatcímet.'};
   return null;
 }
@@ -69,7 +72,7 @@ export function twitchChatHtml(node,props,{esc,id,editor=false,preview=false}){
   const channel=login(props.channel),label=title(props.title),shared=props.loadWithPlayer===true;
   if(editor||preview)return '<div class="creator-twitch-chat creator-twitch-chat-preview" role="group" aria-label="'+esc(label)+'"><strong>'+esc(label)+'</strong><p>'+esc(PREVIEW_MESSAGE)+'</p>'+(shared?'<p>'+esc(SHARED_PREVIEW_MESSAGE)+'</p>':'')+'<span>'+esc('Twitch: '+channel)+'</span></div>';
   const frameId=id+'-twitchchat-frame';
-  return '<div class="creator-twitch-chat" role="region" aria-label="'+esc(label)+'" data-twitch-chat-channel="'+esc(channel)+'" data-twitch-chat-title="'+esc(label)+'"'+(shared?' data-twitch-chat-with-player="true"':'')+'>'+
+  return '<div class="creator-twitch-chat" role="region" aria-label="'+esc(label)+'" data-twitch-chat-channel="'+esc(channel)+'" data-twitch-chat-title="'+esc(label)+'"'+(shared?' data-twitch-chat-with-player="true"':'')+(props.darkTheme===true?' data-twitch-chat-dark-theme="true"':'')+'>'+
     '<strong class="creator-twitch-chat-title">'+esc(label)+'</strong>'+
     '<p class="creator-twitch-chat-notice">'+esc(CONSENT_MESSAGE)+'</p>'+
     '<div class="creator-twitch-chat-controls">'+
@@ -114,7 +117,7 @@ function prepareHost(host,view){
     frame.hidden=true;button.setAttribute('aria-expanded','false');button.textContent='Chat betöltése';syncNotice();
     if(restoreFocus&&fallback.hasAttribute('href'))fallback.focus({preventScroll:true});
   };
-  const chatUrl=()=>buildTwitchChatUrl(channel,view.location.hostname,view.location.protocol);
+  const chatUrl=()=>buildTwitchChatUrl(channel,view.location.hostname,view.location.protocol,host.dataset.twitchChatDarkTheme==='true');
   const wide=()=>host.getBoundingClientRect().width>=TWITCH_CHAT_MIN_WIDTH;
   const setUnavailable=message=>{
     const active=host.ownerDocument.activeElement;

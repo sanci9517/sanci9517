@@ -172,11 +172,19 @@ function activateAdaptiveTwitch(host,view,login,partner,scope){
  const fits=()=>{
   const visibleWidth=clientSize('width');
   const layout=host.ownerDocument.documentElement,box=host.getBoundingClientRect();
-  const arenaOverflow=host.dataset.embedMobileArena==='true'&&(box.left< -1||box.right>layout.clientWidth+1||arenaViewportByDocument.get(host.ownerDocument)?.active()&&layout.scrollWidth>layout.clientWidth+1);
-  if(visibleWidth<400||arenaOverflow||view.location.protocol!=='https:'){host.style.minHeight=originalMinHeight;return false}
+  const arenaActive=host.dataset.embedMobileArena==='true';
+  const pageLeft=box.left+view.scrollX,pageRight=box.right+view.scrollX;
+  const clipped=arenaActive&&(pageLeft< -1||pageRight>layout.clientWidth+1);
+  const overflow=arenaActive&&arenaViewportByDocument.get(host.ownerDocument)?.active()&&layout.scrollWidth>layout.clientWidth+1;
+  const reason=visibleWidth<400?'width':clipped?'clip':overflow?'overflow':view.location.protocol!=='https:'?'https':'';
+  if(reason){host.dataset.embedFallbackReason=reason;host.style.minHeight=originalMinHeight;return false}
   const border=Math.max(0,host.offsetHeight-host.clientHeight);
-  host.style.minHeight=(300+border)+'px';
-  return clientSize('height')>=300;
+  // A whole-document mobile viewport can produce fractional CSS rectangles.
+  // Keep an actual rendered height above Twitch's strict 300px minimum.
+  host.style.minHeight=(302+border)+'px';
+  const heightOK=clientSize('height')>=300;
+  if(heightOK)delete host.dataset.embedFallbackReason;else host.dataset.embedFallbackReason='height';
+  return heightOK;
  };
  const releaseFrame=()=>{if(!frame)return;const focused=host.ownerDocument.activeElement===frame;frame.remove();frame=null;if(focused){const next=fits()?button:fallback;display(next,true);next.focus({preventScroll:true})}};
  const open=()=>{
@@ -193,6 +201,8 @@ function activateAdaptiveTwitch(host,view,login,partner,scope){
  const reconcile=()=>{
   if(!host.isConnected){if(!disposed){disposed=true;observer?.disconnect();if(!observer)view.removeEventListener('resize',reconcile);view.removeEventListener('storage',storageChanged);view.removeEventListener('focus',reconcile);view.clearTimeout(expiryTimer);revoke.remove()}return}
   const wide=fits(),mode=consent();
+  const arenaActive=host.dataset.embedMobileArena==='true'&&arenaViewportByDocument.get(host.ownerDocument)?.active();
+  revoke.style.minWidth=revoke.style.minHeight=arenaActive?'60px':'44px';
   if(!wide||!mode)releaseFrame();
   if(previousMode==='joint'&&mode!=='joint')partner?.close?.();
   const newlyJoint=mode==='joint'&&previousMode!=='joint';
@@ -249,7 +259,7 @@ function activateAdaptiveTwitch(host,view,login,partner,scope){
 // Explicit author opt-in on a single, paired public Twitch arena. This is
 // the browser's whole-document viewport (not an iframe transform), with the
 // complete layout visible and normal user zoom allowed. Never change Editor,
-// preview, mouse/desktop, small phones or landscape layouts.
+// preview, mouse/desktop, sub-320 phones or landscape layouts.
 const arenaViewportByDocument=new WeakMap();
 function configureTwitchArenaViewport(root,view,enabled){
  const doc=root.ownerDocument??root;
@@ -266,8 +276,16 @@ function configureTwitchArenaViewport(root,view,enabled){
  const sync=()=>{
   if(disposed)return;
   if(!root.isConnected){dispose();return}
-  const width=view.screen?.width,height=view.screen?.height;
-  const eligible=width>=375&&width<416&&height>width&&view.matchMedia('(orientation: portrait)').matches&&view.matchMedia('(pointer:coarse)').matches&&view.matchMedia('(hover:none)').matches;
+  const width=Number(view.screen?.width),height=Number(view.screen?.height);
+  const layoutWidth=doc.documentElement.clientWidth;
+  const isTouch=view.navigator.maxTouchPoints>0||view.matchMedia('(any-pointer:coarse)').matches||view.matchMedia('(pointer:coarse)').matches;
+  const orientation=view.screen?.orientation?.type;
+  const portrait=typeof orientation==='string'?orientation.startsWith('portrait'):height>width&&view.matchMedia('(orientation: portrait)').matches;
+  const small=width>=320&&width<416;
+  // Browser desktop-site mode may expose the physical touchscreen dimensions
+  // but use a wide layout viewport. Keep that deliberate desktop view intact.
+  // Never infer a small device from a temporarily pinched visual viewport.
+  const eligible=small&&portrait&&isTouch&&(changed||layoutWidth>=320&&layoutWidth<=440);
   if(eligible&&!changed){meta.content=expanded;changed=true}
   else if(!eligible&&changed){if(meta.content===expanded)meta.content=initial;changed=false}
  };

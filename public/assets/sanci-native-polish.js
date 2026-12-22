@@ -5,7 +5,7 @@ import {enhanceSanciHomeNext,linkHomeStarter} from "./sanci-home-next.js?v=20261
 
 import {enhanceSanciClipPlayer} from "./sanci-clip-player.js?v=3";
 
-import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v3";
+import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v4";
 
 import {mountRecentTwitchClips} from "./sanci-recent-clips.js?v=2";
 
