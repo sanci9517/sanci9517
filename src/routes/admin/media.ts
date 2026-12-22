@@ -491,6 +491,14 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
       const responsiveCandidateIndex = responsiveCandidate ? Number(responsiveCandidate[1]) : -1;
       const responsiveCandidateRow = responsiveCandidateIndex >= 0 && responsiveCandidateIndex < 8 ? (props?.responsiveAssets as Record<string, unknown>[] | undefined)?.[responsiveCandidateIndex] : undefined;
       const validResponsiveCandidate = responsiveCandidateRow && Number.isInteger(responsiveCandidateRow.width) && (responsiveCandidateRow.width as number) >= 320 && (responsiveCandidateRow.width as number) <= 7680 && rendererAssetId(responsiveCandidateRow.assetId);
+      const nestedResponsiveCandidate = path.match(/^props\.items\[(\d+)\]\.responsiveAssets\[(\d+)\]\.assetId$/);
+      const nestedItemIndex = nestedResponsiveCandidate ? Number(nestedResponsiveCandidate[1]) : -1;
+      const nestedCandidateIndex = nestedResponsiveCandidate ? Number(nestedResponsiveCandidate[2]) : -1;
+      const nestedItem = nestedItemIndex >= 0 && nestedItemIndex < 40 ? (props?.items as Record<string, unknown>[] | undefined)?.[nestedItemIndex] : undefined;
+      const nestedCandidate = nestedCandidateIndex >= 0 && nestedCandidateIndex < 8 ? (nestedItem?.responsiveAssets as Record<string, unknown>[] | undefined)?.[nestedCandidateIndex] : undefined;
+      const nestedCandidateId = typeof nestedCandidate?.assetId === "string" && rendererAssetId(nestedCandidate.assetId) ? nestedCandidate.assetId : null;
+      const nestedBaseAssetId = typeof nestedItem?.assetId === "string" && rendererAssetId(nestedItem.assetId) ? nestedItem.assetId : null;
+      const validNestedResponsiveCandidate = nestedCandidate && Number.isInteger(nestedCandidate.width) && (nestedCandidate.width as number) >= 320 && (nestedCandidate.width as number) <= 7680 && nestedCandidateId !== null && (!nestedBaseAssetId || nestedCandidateId.toLowerCase() !== nestedBaseAssetId.toLowerCase());
       return (path === "props.assetId" || path === "props.tabletAssetId" || path === "props.mobileAssetId" || (Boolean(responsiveCandidate) && Boolean(validResponsiveCandidate))) && node.type === "image" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && compatible("image") ||
         path === "props.assetId" && node.type === "video" && compatible("video") ||
         path === "props.assetId" && node.type === "audio" && compatible("audio") ||
@@ -503,6 +511,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         path === "props.cardContent.imageSrc" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImageUrl() && compatible("image") ||
         path === "props.posterAssetId" && node.type === "video" && validPlayableSource() && compatible("image") ||
         /^props\.items\[\d+\]\.assetId$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel", "accordion", "dropdown"].includes(node.type || "") && node.metadata?.contentVersion === 1 && compatible("image") ||
+        Boolean(nestedResponsiveCandidate) && nestedItemIndex < 40 && ["gallery", "carousel"].includes(node.type || "") && node.metadata?.contentVersion === 1 && Boolean(validNestedResponsiveCandidate) && compatible("image") ||
         /^props\.items\[\d+\]\.(?:tabletAssetId|mobileAssetId)$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel"].includes(node.type || "") && node.metadata?.contentVersion === 1 && rendererAssetId((props?.items as Record<string, unknown>[] | undefined)?.[Number(path.match(/\[(\d+)\]/)?.[1])]?.assetId) && compatible("image") ||
         node.metadata?.contentVersion === 1 && creatorWidgetRenderedImageReference(node.type, props, path, assetId) && compatible("image") ||
         authoredRepeaterImageSource(path) && compatible("image") ||

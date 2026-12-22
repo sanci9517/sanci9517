@@ -1,4 +1,4 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v1';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261221-embed-source-minimization-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261208-editor-d-function-v3';
 import {getProperty} from '../core/property-registry.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-function-v3&schedule=day-layout-v1';
@@ -412,6 +412,7 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
     const views=new Map(),keys=new Set(fields.map(field=>field.key));
     const pairs=[['src','assetId'],['poster','posterAssetId']].filter(pair=>pair.every(key=>keys.has(key)));
     return {
+      read,
       register:(key,update)=>views.set(key,update),
       save(key,value,typingGroup,asset,render=false){
         const patch={[key]:value},pair=pairs.find(pair=>pair.includes(key));
@@ -436,7 +437,32 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
     element.dataset.inspectorCommand='content.properties.set';
     element.dataset.inspectorKey='props.'+key;
   };
-  const control=(definition,value,save,register,path=definition.key,registerReady=()=>{})=>{
+  const control=(definition,value,save,register,path=definition.key,registerReady=()=>{},readValue=()=>value)=>{
+    if(definition.type==='repeater'){
+      const section=document.createElement('details');section.className='content-repeater content-nested-repeater';section.dataset.contentKey=definition.key;section.open=true;route(section,path);
+      const summary=document.createElement('summary');summary.textContent=definition.label;section.append(summary);
+      const current=()=>{const latest=readValue();return Array.isArray(latest)?latest:[]};
+      const rows=current();
+      const emptyItem=()=>Object.fromEntries((definition.itemFields||[]).filter(child=>child.defaultValue!==undefined).map(child=>[child.key,child.defaultValue]));
+      const commitStructure=(next,focusRow)=>{
+        if(node.locked)return;
+        try{save(next,undefined,undefined,true);if(Number.isInteger(focusRow))requestAnimationFrame(()=>{
+          const live=[...(root.querySelectorAll('.content-nested-repeater')||[])].find(el=>el.dataset.contentKey===definition.key);
+          const row=live?.querySelectorAll(':scope > fieldset')[focusRow];
+          row?.querySelector('button:not([disabled]),input:not([disabled]),select:not([disabled])')?.focus({preventScroll:true});
+        });}catch(error){fail.textContent=error.message||'A képváltozat nem menthető.';}
+      };
+      rows.forEach((item,index)=>{
+        const card=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent=`${index+1}. változat`;card.append(legend);
+        for(const child of definition.itemFields||[])card.append(control(child,item?.[child.key],(next,typingGroup,asset,render)=>{
+          const updated=structuredClone(current());if(!updated[index])return false;
+          updated[index]={...updated[index],[child.key]:next};return save(updated,typingGroup,asset,render);
+        },()=>{},`${path}[].${child.key}`,()=>{},()=>current()[index]?.[child.key]));
+        const actions=document.createElement('div');actions.className='content-repeater-actions';
+        const remove=document.createElement('button');remove.type='button';remove.textContent='Eltávolítás';remove.setAttribute('aria-label',`${index+1}. változat eltávolítása`);remove.disabled=Boolean(node.locked);remove.onclick=()=>{const next=structuredClone(current());if(!next[index])return;next.splice(index,1);commitStructure(next,Math.min(index,next.length-1));};actions.append(remove);card.append(actions);section.append(card);
+      });
+      const add=document.createElement('button');add.type='button';add.textContent=definition.label+' hozzáadása';add.disabled=Boolean(node.locked)||rows.length>=(definition.maxItems??40);add.onclick=()=>{const next=structuredClone(current());if(next.length>=(definition.maxItems??40))return;next.push(emptyItem());commitStructure(next,next.length-1);};section.append(add);return section;
+    }
     const wrap=document.createElement('div');wrap.className='field content-schema-field';wrap.dataset.contentKey=definition.key;
     route(wrap,path);
     const property=definition.key==='href'&&['button','link'].includes(node.type)?getProperty('content.href'):null;
@@ -556,9 +582,9 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
         const crop=['gallery','carousel'].includes(node.type)?imageFocalPosition(rowValue):{};
         const card=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent=`${index+1}. elem`;card.append(legend);
         const row=group(definition.itemFields,()=>inspectorRecord(working[definition.key]?.[index]),(patch,options)=>{
-          const next=structuredClone(Array.isArray(working[definition.key])?working[definition.key]:items);next[index]={...inspectorRecord(next[index]),...patch};return save(next,options.typingGroup);
+          const next=structuredClone(Array.isArray(working[definition.key])?working[definition.key]:items);next[index]={...inspectorRecord(next[index]),...patch};return save(next,options.typingGroup,options.render);
         });
-        for(const child of definition.itemFields)card.append(control(child,Object.hasOwn(crop,child.key)?crop[child.key]:rowValue[child.key],(value,typingGroup,asset)=>row.save(child.key,value,typingGroup,asset),update=>row.register(child.key,update),`${definition.key}[].${child.key}`));
+        for(const child of definition.itemFields)card.append(control(child,Object.hasOwn(crop,child.key)?crop[child.key]:rowValue[child.key],(value,typingGroup,asset,render)=>row.save(child.key,value,typingGroup,asset,render),update=>row.register(child.key,update),`${definition.key}[].${child.key}`,()=>{},()=>row.read()[child.key]));
         const actions=document.createElement('div');actions.className='content-repeater-actions';
         const rowAction=(label,disabled,change)=>{
           const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('aria-label',`${index+1}. elem: ${label}`);button.disabled=Boolean(node.locked)||disabled;

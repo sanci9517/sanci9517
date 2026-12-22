@@ -158,9 +158,24 @@ test('shared Media Picker fills only blank authored image descriptions and keeps
  assert.equal(await variant.locator('output').textContent(),'960px','the width descriptor is explained in pixels');
  await f.scope('image').locator('[data-content-key="sizes"] select').selectOption('(max-width: 640px) 100vw, 50vw');
  assert.equal(await f.media(f.editor,'image').getAttribute('srcset'),'/api/admin/media?id='+candidateAssetId+' 960w','Editor preview uses the private asset route for responsive candidates');
+ for(const type of ['gallery','carousel']){
+  await f.select(type);
+  const item=f.scope(type),itemVariants=item.locator('[data-content-key="responsiveAssets"]');
+  await itemVariants.getByRole('button',{name:'Képváltozatok hozzáadása'}).click();
+  const itemVariant=itemVariants.locator(':scope > fieldset').first();
+  await itemVariant.getByRole('button',{name:/Médiatár megnyitása/}).click();
+  await itemVariant.getByRole('button',{name:/Képváltozat\.png kiválasztása/}).click();
+  await itemVariant.locator('input[type="range"]').evaluate(el=>{el.value='640';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))});
+  await item.locator('[data-content-key="sizes"] select').selectOption('(max-width: 640px) 100vw, 50vw');
+  assert.equal(await f.media(f.editor,type).getAttribute('srcset'),'/api/admin/media?id='+candidateAssetId+' 640w',type+' row preview uses private tenant media candidates');
+ }
  await f.save(false);
  assert.deepEqual(target(f.posts.at(-1).document,f.pageId,f.ids,'image').responsiveAssets,[{assetId:candidateAssetId,width:960}]);
  assert.equal(target(f.posts.at(-1).document,f.pageId,f.ids,'image').sizes,'(max-width: 640px) 100vw, 50vw');
+ for(const type of ['gallery','carousel']){
+  assert.deepEqual(target(f.posts.at(-1).document,f.pageId,f.ids,type).responsiveAssets,[{assetId:candidateAssetId,width:640}],type+' keeps candidates on its own image row');
+  assert.equal(target(f.posts.at(-1).document,f.pageId,f.ids,type).sizes,'(max-width: 640px) 100vw, 50vw',type+' saves its layout size profile');
+ }
  for(const type of ['image','gallery','carousel'])for(const key of ['tabletAssetId','mobileAssetId'])assert.equal(target(f.posts.at(-1).document,f.pageId,f.ids,type)[key],assetId,`${type} ${key} is saved in the draft`);
  await f.editor.reload();
  for(const type of ['image','gallery','carousel']){
@@ -179,6 +194,10 @@ test('shared Media Picker fills only blank authored image descriptions and keeps
  await f.save(true);await f.live.reload();
  assert.equal(await f.media(f.live,'image').getAttribute('srcset'),'/media/'+candidateAssetId+' 960w','separate Publish activates the width candidate on the public image');
  assert.equal(await f.media(f.live,'image').getAttribute('sizes'),'(max-width: 640px) 100vw, 50vw','the selected layout size profile reaches the published page');
+ for(const type of ['gallery','carousel']){
+  assert.equal(await f.media(f.live,type).getAttribute('srcset'),'/media/'+candidateAssetId+' 640w',type+' candidates reach the public renderer after separate Publish');
+  assert.equal(await f.media(f.live,type).getAttribute('sizes'),'(max-width: 640px) 100vw, 50vw',type+' layout profile reaches the public renderer');
+ }
  for(const type of ['image','gallery','carousel']){
   assert.equal(await f.media(f.live,type).getAttribute('alt'),'Médiatár leírás');
   assert.equal(await f.node(f.live,type).locator('figcaption').first().textContent(),'Médiatár képaláírás');

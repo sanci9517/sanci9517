@@ -2569,10 +2569,13 @@ test("gallery responsive variants stay in the site media usage index and block a
   const upload=await f.call("POST","editor",png,{name:"responsive-gallery.png"});
   assert.equal(upload.status,201);
   const asset=(await upload.json()).data;
+  const candidateUpload=await f.call("POST","editor",Uint8Array.from([...png,1]),{name:"responsive-gallery-candidate.png"});
+  assert.equal(candidateUpload.status,201);
+  const candidate=(await candidateUpload.json()).data;
   const document={pages:{"responsive-gallery-page":{id:"responsive-gallery-page",rootId:"root",nodes:{
     root:{id:"root",type:"root",children:["gallery","carousel"]},
-    gallery:{id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:asset.id,tabletAssetId:asset.id,mobileAssetId:asset.id,alt:"Reszponzív kép"}]}},
-    carousel:{id:"carousel",type:"carousel",metadata:{contentVersion:1},props:{items:[{assetId:asset.id,tabletAssetId:asset.id,mobileAssetId:asset.id,alt:"Reszponzív dia"}]}}
+    gallery:{id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:asset.id,tabletAssetId:asset.id,mobileAssetId:asset.id,responsiveAssets:[{assetId:candidate.id,width:640}],sizes:"100vw",alt:"Reszponzív kép"}]}},
+    carousel:{id:"carousel",type:"carousel",metadata:{contentVersion:1},props:{items:[{assetId:asset.id,tabletAssetId:asset.id,mobileAssetId:asset.id,responsiveAssets:[{assetId:candidate.id,width:640}],sizes:"100vw",alt:"Reszponzív dia"}]}}
   }}}};
   const snapshot=JSON.stringify(document);
   f.db.prepare("INSERT INTO pages(id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)")
@@ -2585,6 +2588,14 @@ test("gallery responsive variants stay in the site media usage index and block a
   assert.ok(usage.references.some(ref=>ref.path==="props.items[0].mobileAssetId"),"mobile source is indexed at its exact item path");
   assert.ok(usage.references.some(ref=>ref.nodeId==="carousel"&&ref.path==="props.items[0].tabletAssetId"),"carousel tablet source is indexed at its exact item path");
   assert.ok(usage.references.some(ref=>ref.nodeId==="carousel"&&ref.path==="props.items[0].mobileAssetId"),"carousel mobile source is indexed at its exact item path");
+  const candidateUsage=await f.call("GET","editor",null,{usage:candidate.id});
+  assert.equal(candidateUsage.status,200);
+  const candidateReferences=(await candidateUsage.json()).data.references;
+  assert.ok(candidateReferences.some(ref=>ref.nodeId==="gallery"&&ref.path==="props.items[0].responsiveAssets[0].assetId"),"gallery candidate is indexed at its nested asset path");
+  assert.ok(candidateReferences.some(ref=>ref.nodeId==="carousel"&&ref.path==="props.items[0].responsiveAssets[0].assetId"),"carousel candidate is indexed at its nested asset path");
+  assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${candidate.id}`),f.env,"site-default",candidate.id)).status,200,"each rendered candidate is available after separate publication");
+  assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${candidate.id}`),f.env,"other",candidate.id)).status,404,"a candidate cannot cross its owning site boundary");
+  assert.equal((await f.call("PATCH","editor",{archived:true},{id:candidate.id})).status,409,"published nested candidates prevent archival");
   assert.equal((await f.call("PATCH","editor",{archived:true},{id:asset.id})).status,409,"responsive-only consumers prevent archiving their media");
 });
 

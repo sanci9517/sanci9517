@@ -536,7 +536,21 @@ test('image width candidates are bounded, sorted tenant assets and render as res
  assert.match(privateHtml,/srcset="\/api\/admin\/media\?id=00000000-0000-4000-8000-000000000105 640w, \/api\/admin\/media\?id=00000000-0000-4000-8000-000000000104 1920w"/);
  const guidance=getPublicationContentGuidance({id:'invalid-srcset',type:'image',metadata:{contentVersion:1},props:{assetId:desktop,alt:'Kép',responsiveAssets:[{assetId:small,width:640},{assetId:large,width:640}]}});
  assert.equal(guidance?.fieldKey,'responsiveAssets','duplicate width descriptors must block publication');
- assert.throws(()=>validateElementContent({id:'invalid-srcset',type:'image',metadata:{contentVersion:1},props:{assetId:desktop,alt:'Kép',responsiveAssets:[{assetId:desktop,width:640}]} }),/különbözők/,'server publication validation rejects a candidate that aliases the base asset');
+ assert.throws(()=>validateElementContent({id:'invalid-srcset',type:'image',metadata:{contentVersion:1},props:{assetId:desktop,alt:'Kép',responsiveAssets:[{assetId:desktop,width:640}]} }),/Legfeljebb 8/,'server publication validation rejects a candidate that aliases the base asset');
+});
+
+test('gallery and carousel rows share tenant-scoped srcset, sizes and publication validation',()=>{
+ const base='00000000-0000-4000-8000-000000000201',small='00000000-0000-4000-8000-000000000202',large='00000000-0000-4000-8000-000000000203';
+ for(const type of ['gallery','carousel']){
+  const props={items:[{assetId:base,alt:'Kép',responsiveAssets:[{assetId:large,width:1920},{assetId:small,width:640}],sizes:'(max-width: 640px) 100vw, 50vw'}]};
+  const node={id:'responsive-'+type,type,metadata:{contentVersion:1},props};
+  const html=authoredNodeHtml(node);
+  assert.match(html,/srcset="\/media\/00000000-0000-4000-8000-000000000202 640w, \/media\/00000000-0000-4000-8000-000000000203 1920w" sizes="\(max-width: 640px\) 100vw, 50vw"/,type+' rows emit sorted public candidates and their layout profile');
+  assert.match(authoredNodeHtml(node,{editor:true}),/srcset="\/api\/admin\/media\?id=00000000-0000-4000-8000-000000000202 640w, \/api\/admin\/media\?id=00000000-0000-4000-8000-000000000203 1920w"/,type+' rows stay on the authenticated Editor media route');
+  const incomplete={...node,props:{items:[{assetId:base,alt:'Kép',responsiveAssets:[{width:960}]}]}};
+  assert.equal(getPublicationContentGuidance(incomplete)?.fieldKey,'items.0.responsiveAssets',type+' blocks an incomplete candidate row at Publish');
+  assert.throws(()=>validateElementContent({...node,props:{items:[{assetId:base,alt:'Kép',responsiveAssets:[{assetId:base,width:640}]}]}}),/Legfeljebb 8/,type+' cannot alias its fallback asset as a candidate');
+ }
 });
 
 test('legacy image crop, ratio and load settings share allowlisted defaults and safe bounds',()=>{
