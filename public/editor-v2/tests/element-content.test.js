@@ -351,6 +351,35 @@ test('incomplete authored content may remain a draft but cannot publish visibly;
   validatePageForPublication(activePage(state));assert.equal(activePage(state).nodes[image].props.src,'');
 });
 
+test('gallery, carousel and disclosure images require alt text unless explicitly decorative',()=>{
+ const assetId='00000000-0000-4000-8000-000000000123';
+ for(const type of ['gallery','carousel','accordion','dropdown']){
+  const item={assetId,alt:'',caption:'',...(type==='accordion'||type==='dropdown'?{title:'Kép'}:{})};
+  const itemFields=CONTENT_FIELDS[type].find(field=>field.key==='items').itemFields;
+  assert.ok(itemFields.some(field=>field.key==='decorative'&&field.type==='boolean'),`${type} exposes an explicit decorative-image toggle`);
+  const makePage=decorative=>({id:`decorative-${type}`,rootId:'root',nodes:{
+   root:{id:'root',type:'root',children:[type]},
+   [type]:{id:type,type,metadata:{contentVersion:1},props:{items:[{...item,...(decorative===undefined?{}:{decorative})}]}}
+  }});
+  assert.throws(()=>validatePageForPublication(makePage(false)),/képleírást|leírás/,
+   `${type} still rejects an unlabeled image unless its decorative state is explicitly true`);
+  validatePageForPublication(makePage(true));
+  assert.match(authoredNodeHtml(makePage(true).nodes[type]),/<img[^>]*alt=""/,
+   `${type} emits an empty alt for an explicitly decorative image`);
+  assert.throws(()=>validatePageForPublication(makePage('true')),/képleírást|leírás/,
+   `${type} never coerces a malformed decorative flag to true`);
+  const invalidAsset=makePage(true);invalidAsset.nodes[type].props.items[0].assetId='invalid';
+  assert.throws(()=>validatePageForPublication(invalidAsset),/Médiatár-azonosítója érvénytelen|képéhez érvényes képforrás/,
+   `${type} decorative state cannot bypass invalid tenant asset validation`);
+  const missingSource=makePage(true);missingSource.nodes[type].props.items[0].assetId='';
+  if(type==='gallery'||type==='carousel')assert.throws(()=>validatePageForPublication(missingSource),/Médiatár-fájl vagy forrás/,
+   `${type} still requires an image source when decorative`);
+  else validatePageForPublication(missingSource);
+ }
+ const malformed=authoredNodeHtml({id:'nondecorative',type:'gallery',metadata:{contentVersion:1},props:{items:[{assetId,alt:'Leírt kép',decorative:'true'}]}});
+ assert.match(malformed,/<img[^>]*alt="Leírt kép"/,'malformed legacy booleans cannot hide a real image description');
+});
+
 test('legacy image media library source separates draft and published paths and rejects invalid asset IDs',()=>{
  const assetId='00000000-0000-4000-8000-000000000123';
  const image={assetId,src:'https://example.com/previous.png'};

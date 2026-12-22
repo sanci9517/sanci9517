@@ -102,8 +102,11 @@ test('malformed saved values produce publication guidance instead of crashing In
   assert.deepEqual(guidance('image',{src:malformed,assetId:''}),{fieldKey:'src',message:'Válassz Médiatár-fájlt vagy adj meg médiaforrást.'});
   assert.deepEqual(guidance('image',{src:'/image.svg',alt:malformed,decorative:false}),
     {fieldKey:'alt',message:'Adj meg képleírást, vagy jelöld a képet díszítőnek.'});
+  assert.deepEqual(guidance('image',{src:'/image.svg',alt:'',decorative:'true'}),
+    {fieldKey:'alt',message:'Adj meg képleírást, vagy jelöld a képet díszítőnek.'},
+    'only a real boolean true may waive image description');
   assert.deepEqual(guidance('gallery',{items:[null]}),
-    {fieldKey:'items',message:'A képekhez Médiatár-fájl vagy forrás, és leírás vagy képaláírás szükséges.'});
+    {fieldKey:'items',message:'A képekhez Médiatár-fájl vagy forrás, és leírás vagy képaláírás szükséges, kivéve ha a képet díszítőnek jelölöd.'});
   assert.deepEqual(guidance('tabs',{items:[null]}),{fieldKey:'items',message:'Legalább egy elnevezett rész szükséges.'});
   assert.deepEqual(guidance('table',{rows:[null]}),{fieldKey:'rows',message:'A táblázatnak legyen tartalma.'});
   assert.deepEqual(guidance('table',{rows:[[malformed]]}),{fieldKey:'rows',message:'A táblázatnak legyen tartalma.'});

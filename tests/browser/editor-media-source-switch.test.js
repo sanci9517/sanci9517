@@ -177,6 +177,25 @@ test('shared Media Picker fills only blank authored image descriptions and keeps
  assert.equal(await publishedCarouselResponsive.locator('source[data-responsive-device=tablet]').getAttribute('srcset'),'/media/'+assetId);
  assert.equal(await publishedCarouselResponsive.locator('source[data-responsive-device=mobile]').getAttribute('srcset'),'/media/'+assetId);
  assert.equal(f.posts.at(-1).publish,true,'the selected metadata reaches the public page only after separate Publish');
+ for(const type of ['image','gallery','carousel']){
+  await f.select(type);
+  await f.scope(type).locator('[data-content-key="decorative"] input[type="checkbox"]').check();
+  assert.equal(await f.media(f.editor,type).getAttribute('alt'),'','explicitly decorative media is omitted from assistive image text');
+ }
+ const publishedBeforeDecorativeDraft=f.posts.length;
+ await f.save(false);
+ assert.equal(f.posts.length,publishedBeforeDecorativeDraft+1);
+ for(const type of ['image','gallery','carousel']){
+  assert.equal(target(f.posts.at(-1).document,f.pageId,f.ids,type).decorative,true,`${type} decorative state is saved in the draft`);
+  assert.equal(await f.media(f.live,type).getAttribute('alt'),'Médiatár leírás','saving decorative state does not change the published image');
+ }
+ await f.editor.reload();
+ for(const type of ['image','gallery','carousel']){
+  await f.select(type);
+  assert.equal(await f.scope(type).locator('[data-content-key="decorative"] input[type="checkbox"]').isChecked(),true,`${type} decorative choice survives Editor reload`);
+ }
+ await f.save(true);await f.live.reload();
+ for(const type of ['image','gallery','carousel'])assert.equal(await f.media(f.live,type).getAttribute('alt'),'','separate Publish applies the intentional empty alt');
  assert.deepEqual(f.errors,[]);
 });
 
