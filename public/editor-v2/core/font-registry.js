@@ -1,0 +1,39 @@
+/*
+ * One bounded typography registry shared by the Inspector, Rich Text, Canvas
+ * and published renderer. Bundled files are first-party, local WOFF2 assets;
+ * system entries do not claim a downloadable asset. Missing native weights or
+ * italics may be synthesized by CSS, so the registry records source coverage
+ * separately from the safe authored weight/style range.
+ */
+const system=(family,label,fallback)=>({family,label,source:'system',fallback,weights:'100 900',styles:Object.freeze(['normal','italic']),synthesis:true});
+const bundled=(family,label,assets,weights, fallback)=>({family,label,source:'bundled',assets:Object.freeze(assets),weights,styles:Object.freeze(['normal','italic']),synthesis:true,fallback});
+
+export const FONT_REGISTRY=Object.freeze([
+  system('inherit','Öröklött','inherit'),
+  system('system-ui','Rendszer','system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'),
+  bundled('Inter','SANCI · Inter',['/assets/sanci-v3/type/inter-latin.woff2','/assets/sanci-v3/type/inter-latin-ext.woff2'],'400 700','Inter, ui-sans-serif, system-ui, sans-serif'),
+  bundled('Bricolage Grotesque','SANCI · Bricolage Grotesque',['/assets/sanci-v3/type/bricolage-latin.woff2','/assets/sanci-v3/type/bricolage-latin-ext.woff2'],'600 800','"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif'),
+  bundled('Caveat','Kézírás · Caveat',['/assets/sanci-v3/type/caveat-latin.woff2','/assets/sanci-v3/type/caveat-latin-ext.woff2'],'600 600','Caveat, "Comic Sans MS", cursive'),
+  system('Arial','Arial','Arial, Helvetica, sans-serif'),
+  system('Aptos','Aptos','Aptos, "Segoe UI", sans-serif'),
+  system('Calibri','Calibri','Calibri, "Segoe UI", sans-serif'),
+  system('Cambria','Cambria','Cambria, Georgia, serif'),
+  system('Georgia','Georgia','Georgia, "Times New Roman", serif'),
+  system('Tahoma','Tahoma','Tahoma, Verdana, sans-serif'),
+  system('Trebuchet MS','Trebuchet MS','"Trebuchet MS", Arial, sans-serif'),
+  system('Verdana','Verdana','Verdana, Geneva, sans-serif'),
+  system('Times New Roman','Times New Roman','"Times New Roman", Times, serif'),
+  system('Courier New','Courier New','"Courier New", Courier, monospace'),
+  system('monospace','Monospace','ui-monospace, SFMono-Regular, Consolas, monospace'),
+  system('sans-serif','Sans serif','ui-sans-serif, system-ui, sans-serif'),
+  system('serif','Serif','ui-serif, Georgia, serif')
+].map(entry=>Object.freeze(entry)));
+
+const byFamily=new Map(FONT_REGISTRY.map(entry=>[entry.family,entry]));
+export const FONT_FAMILIES=Object.freeze(FONT_REGISTRY.map(entry=>entry.family));
+export const FONT_OPTIONS=Object.freeze(FONT_REGISTRY.filter(entry=>entry.family!=='inherit').map(entry=>Object.freeze([entry.label,entry.family])));
+export function fontFamilyStack(family){
+  const entry=byFamily.get(family);
+  return entry?.fallback||'system-ui, sans-serif';
+}
+export function getFontDefinition(family){return byFamily.get(family)||null;}

@@ -5,6 +5,7 @@ import test from 'node:test';
 import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {normalizeRichText,RICH_TEXT_FONT_FAMILIES} from '../core/schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {INSPECTOR_FONTS,normalizeInspectorValue} from '../core/property-values.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {FONT_REGISTRY,FONT_OPTIONS,getFontDefinition,fontFamilyStack} from '../core/font-registry.js?v=20261222-res013-font-registry-v2';
 
 const root=new URL('../../',import.meta.url);
 const read=path=>readFileSync(new URL(path,root),'utf8');
@@ -22,7 +23,7 @@ test('Caveat is registered consistently for Inspector, Page Model and Rich Text'
 });
 
 test('Caveat uses the same local Latin and extended glyph assets in Editor and public page',()=>{
-  const css=read('editor-v2/creator-widgets.css');
+  const css=read('assets/sanci-v3/type/type.css');
   const editor=read('editor-v2/index.html');
   const page=read('visual-page.html');
   const faces=[...css.matchAll(/@font-face\s*\{[^}]*font-family:\s*["']Caveat["'][^}]*\}/g)].map(match=>match[0]);
@@ -34,8 +35,29 @@ test('Caveat uses the same local Latin and extended glyph assets in Editor and p
     const source=face.match(/url\(["']?([^\)"']+)/)?.[1];
     assert.ok(source,'font face has a local source');
     assert.equal(source.startsWith('http'),false,'font source is not external');
-    assert.ok(readFileSync(fileURLToPath(new URL('../'+source,new URL('editor-v2/creator-widgets.css',root)))).length>0);
+    assert.ok(readFileSync(fileURLToPath(new URL(source,new URL('assets/sanci-v3/type/type.css',root)))).length>0);
   }
   assert.match(editor,/creator-widgets\.css/);
   assert.match(page,/creator-widgets\.css/);
+  assert.match(editor,/assets\/sanci-v3\/type\/type\.css/);
+  assert.match(page,/assets\/sanci-v3\/type\/type\.css/);
+});
+
+test('all typography entry points share one bounded font registry and explicit fallback metadata',()=>{
+  assert.deepEqual(INSPECTOR_FONTS,RICH_TEXT_FONT_FAMILIES);
+  assert.deepEqual(FONT_OPTIONS.map(([,family])=>family),INSPECTOR_FONTS.filter(family=>family!=='inherit'));
+  for(const family of INSPECTOR_FONTS){
+    const definition=getFontDefinition(family);
+    assert.ok(definition,`${family} has one registry definition`);
+    assert.ok(definition.fallback,'each family has an explicit platform fallback stack');
+    assert.deepEqual(definition.styles,['normal','italic']);
+    assert.equal(definition.synthesis,true);
+  }
+  assert.deepEqual(getFontDefinition('Inter').assets,['/assets/sanci-v3/type/inter-latin.woff2','/assets/sanci-v3/type/inter-latin-ext.woff2']);
+  assert.equal(getFontDefinition('Inter').weights,'400 700');
+  assert.equal(getFontDefinition('Bricolage Grotesque').weights,'600 800');
+  assert.equal(getFontDefinition('Caveat').weights,'600 600');
+  assert.equal(fontFamilyStack('Caveat'),'Caveat, "Comic Sans MS", cursive');
+  assert.equal(getFontDefinition('url(javascript:alert(1))'),null);
+  assert.throws(()=>normalizeRichText({schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'tiltott',marks:[],styles:{fontFamily:'url(javascript:alert(1))'}}]}]}));
 });

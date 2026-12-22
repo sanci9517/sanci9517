@@ -14,8 +14,10 @@ import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.j
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 const editablePartialTypeCount=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL').length;
+const requestedTypes=process.env.EDITOR_TYPOGRAPHY_TYPES?.split(',').map(value=>value.trim()).filter(Boolean)||null;
+const scenarioTypes=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL'&&(!requestedTypes||requestedTypes.includes(type)));
 const properties=[
-  {id:'typography.fontFamily',key:'fontFamily',type:'select',css:'fontFamily',desktop:{value:'Georgia',expected:'Georgia'},tablet:{value:'Arial',expected:'Arial'},mobile:{value:'Verdana',expected:'Verdana'}},
+  {id:'typography.fontFamily',key:'fontFamily',type:'select',css:'fontFamily',desktop:{value:'Georgia',expected:'Georgia, "Times New Roman", serif'},tablet:{value:'Arial',expected:'Arial, Helvetica, sans-serif'},mobile:{value:'Verdana',expected:'Verdana, Geneva, sans-serif'}},
   {id:'typography.fontSize',key:'fontSize',type:'dimension',css:'fontSize',desktop:{value:'24px',expected:'24px'},tablet:{value:'26px',expected:'26px'},mobile:{value:'20px',expected:'20px'}},
   {id:'typography.fontWeight',key:'fontWeight',type:'select',css:'fontWeight',desktop:{value:'800',expected:'800'},tablet:{value:'600',expected:'600'},mobile:{value:'900',expected:'900'}},
   {id:'typography.fontStyle',key:'fontStyle',type:'select',css:'fontStyle',desktop:{value:'italic',expected:'italic'},tablet:{value:'normal',expected:'normal'},mobile:{value:'italic',expected:'italic'}},
@@ -35,8 +37,7 @@ test('all editable PARTIAL types preserve typed typography fields through Inspec
   const model=createEditorState(createDocument()),pageId=model.document.activePageId;
   const rootId=model.document.pages[pageId].rootId;
   const nodes=[{type:NODE_TYPES.ROOT,id:rootId}],authoredTypes=new Set(['heading','text','richtext','link','button']);
-  for(const type of Object.values(NODE_TYPES)){
-    if(type===NODE_TYPES.ROOT||getElementCapability(type).status!=='PARTIAL')continue;
+  for(const type of scenarioTypes){
     addCapabilityFixture(model,type,rootId,{authored:authoredTypes.has(type)});
     const id=model.selection.primaryId;
     if(type==='richtext')execute(model,{type:'richtext.content.set',payload:{nodeId:id,document:plainTextToRichText('Tipográfia próbaszöveg')}});
@@ -44,7 +45,7 @@ test('all editable PARTIAL types preserve typed typography fields through Inspec
     if(type==='button'||type==='link')execute(model,{type:'content.properties.set',payload:{nodeId:id,patch:{href:'https://example.com'}}});
     nodes.push({type,id});
   }
-  assert.equal(nodes.length,1+editablePartialTypeCount,'fixture contains root plus every editable PARTIAL type');
+  assert.equal(nodes.length,1+scenarioTypes.length,requestedTypes?`fixture contains root plus requested PARTIAL types: ${requestedTypes.join(', ')}`:'fixture contains root plus every editable PARTIAL type');
   const editableNodes=nodes.filter(node=>node.type!==NODE_TYPES.ROOT);
   let draft=structuredClone(model.document),published=structuredClone(draft),revision=1;
   const requests=[],editorErrors=[];

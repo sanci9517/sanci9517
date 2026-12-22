@@ -12,6 +12,7 @@ import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, 
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261205-motion-components-v1';
 import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {previewFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {fontFamilyStack} from './font-registry.js?v=20261222-res013-font-registry-v2';
 export {legacyBackgroundColor} from './background-asset.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 
 export const STYLE_MAP = Object.freeze({
@@ -240,7 +241,7 @@ export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth
     if(!isAllowlistedMotionStyle(property,style[property]))continue;
     const raw = safeCssText(style[property]);
     const fluidProperty=getFluidDimensionProperty(property);
-    const value=fluidProperty?previewFluidDimension(fluidProperty,raw,viewportWidth):raw;
+    const value=property==='fontFamily'?fontFamilyStack(raw):fluidProperty?previewFluidDimension(fluidProperty,raw,viewportWidth):raw;
     if (!cssProperty || value === '') continue;
     // CSSOM uses the leading-hyphen vendor spelling; this also matches the
     // public STYLE_MAP declaration serializer.

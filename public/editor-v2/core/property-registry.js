@@ -1,4 +1,5 @@
 import { NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {FONT_OPTIONS} from './font-registry.js?v=20261222-res013-font-registry-v2';
 import { normalizeInspectorValue } from './property-values.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
@@ -223,7 +224,7 @@ const presets = Object.freeze({
   'layout.display': [['Blokk','block'],['Egymás mellé','flex'],['Rács','grid']],
   'layout.overflow': [['Látható','visible'],['Levágás','hidden'],['Görgethető','auto']],
   'typography.fontSize': [['Apró · 12','12px'],['Kicsi · 14','14px'],['Törzs · 16','16px'],['Kiemelt · 20','20px'],['Alcím · 24','24px'],['Címsor · 32','32px'],['Nagy · 48','48px'],['Hero · 64','64px'],['Folyékony törzs','clamp(1rem, calc(0.9rem + 0.4vw), 1.25rem)'],['Folyékony Hero','clamp(2rem, calc(1rem + 3vw), 4rem)']],
-  'typography.fontFamily': [['Rendszer','system-ui'],['SANCI · Inter','Inter'],['SANCI · Bricolage Grotesque','Bricolage Grotesque'],['Kézírás · Caveat','Caveat'],['Arial','Arial'],['Georgia','Georgia'],['Verdana','Verdana'],['Monospace','monospace']],
+  'typography.fontFamily': FONT_OPTIONS,
   'typography.fontWeight': [['Vékony · 300','300'],['Normál · 400','400'],['Közepes · 500','500'],['Félkövér · 600','600'],['Erős · 700','700'],['Extra · 800','800'],['Fekete · 900','900']],
   'typography.lineHeight': [['Szoros · 1.1','1.1'],['Cím · 1.25','1.25'],['Kompakt · 1.4','1.4'],['Kényelmes · 1.5','1.5'],['Laza · 1.75','1.75'],['Dupla · 2','2']],
   'typography.letterSpacing': [['Szoros · -0.5','-0.5px'],['Normál · 0','0'],['Nyitott · 0.5','0.5px'],['Tág · 1','1px']],

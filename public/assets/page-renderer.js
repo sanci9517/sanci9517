@@ -14,6 +14,7 @@ import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/co
 import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v1";
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_CELLS,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from '../editor-v2/core/richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1";
+import { fontFamilyStack } from "../editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v2";
 import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1";
 import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1";
 import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261222-res013-font-registry-v1";
@@ -97,7 +98,7 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
    if(!isAllowlistedMotionStyle(key,values[key]))continue;
    const cssProperty=property.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase());
    const value=values[key];if(value===undefined||value===null||value==='')continue;
-   const text=safeCssText(value);if(!text||/[\u0000-\u001f\u007f;]/.test(text)||!CSS.supports(cssProperty,text))continue;
+   const text=key==='fontFamily'?fontFamilyStack(value):safeCssText(value);if(!text||/[\u0000-\u001f\u007f;]/.test(text)||!CSS.supports(cssProperty,text))continue;
    // The legacy mobile shell uses important physical fallback dimensions.
    // An explicitly authored logical size must still win in its mapped axis,
    // including when the node inherits a vertical writing mode from its parent.
@@ -146,7 +147,7 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
    if(runText.includes('\n'))label=`<span style="white-space:pre-wrap">${label}</span>`;
    for(const [mark,tag] of [['bold','strong'],['italic','em'],['underline','u'],['strikethrough','s'],['subscript','sub'],['superscript','sup'],['code','code']])if(Array.isArray(item?.marks)&&item.marks.includes(mark))label=`<${tag}>${label}</${tag}>`;
    const safeColor=value=>typeof value==='string'&&/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)?value:'';
-   const styles=[];const color=safeColor(item?.styles?.color),highlight=safeColor(item?.styles?.backgroundColor);if(color)styles.push(`color:${color}`);if(highlight)styles.push(`background-color:${highlight}`);const fontSize=typeof item?.styles?.fontSize==='string'&&/^(?:[8-9]|[1-8]\d|9[0-6])px$/.test(item.styles.fontSize)?item.styles.fontSize:'';if(fontSize)styles.push(`font-size:${fontSize}`);const fontFamily=RICH_TEXT_FONT_FAMILIES.includes(item?.styles?.fontFamily)?item.styles.fontFamily:'';if(fontFamily)styles.push(`font-family:${esc(fontFamily)}`);if(styles.length)label=`<span style="${styles.join(';')}">${label}</span>`;
+   const styles=[];const color=safeColor(item?.styles?.color),highlight=safeColor(item?.styles?.backgroundColor);if(color)styles.push(`color:${color}`);if(highlight)styles.push(`background-color:${highlight}`);const fontSize=typeof item?.styles?.fontSize==='string'&&/^(?:[8-9]|[1-8]\d|9[0-6])px$/.test(item.styles.fontSize)?item.styles.fontSize:'';if(fontSize)styles.push(`font-size:${fontSize}`);const fontFamily=RICH_TEXT_FONT_FAMILIES.includes(item?.styles?.fontFamily)?item.styles.fontFamily:'';if(fontFamily)styles.push(`font-family:${esc(fontFamilyStack(fontFamily))}`);if(styles.length)label=`<span style="${styles.join(';')}">${label}</span>`;
    const href=typeof item?.link?.href==='string'?safeRichUrl(item.link.href):'';
    if(!href)return label;
    const requestedTarget=['_self','_blank'].includes(item.link.target)?item.link.target:'auto';
