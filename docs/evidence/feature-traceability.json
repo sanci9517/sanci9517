@@ -447,7 +447,7 @@
     "tests/browser/editor-breadcrumb.test.js": "ee7a561dde2978b376ab54d97fe12fff6e2de997a056b6156778ed225d563d37",
     "tests/browser/editor-canvas-alignment.test.js": "389a428380f6030e9510bce5df2cfdd3d7d652dab9290ff8dc66f10970da0c19",
     "tests/browser/editor-canvas-keyboard-move.test.js": "06ec6e61903ace83f1d406da8be0bb7c008a3d6bd355151092d43d1e72384ee7",
-    "tests/browser/editor-content-system.test.js": "2b4c6b2ecc6a9baa0098a4e7afb165ee1222d0d47435d3fe489f2d90c7e1875b",
+    "tests/browser/editor-content-system.test.js": "6d5fd141a18281f3f60c5c4c389b5056510ffa6aee70788ccb2b3880b8844366",
     "tests/browser/editor-diagnostics-redaction.test.js": "5faa4aa6a26e8ca46a10bf502bbd88cc602aa2280c490f951ccb6d8be8513b8c",
     "tests/browser/editor-element-insertion.test.js": "b05ba7a6d924b2c893bc8c2c31c12d54c58006e3d8561a69ba8620eb05f79dcf",
     "tests/browser/editor-form-public-page.test.js": "6baf9ac085cf123cf04000430d758e0b9d61045f50614889561dc82f13489685",

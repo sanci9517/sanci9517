@@ -43,3 +43,13 @@ A következő, összefüggő részblokk ugyanazt az opcionális tablet/mobil mé
 - `npx wrangler deploy --dry-run` — **PASS**, 562 asset; nem töltött fel és nem telepített.
 
 A fenti tesztek automatizáltak; nem helyettesítik a később esedékes, egyesített kézi Editor acceptance-t. A Carousel-részblokk önmagában nem zárja le az EDT-018-at, a D-06-ot, a 77.44.7.D-t vagy a Visual Editort.
+
+### Carousel runtime-kiadás és exact-SHA utókövetés
+
+- Runtime commit `4d2b1806b3b2be53fc21d89eba25273e40ec372e`, branch `v2/foundation`. A meglévő Cloudflare automatikus Worker Build kiadta; aktuális production version `ea492bd5-5240-4261-a136-dac759015c49`, **100%** forgalom. A teszt-only `2db00302875b3b6797fa3e4cad593eb93c226e84` commit nem indított új kiadást.
+- Production Worker source smoke #1030 **PASS**: health **200**, a módosított publikus Editor assetek élő SHA-256 értékei pontosan egyeztek a runtime commit tartalmával.
+- Exact-SHA Editor Core #4525 először **FAIL** lett, mert a régi typed-content browser regression a galériasorban egyetlen pickerre szűkítetlen lokátort használt. A tesztet az alap `assetId` mezőre szűkítettem; `node --test tests/browser/editor-content-system.test.js` **2/2 PASS**, majd Editor Core #4526 **PASS**, main job és mind a 15 layout shard sikeres.
+- Exact-SHA F0 #2798 és teszt-only SHA #2799, valamint Twitch #3895 és #3896 **PASS**. A runtime SHA-n a Canonical Creator Platform Plan #1780 és Active Point Audit #1329 is **PASS**.
+- Az éles D1 migration ledger SELECT-only preflightja a `0078_media_asset_caption.sql` bejegyzést mutatta utolsóként (`rows_written: 0`); migráció, D1/R2-írás és adatváltoztatás nem történt.
+
+Az EDT-018, a teljes D-06, a `77.44.7.D` és a teljes Visual Editor továbbra is **OPEN / NOT CERTIFIED**. A teljes scope kézi, egyesített acceptance-próbája továbbra is a későbbi lezáró kapu.
