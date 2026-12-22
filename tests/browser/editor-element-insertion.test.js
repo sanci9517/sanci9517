@@ -975,8 +975,9 @@ for(const width of [390,1366])test(`new YouTube feed palette is configurable and
   assert.equal(await scheduleNode.first().locator('[data-youtube-inert="1"]').count(),1);
   if(!await editor.locator('#inspectorTabContent').isVisible()){if(await editor.locator('#openInspector').isVisible())await editor.locator('#openInspector').click();else await editor.evaluate(()=>window.sanciEditor.openPanel('right'));}
   await editor.locator('#inspectorTabContent').click();
-  await editor.getByRole('textbox',{name:'Videótár címe'}).fill('Friss Shorts');
-  await editor.getByRole('textbox',{name:'Videótár címe'}).press('Tab');
+  assert.equal(await editor.getByRole('combobox',{name:'Megjelenítési mód',exact:true}).inputValue(),'videos');
+  await editor.getByRole('textbox',{name:'Megjelenített cím',exact:true}).fill('Friss Shorts');
+  await editor.getByRole('textbox',{name:'Megjelenített cím',exact:true}).press('Tab');
   await editor.getByRole('combobox',{name:'YouTube tartalom'}).selectOption('shorts');
   await editor.getByRole('combobox',{name:'Megjelenített elemek száma'}).selectOption('3');
   await editor.getByRole('checkbox',{name:'Valódi borítóképek'}).uncheck();
@@ -984,7 +985,7 @@ for(const width of [390,1366])test(`new YouTube feed palette is configurable and
   await editor.locator('#save').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   assert.equal(posts.at(-1)?.publish,false,'draft Save does not publish the new YouTube feed');
-  assert.deepEqual(draft.pages[pageId].nodes[scheduleId].props,{title:'Friss Shorts',feedKind:'shorts',limit:'3',showThumbnail:false,showDate:true,showViews:true,showFilters:true,visitorMode:false,cardStyle:'classic',desktopColumns:'auto',text:'YouTube · automatikus videótár'});
+  assert.deepEqual(draft.pages[pageId].nodes[scheduleId].props,{title:'Friss Shorts',displayMode:'videos',feedKind:'shorts',limit:'3',showThumbnail:false,showDate:true,showViews:true,showFilters:true,visitorMode:false,cardStyle:'classic',desktopColumns:'auto',text:'YouTube · automatikus videótár'});
   assert.equal(await viewer.locator(`[data-node-id="${scheduleId}"]`).count(),0,'Save alone leaves the public YouTube feed unchanged');
   await editor.getByRole('combobox',{name:'Videókártya megjelenése',exact:true}).selectOption('compact');
   await editor.getByRole('combobox',{name:'Kompakt videótár – asztali oszlopok',exact:true}).selectOption('6');
