@@ -62,8 +62,8 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  if(!shell.ok)return error('RENDERER_UNAVAILABLE',503);
  const template=await shell.text();
  const styles=template.split('</head>')[0].match(/<link rel="stylesheet"[^>]+>|<style>[\s\S]*?<\/style>/g)?.join('')||'';
- const watchdog=template.match(/<script src="\/assets\/page-hydration-watchdog\.js\?v=20261222-hydration-v1"><\/script>/)?.[0]||'';
- const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261221-embed-source-minimization-v1');
+ const watchdog=template.match(/<script src="\/assets\/page-hydration-watchdog\.js\?v=20261222-hydration-v2"><\/script>/)?.[0]||'';
+ const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261222-embed-source-minimization-first-paint-v1');
  if(!renderer)return error('RENDERER_UNAVAILABLE',503);
  const presentation=await loadPresentation(env,siteId).catch(()=>null);
  const tokens=draft?presentation?.draft.tokens:presentation?.published?.tokens;

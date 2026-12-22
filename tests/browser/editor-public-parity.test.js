@@ -106,3 +106,91 @@ test('actual public page entry recovers once from 503, distinguishes 404 and off
  await fresh.getByRole('button',{name:'Újrapróbálás',exact:true}).waitFor();assert.equal(await fresh.getByRole('heading',{name:'404',exact:true}).count(),0);
  assert.ok(presentationCalls>=2);
 });
+
+test('canonical first paint never shows old chrome while page and presentation are slow; errors and no-JS remain usable',async t=>{
+ const doc=instantiateEditorTemplate('sanci-native-shop',{siteId:'site-default',title:'Shop',slug:'sanci-route-shop',bindPublicRoute:true});
+ const shell=instantiateEditorTemplate('sanci-native-site-shell',{siteId:'site-default',title:'Keret',slug:'sanci-site-shell',bindPublicRoute:true});
+ const html=(await readFile(resolve(publicDir,'visual-page.html'),'utf8')).replace('__SANCI_SHELL__','1').replace('</head>','<meta name="sanci-page-slug" content="sanci-route-shop"></head>');
+ const payload={ok:true,data:{id:doc.activePageId,slug:'sanci-route-shop',title:'Shop',description:'',content:doc.pages[doc.activePageId],siteShell:shell.pages[shell.activePageId]}};
+ const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'};
+ const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  if(path==='/shop/'){res.setHeader('content-type','text/html');return res.end(html);}
+  if(path.startsWith('/api/')){res.setHeader('content-type','application/json');return res.end(JSON.stringify(path==='/api/public/pages'?payload:{ok:true,data:{tokens:{},items:[]}}));}
+  const file=resolve(publicDir,'.'+path);if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',types[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ let browser; t.after(async()=>{await browser?.close();await new Promise(done=>server.close(done))});
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox']});
+ const base='http://127.0.0.1:'+server.address().port;
+ const denyExternal=route=>new URL(route.request().url()).origin===base?route.continue():route.abort();
+ const requested=async(promise,label)=>{let timer;try{await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' request did not start')),15000)})])}finally{clearTimeout(timer)}};
+ for(const width of [1366,390]){
+  const context=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'}),page=await context.newPage();
+  await page.route('**/*',denyExternal);
+  let resolvePage,resolveTokens,gotPage,gotTokens;
+  const pagesGate=new Promise(r=>resolvePage=r),tokensGate=new Promise(r=>resolveTokens=r),pageRequested=new Promise(r=>gotPage=r),tokensRequested=new Promise(r=>gotTokens=r);
+  await page.route('**/api/public/pages?*',async route=>{gotPage();await pagesGate;await route.continue()});
+  await page.route('**/api/public/presentation',async route=>{gotTokens();await tokensGate;await route.continue()});
+  await page.goto(base+'/shop/',{waitUntil:'domcontentloaded'});
+  await requested(pageRequested,"page");
+  const cover=page.locator('#public-page-loading');
+  await cover.waitFor();
+  assert.equal(await page.locator('header.site-header').isVisible(),false);
+  assert.equal(await page.locator('footer.public-footer').isVisible(),false);
+  assert.equal(await page.locator('#content-canvas').isVisible(),false);
+  assert.ok(await cover.evaluate(el=>document.elementFromPoint(innerWidth/2,innerHeight/2)?.closest('#public-page-loading')===el));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  resolvePage();await requested(tokensRequested,"presentation");
+  assert.equal(await page.locator('header.site-header').isVisible(),false);
+  assert.equal(await page.locator('#content-canvas').isVisible(),false);
+  assert.equal(await cover.isVisible(),true);
+  resolveTokens();
+  await page.locator('body[data-page-hydration="ready"]').waitFor();
+  await page.locator('[data-native-sanci-shell-region="header"]').waitFor();
+  await page.locator('#content-canvas h1').waitFor();
+  assert.equal(await cover.isVisible(),false);
+  assert.equal(await page.locator('header.site-header').isVisible(),false);
+  assert.equal(await page.locator('footer.public-footer').isVisible(),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  await context.close();
+ }
+ const failed=await browser.newPage({viewport:{width:390,height:844}});await failed.route('**/*',denyExternal);
+ await failed.route('**/assets/page-renderer.js?*',route=>route.abort());
+ await failed.goto(base+'/shop/');
+ await failed.locator('body[data-page-hydration="failed"]').waitFor();
+ assert.match(await failed.locator('#public-page-loading-message').innerText(),/nem sikerült/);
+ assert.equal(await failed.locator('#public-page-loading-retry').isVisible(),true);
+ assert.equal(await failed.locator('header.site-header').isVisible(),false);
+ await failed.close();
+ const notFound=await browser.newPage();await notFound.route('**/*',denyExternal);
+ await notFound.route('**/api/public/pages?*',route=>route.fulfill({status:404,contentType:'application/json',body:'{"ok":false}'}));
+ await notFound.goto(base+'/shop/');
+ await notFound.locator('body[data-page-hydration="failed"]').waitFor();
+ assert.match(await notFound.locator('#public-page-loading-message').innerText(),/nem létezik/);
+ assert.equal(await notFound.locator('#public-page-loading-retry').isVisible(),false);
+ assert.equal(await notFound.locator('header.site-header').isVisible(),false);
+ await notFound.close();
+ // A started renderer whose page request stalls still surfaces a usable retry
+ // screen; it must never leave the visitor with an indefinite blackout.
+ const stalled=await browser.newPage({viewport:{width:390,height:844}});
+ await stalled.route('**/*',denyExternal);
+ let release;const stall=new Promise(r=>release=r);
+ await stalled.route('**/api/public/pages?*',async route=>{await stall;await route.continue().catch(()=>{});});
+ await stalled.clock.install();
+ await stalled.goto(base+'/shop/',{waitUntil:'domcontentloaded'});
+ await stalled.waitForFunction(()=>document.documentElement.dataset.pageRendererStarted==='1');
+ await stalled.clock.fastForward(21000);
+ await stalled.locator('body[data-page-hydration="failed"]').waitFor();
+ assert.match(await stalled.locator('#public-page-loading-message').innerText(),/nem sikerült|túl sokáig tart/);
+ assert.equal(await stalled.locator('#public-page-loading-retry').isVisible(),true);
+ assert.equal(await stalled.locator('header.site-header').isVisible(),false);
+ release();await stalled.close();
+ const noJs=await browser.newContext({javaScriptEnabled:false,viewport:{width:390,height:844}}),staticPage=await noJs.newPage();
+ await staticPage.route('**/*',denyExternal);await staticPage.goto(base+'/shop/');
+ assert.equal(await staticPage.getByText('Ha az oldal nem jelenik meg, engedélyezd a JavaScriptet, majd töltsd újra.').isVisible(),true);
+ assert.equal(await staticPage.locator('#public-page-loading-retry').isVisible(),true);
+ assert.equal(await staticPage.locator('header.site-header').isVisible(),false);
+ await noJs.close();
+});

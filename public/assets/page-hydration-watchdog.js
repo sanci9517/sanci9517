@@ -5,6 +5,14 @@
  if(!canvas)return;
  const initial=canvas.innerHTML;
  function recover(){
+  const body=document.body;
+  const loadingMessage=document.getElementById('public-page-loading-message');
+  if(body.dataset.sanciShell==='1'&&loadingMessage){
+   if(body.dataset.pageHydration!=='pending')return;
+   loadingMessage.textContent='Most nem sikerült betölteni az oldalt. Próbáld újra.';
+   body.dataset.pageHydration='failed';
+   return;
+  }
   if(document.documentElement.dataset.pageRendererStarted==='1'||!canvas.isConnected||canvas.innerHTML!==initial)return;
   const panel=document.createElement('div');panel.className='content-error';panel.setAttribute('role','status');
   const message=document.createElement('p');message.textContent='Most nem sikerült betölteni az oldalt.';
