@@ -68,7 +68,7 @@ export async function publishedSanciShell(env:Env,siteId:string):Promise<boolean
 
 const MAX_SANCI_FIXED_PAGE_BYTES=65536;
 const STATIC_SHELL_ASSETS=[
- '<link rel="stylesheet" href="/editor-v2/element-content.css?v=20261208-editor-d-function-v3&youtube-feed=v1&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1">',
+ '<link rel="stylesheet" href="/editor-v2/element-content.css?v=20261208-editor-d-function-v3&youtube-feed=v1&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1&next-type=v1">',
  '<link rel="stylesheet" href="/editor-v2/motion-keyframes.css?v=20261208-editor-d-function-v3">',
  '<link rel="stylesheet" href="/assets/sanci-native-route.css?v=20261205-route-shell-v1">',
  '<link rel="stylesheet" href="/editor-v2/sanci-site-shell.css?v=20261205-runtime-parity-v1">',
