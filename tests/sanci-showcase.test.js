@@ -229,9 +229,20 @@ test('outlined icons retain their stroke, and navigation keeps its existing icon
 test('decorations run after all authored content activators, not before their DOM rewrites',()=>{
  const renderer=readFileSync(new URL('../public/assets/page-renderer.js',import.meta.url),'utf8');
  const shell=readFileSync(new URL('../public/visual-page.html',import.meta.url),'utf8');
- const activation=renderer.indexOf('activateStructuredContent(canvas);activateCountdowns(canvas);const twitchChatConsent=activateTwitchChats(canvas,{preview});activateEmbeds(canvas,{twitchChatConsent});activateCodeBlocks(canvas);');
+ const activators=[
+  'activateStructuredContent(canvas);','activateCountdowns(canvas);',
+  'const twitchChatConsent=activateTwitchChats(canvas,{preview,twitchConsentScope,readTwitchConsent:readTwitchSessionConsent});',
+  'activateEmbeds(canvas,{twitchChatConsent,twitchConsentScope});','activateCodeBlocks(canvas);',
+  'activatePublicForms(canvas,{preview});','activateLiveContent(canvas,{slug:p.slug||slug,preview});',
+  'activateTwitchFeeds(canvas,','activateYoutubeFeeds(canvas,','activateCommunityStates(canvas,'
+ ];
  const decoration=renderer.indexOf('decorateSanciShowcase(canvas,page,{slug,enabled:isSanciShowcase});');
- assert.ok(activation>0&&decoration>activation,'icons, autograph and highlights are attached after activation');
+ let previous=-1;
+ for(const activation of activators){
+  const at=renderer.indexOf(activation);
+  assert.ok(at>previous&&at<decoration,`icons, autograph and highlights follow ${activation} in renderer order`);
+  previous=at;
+ }
  assert.match(renderer,/sanci-showcase\.js\?v=20261116-home-live-artwork-v1/);
  assert.match(shell,/page-renderer\.js\?v=[a-z0-9-]+/,
   'the page shell must cache-bust its current page renderer runtime');

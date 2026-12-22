@@ -107,7 +107,7 @@ test('actual public page entry recovers once from 503, distinguishes 404 and off
  assert.ok(presentationCalls>=2);
 });
 
-test('canonical first paint never shows old chrome while page and presentation are slow; errors and no-JS remain usable',async t=>{
+test('canonical first paint is silent, loads public page and tokens concurrently, and keeps terminal recovery usable',async t=>{
  const doc=instantiateEditorTemplate('sanci-native-shop',{siteId:'site-default',title:'Shop',slug:'sanci-route-shop',bindPublicRoute:true});
  const shell=instantiateEditorTemplate('sanci-native-site-shell',{siteId:'site-default',title:'Keret',slug:'sanci-site-shell',bindPublicRoute:true});
  const html=(await readFile(resolve(publicDir,'visual-page.html'),'utf8')).replace('__SANCI_SHELL__','1').replace('</head>','<meta name="sanci-page-slug" content="sanci-route-shop"></head>');
@@ -135,17 +135,26 @@ test('canonical first paint never shows old chrome while page and presentation a
   await page.route('**/api/public/presentation',async route=>{gotTokens();await tokensGate;await route.continue()});
   await page.goto(base+'/shop/',{waitUntil:'domcontentloaded'});
   await requested(pageRequested,"page");
+  await requested(tokensRequested,"presentation started before page response");
   const cover=page.locator('#public-page-loading');
   await cover.waitFor();
+  assert.equal(await page.locator('#public-page-loading-retry').isVisible(),false);
+  assert.equal(await page.locator('#public-page-loading .loading-hint').isVisible(),false);
+  assert.equal(await page.locator('#public-page-loading .loading-mark').isVisible(),false);
+  const status=page.locator('#public-page-loading-message');
+  assert.equal(await status.getAttribute('aria-live'),'polite');
+  assert.match(await status.evaluate(el=>getComputedStyle(el).clipPath),/inset\(50%\)/);
+  assert.equal((await status.boundingBox()).width,1);
   assert.equal(await page.locator('header.site-header').isVisible(),false);
   assert.equal(await page.locator('footer.public-footer').isVisible(),false);
   assert.equal(await page.locator('#content-canvas').isVisible(),false);
   assert.ok(await cover.evaluate(el=>document.elementFromPoint(innerWidth/2,innerHeight/2)?.closest('#public-page-loading')===el));
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
-  resolvePage();await requested(tokensRequested,"presentation");
+  resolvePage();
   assert.equal(await page.locator('header.site-header').isVisible(),false);
   assert.equal(await page.locator('#content-canvas').isVisible(),false);
   assert.equal(await cover.isVisible(),true);
+  assert.equal(await page.locator('#public-page-loading-retry').isVisible(),false);
   resolveTokens();
   await page.locator('body[data-page-hydration="ready"]').waitFor();
   await page.locator('[data-native-sanci-shell-region="header"]').waitFor();
@@ -172,6 +181,18 @@ test('canonical first paint never shows old chrome while page and presentation a
  assert.equal(await notFound.locator('#public-page-loading-retry').isVisible(),false);
  assert.equal(await notFound.locator('header.site-header').isVisible(),false);
  await notFound.close();
+ // An embedded stale preview must retain its binding-specific recovery and
+ // must not request draft presentation data before the page binding succeeds.
+ const stale=await browser.newPage();await stale.route('**/*',denyExternal);
+ let previewPresentationCalls=0;
+ await stale.route('**/api/public/presentation?*',route=>{previewPresentationCalls++;return route.continue()});
+ await stale.route('**/api/public/pages?*',route=>route.fulfill({status:409,contentType:'application/json',body:'{"ok":false}'}));
+ await stale.goto(base+'/shop/?preview=1&embed=1');
+ await stale.locator('body[data-page-hydration="failed"]').waitFor();
+ assert.match(await stale.locator('#public-page-loading-message').innerText(),/piszkozat időközben megváltozott/);
+ assert.equal(await stale.locator('#public-page-loading-retry').isVisible(),false);
+ assert.equal(previewPresentationCalls,0);
+ await stale.close();
  // A started renderer whose page request stalls still surfaces a usable retry
  // screen; it must never leave the visitor with an indefinite blackout.
  const stalled=await browser.newPage({viewport:{width:390,height:844}});
@@ -189,7 +210,7 @@ test('canonical first paint never shows old chrome while page and presentation a
  release();await stalled.close();
  const noJs=await browser.newContext({javaScriptEnabled:false,viewport:{width:390,height:844}}),staticPage=await noJs.newPage();
  await staticPage.route('**/*',denyExternal);await staticPage.goto(base+'/shop/');
- assert.equal(await staticPage.getByText('Ha az oldal nem jelenik meg, engedélyezd a JavaScriptet, majd töltsd újra.').isVisible(),true);
+ assert.equal(await staticPage.getByText('Az oldal megjelenítéséhez engedélyezd a JavaScriptet, majd töltsd újra.').isVisible(),true);
  assert.equal(await staticPage.locator('#public-page-loading-retry').isVisible(),true);
  assert.equal(await staticPage.locator('header.site-header').isVisible(),false);
  await noJs.close();
