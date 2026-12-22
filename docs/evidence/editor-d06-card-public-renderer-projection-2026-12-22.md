@@ -20,8 +20,10 @@ A `src/routes/public/pages.ts` projectionje most megőrzi a renderer által olva
 
 ## Kiadási állapot
 
-- Forráscommit, CI és Worker release a validálás/push után kerül ide.
-- Production D1 előellenőrzés SELECT-only: `0078_media_asset_caption.sql` a legutóbbi migráció; `rowsWritten=0`. Nincs D1 migration, D1 írás vagy R2 változtatás.
+- Forráscommit `477577b73545e3709a48a8e43c3d66bd08728adb`, normál fast-forward push a `v2/foundation` ágra.
+- Automatikus Cloudflare Worker release: deployment `a3b30a42-5427-4b21-92a2-b1ca9f255f74`, version `bb31627b-dd25-4bed-a447-f3f16cb0874b`, **100%** traffic. `/api/health?release=477577b73545e3709a48a8e43c3d66bd08728adb` — **HTTP 200**, `ok: true`.
+- GitHub exact-SHA futások: F0 `50975966747` — **PASS**; canonical plan `50975966723` — **PASS**; active-point audit `50975966728` — **PASS**; production source smoke `50975966668` — **PASS**; Editor Core `50975966693` — **PASS**; Twitch Integration `50975966816` — **PASS**.
+- Production D1 elő- és utóellenőrzés SELECT-only: `0078_media_asset_caption.sql` a legutóbbi migráció; mindkettő `rowsWritten=0`. Nincs D1 migration, D1 írás vagy R2 változtatás.
 
 ## Korlát
 

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261222043122-09e32cb2",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-22T04:31:22.267Z",
+  "finished_at": "2026-12-22T05:03:24.034Z",
+  "wall_seconds": 1922,
+  "paused_seconds": 0,
+  "measured_seconds": 1922,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-018 Card public projection marker fixed; two-Creator preview/publish, local suite, exact-SHA CI and production release verified",
+  "evidence": [
+    "477577b73545e3709a48a8e43c3d66bd08728adb",
+    "docs/evidence/editor-d06-card-public-renderer-projection-2026-12-22.md"
+  ],
+  "checks": "43/43 route integration;1/1 Creator workspace Alpha/Bravo;770/770 Editor;typecheck;web013 migration gate;plan 22/22;canonical plan;active point;traceability 396;dry-run;D1 pre/post SELECT 0 writes;Worker 100%;health 200;exact-SHA CI 6/6",
+  "started_revision": "4326c82fb15ada4cd63512a06aec57ed0aeeda60",
+  "finished_revision": "477577b73545e3709a48a8e43c3d66bd08728adb",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
