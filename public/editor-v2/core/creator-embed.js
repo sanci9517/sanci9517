@@ -1,4 +1,5 @@
 /* Curated, click-to-load creator video embed. Only known HTTPS player origins. */
+import {officialPlatformMark} from './official-platform-marks.js?v=20261222-brand-marks-v1';
 export const EMBED_PROVIDERS=Object.freeze([
  {id:'youtube',label:'YouTube-videó'},
  {id:'twitch-live',label:'Twitch élő csatorna'},
@@ -141,6 +142,17 @@ function revokeTwitchSessionConsent(view,scope,channel){
  if(sessionKey)try{view.sessionStorage.removeItem(sessionKey)}catch{}
  if(persistentKey)try{view.localStorage.removeItem(persistentKey)}catch{}
 }
+// Site preference decisions survive a native shell DOM replacement within the
+// same document. The footer is a view/controller, not the owner of the media
+// subscribers. This also covers preserved components across responsive renders.
+const siteDecisionBuses=new WeakMap();
+function siteDecisionBus(doc,key){
+ let entries=siteDecisionBuses.get(doc);
+ if(!entries){entries=new Map();siteDecisionBuses.set(doc,entries)}
+ let bus=entries.get(key);
+ if(!bus){bus={local:null,listeners:new Set(),controller:null};entries.set(key,bus)}
+ return bus;
+}
 // Site-wide grants are deliberately separate from page/session consent. The
 // caller must provide one validated, published default-site footer link;
 // creator/tenant previews or arbitrary page markup never instantiate this.
@@ -150,17 +162,19 @@ export function activateTwitchSiteConsent(footer,regions,{view=footer?.ownerDocu
  const matches=[...footer.querySelectorAll('[data-page-node-id]')].filter(el=>el.dataset.pageNodeId===regions.twitchConsentId);
  const link=matches.length===1?matches[0]:null;if(link?.tagName!=='A'||!link.href)return null;
  const key='sanci:twitch-site-consent:v1:'+JSON.stringify(['site-default',channel]);
- const listeners=new Set();let timer=0,local=null,disposed=false;
+ const doc=footer.ownerDocument,bus=siteDecisionBus(doc,key),controller={};
+ let timer=0,disposed=false;
  function read(){
-  let record=local;
+  let record=bus.local;
   try{const raw=view.localStorage.getItem(key);if(!record&&raw)record=JSON.parse(raw)}catch{}
   const now=Date.now();
   return record&&['allow','deny'].includes(record.mode)&&Number.isSafeInteger(record.issuedAt)&&record.issuedAt<=now&&now-record.issuedAt<TWITCH_CONSENT_TTL?record:'';
  }
- const doc=footer.ownerDocument,trigger=doc.createElement('button'),panel=doc.createElement('section');
+ const trigger=doc.createElement('button'),panel=doc.createElement('section');
  trigger.type='button';trigger.textContent=link.textContent||'Twitch-beállítások';trigger.className=link.className;trigger.style.cssText=link.style.cssText;trigger.dataset.pageNodeId=link.dataset.pageNodeId;trigger.style.minHeight='44px';
  const panelId='twitch-site-consent-'+String(regions.twitchConsentId).replace(/[^A-Za-z0-9_-]/g,'');
  if(doc.getElementById(panelId))return null;
+ bus.controller=controller;
  if(link.hasAttribute('aria-label'))trigger.setAttribute('aria-label',link.getAttribute('aria-label'));
  trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',panelId);
  link.replaceWith(trigger);
@@ -178,27 +192,57 @@ export function activateTwitchSiteConsent(footer,regions,{view=footer?.ownerDocu
  if(firstNotice&&header)header.after(panel);else footer.append(panel);
  const display=open=>{panel.hidden=!open;panel.style.display=open?'':'none';trigger.setAttribute('aria-expanded',String(open))};
  display(firstNotice);
+ function notifyMedia(){
+  // One stale preserved component cannot prevent the remaining authorized
+  // subscribers from unloading. Surface errors without blocking the others.
+  for(const listener of [...bus.listeners]){
+   try{listener()}catch(error){if(typeof view.reportError==='function')view.reportError(error);else view.console?.error(error)}
+  }
+ }
  function notify(){
   view.clearTimeout(timer);const record=read();deny.textContent=record?.mode==='allow'?'Engedély visszavonása':'Nem engedélyezem';
   if(record)timer=view.setTimeout(notify,Math.min(86400000,Math.max(1,record.issuedAt+TWITCH_CONSENT_TTL-Date.now())));
-  for(const listener of listeners)listener();
+  notifyMedia();
  }
  function decide(mode,event){
   if(disposed||!(event instanceof view.Event)||!event.isTrusted||!['allow','deny'].includes(mode))return false;
   const record={mode,issuedAt:Date.now()};
-  try{view.localStorage.setItem(key,JSON.stringify(record));local=null}catch{local=record}
+  try{view.localStorage.setItem(key,JSON.stringify(record));bus.local=null}catch{bus.local=record}
   display(false);footer.append(panel);notify();return true;
  }
- function changed(event){if(event.key===key||event.key===null){local=null;display(false);footer.append(panel);notify()}}
+ function changed(event){if(event.key===key||event.key===null){bus.local=null;display(false);footer.append(panel);notify()}}
  const toggle=event=>{if(event.isTrusted){const open=panel.hidden;footer.append(panel);display(open)}};
  trigger.addEventListener('click',toggle);accept.addEventListener('click',event=>{if(decide('allow',event))trigger.focus({preventScroll:true})});
  deny.addEventListener('click',event=>{if(decide('deny',event))trigger.focus({preventScroll:true})});
  view.addEventListener('storage',changed);view.addEventListener('focus',notify);notify();
- return {channel,applies:(scope,login)=>scope?.siteScope===''&&channel===String(login).toLowerCase(),read:()=>read()?.mode||'',decide,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},dispose:()=>{disposed=true;view.clearTimeout(timer);view.removeEventListener('storage',changed);view.removeEventListener('focus',notify);listeners.clear();panel.remove()}};
+ // A preserved media host may consult the caller's current footer reference.
+ // Let the synchronous replacement finish before the follow-up reconciliation.
+ view.queueMicrotask(()=>{if(!disposed&&bus.controller===controller)notify()});
+ return {channel,applies:(scope,login)=>scope?.siteScope===''&&channel===String(login).toLowerCase(),read:()=>bus.controller?read()?.mode||'':'deny',decide,
+  subscribe:fn=>{bus.listeners.add(fn);return()=>bus.listeners.delete(fn)},
+  dispose:()=>{
+   disposed=true;view.clearTimeout(timer);view.removeEventListener('storage',changed);view.removeEventListener('focus',notify);panel.remove();
+   if(bus.controller===controller){
+    bus.controller=null;
+    // A replacement in the same render retains the explicit saved decision
+    // and current page pause. A removed/invalid shell instead closes media.
+    view.queueMicrotask(()=>{if(!bus.controller)notifyMedia()});
+   }
+  }};
+
 }
 // Closed identity fence for the one runtime-owned sibling control. A
 // similarly named authored button is intentionally not accepted by live hide.
 const adaptiveCloseByPlayer=new WeakMap();
+// This preference is intentionally only the lifetime of the current document.
+// Keep it across responsive Page Model rerenders, but never persist to storage,
+// so another tab or a real navigation/reload uses the saved site-wide grant.
+const stoppedTwitchByDocument=new WeakMap();
+function documentStops(doc){
+ let entries=stoppedTwitchByDocument.get(doc);
+ if(!entries){entries=new Set();stoppedTwitchByDocument.set(doc,entries)}
+ return entries;
+}
 export function isAdaptiveTwitchCloseControl(player,control){
  return Boolean(player&&control&&adaptiveCloseByPlayer.get(player)===control);
 }
@@ -211,13 +255,32 @@ function activateAdaptiveTwitch(host,view,login,partner,scope,siteConsent){
  const persistentKey=twitchConsentKey(scope,login,true);
  const compact=remember&&host.dataset.embedCompactTwitch==='true';
  const site=remember&&siteConsent?.applies(scope,login)?siteConsent:null;
+ const stoppable=Boolean(compact&&site&&partner);
+ const stopKey=twitchConsentKey(scope,login,true),stops=documentStops(host.ownerDocument);
  let unsubscribeSite=()=>{};
- let frame=null,observer,localConsent='',localIssuedAt=0,jointAnnounced=false,disposed=false,expiryTimer=0,previousMode='',previousSiteDecision='';
+ let frame=null,observer,localConsent='',localIssuedAt=0,jointAnnounced=false,disposed=false,expiryTimer=0,previousMode='',previousSiteDecision='',previousPaused=false,paintedToggle='';
  // Do not overlay a live player with controls. This sibling appears below it.
  const revoke=host.ownerDocument.createElement('button');revoke.type='button';revoke.textContent=compact?'×':'Twitch bezárása';revoke.setAttribute('aria-label','Twitch bezárása');revoke.title='Twitch bezárása és engedély visszavonása';revoke.className='visual-embed-adaptive-close';revoke.hidden=true;
  revoke.style.cssText='display:none;min-height:44px;min-width:44px;margin:6px auto 0;padding:6px 12px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;cursor:pointer';
  host.after(revoke);adaptiveCloseByPlayer.set(host,revoke);
  const display=(element,visible)=>{element.hidden=!visible;element.style.display=visible?'':'none'};
+ const paintToggle=(active,paused)=>{
+  const appearance=active?(paused?'start':'stop'):'revoke';
+  if(paintedToggle!==appearance){
+   paintedToggle=appearance;
+   if(active){
+    const text=host.ownerDocument.createElement('span');text.textContent=paused?'Indítás':'Bezárás';
+    const mark=officialPlatformMark('twitch-official','https://www.twitch.tv/'+encodeURIComponent(login),'Twitch');
+    const icon=host.ownerDocument.createElement('img');icon.src=mark;icon.alt='';icon.setAttribute('aria-hidden','true');icon.style.cssText='width:18px;height:20px;object-fit:contain;flex:0 0 auto';
+    revoke.replaceChildren(icon,text);revoke.setAttribute('aria-label',paused?'Twitch indítása':'Twitch bezárása');
+    revoke.title=paused?'Twitch-lejátszó és chat indítása':'Twitch-lejátszó és chat bezárása ezen az oldalon';
+    revoke.style.backgroundColor='#211b23';revoke.style.color='#ffffff';revoke.style.borderColor='#6e4653';revoke.style.alignItems='center';revoke.style.justifyContent='center';revoke.style.gap='8px';revoke.style.fontWeight='600';
+   }else{
+    revoke.textContent=compact?'×':'Twitch bezárása';revoke.setAttribute('aria-label','Twitch bezárása');revoke.title='Twitch bezárása és engedély visszavonása';
+    revoke.style.backgroundColor='transparent';revoke.style.color='inherit';revoke.style.borderColor='currentColor';revoke.style.gap='';revoke.style.fontWeight='';
+   }
+  }
+ };
  const consent=()=>site?.read()==='allow'?(partner?'joint':'player'):site?.read()==='deny'?'':readTwitchSessionConsent(view,scope,login,remember)||(localConsent&&(!remember||Date.now()-localIssuedAt<TWITCH_CONSENT_TTL)?localConsent:'');
  const clientSize=axis=>{
   const box=host.getBoundingClientRect(),width=axis==='width';
@@ -257,23 +320,27 @@ function activateAdaptiveTwitch(host,view,login,partner,scope,siteConsent){
  };
  const reconcile=()=>{
   if(!host.isConnected){if(!disposed){disposed=true;observer?.disconnect();if(!observer)view.removeEventListener('resize',reconcile);view.removeEventListener('storage',storageChanged);view.removeEventListener('focus',reconcile);view.clearTimeout(expiryTimer);unsubscribeSite();revoke.remove()}return}
-  const wide=fits(),mode=consent();
+  const wide=fits(),mode=consent(),siteDecision=site?.read()||'';
+  const toggleActive=stoppable&&siteDecision==='allow';
+  if(!toggleActive&&stopKey)stops.delete(stopKey);
+  const paused=Boolean(toggleActive&&stops.has(stopKey));
   const arenaActive=host.dataset.embedMobileArena==='true'&&arenaViewportByDocument.get(host.ownerDocument)?.active();
   revoke.style.minWidth=revoke.style.minHeight=arenaActive?'60px':'44px';
-  if(!wide||!mode)releaseFrame();
-  if(previousMode==='joint'&&mode!=='joint'||site?.read()==='deny'&&previousSiteDecision!=='deny')partner?.close?.();
-  previousSiteDecision=site?.read()||'';
-  const newlyJoint=mode==='joint'&&previousMode!=='joint';
-  previousMode=mode;
-  if(wide&&mode&&!frame)open();
-  if(mode==='joint'&&(remember||wide&&frame))partner?.openRemembered?.(remember,newlyJoint);
+  if(!wide||!mode||paused)releaseFrame();
+  if(previousMode==='joint'&&mode!=='joint'||siteDecision==='deny'&&previousSiteDecision!=='deny'||paused&&!previousPaused)partner?.close?.();
+  previousSiteDecision=siteDecision;
+  const newlyJoint=mode==='joint'&&(previousMode!=='joint'||previousPaused&&!paused);
+  previousMode=mode;previousPaused=paused;
+  if(wide&&mode&&!frame&&!paused)open();
+  if(mode==='joint'&&!paused&&(remember||wide&&frame))partner?.openRemembered?.(remember,newlyJoint);
   if(remember){
    // A narrow visitor can explicitly authorize both media and future playback
    // using its unique, same-channel native chat button instead of a hidden player.
-   partner?.configureRemember?.((!wide&&!mode)||mode==='player'?grantJointFromChat:null,compact&&mode==='joint',Boolean(site),Boolean(site&&wide&&!mode));
+   partner?.configureRemember?.(!paused&&((!wide&&!mode)||mode==='player')?grantJointFromChat:null,compact&&mode==='joint',Boolean(site),Boolean(paused||site&&wide&&!mode));
    view.clearTimeout(expiryTimer);
    const grant=persistentGrant(view,persistentKey);
-   if(mode){const deadline=(grant?.issuedAt||localIssuedAt)+TWITCH_CONSENT_TTL;
+   // A global decision has its own expiry timer in the validated footer controller.
+   if(mode&&!siteDecision&&(grant?.issuedAt||localIssuedAt)){const deadline=(grant?.issuedAt||localIssuedAt)+TWITCH_CONSENT_TTL;
     expiryTimer=view.setTimeout(reconcile,Math.min(86400000,Math.max(1,deadline-Date.now())));}
   }
   const actualFrame=frame?.getBoundingClientRect();
@@ -284,8 +351,10 @@ function activateAdaptiveTwitch(host,view,login,partner,scope,siteConsent){
    ?(jointAnnounced?'A lejátszó és a chat':'A lejátszó')+' a Twitchhez kapcsolódik, ha elfér (sütiket használhat). Engedélyezés e böngészőben 180 napra, bármikor visszavonható.'
    :jointAnnounced?'A lejátszó és a chat erre a böngészőlapra engedélyezhető.':'A lejátszó erre a böngészőlapra engedélyezhető.';
   if(remember)button.setAttribute('aria-label',(jointAnnounced||site?'Twitch-lejátszó és chat':'Twitch-lejátszó')+' engedélyezése '+(site?'ezen a webhelyen ':'')+'180 napra');
-  if(site&&small)small.textContent='A Twitch-lejátszó és chat (külső sütik) engedélyezése ezen a webhelyen 180 napra, a láblécben vagy itt bármikor visszavonható.';
-  display(button,wide&&!frame);display(fallback,!wide);display(revoke,Boolean(mode||frame));
+  if(site&&small)small.textContent='A Twitch-lejátszó és chat (külső sütik) engedélyezése ezen a webhelyen 180 napra, a láblécben bármikor visszavonható.';
+  display(button,wide&&!frame&&!paused);display(fallback,!wide&&!paused);display(revoke,Boolean(mode||frame));
+  paintToggle(toggleActive,paused);
+  if(toggleActive&&(mode||frame))revoke.style.display='inline-flex';
  };
  const grantJointFromChat=event=>{
   if(!remember||!(event instanceof view.Event)||!event.isTrusted||!host.isConnected||!partner?.available()||consent()==='joint')return;
@@ -304,7 +373,11 @@ function activateAdaptiveTwitch(host,view,login,partner,scope,siteConsent){
  });
  revoke.addEventListener('click',event=>{
   if(!(event instanceof view.Event)||!event.isTrusted)return;
-  if(site)site.decide('deny',event);
+  if(stoppable&&site?.read()==='allow'&&stopKey){
+   if(stops.has(stopKey))stops.delete(stopKey);else stops.add(stopKey);
+   reconcile();revoke.focus({preventScroll:true});return;
+  }
+  if(site?.read()==='allow')site.decide('deny',event);
   revokeTwitchSessionConsent(view,scope,login);localConsent='';releaseFrame();partner?.close?.();
   reconcile();(button.hidden?fallback:button).focus({preventScroll:true});
  });

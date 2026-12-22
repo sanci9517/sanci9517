@@ -1,4 +1,4 @@
-import {renderEmbedHtml,activateEmbeds} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v5';
+import {renderEmbedHtml,activateEmbeds} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v6';
 const TYPE='youtubefeed',CHANNEL=/^UC[A-Za-z0-9_-]{22}$/,VIDEO=/^[A-Za-z0-9_-]{11}$/;
 const DISPLAY_MODES=Object.freeze({videos:'Videótár',subscribers:'Nyilvános feliratkozószám (külön admin engedély)'});
 const KINDS=Object.freeze({all:'Minden feltöltés',videos:'Videók és teljes adások',shorts:'Shorts'});

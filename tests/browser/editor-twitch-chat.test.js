@@ -301,7 +301,7 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  await fresh.setViewportSize({width:667,height:430});await freshPlayer.waitFor({state:'attached'});
  // Scope/channel mismatch and unauthenticated preview never read a saved grant.
  const modes=await fresh.evaluate(async()=>{
-  const {readTwitchSessionConsent:read}=await import('/editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v5');
+  const {readTwitchSessionConsent:read}=await import('/editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v6');
   return [read(window,{pageId:'page-remember',siteScope:''},'twitchdev',true),read(window,{pageId:'page-remember',siteScope:'/creator/other'},'twitchdev',true),read(window,{pageId:'page-remember',siteScope:''},'otherchannel',true),read(window,undefined,'twitchdev',true)];
  });
  assert.deepEqual(modes,['joint','','','']);
@@ -424,6 +424,7 @@ test('published shared footer site consent: home to Twitch, direct decision, den
  home.nodes[legacy.id]=legacy;home.nodes[home.rootId].children.push(legacy.id);
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());
  const context=await browser.newContext({viewport:{width:1366,height:900}}),requests=[],errors=[];
+ await context.addInitScript(()=>{window.__tinyReconcileTimers=0;const native=window.setTimeout;window.setTimeout=function(fn,delay,...args){if(fn?.name==='reconcile'&&delay<5)window.__tinyReconcileTimers++;return native.call(this,fn,delay,...args)}});
  const routes=async route=>{
   const url=new URL(route.request().url()),json=data=>route.fulfill({status:200,json:{ok:true,data}});
   if(url.origin!==domain){
@@ -460,11 +461,29 @@ test('published shared footer site consent: home to Twitch, direct decision, den
  assert.ok(key);assert.equal(JSON.parse(await pub.evaluate(k=>localStorage.getItem(k),key)).mode,'allow');
  await pub.locator('[data-native-sanci-shell-region=header]').getByRole('link',{name:'Élő adás · Twitch'}).click();await player(pub).waitFor({state:'attached'});await chat(pub).waitFor({state:'attached'});
  assert.equal(await panel(pub).isVisible(),false);assert.equal(await pub.locator('.visual-embed-player button.visual-embed-load').isVisible(),false);
+ const closeToggle=p=>p.getByRole('button',{name:'Twitch bezárása',exact:true});
+ const startToggle=p=>p.getByRole('button',{name:'Twitch indítása',exact:true});
+ const accepted=await pub.evaluate(k=>localStorage.getItem(k),key);
+ assert.equal(await closeToggle(pub).textContent(),'Bezárás');
+ assert.equal(await closeToggle(pub).locator('img').getAttribute('src'),'/assets/platform-marks/twitch-glitch-white.svg');
+ await closeToggle(pub).evaluate(el=>el.click());assert.equal(await player(pub).count(),1);
+ await closeToggle(pub).click();await player(pub).waitFor({state:'detached'});await chat(pub).waitFor({state:'detached'});
+ assert.equal(await startToggle(pub).textContent(),'Indítás');assert.equal(await pub.evaluate(k=>localStorage.getItem(k),key),accepted);
+ const stoppedRequests=requests.length;await pub.waitForTimeout(150);assert.equal(requests.length,stoppedRequests);
+ // The same document's responsive Page Model rebuild cannot reopen media.
+ await pub.setViewportSize({width:667,height:430});await startToggle(pub).waitFor({state:'visible'});assert.equal(await player(pub).count(),0);assert.equal(await chat(pub).count(),0);
+ await pub.setViewportSize({width:1366,height:900});await startToggle(pub).waitFor({state:'visible'});assert.equal(await requests.length,stoppedRequests);
+ await startToggle(pub).click();await player(pub).waitFor({state:'attached'});await chat(pub).waitFor({state:'attached'});
+ assert.equal(await pub.evaluate(k=>localStorage.getItem(k),key),accepted);assert.equal(await pub.evaluate(()=>window.__tinyReconcileTimers),0,'site controller owns expiry, no zero-date polling');
+ // A real reload and fresh browser tab respect the unchanged global grant.
+ await closeToggle(pub).click();await player(pub).waitFor({state:'detached'});await open(pub,'/twitch/');await player(pub).waitFor({state:'attached'});await chat(pub).waitFor({state:'attached'});
+ await closeToggle(pub).click();await player(pub).waitFor({state:'detached'});
  await open(other,'/twitch/');await player(other).waitFor({state:'attached'});await chat(other).waitFor({state:'attached'});
+ assert.equal(await player(pub).count(),0);assert.equal(await chat(pub).count(),0);
  // Existing page-only consent cannot expand to site consent; denial overrides it.
  await other.evaluate(()=>localStorage.setItem('sanci:twitch-persistent-consent:v1:'+JSON.stringify(['','site-page-twitch','twitchdev']),JSON.stringify({mode:'joint',issuedAt:Date.now()})));
- await pref(other).click();await deny(other).click();await player(other).waitFor({state:'detached'});await chat(other).waitFor({state:'detached'});
- await player(pub).waitFor({state:'detached'});await chat(pub).waitFor({state:'detached'});
+ await pref(other).click();await deny(other).click();assert.equal(JSON.parse(await other.evaluate(k=>localStorage.getItem(k),key)).mode,'deny');await player(other).waitFor({state:'detached'});await chat(other).waitFor({state:'detached'});
+ await player(pub).waitFor({state:'detached'});await chat(pub).waitFor({state:'detached'});await startToggle(pub).waitFor({state:'hidden'});
  assert.equal(JSON.parse(await other.evaluate(k=>localStorage.getItem(k),key)).mode,'deny');
  await open(pub,'/');assert.equal(await panel(pub).isVisible(),false);
  await open(pub,'/twitch/');assert.equal(await player(pub).count(),0);assert.equal(await chat(pub).count(),0);
@@ -477,8 +496,9 @@ test('published shared footer site consent: home to Twitch, direct decision, den
  await pub.goto(domain+'/p/sanci-route-twitch?preview=1&embed=1',{waitUntil:'domcontentloaded'});await pub.locator('.visual-embed-player').waitFor();
  assert.equal(await player(pub).count(),0);assert.equal(await chat(pub).count(),0);assert.equal(await panel(pub).count(),0);assert.equal(requests.length,before);
  await open(pub,'/twitch/');await player(pub).waitFor({state:'attached'});
- await pub.getByRole('button',{name:'Twitch bezárása'}).click();await player(pub).waitFor({state:'detached'});await chat(pub).waitFor({state:'detached'});
- await pub.evaluate(k=>localStorage.setItem(k,JSON.stringify({mode:'allow',issuedAt:Date.now()-180*86400000})),key);
+ await closeToggle(pub).click();await player(pub).waitFor({state:'detached'});await chat(pub).waitFor({state:'detached'});
+ await pref(pub).click();await deny(pub).click();await startToggle(pub).waitFor({state:'hidden'});
+ await pub.evaluate(k=>{localStorage.removeItem('sanci:twitch-persistent-consent:v1:'+JSON.stringify(['','site-page-twitch','twitchdev']));localStorage.setItem(k,JSON.stringify({mode:'allow',issuedAt:Date.now()-180*86400000}))},key);
  await open(pub,'/twitch/');assert.equal(await player(pub).count(),0);
  // A different channel on the same origin cannot inherit the site's grant.
  await pub.evaluate(k=>localStorage.setItem(k,JSON.stringify({mode:'allow',issuedAt:Date.now()})),key);
@@ -489,5 +509,55 @@ test('published shared footer site consent: home to Twitch, direct decision, den
  changed.props.source='twitchdev';delete twitch.nodes[changedChat.id];twitch.nodes[twitch.rootId].children=twitch.nodes[twitch.rootId].children.filter(id=>id!==changedChat.id);
  await pub.evaluate(k=>{localStorage.setItem(k,JSON.stringify({mode:'deny',issuedAt:Date.now()}));localStorage.setItem('sanci:twitch-persistent-consent:v1:'+JSON.stringify(['','site-page-twitch','twitchdev']),JSON.stringify({mode:'player',issuedAt:Date.now()}))},key);
  await open(pub,'/twitch/');assert.equal(await player(pub).count(),0);
+ assert.deepEqual(errors,[]);
+});
+
+test('site revoke reaches a preserved player after native footer-controller replacement',async t=>{
+ const {renderEmbedHtml}=await import('../../public/editor-v2/core/creator-embed.js');
+ const media=renderEmbedHtml({version:1,provider:'twitch-live',source:'twitchdev',title:'Megőrzött Twitch',ratio:'landscape',clickToLoad:true},{adaptiveTwitch:true,rememberTwitchConsent:true,compactTwitchArena:true});
+ const chat=twitchChatHtml({type:'twitchchat'},{channel:'twitchdev',title:'Chat',loadWithPlayer:true},{esc,id:'preserved'});
+ const footer='<footer data-native-sanci-shell-region="footer"><a data-page-node-id="pref" href="https://www.twitch.tv/p/en/legal/privacy-notice/">Twitch-beállítások</a></footer>';
+ const html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>.visual-embed-player{width:600px;height:340px;position:relative}.visual-embed-frame{width:100%;height:100%;border:0}.creator-twitch-chat{width:440px}.creator-twitch-chat [hidden]{display:none!important}.creator-twitch-chat iframe{width:100%;height:300px}</style><header data-native-sanci-shell-region="header">Fejléc</header><main id="canvas">'+media+chat+'</main>'+footer+
+ '<script type="module">import {activateEmbeds,activateTwitchSiteConsent,readTwitchSessionConsent} from "/core/creator-embed.js";import {activateTwitchChats} from "/core/authored-twitch-chat.js";const root=document.querySelector("#canvas"),scope={pageId:"preserved-player",siteScope:""};const regions={twitchConsentId:"pref",twitchConsentChannel:"twitchdev"};let site;const activateFooter=()=>{site=activateTwitchSiteConsent(document.querySelector("footer"),regions,{onTwitchPage:true})};activateFooter();const pair=activateTwitchChats(root,{twitchConsentScope:scope,readTwitchConsent:(view,scope,channel,remember)=>{const mode=site.read();return mode==="allow"?"joint":mode==="deny"?"":readTwitchSessionConsent(view,scope,channel,remember)}});activateEmbeds(root,{twitchChatConsent:pair,twitchConsentScope:scope,twitchSiteConsent:site});window.originalPlayer=root.querySelector(".visual-embed-player");window.replaceFooter=()=>{site.dispose();document.querySelector("footer").outerHTML='+JSON.stringify(footer)+';activateFooter();return window.originalPlayer===root.querySelector(".visual-embed-player")};window.removeFooter=()=>{site.dispose();document.querySelector("footer").remove()};</script>';
+ const rootDir=process.env.TWITCH_TEST_PUBLIC_ROOT||resolve(import.meta.dirname,'../../public'),domain='https://preserved-footer.example.test';
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:1366,height:900}});const requests=[];
+ // This test must prove explicit decision delivery, not depend on the old
+ // erroneous 1ms reconcile loop. Simulate a throttled/background timer;
+ // the fixed runtime never schedules the tiny repeating timer.
+ await context.addInitScript(()=>{const native=window.setTimeout;window.setTimeout=function(fn,delay,...args){return native.call(this,fn,fn?.name==='reconcile'&&delay<5?60000:delay,...args)}});
+ await context.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==domain){if(['player.twitch.tv','www.twitch.tv'].includes(url.hostname))requests.push(url.hostname);return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html>'})}
+  if(url.pathname==='/')return route.fulfill({status:200,contentType:'text/html',body:html});
+  const file=resolve(rootDir,url.pathname.startsWith('/core/')?'editor-v2'+url.pathname:'.'+url.pathname);
+  try{return route.fulfill({status:200,contentType:extname(file)==='.js'?'text/javascript':'image/svg+xml',body:await readFile(file)})}catch{return route.fulfill({status:404})}
+ });
+ const p=await context.newPage();p.setDefaultTimeout(5000);const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await p.goto(domain+'/',{waitUntil:'domcontentloaded'});
+ await p.waitForFunction(()=>typeof window.replaceFooter==='function').catch(error=>{throw new Error('fixture module failed: '+errors.join('; '),{cause:error})});
+ const pref=()=>p.getByRole('button',{name:'Twitch-beállítások'}),player=()=>p.locator('iframe.visual-embed-frame'),chatFrame=()=>p.locator('.creator-twitch-chat iframe');
+ await pref().click();await p.getByRole('button',{name:'Engedélyezem',exact:true}).click();
+ await player().waitFor({state:'attached'});await chatFrame().waitFor({state:'attached'});
+ assert.equal(await p.evaluate(()=>window.replaceFooter()),true,'player host is really preserved');
+ await pref().click();await p.getByRole('button',{name:'Engedély visszavonása',exact:true}).click();
+ assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('sanci:twitch-site-consent:v1:'+JSON.stringify(['site-default','twitchdev']))).mode),'deny');
+ await player().waitFor({state:'detached'});await chatFrame().waitFor({state:'detached'});
+ // Restart consent, stop media, replace only footer again, then direct start
+ // must still use the same granted site decision and preserved host.
+ await pref().click();await p.getByRole('button',{name:'Engedélyezem',exact:true}).click();
+ await player().waitFor({state:'attached'});await chatFrame().waitFor({state:'attached'});
+ await p.getByRole('button',{name:'Twitch bezárása',exact:true}).click();await player().waitFor({state:'detached'});await chatFrame().waitFor({state:'detached'});
+ assert.equal(await p.evaluate(()=>window.replaceFooter()),true);
+ const start=p.getByRole('button',{name:'Twitch indítása',exact:true});await start.waitFor({state:'visible'});
+ assert.equal(await player().count(),0);assert.equal(await chatFrame().count(),0);
+ await start.click();await player().waitFor({state:'attached'});await chatFrame().waitFor({state:'attached'});
+ await pref().click();await p.getByRole('button',{name:'Engedély visszavonása',exact:true}).click();await player().waitFor({state:'detached'});await chatFrame().waitFor({state:'detached'});
+ // Losing the validated footer entirely is different from a same-render
+ // replacement. A stale preserved player must fail closed even if an old
+ // page-only grant still exists.
+ await pref().click();await p.getByRole('button',{name:'Engedélyezem',exact:true}).click();await player().waitFor({state:'attached'});await chatFrame().waitFor({state:'attached'});
+ await p.evaluate(()=>{localStorage.setItem('sanci:twitch-persistent-consent:v1:'+JSON.stringify(['','preserved-player','twitchdev']),JSON.stringify({mode:'joint',issuedAt:Date.now()}));window.removeFooter()});
+ await player().waitFor({state:'detached'});await chatFrame().waitFor({state:'detached'});
  assert.deepEqual(errors,[]);
 });
