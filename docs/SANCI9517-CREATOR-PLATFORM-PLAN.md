@@ -1,10 +1,12 @@
-## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-21
+## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-22
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
 **2026-12-22 — EDT-018 / EDT-020 / DYN-002 / INT-013:** natív, kapcsolt csatornához kötött YouTube automatikus videótár részforrás; [bizonyíték és korlátok](evidence/editor-youtube-public-feed-2026-12-22.md). Teljes elfogadás OPEN.
+
+**2026-12-22 — D-06 Canvas tipográfiai öröklés:** az üres `fontFamily` most a publikus rendererrel azonos öröklést használja; célzott Flex/Grid böngészőpróba, exact-SHA Editor Core/F0/Twitch CI és éles asset-hash/health ellenőrzés PASS. [Release- és tesztbizonyíték](evidence/editor-d06-res013-font-registry-2026-12-22.md). Nincs D1/R2 módosítás. Ez részkiadás; D-06, RES-013 és a Visual Editor teljes elfogadása OPEN / NOT CERTIFIED.
 
 **2026-12-21 — EDT-041:** [piszkozat](evidence/editor-d06-creator-page-create-2026-12-21.md).
 
