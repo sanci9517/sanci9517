@@ -1174,17 +1174,48 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.locator('#inspectorTabContent').click();
  const bravoHeadingText=page.getByRole('textbox',{name:'Szöveg tartalma',exact:true});
  await bravoHeadingText.fill('Bravo saját, mentett címsora');
+ // The same shared Editor's authored Card/media workflow must work for the
+ // second Creator using only that Creator's own library asset.
+ await page.locator('#elementSearch').fill('kártya');
+ const bravoCardPalette=page.locator('#elementList [data-palette-add-type="card"]');
+ await bravoCardPalette.waitFor({state:'visible'});
+ await bravoCardPalette.click();
+ await page.waitForFunction(previousId=>[...document.querySelectorAll('.node.selected[data-node-id]')]
+  .some(node=>node.dataset.nodeId!==previousId),bravoAddedHeadingId);
+ const bravoAddedCard=page.locator('.node.selected[data-node-id]').last();
+ const bravoAddedCardId=await bravoAddedCard.getAttribute('data-node-id');
+ assert.notEqual(bravoAddedCardId,bravoAddedHeadingId,'the Card palette action selects its new Card node');
+ await page.locator('#inspectorTabContent').click();
+ await page.locator('.card-content-inspector h3').waitFor();
+ await page.getByRole('textbox',{name:'Kártya címe',exact:true}).fill('Bravo saját képkártyája');
+ await page.getByRole('button',{name:'Médiatár megnyitása'}).click();
+ const bravoAssetChoice=page.getByRole('button',{name:bravoAsset.name+' kiválasztása',exact:true});
+ await bravoAssetChoice.waitFor();
+ await bravoAssetChoice.click();
+ await page.getByRole('textbox',{name:'Kép leírása',exact:true}).fill('Bravo saját Médiatár-képe');
+ assert.match(await bravoAddedCard.locator('.card-preview img').getAttribute('src'),new RegExp(bravoAsset.id),
+  'Bravo Editor preview resolves its own selected image');
+ assert.equal((await call('/alpha/media?id='+bravoAsset.id,null,token)).status,404,
+  'the first Creator cannot fetch the second Creator Card source');
  const [bravoSave]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/bravo/document'),page.locator('#save').click()]);
  assert.equal(bravoSave.status(),200,await bravoSave.text());
  await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
  const bravoSavedPage=JSON.parse((await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=(SELECT id FROM sites WHERE slug=\'bravo\')').bind(bravoCreatedId).first()).content_json);
  const bravoSavedText=bravoSavedPage.pages[bravoCreatedId].nodes[bravoAddedHeadingId];
  assert.equal(bravoSavedText.props.text,'Bravo saját, mentett címsora','Bravo Editor Save writes its page model under Bravo site ownership');
+ const bravoSavedCard=bravoSavedPage.pages[bravoCreatedId].nodes[bravoAddedCardId];
+ assert.equal(bravoSavedCard.props.cardContent.title,'Bravo saját képkártyája');
+ assert.equal(bravoSavedCard.props.cardContent.imageAssetId,bravoAsset.id,
+  'Bravo Card stores the selected media reference in Bravo-owned draft content');
+ assert.equal(bravoSavedCard.props.cardContent.imageAlt,'Bravo saját Médiatár-képe');
  const bravoDraftState=(await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=?').bind(bravoCreatedId).first());
  assert.equal(bravoDraftState.published_content_json,null,'Bravo Save remains separate from Publish');
  await page.reload();
  await page.locator(`.node[data-node-id="${bravoAddedHeadingId}"]`).waitFor();
  assert.equal(await page.locator(`.node[data-node-id="${bravoAddedHeadingId}"] .plain-text-content-surface`).innerText(),'Bravo saját, mentett címsora','Bravo own saved Editor content survives reload');
+ await page.locator(`.node[data-node-id="${bravoAddedCardId}"]`).waitFor();
+ assert.match(await page.locator(`.node[data-node-id="${bravoAddedCardId}"] .card-preview img`).getAttribute('src'),new RegExp(bravoAsset.id),
+  'Bravo Card media selection survives the Editor reload');
  await page.evaluate(()=>{window.open=url=>{window.__creatorCreatedDraftPreviewUrl=url;return null}});
  await page.locator('#preview').click();
  const bravoCreatedPreviewUrl=await page.evaluate(()=>window.__creatorCreatedDraftPreviewUrl);
@@ -1194,6 +1225,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(Number(bravoCreatedPreviewQuery.get('revision'))>0,'Bravo preview pins the saved draft revision');
  await page.goto(origin+bravoCreatedPreviewUrl);
  await page.frameLocator('iframe.preview-viewport').getByText('Bravo saját, mentett címsora',{exact:true}).waitFor();
+ await page.frameLocator('iframe.preview-viewport').getByText('Bravo saját képkártyája',{exact:true}).waitFor();
  await page.goto(origin+'/creator/bravo/editor?pageId='+bravoCreatedId);
  await page.locator(`.node[data-node-id="${bravoAddedHeadingId}"]`).waitFor();
  const persistBravoCreated=async selector=>{
@@ -1204,7 +1236,11 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  };
  await persistBravoCreated('#publish');
  assert.equal((await visitor('bravo/bravo-uj-oldal')).status,200,'Bravo explicitly publishes the exact page it previewed');
- assert.match(await (await visitor('bravo/bravo-uj-oldal')).text(),/Bravo saját, mentett címsora/);
+ const bravoPublishedHtml=await (await visitor('bravo/bravo-uj-oldal')).text();
+ assert.match(bravoPublishedHtml,/Bravo saját, mentett címsora/);
+ assert.match(bravoPublishedHtml,/Bravo saját képkártyája/);
+ assert.match(bravoPublishedHtml,new RegExp(bravoAsset.id),
+  'separate Publish exposes Bravo-owned Card media on Bravo public output');
  const bravoPublishedRow=await DB.prepare('SELECT is_published,published_content_json FROM pages WHERE id=?').bind(bravoCreatedId).first();
  assert.equal(bravoPublishedRow.is_published,1);assert.ok(bravoPublishedRow.published_content_json);
  await page.locator('.more-actions > summary').click();
@@ -1212,7 +1248,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await persistBravoCreated('#unpublish');
  const bravoUnpublishedRow=await DB.prepare('SELECT is_published,published_content_json FROM pages WHERE id=?').bind(bravoCreatedId).first();
  assert.equal(bravoUnpublishedRow.is_published,0);assert.ok(bravoUnpublishedRow.published_content_json,'unpublish preserves the prior snapshot for safe restoration');
- assert.equal(JSON.parse(bravoUnpublishedRow.published_content_json).pages[bravoCreatedId].nodes[bravoAddedHeadingId].props.text,'Bravo saját, mentett címsora');
+ const preservedBravoPublished=JSON.parse(bravoUnpublishedRow.published_content_json).pages[bravoCreatedId];
+ assert.equal(preservedBravoPublished.nodes[bravoAddedHeadingId].props.text,'Bravo saját, mentett címsora');
+ assert.equal(preservedBravoPublished.nodes[bravoAddedCardId].props.cardContent.imageAssetId,bravoAsset.id,
+  'unpublishing keeps the previous Bravo Card snapshot for restoration');
  assert.equal((await visitor('bravo/bravo-uj-oldal')).status,404,'saved Bravo draft remains private until explicit Publish');
  await page.context().addCookies([{name:'__Host-creator',value:token.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
  await page.goto(origin+'/creator/alpha/editor?pageId='+child);

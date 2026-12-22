@@ -20,7 +20,7 @@
 
 **2026-12-22 — EDT-018:** a képek dekoratív jelölése, alt-kapu és külön publikálás [bizonyítéka](evidence/editor-d06-decorative-media-2026-12-22.md). EDT-018, D-06 és Visual Editor OPEN.
 
-**2026-12-22 — EDT-018 média:** Video-felirat és Audio-átirat WebVTT; tenant, BCP 47, privát preview, külön Publish. [Video](evidence/editor-d06-authored-video-webvtt-2026-12-22.md), [Audio](evidence/editor-d06-authored-audio-webvtt-2026-12-22.md). D-06, Editor OPEN.
+**2026-12-22 — EDT-018 média:** Card-projection marker javítva; Video/Audio WebVTT tenant és külön publikálási ellenőrzése megőrizve. [Bizonyíték](evidence/editor-d06-card-public-renderer-projection-2026-12-22.md). D-06, Editor OPEN.
 
 
 **2026-12-21 — EDT-018 / EDT-020 kézi éles próba:** a tulajdonos **10/10** ellenőrzést PASS-ra jelentett. A Carousel desktop/tablet/mobil egyedi arányai mentés és újratöltés után is megmaradtak; a hibás `21:1` értéket az Editor elutasította. A heti Adásrend napválasztása, üres/adásos állapotai, billentyűzetes kezelése és hétnapos rácsa szintén PASS. Mindkét piszkozat vissza lett állítva, publikálás nem történt. [Carousel](evidence/editor-d06-carousel-custom-aspect-ratio-2026-12-21.md), [Adásrend](evidence/editor-d06-schedule-day-layout-2026-12-21.md). Ezek a részpróbák nem igazolják a teljes EDT-018, EDT-020, D-06 vagy Visual Editor elfogadást.

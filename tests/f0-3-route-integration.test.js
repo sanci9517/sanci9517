@@ -385,6 +385,8 @@ test('malformed saved Card CTA remains a draft and cannot replace its published 
   const initial = await f.edit({...f.publish('unused'),document,publish:true});
   assert.equal(initial.status,200,'valid Card content establishes the public baseline');
   const liveBefore = await f.read(), liveBody = await liveBefore.json();
+  assert.equal(liveBody.data.content.nodes.card.metadata.cardContentVersion,1,
+    'the public Page Model keeps the renderer contract marker for authored Card content');
   const publishedSnapshot = f.db.prepare("SELECT published_content_json,published_revision_id FROM pages WHERE id='p'").get();
 
   const invalidDraft = structuredClone(document);
