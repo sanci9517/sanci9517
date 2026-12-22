@@ -14,6 +14,7 @@ test('native TikTok profile: explicit click, no prefetch, opaque widget and safe
   const path=new URL(req.url,'http://127.0.0.1').pathname;
   if(path==='/'){res.writeHead(200,{'content-type':'text/html'}).end('<!doctype html><meta charset=utf-8><link rel="stylesheet" href="/style.css"><main>'+markup+'</main><script type=module>import {activateEmbeds} from "/embed.js";activateEmbeds(document)</script>');return;}
   if(path==='/embed.js'){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile(core));return;}
+  if(/^\/(official-platform-marks|media-path|viewport-width)\.js$/.test(path)){res.writeHead(200,{'content-type':'text/javascript'}).end(await readFile(new URL(path.slice(1),core)));return;}
   if(path==='/style.css'){res.writeHead(200,{'content-type':'text/css'}).end(await readFile(css));return;}
   if(path==='/widgets/tiktok-profile'){const response=tiktokProfileWidget(new Request('http://127.0.0.1'+req.url));res.writeHead(response.status,Object.fromEntries(response.headers)).end(await response.text());return;}
   res.writeHead(404).end();
