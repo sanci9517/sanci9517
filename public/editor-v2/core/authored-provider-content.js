@@ -1,7 +1,7 @@
 // Authored creator blocks share the existing project-owned provider and social
 // link contracts. No OAuth, remote metadata fetch, arbitrary iframe HTML or
 // visitor tracking is added here.
-import {EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource,renderEmbedHtml} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v4';
+import {EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource,renderEmbedHtml} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v5';
 import {SOCIAL_PLATFORMS,socialLinkUrl,renderSocialLinksHtml} from './social-links.js';
 
 const PLAYERS=Object.freeze({

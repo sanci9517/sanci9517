@@ -10,5 +10,7 @@ export function renderEmbedHtml(value:unknown,options?:{editor?:boolean;sandbox?
 export type TwitchConsentScope={pageId:string;siteScope:string};
 export function isAdaptiveTwitchCloseControl(player:unknown,control:unknown):boolean;
 export function readTwitchSessionConsent(view:unknown,scope:TwitchConsentScope|undefined,channel:string,remember?:boolean):''|'player'|'joint';
-export type TwitchPlayerChatConsent=(channel:string)=>{count:number;host?:Element;available?:()=>boolean;open?:(event:Event)=>boolean;openRemembered?:(remember?:boolean,newlyJoint?:boolean)=>boolean;close?:()=>void;configureRemember?:(callback:((event:Event)=>void)|null,compact?:boolean)=>void};
-export function activateEmbeds(root:unknown,options?:{twitchChatConsent?:TwitchPlayerChatConsent;twitchConsentScope?:TwitchConsentScope}):void;
+export type TwitchPlayerChatConsent=(channel:string)=>{count:number;host?:Element;available?:()=>boolean;open?:(event:Event)=>boolean;openRemembered?:(remember?:boolean,newlyJoint?:boolean)=>boolean;close?:()=>void;configureRemember?:(callback:((event:Event)=>void)|null,compact?:boolean,siteRemember?:boolean,siteSuppressed?:boolean)=>void};
+export type TwitchSiteConsent={channel:string;applies:(scope:TwitchConsentScope|undefined,channel:string)=>boolean;read:()=>''|'allow'|'deny';decide:(mode:'allow'|'deny',event:Event)=>boolean;subscribe:(fn:()=>void)=>()=>void;dispose:()=>void};
+export function activateTwitchSiteConsent(footer:unknown,regions:unknown,options?:{onTwitchPage?:boolean}):TwitchSiteConsent|null;
+export function activateEmbeds(root:unknown,options?:{twitchChatConsent?:TwitchPlayerChatConsent;twitchConsentScope?:TwitchConsentScope;twitchSiteConsent?:TwitchSiteConsent|null}):void;

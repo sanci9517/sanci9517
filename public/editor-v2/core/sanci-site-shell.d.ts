@@ -14,6 +14,8 @@ export type SanciShellRegions = {
   footerId: string;
   menuId: string | null;
   menuLabelId: string | null;
+  twitchConsentId?: string;
+  twitchConsentChannel?: string;
 };
 export function instantiateSanciSiteShell(options?:{id?:string;title?:string;slug?:string}): unknown;
 export function validatePublicSanciShell(page:unknown, options?:{siteId?:string}): SanciShellRegions | null;

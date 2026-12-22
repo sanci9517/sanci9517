@@ -90,27 +90,27 @@ function prepareHost(host,view){
   const channel=login(host.dataset.twitchChatChannel),label=title(host.dataset.twitchChatTitle);
   const externalUrl=channelUrl(channel);
   if(!channel||!label||!externalUrl)return null;
-  const state={preview:false,button,frame,fallback,status,consentScope:null,readConsent:null,manualClosed:false,rememberJoint:null,adaptiveRemember:false,compact:false};
+  const state={preview:false,button,frame,fallback,status,consentScope:null,readConsent:null,manualClosed:false,rememberJoint:null,adaptiveRemember:false,compact:false,siteRemember:false,siteSuppressed:false};
   const text=value=>{if(status.textContent!==value)status.textContent=value};
   const syncNotice=()=>{
     if(!notice)return;
     const jointlyRemembered=state.adaptiveRemember&&!frame.hidden;
-    notice.hidden=jointlyRemembered;status.hidden=jointlyRemembered;
-    if(heading)heading.hidden=state.compact&&jointlyRemembered;
+    notice.hidden=jointlyRemembered||state.siteSuppressed;status.hidden=jointlyRemembered||state.siteSuppressed;
+    if(heading)heading.hidden=state.siteSuppressed||state.compact&&jointlyRemembered;
     if(controls){
-      const hide=state.compact&&jointlyRemembered;
+      const hide=state.siteSuppressed||state.compact&&jointlyRemembered;
       const focus=hide&&controls.contains(host.ownerDocument.activeElement);
       controls.hidden=hide;
       if(focus)frame.querySelector('iframe')?.focus({preventScroll:true});
     }
     if(jointlyRemembered)return;
-    const message=state.rememberJoint?'A lejátszó és chat a Twitchhez kapcsolódik (sütiket használhat). Engedélyezés e böngészőben 180 napra, bármikor visszavonható.':CONSENT_MESSAGE;
+    const message=state.rememberJoint?'A lejátszó és chat a Twitchhez kapcsolódik (sütiket használhat). Engedélyezés '+(state.siteRemember?'ezen a webhelyen ':'e böngészőben ')+'180 napra, bármikor visszavonható.':CONSENT_MESSAGE;
     if(notice.textContent!==message)notice.textContent=message;
-    const buttonLabel=state.rememberJoint?'Twitch-lejátszó és chat engedélyezése 180 napra':'Chat betöltése';
+    const buttonLabel=state.rememberJoint?'Twitch-lejátszó és chat engedélyezése '+(state.siteRemember?'ezen a webhelyen ':'')+'180 napra':'Chat betöltése';
     if(frame.hidden&&button.textContent!==buttonLabel)button.textContent=buttonLabel;
   };
-  const configureRemember=(callback,compact=false)=>{
-    state.adaptiveRemember=true;state.rememberJoint=typeof callback==='function'?callback:null;state.compact=compact===true;syncNotice();
+  const configureRemember=(callback,compact=false,siteRemember=false,siteSuppressed=false)=>{
+    state.adaptiveRemember=true;state.rememberJoint=typeof callback==='function'?callback:null;state.compact=compact===true;state.siteRemember=siteRemember===true;state.siteSuppressed=siteSuppressed===true;syncNotice();
   };
   const collapse=({restoreFocus=false}={})=>{
     if(frame.childElementCount)frame.replaceChildren();
@@ -130,7 +130,7 @@ function prepareHost(host,view){
     fallback.href=externalUrl;fallback.target='_blank';fallback.removeAttribute('aria-disabled');
     if(!chatUrl()){setUnavailable(HTTPS_MESSAGE);return false}
     if(!wide()){setUnavailable(MIN_WIDTH_MESSAGE);return false}
-    button.disabled=false;button.hidden=false;
+    button.disabled=false;button.hidden=state.siteSuppressed&&frame.hidden;
     text(frame.hidden?'':'A Twitch-chat beágyazása aktív.');
     return true;
   };

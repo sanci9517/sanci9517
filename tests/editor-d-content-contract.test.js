@@ -17,7 +17,7 @@ import {
 // production-media or physical-device acceptance matrix is closed.
 const D_CONTENT_FIELDS = Object.freeze({
   button: ['text', 'href', 'target', 'ariaLabel', 'glyph'],
-  link: ['text', 'href', 'target', 'ariaLabel', 'glyph', 'linkStretched'],
+  link: ['text', 'href', 'target', 'ariaLabel', 'glyph', 'linkStretched', 'twitchSiteConsentChannel'],
   icon: ['icon', 'ariaLabel'],
   image: ['src', 'assetId', 'tabletAssetId', 'mobileAssetId', 'responsiveAssets', 'sizes', 'alt', 'decorative', 'caption', 'fit', 'ratio', 'ratioCustom', 'ratioTabletCustom', 'ratioMobileCustom', 'focalX', 'focalY', 'loading'],
   video: ['src', 'assetId', 'poster', 'posterAssetId', 'captionsAssetId', 'captionsLanguage', 'controls', 'muted', 'loop', 'autoplay'],

@@ -4,8 +4,8 @@
  * global use; a Page Model's legacy status field is not publication evidence.
  */
 import {createPage,createDocument,createNode,isLeafType,getNode,validatePage,SCHEMA_VERSION} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1';
-import {assertValidEditorDocument,validateHierarchy} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v4';
-import {CONTENT_FIELDS,isAuthoredContent,normalizeElementContent,validatePageForPublication,validateElementContent} from './authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v4';
+import {assertValidEditorDocument,validateHierarchy} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v5';
+import {CONTENT_FIELDS,isAuthoredContent,normalizeElementContent,validatePageForPublication,validateElementContent} from './authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v5';
 import {isVisibleOnDevice,VISIBILITY_DEVICES} from './visibility.js';
 import {SANCI_SITE_ID,SANCI_SITE_SHELL_SLUG,isSanciSiteShell,sanciRouteForPath} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
 
@@ -138,12 +138,18 @@ export function validatePublicSanciShell(page,{siteId=SANCI_SITE_ID}={}){
     const [headerId,footerId]=root.children,header=getNode(page,headerId),footer=getNode(page,footerId);
     if(header?.type!=='section'||footer?.type!=='section'||header.metadata?.sanciShellRegion!=='header'||footer.metadata?.sanciShellRegion!=='footer'||
       !visible(header)||!visible(footer))return null;
-    let menu=null,label=null;
+    let menu=null,label=null,twitchConsent=null;
     for(const node of Object.values(page.nodes)){
       const metadata=node.metadata;
       if(node.id!==root.id){
         if(!isAuthoredContent(node)||!allowedTypes.has(node.type)||isLeafType(node.type)&&node.children.length)return null;
         validateElementContent(node);
+      }
+      const consentChannel=node.props?.twitchSiteConsentChannel;
+      if(consentChannel!==undefined&&consentChannel!==''){
+        if(twitchConsent||node.type!=='link'||typeof consentChannel!=='string'||!/^[A-Za-z0-9_]{3,25}$/.test(consentChannel)||
+          !(typeof node.props.href==='string'&&(/^(https:\/\/|\/(?!\/))/.test(node.props.href)))||!inside(page,node,footerId)||!fullyVisibleAncestors(page,node,footerId)||!visible(node))return null;
+        twitchConsent=node;
       }
       if(metadata?.sanciShellRegion!==undefined&&node.id!==headerId&&node.id!==footerId)return null;
       if(metadata?.sanciShellMenu!==undefined){
@@ -161,7 +167,7 @@ export function validatePublicSanciShell(page,{siteId=SANCI_SITE_ID}={}){
       !fullyVisibleAncestors(page,menu,headerId)||!visible(label)))return null;
     assertValidEditorDocument(createDocument(page));
     validatePageForPublication(page);
-    return {headerId,footerId,menuId:menu?.id??null,menuLabelId:label?.id??null};
+    return {headerId,footerId,menuId:menu?.id??null,menuLabelId:label?.id??null,...(twitchConsent?{twitchConsentId:twitchConsent.id,twitchConsentChannel:twitchConsent.props.twitchSiteConsentChannel.toLowerCase()}: {})};
   }catch{return null}
 }
 

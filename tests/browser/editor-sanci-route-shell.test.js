@@ -69,10 +69,20 @@ test('Editor opt-in route and shared shell are draft-only until confirmed public
  await visitor.reload();await visitor.locator('#content-canvas [data-node-id]').first().waitFor();assert.ok(queries.includes('sanci-route-shop'));
  assert.equal(await visitor.locator('header.site-header').isVisible(),true);assert.equal(await visitor.locator('.content-hero').isVisible(),false);
  await openTemplate('sanci-native-site-shell');await editor.locator('#newPageName').fill('Szerkeszthető keret');await bindCreate('sanci-site-shell');
- const shell=creates[1].document.pages[creates[1].id];assert.ok(validatePublicSanciShell(shell,{siteId:'site-default'}));await save();
+ const shell=creates[1].document.pages[creates[1].id];const shellRegions=validatePublicSanciShell(shell,{siteId:'site-default'});assert.ok(shellRegions);
+ const consentLink=Object.values(shell.nodes).find(n=>n.type==='link'&&n.name==='Admin');
+ await editor.locator('.node[data-node-id="'+consentLink.id+'"]').evaluate(el=>el.click());
+ if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+ await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
+ const channelField=editor.getByRole('textbox',{name:'Twitch webhelyengedély csatornája'});
+ await channelField.fill('twitchdev');await channelField.press('Tab');
+ const privacyField=editor.getByRole('textbox',{name:'Hivatkozás',exact:true});await privacyField.fill('https://www.twitch.tv/p/en/legal/privacy-notice/');await privacyField.press('Tab');
+ await save();
+ const savedShell=writes.at(-1).document.pages[creates[1].id];assert.equal(savedShell.nodes[consentLink.id].props.twitchSiteConsentChannel,'twitchdev');assert.equal(validatePublicSanciShell(savedShell).twitchConsentChannel,'twitchdev');
+
  await visitor.reload();await visitor.locator('#content-canvas [data-node-id]').first().waitFor();assert.equal(await visitor.locator('[data-native-sanci-shell-region]').count(),0);
  await publish();await visitor.reload();
- const header=visitor.locator('[data-native-sanci-shell-region="header"]'),footer=visitor.locator('[data-native-sanci-shell-region="footer"]');await header.waitFor();await footer.waitFor();assert.equal(await visitor.locator('header.site-header').isVisible(),false);assert.equal(await header.getByRole('link',{name:'Élő adás · Twitch'}).count(),1);
+ const header=visitor.locator('[data-native-sanci-shell-region="header"]'),footer=visitor.locator('[data-native-sanci-shell-region="footer"]');await header.waitFor();await footer.waitFor();await visitor.locator('.twitch-site-consent-preferences').waitFor({state:'visible'});await visitor.getByRole('button',{name:'Nem engedélyezem',exact:true}).click();assert.equal(await visitor.locator('header.site-header').isVisible(),false);assert.equal(await header.getByRole('link',{name:'Élő adás · Twitch'}).count(),1);
  await visitor.setViewportSize({width:390,height:900});const directory=header.locator('details.sanci-shell-directory'),directorySummary=directory.locator(':scope > summary');await directory.waitFor();await directorySummary.click();await visitor.waitForFunction(()=>document.querySelector('[data-native-sanci-shell-region="header"] details.sanci-shell-directory')?.open===true);assert.equal(await directory.evaluate(e=>e.open),true);const communityLink=directory.getByRole('link',{name:'Közösség',exact:true});await communityLink.waitFor({state:'visible'});assert.ok(await communityLink.isVisible());await directorySummary.press('Escape');await visitor.waitForFunction(()=>document.querySelector('[data-native-sanci-shell-region="header"] details.sanci-shell-directory')?.open===false);assert.equal(await directory.evaluate(e=>e.open),false);
  invalidShell=true;await visitor.reload();await visitor.locator('#content-canvas [data-node-id]').first().waitFor();assert.equal(await visitor.locator('[data-native-sanci-shell-region]').count(),0);assert.equal(await visitor.locator('header.site-header').isVisible(),true);
  assert.deepEqual(errors,[]);

@@ -137,3 +137,19 @@ test('native directory glyphs are authored and current-route semantics distingui
   assert.equal(parent.getAttribute('aria-current'),undefined);assert.equal(other.getAttribute('aria-current'),undefined);
   assert.equal(explicit.getAttribute('aria-current'),'step');
 });
+
+test('site-wide Twitch preference opt-in is a unique always-visible published footer link, never another tenant',()=>{
+ const {page,regions}=shell();
+ const footer=page.nodes[regions.footerId],row=page.nodes[footer.children[0]],nav=page.nodes[row.children.find(id=>page.nodes[id].type==='navbar')];
+ const link=page.nodes[nav.children[0]];
+ link.props.twitchSiteConsentChannel='TwItChDeV';link.props.href='https://www.twitch.tv/p/en/legal/privacy-notice/';
+ const validated=validatePublicSanciShell(page);
+ assert.equal(validated.twitchConsentId,link.id);assert.equal(validated.twitchConsentChannel,'twitchdev');
+ assert.equal(validatePublicSanciShell(page,{siteId:'other-site'}),null);
+ for(const mutate of [
+  p=>{p.nodes[link.id].props.twitchSiteConsentChannel='https://evil.example'},
+  p=>{p.nodes[link.id].visibility.mobile=false},
+  p=>{p.nodes[nav.children[1]].props.twitchSiteConsentChannel='twitchdev'},
+  p=>{p.nodes[p.nodes[regions.menuId].children[1]].props.twitchSiteConsentChannel='twitchdev'}
+ ]){const clone=structuredClone(page);mutate(clone);assert.equal(validatePublicSanciShell(clone),null)}
+});

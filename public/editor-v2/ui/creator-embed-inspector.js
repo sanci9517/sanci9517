@@ -1,6 +1,6 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 /* Safe single-video embedding controls; drafts can remain incomplete. */
-import {defaultEmbedContent,EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource} from '../core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v4';
+import {defaultEmbedContent,EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource} from '../core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v5';
 
 export function renderEmbedInspector(node,update,{pending=()=>{}}={}){
  const composition=createCompositionInputs(pending);

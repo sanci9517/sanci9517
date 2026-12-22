@@ -301,7 +301,7 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  await fresh.setViewportSize({width:667,height:430});await freshPlayer.waitFor({state:'attached'});
  // Scope/channel mismatch and unauthenticated preview never read a saved grant.
  const modes=await fresh.evaluate(async()=>{
-  const {readTwitchSessionConsent:read}=await import('/editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v4');
+  const {readTwitchSessionConsent:read}=await import('/editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v5');
   return [read(window,{pageId:'page-remember',siteScope:''},'twitchdev',true),read(window,{pageId:'page-remember',siteScope:'/creator/other'},'twitchdev',true),read(window,{pageId:'page-remember',siteScope:''},'otherchannel',true),read(window,undefined,'twitchdev',true)];
  });
  assert.deepEqual(modes,['joint','','','']);
@@ -400,5 +400,94 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  assert.ok(await desktopPage.evaluate(()=>document.documentElement.clientWidth)>=900);
  assert.equal(await desktopPage.locator('iframe.visual-embed-frame').count(),0);
  await desktopPhone.close();await mobile.close();
+ assert.deepEqual(errors,[]);
+});
+
+test('published shared footer site consent: home to Twitch, direct decision, deny precedence, cross-tab, expiry and preview isolation',async t=>{
+ const {instantiateSanciSiteShell,validatePublicSanciShell}=await import('../../public/editor-v2/core/sanci-site-shell.js');
+ const shellDoc=instantiateSanciSiteShell({id:'shared-shell-test',slug:'sanci-site-shell'});
+ const shell=shellDoc.pages[shellDoc.activePageId],regions=validatePublicSanciShell(shell);
+ const footer=shell.nodes[regions.footerId],row=shell.nodes[footer.children[0]],nav=shell.nodes[row.children.find(id=>shell.nodes[id].type==='navbar')],link=shell.nodes[nav.children[0]];
+ link.props={...link.props,text:'Twitch-beállítások',href:'https://www.twitch.tv/p/en/legal/privacy-notice/',twitchSiteConsentChannel:'twitchdev'};
+ assert.equal(validatePublicSanciShell(shell).twitchConsentChannel,'twitchdev');
+ const make=(key,withTwitch=false)=>{
+  const page=createPage({id:'site-page-'+key,name:key,slug:'sanci-route-'+key});
+  page.metadata.sanciPublicRoute=key==='home'?'/':'/twitch/';const root=page.nodes[page.rootId];
+  const add=(type,props)=>{const node=createNode(type,{parentId:root.id,style:{width:'100%',maxWidth:'720px',minWidth:'0'},props,metadata:{contentVersion:1}});page.nodes[node.id]=node;root.children.push(node.id)};
+  add('heading',{text:key,level:'1'});
+  if(withTwitch){add('twitch',{source:'twitchdev',title:'Élő lejátszó',playerRatio:'landscape',adaptiveTwitch:true,rememberTwitchConsent:true,compactTwitchArena:true});add('twitchchat',{channel:'twitchdev',title:'Twitch chat',loadWithPlayer:true,darkTheme:true})}
+  return page;
+ };
+ const home=make('home'),twitch=make('twitch',true),domain='https://native-site-consent.example.test',rootDir=resolve(import.meta.dirname,'../../public');
+ // Even legacy authored autoplay cannot bypass the published site preference.
+ const legacy=createNode('embed',{parentId:home.rootId,style:{width:'600px',height:'360px'},props:{embedContent:{version:1,provider:'twitch-live',source:'twitchdev',title:'Régi lejátszó',ratio:'landscape',clickToLoad:false}},metadata:{embedContentVersion:1}});
+ home.nodes[legacy.id]=legacy;home.nodes[home.rootId].children.push(legacy.id);
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:1366,height:900}}),requests=[],errors=[];
+ const routes=async route=>{
+  const url=new URL(route.request().url()),json=data=>route.fulfill({status:200,json:{ok:true,data}});
+  if(url.origin!==domain){
+   if(['player.twitch.tv','www.twitch.tv'].includes(url.hostname))requests.push(url.hostname);
+   return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Intercepted Twitch</title>'});
+  }
+  if(url.pathname==='/api/public/pages'){
+   const page=url.searchParams.get('slug')==='sanci-route-home'?home:twitch;
+   return json({id:page.id,slug:page.slug,title:page.name,content:page,siteShell:shell});
+  }
+  if(url.pathname.startsWith('/api/'))return json({items:[],tokens:{}});
+  const canonical=['/','/twitch/'].includes(url.pathname);
+  const preview=url.pathname.startsWith('/p/');
+  const file=resolve(rootDir,'.'+(canonical||preview?'/visual-page.html':url.pathname));
+  if(!file.startsWith(rootDir+'/'))return route.fulfill({status:404});
+  try{const body=await readFile(file);return route.fulfill({status:200,contentType:{'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'}[extname(file)]||'application/octet-stream',
+   body:canonical||preview?body.toString().replace('__SANCI_SHELL__','1').replace('</head>','<meta name="sanci-page-slug" content="'+(url.pathname==='/'?'sanci-route-home':'sanci-route-twitch')+'"></head>'):body});
+  }catch{return route.fulfill({status:404})}
+ };
+ await context.route('**/*',routes);
+ const pub=await context.newPage(),other=await context.newPage();
+ for(const p of [pub,other]){p.setDefaultTimeout(10000);p.on('pageerror',e=>errors.push(e.message))}
+ const open=async(p,path)=>{await p.goto(domain+path,{waitUntil:'domcontentloaded'});await p.locator('[data-native-sanci-shell-region=footer]').waitFor()};
+ const panel=p=>p.locator('.twitch-site-consent-preferences');
+ const player=p=>p.locator('iframe.visual-embed-frame'),chat=p=>p.locator('.creator-twitch-chat iframe');
+ const allow=p=>p.getByRole('button',{name:'Engedélyezem',exact:true});
+ const deny=p=>p.getByRole('button',{name:/Nem engedélyezem|Engedély visszavonása/});
+ const pref=p=>p.getByRole('button',{name:'Twitch-beállítások',exact:true});
+ await open(pub,'/');await panel(pub).waitFor({state:'visible'});
+ assert.equal(await panel(pub).evaluate(el=>el.previousElementSibling?.dataset.nativeSanciShellRegion),'header');
+ assert.equal(requests.length,0);await allow(pub).evaluate(el=>el.click());assert.equal(requests.length,0);assert.equal(await panel(pub).isVisible(),true);
+ await allow(pub).click();await panel(pub).waitFor({state:'hidden'});assert.equal(requests.length,0);
+ const key=await pub.evaluate(()=>Object.keys(localStorage).find(k=>k.startsWith('sanci:twitch-site-consent:')));
+ assert.ok(key);assert.equal(JSON.parse(await pub.evaluate(k=>localStorage.getItem(k),key)).mode,'allow');
+ await pub.locator('[data-native-sanci-shell-region=header]').getByRole('link',{name:'Élő adás · Twitch'}).click();await player(pub).waitFor({state:'attached'});await chat(pub).waitFor({state:'attached'});
+ assert.equal(await panel(pub).isVisible(),false);assert.equal(await pub.locator('.visual-embed-player button.visual-embed-load').isVisible(),false);
+ await open(other,'/twitch/');await player(other).waitFor({state:'attached'});await chat(other).waitFor({state:'attached'});
+ // Existing page-only consent cannot expand to site consent; denial overrides it.
+ await other.evaluate(()=>localStorage.setItem('sanci:twitch-persistent-consent:v1:'+JSON.stringify(['','site-page-twitch','twitchdev']),JSON.stringify({mode:'joint',issuedAt:Date.now()})));
+ await pref(other).click();await deny(other).click();await player(other).waitFor({state:'detached'});await chat(other).waitFor({state:'detached'});
+ await player(pub).waitFor({state:'detached'});await chat(pub).waitFor({state:'detached'});
+ assert.equal(JSON.parse(await other.evaluate(k=>localStorage.getItem(k),key)).mode,'deny');
+ await open(pub,'/');assert.equal(await panel(pub).isVisible(),false);
+ await open(pub,'/twitch/');assert.equal(await player(pub).count(),0);assert.equal(await chat(pub).count(),0);
+ assert.equal(await pub.locator('.creator-twitch-chat-controls').isVisible(),false);
+ const direct=pub.getByRole('button',{name:'Twitch-lejátszó és chat engedélyezése ezen a webhelyen 180 napra'});
+ await direct.waitFor({state:'visible'});assert.equal(await panel(pub).isVisible(),false);
+ await direct.click();await player(pub).waitFor({state:'attached'});await chat(pub).waitFor({state:'attached'});
+ // Site scope is separate and preview never activates the public preference or frames.
+ const before=requests.length;
+ await pub.goto(domain+'/p/sanci-route-twitch?preview=1&embed=1',{waitUntil:'domcontentloaded'});await pub.locator('.visual-embed-player').waitFor();
+ assert.equal(await player(pub).count(),0);assert.equal(await chat(pub).count(),0);assert.equal(await panel(pub).count(),0);assert.equal(requests.length,before);
+ await open(pub,'/twitch/');await player(pub).waitFor({state:'attached'});
+ await pub.getByRole('button',{name:'Twitch bezárása'}).click();await player(pub).waitFor({state:'detached'});await chat(pub).waitFor({state:'detached'});
+ await pub.evaluate(k=>localStorage.setItem(k,JSON.stringify({mode:'allow',issuedAt:Date.now()-180*86400000})),key);
+ await open(pub,'/twitch/');assert.equal(await player(pub).count(),0);
+ // A different channel on the same origin cannot inherit the site's grant.
+ await pub.evaluate(k=>localStorage.setItem(k,JSON.stringify({mode:'allow',issuedAt:Date.now()})),key);
+ const changed=Object.values(twitch.nodes).find(n=>n.type==='twitch');changed.props.source='otherchannel';
+ const changedChat=Object.values(twitch.nodes).find(n=>n.type==='twitchchat');changedChat.props.channel='otherchannel';
+ await open(pub,'/twitch/');assert.equal(await player(pub).count(),0);assert.equal(await chat(pub).count(),0);
+ // A changed layout that removes the old chat pairing may not undo denial.
+ changed.props.source='twitchdev';delete twitch.nodes[changedChat.id];twitch.nodes[twitch.rootId].children=twitch.nodes[twitch.rootId].children.filter(id=>id!==changedChat.id);
+ await pub.evaluate(k=>{localStorage.setItem(k,JSON.stringify({mode:'deny',issuedAt:Date.now()}));localStorage.setItem('sanci:twitch-persistent-consent:v1:'+JSON.stringify(['','site-page-twitch','twitchdev']),JSON.stringify({mode:'player',issuedAt:Date.now()}))},key);
+ await open(pub,'/twitch/');assert.equal(await player(pub).count(),0);
  assert.deepEqual(errors,[]);
 });

@@ -231,8 +231,8 @@ test('decorations run after all authored content activators, not before their DO
  const shell=readFileSync(new URL('../public/visual-page.html',import.meta.url),'utf8');
  const activators=[
   'activateStructuredContent(canvas);','activateCountdowns(canvas);',
-  'const twitchChatConsent=activateTwitchChats(canvas,{preview,twitchConsentScope,readTwitchConsent:readTwitchSessionConsent});',
-  'activateEmbeds(canvas,{twitchChatConsent,twitchConsentScope});','activateCodeBlocks(canvas);',
+  'const twitchChatConsent=activateTwitchChats(canvas,{preview,twitchConsentScope,readTwitchConsent:readScopedTwitchConsent});',
+  'activateEmbeds(canvas,{twitchChatConsent,twitchConsentScope,twitchSiteConsent:activeSiteTwitchConsent});','activateCodeBlocks(canvas);',
   'activatePublicForms(canvas,{preview});','activateLiveContent(canvas,{slug:p.slug||slug,preview});',
   'activateTwitchFeeds(canvas,','activateYoutubeFeeds(canvas,','activateCommunityStates(canvas,'
  ];

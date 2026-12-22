@@ -1,4 +1,4 @@
-import {classifyLiveObservation} from '../editor-v2/core/authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v4';
+import {classifyLiveObservation} from '../editor-v2/core/authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v5';
 
 const endpoint='/api/public/creator-live';
 const reads=new Map();
