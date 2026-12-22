@@ -1,5 +1,5 @@
-import {getNode,getChildren} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1&visitor-mode=v1';
-import {getProperty,listProperties} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
+import {getNode,getChildren} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v1&visitor-mode=v1&avid-layout=v1';
+import {getProperty,listProperties} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 
 import {MOTION_KEYFRAME_LIMITS,patchMotionKeyframes,resolveMotionKeyframes,validatePageMotionKeyframes,validateMotionTimeline} from './motion-keyframes.js?v=20261222-res013-font-registry-v2';
 

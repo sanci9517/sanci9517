@@ -1,5 +1,5 @@
 import {scheduleStartEpoch} from './schedule-time.js';
-import {scheduleUsesDayPicker,SCHEDULE_STATUS_LABELS,SCHEDULE_LIMIT_MAX} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1';
+import {scheduleUsesDayPicker,SCHEDULE_STATUS_LABELS,SCHEDULE_LIMIT_MAX} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 export const SCHEDULE_TIME_ZONE = 'Europe/Budapest';
 const WEEKDAYS = ['Hétfő', 'Kedd', 'Szerda', 'Csütörtök', 'Péntek', 'Szombat', 'Vasárnap'];
 const SHORT_WEEKDAYS = ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'];

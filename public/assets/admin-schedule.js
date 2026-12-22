@@ -1,4 +1,4 @@
-import {weekScheduleDays,currentBudapestDate,currentBudapestMonday,shiftScheduleWeek} from '../editor-v2/core/schedule-week.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1';
+import {weekScheduleDays,currentBudapestDate,currentBudapestMonday,shiftScheduleWeek} from '../editor-v2/core/schedule-week.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1';
 
 const scope=document.querySelector('main')?.dataset.creatorScope;
 const own=/^\/creator\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(scope??'')&&location.pathname===scope+'/schedule';

@@ -2,8 +2,8 @@
  * Page Model config is never a cache or an authorization credential. These
  * routes are fixed same-origin public projections; no provider SDK or token.
  */
-import {normalizeScheduleConfig,SCHEDULE_LIMIT_MAX,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1';
-import {currentBudapestMonday,mondayOf,isScheduleCalendarExportable} from './schedule-week.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1';
+import {normalizeScheduleConfig,SCHEDULE_LIMIT_MAX,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
+import {currentBudapestMonday,mondayOf,isScheduleCalendarExportable} from './schedule-week.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1';
 import {scheduleStartEpoch} from './schedule-time.js';
 import {safePublishedMediaUrl} from './element-content.js?v=20261222-res013-font-registry-v2';
 
@@ -85,7 +85,8 @@ export function renderScheduleList(items,config={}, {editor=false,now=Date.now()
   const cards=items.map(item=>{
     let html='';
     const artwork=cfg.showArtwork?scheduleArtworkSource(item.imageAssetId):'';
-    if(artwork)html+=`<img class="${prefix}-artwork" src="${artwork}" alt="" loading="lazy" decoding="async" style="display:block;width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin-bottom:8px">`;
+    const horizontal=cfg.mode==='next'&&cfg.nextCardLayout==='horizontal';
+    if(artwork&&!horizontal)html+=`<img class="${prefix}-artwork" src="${artwork}" alt="" loading="lazy" decoding="async" style="display:block;width:100%;max-height:180px;object-fit:cover;border-radius:8px;margin-bottom:8px">`;
     if(cfg.showTitle)html+=`<strong class="${prefix}-title">${esc(item.title)}</strong>`;
     const meta=[];
     if(cfg.showPlatform)meta.push(`<span>${esc(item.platform)}</span>`);
@@ -97,6 +98,11 @@ export function renderScheduleList(items,config={}, {editor=false,now=Date.now()
     const url=cfg.showLink?schedulePublicLink(item.url):'';
     if(url)html+=editor?`<span class="${prefix}-link">Megnyitás (publikált nézet)</span>`:`<a class="${prefix}-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Megnyitás</a>`;
     if(cfg.showCalendarExport&&isScheduleCalendarExportable(item,now))html+=`<button type="button" class="sanci-week-export" data-schedule-event-export="${esc(item.id)}"${editor?' disabled':''}>Naptárba mentem</button>`;
+    if(horizontal){
+      const cover=artwork?`<img class="${prefix}-artwork" src="${artwork}" alt="" loading="lazy" decoding="async" style="display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px">`:'';
+      const style=cover?'display:grid;grid-template-columns:minmax(0,min(34%,120px)) minmax(0,1fr);align-items:center;gap:12px;':'display:block;';
+      return `<article class="${prefix}-card" data-schedule-next-layout="horizontal" style="${style}min-width:0">${cover}<div style="min-width:0;overflow-wrap:anywhere">${html}</div></article>`;
+    }
     return `<article class="${prefix}-card">${html}</article>`;
   }).join('');
   return editor?`<div class="${prefix}-list">${cards}</div>`:cards;

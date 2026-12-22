@@ -355,3 +355,15 @@ test('list projection uses Budapest wall time, artwork toggles, escaped owner te
  const canvas=renderScheduleList(items,cfg,{editor:true});assert.match(canvas,/schedule-preview-card/);assert.doesNotMatch(canvas,/<a |href=/);
  assert.match(renderScheduleList([],cfg),/visual-schedule-empty.*Nincs tervezett stream/);
 });
+test('next layout is opt-in, preserves schedule projection and places actual portrait artwork alongside safe content',()=>{
+ const cfg={mode:'next',nextCardLayout:'horizontal',showCalendarExport:false};
+ const item={id:'event-one',title:'Real <stream>',platform:'Twitch',startsAt:'2026-12-29T13:00:00+01:00',status:'scheduled',imageAssetId:'6b1c2e65-e46e-4764-b234-123456789abc',url:'https://www.twitch.tv/example'};
+ const markup=renderScheduleList([item],cfg);
+ assert.match(markup,/data-schedule-next-layout="horizontal"/);assert.match(markup,/aspect-ratio:2\/3/);assert.match(markup,/Real &lt;stream&gt;/);
+ assert.ok(markup.indexOf('<img')<markup.indexOf('<strong'));
+ assert.equal(scheduleSourceKey(cfg),scheduleSourceKey({...cfg,nextCardLayout:'classic'}));
+ assert.doesNotMatch(renderScheduleList([item],{...cfg,mode:'upcoming'}),/data-schedule-next-layout/);
+ assert.doesNotMatch(renderScheduleList([item],{...cfg,showArtwork:false}),/<img/);
+ assert.doesNotMatch(renderScheduleList([item],cfg,{editor:true}),/<a /);
+ assert.throws(()=>renderScheduleList([item],{...cfg,nextCardLayout:'bogus'}));
+});

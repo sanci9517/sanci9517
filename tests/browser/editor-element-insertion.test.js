@@ -897,6 +897,16 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
   assert.equal(posts.at(-1)?.publish,false,'draft Save does not publish the new Schedule');
   assert.deepEqual(draft.pages[pageId].nodes[scheduleId].props.schedule,DEFAULT_SCHEDULE_CONFIG,'palette insertion persists the full canonical Schedule defaults');
   assert.equal(await viewer.locator(`[data-node-id="${scheduleId}"]`).count(),0,'Save alone leaves the public Schedule unchanged');
+  if(!await editor.locator('#inspectorTabContent').isVisible()){if(await editor.locator('#openInspector').isVisible())await editor.locator('#openInspector').click();else await editor.evaluate(()=>window.sanciEditor.openPanel('right'));}
+  await editor.locator('#inspectorTabContent').click();
+  const scheduleGroup=editor.locator('.schedule-inspector > .inspector-group-title');
+  if(await scheduleGroup.getAttribute('aria-expanded')!=='true')await scheduleGroup.click();
+  await editor.locator('.schedule-inspector [data-inspector-key=mode] select').selectOption('next');
+  await editor.locator('.schedule-inspector [data-inspector-key=nextCardLayout] select').selectOption('horizontal');
+  await editor.locator('#save').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(draft.pages[pageId].nodes[scheduleId].props.schedule.nextCardLayout,'horizontal');
+  assert.equal(await viewer.locator(`[data-node-id="${scheduleId}"]`).count(),0);
 
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
@@ -974,8 +984,14 @@ for(const width of [390,1366])test(`new YouTube feed palette is configurable and
   await editor.locator('#save').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   assert.equal(posts.at(-1)?.publish,false,'draft Save does not publish the new YouTube feed');
-  assert.deepEqual(draft.pages[pageId].nodes[scheduleId].props,{title:'Friss Shorts',feedKind:'shorts',limit:'3',showThumbnail:false,showDate:true,showViews:true,showFilters:true,visitorMode:false,text:'YouTube · automatikus videótár'});
+  assert.deepEqual(draft.pages[pageId].nodes[scheduleId].props,{title:'Friss Shorts',feedKind:'shorts',limit:'3',showThumbnail:false,showDate:true,showViews:true,showFilters:true,visitorMode:false,cardStyle:'classic',desktopColumns:'auto',text:'YouTube · automatikus videótár'});
   assert.equal(await viewer.locator(`[data-node-id="${scheduleId}"]`).count(),0,'Save alone leaves the public YouTube feed unchanged');
+  await editor.getByRole('combobox',{name:'Videókártya megjelenése',exact:true}).selectOption('compact');
+  await editor.getByRole('combobox',{name:'Kompakt videótár – asztali oszlopok',exact:true}).selectOption('6');
+  await editor.locator('#save').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(draft.pages[pageId].nodes[scheduleId].props.desktopColumns,'6');
+  assert.equal(await viewer.locator(`[data-node-id="${scheduleId}"]`).count(),0);
 
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
@@ -984,6 +1000,7 @@ for(const width of [390,1366])test(`new YouTube feed palette is configurable and
   await viewer.locator(`[data-node-id="${scheduleId}"]`).waitFor();
   await viewer.locator(`[data-node-id="${scheduleId}"] [data-youtube-state=ready]`).waitFor();
   assert.equal(await viewer.locator('.creator-youtube-feed-name').textContent(),'Fresh public Short');
+  assert.equal(await viewer.locator('[data-youtube-card-style=compact]').getAttribute('data-youtube-desktop-columns'),'6');
   assert.deepEqual(pageErrors,[],'Editor and public YouTube feed render without page errors');
   await context.close();
 });

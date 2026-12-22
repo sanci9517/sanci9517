@@ -13,3 +13,11 @@ test('client accepts only bounded public projection and known ids/types; never t
 });
 
 test('compact cards are opt-in and historical models stay valid',()=>{const {cardStyle,...old}=defaults;assert.equal(youtubeFeedIssue(type,old),null);assert.doesNotMatch(youtubeFeedHtml(node,old),/data-youtube-card-style/);assert.match(youtubeFeedHtml(node,{...defaults,cardStyle:'compact'}),/data-youtube-card-style/);assert.equal(youtubeFeedIssue(type,{...defaults,cardStyle:'bad'}).field,'cardStyle')});
+test('compact columns are opt-in, allowlisted and ignored by classic styling',()=>{
+ const {desktopColumns,...legacy}=defaults;
+ assert.equal(youtubeFeedIssue(type,legacy),null);
+ assert.doesNotMatch(youtubeFeedHtml(node,{...defaults,desktopColumns:'6'}),/data-youtube-desktop-columns/);
+ for(const count of ['3','4','5','6'])assert.match(youtubeFeedHtml(node,{...defaults,cardStyle:'compact',desktopColumns:count}),new RegExp('data-youtube-desktop-columns="'+count+'"'));
+ assert.doesNotMatch(youtubeFeedHtml(node,{...defaults,cardStyle:'compact',desktopColumns:'auto'}),/data-youtube-desktop-columns/);
+ for(const count of ['7','2',6,'6" onclick="x'])assert.equal(youtubeFeedIssue(type,{...defaults,desktopColumns:count}).field,'desktopColumns');
+});

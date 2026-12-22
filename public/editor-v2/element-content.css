@@ -263,3 +263,13 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 
 .creator-node .creator-youtube-feed-brand,.creator-youtube-feed-brand{width:32px;height:22px;max-width:32px;margin-inline-end:8px;flex:0 0 32px;object-fit:contain;filter:none;background:transparent}
 .creator-youtube-feed-actions a{min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box}
+
+/* Explicit compact-column choices are container-aware; legacy auto is unchanged.
+   Narrow sidebars never inherit a desktop-sized count. */
+.creator-youtube-feed[data-youtube-desktop-columns]{container:youtube-feed/inline-size}
+.creator-youtube-feed[data-youtube-desktop-columns] .creator-youtube-feed-grid{grid-template-columns:minmax(0,1fr)}
+@container youtube-feed (min-width:360px){.creator-youtube-feed[data-youtube-desktop-columns] .creator-youtube-feed-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container youtube-feed (min-width:480px){.creator-youtube-feed[data-youtube-desktop-columns] .creator-youtube-feed-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container youtube-feed (min-width:640px){.creator-youtube-feed:is([data-youtube-desktop-columns="4"],[data-youtube-desktop-columns="5"],[data-youtube-desktop-columns="6"]) .creator-youtube-feed-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container youtube-feed (min-width:800px){.creator-youtube-feed:is([data-youtube-desktop-columns="5"],[data-youtube-desktop-columns="6"]) .creator-youtube-feed-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@container youtube-feed (min-width:960px){.creator-youtube-feed[data-youtube-desktop-columns="6"] .creator-youtube-feed-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}

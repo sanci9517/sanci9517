@@ -8,6 +8,7 @@
 export const SCHEDULE_SCHEMA_VERSION = 1;
 
 export const SCHEDULE_MODES = Object.freeze(['upcoming', 'all', 'next', 'week']);
+export const SCHEDULE_NEXT_LAYOUTS=Object.freeze(['classic','horizontal']);
 export const SCHEDULE_WEEK_VIEWS = Object.freeze(['week', 'list']);
 export const SCHEDULE_WEEK_DAY_LAYOUTS=Object.freeze(['auto','day','grid']);
 
@@ -139,6 +140,10 @@ export function normalizeScheduleConfig(value = {}) {
   const weekDayLayout=value.weekDayLayout??'auto';
   if (!SCHEDULE_WEEK_DAY_LAYOUTS.includes(weekDayLayout)) throw new Error('Unsupported Schedule week day layout');
   if (weekDayLayout!=='auto') normalized.weekDayLayout=weekDayLayout;
+
+  const nextCardLayout=value.nextCardLayout??'classic';
+  if(!SCHEDULE_NEXT_LAYOUTS.includes(nextCardLayout))throw new Error('Unsupported Schedule next card layout');
+  if(nextCardLayout!=='classic')normalized.nextCardLayout=nextCardLayout;
 
   // Optional display-only preferences leave legacy serialization and owner
   // schedule queries unchanged. Only a deliberate true opts in.

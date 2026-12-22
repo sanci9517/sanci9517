@@ -1,5 +1,5 @@
-import { getProperty } from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
-import { normalizeInspectorValue } from '../core/property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
+import { getProperty } from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
+import { normalizeInspectorValue } from '../core/property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 
 // Geometry options come from the same registry as each Inspector field.
 export const GEOMETRY_PRESETS = Object.freeze(Object.fromEntries(
