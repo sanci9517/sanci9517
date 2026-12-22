@@ -11,6 +11,7 @@ const png = Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0
 const gif = new TextEncoder().encode("GIF89aTEST");
 const wav = Uint8Array.from([82,73,70,70,0,0,0,0,87,65,86,69,102,109,116,32]);
 const webm = Uint8Array.from([0x1a,0x45,0xdf,0xa3,0x93,0x42,0x82,0x84]);
+const woff2 = new Uint8Array(readFileSync(new URL("../public/assets/sanci-v3/type/inter-latin.woff2",import.meta.url)));
 const webvtt = new TextEncoder().encode("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nTesztfelirat\n");
 const mediaId = n => `00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
 
@@ -137,6 +138,50 @@ test("authenticated image upload produces private asset and site-scoped listing"
   assert.equal(blob.headers.get("Cache-Control"),"private, no-store");
   assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),png);
   assert.equal((await f.call("GET","editor",null,{id:asset.id,site:"other"})).status,403);
+});
+
+test("WOFF2 font uploads are signature-checked private site assets",async t=>{
+  const f=await fixture(t);
+  const uploaded=await f.call("POST","editor",woff2,{name:"inter-latin.woff2",contentType:"font/woff2"});
+  assert.equal(uploaded.status,201);
+  const asset=(await uploaded.json()).data;
+  assert.equal(asset.mimeType,"font/woff2");
+  assert.equal(asset.name,"inter-latin.woff2");
+  assert.equal(asset.sizeBytes,woff2.byteLength);
+  const row=f.db.prepare("SELECT id,site_id,object_key,mime_type,size_bytes FROM media WHERE id=?").get(asset.id);
+  assert.equal(row.site_id,"site-default");
+  assert.equal(row.mime_type,"font/woff2");
+  assert.deepEqual(f.files.get(row.object_key),woff2);
+  const listed=await f.call("GET","editor",null,{mime:"font/woff2"});
+  assert.deepEqual((await listed.json()).data.assets.map(item=>item.id),[asset.id]);
+  const privateAsset=await f.call("GET","editor",null,{id:asset.id});
+  assert.equal(privateAsset.status,200);
+  assert.equal(privateAsset.headers.get("Content-Type"),"font/woff2");
+  assert.equal(privateAsset.headers.get("X-Content-Type-Options"),"nosniff");
+  assert.deepEqual(new Uint8Array(await privateAsset.arrayBuffer()),woff2);
+  const publicFont=await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}`),f.env,"site-default",asset.id);
+  assert.equal(publicFont.status,404,"a WOFF2 registry asset remains unavailable through public media delivery");
+  assert.equal((await f.call("GET","editor",null,{id:asset.id,site:"other"})).status,403);
+  f.db.prepare("INSERT INTO users VALUES (?,?,?,?,1)").run("other-editor","other@test.local","Other editor","editor");
+  f.db.prepare("INSERT INTO site_memberships VALUES (?,?,?,'active')").run("other","other-editor","editor");
+  f.db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(await hashSessionToken("other-editor"),"other-editor","2999-01-01");
+  const secondTenant=await f.call("POST","other-editor",woff2,{name:"inter-latin.woff2",contentType:"font/woff2",site:"other"});
+  assert.equal(secondTenant.status,201);
+  const secondAsset=(await secondTenant.json()).data;
+  assert.notEqual(secondAsset.id,asset.id,"the same font bytes produce distinct tenant-scoped identities");
+  assert.equal(f.db.prepare("SELECT site_id FROM media WHERE id=?").get(secondAsset.id).site_id,"other");
+  assert.equal((await f.call("GET","other-editor",null,{id:asset.id,site:"other"})).status,404,
+    "matching font content does not expose the first tenant's asset ID");
+  const malformed=Uint8Array.from(woff2);
+  new DataView(malformed.buffer).setUint32(8,malformed.byteLength+1,false);
+  assert.equal((await f.call("POST","editor",malformed,{name:"forged.woff2",contentType:"font/woff2"})).status,415,
+    "an inconsistent WOFF2 self-reported length is rejected before storage");
+  const octetTransport=await f.call("POST","editor",woff2,{name:"same-bytes.woff2",contentType:"application/octet-stream"});
+  assert.equal(octetTransport.status,200,"an octet-stream transport may be sniffed from the actual WOFF2 header");
+  assert.equal((await octetTransport.json()).data.duplicate,true);
+  assert.equal((await f.call("POST","editor",woff2,{name:"mismatch.woff2",contentType:"image/png"})).status,415,
+    "a conflicting declared MIME cannot relabel a WOFF2 binary");
+  assert.equal(f.files.size,2,"each tenant owns one object; deduplicated and rejected uploads create no extra object");
 });
 
 test("SVG uploads store only the restricted canonical image and keep browser execution disabled",async t=>{

@@ -122,7 +122,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
    return res.end(JSON.stringify({ok:true,data:{assets:saved?[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'portrait.png',sizeBytes:120,altText:'',previewUrl:'/image.png'}]:[],siteQuotaBytes:100_000_000,quota:{usedBytes:saved?120:0,activeBytes:saved?120:0,archivedBytes:0,remainingBytes:100_000_000-(saved?120:0)}}}));
   }
   if(url.pathname==='/api/admin/media'&&req.method==='POST'){
-   const name=url.searchParams.get('name');assert.ok(['portrait.png','cancel.png'].includes(name));
+   const name=url.searchParams.get('name');assert.ok(['portrait.png','cancel.png','custom-font.woff2'].includes(name));
    const chunks=[];for await(const chunk of req)chunks.push(chunk);
    assert.ok(Buffer.concat(chunks).length>0);uploads++;
    res.setHeader('content-type','application/json');
@@ -130,6 +130,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
    if(uploads===2){saved=true;res.statusCode=201;return res.end(JSON.stringify({ok:true,data:{id:'6b1c2e65-e46e-4764-b234-123456789abc'}}))}
    if(uploads===3){res.statusCode=200;return res.end(JSON.stringify({ok:true,data:{id:'6b1c2e65-e46e-4764-b234-123456789abc',duplicate:true}}))}
    if(uploads===5){res.statusCode=409;return res.end(JSON.stringify({ok:false,error:{code:'MEDIA_QUOTA_EXCEEDED'}}))}
+   if(uploads===6){assert.equal(req.headers['content-type'],'font/woff2');res.statusCode=201;return res.end(JSON.stringify({ok:true,data:{id:'841c2e65-e46e-4764-b234-123456789abc'}}))}
    return setTimeout(()=>{if(!res.destroyed){res.statusCode=201;res.end(JSON.stringify({ok:true,data:{id:'ignored-after-abort'}}))}},1800);
   }
   if(url.pathname==='/image.png'){res.setHeader('content-type','image/png');return res.end(Buffer.from([137,80,78,71,13,10,26,10]))}
@@ -146,7 +147,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
  const file={name:'portrait.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=','base64')};
  await page.locator('#imageInput').setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
  await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
- await page.getByText(/PNG, JPG, GIF, WebP, MP3, OGG, WAV vagy WebM fájlt válassz/).waitFor();
+ await page.getByText(/PNG, JPG, GIF, WebP, MP3, OGG, WAV, WebM vagy WOFF2 fájlt válassz/).waitFor();
  assert.equal(uploads,0,'unsupported files must not reach the server');
  await page.locator('#imageInput').setInputFiles(file);
  await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
@@ -175,6 +176,11 @@ test('Admin image upload supports real progress, explicit retry and cancellation
  await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
  await page.getByText('A webhely médiakerete (95,4 MiB) megtelt.',{exact:true}).waitFor();
  assert.equal(uploads,5,'quota failures report the currently loaded site limit');
+ const fontBytes=await readFile(resolve(import.meta.dirname,'../../public/assets/sanci-v3/type/inter-latin.woff2'));
+ await page.locator('#imageInput').setInputFiles({name:'custom-font.woff2',mimeType:'font/woff2',buffer:fontBytes});
+ await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
+ await page.getByText('A médiafájl sikeresen bekerült a privát médiatárba.').waitFor();
+ assert.equal(uploads,6,'a accessible WOFF2 selection reaches the authenticated upload route with its font MIME');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile upload controls do not overflow');
  await page.setViewportSize({width:1366,height:900});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop upload controls do not overflow');

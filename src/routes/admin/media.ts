@@ -35,7 +35,8 @@ type MediaRow = {
 };
 
 const PLAYABLE_MIMES = ["audio/mpeg", "audio/ogg", "audio/wav", "video/webm"] as const;
-const MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES, "text/vtt"] as const;
+const PUBLIC_MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES, "text/vtt"] as const;
+const MEDIA_MIMES = [...PUBLIC_MEDIA_MIMES, "font/woff2"] as const;
 const MEDIA_ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const WEBVTT_LANGUAGE = /^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const validWebVttLanguage = (value: unknown): value is string => typeof value === "string" && WEBVTT_LANGUAGE.test(value);
@@ -68,6 +69,28 @@ function binaryMediaMime(bytes: Uint8Array): string | null {
   if (bytes.length >= 3 && String.fromCharCode(...bytes.subarray(0,3)) === "ID3") return "audio/mpeg";
   if (bytes.length >= 4 && bytes[0] === 255 && (bytes[1] & 0xe0) === 0xe0) return "audio/mpeg";
   if (bytes.length >= 4 && [0x1a,0x45,0xdf,0xa3].every((v,i)=>bytes[i]===v)) return "video/webm";
+  // WOFF2 begins with a fixed 48-byte header. Check its self-reported length,
+  // table count and compressed payload bounds before registering a private
+  // font asset; a filename or browser-supplied MIME is never sufficient.
+  if (bytes.length >= 48 && String.fromCharCode(...bytes.subarray(0,4)) === "wOF2") {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const length = view.getUint32(8, false);
+    const tableCount = view.getUint16(12, false);
+    const reserved = view.getUint16(14, false);
+    const sfntSize = view.getUint32(16, false);
+    const compressedSize = view.getUint32(20, false);
+    const metadataOffset = view.getUint32(28, false);
+    const metadataLength = view.getUint32(32, false);
+    const metadataOriginalLength = view.getUint32(36, false);
+    const privateOffset = view.getUint32(40, false);
+    const privateLength = view.getUint32(44, false);
+    const boundedBlock = (offset: number, blockLength: number) =>
+      blockLength === 0 ? offset === 0 : offset >= 48 && offset <= length && blockLength <= length - offset;
+    if (length === bytes.length && tableCount > 0 && reserved === 0 && sfntSize > 0 &&
+        compressedSize > 0 && compressedSize <= length - 48 &&
+        ((metadataLength === 0 && metadataOriginalLength === 0) || (metadataLength > 0 && metadataOriginalLength > 0)) &&
+        boundedBlock(metadataOffset, metadataLength) && boundedBlock(privateOffset, privateLength)) return "font/woff2";
+  }
   return null;
 }
 
@@ -1318,7 +1341,7 @@ export async function publishedMediaRoute(request: Request, env: Env, siteId: st
   const row = await env.DB.prepare(
     "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
   ).bind(normalizedAssetId, siteId).first<MediaRow>();
-  if (!row || row.archived_at || !(MEDIA_MIMES as readonly string[]).includes(row.mime_type)) return error("MEDIA_NOT_FOUND", 404);
+  if (!row || row.archived_at || !(PUBLIC_MEDIA_MIMES as readonly string[]).includes(row.mime_type)) return error("MEDIA_NOT_FOUND", 404);
   // The owner's approved SANCI wordmark is a canonical-site public shell asset.
   // It is not page content, so authorizing it cannot depend on a page Publish.
   // Scope the one explicit identity asset to the default site only. All other

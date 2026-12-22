@@ -17,7 +17,7 @@ test('the authenticated media admin entry and retention module request the refre
     readFile(resolve(import.meta.dirname,'../public/admin-media.html'),'utf8'),
     readFile(resolve(import.meta.dirname,'../public/assets/admin-media.js'),'utf8')
   ]);
-  const version='20261123-d06-retention-refresh-cursor-v1',entryVersion='20261218-media-quota-validation-v1';
+  const version='20261123-d06-retention-refresh-cursor-v1',entryVersion='20261222-res013-private-woff2-v1';
   assert.match(html,new RegExp(`<script type="module" src="/assets/admin-media\\.js\\?v=${entryVersion}"></script>`),
     'the protected media-admin HTML must request the cache-keyed entry');
   assert.match(entry,new RegExp(`from "\\./admin-media-retention\\.js\\?v=${version}"`),
@@ -25,8 +25,8 @@ test('the authenticated media admin entry and retention module request the refre
   assert.match(entry,/admin-media-organization\.js\?v=20261212-v3-organization/,'the entry requests the new organization workflow');
   assert.match(entry,/admin-media-retention-actions\.js\?v=20261208-library-usage-v1/);
   assert.match(entry,/admin-media-integrity\.js\?v=20261216-safe-svg-v1/,'the cache-keyed entry requests the explicit media-recovery controller');
-  assert.match(html,/accept="[^"]*image\/svg\+xml/u,'the upload control exposes the server-approved SVG format');
-  assert.match(entry,/const supported = new Set\(\[[^\]]*image\/svg\+xml/u,'the upload controller accepts the supported SVG MIME');
+  assert.match(html,/accept="[^"]*image\/svg\+xml[^"]*font\/woff2/u,'the upload control exposes the server-approved SVG and WOFF2 formats');
+  assert.match(entry,/const supported = new Set\(\[[^\]]*image\/svg\+xml[^\]]*font\/woff2/u,'the upload controller accepts the supported SVG and WOFF2 MIME types');
 });
 
 test('the Editor and public renderer release tokens bust the structured accessibility assets',async()=>{
