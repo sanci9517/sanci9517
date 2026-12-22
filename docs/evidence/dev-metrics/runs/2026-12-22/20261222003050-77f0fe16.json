@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261222003050-77f0fe16",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-22T00:30:50.922Z",
+  "finished_at": "2026-12-22T00:39:58.006Z",
+  "wall_seconds": 547,
+  "paused_seconds": 0,
+  "measured_seconds": 547,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Decorative media authoring, accessibility validation, save/reload/publish browser workflow, full Editor and plan gates passed; exact-SHA CI/deploy verification follows.",
+  "evidence": [
+    "docs/evidence/editor-d06-decorative-media-2026-12-22.md"
+  ],
+  "checks": "editor-content-77; editor-accessible-icon-label; browser-media-source-switch-6; media-148; editor-768; typecheck; web013-gate; plan-contract-22; traceability-396; canonical-plan; wrangler-dry-run",
+  "started_revision": "f82ecad6b3d5c298e0b5c6ea74e6045a5f5d3a20",
+  "finished_revision": "f82ecad6b3d5c298e0b5c6ea74e6045a5f5d3a20",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

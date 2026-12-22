@@ -21,7 +21,11 @@
 
 ## Kiadás
 
-Runtime commit, exact-SHA CI, Worker verzió/forgalom és production source-smoke adatai a kiadás ellenőrzése után kerülnek ide.
+- Runtime commit: `ffc59ada3944c092478550e30c8d0be136385204` (`v2/foundation`).
+- Cloudflare Worker #4922, version `ce1e1a3f-8a4d-426a-984e-fe97b023bd3a`, deployment `986e1d32-a131-4eeb-bbdc-3256f5fca72c`: **100%**.
+- Production `/api/health?release=<SHA>` — HTTP **200**; Worker source-smoke #1031 **PASS** a commit módosított publikus assetjeire.
+- Exact-SHA Editor Core #4527 — **PASS**, a főjob és mind a 16 böngészőshard sikeres. F0 #2800, Twitch Integration #3897, Canonical Creator Platform Plan #1781 és Active Point Audit #1330 — **PASS**. A Twitch workflow deploy-lépése kihagyottként szerepelt; a külön Cloudflare ellenőrzés igazolta a legfrissebb 100%-os verziót és a módosított publikus assetek egyezését, ezért deployt nem ismételtem.
+- `docs/evidence/dev-metrics/runs/2026-12-22/20261222003050-77f0fe16.json` — 547 másodperces fejlesztési blokk.
 
 ## Korlát
 
