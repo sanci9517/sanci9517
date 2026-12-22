@@ -6,7 +6,7 @@
  */
 
 import {replacePageMediaReferences} from './media-reference-replacement.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
 import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1';
@@ -17,7 +17,7 @@ import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeStatePatch} from './state-styles.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';

@@ -68,13 +68,13 @@ export async function publishedSanciShell(env:Env,siteId:string):Promise<boolean
 
 const MAX_SANCI_FIXED_PAGE_BYTES=65536;
 const STATIC_SHELL_ASSETS=[
- '<link rel="stylesheet" href="/editor-v2/element-content.css?v=20261208-editor-d-function-v3">',
+ '<link rel="stylesheet" href="/editor-v2/element-content.css?v=20261208-editor-d-function-v3&youtube-feed=v1">',
  '<link rel="stylesheet" href="/editor-v2/motion-keyframes.css?v=20261208-editor-d-function-v3">',
  '<link rel="stylesheet" href="/assets/sanci-native-route.css?v=20261205-route-shell-v1">',
  '<link rel="stylesheet" href="/editor-v2/sanci-site-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/sanci-static-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/schedule-compact.css?v=20261215-mobile-week-v1">',
- '<script type="module" src="/assets/page-renderer.js?v=20261222-res013-font-registry-v1&responsive-assets=v1&media-captions=v2"></script>'
+ '<script type="module" src="/assets/page-renderer.js?v=20261222-res013-font-registry-v1&responsive-assets=v1&media-captions=v2&youtube-feed=v1"></script>'
 ].join('');
 /** Attach only inert published Page Model data to the repository-owned fixed
  * asset. Original main content, scripts and fallback chrome remain byte-for-

@@ -1,5 +1,6 @@
 import {creatorSchedulePublication} from './creator-schedule-publication';
 import {publicScheduleRoute} from "../public/schedule";
+import {publicYoutubeFeed} from "../public/youtube-feed";
 import {adminPresentationRoute} from '../admin/presentation';
 import {loadPresentation} from '../../core/site-presentation';
 import {draftPreviewErrorHtml,withDraftPreviewHeaders} from '../../core/draft-preview';
@@ -728,10 +729,16 @@ export function creatorEntryReady(url:URL,env:Env,hostSite:string){
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/editor-schedule','/published-schedule','/media','/preview','/page-management','/editor-templates','/editor-components','/forms','/navigation','/editor-preferences'].some(path=>url.pathname.endsWith(path)))||
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/editor-schedule','/published-schedule','/published-youtube-feed','/media','/preview','/page-management','/editor-templates','/editor-components','/forms','/navigation','/editor-preferences'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
+  const publicYoutube=path.match(/^\/creator\/([a-z0-9-]+)\/published-youtube-feed$/);
+  if(publicYoutube&&handle(publicYoutube[1])){
+   const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicYoutube[1]).first<{id:string}>();
+   if(!site)return unavailable();
+   return publicYoutubeFeed(request,env,site.id);
+  }
   const publicCalendar=path.match(/^\/creator\/([a-z0-9-]+)\/published-schedule$/);
   if(publicCalendar&&handle(publicCalendar[1])&&request.method==='GET'){
    const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicCalendar[1]).first<{id:string}>();

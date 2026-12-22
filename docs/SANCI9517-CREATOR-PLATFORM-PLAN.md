@@ -4,6 +4,8 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
+**2026-12-22 — EDT-018 / EDT-020 / DYN-002 / INT-013:** natív, kapcsolt csatornához kötött YouTube automatikus videótár részforrás; [bizonyíték és korlátok](evidence/editor-youtube-public-feed-2026-12-22.md). Teljes elfogadás OPEN.
+
 **2026-12-21 — EDT-041:** [piszkozat](evidence/editor-d06-creator-page-create-2026-12-21.md).
 
 **2026-12-20–22. — Editor-részkiadások és korlátok:** [megőrzött részletek](evidence/editor-current-state-dec20-22-2026.md).
@@ -23,9 +25,9 @@
 **2026-12-22 — EDT-018 média:** Card-projection marker javítva; Video/Audio WebVTT tenant és külön publikálási ellenőrzése megőrizve. [Bizonyíték](evidence/editor-d06-card-public-renderer-projection-2026-12-22.md). D-06, Editor OPEN.
 
 
-**2026-12-21 — EDT-018 / EDT-020 kézi éles próba:** a tulajdonos **10/10** ellenőrzést PASS-ra jelentett. A Carousel desktop/tablet/mobil egyedi arányai mentés és újratöltés után is megmaradtak; a hibás `21:1` értéket az Editor elutasította. A heti Adásrend napválasztása, üres/adásos állapotai, billentyűzetes kezelése és hétnapos rácsa szintén PASS. Mindkét piszkozat vissza lett állítva, publikálás nem történt. [Carousel](evidence/editor-d06-carousel-custom-aspect-ratio-2026-12-21.md), [Adásrend](evidence/editor-d06-schedule-day-layout-2026-12-21.md). Ezek a részpróbák nem igazolják a teljes EDT-018, EDT-020, D-06 vagy Visual Editor elfogadást.
+**2026-12-21 — EDT-018 / EDT-020:** tulajdonosi kézi éles próba 10/10 PASS; [teljes megőrzött bejegyzés](evidence/editor-current-state-dec20-22-2026.md).
 
-**2026-12-21 — EDT-018 / SEC-005 Embed URL metadata:** a publikus Embed markup most kizárólag a validált szolgáltatót és videóazonosítót adja ki; Vimeo lejátszáshoz csak a validált megosztási hash marad meg. A tesztelt, lejátszáshoz nem szükséges URL-query adatok nem kerülnek ki, a mentett piszkozat és az Inspector forrásértéke változatlan. [Teszt- és release-bizonyíték](evidence/editor-d06-embed-source-minimization-2026-12-21.md). A teljes EDT-018, D-06 és Visual Editor elfogadása OPEN.
+**2026-12-21 — EDT-018 / SEC-005:** Embed URL metadata minimalizálás; [teljes megőrzött bejegyzés](evidence/editor-current-state-dec20-22-2026.md).
 
 **Kötelező platformelv (2026-12-14, OPEN).** Minden meglévő és új modul többfelhasználós. Az ellenőrzött regisztráció automatikusan létrehozza a Creator saját munkaterét, webcímét és elkülönített szolgáltatásait. A második Creator teljes folyamatát az első eredménycsoportban kell igazolni a Visual Editorral együtt. A részletes követelményeket és az elfogadási próbát a 48.A rögzíti. A közös V3 Admin minden meglévő és új alkotói fióknak ugyanazt a kiadott funkciókészletet adja a saját munkaterén, a regisztráció módjától és a webhely címétől függetlenül. Külön korlátozott Creator-admin nem lehet végállapot.
 
@@ -126,7 +128,7 @@ A jelenlegi 77.44.7.D prioritás, a Visual Editor önálló dizájnszerződése,
 
 **2026-12-16 — QA-18 W13-01 mentés utáni előnézet automated follow-up:** a kétfiókos Miniflare D1/R2 + Chromium munkaterület-próba most a normál popupot is ellenőrzi: a piszkozat mentése `publish:false`, a megnyíló Creator előnézet URL-je a mentési válasz pontos revízióját tartalmazza, a kötött iframe 200-zal a mentett tartalmat rendereli, a látogatói útvonal pedig továbbra 404. A popup-blokkolt fallback és egy korábbi kötés 409-es elutasítása ugyanabban a regresszióban marad. Célzott teszt 1/1 PASS. [Automated evidence és korlátok](evidence/editor-w13-immediate-save-preview-2026-12-16.md). Ez nem igazolja a 2026-12-10-i egyedi kézi 409 okát; W13-01 fizikai acceptance, D-06 és a teljes Editor továbbra OPEN / NOT CERTIFIED.
 
-**2026-12-22 — EDT-011 route-anchor leltár:** tenant fejléc/lábléc draft és published vizsgálat; query-redakció, fail-closed, csak olvasás. `ade26b7`, Worker `fbe2c3fa` 100%, health/hash és CI PASS. [Release](evidence/editor-layer-navigation-route-references-2026-12-22.md). `fd6c475` javítja a Creator `/tina` útvonalat/hiányzó horgonyt; tulajdonosi próba PASS, mindkét link query nélkül jelent meg, majd eredeti piszkozat visszaállítva publikálás nélkül. [Manual](evidence/editor-d06-creator-navigation-route-manual-2026-12-22.md). D-06 OPEN.
+**2026-12-22 — EDT-011:** route-anchor leltár, igazolt részkiadás; [teljes megőrzött bejegyzés](evidence/editor-current-state-dec20-22-2026.md).
 
 ---
 

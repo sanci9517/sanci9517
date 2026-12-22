@@ -13,3 +13,12 @@ A rövid kanonikus tervből változtatás nélkül áthelyezett bizonyítéki r�
 **2026-12-20 — EDT-011 törlési függőségi előnézet (részkiadás):** Page Action célfüggőségek láthatók; hibás hierarchiánál fail-closed. `d4bdf6c`, Worker `013a68c1` 100%, CI és kiadásellenőrzések PASS. [Bizonyíték](editor-d06-layer-deletion-preview-2026-12-20.md). Teljes referencia-katalógus OPEN.
 
 **2026-12-20 — EDT-011 törlési preview (részkiadás):** hibás Action-lista leállítja a törlést. `9007774`, Worker `7d4e4bfe` 100%, tesztek és CI PASS. [Bizonyíték](editor-d06-deletion-preview-fail-closed-2026-12-20.md). Teljes Editor OPEN / NOT CERTIFIED.
+
+
+## 2026-12-22 – kanonikus bejegyzések szó szerinti megőrzése a méretkapuhoz
+
+**2026-12-21 — EDT-018 / EDT-020 kézi éles próba:** a tulajdonos **10/10** ellenőrzést PASS-ra jelentett. A Carousel desktop/tablet/mobil egyedi arányai mentés és újratöltés után is megmaradtak; a hibás `21:1` értéket az Editor elutasította. A heti Adásrend napválasztása, üres/adásos állapotai, billentyűzetes kezelése és hétnapos rácsa szintén PASS. Mindkét piszkozat vissza lett állítva, publikálás nem történt. [Carousel](evidence/editor-d06-carousel-custom-aspect-ratio-2026-12-21.md), [Adásrend](evidence/editor-d06-schedule-day-layout-2026-12-21.md). Ezek a részpróbák nem igazolják a teljes EDT-018, EDT-020, D-06 vagy Visual Editor elfogadást.
+
+**2026-12-21 — EDT-018 / SEC-005 Embed URL metadata:** a publikus Embed markup most kizárólag a validált szolgáltatót és videóazonosítót adja ki; Vimeo lejátszáshoz csak a validált megosztási hash marad meg. A tesztelt, lejátszáshoz nem szükséges URL-query adatok nem kerülnek ki, a mentett piszkozat és az Inspector forrásértéke változatlan. [Teszt- és release-bizonyíték](evidence/editor-d06-embed-source-minimization-2026-12-21.md). A teljes EDT-018, D-06 és Visual Editor elfogadása OPEN.
+
+**2026-12-22 — EDT-011 route-anchor leltár:** tenant fejléc/lábléc draft és published vizsgálat; query-redakció, fail-closed, csak olvasás. `ade26b7`, Worker `fbe2c3fa` 100%, health/hash és CI PASS. [Release](evidence/editor-layer-navigation-route-references-2026-12-22.md). `fd6c475` javítja a Creator `/tina` útvonalat/hiányzó horgonyt; tulajdonosi próba PASS, mindkét link query nélkül jelent meg, majd eredeti piszkozat visszaállítva publikálás nélkül. [Manual](evidence/editor-d06-creator-navigation-route-manual-2026-12-22.md). D-06 OPEN.

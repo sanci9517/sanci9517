@@ -1,4 +1,4 @@
-import {normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
 import {renderRichTextEditor,richTextToPlainText,richTextEditorToDocument,readRichTextInlineContainer} from './richtext-engine.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {textOffsetWithin} from './richtext-selection-offset.js';
 import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
