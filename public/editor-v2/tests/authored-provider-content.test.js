@@ -113,6 +113,14 @@ test('adaptive Twitch is a native opt-in with inert author view and safe immedia
  const valid={source:'https://www.twitch.tv/TwItChDeV',adaptiveTwitch:true};
  assert.equal(providerDefaults('twitch').adaptiveTwitch,false);
  assert.equal(providerDefaults('twitch').rememberTwitchConsent,false);
+ assert.equal(providerDefaults('twitch').compactTwitchArena,false);
+ assert.equal(providerDefaults('twitch').mobileTwitchArenaViewport,false);
+ assert.match(html('twitch',{...valid,rememberTwitchConsent:true,compactTwitchArena:true,mobileTwitchArenaViewport:true}),/data-embed-mobile-arena="true"/);
+ assert.doesNotMatch(html('twitch',{...valid,rememberTwitchConsent:true,mobileTwitchArenaViewport:true}),/data-embed-mobile-arena/);
+ assert.equal(providerIssue('twitch',withProps('twitch',{...valid,mobileTwitchArenaViewport:'yes'})).field,'mobileTwitchArenaViewport');
+ assert.equal(providerIssue('twitch',withProps('twitch',{...valid,compactTwitchArena:'yes'})).field,'compactTwitchArena');
+ assert.match(html('twitch',{...valid,rememberTwitchConsent:true,compactTwitchArena:true}),/data-embed-compact-twitch="true"/);
+ assert.doesNotMatch(html('twitch',{...valid,compactTwitchArena:true}),/data-embed-compact-twitch/);
  assert.equal(providerIssue('twitch',withProps('twitch',{...valid,rememberTwitchConsent:'yes'})).field,'rememberTwitchConsent');
  assert.match(html('twitch',{...valid,rememberTwitchConsent:true}),/data-embed-remember-twitch="true"/);
  assert.doesNotMatch(html('twitch',{source:'twitchdev',rememberTwitchConsent:true}),/data-embed-remember-twitch/);

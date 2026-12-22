@@ -1,6 +1,6 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {normalizeAccessibility} from '../core/accessibility.js?v=20261203-editor-functional-batch-v1';
-import {contentAttributes} from '../core/authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v2';
+import {contentAttributes} from '../core/authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v3';
 
 export function renderAccessibilityFields(node,apply,{nodes=()=>({}),pending=()=>{}}={}){
  const root=document.createElement('div');root.className='accessibility-fields';

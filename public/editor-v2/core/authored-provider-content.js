@@ -1,7 +1,7 @@
 // Authored creator blocks share the existing project-owned provider and social
 // link contracts. No OAuth, remote metadata fetch, arbitrary iframe HTML or
 // visitor tracking is added here.
-import {EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource,renderEmbedHtml} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v2';
+import {EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource,renderEmbedHtml} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v3';
 import {SOCIAL_PLATFORMS,socialLinkUrl,renderSocialLinksHtml} from './social-links.js';
 
 const PLAYERS=Object.freeze({
@@ -26,7 +26,7 @@ export function providerFields(field){
     field('source',config.sourceLabel,'text',{max:2048,help:type==='shorts'?'Egyetlen YouTube Shorts videó hivatkozása vagy videóazonosítója. A rendszer nem kérdez le csatornaadatokat.':'Adj meg egy támogatott videólinket vagy azonosítót, ne HTML/iframe kódot.'}),
     field('title','Lejátszó címe','text',{max:140,help:'A látogatók és képernyőolvasók számára is érthető cím.'}),
     field('playerRatio','Videó arány','select',{options:ratioChoices,help:'A külső lejátszó csak a látogató kifejezett kattintására töltődik be.'}),
-    ...(type==='twitch'?[field('adaptiveTwitch','Alkalmazkodó Twitch-lejátszó','boolean',{help:'400 × 300 képponttól beleegyezéssel beágyazott lejátszó; kisebb helyen közvetlen Twitch megnyitás. A látogató engedélyezheti és bezárhatja.'}),field('rememberTwitchConsent','Twitch-engedély megjegyzése','boolean',{help:'Csak alkalmazkodó módban: a látogató kifejezett engedélye e böngészőben legfeljebb 180 napig érvényes, bármikor visszavonható.'})]:[])
+    ...(type==='twitch'?[field('adaptiveTwitch','Alkalmazkodó Twitch-lejátszó','boolean',{help:'400 × 300 képponttól beleegyezéssel beágyazott lejátszó; kisebb helyen közvetlen Twitch megnyitás. A látogató engedélyezheti és bezárhatja.'}),field('rememberTwitchConsent','Twitch-engedély megjegyzése','boolean',{help:'Csak alkalmazkodó módban: a látogató kifejezett engedélye e böngészőben legfeljebb 180 napig érvényes, bármikor visszavonható.'}),field('compactTwitchArena','Letisztult Twitch-nézet','boolean',{help:'Csak az alkalmazkodó, megjegyzett engedélyű lejátszó és hozzá kapcsolt chat esetében: engedélyezés után csak a Twitch tartalom és a közös bezárógomb látszik.'}),field('mobileTwitchArenaViewport','Twitch-aréna mobil nézet','boolean',{help:'Csak egyetlen, összekapcsolt letisztult Twitch-lejátszó és chat esetében: 375–415 px-es érintős álló kijelzőn az egész oldal 424 CSS képpontos böngésző-nézetet használ, nagyítás korlátozása nélkül. Kisebb kijelzőn közvetlen link, fekvő nézetben normál elrendezés.'})]:[])
   ]]);
   for(const [type,config] of Object.entries(LINKS))entries.push([type,[
     field('source',config.sourceLabel,'text',{max:2048,help:type==='discord'?'Hivatalos https://discord.gg/… vagy https://discord.com/invite/… meghívó. Nem jelenít meg privát szerveradatokat.':'Hivatalos https://www.tiktok.com/@… profil vagy videó. A blokk nem tölt be külső widgetet.'}),
@@ -39,7 +39,7 @@ export function providerFields(field){
 export function providerDefaults(type){
   if(owns(PLAYERS,type)){
     const config=PLAYERS[type];
-    return {source:'',title:config.title,playerRatio:config.ratio,...(type==='twitch'?{adaptiveTwitch:false,rememberTwitchConsent:false}:{}),...(type==='iframe'?{embedProvider:'youtube'}:{})};
+    return {source:'',title:config.title,playerRatio:config.ratio,...(type==='twitch'?{adaptiveTwitch:false,rememberTwitchConsent:false,compactTwitchArena:false,mobileTwitchArenaViewport:false}:{}),...(type==='iframe'?{embedProvider:'youtube'}:{})};
   }
   if(owns(LINKS,type))return {source:'',title:LINKS[type].title,newWindow:true};
   return {};
@@ -85,6 +85,8 @@ function playerConfig(type,p){
   }catch(error){return {issue:{field:'source',message:error.message||'Érvénytelen videóhivatkozás.'}}}
   const title=cleanLabel(p.title,140);
   if(!title)return {issue:{field:'title',message:'Adj meg érthető, legfeljebb 140 karakteres lejátszócímet.'}};
+  if(type==='twitch'&&Object.hasOwn(p,'mobileTwitchArenaViewport')&&typeof p.mobileTwitchArenaViewport!=='boolean')return {issue:{field:'mobileTwitchArenaViewport',message:'Válassz érvényes mobil Twitch-nézetet.'}};
+  if(type==='twitch'&&Object.hasOwn(p,'compactTwitchArena')&&typeof p.compactTwitchArena!=='boolean')return {issue:{field:'compactTwitchArena',message:'Válassz érvényes Twitch-nézetet.'}};
   if(type==='twitch'&&Object.hasOwn(p,'rememberTwitchConsent')&&typeof p.rememberTwitchConsent!=='boolean')return {issue:{field:'rememberTwitchConsent',message:'Válassz érvényes Twitch-engedélyezési módot.'}};
   if(type==='twitch'&&Object.hasOwn(p,'adaptiveTwitch')&&typeof p.adaptiveTwitch!=='boolean')return {issue:{field:'adaptiveTwitch',message:'Válassz érvényes Twitch-megjelenítést.'}};
   if(!EMBED_RATIOS.includes(p.playerRatio))return {issue:{field:'playerRatio',message:'Válassz támogatott videóarányt.'}};
@@ -115,7 +117,7 @@ export function providerHtml(node,p,{esc,editor=false}){
     return '<div class="visual-embed-empty">'+esc(editor?issue.message:'Ez a külső tartalom jelenleg nem érhető el.')+'</div>';
   }
   if(owns(PLAYERS,type)){
-    return renderEmbedHtml(playerConfig(type,p).value,{editor,sandbox:true,adaptiveTwitch:type==='twitch'&&p.adaptiveTwitch===true,rememberTwitchConsent:type==='twitch'&&p.rememberTwitchConsent===true});
+    return renderEmbedHtml(playerConfig(type,p).value,{editor,sandbox:true,adaptiveTwitch:type==='twitch'&&p.adaptiveTwitch===true,rememberTwitchConsent:type==='twitch'&&p.rememberTwitchConsent===true,compactTwitchArena:type==='twitch'&&p.compactTwitchArena===true,mobileTwitchArenaViewport:type==='twitch'&&p.mobileTwitchArenaViewport===true});
   }
   const href=providerLinkUrl(type,p.source),title=cleanLabel(p.title,70);
   if(editor){
