@@ -368,11 +368,11 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  const elementContentVersion='20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1&next-type=v1';
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
- const authoredContentVersion='20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v1';
+ const authoredContentVersion='20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v2';
  assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion);
  for(const source of [templates,renderer,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion);
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
- assert.ok(worker.includes('page-renderer.js?v=20261222-d06-font-inherit-v2'));assert.match(worker,/page-renderer\.js\?v=[^"']+&twitch-adaptive=v1/);
+ assert.ok(worker.includes('page-renderer.js?v=20261222-d06-font-inherit-v2'));assert.match(worker,/page-renderer\.js\?v=[^"']+&twitch-adaptive=v2/);
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
 });
 
@@ -415,7 +415,7 @@ test('editor lifecycle, counter and structured-text release is transitive across
  for(const edge of links)if(embedClosure.has(edge.to)){
   const source=await readFile(edge.from,'utf8');
   const references=[...source.matchAll(/([./][^\s"'<>]*?\.js)\?v=([^\s"'<>;]+)/g)].filter(match=>(match[1].startsWith('/')?resolve(publicRoot,match[1].slice(1)):resolve(dirname(edge.from),match[1]))===edge.to);
-  assert.ok(references.length&&references.every(match=>match[2].includes('&twitch-adaptive=v1')),relative(publicRoot,edge.from)+' -> adaptive Twitch cache');
+  assert.ok(references.length&&references.every(match=>match[2].includes('&twitch-adaptive=v2')),relative(publicRoot,edge.from)+' -> adaptive Twitch cache');
  }
  for(const edge of links)if(embedClosure.has(edge.to))assert.equal(edge.version,(edge.to===resolve(publicRoot,'assets/page-renderer.js')||edge.to===resolve(root,'app.js')||edge.to===resolve(root,'core/canvas-engine.js')&&(edge.from===resolve(root,'app.js')||edge.from===resolve(publicRoot,'assets/page-renderer.js'))) ?'20261222-d06-font-inherit-v2':'20261222-res013-font-registry-v2',relative(publicRoot,edge.from)+' -> refreshed Embed cache');
  const closure=new Set(['core/carousel-drag.js','core/element-content.js','ui/structured-inspector.js','ui/component-usage.js','core/carousel-rotation.js','core/property-registry.js','core/canvas-engine.js','core/inspector-style-contract.js','core/style-snapshot.js','core/layout-presets.js','core/design-audit.js','core/authored-live-content.js','core/domain-source.js','core/page-text-replace.js','core/page-interactions.js','core/authored-content.js','ui/page-interaction-controls.js','ui/forms-inspector.js','core/component-instances.js','app.js','core/motion-batch.js','core/richtext-engine.js','core/richtext-import.js','core/richtext-paste.js','ui/component-library.js','core/canvas-alignment-account.js','core/canvas-alignment-preferences-contract.js','core/page-catalog-filter.js','core/page-reference-usages.js','core/media-reference-navigation.js','ui/media-reference-navigation.js','core/media-reference-replacement.js','ui/media-reference-replacement.js','core/motion-keyframes.js','ui/motion-keyframes.js','core/shared-motion-timeline.js','ui/shared-motion-timeline.js','core/state-styles.js','core/richtext-table-operations.js','core/richtext-table-clipboard.js','core/table-tsv.js','core/form-conditions.js','core/form-appearance.js','core/canvas-alignment.js','core/canvas-resize-geometry.js'].map(x=>resolve(root,x)));

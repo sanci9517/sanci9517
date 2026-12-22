@@ -1,7 +1,7 @@
 /* One-page, draft-only media reference replacement plan. Not a binary repair,
  * cross-page migration, string search/replace, or publishing operation. */
 import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
-import {IMAGE_MIMES,PLAYABLE_MEDIA_MIMES} from './authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v1';
+import {IMAGE_MIMES,PLAYABLE_MEDIA_MIMES} from './authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v2';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 const MAX_VISITS=20000,MAX_DEPTH=24,MAX_REFERENCES=200,MAX_SOURCES=200;

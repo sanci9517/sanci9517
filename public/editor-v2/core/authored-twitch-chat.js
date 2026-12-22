@@ -82,16 +82,29 @@ export function twitchChatHtml(node,props,{esc,id,editor=false,preview=false}){
 const activeRoots = new WeakMap();
 function prepareHost(host,view){
   const button=host.querySelector('[data-twitch-chat-toggle]'),frame=host.querySelector('[data-twitch-chat-frame]'),
-    fallback=host.querySelector('[data-twitch-chat-fallback]'),status=host.querySelector('[data-twitch-chat-status]');
+    fallback=host.querySelector('[data-twitch-chat-fallback]'),status=host.querySelector('[data-twitch-chat-status]'),notice=host.querySelector('.creator-twitch-chat-notice');
   if(!button||!frame||!fallback||!status)return null;
   const channel=login(host.dataset.twitchChatChannel),label=title(host.dataset.twitchChatTitle);
   const externalUrl=channelUrl(channel);
   if(!channel||!label||!externalUrl)return null;
-  const state={preview:false,button,frame,fallback,status,consentScope:null,readConsent:null,manualClosed:false};
+  const state={preview:false,button,frame,fallback,status,consentScope:null,readConsent:null,manualClosed:false,rememberJoint:null,adaptiveRemember:false};
   const text=value=>{if(status.textContent!==value)status.textContent=value};
+  const syncNotice=()=>{
+    if(!notice)return;
+    const jointlyRemembered=state.adaptiveRemember&&!frame.hidden;
+    notice.hidden=jointlyRemembered;status.hidden=jointlyRemembered;
+    if(jointlyRemembered)return;
+    const message=state.rememberJoint?'A lejátszó és chat a Twitchhez kapcsolódik (sütiket használhat). Engedélyezés e böngészőben 180 napra, bármikor visszavonható.':CONSENT_MESSAGE;
+    if(notice.textContent!==message)notice.textContent=message;
+    const buttonLabel=state.rememberJoint?'Twitch-lejátszó és chat engedélyezése 180 napra':'Chat betöltése';
+    if(frame.hidden&&button.textContent!==buttonLabel)button.textContent=buttonLabel;
+  };
+  const configureRemember=(callback)=>{
+    state.adaptiveRemember=true;state.rememberJoint=typeof callback==='function'?callback:null;syncNotice();
+  };
   const collapse=({restoreFocus=false}={})=>{
     if(frame.childElementCount)frame.replaceChildren();
-    frame.hidden=true;button.setAttribute('aria-expanded','false');button.textContent='Chat betöltése';
+    frame.hidden=true;button.setAttribute('aria-expanded','false');button.textContent='Chat betöltése';syncNotice();
     if(restoreFocus&&fallback.hasAttribute('href'))fallback.focus({preventScroll:true});
   };
   const chatUrl=()=>buildTwitchChatUrl(channel,view.location.hostname,view.location.protocol);
@@ -127,7 +140,7 @@ function prepareHost(host,view){
     // Set source only here, after the actual consent event and all checks.
     iframe.src=url;
     frame.replaceChildren(iframe);frame.hidden=false;
-    button.setAttribute('aria-expanded','true');button.textContent='Chat bezárása';
+    button.setAttribute('aria-expanded','true');button.textContent='Chat bezárása';syncNotice();
     text('A Twitch-chat beágyazása aktív.');
     return true;
   };
@@ -136,15 +149,15 @@ function prepareHost(host,view){
     if(!(event instanceof view.Event)||!event.isTrusted)return false;
     state.manualClosed=false;return openFrame();
   };
-  const openRemembered=()=>!state.manualClosed&&state.readConsent?.(view,state.consentScope,channel)==='joint'&&openFrame();
+  const openRemembered=(remember=false)=>!state.manualClosed&&state.readConsent?.(view,state.consentScope,channel,remember)==='joint'&&openFrame();
   const close=()=>{state.manualClosed=true;collapse();text('A Twitch-chat bezárva.')};
   const click=event=>{
     if(!event.isTrusted||!available()||button.disabled||!fit())return;
     if(!frame.hidden){close();return}
-    open(event);
+    if(open(event))state.rememberJoint?.(event);
   };
   button.addEventListener('click',click);
-  return {state,fit,available,open,openRemembered,close,channel,dispose:()=>{button.removeEventListener('click',click);collapse()}};
+  return {state,fit,available,open,openRemembered,close,configureRemember,channel,dispose:()=>{button.removeEventListener('click',click);collapse()}};
 }
 
 /** Call with the published canvas and its preview flag after every render.
@@ -192,6 +205,6 @@ export function activateTwitchChats(root,{preview=false,twitchConsentScope,readT
     const matches=[...runtime.hosts].filter(([host,entry])=>root.contains(host)&&host.dataset.twitchChatWithPlayer==='true'&&entry.channel===normalized&&!entry.state.preview);
     if(matches.length!==1)return {count:matches.length};
     const [[host,entry]]=matches;
-    return {count:1,host,available:entry.available,open:entry.open,openRemembered:entry.openRemembered,close:entry.close};
+    return {count:1,host,available:entry.available,open:entry.open,openRemembered:entry.openRemembered,close:entry.close,configureRemember:entry.configureRemember};
   };
 }

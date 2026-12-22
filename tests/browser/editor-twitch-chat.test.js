@@ -81,13 +81,13 @@ test('Twitch chat: real user consent only, narrow fallback, unload, no preview r
 
 
 test('native Editor and real public renderer: one trusted Twitch player click opens only its opted-in, eligible chat',async t=>{
- const make=(key,{optIn=true,channel='twitchdev',duplicate=false,duplicatePlayer=false,legacyAuto=false,hidePlayer=false,chatWidth=480,adaptive=false,playerWidth=480}={})=>{
+ const make=(key,{optIn=true,channel='twitchdev',duplicate=false,duplicatePlayer=false,legacyAuto=false,hidePlayer=false,chatWidth=480,adaptive=false,remember=false,playerWidth=480}={})=>{
   const page=createPage({id:'page-'+key,name:'Twitch fixture',slug:key}),root=page.nodes[page.rootId];
   if(adaptive)root.style={padding:'0px',margin:'0px',width:'100%'};
   const add=(type,id,props,width,metadata)=>{const node=createNode(type,{id,parentId:root.id,style:{width:'100%',maxWidth:width+'px',minWidth:'0'},props,metadata});page.nodes[node.id]=node;root.children.push(node.id)};
   if(!hidePlayer){
    if(legacyAuto)add('embed','player-'+key,{embedContent:{version:1,provider:'twitch-live',source:'TwItChDeV',title:'Élő lejátszó',ratio:'landscape',clickToLoad:false}},480,{embedContentVersion:1});
-   else add('twitch','player-'+key,{source:'https://www.twitch.tv/TwItChDeV',title:'Élő lejátszó',playerRatio:'landscape',...(adaptive?{adaptiveTwitch:true}:{})},playerWidth,{contentVersion:1});
+   else add('twitch','player-'+key,{source:'https://www.twitch.tv/TwItChDeV',title:'Élő lejátszó',playerRatio:'landscape',...(adaptive?{adaptiveTwitch:true,rememberTwitchConsent:remember}:{})},playerWidth,{contentVersion:1});
   }
   if(duplicatePlayer)add('twitch','other-player-'+key,{source:'twitchdev',title:'Második lejátszó',playerRatio:'landscape'},480,{contentVersion:1});
   add('twitchchat','chat-'+key,{channel,title:'Twitch beszélgetés',...(optIn?{loadWithPlayer:true}:{})},chatWidth,{contentVersion:1});
@@ -97,7 +97,7 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  const models={
   joint:make('joint'),separate:make('separate',{optIn:false}),mismatch:make('mismatch',{channel:'otherchannel'}),
   duplicate:make('duplicate',{duplicate:true}),duplicateplayer:make('duplicateplayer',{duplicatePlayer:true}),
-  automatic:make('automatic',{legacyAuto:true}),missing:make('missing',{hidePlayer:true}),smallchat:make('smallchat',{chatWidth:320}),adaptive:make('adaptive',{adaptive:true,playerWidth:1320,chatWidth:1320}),adaptiveOther:make('adaptiveOther',{adaptive:true,playerWidth:1320,chatWidth:1320})
+  automatic:make('automatic',{legacyAuto:true}),missing:make('missing',{hidePlayer:true}),smallchat:make('smallchat',{chatWidth:320}),adaptive:make('adaptive',{adaptive:true,playerWidth:1320,chatWidth:1320}),adaptiveOther:make('adaptiveOther',{adaptive:true,playerWidth:1320,chatWidth:1320}),remember:make('remember',{adaptive:true,remember:true,playerWidth:1320,chatWidth:1320}),rememberMismatch:make('rememberMismatch',{adaptive:true,remember:true,channel:'otherchannel',playerWidth:1320,chatWidth:1320}),rememberDuplicate:make('rememberDuplicate',{adaptive:true,remember:true,duplicate:true,playerWidth:1320,chatWidth:1320})
  };
  const pageFor=(doc)=>doc.pages[doc.activePageId],published=()=>pageFor(models.joint);
  let draft=structuredClone(models.joint),revision=1;
@@ -162,10 +162,12 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
  const adaptiveOption=editor.getByRole('checkbox',{name:'Alkalmazkodó Twitch-lejátszó'});
  assert.equal(await adaptiveOption.isChecked(),false);await adaptiveOption.check();
+ const rememberOption=editor.getByRole('checkbox',{name:'Twitch-engedély megjegyzése'});
+ assert.equal(await rememberOption.isChecked(),false);await rememberOption.check();
  assert.equal(await editor.locator('.visual-embed-player[data-embed-adaptive-twitch="true"] iframe').count(),0);
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
- assert.equal(pageFor(draft).nodes['player-joint'].props.adaptiveTwitch,true);assert.equal(published().nodes['player-joint'].props.adaptiveTwitch,undefined);
- await adaptiveOption.uncheck();await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(pageFor(draft).nodes['player-joint'].props.adaptiveTwitch,true);assert.equal(pageFor(draft).nodes['player-joint'].props.rememberTwitchConsent,true);assert.equal(published().nodes['player-joint'].props.adaptiveTwitch,undefined);
+ await rememberOption.uncheck();await adaptiveOption.uncheck();await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
  assert.deepEqual(requests,[]);
  const player=()=>pub.locator('#content-canvas button.visual-embed-load').first();
  const chat=()=>pub.locator('#content-canvas [data-twitch-chat-toggle]').first();
@@ -257,5 +259,57 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  await pub.goto(domain+'/p/adaptive?preview=1&embed=1',{waitUntil:'domcontentloaded'});await edge();await player().waitFor({state:'visible'});assert.equal(await playerFrames().count(),0);assert.equal(await chatFrames().count(),0);
  await adaptiveGo('adaptive',430);await playerFrames().waitFor({state:'attached'});await revoke().click();assert.equal(await playerFrames().count(),0);assert.equal(await chatFrames().count(),0);
  await adaptiveGo('adaptive',430);await player().waitFor({state:'visible'});assert.equal(await playerFrames().count(),0);assert.equal(await chatFrames().count(),0);
+ start=requests.length;
+ for(const key of ['rememberMismatch','rememberDuplicate']){
+  await adaptiveGo(key,390);await fallback().waitFor({state:'visible'});
+  assert.equal(await pub.getByRole('button',{name:'Twitch-lejátszó és chat engedélyezése 180 napra'}).count(),0);
+  assert.equal(await chatFrames().count(),0);assert.equal(requests.length,start);
+ }
+ for(const width of [320,390,430,667,1440]){
+  await adaptiveGo('remember',width);await (width<400?fallback():player()).waitFor({state:'visible'});
+  assert.equal(await playerFrames().count(),0);assert.equal(await chatFrames().count(),0);assert.equal(requests.length,start);
+ }
+ await adaptiveGo('remember',320);assert.equal(await pub.getByRole('button',{name:'Twitch-lejátszó és chat engedélyezése 180 napra'}).isVisible(),false);
+ await adaptiveGo('remember',390);
+ const narrowConsent=pub.getByRole('button',{name:'Twitch-lejátszó és chat engedélyezése 180 napra'});
+ await narrowConsent.waitFor({state:'visible'});
+ assert.match(await pub.locator('.creator-twitch-chat-notice').textContent(),/sütiket használhat/);
+ await narrowConsent.evaluate(el=>el.click());assert.equal(await chatFrames().count(),0);
+ await narrowConsent.click();await chatFrames().waitFor({state:'attached'});assert.equal(await playerFrames().count(),0);
+ await pub.setViewportSize({width:430,height:844});await playerFrames().waitFor({state:'attached'});await checkFrame();
+ const rememberedKey=await pub.evaluate(()=>Object.keys(localStorage).find(key=>key.startsWith('sanci:twitch-persistent-consent:')));
+ assert.ok(rememberedKey);
+ // New tab without inherited sessionStorage, same first-party persistent grant.
+ const fresh=await context.newPage();fresh.on('pageerror',error=>errors.push(error.message));await fresh.setViewportSize({width:430,height:844});
+ const freshOpen=async()=>{await fresh.goto(domain+'/p/remember',{waitUntil:'domcontentloaded'});await fresh.addStyleTag({content:'.wrap.content-page,#content-canvas{width:100%!important;max-width:none!important;margin:0!important;padding:0!important} main.page{padding-inline:0!important}'});};
+ const freshPlayer=fresh.locator('#content-canvas iframe.visual-embed-frame'),freshChat=fresh.locator('#content-canvas .creator-twitch-chat iframe');
+ await freshOpen();await freshPlayer.waitFor({state:'attached'});await freshChat.waitFor({state:'attached'});
+ assert.equal(await fresh.evaluate(()=>Object.keys(sessionStorage).filter(key=>key.includes('twitch-session-consent')).length),0);
+ await freshOpen();await freshPlayer.waitFor({state:'attached'});await freshChat.waitFor({state:'attached'});
+ await fresh.setViewportSize({width:390,height:844});await fresh.locator('a.visual-embed-adaptive-fallback').waitFor({state:'visible'});assert.equal(await freshPlayer.count(),0);await freshChat.waitFor({state:'attached'});
+ await fresh.setViewportSize({width:667,height:430});await freshPlayer.waitFor({state:'attached'});
+ // Scope/channel mismatch and unauthenticated preview never read a saved grant.
+ const modes=await fresh.evaluate(async()=>{
+  const {readTwitchSessionConsent:read}=await import('/editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v2');
+  return [read(window,{pageId:'page-remember',siteScope:''},'twitchdev',true),read(window,{pageId:'page-remember',siteScope:'/creator/other'},'twitchdev',true),read(window,{pageId:'page-remember',siteScope:''},'otherchannel',true),read(window,undefined,'twitchdev',true)];
+ });
+ assert.deepEqual(modes,['joint','','','']);
+ const previousDraft=draft;draft=structuredClone(models.remember);
+ const persistedBefore=await fresh.evaluate(key=>localStorage.getItem(key),rememberedKey);
+ await fresh.goto(domain+'/p/remember?preview=1&embed=1',{waitUntil:'domcontentloaded'});
+ await fresh.addStyleTag({content:'.wrap.content-page,#content-canvas{width:100%!important;max-width:none!important;margin:0!important;padding:0!important} main.page{padding-inline:0!important}'});
+ await fresh.locator('#content-canvas button.visual-embed-load').waitFor({state:'visible'});
+ assert.doesNotMatch(await fresh.locator('#content-canvas button.visual-embed-load').textContent(),/180 napra/);
+ assert.equal(await freshPlayer.count(),0);assert.equal(await freshChat.count(),0);
+ assert.equal(await fresh.evaluate(key=>localStorage.getItem(key),rememberedKey),persistedBefore);
+ draft=previousDraft;await freshOpen();await freshPlayer.waitFor({state:'attached'});await freshChat.waitFor({state:'attached'});
+ await fresh.getByRole('button',{name:'Twitch bezárása'}).click();await freshPlayer.waitFor({state:'detached'});await freshChat.waitFor({state:'detached'});
+ await playerFrames().waitFor({state:'detached'});await chatFrames().waitFor({state:'detached'});assert.equal(await pub.evaluate(key=>localStorage.getItem(key),rememberedKey),null);
+ await freshOpen();await fresh.locator('#content-canvas button.visual-embed-load').waitFor({state:'visible'});assert.equal(await freshPlayer.count(),0);
+ assert.match(await fresh.locator('#content-canvas button.visual-embed-load').getAttribute('aria-label'),/180 napra/);
+ // Expired grants fail closed on next hydration and are removed.
+ await fresh.evaluate(key=>localStorage.setItem(key,JSON.stringify({mode:'joint',issuedAt:Date.now()-180*86400000})),rememberedKey);
+ await freshOpen();await fresh.locator('#content-canvas button.visual-embed-load').waitFor({state:'visible'});assert.equal(await freshPlayer.count(),0);assert.equal(await freshChat.count(),0);assert.equal(await fresh.evaluate(key=>localStorage.getItem(key),rememberedKey),null);
+ await fresh.close();
  assert.deepEqual(errors,[]);
 });

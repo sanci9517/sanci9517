@@ -112,6 +112,11 @@ test('TikTok and Discord are real restricted external links, with no widget or i
 test('adaptive Twitch is a native opt-in with inert author view and safe immediate external fallback',()=>{
  const valid={source:'https://www.twitch.tv/TwItChDeV',adaptiveTwitch:true};
  assert.equal(providerDefaults('twitch').adaptiveTwitch,false);
+ assert.equal(providerDefaults('twitch').rememberTwitchConsent,false);
+ assert.equal(providerIssue('twitch',withProps('twitch',{...valid,rememberTwitchConsent:'yes'})).field,'rememberTwitchConsent');
+ assert.match(html('twitch',{...valid,rememberTwitchConsent:true}),/data-embed-remember-twitch="true"/);
+ assert.doesNotMatch(html('twitch',{source:'twitchdev',rememberTwitchConsent:true}),/data-embed-remember-twitch/);
+ assert.doesNotMatch(html('twitch',valid),/data-embed-remember-twitch/);
  assert.equal(providerIssue('twitch',withProps('twitch',{...valid,adaptiveTwitch:'true'})).field,'adaptiveTwitch');
  assert.equal(providerIssue('twitch',withProps('twitch',valid)),null);
  const publicHtml=html('twitch',valid);
