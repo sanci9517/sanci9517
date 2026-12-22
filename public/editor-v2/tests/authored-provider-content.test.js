@@ -20,7 +20,7 @@ test('all seven creator providers expose typed fields and incomplete drafts with
     assert.doesNotMatch(html(type),/<iframe|<a[\s>]|data-embed-provider/);
   }
   assert.equal(providerDefaults('shorts').playerRatio,'portrait');
-  assert.deepEqual(Object.keys(fields.iframe[0].options),['youtube','twitch-live','twitch-vod','vimeo','tiktok']);
+  assert.deepEqual(Object.keys(fields.iframe[0].options),['youtube','twitch-live','twitch-vod','vimeo','tiktok','tiktok-profile']);
   assert.deepEqual(providerDefaults('unknown'),{});
   assert.equal(providerIssue('unknown',{}),null);
   assert.equal(providerHtml({type:'unknown'},{},{esc}),null);

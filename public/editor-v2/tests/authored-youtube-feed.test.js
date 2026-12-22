@@ -11,3 +11,5 @@ test('client accepts only bounded public projection and known ids/types; never t
  const channelId='UCabcdefghijklmnopqrstuv',item={id:'AAAAAAAAAAA',title:'<safe>',kind:'short',publishedAt:'2026-12-20T00:00:00.000Z',url:'https://evil.test'},data={state:'ready',channelId,observedAt:new Date(now).toISOString(),items:[item]};
  const parsed=normalizeYoutubeFeedResponse({ok:true,data},now);assert.equal(parsed.items[0].title,'<safe>');assert.equal('url' in parsed.items[0],false);assert.equal(normalizeYoutubeFeedResponse({ok:true,data:{...data,items:[item,item]}},now),null);assert.equal(normalizeYoutubeFeedResponse({ok:true,data:{...data,items:[{...item,id:'javascript:'}]}},now),null);assert.equal(normalizeYoutubeFeedResponse({ok:true,data},now+7*60_000),null);
 });
+
+test('compact cards are opt-in and historical models stay valid',()=>{const {cardStyle,...old}=defaults;assert.equal(youtubeFeedIssue(type,old),null);assert.doesNotMatch(youtubeFeedHtml(node,old),/data-youtube-card-style/);assert.match(youtubeFeedHtml(node,{...defaults,cardStyle:'compact'}),/data-youtube-card-style/);assert.equal(youtubeFeedIssue(type,{...defaults,cardStyle:'bad'}).field,'cardStyle')});

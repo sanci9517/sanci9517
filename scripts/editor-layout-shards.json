@@ -25,7 +25,8 @@
       "tests/browser/editor-richtext-empty-selection.test.js",
       "tests/browser/editor-palette-info-hover.test.js",
       "tests/browser/editor-twitch-chat.test.js",
-      "tests/browser/editor-youtube-feed.test.js"
+      "tests/browser/editor-youtube-feed.test.js",
+      "tests/browser/editor-tiktok-profile.test.js"
     ],
     "preview": [
       "tests/browser/editor-draft-preview-binding.test.js"

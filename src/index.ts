@@ -1,3 +1,4 @@
+import {tiktokProfileWidget} from "./core/tiktok-profile-widget";
 import { pageLifecycleAccess } from "./core/auth/page-lifecycle-access";
 import {isYoutubeStudioStatic,youtubeStudioReadAllowed,isManagedChatbotStatic,tenantAdministrationAllowed,isTenantAdministrationSurface,twitchTenantManagementWriteAllowed,twitchTenantManagementExtraReadAllowed,twitchTenantManagementPinnedWriteAllowed,twitchTenantManagementNativeSettingsWriteAllowed,twitchTenantManagementInteractionsWriteAllowed,twitchTenantManagementPointsWriteAllowed,twitchTenantManagementModerationWriteAllowed,twitchTenantManagementChatWriteAllowed,twitchTenantManagementMediaWriteAllowed,twitchTenantManagementOAuthAllowed,twitchTenantAutoModReviewAllowed} from "./core/tenant-admin-boundary";
 import {requireSiteGrant} from "./core/auth/site-access";
@@ -153,6 +154,7 @@ export default {
     try{site=await resolveRequestSite(request,env);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503,headers:{"Cache-Control":"no-store"}}));throw cause;}
     if (!site) return previewFailure(new Response("Unknown site", { status: 421, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } }));
     const { siteId } = site;
+    if(pathname==="/widgets/tiktok-profile")return tiktokProfileWidget(request);
     if (env.CREATOR_SIGNUP_ORIGIN && (pathname === "/creator" || pathname.startsWith("/creator/"))) return creatorWorkspace(request,env,siteId);
     if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId));
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}

@@ -1,7 +1,7 @@
 // Authored creator blocks share the existing project-owned provider and social
 // link contracts. No OAuth, remote metadata fetch, arbitrary iframe HTML or
 // visitor tracking is added here.
-import {EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource,renderEmbedHtml} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource,renderEmbedHtml} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1';
 import {SOCIAL_PLATFORMS,socialLinkUrl,renderSocialLinksHtml} from './social-links.js';
 
 const PLAYERS=Object.freeze({
@@ -22,7 +22,7 @@ const cleanLabel=(value,max)=>typeof value==='string'&&value.trim().length>0&&va
 
 export function providerFields(field){
   const entries=Object.entries(PLAYERS).map(([type,config])=>[type,[
-    ...(type==='iframe'?[field('embedProvider','Videóplatform','select',{options:providerChoices,help:'Csak a jóváhagyott YouTube, Twitch, Vimeo és TikTok lejátszók használhatók. Tetszőleges iframe HTML vagy webcím nem engedélyezett.'})]:[]),
+    ...(type==='iframe'?[field('embedProvider','Videóplatform','select',{options:providerChoices,help:'Csak a jóváhagyott YouTube, Twitch, Vimeo és TikTok lejátszók, illetve a nyilvános TikTok-profil használható. Tetszőleges iframe HTML vagy webcím nem engedélyezett.'})]:[]),
     field('source',config.sourceLabel,'text',{max:2048,help:type==='shorts'?'Egyetlen YouTube Shorts videó hivatkozása vagy videóazonosítója. A rendszer nem kérdez le csatornaadatokat.':'Adj meg egy támogatott videólinket vagy azonosítót, ne HTML/iframe kódot.'}),
     field('title','Lejátszó címe','text',{max:140,help:'A látogatók és képernyőolvasók számára is érthető cím.'}),
     field('playerRatio','Videó arány','select',{options:ratioChoices,help:'A külső lejátszó csak a látogató kifejezett kattintására töltődik be.'})

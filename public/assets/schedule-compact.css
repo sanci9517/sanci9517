@@ -118,3 +118,6 @@
   .sanci-week-calendar .is-picker .sanci-week-strip-day small { display: none; }
   .sanci-week-calendar .sanci-week-picked > .sanci-week-day { padding: 8px; }
 }
+
+/* Author opted in: compact empty dates do not stretch to the height of event cards. */
+.sanci-week-calendar[data-schedule-compact-days="1"] .sanci-week-grid > .sanci-week-day:not(.has-events){align-self:start;min-height:0}

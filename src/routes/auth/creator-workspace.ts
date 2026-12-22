@@ -509,7 +509,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replace('Az adás borítója a publikus heti naptárkártyán jelenik meg. Ha más elrendezést szeretnél, a ', 'A borító a saját adminnaptáradban jelenik meg. Az oldalad szerkesztését a ')
    .replace(' az egész naptár oldalát alakíthatod.',' folytathatod.')
    .replace('Egy bejegyzés mentése nem indít adást.','A mentett adás privát. Az összes rögzített adás listájában külön közzéteheted az időpontot.')
-   .replace('/assets/admin-schedule.js?v=20261212-calendar-view-v1','/assets/admin-schedule.js?v=20261215-creator-schedule-publish-v3')
+   .replace('/assets/admin-schedule.js?v=20261212-calendar-view-v1&creator-layout=v1','/assets/admin-schedule.js?v=20261215-creator-schedule-publish-v3&creator-layout=v1')
    .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-recent-routes-v1');
   if(!await own())return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',

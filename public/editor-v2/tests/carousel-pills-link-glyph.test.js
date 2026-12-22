@@ -128,12 +128,12 @@ test('link and button glyph fields use only static decorative first-party SVG as
  const values=CONTENT_FIELDS.link.find(f=>f.key==='glyph').options;
  assert.deepEqual(CONTENT_FIELDS.button.find(f=>f.key==='glyph').options,values);
  const assets=readdirSync(new URL('../../assets/sanci-v3/glyphs/',import.meta.url));
- assert.deepEqual(Object.keys(values).filter(id=>id!=='none').map(id=>id+'.svg').sort(),assets.sort());
+ assert.deepEqual(Object.keys(values).filter(id=>id!=='none'&&!id.endsWith('-official')).map(id=>id+'.svg').sort(),assets.sort());
  for(const type of ['link','button']){
   const node=make(type,{text:'Shop <b>',href:'/shop/',target:'_self'});
   assert.equal(authoredNodeHtml(node),'Shop &lt;b&gt;');
   assert.equal(authoredNodeHtml({...node,props:{...node.props,glyph:'none'}}),'Shop &lt;b&gt;');
-  for(const glyph of Object.keys(values).filter(id=>id!=='none')){
+  for(const glyph of Object.keys(values).filter(id=>id!=='none'&&!id.endsWith('-official'))){
    const props=normalizeElementContent(node,{glyph});
    validateElementContent({...node,props});
    const expected='<img class="creator-link-glyph" src="/assets/sanci-v3/glyphs/'+glyph+'.svg" alt="" aria-hidden="true" loading="eager" decoding="async">Shop &lt;b&gt;';
@@ -143,6 +143,19 @@ test('link and button glyph fields use only static decorative first-party SVG as
   for(const glyph of ['https://evil.example/x.svg','../logo','"><script>alert(1)</script>','__proto__','constructor']){
    assert.throws(()=>normalizeElementContent(node,{glyph}),/Érvénytelen választás/);
    assert.equal(authoredNodeHtml({...node,props:{...node.props,glyph}}),'Shop &lt;b&gt;');
+  }
+  for(const [glyph,text,href,filename] of [
+   ['youtube-official','YouTube','https://www.youtube.com/@sanci','youtube-red-22.svg'],
+   ['twitch-official','Twitch','https://www.twitch.tv/sanci9517','twitch-glitch-white.svg'],
+   ['discord-official','Discord','https://discord.gg/example','discord-blurple.svg']
+  ]){
+   const linked=make(type,{text,href,glyph});
+   validateElementContent(linked);
+   const html=authoredNodeHtml(linked);
+   assert.match(html,/creator-link-glyph-official/);
+   assert.ok(html.includes('/assets/platform-marks/'+filename));
+   assert.equal(authoredNodeHtml(linked,{editor:true}),html);
+   assert.equal(authoredNodeHtml({...linked,props:{...linked.props,href:'/shop/'}}),text);
   }
   const malformed={toString(){throw Error('unsafe glyph object')}};
   assert.equal(authoredNodeHtml({...node,props:{...node.props,glyph:malformed}}),'Shop &lt;b&gt;');

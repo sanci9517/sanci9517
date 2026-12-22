@@ -3,7 +3,7 @@
  * routes are fixed same-origin public projections; no provider SDK or token.
  */
 import {normalizeScheduleConfig,SCHEDULE_LIMIT_MAX,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1';
-import {currentBudapestMonday,mondayOf,isScheduleCalendarExportable} from './schedule-week.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1';
+import {currentBudapestMonday,mondayOf,isScheduleCalendarExportable} from './schedule-week.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1';
 import {scheduleStartEpoch} from './schedule-time.js';
 import {safePublishedMediaUrl} from './element-content.js?v=20261222-res013-font-registry-v2';
 

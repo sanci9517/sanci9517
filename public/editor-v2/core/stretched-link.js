@@ -4,7 +4,7 @@
  * subtree before attributes are emitted; Canvas never emits these attributes.
  */
 import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
-import {resolveNodeStyle,needsRelativeOffsetPosition,safeCssText} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
+import {resolveNodeStyle,needsRelativeOffsetPosition,safeCssText} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1';
 import {hasStateStyles} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
 import {isVisibleOnDevice,VISIBILITY_DEVICES} from './visibility.js?v=20261205-runtime-parity-v1';
 

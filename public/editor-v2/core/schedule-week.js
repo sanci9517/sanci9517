@@ -147,7 +147,7 @@ export function renderScheduleWeek(items, weekStart, config = {}, today = curren
   }).join('')+'</ol>';
   const visibleDays=list?days.filter(day=>day.items.length):picked?[picked]:days;
   if(list&&config.order==='desc')visibleDays.reverse();
-  return `<div class="sanci-week-calendar" data-schedule-week-start="${start}" data-schedule-week-state="${state}" data-schedule-display-view="${selectedView}" aria-label="Heti adásrend">`+
+  return `<div class="sanci-week-calendar" data-schedule-week-start="${start}" data-schedule-week-state="${state}" data-schedule-display-view="${selectedView}"${config.compactEmptyDays===true?' data-schedule-compact-days="1"':''} aria-label="Heti adásrend">`+
     `<div class="sanci-week-toolbar"><div class="sanci-week-heading"><strong>${escapeHTML(heading)}</strong><span>${escapeHTML(month)} · Europe/Budapest</span></div>`+
     `<div class="sanci-week-navigation" role="group" aria-label="Hétválasztás">`+
     `<button type="button" data-schedule-week-action="previous" aria-label="Előző hét"${disabled}>‹</button>`+
@@ -156,6 +156,6 @@ export function renderScheduleWeek(items, weekStart, config = {}, today = curren
     `</div>${toggle}${exportWeek}</div>`+strip+(unavailable ? '' : `<div class="${list?'sanci-week-list':picker?'sanci-week-picked':'sanci-week-grid'}">`+
     visibleDays.map(day=>`<section class="sanci-week-day${day.items.length?' has-events':''}${day.date===today?' is-today':''}" aria-label="${escapeHTML(WEEKDAYS[days.indexOf(day)])}, ${escapeHTML(day.date)}${config.compactEmptyDays===true&&!day.items.length?', nincs adás':''}"${day.date===today?' aria-current="date"':''}>`+
       `<header class="sanci-week-day-header"><span>${WEEKDAYS[days.indexOf(day)]}</span><strong>${(list||picker)?escapeHTML(huDate.format(new Date(`${day.date}T12:00:00Z`))):day.date.slice(-2)+'.'}</strong></header>`+
-      `<div class="sanci-week-day-events">${day.items.length?(config.order==='desc'?[...day.items].reverse():day.items).map(item=>scheduleCard(item,config,{editor,now})).join(''):config.compactEmptyDays===true&&!picker?'':'<span class="sanci-week-day-empty">'+(picker?'Erre a napra nincs meghirdetett adás.':'Nincs adás')+'</span>'}</div></section>`).join('')+
+      `<div class="sanci-week-day-events">${day.items.length?(config.order==='desc'?[...day.items].reverse():day.items).map(item=>scheduleCard(item,config,{editor,now})).join(''):config.compactEmptyDays===true&&!picker&&isEmpty?'':'<span class="sanci-week-day-empty">'+(picker?'Erre a napra nincs meghirdetett adás.':'Nincs adás')+'</span>'}</div></section>`).join('')+
     `</div>`)+(isEmpty&&!picker?`<p class="sanci-week-global-empty" role="status">${escapeHTML(empty)}</p>`:'')+(config.showCalendarExport===true?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+'</div>';
 }

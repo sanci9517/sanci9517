@@ -242,3 +242,23 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 .creator-youtube-feed-player .visual-embed-load.creator-youtube-has-thumbnail>span:nth-of-type(2){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 .creator-community-state[data-community-visitor] [hidden]{display:none!important}
+
+/* Optional compact library cards keep the real titles, date, accessible external link and click-to-load player. */
+.creator-youtube-feed[data-youtube-card-style=compact] .creator-youtube-feed-card{border-radius:16px;padding:8px;gap:4px}
+.creator-youtube-feed[data-youtube-card-style=compact] .creator-youtube-feed-player .visual-embed-player{border-radius:10px;overflow:hidden;border:0}
+.creator-youtube-feed[data-youtube-card-style=compact] .creator-youtube-feed-player .visual-embed-load .creator-youtube-feed-thumbnail{opacity:.94}
+.creator-youtube-feed[data-youtube-card-style=compact] .creator-youtube-feed-copy{padding:5px 3px 0;gap:3px;grid-template-rows:auto auto 1fr}
+.creator-youtube-feed[data-youtube-card-style=compact] .creator-youtube-feed-name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-height:2.6em}
+.creator-youtube-feed[data-youtube-card-style=compact] .creator-youtube-feed-watch{font-size:.85em;min-height:44px;justify-content:flex-end}
+.creator-youtube-feed[data-youtube-card-style=compact] .visual-embed-load:focus-visible{outline:3px solid var(--brand-primary,currentColor);outline-offset:-4px}
+
+/* TikTok profile is a separate, click-activated, opaque-origin sandbox document. */
+.visual-embed-player[data-embed-provider=tiktok-profile]{aspect-ratio:auto;min-height:120px;max-width:780px;margin-inline:auto}
+.visual-embed-player[data-embed-provider=tiktok-profile] .visual-embed-load{min-height:120px}
+.visual-embed-player[data-embed-provider=tiktok-profile][data-embed-loaded=true]{height:560px;min-height:560px}
+.visual-embed-player[data-embed-provider=tiktok-profile] .visual-embed-frame{width:100%;height:100%;border:0}
+
+/* Preserve exact supplied platform-mark proportions and minimum icon size. */
+.creator-node .creator-link-glyph.creator-link-glyph-official{height:22px;width:auto;max-width:36px;object-fit:contain;filter:none;padding:0;margin-inline-end:8px}
+
+.creator-youtube-feed-brand{width:auto;height:22px;max-width:36px;margin-inline-end:8px;flex:none;object-fit:contain;filter:none;background:transparent}

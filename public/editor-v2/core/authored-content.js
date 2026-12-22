@@ -1,16 +1,17 @@
+import {OFFICIAL_MARK_OPTIONS,officialPlatformMark} from './official-platform-marks.js?v=20261222-brand-marks-v1';
 import {normalizeCustomAspectRatio,customAspectRatioForDevice} from './media-aspect-ratio.js?v=20261221-editor-image-aspect-ratio-v1';
 import {iconById} from './icon-options.js?v=20261222-editor-icon-catalog-v1';
 import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from './authored-twitch-chat.js?v=20261205-public-parity-v1&twitch-consent=v1';
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1&visitor-mode=v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1&visitor-mode=v1';
-import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v1&visitor-mode=v1';
+import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v1&visitor-mode=v1&creator-layout=v1';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
-import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
+import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261222-res013-font-registry-v2';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
-import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261221-handwritten-invitation-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
 import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, DISCLOSURE_GROUP_ACTIONS, applyDisclosureGroupAction, readClickSequence, createPageSequenceRunner, PAGE_VISIBILITY_ACTIONS, applyPageVisibility, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261222-res013-font-registry-v2';
@@ -51,9 +52,9 @@ const linkGlyphOptions=Object.freeze({
   none:'Nincs',home:'Főoldal',calendar:'Naptár',video:'Videó',twitch:'Twitch',youtube:'YouTube',tiktok:'TikTok',
   team:'Közösség',game:'Játék',gift:'Ajándék',star:'Csillag',book:'Napló',play:'Lejátszás',shop:'Shop',
   user:'Személy',partners:'Együttműködés',mail:'Levél','format-team':'Csapat',
-  'format-learning':'Tanulás','format-compass':'Felfedezés'
+  'format-learning':'Tanulás','format-compass':'Felfedezés',...OFFICIAL_MARK_OPTIONS
 });
-const linkFields=[href,field('target','Megnyitás','select',{options:{_self:'Ebben az ablakban',_blank:'Új ablakban'}}),field('ariaLabel','Akadálymentes elnevezés','text',{max:160}),field('glyph','Díszítő piktogram','select',{options:linkGlyphOptions,help:'A SANCI saját ikonkészlete. A felirat külön szerkeszthető, a piktogram nem váltja ki.'})];
+const linkFields=[href,field('target','Megnyitás','select',{options:{_self:'Ebben az ablakban',_blank:'Új ablakban'}}),field('ariaLabel','Akadálymentes elnevezés','text',{max:160}),field('glyph','Díszítő piktogram','select',{options:linkGlyphOptions,help:'Helyi piktogramok és változtatás nélküli hivatalos platformjelzések. A hivatalos jelzés csak a megfelelő platformra mutató hivatkozás mellett látható; a felirat külön szerkeszthető.'})];
 const linkStretched=field('linkStretched','A teljes kártyafelület hivatkozásként','boolean',{help:'Csak egyetlen, közvetlen hivatkozást tartalmazó passzív szülőszekción működik. Interaktív gyermek esetén csak a normál link marad kattintható.'});
 const media=[field('src','Külső média címe','media-url',{help:'Régi vagy külső HTTPS-képforráshoz. A Médiatárból választott fájl lentebb rögzített assetazonosítót használ.'}),field('assetId','Médiatár','asset',{help:'A kiválasztott képet a webhely saját, hozzáférés-ellenőrzött Médiatára szolgálja ki. A piszkozat mentése nem teszi nyilvánossá.'})];
 const externalMedia=[field('src','Külső média címe','media-url',{help:'HTTPS vagy webhelyen belüli, ellenőrzött médiaforrás.'})];
@@ -376,7 +377,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
   const tablistName=authoredLabel||'Fülek';
   if(['heading','text','button','link','badge'].includes(node.type)){
     if(['button','link'].includes(node.type)&&typeof p.glyph==='string'&&p.glyph!=='none'&&Object.hasOwn(linkGlyphOptions,p.glyph)){
-      return '<img class="creator-link-glyph" src="/assets/sanci-v3/glyphs/'+p.glyph+'.svg" alt="" aria-hidden="true" loading="eager" decoding="async">'+text;
+      const official=Object.hasOwn(OFFICIAL_MARK_OPTIONS,p.glyph);const source=official?officialPlatformMark(p.glyph,p.href,p.text):'/assets/sanci-v3/glyphs/'+p.glyph+'.svg';if(!source)return text;return '<img class="creator-link-glyph'+(official?' creator-link-glyph-official':'')+'" src="'+esc(source)+'" alt="" aria-hidden="true" loading="eager" decoding="async">'+text;
     }
     return text;
   }

@@ -1,4 +1,4 @@
-import {fetchPublicSchedule,scheduleArtworkSource} from '../editor-v2/core/domain-source.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1';
+import {fetchPublicSchedule,scheduleArtworkSource} from '../editor-v2/core/domain-source.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1';
 import {scheduleStartEpoch} from '../editor-v2/core/schedule-time.js';
 
 const scheduleURL='/p/schedule';

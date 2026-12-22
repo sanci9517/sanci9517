@@ -4,7 +4,8 @@ export const EMBED_PROVIDERS=Object.freeze([
  {id:'twitch-live',label:'Twitch élő csatorna'},
  {id:'twitch-vod',label:'Twitch VOD'},
  {id:'vimeo',label:'Vimeo-videó'},
- {id:'tiktok',label:'TikTok-videó'}
+ {id:'tiktok',label:'TikTok-videó'},
+ {id:'tiktok-profile',label:'TikTok-profil · friss videók'}
 ]);
 export const EMBED_RATIOS=Object.freeze(['landscape','classic','square','portrait']);
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -18,10 +19,11 @@ const twitchName=value=>/^[A-Za-z0-9_]{3,25}$/.test(value)?value:'';
 const twitchVideo=value=>/^(?:v)?([0-9]{1,16})$/.exec(value)?.[1]||'';
 const vimeoId=value=>/^[0-9]{1,16}$/.test(value)?value:'';
 const tiktokVideo=value=>/^[0-9]{1,24}$/.test(value)?value:'';
+const tiktokHandle=value=>{const h=String(value??'').replace(/^@/,'');return /^[A-Za-z0-9._]{1,24}$/.test(h)&&!h.endsWith('.')?h:'';};
 export function parseEmbedSource(provider,source){
  const raw=cleanInput(source);
  if(!EMBED_PROVIDERS.some(x=>x.id===provider))throw Error('Nem támogatott videós platform');
- const direct=provider==='youtube'?youtubeId(raw):provider==='twitch-live'?twitchName(raw):provider==='twitch-vod'?twitchVideo(raw):provider==='tiktok'?tiktokVideo(raw):vimeoId(raw);
+ const direct=provider==='youtube'?youtubeId(raw):provider==='twitch-live'?twitchName(raw):provider==='twitch-vod'?twitchVideo(raw):provider==='tiktok'?tiktokVideo(raw):provider==='tiktok-profile'?tiktokHandle(raw):vimeoId(raw);
  if(direct)return {provider,id:direct,hash:''};
  let url;
  try{url=new URL(raw)}catch{throw Error('Adj meg egy támogatott platformon található videólinket vagy azonosítót')}
@@ -45,6 +47,8 @@ export function parseEmbedSource(provider,source){
    id=vimeoId(parts[1]);hash=url.searchParams.get('h')||'';
   }
   if(hash&&!/^[A-Za-z0-9]{6,128}$/.test(hash))id='';
+ }else if(provider==='tiktok-profile'){
+  if(['tiktok.com','www.tiktok.com','m.tiktok.com'].includes(host)&&parts.length===1&&parts[0].startsWith('@'))id=tiktokHandle(parts[0]);
  }else if(provider==='tiktok'){
   if(['tiktok.com','www.tiktok.com','m.tiktok.com'].includes(host)&&parts.length===3&&parts[0].startsWith('@')&&parts[1]==='video'){
    const handle=parts[0].slice(1);
@@ -63,7 +67,7 @@ export function normalizeEmbedContent(value){
  if(!title||title.length>140)throw Error('Adj a videónak érthető címet (legfeljebb 140 karakter)');
  if(!EMBED_RATIOS.includes(value.ratio)||typeof value.clickToLoad!=='boolean')throw Error('Érvénytelen videómegjelenés');
  parseEmbedSource(value.provider,source);
- return {version:1,provider:value.provider,source,title,ratio:value.ratio,clickToLoad:value.clickToLoad};
+ return {version:1,provider:value.provider,source,title,ratio:value.ratio,clickToLoad:value.provider==='tiktok-profile'||value.clickToLoad};
 }
 export function buildEmbedUrl(config,parentHost=''){
  let parsed;
@@ -72,6 +76,7 @@ export function buildEmbedUrl(config,parentHost=''){
  if(parsed.provider==='youtube')return 'https://www.youtube-nocookie.com/embed/'+id+'?rel=0';
  if(parsed.provider==='vimeo')return 'https://player.vimeo.com/video/'+id+(parsed.hash?'?h='+parsed.hash+'&dnt=1':'?dnt=1');
  if(parsed.provider==='tiktok')return 'https://www.tiktok.com/player/v1/'+id+'?autoplay=0';
+ if(parsed.provider==='tiktok-profile')return '/widgets/tiktok-profile?handle='+encodeURIComponent(id);
  const host=String(parentHost??'').trim().toLowerCase();
  if(!/^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(host)||host.includes('..'))return '';
  return 'https://player.twitch.tv/?'+(parsed.provider==='twitch-live'?'channel='+encodeURIComponent(id):'video='+encodeURIComponent('v'+id))+'&parent='+encodeURIComponent(host)+'&autoplay=false';
@@ -88,10 +93,11 @@ export function renderEmbedHtml(value,{editor=false,sandbox=false}={}){
  const publicSource=parsed.provider==='vimeo'&&parsed.hash
   ?'https://player.vimeo.com/video/'+parsed.id+'?h='+parsed.hash
   :parsed.id;
+ const profile=parsed.provider==='tiktok-profile';
  const button=editor
   ?'<div class="visual-embed-load"><span aria-hidden="true">▶</span><span>'+esc(cfg.title)+'<small>A lejátszó a biztonságos előnézetben vagy a publikált oldalon, kattintásra tölthető be.</small></span></div>'
-  :'<button type="button" class="visual-embed-load" aria-label="'+esc(String(cfg.title)+' – külső videólejátszó betöltése')+'"><span aria-hidden="true">▶</span><span>'+esc(cfg.title)+'<small>A lejátszó csak aktiváláskor kapcsolódik a külső szolgáltatóhoz.</small></span></button>';
- return '<div class="visual-embed-player visual-embed-'+ratio+'" data-embed-provider="'+esc(parsed.provider)+'" data-embed-source="'+esc(publicSource)+'" data-embed-title="'+esc(cfg.title)+'" data-embed-click="'+(editor||cfg.clickToLoad?'true':'false')+'"'+(editor?' data-embed-editor="true"':'')+(sandbox?' data-embed-sandbox="true"':'')+'>'+button+'</div>';
+  :'<button type="button" class="visual-embed-load" aria-label="'+esc(String(cfg.title)+(profile?' – TikTok-profil betöltése':' – külső videólejátszó betöltése'))+'"><span aria-hidden="true">▶</span><span>'+esc(cfg.title)+'<small>'+(profile?'A TikTok nyilvános profilja csak a kattintás után töltődik be.':'A lejátszó csak aktiváláskor kapcsolódik a külső szolgáltatóhoz.')+'</small></span></button>';
+ return '<div class="visual-embed-player visual-embed-'+ratio+'" data-embed-provider="'+esc(parsed.provider)+'" data-embed-source="'+esc(publicSource)+'" data-embed-title="'+esc(cfg.title)+'" data-embed-click="'+(editor||profile||cfg.clickToLoad?'true':'false')+'"'+(editor?' data-embed-editor="true"':'')+(sandbox?' data-embed-sandbox="true"':'')+'>'+button+'</div>';
 }
 const activated=new WeakSet();
 export function activateEmbeds(root,{twitchChatConsent}={}){
@@ -151,6 +157,8 @@ export function activateEmbeds(root,{twitchChatConsent}={}){
    if(restoreFocus)element.focus({preventScroll:true});
   };
   const load=(event)=>{
+   const profile=host.dataset.embedProvider==='tiktok-profile';
+   if(profile&&(!event?.isTrusted||!host.isConnected||!host.contains(button)))return;
    if(requiresClick&&(!event?.isTrusted||!host.isConnected||!host.contains(button)))return;
    // Twitch documents a 400px minimum player width. On narrower cards,
    // offer the verified canonical link instead of pretending the embed works.
@@ -178,14 +186,18 @@ export function activateEmbeds(root,{twitchChatConsent}={}){
    // sandbox. Keep the approved video runtime, but deny top navigation,
    // popups, form submission and additional permissions.
    if(host.dataset.embedSandbox==='true')iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
-   iframe.allowFullscreen=true;
+   if(profile){
+    iframe.setAttribute('sandbox','allow-scripts allow-popups allow-popups-to-escape-sandbox');
+    iframe.referrerPolicy='no-referrer';iframe.removeAttribute('allow');iframe.setAttribute('credentialless','');
+    host.dataset.embedLoaded='true';
+   }else iframe.allowFullscreen=true;
    // Never load chat without an advertised, still valid pairing and the
    // same trusted click that successfully created the player iframe.
    const loadChat=jointAnnounced&&host.clientWidth>=400&&host.clientHeight>=300&&partner?.available();
    replacePlayer(iframe);
    if(loadChat)partner.open(event);
   };
-  if(button)button.addEventListener('click',load,{once:!requiresClick});
-  if(host.dataset.embedClick==='false'&&!requiresClick)load();
+  if(button)button.addEventListener('click',load,{once:!requiresClick&&host.dataset.embedProvider!=='tiktok-profile'});
+  if(host.dataset.embedClick==='false'&&!requiresClick&&host.dataset.embedProvider!=='tiktok-profile')load();
  }
 }

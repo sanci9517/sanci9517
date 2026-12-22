@@ -1,4 +1,4 @@
-export type EmbedProvider='youtube'|'twitch-live'|'twitch-vod'|'vimeo';
+export type EmbedProvider='youtube'|'twitch-live'|'twitch-vod'|'vimeo'|'tiktok'|'tiktok-profile';
 export type EmbedContent={version:1,provider:EmbedProvider,source:string,title:string,ratio:'landscape'|'classic'|'square'|'portrait',clickToLoad:boolean};
 export const EMBED_PROVIDERS:readonly {id:EmbedProvider,label:string}[];
 export const EMBED_RATIOS:readonly string[];
