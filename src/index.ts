@@ -74,6 +74,7 @@ import { purgeExpiredFormData } from "./core/forms-retention";
 import { creatorLiveRoute } from "./routes/public/creator-live";
 import { publicTwitchClips } from "./routes/public/twitch-clips";
 import { publicTwitchVideos } from "./routes/public/twitch-videos";
+import { publicYoutubeFeed } from "./routes/public/youtube-feed";
 import { publicScheduleRoute } from "./routes/public/schedule";
 import {
   twitchConfigDiagnosticRoute,
@@ -233,6 +234,7 @@ export default {
     if (pathname === "/api/public/creator-live") return creatorLiveRoute(request, env, siteId);
     if (pathname === "/api/public/twitch-clips") return publicTwitchClips(request, env, siteId);
     if (pathname === "/api/public/twitch-videos") return publicTwitchVideos(request, env, siteId);
+    if (pathname === "/api/public/youtube-feed") return publicYoutubeFeed(request, env, siteId);
     if (pathname === "/api/public/community-participation") return publicCommunityRoute(request, env, siteId);
     if (pathname === "/api/public/schedule") return publicScheduleRoute(request, env, siteId);
     if (pathname === "/api/integrations/twitch/chatbot/callback") return twitchChatbotCallback(request,env,siteId);

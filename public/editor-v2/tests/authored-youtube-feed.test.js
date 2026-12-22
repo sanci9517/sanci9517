@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {youtubeFeedDefaults,youtubeFeedFields,youtubeFeedIssue,youtubeFeedHtml,normalizeYoutubeFeedResponse} from '../core/authored-youtube-feed.js';
+const type='youtubefeed',node={type},defaults=youtubeFeedDefaults(type),now=Date.parse('2026-12-22T10:00:00Z');
+test('native editor fields are configurable but no endpoint, token or account override is published',()=>{
+ assert.deepEqual(youtubeFeedFields((key)=>key)[type],Object.keys(defaults));assert.equal(youtubeFeedIssue(type,defaults),null);assert.equal(youtubeFeedIssue(type,{...defaults,limit:'16'}).field,'limit');assert.equal(youtubeFeedIssue(type,{...defaults,feedKind:'__proto__'}).field,'feedKind');
+ const markup=youtubeFeedHtml(node,{...defaults,title:'<script>hello</script>',url:'https://evil.test',token:'secret'},{editor:true});assert.match(markup,/&lt;script&gt;/);assert.match(markup,/data-youtube-inert="1"/);assert.doesNotMatch(markup,/evil\.test|secret|<script>|<iframe/);
+ assert.match(youtubeFeedHtml(node,defaults,{preview:true}),/data-youtube-inert="1"/);
+});
+test('client accepts only bounded public projection and known ids/types; never trusts URLs',()=>{
+ const channelId='UCabcdefghijklmnopqrstuv',item={id:'AAAAAAAAAAA',title:'<safe>',kind:'short',publishedAt:'2026-12-20T00:00:00.000Z',url:'https://evil.test'},data={state:'ready',channelId,observedAt:new Date(now).toISOString(),items:[item]};
+ const parsed=normalizeYoutubeFeedResponse({ok:true,data},now);assert.equal(parsed.items[0].title,'<safe>');assert.equal('url' in parsed.items[0],false);assert.equal(normalizeYoutubeFeedResponse({ok:true,data:{...data,items:[item,item]}},now),null);assert.equal(normalizeYoutubeFeedResponse({ok:true,data:{...data,items:[{...item,id:'javascript:'}]}},now),null);assert.equal(normalizeYoutubeFeedResponse({ok:true,data},now+7*60_000),null);
+});

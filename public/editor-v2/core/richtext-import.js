@@ -1,6 +1,6 @@
 import { normalizeRichTextCssColor as normalizeColor } from './richtext-engine.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
 import { parseTableTsv } from './table-tsv.js?v=20261222-res013-font-registry-v1';
 import { readRichTextTableRows } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 

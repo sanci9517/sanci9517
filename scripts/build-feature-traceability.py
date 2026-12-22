@@ -382,6 +382,10 @@ add_editor_scope(['EDT-019','EDT-018'],
 add_editor_scope(['EDT-020','DYN-002'],
     ['public/editor-v2/core/authored-twitch-feed.js','public/editor-v2/core/authored-community-state.js','public/assets/page-renderer.js'],
     ['public/editor-v2/tests/authored-twitch-feed.test.js','public/editor-v2/tests/authored-community-state.test.js','tests/browser/editor-twitch-feed.test.js'])
+# Site-bound public YouTube Atom projection and native editor widget.
+add_editor_scope(['EDT-018','EDT-020','DYN-002','INT-013'],
+    ['public/editor-v2/core/authored-youtube-feed.js','public/editor-v2/core/authored-content.js','public/assets/page-renderer.js','public/editor-v2/element-content.css','src/core/youtube-public-feed.ts','src/routes/public/youtube-feed.ts','src/routes/auth/creator-workspace.ts','src/routes/auth/creator-editor.ts'],
+    ['public/editor-v2/tests/authored-youtube-feed.test.js','tests/youtube-public-feed.test.mjs','tests/browser/editor-youtube-feed.test.js'])
 # 2026-12-05 canonical route and site-wide shell authoring partial source.
 add_editor_scope(['EDT-041','WEB-011','WEB-029'],
     ['public/editor-v2/core/sanci-brand-routes.js','public/editor-v2/core/sanci-site-shell.js','public/editor-v2/sanci-site-shell.css','public/assets/sanci-native-route.css','public/editor-v2/core/editor-templates.js','public/editor-v2/app.js','public/assets/page-renderer.js','public/visual-page.html','src/routes/public/sanci-brand.ts','src/routes/public/pages.ts','src/routes/public/seo.ts','src/routes/admin/pages.ts','src/core/editor-validation.ts','src/index.ts'],

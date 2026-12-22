@@ -1,6 +1,6 @@
 import {sanciRouteForTemplate,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
 import {SANCI_SITE_SHELL_TEMPLATE,instantiateSanciSiteShell} from './sanci-site-shell.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
-import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
 import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 

@@ -119,7 +119,8 @@
       "tests/browser/editor-public-parity.test.js",
       "tests/browser/editor-diagnostics-redaction.test.js",
       "tests/browser/editor-media-accessibility-safety.test.js",
-      "tests/browser/editor-twitch-feed.test.js"
+      "tests/browser/editor-twitch-feed.test.js",
+      "tests/browser/editor-youtube-feed.test.js"
     ],
     "preview": []
   }

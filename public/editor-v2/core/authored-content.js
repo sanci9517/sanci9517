@@ -4,6 +4,7 @@ import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from './authored-twitch-chat.js?v=20261205-public-parity-v1&twitch-consent=v1';
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1';
+import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v1&youtube-feed=v1';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
 import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261222-res013-font-registry-v1';
@@ -88,6 +89,7 @@ const authoredExtensions=Object.freeze([
   {fields:creatorWidgetFields(field),defaults:creatorWidgetDefaults,issue:creatorWidgetIssue,html:creatorWidgetHtml},
   {fields:liveFields(field),defaults:liveDefaults,issue:liveIssue,html:liveHtml},
   {fields:twitchFeedFields(field),defaults:twitchFeedDefaults,issue:twitchFeedIssue,html:twitchFeedHtml},
+  {fields:youtubeFeedFields(field),defaults:youtubeFeedDefaults,issue:youtubeFeedIssue,html:youtubeFeedHtml},
   {fields:communityStateFields(field),defaults:communityStateDefaults,issue:communityStateIssue,html:communityStateHtml},
   {fields:twitchChatFields(field),defaults:twitchChatDefaults,issue:twitchChatIssue,html:twitchChatHtml}
 ]);

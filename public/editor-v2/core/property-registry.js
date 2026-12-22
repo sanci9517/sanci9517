@@ -1,4 +1,4 @@
-import { NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import { NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
 import {FONT_OPTIONS} from './font-registry.js?v=20261222-res013-font-registry-v2';
 import { normalizeInspectorValue } from './property-values.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';

@@ -908,6 +908,86 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
   await context.close();
 });
 
+for(const width of [390,1366])test(`new YouTube feed palette is configurable and only publishes explicitly at ${width}px`,async t=>{
+  const document=createDocument(),pageId=document.activePageId,rootId=document.pages[pageId].rootId;
+  let draft=structuredClone(document),published=structuredClone(document),revision=1;
+  const posts=[],pageErrors=[],publicRoot=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{
+      id:pageId,slug:'schedule-test',title:'Schedule test',content:draft,revision,isPublished:true
+    }]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:`revision-${revision}`,version:revision}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);revision++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{pageId,version:revision,revisionId:`revision-${revision}`,published:Boolean(request.publish)}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'schedule-test',title:'Schedule test',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/youtube-feed')return json({ok:true,data:{state:'ready',channelId:'UCabcdefghijklmnopqrstuv',observedAt:new Date().toISOString(),items:[{id:'AAAAAAAAAAA',title:'Fresh public Short',kind:'short',publishedAt:'2026-01-01T00:00:00Z'},{id:'BBBBBBBBBBB',title:'Fresh public video',kind:'video',publishedAt:'2026-01-02T00:00:00Z'}]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Schedule test'}});
+    const asset=url.pathname==='/p/schedule-test'?'/visual-page.html':url.pathname;
+    const file=resolve(publicRoot,'.'+asset);
+    if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const base=`http://127.0.0.1:${server.address().port}`;
+  const context=await browser.newContext({viewport:{width,height:850},isMobile:width<=850,hasTouch:width<=850});
+  const editor=await context.newPage(),viewer=await context.newPage();
+  for(const page of [editor,viewer]){page.setDefaultTimeout(8000);page.setDefaultNavigationTimeout(60_000);page.on('pageerror',error=>pageErrors.push(error.message))}
+  await editor.goto(base+'/editor-v2/index.html');
+  await editor.locator(`.node[data-node-id="${rootId}"] > .node-head`).waitFor();
+  await viewer.goto(base+'/p/schedule-test');
+  await viewer.locator('#page-title').waitFor();
+
+  if(await editor.locator('.rail-btn[data-tab="elements"]').isVisible())await editor.locator('.rail-btn[data-tab="elements"]').click();
+  else await editor.evaluate(()=>{window.sanciEditor.showLeftTab('elements');window.sanciEditor.openPanel('left')});
+  const brandGroup=editor.locator('.element-group-title').filter({hasText:'Sanci9517'});
+  if(await brandGroup.getAttribute('aria-expanded')==='false')await clickWithTargetDiagnostics(editor,brandGroup,{selector:'.element-group-title',text:'Sanci9517'});
+  const palette=editor.locator('#elementList .element');
+  const schedulePaletteItem=palette.filter({has:editor.locator('span').getByText('YouTube · automatikus videótár',{exact:true})});
+  await clickWithTargetDiagnostics(editor,schedulePaletteItem,{selector:'#elementList .element',text:'YouTube · automatikus videótár'});
+  const scheduleHandle=await editor.waitForFunction(({rootId})=>{
+    const root=document.querySelector(`.page-canvas .node[data-node-id="${rootId}"]`);
+    return [...(root?.children||[])].find(node=>node.matches('.node')&&node.querySelector(':scope > .node-head small')?.textContent==='youtubefeed')?.dataset.nodeId||false;
+  },{rootId});
+  const scheduleId=await scheduleHandle.jsonValue();await scheduleHandle.dispose();
+  assert.ok(scheduleId,'the palette inserts a YouTube feed into the Canvas');
+  const scheduleNode=editor.locator(`.page-canvas .node[data-node-id="${scheduleId}"]`);
+  assert.equal(await scheduleNode.first().locator('[data-youtube-inert="1"]').count(),1);
+  if(!await editor.locator('#inspectorTabContent').isVisible()){if(await editor.locator('#openInspector').isVisible())await editor.locator('#openInspector').click();else await editor.evaluate(()=>window.sanciEditor.openPanel('right'));}
+  await editor.locator('#inspectorTabContent').click();
+  await editor.getByRole('textbox',{name:'Videótár címe'}).fill('Friss Shorts');
+  await editor.getByRole('textbox',{name:'Videótár címe'}).press('Tab');
+  await editor.getByRole('combobox',{name:'YouTube tartalom'}).selectOption('shorts');
+  await editor.getByRole('combobox',{name:'Megjelenített elemek száma'}).selectOption('3');
+  await editor.getByRole('checkbox',{name:'Valódi borítóképek'}).uncheck();
+
+  await editor.locator('#save').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.at(-1)?.publish,false,'draft Save does not publish the new YouTube feed');
+  assert.deepEqual(draft.pages[pageId].nodes[scheduleId].props,{title:'Friss Shorts',feedKind:'shorts',limit:'3',showThumbnail:false,showDate:true,showViews:true,showFilters:true,text:'YouTube · automatikus videótár'});
+  assert.equal(await viewer.locator(`[data-node-id="${scheduleId}"]`).count(),0,'Save alone leaves the public YouTube feed unchanged');
+
+  await editor.locator('#publish').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
+  assert.equal(posts.at(-1)?.publish,true,'only explicit Publish updates the public document');
+  await viewer.reload({waitUntil:'domcontentloaded'});
+  await viewer.locator(`[data-node-id="${scheduleId}"]`).waitFor();
+  await viewer.locator(`[data-node-id="${scheduleId}"] [data-youtube-state=ready]`).waitFor();
+  assert.equal(await viewer.locator('.creator-youtube-feed-name').textContent(),'Fresh public Short');
+  assert.deepEqual(pageErrors,[],'Editor and public YouTube feed render without page errors');
+  await context.close();
+});
+
  test('layout primitives, Flex, Grid and blank Table palette items expose controls and survive draft save/reload',async t=>{
   const initial=createDocument(),pageId=initial.activePageId,rootId=initial.pages[pageId].rootId;
   let draft=structuredClone(initial),published=structuredClone(initial),revision=1;

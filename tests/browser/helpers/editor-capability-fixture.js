@@ -17,6 +17,7 @@ export function capabilityFixtureProps(type) {
    twitchchat:{channel:'sanci9517',title:'Twitch chat'},
    communitystate:{programKind:'game',title:'Közösségi állapot',showCount:true,showDeadline:true,showRules:true,showWinner:true},
    twitchfeed:{feedKind:'videos',title:'Korábbi adások',limit:'3',showThumbnail:true,showDate:true,showDuration:true,showViews:false},
+   youtubefeed:{feedKind:'all',title:'YouTube feltöltések',limit:'3',showThumbnail:false,showDate:true},
    shorts:{source:'https://youtube.com/shorts/BBBBBBBBBBB'},
    iframe:{embedProvider:'vimeo',source:'12345678'},
    tiktok:{source:'https://www.tiktok.com/@fixture_creator'},

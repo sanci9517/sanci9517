@@ -5,11 +5,11 @@ import {effectiveAnchorId,opaqueContrast} from './accessibility.js?v=20261203-ed
 import {VISIBILITY_DEVICES,isVisibleOnDevice} from './visibility.js?v=20261112-safe-node-children';
 import {resolveNodeStyle} from './canvas-engine.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {VIEWPORT_WIDTHS,normalizeViewportWidths} from './viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2';
+import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v1';
 import {legacyImageSource,legacyImagePresentation,legacyPlayableSource} from './legacy-media-source.js?v=20261222-res013-font-registry-v1&image-ratio=v1';
 import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
 import {normalizePageInteractions} from './page-interactions.js?v=20261222-res013-font-registry-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v1&schedule=day-layout-v1&youtube-feed=v1';
 import {normalizeCardContent} from './card-content.js?v=20261222-res013-font-registry-v1';
 import {collectPageRouteLinks} from './page-reference-usages.js?v=20261222-edt011-creator-public-routes-v1';
 import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
