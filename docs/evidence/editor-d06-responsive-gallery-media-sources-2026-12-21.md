@@ -30,3 +30,16 @@
 ## Korlát
 
 Ez a részblokk nem igazolja a két-tenant teljes médiatár- és Editor-paritást, a kézi gallery variáns acceptance-t, a teljes D-06-ot vagy a Visual Editor lezárását. A termékadatokat és user piszkozatokat a fejlesztési tesztek nem publikálták.
+
+## Carousel-diák kiterjesztése (2026-12-21)
+
+A következő, összefüggő részblokk ugyanazt az opcionális tablet/mobil médiaválasztást a Carousel minden diájára is kiterjesztette. A shared Save/Publish validátor, a publikált `<picture>` renderer és a médiahasználati/archive guard már közös volt, ezért a változás nem igényelt API- vagy sémamigrációt. A piszkozat mentése önmagában továbbra sem változtatja meg a publikus oldalt.
+
+- `node --test public/editor-v2/tests/element-content.test.js` — **70/70 PASS**, Carousel tablet/mobil `<picture>` renderelés.
+- `npm run test:media` — **148/148 PASS**, tenant/MIME publication gate, Carousel item-szintű használati útvonal és archiválási védelem.
+- `node --test tests/browser/editor-media-source-switch.test.js` — **6/6 PASS**, 390px és 1366px, kép/galéria/Carousel picker, Save/reload, külön Publish előtti publikus változatlanság és mindhárom renderer.
+- `npm run test:editor` — **767/767 PASS**; `npm run typecheck` — **PASS**; `npm run test:web013:migration-gate` — **PASS**.
+- Plan contract **22/22**, traceability **396 mappings**, canonical-plan és `git diff --check` — **PASS**.
+- `npx wrangler deploy --dry-run` — **PASS**, 562 asset; nem töltött fel és nem telepített.
+
+A fenti tesztek automatizáltak; nem helyettesítik a később esedékes, egyesített kézi Editor acceptance-t. A Carousel-részblokk önmagában nem zárja le az EDT-018-at, a D-06-ot, a 77.44.7.D-t vagy a Visual Editort.

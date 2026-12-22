@@ -764,6 +764,7 @@ test("publication and public media delivery reject assets used in a different me
   {id:"card",type:"card",metadata:{cardContentVersion:1},props:{cardContent:{version:1,title:"Card",description:"",variant:"solid",imageSrc:"",imageAssetId:image.id,imageAlt:"Cover",actionLabel:"",actionHref:"",newWindow:false}}},
   {id:"video-poster",type:"video",metadata:{contentVersion:1},props:{src:"https://example.test/clip.webm",posterAssetId:image.id}},
   {id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:image.id,tabletAssetId:image.id,mobileAssetId:image.id,alt:"Cover",caption:""}]}},
+  {id:"carousel",type:"carousel",metadata:{contentVersion:1},props:{items:[{assetId:image.id,tabletAssetId:image.id,mobileAssetId:image.id,alt:"Dia",caption:""}]}},
   {id:"disclosure",type:"dropdown",metadata:{contentVersion:1},props:{items:[{title:"Details",assetId:image.id,alt:"Cover"}]}}
  ];
  for(const node of valid)assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor(node)),null,`${node.type} accepts its matching media type`);
@@ -2531,8 +2532,9 @@ test("gallery responsive variants stay in the site media usage index and block a
   assert.equal(upload.status,201);
   const asset=(await upload.json()).data;
   const document={pages:{"responsive-gallery-page":{id:"responsive-gallery-page",rootId:"root",nodes:{
-    root:{id:"root",type:"root",children:["gallery"]},
-    gallery:{id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:asset.id,tabletAssetId:asset.id,mobileAssetId:asset.id,alt:"Reszponzív kép"}]}}
+    root:{id:"root",type:"root",children:["gallery","carousel"]},
+    gallery:{id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:asset.id,tabletAssetId:asset.id,mobileAssetId:asset.id,alt:"Reszponzív kép"}]}},
+    carousel:{id:"carousel",type:"carousel",metadata:{contentVersion:1},props:{items:[{assetId:asset.id,tabletAssetId:asset.id,mobileAssetId:asset.id,alt:"Reszponzív dia"}]}}
   }}}};
   const snapshot=JSON.stringify(document);
   f.db.prepare("INSERT INTO pages(id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)")
@@ -2543,6 +2545,8 @@ test("gallery responsive variants stay in the site media usage index and block a
   assert.equal(usage.complete,true);
   assert.ok(usage.references.some(ref=>ref.path==="props.items[0].tabletAssetId"),"tablet source is indexed at its exact item path");
   assert.ok(usage.references.some(ref=>ref.path==="props.items[0].mobileAssetId"),"mobile source is indexed at its exact item path");
+  assert.ok(usage.references.some(ref=>ref.nodeId==="carousel"&&ref.path==="props.items[0].tabletAssetId"),"carousel tablet source is indexed at its exact item path");
+  assert.ok(usage.references.some(ref=>ref.nodeId==="carousel"&&ref.path==="props.items[0].mobileAssetId"),"carousel mobile source is indexed at its exact item path");
   assert.equal((await f.call("PATCH","editor",{archived:true},{id:asset.id})).status,409,"responsive-only consumers prevent archiving their media");
 });
 
