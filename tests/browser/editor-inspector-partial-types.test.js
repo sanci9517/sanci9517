@@ -13,6 +13,7 @@ import {getElementCapability,getElementInspectorContract} from '../../public/edi
 import {listProperties} from '../../public/editor-v2/core/property-registry.js?v=20261205-public-parity-v1';
 import {isLayoutPropertyRelevant} from '../../public/editor-v2/core/layout-presets.js?v=20261205-public-parity-v1';
 import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1';
+import {fontFamilyStack} from '../../public/editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v2';
 import {editorPartialTypesForShard} from '../helpers/editor-partial-type-shards.mjs';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
@@ -262,7 +263,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   const computedTypography=node=>node.evaluate(el=>{const css=getComputedStyle(el);return{fontSize:css.fontSize,fontWeight:css.fontWeight,lineHeight:css.lineHeight,textAlign:css.textAlign,fontFamily:css.fontFamily,fontStyle:css.fontStyle,letterSpacing:css.letterSpacing,textTransform:css.textTransform,textDecoration:css.textDecorationLine,textWrap:css.textWrap,overflowWrap:css.overflowWrap,wordSpacing:css.wordSpacing,textIndent:css.textIndent,textShadow:css.textShadow}});
   const publicTypographyBaseline=Object.fromEntries(await Promise.all(editableNodes.map(async({id})=>[id,await computedTypography(publicNode(id))])));
   const expectedShadow=await editor.evaluate(()=>{const el=document.createElement('span');el.style.textShadow='0 4px 16px #000a';document.body.append(el);const value=getComputedStyle(el).textShadow;el.remove();return value});
-  const expectedTypography=index=>({fontSize:'20px',fontWeight:'600',lineHeight:'35px',textAlign:'right',fontFamily:typographyValues[index].fontFamily,fontStyle:typographyValues[index].fontStyle,letterSpacing:'1.5px',textTransform:'uppercase',textDecoration:'underline',textWrap:'pretty',overflowWrap:'break-word',wordSpacing:'1.5px',textIndent:'6px',textShadow:expectedShadow});
+  const expectedTypography=index=>({fontSize:'20px',fontWeight:'600',lineHeight:'35px',textAlign:'right',fontFamily:fontFamilyStack(typographyValues[index].fontFamily),fontStyle:typographyValues[index].fontStyle,letterSpacing:'1.5px',textTransform:'uppercase',textDecoration:'underline',textWrap:'pretty',overflowWrap:'break-word',wordSpacing:'1.5px',textIndent:'6px',textShadow:expectedShadow});
   for(const [index,{type,id}] of editableNodes.entries()){
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
@@ -343,7 +344,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   const mobileTypographyValues={fontSize:'24px',fontWeight:'700',lineHeight:'1.4',textAlign:'center',fontFamily:'Arial',fontStyle:'normal',letterSpacing:'2px',textTransform:'lowercase',textDecoration:'none',textWrap:'nowrap',overflowWrap:'anywhere',wordSpacing:'2px',textIndent:'12px',textShadow:'0 2px 8px #0006'};
   const mobileTypographyKeys=typographyKeys;
   const mobileShadow=await editor.evaluate(()=>{const el=document.createElement('span');el.style.textShadow='0 2px 8px #0006';document.body.append(el);const value=getComputedStyle(el).textShadow;el.remove();return value});
-  const expectedMobileTypography={...expectedTypography(0),...mobileTypographyValues,fontSize:'24px',lineHeight:'33.6px',letterSpacing:'2px',wordSpacing:'2px',textIndent:'12px',textShadow:mobileShadow};
+  const expectedMobileTypography={...expectedTypography(0),...mobileTypographyValues,fontFamily:fontFamilyStack(mobileTypographyValues.fontFamily),fontSize:'24px',lineHeight:'33.6px',letterSpacing:'2px',wordSpacing:'2px',textIndent:'12px',textShadow:mobileShadow};
   for(const [index,{type,id}] of editableNodes.entries()){
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());

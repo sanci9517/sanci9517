@@ -468,6 +468,7 @@
     "tests/browser/editor-forms-publication-flow.test.js": "c8f35ffe25bcab6cbf57cb0c8aa48ebfd23227d6970385690bf8997f68254352",
     "tests/browser/editor-forms-uploads.test.js": "2856d637b25342a2a6cf72be31b28ccda11e24d828a1d8fe5a1849b6e8299fe9",
     "tests/browser/editor-inspector-breakpoint-lifecycle.test.js": "0fe82a1ed39cac0802e3ba9aefca4ce1936cebff26f3a86fbfc6d162c40f8329",
+    "tests/browser/editor-inspector-partial-types.test.js": "2047f9cd4db1d3df3182b4848ab178e317065f24551d1e89d2431d53bc0ba2f0",
     "tests/browser/editor-inspector-typography-partial-types.test.js": "e2a6bdc22fc945d33ee786315063a85c8172e7b8e8ec0e8c12ec81e3de85b9ed",
     "tests/browser/editor-layout.test.js": "af539382bbb1876f95c4c29590401a7c454006f8ed40606b94b0cb360826abb8",
     "tests/browser/editor-legacy-media-parity.test.js": "abf57e8d0ba2e3d9ed79c6ed38a08d9859ded554b657e0aa327cb505ac363bd9",
@@ -10763,6 +10764,7 @@
         "public/editor-v2/index.html",
         "public/visual-page.html",
         "public/editor-v2/tests/font-registry.test.js",
+        "tests/browser/editor-inspector-partial-types.test.js",
         "tests/browser/editor-inspector-typography-partial-types.test.js",
         "tests/editor-public-asset-cache-bust.test.js"
       ],

@@ -13,11 +13,16 @@ The security regression rejects an unregistered family and a CSS/script-like val
 - `node --test public/editor-v2/tests/font-registry.test.js public/editor-v2/tests/inspector-richtext.test.js tests/editor-public-asset-cache-bust.test.js`: 52/52 PASS.
 - `npm run test:editor`: 773/773 PASS, including typecheck and public-source smoke coverage.
 - `npm run test:web013`: 165/165 PASS; the required deploy:safe migration-safety gate PASS.
-- `EDITOR_TYPOGRAPHY_TYPES=heading CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/editor-inspector-typography-partial-types.test.js`: 1/1 PASS; verified family fallback on Editor Canvas and published preview, draft-only Save, reload, separate Publish, and responsive typography/reset flow for a heading. The legacy default matrix covers every PARTIAL element type and is still available without the filter; its local run was stopped after 19 minutes without completing, so this evidence does not claim the full matrix passed.
+- `EDITOR_TYPOGRAPHY_TYPES=heading CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/editor-inspector-typography-partial-types.test.js`: 1/1 PASS; verified fallback on Editor Canvas and published preview, draft-only Save, reload, separate Publish, and responsive typography/reset for a heading. The legacy default matrix covers every PARTIAL type; that local run was stopped after 19 minutes without completing. A later unfiltered Editor lifecycle test is running after updating its expected family stack to match the registry.
 - `python3 scripts/build-feature-traceability.py --check`: 396 mappings PASS; acceptance remains NOT certified.
 - `python3 scripts/plan_contract.py`: PASS.
 - `git diff --check`: PASS.
 
 ## Release and CI
 
-Runtime commit, required exact-SHA CI, Worker deployment ID/version/traffic, production health, changed-asset hash comparisons and D1 SELECT-only pre/postflight are recorded after the authorized release. The Worker release process uses its existing Cloudflare service and `deploy:safe`; no D1 migration or production write is part of this slice.
+- Runtime commit: `a7181c300e8f9170a9805a2ccdc1d97a55cbdea3`, pushed by normal fast-forward to `v2/foundation`.
+- Cloudflare Worker deployment `804f8e92-ef2f-4122-9a3e-39d130b5068a`; version `aec3ddb8-9775-4282-b0cf-57e897327c89`, traffic 100% (`2026-12-22T10:06:10Z`). `/api/health` returned 200 and `ok:true`.
+- Public SHA-256 comparisons matched local bytes for `font-registry.js`, `canvas-engine.js`, `property-values.js`, `property-registry.js`, `schema.js`, `page-renderer.js`, `type.css`, Caveat Latin and Caveat Latin-extended.
+- Production D1 SELECT-only preflight and postflight were identical: migration 80 / `0078_media_asset_caption.sql` and migration 79 / `0077_media_rights_lifecycle.sql`; each query wrote 0 rows. No migration, D1 data write or R2 change was performed.
+- Exact-SHA CI: Active Point Audit #1342, F0 #2814, Worker source smoke #1042 and Twitch #3911 passed. Editor Core #4541 exposed an outdated fallback expectation in `tests/browser/editor-inspector-partial-types.test.js`; that regression expectation now uses the canonical registry stack and is being rechecked on the follow-up commit. Canonical Plan #1794 exposed the short plan at 55,673 bytes (>55,000); the redundant prose was compacted to 54,996 bytes and the local 22-test contract now passes. The follow-up doc/test commit will record the fresh exact-SHA results.
+- The existing Cloudflare service and `deploy:safe` path were used; this release added no D1 migration, production write, new service or dependency.
