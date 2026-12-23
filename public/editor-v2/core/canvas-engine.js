@@ -219,9 +219,20 @@ export function textPresentationStyle(node,style=resolveNodeStyle(node)){
   return out;
 }
 
-export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth}={}) {
+export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth,rootMinHeight=400}={}) {
   const style = resolveNodeStyle(node, device);
   element.style.cssText = '';
+
+  // The public page renderer uses its .visual-editor-canvas root as a
+  // vertical flex layout even when the root has no authored style. Canvas
+  // renders that virtual root as a normal node, so mirror the renderer's
+  // defaults here before applying authored declarations below.
+  if(node?.type==='root'){
+    element.style.display='flex';
+    element.style.flexDirection='column';
+    element.style.gap='18px';
+    element.style.minHeight=`${Number.isFinite(rootMinHeight)?Math.max(0,Math.min(2560,rootMinHeight)):400}px`;
+  }
 
   const rootStyleEnabled=node?.type!=='root'||node.metadata?.rootStyleVersion===1||node.metadata?.editorRootVersion===1;
   const legacyBackground=rootStyleEnabled?legacyBackgroundColor(style.background):'';

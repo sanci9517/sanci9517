@@ -11,7 +11,7 @@ const publicRoot=resolve(import.meta.dirname,'../../public');
 test('Canvas to public parity opens the bound draft in a separate tab and reports read-only geometry differences',async t=>{
  const canvasPage=createPage();canvasPage.slug='parity-check';canvasPage.title='Paritás';
  canvasPage.nodes[canvasPage.rootId].metadata={...canvasPage.nodes[canvasPage.rootId].metadata,rootStyleVersion:1};
- canvasPage.nodes[canvasPage.rootId].style={width:'1440px',height:'900px'};
+ canvasPage.nodes[canvasPage.rootId].style={width:'1440px'};
  const target=createNode('text',{name:'Paritás próba',parentId:canvasPage.rootId,props:{text:'Teszt tartalom'}});
  target.style={position:'relative',left:'0px',top:'0px',width:'120px',height:'48px'};
  canvasPage.nodes[target.id]=target;canvasPage.nodes[canvasPage.rootId].children.push(target.id);
@@ -55,7 +55,11 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  try{await editor.waitForFunction(()=>/réteg összevetve/.test(document.querySelector('#publicParityStatus')?.textContent||''),{timeout:5000})}catch{const frames=await Promise.all(preview.frames().map(async frame=>({url:frame.url(),state:await frame.evaluate(()=>({width:innerWidth,params:location.search,metaPage:document.querySelector('meta[name="sanci-draft-page-id"]')?.content,metaBinding:!!document.querySelector('meta[name="sanci-draft-binding"]')?.content,canvas:document.querySelector('#content-canvas')?.innerText,body:document.body?.innerText.slice(0,500)})).catch(error=>({error:error.message}))})));throw new Error(`No parity response. Status=${await editor.locator('#publicParityStatus').textContent()}; preview=${preview.url()}; frames=${JSON.stringify(frames)}; requests=${JSON.stringify(requests.filter(path=>path.includes('/api/public/pages')))}; errors=${JSON.stringify(errors)}`)}
  assert.match(await editor.locator('#publicParityStatus').textContent(),/eltérés/);
  const result=editor.getByRole('button',{name:/Eltérő geometria.*Paritás próba/});await result.waitFor({state:'visible'});
+ assert.equal(await dialog.locator('#publicParityResults li').count(),1,'the root wrapper default is aligned; only the deliberately shifted authored layer is reported');
  const previewFrame=preview.locator('iframe[data-preview-viewport="desktop"]');await previewFrame.waitFor({state:'attached'});
+ const editorRootLayout=await editor.locator('.node[data-node-id="'+canvasPage.rootId+'"]').evaluate(el=>({display:getComputedStyle(el).display,direction:getComputedStyle(el).flexDirection,gap:getComputedStyle(el).gap,minHeight:getComputedStyle(el).minHeight,height:el.getBoundingClientRect().height}));
+ const publicRootLayout=await previewFrame.evaluate(el=>{const root=el.contentDocument.querySelector('#content-canvas');return {display:getComputedStyle(root).display,direction:getComputedStyle(root).flexDirection,gap:getComputedStyle(root).gap,minHeight:getComputedStyle(root).minHeight,height:root.getBoundingClientRect().height}});
+ assert.deepEqual(editorRootLayout,publicRootLayout,'the virtual public root and the Canvas root use the same base layout and dimensions');
  assert.match(await previewFrame.getAttribute('src'),/inspectChannel=sanci9517-editor-parity-[a-f0-9]{64}/);
  assert.deepEqual(writes.slice(writesBeforeComparison),[],'opening a comparison never writes preferences or content');
  const changeHeight=height=>editor.evaluate(value=>{

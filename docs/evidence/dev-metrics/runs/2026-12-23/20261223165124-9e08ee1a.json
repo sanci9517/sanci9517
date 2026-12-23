@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261223165124-9e08ee1a",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-23T16:51:24.142Z",
+  "finished_at": "2026-12-23T17:16:09.517Z",
+  "wall_seconds": 1485,
+  "paused_seconds": 0,
+  "measured_seconds": 1485,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "F01 Canvas/public root parity fix integrated after remote fast-forward; 4/4 parity and 791/791 Editor Core pass; release now pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-report-f02-f03-f05-f06-2026-12-23.md",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "66095bb4d8d500f5fdaeabb355c8ed6fea3f8571",
+  "finished_revision": "9e986ad13029d9c5b3ba0ae514176c7807d90d5c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
