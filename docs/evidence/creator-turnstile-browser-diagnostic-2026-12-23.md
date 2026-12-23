@@ -2,7 +2,9 @@
 
 ## Reported production behavior
 
-The second Creator's browser screenshot showed Turnstile's own `Verification failed` state inside the login widget. No numeric client error code was visible, and the login form had not yet submitted. This is a client-side challenge failure, before password or server-side Siteverify authentication is evaluated.
+The second Creator's browser screenshot showed Turnstile's own `Verification failed` state inside the login widget. The login form had not yet submitted. This is a client-side challenge failure, before password or server-side Siteverify authentication is evaluated.
+
+On retry, Aszi supplied the console error **`600010`** from Google Chrome in the shared cloud browser. Cloudflare's official [Turnstile error-code table](https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/) describes the `600*` family as a generic challenge failure, retryable, with bot-behavior detection as the failure category. The code does not identify a bad password or a Siteverify rejection. Cloudflare's [supported-browser guidance](https://developers.cloudflare.com/cloudflare-challenges/reference/supported-browsers/) says automated browsers are unsupported for solving production challenges; shared/automated cloud-browser signals are therefore a plausible cause, but this code alone does not prove which signal triggered the rejection.
 
 Read-only Cloudflare widget metadata showed the production sitekey belongs to the active `SANCI9517 Creator` widget, in `managed` mode, with the exact production `workers.dev` hostname in its domain list. The secret was neither read nor changed. `/admin` is not gated by Cloudflare Access; it redirects to the Creator login page.
 
@@ -25,4 +27,4 @@ Commit `4fa74399379f2d520586e6d14be37be43a7b75c2` wires Turnstile's documented `
 
 ## Remaining acceptance
 
-The browser-specific root cause remains unconfirmed until the user retries and shares the displayed numeric Turnstile client error code. No CAPTCHA bypass or widget security downgrade was performed. D-06 and Visual Editor acceptance remain OPEN / NOT CERTIFIED.
+The exact client failure class is now identified, but the triggering browser/network signal is not exposed by `600010`. The existing active Managed widget and exact production hostname were already verified; there is no evidence for a hostname/configuration correction. Recommended diagnosis is a normal, user-controlled up-to-date Chrome session on an ordinary non-proxied network, plus Cloudflare's compatibility checker at `debug.challenges.cloudflare.com`. If that also fails, collect a sanitized HAR/network summary for `challenges.cloudflare.com` and open Cloudflare support with the sitekey hidden. Do not retry repeatedly from the shared cloud browser, change the widget to a weaker mode, or bypass Siteverify. No CAPTCHA bypass or widget security downgrade was performed. D-06 and Visual Editor acceptance remain OPEN / NOT CERTIFIED.

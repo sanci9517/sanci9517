@@ -120,6 +120,21 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   await editor.keyboard.press('Control+Shift+z');
   await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='13px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='34px',movableId);
   assert.equal(writes.length,0,'Redo remains local');
+  await editor.keyboard.press('Control+z');
+  await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='12px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='24px',movableId);
+  await editor.keyboard.press('Control+y');
+  await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='13px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='34px',movableId);
+  await editor.keyboard.press('Meta+z');
+  await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='12px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='24px',movableId);
+  await editor.keyboard.press('Meta+y');
+  await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='13px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='34px',movableId);
+  if(width>850){
+    await editor.locator('#undo').click();
+    await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='12px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='24px',movableId);
+    await editor.locator('#redo').click();
+    await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='13px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='34px',movableId);
+  }
+  assert.equal(writes.length,0,'Ctrl+Y, Meta+Y, and the visible desktop toolbar Undo/Redo stay in the local draft');
 
   if(width>850){
     for(let step=0;step<5;step++)await editor.locator('#zoomOut').click();

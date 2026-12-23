@@ -5705,8 +5705,11 @@ document.addEventListener('DOMContentLoaded',()=>{
      e.preventDefault();if(e.key.toLowerCase()==='c')copySelectedNodes();else if(e.key.toLowerCase()==='d')duplicateSelectedNodes();else pasteSelectedNodes();return;
    }
    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save(false)}
-   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
-     e.preventDefault();if(state&&flushLayerRename()&&commitActiveInspectorControl()&&flushRichTextDraft?.()!==false){execute(state,{type:e.shiftKey?'history.redo':'history.undo'});render()}
+   if((e.ctrlKey||e.metaKey)&&!e.altKey){
+     const key=e.key.toLowerCase();
+     if(key==='z'||key==='y'){
+       e.preventDefault();if(state&&flushLayerRename()&&commitActiveInspectorControl()&&flushRichTextDraft?.()!==false){execute(state,{type:key==='y'||e.shiftKey?'history.redo':'history.undo'});render()}
+     }
    }
  });
  renderPalette();editorBootReady=Promise.all([loadPages(),loadPaletteFavorites()]).then(()=>{if(pendingAccountViewport)applyAccountViewport(pendingAccountViewport);return accountPreferenceWrite}).then(()=>{window.__sanciEditorBoot?.ready();return true}).catch(error=>{showError(error);return false});
