@@ -756,8 +756,10 @@
     },
     {
       "id": "RES-015",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-media-integrity-diagnostics-2026-12-23.md"
+      ]
     },
     {
       "id": "RES-016",

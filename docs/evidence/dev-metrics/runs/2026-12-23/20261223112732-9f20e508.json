@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261223112732-9f20e508",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-23T11:27:32.553Z",
+  "finished_at": "2026-12-23T11:35:57.886Z",
+  "wall_seconds": 505,
+  "paused_seconds": 0,
+  "measured_seconds": 505,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Recorded the already-deployed D1/R2 read-only integrity audit slice as RES-015 PARTIAL after focused API, browser and full media automated checks; complete entitlement and Visual Editor acceptance remain open.",
+  "evidence": [
+    "docs/evidence/editor-d06-media-integrity-diagnostics-2026-12-23.md",
+    "tests/media-api.test.js",
+    "tests/browser/admin-media-integrity.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "198cd817f43b69b9833563ad867005eca667517d",
+  "finished_revision": "198cd817f43b69b9833563ad867005eca667517d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
