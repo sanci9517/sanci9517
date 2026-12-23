@@ -450,8 +450,8 @@ test('published shared footer site consent: home to Twitch, direct decision, den
  const open=async(p,path)=>{await p.goto(domain+path,{waitUntil:'domcontentloaded'});await p.locator('[data-native-sanci-shell-region=footer]').waitFor()};
  const panel=p=>p.locator('.twitch-site-consent-preferences');
  const player=p=>p.locator('iframe.visual-embed-frame'),chat=p=>p.locator('.creator-twitch-chat iframe');
- const allow=p=>p.getByRole('button',{name:'Engedélyezem',exact:true});
- const deny=p=>p.getByRole('button',{name:/Nem engedélyezem|Engedély visszavonása/});
+ const allow=p=>panel(p).getByRole('button',{name:'Engedélyezem',exact:true});
+ const deny=p=>panel(p).getByRole('button',{name:/Nem engedélyezem|Engedély visszavonása/});
  const pref=p=>p.getByRole('button',{name:'Twitch-beállítások',exact:true});
  await open(pub,'/');await panel(pub).waitFor({state:'visible'});
  assert.equal(await panel(pub).evaluate(el=>el.previousElementSibling?.dataset.nativeSanciShellRegion),'header');
