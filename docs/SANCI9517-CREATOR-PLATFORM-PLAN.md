@@ -12,7 +12,7 @@
 
 **2026-12-23 — 77.44.1 elem-képesség jelzése és clipboard tenant-határ:** az Editor palettája a beilleszthető, de csak részlegesen elfogadott elemeket „Részleges” címkével jelzi; a funkcionális beszúrás aktív marad. Böngésző 12/12 + clipboard tenant-próba 3/3, Editor 789/789, typecheck, cache-contract 19/19, migration gate, plan contract és 396 traceability mapping PASS. A kód a `374b3791c71f626a90eef0b5d5777ba0b3c58c2d` commitban éles Workerre került; az új verzió 100%, health és élő `app.js` SHA-256 egyezik. [Bizonyíték és státuszkorlát](evidence/editor-d06-palette-capability-2026-12-23.md). Ez részkiadás; D-06 és a Visual Editor OPEN / NOT CERTIFIED. A tulajdonosi összevont kézi elfogadást a tulajdonos későbbi jelzéséig halasztjuk.
 
-**2026-12-23 — EDT-003–005 history:** core 15/15; shell 4/4; Inspector Ctrl/Meta undo/redo→Save/reload/Publish 1/1. Részleges. [Bizonyíték](evidence/editor-edt003-005-inspector-history-roundtrip-2026-12-23.md).
+**2026-12-23 — EDT-003–005 history:** core 15/15; shell 4/4; Inspector Ctrl/Meta + mobile undo/redo→Save/reload/Publish 1/1. Részleges. [Bizonyíték](evidence/editor-edt003-005-inspector-history-roundtrip-2026-12-23.md).
 
 **2026-12-23 — EDT-006/007/008/009/010:** célzott kijelölés/Canvas Chromium 12/12, pan 2/2 és drag/move 4/4 PASS; mind az öt feature PARTIAL, a teljes interakciós és viewport acceptance OPEN. [Bizonyíték](evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md).
 

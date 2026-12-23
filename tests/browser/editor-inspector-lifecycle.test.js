@@ -68,13 +68,30 @@ test('Inspector keyboard Undo/Redo stays local through Save, reload and separate
   assert.equal(draft.pages[pageId].nodes[nodeId].responsive.desktop.fontSize,'48px');
   await editor.reload();await editor.locator(`.node[data-node-id="${nodeId}"]`).click();
   assert.equal(await fontSize(),'48px','redo state survives draft Save and reload');
+  // Undo history is intentionally local to this loaded session. Exercise the
+  // mobile toolbar on a new edit rather than expecting history to survive reload.
+  const reloadedTypography=editor.locator('.inspector-group-title').filter({hasText:'Tipográfia'});
+  if(await reloadedTypography.getAttribute('aria-expanded')==='false')await reloadedTypography.click();
+  await editor.locator('.typed-inspector-field[data-property-id="typography.fontSize"] .property-preset').filter({hasText:'Címsor · 32'}).click();
+  assert.equal(await fontSize(),'32px','a new post-reload Inspector edit creates fresh history');
+  await editor.setViewportSize({width:390,height:844});
+  await editor.locator('#mobileUndo').waitFor({state:'visible'});
+  await editor.locator('#mobileUndo').click();
+  assert.equal(await fontSize(),'48px','mobile Undo restores the saved prior property value');
+  assert.equal(posts.length,1,'mobile Undo never sends an implicit write');
+  await editor.locator('#mobileRedo').click();
+  assert.equal(await fontSize(),'32px','mobile Redo restores the new Inspector value');
+  assert.equal(posts.length,1,'mobile Redo never sends an implicit write');
   await publicPage.goto(`http://127.0.0.1:${server.address().port}/p/history`);
   assert.equal(await publicPage.locator(`[data-node-id="${nodeId}"]`).evaluate(el=>getComputedStyle(el).fontSize),'20px','draft Save does not alter the public page');
+  await editor.locator('#save').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.length,2);assert.equal(posts[1].publish,false);
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
   assert.equal(posts.at(-1).publish,true);
   await publicPage.reload();
-  assert.equal(await publicPage.locator(`[data-node-id="${nodeId}"]`).evaluate(el=>getComputedStyle(el).fontSize),'48px','only explicit Publish updates the public page');
+  assert.equal(await publicPage.locator(`[data-node-id="${nodeId}"]`).evaluate(el=>getComputedStyle(el).fontSize),'32px','only explicit Publish updates the public page');
 });
 
 test('real Inspector layout survives selection, undo, save/reload and separate publish with canvas/public parity',async t=>{

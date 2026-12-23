@@ -4,11 +4,11 @@
 
 Added a focused real-Chromium regression test to the existing Inspector lifecycle test file. It changes a real Inspector font-size preset, applies `Ctrl+Z` and `Ctrl+Y` through the Editor shell, verifies that neither history action writes to the server, saves the draft, reloads the Editor, and confirms the public page changes only after explicit Publish.
 
-The test covers one Inspector property flow and does not claim the full history contract or Editor acceptance. After the initial Ctrl+Z/Ctrl+Y pass, the shortcut matrix was extended to alternate Ctrl+Z, Ctrl+Shift+Z, Meta+Z, Meta+Shift+Z, and Meta+Y/ Ctrl+Y, asserting each direction changes the property before the next shortcut. This catches unsupported aliases that would otherwise leave a prior value in place.
+The test covers one Inspector property flow and does not claim the full history contract or Editor acceptance. After the initial Ctrl+Z/Ctrl+Y pass, the shortcut matrix was extended to alternate Ctrl+Z, Ctrl+Shift+Z, Meta+Z, Meta+Shift+Z, and Meta+Y/Ctrl+Y, asserting each direction changes the property before the next shortcut. It also reloads the saved page, makes a fresh edit (history is local to the loaded session), and exercises mobile-toolbar Undo/Redo before an explicit second Save and Publish.
 
 ## Verification
 
-- Targeted test selection via the repository Linux subreaper: **1/1 PASS** (`Inspector keyboard Undo/Redo stays local through Save, reload and separate Publish`), with eight alternating Windows/Mac undo/redo shortcut actions.
+- Targeted test selection via the repository Linux subreaper: **1/1 PASS** (`Inspector keyboard Undo/Redo stays local through Save, reload and separate Publish`), with eight alternating Ctrl/Meta shortcut actions and mobile-toolbar Undo/Redo after a new post-reload edit.
 - `node --check tests/browser/editor-inspector-lifecycle.test.js`: **PASS**.
 - `npm run typecheck`: **PASS**.
 - `python3 tests/plan-contract.test.py`: **22/22 PASS**; `python3 scripts/check-canonical-plan.py`: **PASS**; `python3 scripts/build-feature-traceability.py --check`: **396/396 PASS**; active-point audit: **77.44.7.D OPEN / NOT_CERTIFIED**.
