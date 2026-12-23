@@ -1135,6 +1135,7 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 #canvas[data-structure-measuring] .page-canvas .canvas-resize-handle{display:none!important;}
 #canvas[data-structure-mode=xray] .page-canvas .node[data-xray-layout=grid]::before{border-color:#36a7e0;}
 #canvas[data-structure-mode=xray] .page-canvas .node[data-xray-layout=flex]::before{border-color:#31b89a;}
+#canvas[data-structure-mode=xray] .page-canvas .node[data-xray-stacking-context]::before{border-color:#f3c969;background:rgba(54,42,14,.94);color:#fff2bd;}
 #canvas[data-structure-mode=xray] .page-canvas .node[data-xray-state=hidden]::before{border-color:#e3a64e;color:#ffe4b4;}
 #canvas[data-structure-mode=xray] .page-canvas .node[data-xray-state=locked]::before{border-color:#ed7a85;color:#ffdce0;}
 @media(max-width:850px){.canvas-toolbar>.structure-mode-tools{width:100%;min-width:0;}#structureModeToggle{width:100%;min-height:44px;padding-inline:8px;font-size:11px;}}
