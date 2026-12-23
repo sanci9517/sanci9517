@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261223215306-2c4e5952",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-23T21:53:06.179Z",
+  "finished_at": "2026-12-23T21:55:06.004Z",
+  "wall_seconds": 120,
+  "paused_seconds": 0,
+  "measured_seconds": 120,
+  "status": "pass",
+  "kind": "test",
+  "summary": "Expanded Inspector Undo/Redo browser shortcut matrix; focused Chromium lifecycle and plan gates passed.",
+  "evidence": [
+    "docs/evidence/editor-edt003-005-inspector-history-roundtrip-2026-12-23.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "1a78c763fb9c271e5d6b2a7373ec769cf5f9662e",
+  "finished_revision": "1a78c763fb9c271e5d6b2a7373ec769cf5f9662e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

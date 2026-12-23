@@ -56,10 +56,11 @@ test('Inspector keyboard Undo/Redo stays local through Save, reload and separate
   assert.equal(await fontSize(),'20px');
   await editor.locator('.typed-inspector-field[data-property-id="typography.fontSize"] .property-preset').filter({hasText:'Nagy · 48'}).click();
   assert.equal(await fontSize(),'48px','Inspector preset applies its canonical property command');
-  await editor.keyboard.press('Control+z');
-  assert.equal(await fontSize(),'20px','Ctrl+Z undoes the Inspector edit in Page Model history');
-  await editor.keyboard.press('Control+y');
-  assert.equal(await fontSize(),'48px','Ctrl+Y redoes the Inspector edit in Page Model history');
+  for(const shortcut of ['Control+z','Control+Shift+z','Meta+z','Meta+Shift+z','Control+z','Meta+y','Meta+z','Control+y']){
+    await editor.keyboard.press(shortcut);
+    const undone=shortcut==='Control+z'||shortcut==='Meta+z';
+    assert.equal(await fontSize(),undone?'20px':'48px',`${shortcut} ${undone?'undoes':'redoes'} the Inspector edit in Page Model history`);
+  }
   assert.equal(posts.length,0,'keyboard history never sends an implicit Save or Publish');
   await editor.locator('#save').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
