@@ -4,6 +4,8 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
+**2026-12-23 — Turnstile:** hibakód és Aszi retry kell. [Evidence](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
+
 **2026-12-23 — D-06 látogatói állapot:** [azonos, csak olvasó összevetés és tulajdonosi elfogadás](evidence/editor-d06-owner-acceptance-2026-12-23.md). D-06 OPEN.
 
 **2026-12-23 — D-06 / TEN-05 elavult Editor-tab írási kapu:** az Editor a betöltött tulajdonost minden POST/PUT/DELETE előtt frissen összeveti az aktuális bejelentkezett fiókkal; eltérés vagy ellenőrzési hiba esetén a kérés elküldése előtt lezárja a helyi munkateret. A célzott stale-tab Chromium regresszió, teljes Editor Core, típusellenőrzés, migration gate, tervkapu és exact-SHA CI PASS. Runtime `f3df431cfeec6479b7da2685c144699167875e98` fast-forward push; a Worker `5dded924-3f2c-4525-b50b-d44877cff19b` 100%, health 200, éles `app.js` hash egyezik. [Release- és tesztbizonyíték](evidence/editor-d06-stale-account-write-fence-2026-12-23.md). Ez a részhiba javítása, nem két-Creator kézi fiókváltási acceptance; D-06 és a Visual Editor továbbra OPEN / NOT CERTIFIED.
