@@ -6,6 +6,8 @@
 
 **2026-12-23 — 77.44.1 elem-képesség jelzése és clipboard tenant-határ:** az Editor palettája a beilleszthető, de csak részlegesen elfogadott elemeket „Részleges” címkével jelzi; a funkcionális beszúrás aktív marad. Böngésző 12/12 + clipboard tenant-próba 3/3, Editor 789/789, typecheck, cache-contract 19/19, migration gate, plan contract és 396 traceability mapping PASS. A kód a `374b3791c71f626a90eef0b5d5777ba0b3c58c2d` commitban éles Workerre került; az új verzió 100%, health és élő `app.js` SHA-256 egyezik. [Bizonyíték és státuszkorlát](evidence/editor-d06-palette-capability-2026-12-23.md). Ez részkiadás; D-06 és a Visual Editor OPEN / NOT CERTIFIED. A tulajdonosi összevont kézi elfogadást a tulajdonos későbbi jelzéséig halasztjuk.
 
+**2026-12-23 — EDT-003–005 command/history mag:** a célzott negatív és pozitív regresszió 15/15 PASS; EDT-003–005 pontosan PARTIAL, a teljes Editor UI-művelet→command lefedés és integrált Save/reload elfogadás OPEN. [Bizonyíték és korlát](evidence/editor-edt003-005-command-history-2026-12-23.md).
+
 **2026-12-22 — EDT-018 / EDT-020 / DYN-002 / INT-013:** natív, kapcsolt csatornához kötött YouTube automatikus videótár részforrás; [bizonyíték és korlátok](evidence/editor-youtube-public-feed-2026-12-22.md). Teljes elfogadás OPEN.
 
 **2026-12-22 — D-06 Canvas tipográfiai öröklés:** az üres `fontFamily` most a publikus rendererrel azonos öröklést használja; célzott Flex/Grid böngészőpróba, exact-SHA Editor Core/F0/Twitch CI és éles asset-hash/health ellenőrzés PASS. [Release- és tesztbizonyíték](evidence/editor-d06-res013-font-registry-2026-12-22.md). Nincs D1/R2 módosítás. Ez részkiadás; D-06, RES-013 és a Visual Editor teljes elfogadása OPEN / NOT CERTIFIED.
