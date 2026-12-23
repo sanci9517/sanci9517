@@ -2064,6 +2064,7 @@ function configureOrdinaryPublicGeometry(pc,current,width){
  if(!root||(root.metadata?.editorRootVersion!==1&&root.metadata?.rootStyleVersion!==1))return;
  if(!creatorScope&&(sanciPageRoute(current,siteId)||isSanciSiteShell(current,siteId)||current.metadata?.sanciEditorialVersion===1))return;
  pc.dataset.publicGeometry='ordinary';
+ pc.dataset.publicSiteId=siteId||'';
  if(width<=700)pc.dataset.publicNarrow='1';
  if(!creatorScope){
   const limit=siteId==='site-default'?1320:1100;

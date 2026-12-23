@@ -1223,6 +1223,11 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .page-canvas[data-visitor-comparison="1"] .visitor-schedule-content { display:contents; }
 .page-canvas[data-visitor-comparison="1"][data-public-narrow="1"] > .node > .node[data-public-schedule-list="1"]:not(.managed-layout):last-child { margin-bottom:0; }
 :where(.page-canvas[data-visitor-comparison="1"]) .node.visual-schedule:not([data-schedule-week-node]) { padding:22px;border:1px solid rgba(225,6,0,.28);border-radius:18px;background:linear-gradient(145deg,rgba(34,18,24,.94),rgba(10,10,14,.96));box-shadow:0 18px 48px rgba(0,0,0,.24); }
+/* The public fixed SANCI shell inherits Inter from its type sheet. Keep this
+   comparison-only content on that same inherited face so narrow line wraps
+   use the visitor renderer's metrics. Authored font-family declarations stay
+   inline on the schedule node and continue to win. */
+.page-canvas[data-visitor-comparison="1"][data-public-site-id="site-default"] .node.visual-schedule:not([data-schedule-week-node]) { font-family:Inter,ui-sans-serif,system-ui,sans-serif; }
 .page-canvas[data-visitor-comparison="1"] .visual-schedule-header { font-size:18px;color:#fff;margin-bottom:12px; }
 .page-canvas[data-visitor-comparison="1"] .visual-schedule-card { padding:16px;margin-top:10px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(0,0,0,.12); }
 .page-canvas[data-visitor-comparison="1"] .visual-schedule-title { display:block;color:#fff;font-size:16px; }
