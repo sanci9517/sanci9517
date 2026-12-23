@@ -5694,6 +5694,9 @@ document.addEventListener('DOMContentLoaded',()=>{
  });
  document.addEventListener('keydown',e=>{
    if($('#localRecoveryDialog')?.open||$('#designAuditDialog')?.open)return;
+   // IME composition owns its keyboard events (including Ctrl/Cmd+Z). Do not
+   // let Editor-wide shortcuts mutate the Page Model before composition ends.
+   if(e.isComposing||e.keyCode===229)return;
    if(state?.persistence?.accountChanged){
      const key=e.key.toLowerCase();
      if(isCanvasDeleteShortcut(e)||(e.ctrlKey||e.metaKey)&&!e.altKey&&(['c','v','x','d','s','z','y'].includes(key))){e.preventDefault();e.stopPropagation()}

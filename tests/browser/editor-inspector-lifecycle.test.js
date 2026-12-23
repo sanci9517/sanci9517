@@ -56,6 +56,17 @@ test('Inspector keyboard Undo/Redo stays local through Save, reload and separate
   assert.equal(await fontSize(),'20px');
   await editor.locator('.typed-inspector-field[data-property-id="typography.fontSize"] .property-preset').filter({hasText:'Nagy · 48'}).click();
   assert.equal(await fontSize(),'48px','Inspector preset applies its canonical property command');
+  const composingShortcut=await editor.evaluate(()=>{
+    const event=new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true,isComposing:true});
+    document.dispatchEvent(event);return event.defaultPrevented;
+  });
+  assert.equal(composingShortcut,false,'IME composition keeps ownership of Ctrl+Z');
+  const legacyImeShortcut=await editor.evaluate(()=>{
+    const event=new KeyboardEvent('keydown',{key:'z',ctrlKey:true,keyCode:229,bubbles:true,cancelable:true});
+    document.dispatchEvent(event);return event.defaultPrevented;
+  });
+  assert.equal(legacyImeShortcut,false,'legacy IME keyCode 229 is not intercepted');
+  assert.equal(await fontSize(),'48px','IME undo signals do not change the selected Page Model node');
   for(const shortcut of ['Control+z','Control+Shift+z','Meta+z','Meta+Shift+z','Control+z','Meta+y','Meta+z','Control+y']){
     await editor.keyboard.press(shortcut);
     const undone=shortcut==='Control+z'||shortcut==='Meta+z';
