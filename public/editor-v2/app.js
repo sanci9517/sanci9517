@@ -1005,7 +1005,7 @@ function createPaletteElementButton(name,type,{shortcut=false,filter=''}={}){
  const button=document.createElement('button');button.type='button';button.className=shortcut?'element-favorite-shortcut':'element';
  if(shortcut){button.textContent=name;button.setAttribute('aria-label',type==='component'?'Kész szekció kiválasztása':`Vászonra helyezés: ${name}`)}
  else{const icon=document.createElement('i');icon.textContent='◇';const label=document.createElement('span');label.textContent=name;button.append(icon,label)}
- const capability=getElementCapability(type);const badge=document.createElement('small');badge.className='element-capability';badge.textContent=capability.canvas?(type==='component'?'Kiválasztás':'Beszúrható'):'Tervezett';button.append(badge);if(type==='component')button.setAttribute('aria-label','Kész szekció kiválasztása');
+ const capability=getElementCapability(type);const badge=document.createElement('small');badge.className='element-capability';badge.textContent=capability.status==='PARTIAL'?'Részleges':capability.status==='PLANNED'?'Tervezett':'Nem elérhető';button.append(badge);if(type==='component')button.setAttribute('aria-label','Kész szekció kiválasztása');
  button.disabled=!capability.canvas;if(button.disabled)button.title='Később: ez az elem még nem használható.';else button.onclick=()=>insertPaletteEntry(name,type);
  if(FORM_PALETTE_TYPES.includes(type)){button.dataset.contextualFormType=type;badge.textContent=formPaletteState(type).enabled?'Űrlapmező':'Űrlap szükséges';button.onclick=()=>insertPaletteEntry(name,type);button.disabled=!formPaletteState(type).enabled}
  if(type==='custom'){button.dataset.insertCustomBlock='1';badge.textContent='Saját blokk szükséges';button.onclick=()=>insertPaletteEntry(name,type)}

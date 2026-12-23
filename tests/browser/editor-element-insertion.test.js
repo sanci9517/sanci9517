@@ -137,6 +137,7 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   await category.selectOption('Sanci9517');
   const followers=tab.locator('#elementList [data-palette-add-type="followers"]');
   assert.equal(await followers.count(),1);assert.equal(await followers.isEnabled(),true);
+  assert.equal(await followers.locator('.element-capability').textContent(),'Részleges','an insertable but not fully accepted element must not look complete in the palette');
   // Followers gained a real canvas/public profile. The only remaining
   // standalone PLANNED node types are the eight contextual Form actions:
   // they are definition-level actions, not unfinished element placeholders.
