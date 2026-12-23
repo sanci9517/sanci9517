@@ -40,8 +40,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-parity-geometry-v1"/,
-    'the deployed HTML must request the narrow viewport overflow-menu correction');
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1"/,
+    'the deployed HTML must request the current X-ray stacking-label stylesheet');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
   assert.match(css,/\.top-actions:has\(\.more-actions\[open\]\) \.more-actions-menu\s*\{[^}]*inset:\s*144px 8px calc\(132px \+ env\(safe-area-inset-bottom,0px\)\)/s,
