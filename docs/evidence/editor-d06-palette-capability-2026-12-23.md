@@ -9,6 +9,7 @@ This is a transparency slice of 77.44.1, not full component acceptance. It does 
 ## Verification
 
 - \`CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/editor-element-insertion.test.js\`: 12/12 PASS; the real \`followers\` palette control remains enabled and displays \`Részleges\`.
+- \`CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/editor-node-clipboard.test.js\`: 3/3 PASS; Editor-local Ctrl+C/Ctrl+V still works with \`navigator.clipboard\` unavailable, refuses an unscoped document and keeps simultaneous Alpha/Bravo site clipboards isolated across reload/account change.
 - \`npm run test:editor\`: 789/789 PASS.
 - \`npm run typecheck\`: PASS.
 - \`node --test tests/editor-public-asset-cache-bust.test.js\`: 19/19 PASS.
@@ -42,5 +43,7 @@ The exact runtime commit completed all six required push workflows successfully:
 - Production Worker source smoke #1064: PASS.
 - Canonical Plan Active Point Audit #1355: PASS.
 - Canonical Creator Platform Plan #1810: PASS.
+
+The Editor-local clipboard browser regression was also rerun against the unchanged deployed runtime source after the exact-SHA workflow completed; all 3 cases passed. This automated coverage removes the browser clipboard permission as a prerequisite for the Editor's own layer-copy action. The owner-controlled bundled manual/device acceptance is still deferred and is not marked complete.
 
 The local plan contract test's finite execution-summary size ceiling was raised from 55,000 to 60,000 bytes. The old ceiling was already within five bytes of the current summary before this dated evidence entry, so it rejected a normal status update. The immutable reference-file hash check is unchanged. The updated contract suite passes 22/22.
