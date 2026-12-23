@@ -10,6 +10,7 @@ import {DEFAULT_SCHEDULE_CONFIG} from '../../public/editor-v2/core/schedule-sche
 import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
 import {resolveLayerDrop,resolveLayerMove} from '../../public/editor-v2/core/layer-drop.js';
+import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js';
 
 async function clickWithTargetDiagnostics(page,locator,{selector,text}){
   try{
@@ -145,6 +146,16 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   assert.equal(await followers.isEnabled(),true,'filtering does not disable a real insertion');
   await category.selectOption('all');
   assert.equal(await tab.locator('#elementList .element-capability').filter({hasText:/^Tervezett$/}).count(),0,'the current palette shows no planned placeholders with the filter enabled');
+  await hidePlanned.uncheck();
+  const paletteCapabilities=await tab.locator('#elementList [data-palette-add-type]').evaluateAll(buttons=>buttons.map(button=>({
+    type:button.dataset.paletteAddType,label:button.querySelector('.element-capability')?.textContent?.trim()||''
+  })));
+  assert.ok(paletteCapabilities.length>0,'the visible catalog includes actual element insertion controls');
+  for(const entry of paletteCapabilities){
+    const status=getElementCapability(entry.type).status;
+    const expected=status==='PARTIAL'?'Részleges':status==='PLANNED'?'Tervezett':'Nem elérhető';
+    assert.equal(entry.label,expected,entry.type+' must disclose its canonical '+status+' capability');
+  }
   await category.selectOption('Űrlapok');
   const contextual=tab.locator('#elementList [data-contextual-form-type]');
   const types=await contextual.evaluateAll(buttons=>buttons.map(button=>button.dataset.contextualFormType));
