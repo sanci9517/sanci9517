@@ -815,7 +815,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   const raw=typeof body.slug==='string'?body.slug.trim().toLowerCase():'';
   const slug=handle(raw),password=body.password;
   if(typeof password!=='string'||!password||password.length>1024)return error('INVALID_INPUT',400);
-  if(!await challenge(env.CREATOR_TURNSTILE_SECRET,body.challenge,url.hostname))return denied();
+  if(!await challenge(env.CREATOR_TURNSTILE_SECRET,body.challenge,url.hostname))return error('TURNSTILE_REJECTED',403);
   if(!registering){
    if(!raw||raw.length>320||(!slug&&raw!=='sanci9517'&&!raw.includes('@'))||raw.endsWith('@creator.invalid'))return denied();
    return await login(env,request,raw,password);

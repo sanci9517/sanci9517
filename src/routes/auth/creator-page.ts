@@ -69,7 +69,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
   if(button.disabled)return;
   const data=new FormData(form),challenge=data.get('cf-turnstile-response');
   if(action==='register'&&pw.value!==form.elements.repeat.value){status.textContent='A két jelszó nem egyezik.';return}
-  if(!challenge){status.textContent='Várd meg a robotellenőrzés végét.';return}
+  if(!challenge){status.textContent='A Cloudflare robotellenőrzése még nem készült el. Ellenőrizd, hogy a challenges.cloudflare.com nincs blokkolva, vagy próbáld másik böngészőben.';return}
   button.disabled=true;
   status.textContent='Ellenőrzés…';
   try{
@@ -85,6 +85,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
    else if(result.error?.code==='ACCOUNT_CONFLICT')status.textContent='Ezzel az e-mail-címmel nem hozható létre új fiók. Ha már regisztráltál, jelentkezz be.';
    else if(result.error?.code==='WEAK_PASSWORD')status.textContent='A jelszavad különbözzön a belépési azonosítóidtól.';
    else if(r.status>=500)throw Error();
+   else if(result.error?.code==='TURNSTILE_REJECTED')status.textContent='A Cloudflare robotellenőrzés ezt a próbát elutasította. Frissítsd az oldalt, várd meg az ellenőrzés befejezését, majd próbáld újra. Ha a jelölő nem jelenik meg, engedélyezd a challenges.cloudflare.com oldalt, vagy próbáld másik böngészőben.';
    else if(action==='login')status.textContent='Sikertelen belépés. Ellenőrizd az azonosítódat és a jelszavadat.';
    else status.textContent='Ellenőrizd az adatokat és a robotellenőrzést. A rendszercímek nem választhatók.';
   }catch{status.textContent='Az eredmény bizonytalan. Új regisztráció előtt próbálj bejelentkezni.'}

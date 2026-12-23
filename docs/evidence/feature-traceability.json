@@ -433,7 +433,7 @@
     "src/routes/admin/settings.ts": "2ca9ea6c86575d4d5aa287e48a1a3459042863e5d37e189fdaef61b3e6099ba5",
     "src/routes/admin/twitch-public-counters.ts": "c3b36558a039e10036e2f4b462e8c4df09bfa4bc32020e574e63850eb27faae2",
     "src/routes/auth/creator-editor.ts": "de741594a9f1a0892bd67e243a83960813919a5c6b4aa2b27b85d12cd74464e8",
-    "src/routes/auth/creator-workspace.ts": "2e5c79bfcd62cec703851b6cf51706acfc3cfcfbfb00e23b9c82bb8e57fedd5d",
+    "src/routes/auth/creator-workspace.ts": "0cc35284638d45a762cb54f90321199b32f8990d5835d166cfc8ed7f1aec2c25",
     "src/routes/auth/login.ts": "cb5ea5d034033bf3bfb02a420a3cc19d98bb5a3c9871643478c24ef4837ce2a0",
     "src/routes/auth/logout.ts": "61b1689ae856266f7dfcd76f22021ef576804719b44f38aed0e882567f370738",
     "src/routes/auth/session.ts": "e7188e51f2d37a1420ee3aec2878d83902f7f438c460e4fb1416e91b3ca4ecba",

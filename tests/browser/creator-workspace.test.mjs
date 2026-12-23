@@ -44,7 +44,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
   return Response.json({success:challenge!=='invalid',hostname:challenge==='foreign'?'other.test':'platform.test',action:challenge==='wrong'?'other':'creator'});
  });
  for(const bad of ['admin','adasrend','kozosseg','rolam','visual-page','chatbot-overlay','API','a/b','a--b','first.','a%20b','-test'])assert.equal(handle(bad),'');
- for(const challenge of ['invalid','foreign','wrong'])assert.equal((await call('/register',{...payload('demo'),challenge})).status,403);
+ for(const challenge of ['invalid','foreign','wrong']){const result=await (await call('/register',{...payload('demo'),challenge})).json();assert.equal(result.error.code,'TURNSTILE_REJECTED')}
  assert.equal((await worker.fetch(new Request('https://other.test/creator'),env,{})).status,421);
  assert.equal((await worker.fetch(new Request(origin+'/creator'),{...env,CREATOR_TURNSTILE_SECRET:undefined},{})).status,404);
  assert.equal((await call('/register',payload('first'))).status,409);
@@ -69,6 +69,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(await page.getByLabel('E-mail vagy felhasználónév').isVisible());
  assert.ok(await page.locator('#brand').isHidden());
  assert.ok(await page.locator('#address').isHidden());
+ await page.locator('#email').fill('alpha');await page.locator('#password').fill(pw);
+ await page.locator('[name="cf-turnstile-response"]').evaluate(el=>el.value='invalid');
+ await page.getByRole('button',{name:'Belépés'}).click();
+ await page.getByText(/Cloudflare robotellenőrzés ezt a próbát elutasította/).waitFor();
  await page.getByRole('link',{name:'Új Creator-fiók regisztrációja'}).click();
  await page.waitForURL(origin+'/creator');
  await page.locator('[name=email]').fill('Alpha@Example.COM');
