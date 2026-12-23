@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261223163251-afaedf57",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-23T16:32:51.508Z",
+  "finished_at": "2026-12-23T16:34:00.077Z",
+  "wall_seconds": 69,
+  "paused_seconds": 0,
+  "measured_seconds": 69,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Media reference browser regression selector fixed and Editor/plan checks pass",
+  "evidence": [
+    "tests/browser/editor-media-picker-pagination.test.js:7/7"
+  ],
+  "checks": "npm run test:editor:790/790; tests/plan-contract.test.py:22/22; traceability:396; active-plan-audit:PASS",
+  "started_revision": "c86899a9cfebbf3254bde3c21a752fcd986b2d9f",
+  "finished_revision": "c86899a9cfebbf3254bde3c21a752fcd986b2d9f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

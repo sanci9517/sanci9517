@@ -562,7 +562,7 @@ test('page media replacement uses the real picker, explicit confirmation, active
   headMode='present';pendingHead();pendingHead=null;
   await page.waitForFunction(()=>document.querySelector('.page-media-reference-replacement').getAttribute('aria-busy')==='false');
   assert.equal(await page.evaluate(()=>window.__applyCount),0,'an account switch during HEAD prevents the stale apply');
-  assert.equal(await source.inputValue(),'');assert.deepEqual(await page.evaluate(()=>window.__getMedia()),[{id:old,alt:'Első kép'},{id:old,alt:'Második kép'}]);
+  assert.equal(await panel.locator('[aria-label="Cserélendő médiaazonosító"]').inputValue(),'');assert.deepEqual(await page.evaluate(()=>window.__getMedia()),[{id:old,alt:'Első kép'},{id:old,alt:'Második kép'}]);
   await page.evaluate(()=>{window.__account='account-a';window.__mediaController.refresh();});
   assert.equal(await search.inputValue(),'','account changes clear the query');
   await search.fill('props.assetId');
@@ -570,7 +570,7 @@ test('page media replacement uses the real picker, explicit confirmation, active
   await search.fill('nincs ilyen kép');
   assert.equal(await confirm.isChecked(),false);
   assert.equal(await apply.isDisabled(),true);
-  assert.equal(await source.inputValue(),'');
+  assert.equal(await panel.locator('[aria-label="Cserélendő médiaazonosító"]').inputValue(),'');
   await search.fill(old.slice(-8));
   await choose();
   const cancel=panel.getByRole('button',{name:'Ellenőrzés megszakítása'});
@@ -696,10 +696,10 @@ for(const width of [390,768,1366])test(`page media usage navigator opens the exa
   await page.locator('#copyNodes').click();
   assert.equal(await page.locator('#pasteNodes').isDisabled(),false,'the active account can paste its own copied layer before the identity changes');
   owner='account-b';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-  await page.waitForFunction(()=>document.querySelector('.page-media-reference-replacement select')?.disabled);
+  await page.waitForFunction(()=>document.querySelector('.page-media-reference-replacement [aria-label="Cserélendő médiaazonosító"]')?.disabled);
   assert.equal(await page.locator('#pasteNodes').isDisabled(),true,'account change clears the previous account layer clipboard');
   // Inspect the closed drawer as well: hidden controls must not retain old account data.
-  assert.equal(await panel.locator('select').inputValue(),'');
+  assert.equal(await panel.locator('[aria-label="Cserélendő médiaazonosító"]').inputValue(),'');
   assert.equal(await panel.locator('input[type=search]').inputValue(),'');
   assert.equal(await panel.locator('.media-reference-navigate').count(),0,'account change removes old locations');
   owner='account-a';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
