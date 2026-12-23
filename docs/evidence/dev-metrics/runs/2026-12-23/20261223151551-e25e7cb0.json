@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261223151551-e25e7cb0",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-23T15:15:51.953Z",
+  "finished_at": "2026-12-23T15:36:40.359Z",
+  "wall_seconds": 1248,
+  "paused_seconds": 336,
+  "measured_seconds": 912,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "D-06 stale account writes fenced before request; focused Chromium, full Editor Core, exact-SHA CI, Worker rollout, health and source hash verified.",
+  "evidence": [
+    "docs/evidence/editor-d06-stale-account-write-fence-2026-12-23.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c3a5ad1d14276055240436c428f2c3a540aa4eac",
+  "finished_revision": "f3df431cfeec6479b7da2685c144699167875e98",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
