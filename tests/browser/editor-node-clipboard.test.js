@@ -324,9 +324,10 @@ test('node keyboard clipboard stays tenant-local across tabs and account reloads
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),actor=/\bcreator=(alpha|bravo)\b/.exec(req.headers.cookie||'')?.[1]||'alpha',document=docs[actor];
     const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:actor==='alpha'?'user-alpha':'user-bravo'}}});
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'start',title:'Kezdőlap',content:document,revision:1,isPublished:false}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document,publishedRevisionId:null},revisions:[]}});
+      if(req.method==='GET')return json({ok:true,data:{ownerUserId:actor==='alpha'?'user-alpha':'user-bravo',page:{id:pageId,document,publishedRevisionId:null},revisions:[]}});
       writes++;return json({ok:true,data:{pageId,version:2,revisionId:'unexpected',published:false}});
     }
     if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:actor==='alpha'?'Alpha':'Bravo'}});
@@ -381,4 +382,16 @@ test('node keyboard clipboard stays tenant-local across tabs and account reloads
   await alphaTab.keyboard.press('Control+v');
   assert.equal(await alphaTab.locator(`#layersTree .layer-row[data-node-id="${section.id}"]`).count(),1,'Bravo clipboard state is not restored into Alpha after reload');
   assert.equal(writes,0,'account switching and rejected keyboard paste remain draft-write free');
+
+  // A stale tab must verify the live authenticated owner before it sends a
+  // write. Switching the shared browser cookie without reloading Alpha models
+  // the other-tab account switch from the manual acceptance report.
+  await alphaTab.keyboard.press('Control+c');
+  await alphaTab.keyboard.press('Control+v');
+  await alphaTab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('beillesztve'));
+  await context.addCookies([{name:'creator',value:'bravo',url:base}]);
+  await alphaTab.keyboard.press('Control+s');
+  await alphaTab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('Fiók megváltozott'));
+  assert.equal(writes,0,'the stale Alpha Editor blocks Save before sending an Editor POST under Bravo');
+  assert.equal(await alphaTab.locator('#revisionConflict').isVisible(),true,'the stale tab explains why it stopped and offers a reload path');
 });

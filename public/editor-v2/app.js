@@ -172,8 +172,8 @@ const groups=[
 ];
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const api=async(url,options={})=>{
  const {persistence=false,...requestOptions}=options;
+ const method=String(requestOptions.method||'GET').toUpperCase();
  if(creatorScope){
-  const method=options.method||'GET';
   if(url==='/api/auth/session'&&method==='GET')url=creatorScope+'/session';
   else if((url==='/api/admin/pages'||url==='/api/admin/pages?meta=1')&&method==='GET')url=creatorScope+'/pages';
   else if(url==='/api/admin/pages'&&method==='POST'){
@@ -199,6 +199,32 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
   else throw new Error('Ez a művelet a Creator munkatérben még nem érhető el.');
  }
  try{
+  // A stale Editor tab can retain an otherwise valid page snapshot after the
+  // shared browser session switches accounts in another tab. The server still
+  // enforces ownership, but every Editor write must also stop locally before
+  // sending its POST/PUT/DELETE to the previous account's route.
+  if(!['GET','HEAD','OPTIONS'].includes(method)&&state?.persistence?.accountChanged){
+   const error=new Error('A fiók azonossága megváltozott. A módosítás nem indult el.');error.status=403;error.code='EDITOR_ACCOUNT_CHANGED';throw error;
+  }
+  if(!['GET','HEAD','OPTIONS'].includes(method)&&state){
+   const editor=state,scope=loadedEditorScopes.get(editor);
+   if(scope?.ownerUserId){
+    const sessionUrl=creatorScope?creatorScope+'/session':'/api/auth/session';
+    let response,result;
+    try{
+     response=await fetch(sessionUrl,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+     result=await response.json();
+    }catch(error){throw new Error('A fiók azonosságát nem sikerült frissen ellenőrizni. A módosítás nem indult el.')}
+    const currentOwner=result?.data?.user?.id;
+    if(!response.ok||result?.data?.authenticated!==true||currentOwner!==scope.ownerUserId){
+     if(state===editor)handleEditorAccountChanged();
+     const error=new Error('A bejelentkezett fiók megváltozott vagy már nem ellenőrizhető. A módosítás nem indult el.');error.status=response.status||403;error.code='EDITOR_ACCOUNT_CHANGED';throw error;
+    }
+    if(state!==editor||editor.persistence.accountChanged||loadedEditorScopes.get(editor)!==scope){
+     const error=new Error('A szerkesztési munkamenet megváltozott. A módosítás nem indult el.');error.status=403;error.code='EDITOR_ACCOUNT_CHANGED';throw error;
+    }
+   }
+  }
   const request=async signal=>{
    const response=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(requestOptions.headers||{})},...requestOptions,...(signal?{signal}:{})});
    let data;
