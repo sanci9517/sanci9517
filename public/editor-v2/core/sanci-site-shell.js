@@ -5,7 +5,7 @@
  */
 import {createPage,createDocument,createNode,isLeafType,getNode,validatePage,SCHEMA_VERSION} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1';
 import {assertValidEditorDocument,validateHierarchy} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
-import {CONTENT_FIELDS,isAuthoredContent,normalizeElementContent,validatePageForPublication,validateElementContent} from './authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
+import {CONTENT_FIELDS,isAuthoredContent,normalizeElementContent,validatePageForPublication,validateElementContent} from './authored-content.js?v=20261223-d06-icon-contract-v1';
 import {isVisibleOnDevice,VISIBILITY_DEVICES} from './visibility.js';
 import {SANCI_SITE_ID,SANCI_SITE_SHELL_SLUG,isSanciSiteShell,sanciRouteForPath} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
 

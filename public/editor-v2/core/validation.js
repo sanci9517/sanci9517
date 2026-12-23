@@ -8,7 +8,7 @@ import {validateAccessibility} from './accessibility.js?v=20261203-editor-functi
 
 import { getNode, validateDocument, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1';
 import { validateElementContent as validateStructuredContent,isStructuredType } from './element-content.js?v=20261222-res013-font-registry-v2';
-import { validateElementContent as validateAuthoredContent } from './authored-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&responsive-srcset=v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
+import { validateElementContent as validateAuthoredContent } from './authored-content.js?v=20261223-d06-icon-contract-v1';
 import {validateStateStyles} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {validatePageMotionKeyframes} from './motion-keyframes.js?v=20261222-res013-font-registry-v2';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT,MAX_PAGE_CHILD_REFERENCE_COUNT,hasExcessPageNodes,hasExcessPageChildReferences} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';

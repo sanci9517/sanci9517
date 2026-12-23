@@ -216,6 +216,17 @@ test('every registered icon has one escaped, accessible public glyph projection'
  assert.ok(authoredNodeHtml(escapedNode).includes('<span aria-hidden="true">★</span>'));
 });
 
+test('the authored icon field accepts the complete canonical registry and rejects unknown IDs',()=>{
+ const field=CONTENT_FIELDS.icon.find(item=>item.key==='icon');
+ assert.deepEqual(Object.keys(field.options),ICON_CHOICES.map(({id})=>id));
+ for(const {id} of ICON_CHOICES){
+  const iconNode={id:'registry-'+id,type:'icon',metadata:{contentVersion:1},props:{icon:id,ariaLabel:id}};
+  assert.equal(normalizeElementContent(iconNode,{icon:id}).icon,id,id);
+  assert.doesNotThrow(()=>validateElementContent(iconNode),id);
+ }
+ assert.throws(()=>normalizeElementContent({id:'invalid-icon',type:'icon',metadata:{contentVersion:1},props:{}},{icon:'not-registered'}),/választás/);
+});
+
 test('legacy accessibility attributes have one canonical Canvas/Public interpretation',()=>{
   const base={type:'icon',props:{ariaLabel:'Tulajdonság neve'},accessibility:{
     id:'current-anchor',anchorId:'legacy-anchor',label:'Inspector név',ariaLabel:'Régi elnevezés'
