@@ -330,6 +330,13 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .canvas-alignment-guide { stroke: #f04eaa; stroke-width: 1.5px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .page-canvas .richtext-empty { min-height: 48px; }
 .page-canvas .node:has(> .canvas-edit-richtext) { min-height: 44px; }
+/* Match legacy ordinary public geometry outside the actual editing surface.
+   Empty text retains its selectable authoring target. */
+.page-canvas[data-public-geometry="ordinary"] .node:not(.richtext-empty):has(> .richtext-content:not(.richtext-inline-surface)) { min-height:0; }
+.page-canvas[data-public-geometry="ordinary"][data-public-narrow="1"] > .node > .node:not(.managed-layout,.richtext-empty):has(> .richtext-content:not(.richtext-inline-surface)) { min-height:80px; width:100%; max-width:100%; margin-bottom:16px; }
+.page-canvas[data-public-geometry="ordinary"] .node[data-public-schedule-list="1"] { padding:22px; border:1px solid rgba(255,255,255,.12); border-radius:18px; }
+.page-canvas[data-public-geometry="ordinary"][data-public-narrow="1"] > .node > .node[data-public-schedule-list="1"]:not(.managed-layout) { min-height:80px; width:100%; max-width:100%; margin-bottom:16px; }
+
 .canvas-edit-richtext { position: absolute; z-index: 4; top: -42px; left: 4px; max-width: calc(100% - 8px); min-height: 40px; padding: 6px 10px; border: 1px solid #4c77bc; border-radius: 6px; background: #132d52; color: #fff; font-size: 13px; box-shadow: 0 3px 12px #0004; }
 .page-canvas .richtext-inline-surface { min-height: 48px; outline: 2px solid #4c77bc; outline-offset: 2px; cursor: text; white-space: normal; }
 .page-canvas .richtext-inline-surface > [data-rich-block] { min-height: 1.5em; }
@@ -1209,3 +1216,84 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 #layersTree .layer-entry>.layer-rename,#layersTree .layer-entry>.layer-visibility-toggle,#layersTree .layer-entry>.layer-lock-toggle,#layersTree .layer-entry>.layer-duplicate{grid-row:2;width:100%;min-width:44px;height:44px;min-height:44px;padding:0;}
 #layersTree .layer-entry>.layer-rename{grid-column:1;}#layersTree .layer-entry>.layer-visibility-toggle{grid-column:2;}#layersTree .layer-entry>.layer-lock-toggle{grid-column:3;}#layersTree .layer-entry>.layer-duplicate{grid-column:4;}
 #layersTree .layer-entry>.layer-rename-editor{position:absolute;z-index:3;inset:0;min-width:0;min-height:44px;max-height:44px;padding:2px;background:var(--panel);}
+
+/* Comparison-only Canvas: independently laid out, out of the editor's
+   scroll/selection flow, never a public iframe or a second authoring surface. */
+.page-canvas[data-visitor-comparison="1"] { position:fixed; left:-100000px; top:0; transform:none; pointer-events:none; }
+.page-canvas[data-visitor-comparison="1"] .visitor-schedule-content { display:contents; }
+.page-canvas[data-visitor-comparison="1"][data-public-narrow="1"] > .node > .node[data-public-schedule-list="1"]:not(.managed-layout):last-child { margin-bottom:0; }
+:where(.page-canvas[data-visitor-comparison="1"]) .node.visual-schedule:not([data-schedule-week-node]) { padding:22px;border:1px solid rgba(225,6,0,.28);border-radius:18px;background:linear-gradient(145deg,rgba(34,18,24,.94),rgba(10,10,14,.96));box-shadow:0 18px 48px rgba(0,0,0,.24); }
+.page-canvas[data-visitor-comparison="1"] .visual-schedule-header { font-size:18px;color:#fff;margin-bottom:12px; }
+.page-canvas[data-visitor-comparison="1"] .visual-schedule-card { padding:16px;margin-top:10px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(0,0,0,.12); }
+.page-canvas[data-visitor-comparison="1"] .visual-schedule-title { display:block;color:#fff;font-size:16px; }
+.page-canvas[data-visitor-comparison="1"] .visual-schedule-meta { display:flex;flex-wrap:wrap;gap:10px;margin-top:7px;color:#aeb8c8;font-size:13px; }
+.page-canvas[data-visitor-comparison="1"] .visual-schedule-status { display:inline-block;margin-top:8px;color:#dce2ee;font-size:12px; }
+.page-canvas[data-visitor-comparison="1"] .visual-schedule-notes { margin:8px 0 0;color:#c6cedb;font-size:13px;white-space:pre-wrap; }
+.page-canvas[data-visitor-comparison="1"] .visual-schedule-link { display:inline-flex;margin-top:10px;color:#fff;text-decoration:none;font-size:12px; }
+.page-canvas[data-visitor-comparison="1"] [data-schedule-next-layout="horizontal"] .visual-schedule-title {font-size:var(--visitor-next-title);font-weight:800;line-height:1.2;}
+.page-canvas[data-visitor-comparison="1"] [data-schedule-next-layout="horizontal"] .visual-schedule-meta {display:flex;flex-direction:column;align-items:flex-start;gap:4px;line-height:1.35;}
+.page-canvas[data-visitor-comparison="1"] [data-schedule-next-layout="horizontal"] .visual-schedule-meta time {font-size:var(--visitor-next-time);font-weight:750;line-height:1.25;}
+.page-canvas[data-visitor-comparison="1"] .visual-schedule-empty { color:#aeb8c8;font-size:14px;padding:12px 0; }
+.page-canvas[data-visitor-comparison="1"] .visual-schedule-error { margin:10px 0 0;padding:12px 14px;border:1px solid #987451;border-radius:10px;background:#392a20;color:#fff0d8;font-size:14px;line-height:1.5; }
+
+/* Visitor weekly calendar geometry uses the compared width, not the editor window. */
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule[data-schedule-week-node]{padding:var(--visitor-week-padding);border-radius:22px;border:1px solid rgba(164,179,201,.25);background:linear-gradient(145deg,#141924,#090c12);min-width:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-calendar{width:100%;min-width:0;color:#f5f7fb}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;margin:0 0 20px}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-heading{display:flex;flex-direction:column;gap:5px;min-width:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-heading strong{font-size:var(--visitor-week-heading);letter-spacing:-.035em;line-height:1.15;color:#fff}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-heading span{font-size:12px;color:#b8c4d3}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-navigation{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-navigation button{min-width:44px;min-height:44px;border-radius:10px;border:1px solid #374252;background:#1b2431;color:#fff;padding:8px 13px;font:750 13px system-ui;cursor:pointer}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-navigation button:hover{background:#393039;border-color:#bd6070}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-navigation button:focus-visible{outline:3px solid #e14d61;outline-offset:3px}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-navigation button:disabled{opacity:.55;cursor:not-allowed}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;align-items:stretch;min-width:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-day{min-width:0;min-height:205px;display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid rgba(205,218,237,.16);border-radius:15px;background:rgba(8,12,18,.78)}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-day.is-today{border-color:#e14d61;box-shadow:inset 0 2px 0 #e14d61}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-day-header{display:flex;gap:6px;align-items:baseline;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid rgba(205,218,237,.12)}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-day-header span{font-size:12px;font-weight:800;color:#cbd5e1}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-day-header strong{font-size:17px;font-weight:850;color:#fff}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-day-events{display:flex;flex-direction:column;gap:8px;min-width:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-day-empty{font-size:12px;line-height:1.5;color:#92a1b3}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event{min-width:0;display:flex;flex-direction:column;gap:5px;padding:11px;border:1px solid rgba(225,77,97,.23);border-left:3px solid #e14d61;border-radius:10px;background:#211923;overflow-wrap:anywhere}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event.is-live{border-left-color:#ff5151;background:#33202b}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event.is-cancelled{opacity:.68;border-left-color:#8391a4}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event-time{font-size:13px;font-weight:850;color:#fff}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event-title{font-size:13px;line-height:1.45;color:#f4f6fc}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event-platform,:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event-status{font-size:11px;color:#c2cbd8}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event-notes{font-size:12px;line-height:1.45;color:#c6cfdb;margin:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event-link{font-size:12px;font-weight:800;color:#ffe1e5;text-decoration:underline;text-underline-offset:3px}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event-link:focus-visible{outline:2px solid #e14d61;outline-offset:3px}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-global-empty{padding:15px 0 0;margin:0;color:#b8c4d3;font-size:14px;line-height:1.5}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-1100]) .sanci-week-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-1100]) .sanci-week-day{min-height:155px}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-760]) .sanci-week-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-760]) .sanci-week-day{min-height:110px}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-760]) .sanci-week-toolbar{align-items:flex-start}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-440]) .sanci-week-grid{grid-template-columns:1fr}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-440]) .sanci-week-day{min-height:0;padding:14px}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-440]) .sanci-week-day-events{gap:8px}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-440]) .sanci-week-heading strong{font-size:21px}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-440]) .sanci-week-navigation{width:100%;justify-content:space-between}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-440]) .sanci-week-navigation button:nth-child(2){flex:1}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-event-image{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:8px;margin:0 0 5px;border:1px solid rgba(216,228,241,.22);background:#090c12}
+:where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-day .sanci-week-event-image{max-width:100%;min-width:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-views{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule :is(.sanci-week-views button,.sanci-week-export){box-sizing:border-box;min-height:44px;min-width:44px;max-width:100%;padding:8px 12px;border:1px solid #536173;border-radius:10px;background:#1b2431;color:#f5f7fb;font:650 13px/1.35 system-ui;text-align:center;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-views button[aria-pressed=true]{border-color:#e14d61;background:#3d2531;color:#fff}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule :is(.sanci-week-views button,.sanci-week-export):focus-visible{outline:2px solid #f47e92;outline-offset:3px}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule :is(.sanci-week-views button,.sanci-week-export):disabled{opacity:.55;cursor:not-allowed}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-list .sanci-week-day{min-height:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-list .sanci-week-day-events{display:grid;grid-template-columns:minmax(0,1fr)}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-list .sanci-week-event{padding:14px;min-width:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-list .sanci-week-event-image{width:min(100%,240px);max-height:160px;object-fit:cover}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-event .sanci-week-export{padding:8px;align-self:start;margin-top:3px}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-export-status{margin:8px 0 0;font-size:13px;color:inherit;overflow-wrap:anywhere}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-export-status:empty{margin:0}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-views{width:100%}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule .sanci-week-views button{flex:1}
+
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-440]) .visual-schedule .sanci-week-views{width:100%}
+:where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-440]) .visual-schedule .sanci-week-views button{flex:1}

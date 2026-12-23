@@ -202,3 +202,17 @@ test('D persisted Page identity mismatch fails validation without coercion or mu
   assert.throws(() => assertValidEditorDocument(document), /page id mismatch/);
   assert.equal(JSON.stringify(document), persisted, 'validation does not rewrite malformed Page identity');
 });
+
+test('bound draft authored media resolves canonical asset IDs privately, without permitting raw private URLs in visitor markup',()=>{
+ const ids=Array.from({length:6},(_,i)=>'00000000-0000-4000-8000-00000000000'+(i+1));
+ const image={id:'fixture-image',type:'image',metadata:{contentVersion:1},props:{assetId:ids[0],tabletAssetId:ids[1],mobileAssetId:ids[2],responsiveAssets:[{assetId:ids[3],width:640}],alt:'Fixture'}};
+ const video={id:'fixture-video',type:'video',metadata:{contentVersion:1},props:{assetId:ids[0],posterAssetId:ids[4],captionsAssetId:ids[5],captionsLanguage:'hu',muted:true,autoplay:true}};
+ for(const [node,expected] of [[image,ids.slice(0,4)],[video,[ids[0],ids[4],ids[5]]]]){
+  const normal=authoredNodeHtml(node),unbound=authoredNodeHtml(node,{preview:true}),bound=authoredNodeHtml(node,{preview:true,privateDraftMedia:true});
+  assert.equal(unbound,normal);assert.doesNotMatch(normal,/\/api\/admin\/media/);
+  for(const id of expected){assert.ok(normal.includes('/media/'+id));assert.ok(bound.includes('/api/admin/media?id='+id));}
+ }
+ const raw={...image,props:{src:'/api/admin/media?id='+ids[0]}};
+ assert.doesNotMatch(authoredNodeHtml(raw,{preview:true,privateDraftMedia:true}),/\/api\/admin\/media/);
+ assert.match(authoredNodeHtml(video,{preview:true,privateDraftMedia:true}),/ autoplay/);
+});

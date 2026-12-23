@@ -40,8 +40,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1"/,
-    'the deployed HTML must request the current X-ray stacking-label stylesheet');
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v1"/,
+    'the deployed HTML must request the current X-ray stacking-label and visitor-comparison stylesheet');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
   assert.match(css,/\.top-actions:has\(\.more-actions\[open\]\) \.more-actions-menu\s*\{[^}]*inset:\s*144px 8px calc\(132px \+ env\(safe-area-inset-bottom,0px\)\)/s,
@@ -370,7 +370,8 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
  const authoredContentVersion='20261223-d06-icon-contract-v1';
  assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion);
- for(const source of [templates,renderer,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion);
+ for(const source of [templates,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion);
+ assert.equal(cacheKeyFor(renderer,'authored-content.js'),authoredContentVersion+'&private-draft-media=v2');
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
  assert.ok(worker.includes('page-renderer.js?v=20261223-d06-icon-contract-v1'));assert.match(worker,/page-renderer\.js\?v=[^"']+&twitch-adaptive=v7/);
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
@@ -415,7 +416,7 @@ test('editor lifecycle, counter and structured-text release is transitive across
  for(const edge of links)if(embedClosure.has(edge.to)){
   const source=await readFile(edge.from,'utf8');
   const references=[...source.matchAll(/([./][^\s"'<>]*?\.js)\?v=([^\s"'<>;]+)/g)].filter(match=>(match[1].startsWith('/')?resolve(publicRoot,match[1].slice(1)):resolve(dirname(edge.from),match[1]))===edge.to);
-  assert.ok(references.length&&references.every(match=>match[2].includes('&twitch-adaptive=v7')||match[2]==='20261223-d06-icon-contract-v1'),relative(publicRoot,edge.from)+' -> adaptive Twitch cache');
+  assert.ok(references.length&&references.every(match=>match[2].includes('&twitch-adaptive=v7')||match[2]==='20261223-d06-icon-contract-v1'||match[2]==='20261223-d06-icon-contract-v1&private-draft-media=v2'),relative(publicRoot,edge.from)+' -> adaptive Twitch cache');
  }
  for(const edge of links)if(embedClosure.has(edge.to)){
   let expected='20261222-res013-font-registry-v2';

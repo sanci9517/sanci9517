@@ -57,7 +57,7 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  await applyLocalMigration('media_retention_requests.sql');
  // The DDL-only November fixture predates the already deployed library schema.
  // Install its exact migrations exclusively in this synthetic Miniflare DB.
- for(const file of ['0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0076_media_rights_metadata.sql','0077_media_rights_lifecycle.sql','0078_media_asset_caption.sql']){
+ for(const file of ['0075_admin_ui_preferences.sql','0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0076_media_rights_metadata.sql','0077_media_rights_lifecycle.sql','0078_media_asset_caption.sql']){
   await applyLocalMigration(file);
   await DB.prepare('INSERT INTO d1_migrations(name) VALUES(?)').bind(file).run();
  }
@@ -1050,4 +1050,112 @@ test('D-06 bulk replacement and revision restore keep public assets bound to exp
   await checkPublic(before,after);
  }finally{await visitor.close()}
  await checkWorkspace(workspace);
+});
+
+test('bound draft authored media resolves only through authenticated storage and settles before read-only geometry comparison',{timeout:150000},async t=>{
+ const {DB,MEDIA,env,pending,context,base,calls,errors}=await mediaWorkspace(t);
+ // The entire fixture is synthetic. Seed distinct published, draft-only and
+ // foreign assets in real D1/R2 and the two already-saved page snapshots.
+ const seed=async(siteId,name)=>{
+  const id=crypto.randomUUID(),key=`sites/${siteId}/media/${id}.png`;
+  await MEDIA.put(key,png,{httpMetadata:{contentType:'image/png'}});
+  await DB.prepare('INSERT INTO media(id,site_id,object_key,original_name,mime_type,size_bytes,alt_text) VALUES(?,?,?,?,?,?,?)')
+   .bind(id,siteId,key,name,'image/png',png.length,name).run();
+  return id;
+ };
+ const publicId=await seed('site-default','published-fixture.png');
+ const privateId=await seed('site-default','draft-fixture.png');
+ const foreignId=await seed('site-secondary','foreign-fixture.png');
+ const pageId=crypto.randomUUID(),model=createPage({id:pageId,name:'Bound media fixture',slug:'bound-authored-media-fixture'});
+ const spacer=createNode(NODE_TYPES.TEXT,{name:'Offscreen spacer',parentId:model.rootId,props:{text:'Offscreen spacer'},style:{height:'4000px'}});
+ const image=createNode(NODE_TYPES.IMAGE,{name:'Bound image fixture',parentId:model.rootId,metadata:{contentVersion:1},props:{assetId:publicId,alt:'Bound image fixture',loading:'lazy'},style:{width:'240px'}});
+ for(const node of [spacer,image]){model.nodes[node.id]=node;model.nodes[model.rootId].children.push(node.id)}
+ const live=createDocument(model),draft=structuredClone(live);
+ live.siteId=draft.siteId='site-default';live.revision=1;live.pages[pageId].revision=1;
+ draft.revision=2;draft.pages[pageId].revision=2;draft.pages[pageId].nodes[image.id].props.assetId=privateId;
+ const liveRaw=JSON.stringify(live),draftRaw=JSON.stringify(draft),publishedRevision=crypto.randomUUID();
+ await DB.prepare('INSERT INTO pages(id,slug,title,description,content_json,published_content_json,is_published,site_id,sort_order,published_slug,published_title,published_description,published_revision_id,published_at) VALUES(?,?,?,?,?,?,1,?,0,?,?,?,?,CURRENT_TIMESTAMP)')
+  .bind(pageId,model.slug,model.name,'',draftRaw,liveRaw,'site-default',model.slug,model.name,'',null).run();
+ for(const [id,version,raw] of [[publishedRevision,1,liveRaw],[crypto.randomUUID(),2,draftRaw]])
+  await DB.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,?,?)').bind(id,pageId,version,raw).run();
+ await DB.prepare('UPDATE pages SET published_revision_id=? WHERE id=?').bind(publishedRevision,pageId).run();
+ const snapshot=()=>DB.prepare('SELECT content_json,published_content_json,published_revision_id,is_published FROM pages WHERE id=?').bind(pageId).first();
+ const before=await snapshot(),editor=await context.newPage();
+ await context.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
+ await editor.setViewportSize({width:1440,height:900});editor.setDefaultTimeout(15000);editor.on('pageerror',err=>errors.push(err.message));
+ await editor.goto(base+'/admin/editor?pageId='+pageId);
+ const canvasImage=editor.locator(`.page-canvas [data-node-id="${image.id}"] img`);
+ await canvasImage.waitFor({state:'attached'});
+ if(!await editor.locator('#canvasWidth').isVisible())await editor.locator('#canvasMode').click();
+ await editor.locator('#canvasWidth').fill('1440');await editor.locator('#canvasHeight').fill('900');await editor.locator('#applyCanvasWidth').click();
+ await canvasImage.scrollIntoViewIfNeeded();
+ assert.equal(await canvasImage.getAttribute('src'),'/api/admin/media?id='+privateId);
+ assert.equal(await canvasImage.evaluate(async img=>{await img.decode();return img.naturalWidth}),1);
+ // The plain bound preview retains the authored lazy-loading setting.
+ const plain=await context.newPage();plain.on('pageerror',err=>errors.push(err.message));
+ await plain.goto(base+'/p/'+model.slug+'?preview=1&pageId='+pageId);
+ const plainFrame=plain.frameLocator('iframe.preview-viewport');
+ const plainImage=plainFrame.locator(`[data-node-id="${image.id}"] img`);
+ assert.equal(await plainImage.getAttribute('src'),'/api/admin/media?id='+privateId);
+ assert.equal(await plainImage.getAttribute('loading'),'lazy');
+ const oldPreviewUrl=await plain.locator('iframe.preview-viewport').getAttribute('src');
+ await plain.close();
+ const callsBefore=calls.length,channelName='sanci9517-editor-parity-'+crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
+ // Open the real bound embedded comparison viewport with a fresh channel,
+ // independently of the outer preview toolbar's other two frames. The
+ // production comparator posts the same geometry consumed by the editor.
+ await editor.evaluate(name=>{
+  window.__boundParitySnapshot=null;
+  const channel=new BroadcastChannel(name);
+  channel.onmessage=event=>{window.__boundParitySnapshot=event.data;channel.close()};
+ },channelName);
+ const comparisonUrl=new URL(oldPreviewUrl,base);
+ comparisonUrl.searchParams.set('inspectChannel',channelName);comparisonUrl.searchParams.set('device','desktop');
+ comparisonUrl.searchParams.set('width','1440');comparisonUrl.searchParams.set('height','900');
+ const popup=await context.newPage();await popup.setViewportSize({width:1440,height:900});popup.on('pageerror',err=>errors.push(err.message));
+ await popup.goto(comparisonUrl.href);
+ const previewImage=popup.locator(`[data-node-id="${image.id}"] img`);
+ await editor.waitForFunction(()=>window.__boundParitySnapshot!==null,{timeout:15000});
+ const report=await editor.evaluate(()=>window.__boundParitySnapshot);
+ assert.equal(report.type,'sanci-public-parity');assert.equal(report.pageId,pageId);assert.equal(report.width,1440);
+ const measured=report.nodes.find(n=>n.id===image.id);assert.ok(measured);
+ // No test-induced scrolling or decode in this frame: the real comparator
+ // must settle its own offscreen canonical image before reporting boxes.
+ assert.equal(await previewImage.getAttribute('loading'),'eager');
+ assert.equal(await previewImage.getAttribute('src'),'/api/admin/media?id='+privateId);
+ assert.deepEqual(await previewImage.evaluate(img=>[img.complete,img.naturalWidth,img.naturalHeight]),[true,1,1]);
+ assert.ok(await previewImage.evaluate(img=>img.getBoundingClientRect().top>innerHeight),'comparison target must be truly offscreen');
+ assert.ok(await previewImage.evaluate(img=>img.getBoundingClientRect().height>0),'intrinsic geometry is present before any test scroll');
+ const actual=await previewImage.evaluate(img=>img.closest('[data-node-id]').getBoundingClientRect().height);
+ assert.ok(measured.rect.height>0&&Math.abs(measured.rect.height-actual)<=1,'posted comparison includes settled intrinsic geometry');
+ assert.deepEqual(calls.slice(callsBefore).filter(c=>!['GET','HEAD'].includes(c.method)&&c.path!=='/api/admin/editor/preferences'),[],'comparison may not save or publish');
+ assert.deepEqual(await snapshot(),before);
+ const verifiedPrivate=await context.request.get(base+'/api/admin/media?id='+privateId);
+ assert.equal(verifiedPrivate.status(),200);assert.equal(digest(await verifiedPrivate.body()),digest(png));
+ assert.equal((await context.request.get(base+'/api/admin/media?id='+foreignId)).status(),404);
+ const cookie=(await context.cookies(base)).map(c=>c.name+'='+c.value).join('; ');
+ const crossTenant=await worker.fetch(new Request('http://secondary.fixture/api/admin/media?id='+privateId,{headers:{cookie}}),env,{waitUntil(p){pending.push(p)}});
+ assert.equal(crossTenant.status,403);
+ assert.notEqual(digest(await crossTenant.arrayBuffer()),digest(png));
+ const anonymous=await context.browser().newContext();
+ try{
+  await anonymous.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
+  assert.ok([401,403,404].includes((await anonymous.request.get(base+'/api/admin/media?id='+privateId)).status()));
+  assert.equal((await anonymous.request.get(base+'/media/'+privateId)).status(),404);
+  assert.ok([401,403,404].includes((await anonymous.request.get(new URL(oldPreviewUrl,base).href)).status()));
+  const visitor=await anonymous.newPage();visitor.on('pageerror',err=>errors.push(err.message));
+  await visitor.goto(base+'/p/'+model.slug);
+  const visitorImage=visitor.locator(`[data-node-id="${image.id}"] img`);
+  assert.equal(await visitorImage.getAttribute('src'),'/media/'+publicId);
+  assert.equal(await visitorImage.getAttribute('loading'),'lazy');
+  assert.equal(await visitor.locator('img[src^="/api/admin/media"]').count(),0);
+  assert.equal(await visitor.locator('meta[name="sanci-draft-binding"]').count(),0);
+  assert.equal((await anonymous.request.get(base+'/media/'+publicId)).status(),200);
+ }finally{await anonymous.close()}
+ // A real newer saved snapshot invalidates the previously issued binding.
+ const next=structuredClone(draft);next.revision=3;next.pages[pageId].revision=3;
+ await DB.prepare('UPDATE pages SET content_json=? WHERE id=?').bind(JSON.stringify(next),pageId).run();
+ const stale=await context.request.get(new URL(oldPreviewUrl,base).href);
+ assert.equal(stale.status(),409);
+ assert.deepEqual(errors,[]);
 });
