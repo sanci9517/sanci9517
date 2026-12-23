@@ -53,7 +53,10 @@ class PlanContractTest(unittest.TestCase):
         self.assertIn('77.44.7.D', text)
         # The byte-for-byte reference hash is the integrity gate; this coarse
         # ceiling only guards against accidental unbounded expansion.
-        self.assertLess((self.root / MASTER).stat().st_size, 55_000)
+        # The maintained execution summary may grow as new release evidence
+        # is indexed. Keep a generous finite ceiling without blocking a normal
+        # dated evidence entry.
+        self.assertLess((self.root / MASTER).stat().st_size, 60_000)
 
     def test_truncated_or_modified_reference_fails(self):
         p = self.root / REFERENCE

@@ -1,8 +1,10 @@
-## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-22
+## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-23
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
+
+**2026-12-23 — 77.44.1 elem-képesség jelzése:** az Editor palettája a beilleszthető, de csak részlegesen elfogadott elemeket „Részleges” címkével jelzi; a funkcionális beszúrás aktív marad. Böngésző 12/12, Editor 789/789, typecheck, cache-contract 19/19, migration gate, plan contract és 396 traceability mapping PASS. A kód a `374b3791c71f626a90eef0b5d5777ba0b3c58c2d` commitban éles Workerre került; az új verzió 100%, health és élő `app.js` SHA-256 egyezik. [Bizonyíték és státuszkorlát](evidence/editor-d06-palette-capability-2026-12-23.md). Ez részkiadás; D-06 és a Visual Editor OPEN / NOT CERTIFIED. A tulajdonosi összevont kézi elfogadást a tulajdonos későbbi jelzéséig halasztjuk.
 
 **2026-12-22 — EDT-018 / EDT-020 / DYN-002 / INT-013:** natív, kapcsolt csatornához kötött YouTube automatikus videótár részforrás; [bizonyíték és korlátok](evidence/editor-youtube-public-feed-2026-12-22.md). Teljes elfogadás OPEN.
 
