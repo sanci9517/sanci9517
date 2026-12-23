@@ -71,12 +71,12 @@ test('Admin media search, accessibility and rights metadata editing work on desk
   await page.getByRole('button',{name:'Engedélyezési állapot mentése'}).click();
   await page.getByText('Engedélyezési állapot mentve.',{exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelector('.media-metadata-warnings')?.textContent.includes('engedély visszavont'));
-  assert.match(await page.locator('.media-metadata-warnings').textContent(),/engedély visszavont/);
+  assert.match(await page.locator('.media-metadata-warnings').textContent(),/engedély visszavont: új publikálás tiltva/);
   await page.getByLabel('creator portrait.png · Felhasználási jog lejárata').fill('2020-01-01');
   await page.getByRole('button',{name:'Felhasználási jog lejárata mentése'}).click();
   await page.getByText('Felhasználási jog lejárata mentve.',{exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelector('.media-metadata-warnings')?.textContent.includes('határidő lejárt'));
-  assert.match(await page.locator('.media-metadata-warnings').textContent(),/határidő lejárt/);
+  assert.match(await page.locator('.media-metadata-warnings').textContent(),/határidő lejárt: új publikálás tiltva/);
   await page.getByRole('button',{name:'Használati helyek'}).click();
   await page.getByRole('link',{name:/Publikált: Bemutatkozás/}).waitFor();
   assert.match(await page.locator('.media-usage').textContent(),/Korábbi verzió v2 · archivált/);

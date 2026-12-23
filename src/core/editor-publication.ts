@@ -159,6 +159,61 @@ export async function validatePublicationAssets(db:Env['DB'],siteId:string,docum
 }
 
 
+// Creator media also has a public scoped URL. A copied URL of one's own
+// already-live asset must not circumvent the new-publication rights check;
+// direct links hosted elsewhere are not rights declarations in this tenant.
+const CREATOR_PUBLIC_MEDIA=/^\/creator\/[a-z0-9-]+\/published-media\/([^/]+)$/;
+function visitCreatorPublicMediaSources(value:unknown,visit:(url:URL,absolute:boolean,id:string)=>void,depth=0){
+ if(depth>24||!value||typeof value!=='object')return;
+ if(Array.isArray(value)){for(const item of value)visitCreatorPublicMediaSources(item,visit,depth+1);return;}
+ const record=value as Record<string,unknown>;
+ for(const [key,item] of Object.entries(record)){
+  if((key==='src'||key==='poster'||key==='imageSrc')&&typeof item==='string'){
+   const override=key==='poster'?'posterAssetId':key==='imageSrc'?'imageAssetId':'assetId';
+   if(!(typeof record[override]==='string'&&ASSET_ID.test(record[override] as string))){
+    try{
+     const raw=safeMediaUrl(item);
+     if(raw.startsWith('//')||raw.startsWith('/\\'))continue;
+     const absolute=!raw.startsWith('/');
+     const url=new URL(raw,'https://media-reference.invalid');
+     const match=CREATOR_PUBLIC_MEDIA.exec(url.pathname);
+     if(url.protocol==='https:'&&match&&ROUTE_ASSET_ID.test(match[1]))visit(url,absolute,match[1].toLowerCase());
+    }catch{/* Non-media URL. */}
+   }
+  }
+  if(item&&typeof item==='object')visitCreatorPublicMediaSources(renderedPublicationValue(record,key,item),visit,depth+1);
+ }
+}
+export function hasAbsoluteCreatorPublicationMediaUrl(document:unknown):boolean{
+ let found=false;visitCreatorPublicMediaSources(document,(_url,absolute)=>{if(absolute)found=true;});return found;
+}
+function publicationRightsAssetIds(document:unknown,allowedOrigins:ReadonlySet<string>){
+ const ids=new Set(collectPublicationAssetRoles(document,new Map(),'any',0,allowedOrigins).keys());
+ visitCreatorPublicMediaSources(document,(url,absolute,id)=>{if(!absolute||allowedOrigins.has(url.origin))ids.add(id);});
+ return [...ids];
+}
+
+// A date-only grant remains valid through its stated UTC calendar day, as
+// in the Media Library. An empty date and unknown/pending consent are not
+// evidence of expiry or revocation and do not by themselves veto publication.
+const invalidRightsSql="(m.rights_consent_status='revoked' OR (m.rights_expires_on<>'' AND m.rights_expires_on<date('now')))";
+export async function validatePublicationMediaRights(db:Env['DB'],siteId:string,document:unknown,allowedOrigins:ReadonlySet<string>=new Set()):Promise<'MEDIA_RIGHTS_RESTRICTED'|null>{
+ const ids=publicationRightsAssetIds(document,allowedOrigins);
+ if(!ids.length)return null;
+ const blocked=await db.prepare(`SELECT 1 FROM media m WHERE m.site_id=? AND m.id IN (SELECT value FROM json_each(?)) AND ${invalidRightsSql} LIMIT 1`).bind(siteId,JSON.stringify(ids)).first();
+ return blocked?'MEDIA_RIGHTS_RESTRICTED':null;
+}
+
+/** Recheck rights inside the very first write of the atomic Publish batch.
+ * Do not apply this guard to Save, template creation or public reads. */
+export function publicationMediaRightsCommitGuard(document:unknown,siteId:string,allowedOrigins:ReadonlySet<string>=new Set()){
+ const ids=publicationRightsAssetIds(document,allowedOrigins);
+ if(!ids.length)return {sql:'',params:[] as string[]};
+ return {sql:` AND NOT EXISTS (SELECT 1 FROM media m WHERE m.site_id=? AND m.id IN (SELECT value FROM json_each(?)) AND ${invalidRightsSql})`,params:[siteId,JSON.stringify(ids)]};
+}
+
+export const publicationMediaRightsMessage='Az oldal lejárt vagy visszavont felhasználási jogú médiafájlt tartalmaz. Cseréld a médiát, vagy ellenőrizd a jogosultságát a Médiatárban. A piszkozat mentése továbbra is lehetséges.';
+
 // All explicit publication entry points have the same form binding policy.
 // Hidden form nodes remain editable in drafts without a live binding; a
 // visible form must point at a published form belonging to the route site.

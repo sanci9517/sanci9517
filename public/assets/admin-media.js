@@ -200,11 +200,11 @@ async function refresh(query = "", append = false) {
         if (asset.mimeType?.startsWith("image/") && !alt.value.trim()) warnings.push("Ellenőrizd az alternatív képleírást (díszítő képnél az üres érték helyes lehet).");
         if (!Object.values(rightsValues).every(value => value.trim())) warnings.push("A forrás, licenc és jogtulajdonos adatai közül van hiányzó mező.");
         if (["unknown", "pending"].includes(rightsValues.rightsConsentStatus)) warnings.push("A felhasználási engedély állapota nincs igazolva.");
-        if (rightsValues.rightsConsentStatus === "revoked") warnings.push("A korábban rögzített engedély visszavont; ez a jelzés önmagában nem távolítja el a már publikált médiát.");
+        if (rightsValues.rightsConsentStatus === "revoked") warnings.push("A korábban rögzített engedély visszavont: új publikálás tiltva; a már publikált médiát a rendszer nem távolítja el automatikusan.");
         if (rightsValues.rightsExpiresOn) {
           const today = new Date().toISOString().slice(0, 10);
           const soon = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-          if (rightsValues.rightsExpiresOn < today) warnings.push("A felhasználási határidő lejárt; ez a jelzés nem veszi le automatikusan a médiát az élő oldalról.");
+          if (rightsValues.rightsExpiresOn < today) warnings.push("A felhasználási határidő lejárt: új publikálás tiltva; az élő oldal nem változik automatikusan.");
           else if (rightsValues.rightsExpiresOn <= soon) warnings.push("A felhasználási határidő 30 napon belül lejár.");
         }
         metadataWarnings.textContent = warnings.length ? "Ellenőrzendő metaadat: " + warnings.join(" ") : "A látható akadálymentességi és jogforrás-metaadatok ki vannak töltve.";
@@ -247,7 +247,7 @@ async function refresh(query = "", append = false) {
         row.append(input, save); rights.append(row);
       }
       rights.append(rightsStatus);
-      const rightsNotice = document.createElement("small"); rightsNotice.className = "media-rights-notice"; rightsNotice.textContent = "A rögzített állapot belső nyilvántartás, nem hitelesíti az engedélyt és nem változtatja meg automatikusan az élő oldalt.";
+      const rightsNotice = document.createElement("small"); rightsNotice.className = "media-rights-notice"; rightsNotice.textContent = "A rögzített állapot belső nyilvántartás, nem hitelesíti az engedélyt. A lejárt vagy visszavont jog új publikálást tilt, de nem módosítja automatikusan az élő oldalt.";
       rights.append(rightsNotice);
       updateMetadataWarnings();
       const usageButton = document.createElement("button"); usageButton.type = "button"; usageButton.textContent = "Használati helyek"; usageButton.setAttribute("aria-haspopup", "dialog");

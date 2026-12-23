@@ -180,7 +180,10 @@ export function renderMediaReferenceReplacement({getDocument,getAccountScope,get
     },15000);
     busy=true;sync();cancel.focus();status.textContent='Az új médiafájl és a webhely ellenőrzése…';
     try{
-      const url=new URL('/api/admin/media',location.origin);url.searchParams.set('id',selection.id);
+      // The media picker and final verification must use the same tenant-bound route.
+      // A Creator cookie cannot authorize the legacy host-admin endpoint.
+      const creatorScope=location.pathname.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];
+      const url=new URL(creatorScope?creatorScope+'/media':'/api/admin/media',location.origin);url.searchParams.set('id',selection.id);
       const response=await fetch(url,{method:'HEAD',signal:pending.controller.signal,credentials:'same-origin',cache:'no-store'});
       if(disposed||request!==generation||currentScope()!==startedScope)throw new Error('Az oldal, a fiók vagy a webhely megváltozott. Ellenőrizd újra.');
       const now=scanMediaReferenceReplacement(getDocument(),oldId,{selectionIds:selected});

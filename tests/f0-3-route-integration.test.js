@@ -1031,3 +1031,67 @@ test('bound SANCI pages and shared shell round-trip through real draft and publi
  assert.equal((await f.edit({pageId:route.id,action:'unpublish',expectedVersion:3})).status,200);
  assert.equal((await visit('/rolam/')).headers.get('X-SANCI-Edition'),'dark-depth-v3');
 });
+
+
+test('MED-10 blocks expired or revoked media only at initial and existing page publication',async t=>{
+ const f=await fixture(t);
+ f.db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,mime_type TEXT NOT NULL,archived_at TEXT,rights_expires_on TEXT NOT NULL DEFAULT '',rights_consent_status TEXT NOT NULL DEFAULT 'unknown')");
+ const asset='11111111-1111-4111-8111-111111111111';
+ const model=pageId=>{const d=f.document('rights fixture',pageId),nodes=d.pages[pageId].nodes;nodes.root.children=['image'];nodes.image={id:'image',type:'image',parentId:'root',children:[],props:{assetId:asset,alt:'Saját kép'}};return d};
+ const create=(pageId,isPublished)=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:pageId,title:'New rights page',slug:pageId,document:model(pageId),isPublished})}),f.env);
+ const publish=(expectedVersion)=>f.edit({pageId:'p',expectedVersion,document:model('p'),publish:true});
+ const baseline=f.state();
+ const rights=(site,expiry,consent)=>f.db.prepare('INSERT OR REPLACE INTO media VALUES (?,?,?,NULL,?,?)').run(asset,site,'image/png',expiry,consent);
+ for(const [expiry,consent] of [['2000-01-01','granted'],['','revoked'],['2999-01-01','revoked']]){
+  rights('site-default',expiry,consent);
+  for(const response of [await create('new-rights-page',true),await publish(1)]){
+   assert.equal(response.status,409);assert.equal((await response.json()).error.code,'MEDIA_RIGHTS_RESTRICTED');
+  }
+  assert.deepEqual(f.state(),baseline,'failed initial/republish does not write pages, revisions or audit');
+ }
+ rights('other-site','','revoked');
+ const foreign=await publish(1);assert.equal(foreign.status,409);assert.equal((await foreign.json()).error.code,'MEDIA_NOT_FOUND');
+ assert.deepEqual(f.state(),baseline);
+ rights('site-default','','revoked');
+ assert.equal((await create('new-rights-draft',false)).status,200,'draft creation remains possible');
+ assert.equal((await f.edit({pageId:'p',expectedVersion:1,document:model('p'),publish:false})).status,200,'Save remains possible');
+ assert.equal(f.db.prepare("SELECT published_content_json FROM pages WHERE id='p'").get().published_content_json,baseline.pages.find(p=>p.id==='p').published_content_json);
+ const today=f.db.prepare("SELECT date('now') AS day").get().day;
+ rights('site-default',today,'granted');assert.equal((await publish(2)).status,200,'expiry day is valid through UTC day end');
+ rights('site-default','','unknown');assert.equal((await create('unknown-rights-page',true)).status,200,'unknown without expiry is not a veto');
+ rights('site-default','2999-01-01','pending');assert.equal((await create('pending-rights-page',true)).status,200,'pending without expiry is not a veto');
+ const published=f.state();rights('site-default','','revoked');assert.deepEqual(f.state(),published,'rights update does not retract existing published snapshots');
+ const blocked=await publish(3);assert.equal(blocked.status,409);assert.equal((await blocked.json()).error.code,'MEDIA_RIGHTS_RESTRICTED');assert.deepEqual(f.state(),published);
+});
+
+test('MED-10 rights revocation at the atomic publication boundary is rejected without writes',async t=>{
+ const f=await fixture(t);
+ f.db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,mime_type TEXT NOT NULL,archived_at TEXT,rights_expires_on TEXT NOT NULL DEFAULT '',rights_consent_status TEXT NOT NULL DEFAULT 'unknown')");
+ const asset='11111111-1111-4111-8111-111111111111';
+ f.db.prepare('INSERT INTO media VALUES(?,?,?,NULL,?,?)').run(asset,'site-default','image/png','','granted');
+ const model=pageId=>{const d=f.document('rights race fixture',pageId),nodes=d.pages[pageId].nodes;nodes.root.children=['image'];nodes.image={id:'image',type:'image',parentId:'root',children:[],props:{assetId:asset,alt:'Saját kép'}};return d};
+ const create=()=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-race-page',title:'New page',slug:'new-race-page',document:model('new-race-page'),isPublished:true})}),f.env);
+ const publish=()=>f.edit({pageId:'p',expectedVersion:1,document:model('p'),publish:true});
+ const baseline=f.state();
+ for(const request of [create,publish]){
+  f.db.prepare("UPDATE media SET rights_consent_status='granted' WHERE id=?").run(asset);
+  f.env.DB.beforeBatch=()=>{f.db.prepare("UPDATE media SET rights_consent_status='revoked' WHERE id=?").run(asset);};
+  const response=await request();assert.equal(response.status,409);assert.equal((await response.json()).error.code,'MEDIA_RIGHTS_RESTRICTED');assert.deepEqual(f.state(),baseline);
+ }
+ f.db.prepare("UPDATE media SET rights_consent_status='granted' WHERE id=?").run(asset);
+ assert.equal((await create()).status,200);assert.equal((await publish()).status,200);
+});
+
+
+test('MED-10 recognizes the tenant’s copied public Creator-media URL without treating arbitrary external URLs as its own rights metadata',async t=>{
+ const f=await fixture(t);f.db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,mime_type TEXT NOT NULL,archived_at TEXT,rights_expires_on TEXT NOT NULL DEFAULT '',rights_consent_status TEXT NOT NULL DEFAULT 'unknown')");
+ const asset='11111111-1111-4111-8111-111111111111';
+ f.db.prepare('INSERT INTO media VALUES(?,?,?,NULL,?,?)').run(asset,'site-default','image/png','','revoked');
+ const model=src=>{const d=f.document('rights copied URL'),nodes=d.pages.p.nodes;nodes.root.children=['image'];nodes.image={id:'image',type:'image',parentId:'root',children:[],props:{src,alt:'Saját kép'}};return d};
+ const publish=src=>f.edit({pageId:'p',expectedVersion:1,document:model(src),publish:true});
+ const baseline=f.state(),path='/creator/tenant/published-media/'+asset;
+ for(const src of [path,'https://example.test'+path,'https://creator.example.test'+path]){
+  const result=await publish(src);assert.equal(result.status,409);assert.equal((await result.json()).error.code,'MEDIA_RIGHTS_RESTRICTED');assert.deepEqual(f.state(),baseline);
+ }
+ assert.equal((await publish('https://foreign.example.test'+path)).status,200,'unrelated host does not become this tenant’s declared grant');
+});

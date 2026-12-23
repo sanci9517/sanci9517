@@ -129,3 +129,68 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  assert.equal(await unbound.evaluate(()=>window.__parityChannelsCreated),0,'public geometry is never broadcast for a malformed or unbound inspection channel');
  assert.deepEqual(writes.slice(writesBeforeComparison).filter(([,path])=>path!=='/api/admin/editor/preferences'),[],'dirty parity guards never Save or Publish');
 });
+
+// D-06: use exact same saved model on both sides, including the legacy
+// palette-created Section/Heading which previously produced the reported
+// -120/-444, +25/+25/-170/+20.59 CSS-pixel deltas at 1440px.
+for(const {authored,siteId} of [{authored:false,siteId:'site-default'},{authored:true,siteId:'site-default'},{authored:true,siteId:'other-site'}])test('Ordinary draft geometry matches public renderer at every selected viewport ('+siteId+', '+(authored?'authored':'legacy palette')+') even with selected resize controls',async t=>{
+ const model=createPage({id:'geometry-page',name:'Geometry',slug:'geometry'});
+ const root=model.nodes[model.rootId];root.metadata={editorRootVersion:1};
+ const section=createNode('section',{name:'Section',parentId:root.id,metadata:authored?{contentVersion:1}:{}});
+ const heading=createNode('heading',{name:'Heading',parentId:section.id,props:{text:'Tényleges geometria',...(authored?{level:1}:{})},metadata:authored?{contentVersion:1}:{}});
+ root.children.push(section.id);section.children.push(heading.id);model.nodes[section.id]=section;model.nodes[heading.id]=heading;
+ const doc={type:'sanci-page-document',schemaVersion:1,siteId,activePageId:model.id,revision:4,pages:{[model.id]:model}},binding='a'.repeat(64),writes=[];
+ const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://localhost').pathname;
+  const json=data=>{res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');res.end(JSON.stringify(data))};
+  if(req.method!=='GET')writes.push([req.method,path]);
+  if(path==='/api/admin/editor')return json({ok:true,data:{page:{id:model.id,slug:model.slug,title:model.name,document:doc,revision:4},revisions:[]}});
+  if(path==='/api/admin/pages')return json({ok:true,data:[{id:model.id,slug:model.slug,title:model.name,revision:4,isPublished:false}]});
+  if(path==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'editor',displayName:'Teszt',role:'admin',email:'editor@example.test'}}});
+  if(path==='/api/admin/editor/preferences')return json({ok:true,data:{version:1,paletteFavoriteTypes:[]}});
+  if(path==='/api/public/presentation')return json({ok:true,data:{tokens:{}}});
+  if(path==='/api/public/pages')return json({ok:true,data:{id:model.id,slug:model.slug,title:model.name,description:'',content:model,preview:{binding,pageId:model.id}}});
+  if(path==='/p/geometry'){
+   const html=(await readFile(resolve(publicRoot,'visual-page.html'),'utf8')).replace('</head>',`<meta name="sanci-draft-binding" content="${binding}"><meta name="sanci-draft-page-id" content="${model.id}"></head>`).replace('data-sanci-shell="__SANCI_SHELL__"', 'data-sanci-shell="'+(siteId==='site-default'?'1':'0')+'"');
+   res.setHeader('content-type','text/html');res.setHeader('cache-control','private, no-store');return res.end(html);
+  }
+  if(path.startsWith('/api/'))return json({ok:true,data:{items:[],tokens:{},siteName:'Teszt'}});
+  const file=resolve(publicRoot,'.'+path);if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.svg':'image/svg+xml'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ let browser;t.after(async()=>{await browser?.close();server.closeAllConnections();await new Promise(done=>server.close(done))});
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox']});
+ const context=await browser.newContext({viewport:{width:1440,height:900}}),editor=await context.newPage();editor.setDefaultTimeout(15000);
+ await editor.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
+ const ids=[root.id,section.id,heading.id],headingNode=editor.locator('.node[data-node-id="'+heading.id+'"]');
+ await headingNode.click({position:{x:5,y:5}});
+ const rects=(ids,selector)=>ids.map(id=>{const e=document.querySelector(selector+'[data-node-id="'+CSS.escape(id)+'"]'),r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height]});
+ for(const [width,height] of [[720,580],[960,720],[390,520],[1440,900]]){
+  if(!await editor.locator('#canvasWidth').isVisible())await editor.locator('#canvasMode').click();
+  await editor.locator('#canvasWidth').fill(String(width));await editor.locator('#canvasHeight').fill(String(height));await editor.locator('#applyCanvasWidth').click();
+  assert.equal(await headingNode.locator('[contenteditable="true"]').count(),0,'only selection, not inline editing surface');
+  assert.equal(await headingNode.locator('.canvas-resize-handle[data-node-id="'+heading.id+'"]').count(),1,'Editor interaction control has duplicate marker but must not be measured');
+  const device=await editor.locator('.page-canvas').getAttribute('data-device'),before=writes.length,previewP=context.waitForEvent('page');await editor.locator('#openPublicParity').click();
+  const preview=await previewP,iframe=preview.locator('iframe[data-preview-viewport="'+device+'"]'),frame=preview.frameLocator('iframe[data-preview-viewport="'+device+'"]');
+  await frame.getByText('Tényleges geometria',{exact:true}).waitFor();assert.deepEqual(await iframe.evaluate(el=>[el.contentWindow.innerWidth,el.contentWindow.innerHeight]),[width,height]);
+  await editor.waitForFunction(()=>/réteg összevetve|nem egyértelmű|megváltozott|sikertelen/.test(document.querySelector('#publicParityStatus')?.textContent||''));
+  assert.match(await editor.locator('#publicParityStatus').textContent(),/Nincs mért eltérés/,JSON.stringify({width,height,rows:await editor.locator('#publicParityResults li').allTextContents()}));
+  const canvasRects=await editor.evaluate(([ids,read])=>(0,eval)(read)(ids,'.node'),[ids,rects.toString()]);
+  const publicRects=await frame.locator('body').evaluate((_,[ids,read])=>(0,eval)(read)(ids,'').map(r=>r),[ids,rects.toString()]);
+  const relative=(rs,scale=1)=>rs.map(([x,y,w,h])=>[(x-rs[0][0])/scale,(y-rs[0][1])/scale,w/scale,h/scale]);
+  const zoom=await editor.locator('.page-canvas').evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).a);
+  const a=relative(canvasRects,zoom),b=relative(publicRects);
+  for(let i=0;i<a.length;i++)for(let j=0;j<a[i].length;j++)assert.ok(Math.abs(a[i][j]-b[i][j])<=1,`Geometry ${width}×${height}, node ${ids[i]}, column ${j}: ${a[i][j]} versus ${b[i][j]}`);
+  assert.deepEqual(writes.slice(before).filter(([,path])=>path!=='/api/admin/editor/preferences'),[],'comparison never saves or publishes; viewport preference PUT may settle asynchronously');
+  await preview.close();await editor.locator('#closePublicParity').click();
+ }
+ if(authored&&siteId==='site-default'){
+  await headingNode.locator('.canvas-edit-text').click();await headingNode.locator('.plain-text-inline-surface').waitFor();
+  const count=context.pages().length;await editor.locator('#openPublicParity').click();
+  assert.match(await editor.locator('#publicParityStatus').textContent(),/közvetlen szövegszerkesztést/);
+  assert.equal(context.pages().length,count,'editor-only inline geometry must not start a comparison');
+  await editor.locator('#closePublicParity').click();
+ }
+ assert.deepEqual(writes.filter(([,path])=>path!=='/api/admin/editor/preferences'),[],'only viewport preference writes may occur');
+});
