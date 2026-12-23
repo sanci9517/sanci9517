@@ -15,6 +15,67 @@ const inspectorBackgroundAssetId='a44f0ce3-6273-4a8f-991e-572c4a89cdd1';
 const inspectorMobileBackgroundAssetId='a44f0ce3-6273-4a8f-991e-572c4a89cdd2';
 const inspectorTabletBackgroundAssetId='a44f0ce3-6273-4a8f-991e-572c4a89cdd3';
 
+test('Inspector keyboard Undo/Redo stays local through Save, reload and separate Publish',async t=>{
+  const model=createEditorState(createDocument());
+  const pageId=model.document.activePageId,rootId=model.document.pages[pageId].rootId;
+  execute(model,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId,props:{text:'Keyboard history'}}});
+  const nodeId=model.selection.primaryId;
+  execute(model,{type:'responsive.set',payload:{nodeId,device:'desktop',patch:{fontSize:'20px'}}});
+  let draft=structuredClone(model.document),published=structuredClone(model.document),version=1;
+  const posts=[],server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'history',title:'History',content:draft,revision:version,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'history',title:'History',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'History test'}});
+    const asset=url.pathname==='/p/history'?'/visual-page.html':url.pathname,file=resolve(root,'.'+asset);
+    if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const editor=await browser.newPage({viewport:{width:1366,height:900}}),publicPage=await browser.newPage({viewport:{width:1366,height:900}});
+  editor.setDefaultTimeout(15000);
+  await editor.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
+  await editor.locator(`.node[data-node-id="${nodeId}"]`).click();
+  if(!await editor.locator('#inspectorBody').isVisible())await editor.locator('#openInspector').click();
+  const fontSize=()=>editor.locator(`.node[data-node-id="${nodeId}"]`).evaluate(el=>getComputedStyle(el).fontSize);
+  const typography=editor.locator('.inspector-group-title').filter({hasText:'Tipográfia'});
+  if(await typography.getAttribute('aria-expanded')==='false')await typography.click();
+  assert.equal(await fontSize(),'20px');
+  await editor.locator('.typed-inspector-field[data-property-id="typography.fontSize"] .property-preset').filter({hasText:'Nagy · 48'}).click();
+  assert.equal(await fontSize(),'48px','Inspector preset applies its canonical property command');
+  await editor.keyboard.press('Control+z');
+  assert.equal(await fontSize(),'20px','Ctrl+Z undoes the Inspector edit in Page Model history');
+  await editor.keyboard.press('Control+y');
+  assert.equal(await fontSize(),'48px','Ctrl+Y redoes the Inspector edit in Page Model history');
+  assert.equal(posts.length,0,'keyboard history never sends an implicit Save or Publish');
+  await editor.locator('#save').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.length,1);assert.equal(posts[0].publish,false);
+  assert.equal(draft.pages[pageId].nodes[nodeId].responsive.desktop.fontSize,'48px');
+  await editor.reload();await editor.locator(`.node[data-node-id="${nodeId}"]`).click();
+  assert.equal(await fontSize(),'48px','redo state survives draft Save and reload');
+  await publicPage.goto(`http://127.0.0.1:${server.address().port}/p/history`);
+  assert.equal(await publicPage.locator(`[data-node-id="${nodeId}"]`).evaluate(el=>getComputedStyle(el).fontSize),'20px','draft Save does not alter the public page');
+  await editor.locator('#publish').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
+  assert.equal(posts.at(-1).publish,true);
+  await publicPage.reload();
+  assert.equal(await publicPage.locator(`[data-node-id="${nodeId}"]`).evaluate(el=>getComputedStyle(el).fontSize),'48px','only explicit Publish updates the public page');
+});
+
 test('real Inspector layout survives selection, undo, save/reload and separate publish with canvas/public parity',async t=>{
   const model=createEditorState(createDocument());
   const pageId=model.document.activePageId;
