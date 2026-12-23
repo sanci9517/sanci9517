@@ -12,6 +12,8 @@
 
 **2026-12-23 — EDT-014 palette-képesség és lock/visibility szelet:** valamennyi látható beszúrható elem státuszcímkéje a capability-mátrixból ellenőrzött; Chromium 12/12, exact-SHA Editor Core #4583 (17/17 job), F0 #2856 és Twitch #3953 PASS. EDT-014 PARTIAL; a teljes Inspector/lock/visibility acceptance OPEN. [Bizonyíték](evidence/editor-edt014-capability-label-2026-12-23.md).
 
+**2026-12-23 — RES-013 éles állapot audit:** a WOFF2 Inspector út legutóbbi igazolt éles Worker-verziója 100%-on, production health 200, az élő Editor belépő asset hash-e egyezik. A fontválasztó tesztet tartalmazó Editor Core #4576 mind a 17 jobbal PASS; a további palettateszt exact-SHA #4583 is 17/17 PASS. RES-013 PARTIAL; a két Creator közötti kézi mentés/újratöltés/előnézet/publikálás még nyitott és a tulajdonos kérésére halasztott. [Release-állapot és elfogadási határ](evidence/editor-res013-current-release-2026-12-23.md).
+
 **2026-12-22 — EDT-018 / EDT-020 / DYN-002 / INT-013:** natív, kapcsolt csatornához kötött YouTube automatikus videótár részforrás; [bizonyíték és korlátok](evidence/editor-youtube-public-feed-2026-12-22.md). Teljes elfogadás OPEN.
 
 **2026-12-22 — D-06 Canvas tipográfiai öröklés:** az üres `fontFamily` most a publikus rendererrel azonos öröklést használja; célzott Flex/Grid böngészőpróba, exact-SHA Editor Core/F0/Twitch CI és éles asset-hash/health ellenőrzés PASS. [Release- és tesztbizonyíték](evidence/editor-d06-res013-font-registry-2026-12-22.md). Nincs D1/R2 módosítás. Ez részkiadás; D-06, RES-013 és a Visual Editor teljes elfogadása OPEN / NOT CERTIFIED.
