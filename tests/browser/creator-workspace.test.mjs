@@ -69,6 +69,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(await page.getByLabel('E-mail vagy felhasználónév').isVisible());
  assert.ok(await page.locator('#brand').isHidden());
  assert.ok(await page.locator('#address').isHidden());
+ assert.equal(await page.locator('.cf-turnstile').getAttribute('data-error-callback'),'onCreatorTurnstileError');
+ await page.evaluate(()=>window.onCreatorTurnstileError(200500));
+ assert.match(await page.locator('[role=status]').innerText(),/hibát jelzett \(kód: 200500\)/);
  await page.locator('#email').fill('alpha');await page.locator('#password').fill(pw);
  await page.locator('[name="cf-turnstile-response"]').evaluate(el=>el.value='invalid');
  await page.getByRole('button',{name:'Belépés'}).click();

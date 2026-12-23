@@ -29,13 +29,18 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
  <label>Jelszó<input id="password" name="password" type="password" required autocomplete="current-password" maxlength="1024"></label>
  <small id="rules" hidden>Legalább 12 karaktert használj. A jelszó különbözzön az e-mail-címedtől és a felhasználónevedtől. E-mailes helyreállítás még nincs.</small>
  <label id="repeat" hidden>Jelszó megerősítése<input type="password" name="repeat" disabled required autocomplete="new-password" maxlength="200"></label>
- <div class="cf-turnstile" data-sitekey="${key}" data-action="creator" data-size="flexible"></div>
+ <div class="cf-turnstile" data-sitekey="${key}" data-action="creator" data-size="flexible" data-error-callback="onCreatorTurnstileError"></div>
  <button id="submit">Belépés</button></form>
  <p id="switch">${signup?'<a id="register" href="/creator">Új Creator-fiók regisztrációja</a>':''}
  <a id="login" hidden href="/admin/login">Már van fiókom · Belépés</a></p>
  <script nonce="${nonce}" src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
  <script nonce="${nonce}">
  const form=document.querySelector('form'),button=form.querySelector('button');
+ window.onCreatorTurnstileError=errorCode=>{
+  const code=typeof errorCode==='number'||typeof errorCode==='string'?String(errorCode).slice(0,16):'ismeretlen';
+  document.querySelector('[role=status]').textContent='A Cloudflare robotellenőrzése hibát jelzett (kód: '+code+'). Frissítsd az oldalt; ha ismétlődik, próbálj másik böngészőt vagy hálózatot.';
+  return true;
+ };
  const pw=form.elements.password,field=form.elements.slug;
  let action;
  function selectMode(){
