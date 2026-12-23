@@ -326,7 +326,8 @@
       "id": "EDT-013",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-edt013-account-switch-privacy-2026-12-21.md"
+        "docs/evidence/editor-d06-edt013-account-switch-privacy-2026-12-21.md",
+        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"
       ]
     },
     {
@@ -366,7 +367,8 @@
       "evidence": [
         "docs/evidence/editor-d06-media-replacement-2026-12-14.md",
         "docs/evidence/editor-d06-creator-caption-tenant-lifecycle-2026-12-17.md",
-        "docs/evidence/editor-edt018-current-two-tenant-media-lifecycle-2026-12-19.md"
+        "docs/evidence/editor-edt018-current-two-tenant-media-lifecycle-2026-12-19.md",
+        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"
       ]
     },
     {
@@ -472,18 +474,19 @@
       "evidence": [
         "docs/evidence/editor-d06-parity-height-2026-12-13.md",
         "docs/evidence/editor-d06-media-replacement-2026-12-14.md",
-        "docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md"
+        "docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md",
+        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-033",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md"]
+      "evidence": ["docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md", "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"]
     },
     {
       "id": "EDT-034",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md"]
+      "evidence": ["docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md", "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"]
     },
     {
       "id": "EDT-035",
