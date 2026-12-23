@@ -13,8 +13,8 @@ The test covers one Inspector property flow and does not claim the full history 
 - `npm run typecheck`: **PASS**.
 - `git diff --check`: **PASS**.
 - `tests/plan-contract.test.py`: **22/22 PASS** after keeping the canonical entry below its 60,000-byte contract (59,938 bytes); canonical plan check and 396-source traceability check: **PASS**.
-- The full Inspector lifecycle test was attempted directly and via the repository wrapper, but both runs remained in Chromium beyond four minutes without a result and were interrupted. Therefore the whole-file local result is **UNVERIFIED**; the new named case passed independently.
-- Full Editor Core remains at the previously documented **792/792 PASS** for the prior commit. The first exact-SHA run failed only the plan contract's 60,000-byte size assertion; the concise-plan correction is locally **22/22 PASS**, and exact-SHA follow-up CI is pending.
+- The full Inspector lifecycle test did not return in two local attempts in this environment, so its local whole-file result is **UNVERIFIED**. The exact-SHA Editor Core workflow subsequently ran the full Inspector shard to **PASS**.
+- Exact-SHA CI for `6daf3b6d97e78926f641fc89e62838e686004683`: Editor Core #4603, F0 #2876, Canonical Plan #1834, Active Point Audit #1376 and Twitch #3973 all **PASS**. Editor Core's first attempt had two unrelated intermittent failures: Countdown browser validation and Miniflare media delete cleanup. Their targeted Chromium retries passed; both Countdown viewports passed locally (2/2), and the complete local `test:media:storage` group passed 8/8. No runtime/test change was made for the retries.
 - This is a test and evidence change only. No Worker deploy, D1 write, migration, or Publish was performed. The Cloudflare API read showed Worker version `7e9c6544-4d0a-4332-bcd7-ae5a09c5783e` at 100%; its version appeared after the prior verified release. Direct production HTTP route/asset verification was blocked by this environment's outbound connection refusal.
 
 ## Acceptance boundary
