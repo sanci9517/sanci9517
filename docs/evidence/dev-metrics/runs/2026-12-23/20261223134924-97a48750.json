@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261223134924-97a48750",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-23T13:49:24.901Z",
+  "finished_at": "2026-12-23T15:05:46.005Z",
+  "wall_seconds": 4581,
+  "paused_seconds": 0,
+  "measured_seconds": 4581,
+  "status": "pass",
+  "kind": "test",
+  "summary": "Full local Chromium Inspector PARTIAL catalogue regression passed for 74 of 74 types, including type/property routes, invalid node-name rejection, responsive styling/typography, Save/reload and separate Publish. No production mutation.",
+  "evidence": [
+    "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
+    "tests/browser/editor-inspector-partial-types.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "228c4add95598e0789c6b314aa46499cb4d0b618",
+  "finished_revision": "228c4add95598e0789c6b314aa46499cb4d0b618",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

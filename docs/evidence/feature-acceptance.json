@@ -241,63 +241,72 @@
       "id": "EDT-001",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt001-page-model-hierarchy-2026-12-18.md"
+        "docs/evidence/editor-edt001-page-model-hierarchy-2026-12-18.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-002",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt001-page-model-hierarchy-2026-12-18.md"
+        "docs/evidence/editor-edt001-page-model-hierarchy-2026-12-18.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-003",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt003-005-command-history-2026-12-23.md"
+        "docs/evidence/editor-edt003-005-command-history-2026-12-23.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-004",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt003-005-command-history-2026-12-23.md"
+        "docs/evidence/editor-edt003-005-command-history-2026-12-23.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-005",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt003-005-command-history-2026-12-23.md"
+        "docs/evidence/editor-edt003-005-command-history-2026-12-23.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-006",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md"
+        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-007",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md"
+        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-008",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md"
+        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-009",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md"
+        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
@@ -312,14 +321,16 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-d06-social-website-route-usages-2026-12-21.md",
-        "docs/evidence/editor-d06-creator-navigation-route-manual-2026-12-22.md"
+        "docs/evidence/editor-d06-creator-navigation-route-manual-2026-12-22.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-012",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-edt012-account-switch-layer-view-2026-12-21.md"
+        "docs/evidence/editor-d06-edt012-account-switch-layer-view-2026-12-21.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
@@ -327,7 +338,8 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-d06-edt013-account-switch-privacy-2026-12-21.md",
-        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"
+        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
@@ -335,14 +347,16 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-d06-edt014-visibility-2026-12-19.md",
-        "docs/evidence/editor-edt014-capability-label-2026-12-23.md"
+        "docs/evidence/editor-edt014-capability-label-2026-12-23.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-015",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-core-regression-2026-12-13.md"
+        "docs/evidence/editor-d06-core-regression-2026-12-13.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
@@ -351,14 +365,16 @@
       "evidence": [
         "docs/evidence/editor-d06-core-regression-2026-12-13.md",
         "docs/evidence/editor-edt016-layout-palette-acceptance-2026-12-19.md",
-        "docs/evidence/editor-d06-published-page-public-projection-2026-12-19.md"
+        "docs/evidence/editor-d06-published-page-public-projection-2026-12-19.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-017",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt017-authored-elements-lifecycle-2026-12-19.md"
+        "docs/evidence/editor-edt017-authored-elements-lifecycle-2026-12-19.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
@@ -368,21 +384,24 @@
         "docs/evidence/editor-d06-media-replacement-2026-12-14.md",
         "docs/evidence/editor-d06-creator-caption-tenant-lifecycle-2026-12-17.md",
         "docs/evidence/editor-edt018-current-two-tenant-media-lifecycle-2026-12-19.md",
-        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"
+        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-019",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt019-structured-content-and-forms-2026-12-19.md"
+        "docs/evidence/editor-edt019-structured-content-and-forms-2026-12-19.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
       "id": "EDT-020",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt020-dynamic-sanci-blocks-2026-12-19.md"
+        "docs/evidence/editor-edt020-dynamic-sanci-blocks-2026-12-19.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {
@@ -396,7 +415,8 @@
       "id": "EDT-022",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt022-layout-context-write-guard-2026-12-19.md"
+        "docs/evidence/editor-edt022-layout-context-write-guard-2026-12-19.md",
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
       ]
     },
     {

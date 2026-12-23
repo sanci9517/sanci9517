@@ -12,6 +12,8 @@
 
 **2026-12-23 — EDT-014 palette-képesség és lock/visibility szelet:** valamennyi látható beszúrható elem státuszcímkéje a capability-mátrixból ellenőrzött; Chromium 12/12, exact-SHA Editor Core #4583 (17/17 job), F0 #2856 és Twitch #3953 PASS. EDT-014 PARTIAL; a teljes Inspector/lock/visibility acceptance OPEN. [Bizonyíték](evidence/editor-edt014-capability-label-2026-12-23.md).
 
+**2026-12-23 — EDT-001–009/011–020/022 Inspector-katalógus keresztmetszeti regresszió:** a teljes helyi Chromium-próba a registry **74 PARTIAL** elemét járta végig; 1/1 PASS, 4 477 s. A teszt az Inspector mezőútvonalakat, responsive szín/tipográfia állapotot, érvénytelen név mentésének tiltását, reloadot, külön Publish-t és publikus fixture paritást ellenőrzi. A 20 érintett EDT státusz PARTIAL marad; ez nem teljes elem-specifikus vagy két-Creator acceptance. [Evidence](evidence/editor-d06-partial-inspector-catalog-2026-12-23.md). A runtime nem változott; a teszt helyi fixture-rel futott, éles adatot nem írt.
+
 **2026-12-23 — RES-013 éles állapot audit:** a WOFF2 Inspector út legutóbbi igazolt éles Worker-verziója 100%-on, production health 200, az élő Editor belépő asset hash-e egyezik. A fontválasztó tesztet tartalmazó Editor Core #4576 mind a 17 jobbal PASS; a további palettateszt exact-SHA #4583 is 17/17 PASS. RES-013 PARTIAL; a két Creator közötti kézi mentés/újratöltés/előnézet/publikálás még nyitott és a tulajdonos kérésére halasztott. [Release-állapot és elfogadási határ](evidence/editor-res013-current-release-2026-12-23.md).
 
 **2026-12-22 — EDT-018 / EDT-020 / DYN-002 / INT-013:** natív, kapcsolt csatornához kötött YouTube automatikus videótár részforrás; [bizonyíték és korlátok](evidence/editor-youtube-public-feed-2026-12-22.md). Teljes elfogadás OPEN.
