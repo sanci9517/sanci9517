@@ -57,6 +57,21 @@
   color: var(--text);
 }
 
+.editor-app[data-workspace-color-mode="light"] .save-state {
+  color: #3e4655;
+}
+
+.editor-app[data-workspace-color-mode="light"] .primary-btn {
+  color: #fff;
+  background-color: #315fc2;
+  border-color: #315fc2;
+}
+
+.editor-app[data-workspace-color-mode="light"] .primary-btn:hover:not(:disabled) {
+  background-color: #244caa;
+  border-color: #244caa;
+}
+
 .editor-app[data-workspace-color-mode="light"] .canvas-area {
   background-color: #e7eaf0;
   color: var(--text);
@@ -158,6 +173,9 @@
   .editor-app[data-workspace-color-mode="system"] .dock-content,
   .editor-app[data-workspace-color-mode="system"] .right-dock .dock-content,
   .editor-app[data-workspace-color-mode="system"] .statusbar { background-color: var(--workspace-chrome); color: var(--text); }
+  .editor-app[data-workspace-color-mode="system"] .save-state { color: #3e4655; }
+  .editor-app[data-workspace-color-mode="system"] .primary-btn { color: #fff; background-color: #315fc2; border-color: #315fc2; }
+  .editor-app[data-workspace-color-mode="system"] .primary-btn:hover:not(:disabled) { background-color: #244caa; border-color: #244caa; }
   .editor-app[data-workspace-color-mode="system"] .canvas-area { background-color: #e7eaf0; color: var(--text); }
   .editor-app[data-workspace-color-mode="system"] .page-row,
   .editor-app[data-workspace-color-mode="system"] .element,

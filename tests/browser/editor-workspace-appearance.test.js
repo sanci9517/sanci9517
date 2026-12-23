@@ -118,6 +118,15 @@ async function openPreferences(page){
   await page.waitForFunction(()=>[...(document.querySelector('#workspaceAppearanceDialog')?.getAnimations()||[])].every(animation=>animation.playState==='finished'));
 }
 
+async function measureSaveAndStatusContrast(page){
+  return page.evaluate(()=>{
+    const luminance=color=>{const channels=color.match(/[\d.]+/g).slice(0,3).map(Number).map(value=>value/255).map(value=>value<=.04045?value/12.92:((value+.055)/1.055)**2.4);return .2126*channels[0]+.7152*channels[1]+.0722*channels[2]};
+    const ratio=(foreground,background)=>{const a=luminance(foreground),b=luminance(background);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+    const save=getComputedStyle(document.querySelector('#save')),status=getComputedStyle(document.querySelector('#saveStatus'));
+    return {save:ratio(save.color,save.backgroundColor),status:ratio(status.color,getComputedStyle(document.querySelector('.topbar')).backgroundColor)};
+  });
+}
+
 async function resizeAndWaitForWorkspaceBreakpoint(page,width,height){
   await page.evaluate(()=>{
     const media=matchMedia('(max-width: 1024px)');
@@ -380,12 +389,17 @@ test('workspace color mode syncs per account without changing authored canvas st
   await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
   const authoredBefore=await page.locator('.page-canvas .node-content').first().evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor}));
   const authoredButton=page.locator('.page-canvas button').first();
+  const darkChromeContrast=await measureSaveAndStatusContrast(page);
+  assert.ok(darkChromeContrast.save>=4.5,`dark Save button text contrast ${darkChromeContrast.save.toFixed(2)}:1`);
   await authoredButton.focus();
   const authoredButtonBefore=await authoredButton.evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor,colorScheme:getComputedStyle(element).colorScheme}));
   await openPreferences(page);
   await page.locator('#workspaceColorMode').selectOption('light');
   assert.equal(await page.locator('.editor-app').getAttribute('data-workspace-color-mode'),'light');
   assert.equal(await page.locator('.topbar').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(241, 243, 246)');
+  const lightChromeContrast=await measureSaveAndStatusContrast(page);
+  assert.ok(lightChromeContrast.save>=4.5,`light Save button text contrast ${lightChromeContrast.save.toFixed(2)}:1`);
+  assert.ok(lightChromeContrast.status>=4.5,`light saved status contrast ${lightChromeContrast.status.toFixed(2)}:1`);
   assert.equal(await page.locator('.canvas-toolbar button').first().evaluate(element=>getComputedStyle(element).colorScheme),'light','the Editor canvas toolbar receives native light controls');
   await page.waitForFunction(async()=>{
     const response=await fetch('/api/admin/editor/preferences',{cache:'no-store'}).then(result=>result.json());
@@ -411,6 +425,9 @@ test('workspace color mode syncs per account without changing authored canvas st
   await page.emulateMedia({colorScheme:'light'});
   const systemLight=await page.locator('.topbar').evaluate(element=>getComputedStyle(element).backgroundColor);
   assert.equal(systemLight,'rgb(241, 243, 246)','system mode follows a light operating-system preference');
+  const systemLightContrast=await measureSaveAndStatusContrast(page);
+  assert.ok(systemLightContrast.save>=4.5,`system light Save button text contrast ${systemLightContrast.save.toFixed(2)}:1`);
+  assert.ok(systemLightContrast.status>=4.5,`system light saved status contrast ${systemLightContrast.status.toFixed(2)}:1`);
   await page.emulateMedia({colorScheme:'dark'});
   const systemDark=await page.locator('.topbar').evaluate(element=>getComputedStyle(element).backgroundColor);
   assert.notEqual(systemDark,systemLight,'system mode reacts when the operating-system preference changes');

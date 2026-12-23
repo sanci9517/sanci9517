@@ -7,7 +7,7 @@ import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './cor
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
-import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
+import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261223-d06-selected-media-scope-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages} from './core/page-reference-usages.js?v=20261222-edt011-creator-public-routes-v1';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
@@ -226,7 +226,7 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
    }
   }
   const request=async signal=>{
-   const response=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(requestOptions.headers||{})},...requestOptions,...(signal?{signal}:{})});
+   const response=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(requestOptions.headers||{})},...requestOptions,...(method==='GET'?{cache:'no-store'}:{}),...(signal?{signal}:{})});
    let data;
    try{data=await response.json()}catch(error){if(signal?.aborted)throw error;data={}}
    if(!response.ok){const error=new Error(data?.error?.message||data?.message||`API hiba (${response.status})`);error.status=response.status;error.code=data?.error?.code||data?.code||null;error.apiUrl=url;error.isApiError=true;diagnostics.add({source:'api',code:'SANCI-API-E001',message:error.message,context:url,error});throw error}
@@ -615,6 +615,7 @@ async function reloadLatestAfterConflict(){
 const canonical=(doc,id)=>{const page=doc?.pages?.[id];return Boolean(doc?.type==='sanci-page-document'&&doc?.schemaVersion===1&&doc?.activePageId===id&&page&&typeof page==='object'&&!Array.isArray(page))};
 function verifyCommandResult(type,payload){if(type!=='element.add')return;const current=page();const nodeId=state?.selection?.primaryId;const node=nodeId&&current?getNode(current,nodeId):null;const parentId=payload?.parentId||current?.rootId;const parent=parentId&&current?getNode(current,parentId):null;const exists=Boolean(node&&node.id!==current?.rootId&&node.type===payload?.type&&node.parentId===parent?.id&&parent?.children?.includes(node.id)&&(!Number.isInteger(payload?.index)||parent.children[payload.index]===node.id));const canvasNode=nodeId?canvas.querySelector('[data-node-id="'+CSS.escape(nodeId)+'"]'):null;diagnostics.verify(exists,{code:'SANCI-VERIFY-E001',message:'Az elem hozzáadása lefutott, de az új node nem jött létre a várt Page Model helyen.',context:'element.add → Page Model'});diagnostics.verify(Boolean(canvasNode),{code:'SANCI-VERIFY-E002',message:'Az elem létrejött a Page Modelben, de nem jelent meg a Canvason.',context:'element.add → Canvas'});}
 function command(type,payload,{render:shouldRender=true,typingGroup=null}={}){try{
+  if(state?.persistence?.accountChanged){setStatus('A fiók azonossága megváltozott — szerkesztési parancsok letiltva.');return false}
   // A DOM-backed editor is an unsaved draft until its content reaches the Page Model.
   // Commit it before another command changes selection, history, or responsive state.
   if(!flushLayerRename())return false;
@@ -650,19 +651,19 @@ function syncNodeClipboardActions(){
  const inside=$('#pasteInsideNodes');if(inside)inside.disabled=!clipboardPasteTarget({inside:true});
 }
 function copySelectedNodes(){
- if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
+ if(!state||state.persistence.accountChanged||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
  try{if(typeof state.document.siteId!=='string'||!state.document.siteId.trim())throw new Error('Az aktív webhely nem igazolt; a másolás a vágólapra le van tiltva.');nodeClipboard=createNodeClipboard(page(),state.selection.ids,{siteId:state.document.siteId});setStatus(`${nodeClipboard.rootIds.length} elem másolva ezen a webhelyen`);syncNodeClipboardActions();return true}
  catch(error){setStatus(error instanceof Error?error.message:'A kijelölés nem másolható.');return false}
 }
 function duplicateSelectedNodes(){
- if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
+ if(!state||state.persistence.accountChanged||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
  if($('#duplicateSelection')?.disabled)return false;
  const duplicated=command('element.duplicate-selection',{nodeIds:state.selection.ids});
  if(duplicated)setStatus(`${state.selection.ids.length} elem duplikálva a piszkozatban`);
  return duplicated;
 }
 function pasteSelectedNodes(inside=false){
- if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
+ if(!state||state.persistence.accountChanged||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
  const target=clipboardPasteTarget({inside});if(!target){setStatus('Nincs érvényes beillesztési hely ezen a webhelyen.');return false}
  const pasted=command('element.paste',{clipboard:nodeClipboard,parentId:target.parent.id,index:target.index});
  if(pasted)setStatus(`${nodeClipboard.rootIds.length} elem beillesztve a piszkozatba`);
@@ -684,7 +685,7 @@ function confirmNodeDeletion(current,rootIds){
  return window.confirm(`Biztosan törlöd a ${target} és a teljes al-fájukat?\n\n${formatHierarchyDeletionPreview(preview)}`);
 }
 function deleteSelectedNodes(){
- if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
+ if(!state||state.persistence.accountChanged||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
  const current=page(),ids=state.selection.ids||[],roots=selectedClipboardRoots(current,ids);
  if(!current||!ids.length||roots.length===0||ids.some(id=>{
    const node=current.nodes[id];return !node||id===current.rootId||isNodeEffectivelyLocked(current,node)||containsLockedNode(current,id)
@@ -4200,6 +4201,7 @@ function mountMediaReferenceReplacement(){
   mediaReferenceReplacement=renderMediaReferenceReplacement({
    getDocument:()=>state&&!state.persistence.accountChanged?state.document:null,
    getAccountScope:()=>state&&!state.persistence.accountChanged?loadedEditorScopes.get(state)?.ownerUserId:null,
+   getSelection:()=>state&&!state.persistence.accountChanged?state.selection.ids:[],
    onNavigate:request=>{
     if(!state||state.persistence.accountChanged||persistenceBlocked()||!prepareSelectionChange())return false;
     const owner=loadedEditorScopes.get(state)?.ownerUserId,editorState=state;
@@ -5233,7 +5235,9 @@ function revealInspectorValidationError(error){
 inspector.addEventListener('focusin',event=>{const input=event.target;if(input.matches('input,textarea,select'))input.dataset.focusValue=String(input.type==='checkbox'?input.checked:input.value)});
 inspector.addEventListener('change',event=>{const input=event.target;if(input.matches('input,textarea,select'))input.dataset.focusValue=String(input.type==='checkbox'?input.checked:input.value)});
 async function save(publish=false){
-  if(!state||!flushLayerRename())return;
+  if(!state)return;
+  if(state.persistence.accountChanged){setStatus('A fiók azonossága megváltozott — a mentés nem indult el.');return}
+  if(!flushLayerRename())return;
   if(!commitActiveInspectorControl()||inspectorValidationError()){
     // Validation survives focus loss; never silently save an older model.
     setStatus('Javítsd a jelzett mezőt mentés vagy publikálás előtt.');
@@ -5610,6 +5614,11 @@ document.addEventListener('DOMContentLoaded',()=>{
  });
  document.addEventListener('keydown',e=>{
    if($('#localRecoveryDialog')?.open||$('#designAuditDialog')?.open)return;
+   if(state?.persistence?.accountChanged){
+     const key=e.key.toLowerCase();
+     if(isCanvasDeleteShortcut(e)||(e.ctrlKey||e.metaKey)&&!e.altKey&&(['c','v','x','d','s','z','y'].includes(key))){e.preventDefault();e.stopPropagation()}
+     return;
+   }
    if(e.key==='Escape'&&mobileTouch.active){e.preventDefault();cancelMobileMultiSelect();return}
    if(isCanvasDeleteShortcut(e)){e.preventDefault();deleteSelectedNodes();return}
    if((e.ctrlKey||e.metaKey)&&['c','v','d'].includes(e.key.toLowerCase())&&!e.shiftKey&&!e.altKey&&isCanvasClipboardShortcut(e)){

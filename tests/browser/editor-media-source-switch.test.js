@@ -14,7 +14,7 @@ const types=['image','gallery','carousel','video'];
 const target=(document,pageId,ids,type)=>{const props=document.pages[pageId].nodes[ids[type]].props;return ['gallery','carousel'].includes(type)?props.items[0]:props;};
 const keys=type=>type==='video'?['poster','posterAssetId']:['src','assetId'];
 async function fixture(t,width){
- const state=createEditorState(createDocument()),pageId=state.document.activePageId,rootId=activePage(state).rootId,ids={};
+ const state=createEditorState(createDocument()),pageId=state.document.activePageId,rootId=activePage(state).rootId,ids={};state.document.siteId='site-test';
  const first={src:'/fixture-old.svg',assetId,alt:'Saját képleírás',caption:'Megőrzött képaláírás',fit:'contain',focalX:23,focalY:67};
  const second={src:'/fixture-second.svg',alt:'Másik elem',caption:'Másik felirat',fit:'cover',focalX:50,focalY:50};
  for(const type of types){
@@ -28,9 +28,10 @@ async function fixture(t,width){
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');requests.push({path:url.pathname,method:req.method});
   const json=(body,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(body));};
+  if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'alice'}}});
   if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.has('archived')?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
   if(url.pathname==='/api/admin/editor'){
-   if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+   if(req.method==='GET')return json({ok:true,data:{ownerUserId:'alice',page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
    let body='';for await(const chunk of req)body+=chunk;const saved=JSON.parse(body);writeAttempts.push(saved);
    if(rejectNextSave){const rejection=rejectNextSave;rejectNextSave=null;return json({ok:false,error:{message:rejection.message,code:rejection.code}},rejection.status);}
    posts.push(saved);draft=structuredClone(saved.document);version++;
@@ -41,6 +42,7 @@ async function fixture(t,width){
   if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
   if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
   if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id'))return json({ok:true,data:{assets:[{id:assetId,name:'Közös kép.png',mimeType:'image/png',altText:'Médiatár leírás',caption:'Médiatár képaláírás',previewUrl:'/api/admin/media?id='+assetId},{id:candidateAssetId,name:'Képváltozat.png',mimeType:'image/png',altText:'',caption:'',previewUrl:'/api/admin/media?id='+candidateAssetId}],nextCursor:null}});
+  if(url.pathname==='/api/admin/media'&&req.method==='HEAD'){res.writeHead(200,{'content-type':'image/png'});return res.end();}
   if(url.pathname.endsWith('.svg')||url.pathname.startsWith('/media/')||url.pathname==='/api/admin/media'){
    res.writeHead(200,{'content-type':'image/svg+xml'});return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="purple"/></svg>');
   }
@@ -123,7 +125,8 @@ for(const width of [390,1366])test(`authored image/gallery/carousel/poster sourc
  await f.save(true);await f.live.reload();
  assert.equal(await f.source(f.live,'video'),'');
  for(const type of ['image','gallery','carousel'])assert.equal(await f.source(f.live,type),`/fixture-repaired-${type}.svg`);
- assert.ok(f.requests.every(r=>r.method==='GET'||(r.method==='POST'&&r.path==='/api/admin/editor')),'no file-deletion/upload calls');assert.deepEqual(f.errors,[]);
+ const unexpectedRequests=f.requests.filter(r=>!(r.method==='GET'||(r.method==='POST'&&r.path==='/api/admin/editor')||(r.method==='PUT'&&r.path==='/api/admin/editor/preferences')||(r.method==='HEAD'&&r.path==='/api/admin/media')));
+ assert.deepEqual(unexpectedRequests,[],'no file-deletion/upload calls; replacement verification is metadata-only HEAD');assert.deepEqual(f.errors,[]);
 });
 
 test('shared Media Picker fills only blank authored image descriptions and keeps Save separate from Publish',async t=>{
@@ -231,6 +234,34 @@ test('shared Media Picker fills only blank authored image descriptions and keeps
  }
  await f.save(true);await f.live.reload();
  for(const type of ['image','gallery','carousel'])assert.equal(await f.media(f.live,type).getAttribute('alt'),'','separate Publish applies the intentional empty alt');
+ assert.deepEqual(f.errors,[]);
+});
+
+test('media reference replacement can target only selected layers while retaining the page-wide mode',async t=>{
+ const f=await fixture(t,1366);
+ await f.editor.evaluate(()=>window.sanciEditor?.showLeftTab?.('layers',{save:false}));
+ await f.editor.locator(`#layersTree .layer-row[data-node-id="${f.ids.image}"]`).click();
+ await f.editor.locator('#layerWorkControls > summary').click();
+ const replacement=f.editor.locator('.page-media-reference-replacement');
+ await replacement.waitFor({state:'visible'});
+ await replacement.locator('summary').click();
+ await replacement.getByLabel('Média-hivatkozás csere hatóköre').selectOption('selection');
+ assert.equal(await replacement.getByLabel('Cserélendő médiaazonosító').isDisabled(),false,await replacement.locator('[data-media-replacement-status]').textContent());
+ await replacement.getByLabel('Cserélendő médiaazonosító').selectOption(assetId);
+ assert.equal(await replacement.locator('.media-reference-location').count(),1,'the impact list contains references from the selected image only');
+ await replacement.locator('.page-media-replacement-picker').getByRole('button',{name:'Médiatár megnyitása'}).click();
+ await replacement.getByRole('button',{name:'Képváltozat.png kiválasztása'}).click();
+ await replacement.locator('input[type="checkbox"]').check();
+ assert.equal(f.posts.length,0,'choosing a replacement and reviewing selection scope do not save or publish');
+ await replacement.getByRole('button',{name:'Hivatkozások cseréje a piszkozatban'}).click();
+ try{await f.editor.waitForFunction(()=>document.querySelector('[data-media-replacement-status]')?.textContent.includes('cserélve a piszkozatban'));}
+ catch(error){throw new Error(await replacement.locator('[data-media-replacement-status]').textContent(),{cause:error})}
+ await f.save(false);
+ const saved=f.posts.at(-1).document.pages[f.pageId];
+ assert.equal(saved.nodes[f.ids.image].props.assetId,candidateAssetId,'the selected image changes');
+ assert.equal(saved.nodes[f.ids.gallery].props.items[0].assetId,assetId,'an unselected gallery reference remains unchanged');
+ assert.equal(saved.nodes[f.ids.carousel].props.items[0].assetId,assetId,'an unselected carousel reference remains unchanged');
+ assert.equal(saved.nodes[f.ids.video].props.posterAssetId,assetId,'an unselected video poster remains unchanged');
  assert.deepEqual(f.errors,[]);
 });
 

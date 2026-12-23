@@ -89,10 +89,12 @@ function context(document){
   if(typeof siteId!=='string'||!siteId||!isRecord(page)||page.id!==pageId||!isRecord(page.nodes)||typeof page.rootId!=='string'||!Object.hasOwn(page.nodes,page.rootId)||!Number.isSafeInteger(document.revision)||!Number.isSafeInteger(page.revision))return null;
   return {siteId,pageId,page,revision:document.revision,pageRevision:page.revision};
 }
-export function listMediaReferenceSources(document){
+export function listMediaReferenceSources(document,{selectionIds=null}={}){
   const scope=context(document);
   if(!scope)return {complete:false,reason:'Az aktív oldal és webhely nem ellenőrizhető.',sources:[]};
   const {siteId,pageId,page,revision,pageRevision}=scope;
+  const selected=selectionIds===null?null:new Set(Array.isArray(selectionIds)&&selectionIds.length<=200?selectionIds.filter(id=>typeof id==='string'&&Object.hasOwn(page.nodes,id)):[]);
+  if(selected&&selected.size===0)return {siteId,pageId,revision,pageRevision,complete:false,reason:'Jelölj ki legalább egy érvényes réteget a kijelölt rétegek cseréjéhez.',sources:[]};
   const sources=new Map();let visited=0,nodes=0,complete=true;
   const report=(node,path,value,candidate,allowed,nodeBlock)=>{
     let source=sources.get(candidate.id);
@@ -109,6 +111,7 @@ export function listMediaReferenceSources(document){
   };
   for(const nodeId in page.nodes){
     if(!Object.hasOwn(page.nodes,nodeId))continue;
+    if(selected&&!selected.has(nodeId))continue;
     if(++nodes>MAX_PAGE_NODE_COUNT){complete=false;break;}
     const node=page.nodes[nodeId];
     if(!isRecord(node)||node.id!==nodeId||['__proto__','constructor','prototype'].includes(nodeId)){complete=false;break;}
@@ -136,22 +139,22 @@ export function listMediaReferenceSources(document){
     const compatible=Boolean(family&&source.references.length&&!source.blockers.length&&complete);
     return {...source,family,mimes:family?[...mimesFor(family)]:[],eligible:compatible,
       reason:reason||(!source.references.length?'Nincs egyértelmű statikus média-hivatkozás.':families.size!==1?'Eltérő médiatípusok; a mezőket külön kell javítani.':source.blockers.length?'Nem minden hivatkozás módosítható biztonságosan.':''),
-      expected:{siteId,pageId,revision,pageRevision,oldId:source.id,signature:JSON.stringify(source.references.map(({nodeId,path,from})=>[nodeId,path,from]))}};
+      expected:{siteId,pageId,revision,pageRevision,oldId:source.id,selectionIds:selected?[...selected].sort():null,signature:JSON.stringify(source.references.map(({nodeId,path,from})=>[nodeId,path,from]))}};
   }).sort((a,b)=>a.id.localeCompare(b.id));
   return {siteId,pageId,revision,pageRevision,complete,reason,sources:result};
 }
-export function scanMediaReferenceReplacement(document,oldId){
-  const id=canonicalId(oldId),report=listMediaReferenceSources(document);
+export function scanMediaReferenceReplacement(document,oldId,options={}){
+  const id=canonicalId(oldId),report=listMediaReferenceSources(document,options);
   return report.sources.find(source=>source.id===id)||{id,eligible:false,reason:report.reason||'A hivatkozás már nincs ezen az oldalon.',references:[],blockers:[],mimes:[],family:null,expected:null};
 }
 /** Called only inside the canonical command transaction. All validation and
  * path resolution completes before the first assignment; no supplied path is
  * trusted. The UI obtains the replacement via a same-site active HEAD probe. */
-export function replacePageMediaReferences(document,{oldId,replacement,expected,confirm}={}){
+export function replacePageMediaReferences(document,{oldId,replacement,expected,confirm,selectionIds=null}={}){
   if(confirm!==true)throw new Error('A hivatkozáscseréhez külön megerősítés szükséges.');
-  const plan=scanMediaReferenceReplacement(document,oldId);
+  const plan=scanMediaReferenceReplacement(document,oldId,{selectionIds});
   if(!plan.eligible)throw new Error(plan.reason);
-  if(!isRecord(expected)||Object.entries(plan.expected).some(([key,value])=>expected[key]!==value))throw new Error('Az oldal vagy a hivatkozások időközben változtak. Ellenőrizd újra.');
+  if(!isRecord(expected)||Object.entries(plan.expected).some(([key,value])=>Array.isArray(value)?JSON.stringify(expected[key])!==JSON.stringify(value):expected[key]!==value))throw new Error('Az oldal vagy a hivatkozások időközben változtak. Ellenőrizd újra.');
   const id=canonicalId(replacement?.id);
   if(!isRecord(replacement)||!id||id===plan.id||replacement.siteId!==plan.expected.siteId||replacement.active!==true||!plan.mimes.includes(replacement.mimeType))throw new Error('Csak azonos webhelyhez tartozó, aktív és megfelelő típusú médiafájl választható.');
   const page=document.pages[plan.expected.pageId],nodes={...page.nodes},copies=new Map();

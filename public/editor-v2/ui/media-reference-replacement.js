@@ -1,4 +1,4 @@
-import {listMediaReferenceSources,scanMediaReferenceReplacement} from '../core/media-reference-replacement.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
+import {listMediaReferenceSources,scanMediaReferenceReplacement} from '../core/media-reference-replacement.js?v=20261223-d06-selected-media-scope-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {mediaAssetPicker} from './element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {describeMediaReferenceNavigation,resolveMediaReferenceNavigation} from '../core/media-reference-navigation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
@@ -7,36 +7,41 @@ import {describeMediaReferenceNavigation,resolveMediaReferenceNavigation} from '
 // supplied by the editor. Opening, listing, verifying and cancelling do not
 // save, publish, or mutate media rows. The normal picker can load previews;
 // the final verification itself is an authenticated metadata-only HEAD.
-export function renderMediaReferenceReplacement({getDocument,getAccountScope,onApply,onNavigate}){
+export function renderMediaReferenceReplacement({getDocument,getAccountScope,getSelection=()=>[],onApply,onNavigate}){
   const element=document.createElement('details');element.className='layer-authoring-tools page-media-reference-replacement';
   const summary=document.createElement('summary');summary.textContent='Média-hivatkozások cseréje';
-  const guidance=document.createElement('p');guidance.className='content-field-help';guidance.textContent='A jelenlegi piszkozat média-használati helyei a pontos rétegútvonallal és mezővel láthatók. A kiválasztott helyhez ugorhatsz, vagy a régi média összes egyértelmű helyét egyetlen visszavonható művelettel cserélheted. A többi oldal, a Médiatár és a publikált változat nem módosul.';
+  const guidance=document.createElement('p');guidance.className='content-field-help';guidance.textContent='Válaszd ki, hogy az összes oldalbeli vagy csak a kijelölt rétegek média-hivatkozásait cserélje. A módosítás egyetlen visszavonható piszkozatművelet; más oldal, a Médiatár és a publikált változat nem változik.';
   const filterLabel=document.createElement('label');filterLabel.className='field';
   const filter=document.createElement('input');filter.type='search';filter.maxLength=160;filter.autocomplete='off';
   filter.placeholder='Réteg, mező, azonosító – akár ékezet nélkül';
   filterLabel.append('Médiaforrás keresése',filter);
   const count=document.createElement('p');count.className='content-field-help';count.setAttribute('aria-live','polite');
+  const scopeLabel=document.createElement('label');scopeLabel.className='field';scopeLabel.append(document.createTextNode('Csere hatóköre'));
+  const scopeSelect=document.createElement('select');scopeSelect.setAttribute('aria-label','Média-hivatkozás csere hatóköre');
+  for(const [value,text] of [['page','Az összes hivatkozás ezen az oldalon'],['selection','Csak a kijelölt rétegek']]){const item=document.createElement('option');item.value=value;item.textContent=text;scopeSelect.append(item)}
+  scopeLabel.append(scopeSelect);
   const sourceLabel=document.createElement('label');sourceLabel.className='field';sourceLabel.append(document.createTextNode('Cserélendő médiaazonosító'));
   const source=document.createElement('select');source.setAttribute('aria-label','Cserélendő médiaazonosító');sourceLabel.append(source);
   const impact=document.createElement('ul');impact.className='content-field-help';impact.setAttribute('aria-label','Érintett média-hivatkozások');
   const pickerHost=document.createElement('div');pickerHost.className='page-media-replacement-picker';
   const replacementPreview=document.createElement('p');replacementPreview.className='content-field-help media-reference-preview';replacementPreview.setAttribute('aria-live','polite');replacementPreview.hidden=true;
   const confirmLabel=document.createElement('label');confirmLabel.className='field';
-  const confirmed=document.createElement('input');confirmed.type='checkbox';confirmLabel.append(confirmed,document.createTextNode(' Csak a jelenlegi oldal piszkozatában cserélem ki a felsorolt hivatkozásokat.'));
+  const confirmed=document.createElement('input');confirmed.type='checkbox';confirmLabel.append(confirmed,document.createTextNode(' A felsorolt hivatkozásokat cserélem ki a jelenlegi piszkozatban.'));
   const apply=document.createElement('button');apply.type='button';apply.textContent='Hivatkozások cseréje a piszkozatban';
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Ellenőrzés megszakítása';
   let verification=null;
   const status=document.createElement('p');status.className='content-field-help';status.setAttribute('role','status');status.dataset.mediaReplacementStatus='';
-  element.append(summary,guidance,filterLabel,count,sourceLabel,impact,pickerHost,replacementPreview,confirmLabel,apply,cancel,status);
+  element.append(summary,guidance,filterLabel,count,scopeLabel,sourceLabel,impact,pickerHost,replacementPreview,confirmLabel,apply,cancel,status);
   let report=null,plan=null,chosen=null,scope=null,lastDocument=null,lastRevision=null,lastPageRevision=null,disposed=false,busy=false,generation=0,pickerFamily=null,navigationButtons=[];
   const option=(value,text)=>Object.assign(document.createElement('option'),{value,textContent:text});
   const currentScope=()=>{
     const document=getDocument?.(),account=getAccountScope?.();
     const pageId=document?.activePageId,siteId=document?.siteId;
     if(typeof account!=='string'||!account||typeof siteId!=='string'||!siteId||typeof pageId!=='string'||!pageId)return null;
-    return JSON.stringify([account,siteId,pageId]);
+    return JSON.stringify([account,siteId,pageId,scopeSelect.value,scopeSelect.value==='selection'?selectedIds():null]);
   };
-  const sameExpected=(a,b)=>a&&b&&Object.entries(a).every(([key,value])=>b[key]===value);
+  const sameExpected=(a,b)=>a&&b&&Object.entries(a).every(([key,value])=>Array.isArray(value)?JSON.stringify(b[key])===JSON.stringify(value):b[key]===value);
+  const selectedIds=()=>scopeSelect.value==='selection'?[...new Set((Array.isArray(getSelection?.())?getSelection():[]).filter(id=>typeof id==='string'))].sort():null;
   function sync(){
     filter.disabled=busy||!report?.complete||!report.sources.length;
     source.disabled=filter.disabled||source.options.length<2;
@@ -119,7 +124,7 @@ export function renderMediaReferenceReplacement({getDocument,getAccountScope,onA
       return option(item.id,`${first?.nodeName||'Média'} · ${item.id} · ${locations.length} hely${item.eligible?'': ' · külön javítandó'}`);
     }));
     source.value=items.some(({item})=>item.id===previousId)?previousId:'';
-    count.textContent=query?`${items.length} / ${report.sources.length} médiaforrás. A csere a kiválasztott forrás összes felsorolt helyére érvényes.`:'';
+    count.textContent=query?`${items.length} / ${report.sources.length} médiaforrás. A csere a kiválasztott forrás összes felsorolt ${scopeSelect.value==='selection'?'kijelölt ':' '}helyére érvényes.`:'';
   }
   function stopVerification(message){
     if(!verification)return;
@@ -147,7 +152,7 @@ export function renderMediaReferenceReplacement({getDocument,getAccountScope,onA
     const changedScope=scope!==nextScope,previousId=changedScope?'':source.value;
     ++generation;scope=nextScope;lastDocument=document;lastRevision=document?.revision;lastPageRevision=pageRevision;
     if(changedScope){filter.value='';chosen=null;pickerFamily=null;pickerHost.replaceChildren();confirmed.checked=false;}
-    report=scope?listMediaReferenceSources(document):{sources:[],complete:false,reason:'Az aktív fiók, oldal és webhely nem ellenőrizhető.'};
+    report=scope?listMediaReferenceSources(document,{selectionIds:selectedIds()}):{sources:[],complete:false,reason:'Az aktív fiók, oldal és webhely nem ellenőrizhető.'};
     listSources(previousId);
     showPlan({preserveChoice:!changedScope&&Boolean(source.value)&&source.value===previousId});
   }
@@ -162,11 +167,12 @@ export function renderMediaReferenceReplacement({getDocument,getAccountScope,onA
     if(!source.disabled)source.focus();
   });
   source.addEventListener('change',()=>{++generation;showPlan();});
+  scopeSelect.addEventListener('change',()=>refresh());
   confirmed.addEventListener('change',sync);
   apply.addEventListener('click',async()=>{
     if(disposed||busy||!confirmed.checked||!plan?.eligible||!chosen||!scope)return;
     if(currentScope()!==scope){refresh();return;}
-    const request=++generation,expected=structuredClone(plan.expected),oldId=plan.id,selection={...chosen},startedScope=scope;
+    const request=++generation,expected=structuredClone(plan.expected),oldId=plan.id,selection={...chosen},selected=selectedIds(),startedScope=scope;
     const pending={controller:new AbortController()};
     verification=pending;
     pending.timer=setTimeout(()=>{
@@ -177,12 +183,12 @@ export function renderMediaReferenceReplacement({getDocument,getAccountScope,onA
       const url=new URL('/api/admin/media',location.origin);url.searchParams.set('id',selection.id);
       const response=await fetch(url,{method:'HEAD',signal:pending.controller.signal,credentials:'same-origin',cache:'no-store'});
       if(disposed||request!==generation||currentScope()!==startedScope)throw new Error('Az oldal, a fiók vagy a webhely megváltozott. Ellenőrizd újra.');
-      const now=scanMediaReferenceReplacement(getDocument(),oldId);
+      const now=scanMediaReferenceReplacement(getDocument(),oldId,{selectionIds:selected});
       if(!now.eligible||!sameExpected(expected,now.expected))throw new Error('Az oldal hivatkozásai időközben változtak. Ellenőrizd újra.');
       const mimeType=response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
       if(!response.ok||mimeType!==selection.mimeType||!now.mimes.includes(mimeType))throw new Error('A kiválasztott aktív médiafájl nem ellenőrizhető ezen a webhelyen. Válassz másikat vagy próbáld újra.');
       clearTimeout(pending.timer);verification=null;sync();
-      const result=await onApply({oldId,replacement:{id:selection.id,siteId:expected.siteId,mimeType,active:true},expected,confirm:true});
+      const result=await onApply({oldId,replacement:{id:selection.id,siteId:expected.siteId,mimeType,active:true},selectionIds:selected,expected,confirm:true});
       if(result===false)throw new Error('A hivatkozáscsere nem sikerült. A piszkozat változatlan.');
       if(!disposed&&currentScope()===startedScope){refresh();status.textContent='A hivatkozások cserélve a piszkozatban. Egy lépésben visszavonható; külön mentés és publikálás szükséges.';}
     }catch(error){

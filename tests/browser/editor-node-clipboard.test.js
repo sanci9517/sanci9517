@@ -383,15 +383,20 @@ test('node keyboard clipboard stays tenant-local across tabs and account reloads
   assert.equal(await alphaTab.locator(`#layersTree .layer-row[data-node-id="${section.id}"]`).count(),1,'Bravo clipboard state is not restored into Alpha after reload');
   assert.equal(writes,0,'account switching and rejected keyboard paste remain draft-write free');
 
-  // A stale tab must verify the live authenticated owner before it sends a
-  // write. Switching the shared browser cookie without reloading Alpha models
-  // the other-tab account switch from the manual acceptance report.
+  // A stale tab must fence all mutation shortcuts after the live owner changes,
+  // including the exact Ctrl+C/V/D/S sequence reported in manual acceptance.
   await alphaTab.keyboard.press('Control+c');
   await alphaTab.keyboard.press('Control+v');
   await alphaTab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('beillesztve'));
   await context.addCookies([{name:'creator',value:'bravo',url:base}]);
-  await alphaTab.keyboard.press('Control+s');
+  await alphaTab.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await alphaTab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('Fiók megváltozott'));
+  const priorCopies=await alphaTab.locator('#layersTree .layer-row strong').filter({hasText:'Saját réteg másolat'}).count();
+  await alphaTab.keyboard.press('Control+c');
+  await alphaTab.keyboard.press('Control+v');
+  await alphaTab.keyboard.press('Control+d');
+  await alphaTab.keyboard.press('Control+s');
   assert.equal(writes,0,'the stale Alpha Editor blocks Save before sending an Editor POST under Bravo');
+  assert.equal(await alphaTab.locator('#layersTree .layer-row strong').filter({hasText:'Saját réteg másolat'}).count(),priorCopies,'stale copy, paste and duplicate shortcuts do not mutate the hidden Alpha workspace');
   assert.equal(await alphaTab.locator('#revisionConflict').isVisible(),true,'the stale tab explains why it stopped and offers a reload path');
 });

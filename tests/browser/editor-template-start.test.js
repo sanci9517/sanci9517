@@ -86,6 +86,9 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
       savedTemplates.set(id,item);savedTemplateDocuments.set(id,structuredClone(source));return json({ok:true,data:item});
     }
     if (url.pathname === '/api/admin/pages' && req.method === 'GET') {
+      // Intentionally model an intermediary/browser cache that would keep a
+      // previously valid page list unless the Editor asks for a fresh read.
+      res.setHeader('cache-control', 'public, max-age=3600');
       return json({ ok: true, data: url.searchParams.get('archived') === '1' ? archivedPages : [...pages.values()] });
     }
     if (url.pathname === '/api/admin/pages' && req.method === 'POST') {
@@ -269,6 +272,8 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   editor.once('dialog', prompt => prompt.accept());
   await editor.locator('.page-row').filter({ hasText: 'SANCI9517 bemutatkozás' }).locator('.page-delete').click();
   await editor.waitForFunction(() => document.querySelectorAll('#pageSelect option').length === 1);
+  assert.equal(await editor.locator('.page-row').filter({ hasText: 'SANCI9517 bemutatkozás' }).count(),0,
+    'a cacheable stale catalogue response cannot leave the deleted page row visible');
   assert.deepEqual(pageDeletes, [body.id], 'the created draft can be rolled back through the existing explicit delete confirmation');
   assert.equal(pages.has(body.id), false);
   assert.equal(JSON.stringify(publishedDocuments.get(originalId)), originalPublishedBytes, 'rollback preserves the pre-existing published page byte-for-byte');
