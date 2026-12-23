@@ -8,6 +8,8 @@
 
 **2026-12-23 — EDT-003–005 command/history mag:** a célzott negatív és pozitív regresszió 15/15 PASS; EDT-003–005 pontosan PARTIAL, a teljes Editor UI-művelet→command lefedés és integrált Save/reload elfogadás OPEN. [Bizonyíték és korlát](evidence/editor-edt003-005-command-history-2026-12-23.md).
 
+**2026-12-23 — EDT-006/009/010:** célzott kijelölés/Canvas Chromium-blokk 12/12 PASS; a három feature PARTIAL, a teljes interakciós és viewport acceptance OPEN. [Bizonyíték](evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md).
+
 **2026-12-22 — EDT-018 / EDT-020 / DYN-002 / INT-013:** natív, kapcsolt csatornához kötött YouTube automatikus videótár részforrás; [bizonyíték és korlátok](evidence/editor-youtube-public-feed-2026-12-22.md). Teljes elfogadás OPEN.
 
 **2026-12-22 — D-06 Canvas tipográfiai öröklés:** az üres `fontFamily` most a publikus rendererrel azonos öröklést használja; célzott Flex/Grid böngészőpróba, exact-SHA Editor Core/F0/Twitch CI és éles asset-hash/health ellenőrzés PASS. [Release- és tesztbizonyíték](evidence/editor-d06-res013-font-registry-2026-12-22.md). Nincs D1/R2 módosítás. Ez részkiadás; D-06, RES-013 és a Visual Editor teljes elfogadása OPEN / NOT CERTIFIED.

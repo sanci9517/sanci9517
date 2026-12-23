@@ -274,8 +274,10 @@
     },
     {
       "id": "EDT-006",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md"
+      ]
     },
     {
       "id": "EDT-007",
@@ -289,13 +291,17 @@
     },
     {
       "id": "EDT-009",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md"
+      ]
     },
     {
       "id": "EDT-010",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md"
+      ]
     },
     {
       "id": "EDT-011",
