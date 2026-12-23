@@ -8,7 +8,7 @@
 
 **2026-12-23 — EDT-003–005 command/history mag:** a célzott negatív és pozitív regresszió 15/15 PASS; EDT-003–005 pontosan PARTIAL, a teljes Editor UI-művelet→command lefedés és integrált Save/reload elfogadás OPEN. [Bizonyíték és korlát](evidence/editor-edt003-005-command-history-2026-12-23.md).
 
-**2026-12-23 — EDT-006/007/009/010:** célzott kijelölés/Canvas Chromium-blokk 12/12 és pan 2/2 PASS; a három feature PARTIAL, a teljes interakciós és viewport acceptance OPEN. [Bizonyíték](evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md).
+**2026-12-23 — EDT-006/007/008/009/010:** célzott kijelölés/Canvas Chromium 12/12, pan 2/2 és drag/move 4/4 PASS; a három feature PARTIAL, a teljes interakciós és viewport acceptance OPEN. [Bizonyíték](evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md).
 
 **2026-12-22 — EDT-018 / EDT-020 / DYN-002 / INT-013:** natív, kapcsolt csatornához kötött YouTube automatikus videótár részforrás; [bizonyíték és korlátok](evidence/editor-youtube-public-feed-2026-12-22.md). Teljes elfogadás OPEN.
 
