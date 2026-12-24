@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {measureStructureOverflow,findStructureGapBands,compareRenderedNodeGeometry,hasExplicitParityStyle,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS} from '../core/structure-diagnostics.js';
+import {listProperties} from '../core/property-registry.js';
 
 test('measures horizontal and vertical overflow independently with a one pixel tolerance',()=>{
   assert.deepEqual(measureStructureOverflow({clientWidth:100,scrollWidth:102,clientHeight:80,scrollHeight:80}),['x']);
@@ -74,6 +75,19 @@ test('public parity gates authored appearance across surfaces, text and responsi
  assert.deepEqual(compareRenderedNodeGeometry([parityNode('a',0,0,20,20,'block','relative',canvas)],[parityNode('a',0,0,20,20,'block','relative',publicStyle)]).geometry[0].styleDiff,[
   {property:'fontFamily',canvas:'Arial',public:'Inter'},{property:'color',canvas:'#123456',public:'#654321'},{property:'backgroundColor',canvas:'#fff',public:'#000'},{property:'backgroundImage',canvas:'linear-gradient(90deg,#fff,#000)',public:'none'},{property:'borderWidth',canvas:'2px',public:'1px'},{property:'borderTopColor',canvas:'#111',public:'#eee'},{property:'fontStyle',canvas:'italic',public:'normal'},{property:'textDecoration',canvas:'underline',public:'none'},{property:'transform',canvas:'scale(1.1)',public:'none'}
  ]);
+});
+test('public parity catalogs every Inspector CSS control or declares its measurement mapping',()=>{
+ const cssGroups=new Set(['size','spacing','layout','position','background','border','radius','shadow','opacity','flex','grid','transform','filter','animation','typography']);
+ const measuredAsGeometry=new Set(['x','y']);
+ const measuredSeparately=new Set(['display','position']);
+ const nonCssModelFields=new Set(['backgroundAssetId','motionTrigger']);
+ const alwaysCompared=new Set(['boxSizing','paddingTop','paddingRight','paddingBottom','paddingLeft','rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent','visibility','opacity','zIndex','fontSize','fontWeight','lineHeight','letterSpacing','textAlign']);
+ const cssProperties=listProperties().filter(property=>cssGroups.has(property.group)&&!nonCssModelFields.has(property.key));
+ for(const property of cssProperties){
+  const key=property.key;
+  assert.ok(PUBLIC_PARITY_STYLE_KEYS.includes(key)||measuredAsGeometry.has(key)||measuredSeparately.has(key),`${property.id} (${key}) has a public computed-style or geometry measurement`);
+  if(!alwaysCompared.has(key))assert.ok(PUBLIC_PARITY_AUTHORED_STYLE_KEYS.includes(key)||measuredAsGeometry.has(key)||measuredSeparately.has(key),`${property.id} (${key}) is explicitly gated on authored data or represented by measured geometry`);
+ }
 });
 test('public parity compares stable node geometry with CSS-pixel tolerance and reports missing layers read-only',()=>{
   const same=[parityNode('root',0,0,390,844),parityNode('card',12,20,180,60)];

@@ -91,8 +91,15 @@ export function findStructureGapBands(rects, {columnGap=0,rowGap=0,scale=1,limit
 const PARITY_LIMIT=500;
 export const PUBLIC_PARITY_STYLE_KEYS=Object.freeze([
   'boxSizing',
+  'width','height','minWidth','maxWidth','minHeight','maxHeight','inlineSize','blockSize','minInlineSize','maxInlineSize','minBlockSize','maxBlockSize','aspectRatio',
+  'margin','marginTop','marginRight','marginBottom','marginLeft','marginInline','marginBlock','marginInlineStart','marginInlineEnd','marginBlockStart','marginBlockEnd','padding',
   'paddingTop','paddingRight','paddingBottom','paddingLeft',
+  'paddingInline','paddingBlock','paddingInlineStart','paddingInlineEnd','paddingBlockStart','paddingBlockEnd',
+  'overflow','overflowX','overflowY','scrollSnapType','scrollPadding','scrollPaddingInlineStart','scrollPaddingInlineEnd','scrollPaddingBlockStart','scrollPaddingBlockEnd',
+  'scrollSnapAlign','scrollSnapStop','scrollMargin','scrollMarginInlineStart','scrollMarginInlineEnd','scrollMarginBlockStart','scrollMarginBlockEnd',
   'rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent',
+  'gap','flexGrow','flexShrink','flexBasis','alignSelf','order',
+  'gridTemplateColumns','gridTemplateRows','gridColumn','gridRow','gridAutoFlow','justifyItems','justifySelf','gridAutoRows','gridAutoColumns',
   'visibility','opacity','zIndex',
   'fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','color',
   'backgroundColor','backgroundImage','backgroundSize','backgroundPosition','backgroundRepeat','backgroundBlendMode','backgroundOrigin','backgroundClip',
@@ -102,9 +109,18 @@ export const PUBLIC_PARITY_STYLE_KEYS=Object.freeze([
   'fontStyle','fontVariantNumeric','fontKerning','fontOpticalSizing','fontVariantCaps','fontVariantLigatures','direction','textAlignLast',
   'textTransform','textDecoration','textDecorationStyle','textDecorationColor','textDecorationThickness','textUnderlineOffset','textWrap',
   'whiteSpace','textOverflow','lineClamp','overflowWrap','wordBreak','hyphens','wordSpacing','textIndent','textShadow',
-  'filter','backdropFilter','mixBlendMode','isolation','transform','transformOrigin','rotate','scale','translate','writingMode','textOrientation','paintOrder'
+  'filter','backdropFilter','mixBlendMode','isolation','transform','transformOrigin','rotate','scale','translate','writingMode','textOrientation','paintOrder',
+  'webkitTextStrokeWidth','webkitTextStrokeColor','transition','animationName','animationDuration','animationDelay','animationTimingFunction'
 ]);
 export const PUBLIC_PARITY_AUTHORED_STYLE_KEYS=Object.freeze([
+  'width','height','minWidth','maxWidth','minHeight','maxHeight','inlineSize','blockSize','minInlineSize','maxInlineSize','minBlockSize','maxBlockSize','aspectRatio',
+  'margin','marginTop','marginRight','marginBottom','marginLeft','marginInline','marginBlock','marginInlineStart','marginInlineEnd','marginBlockStart','marginBlockEnd','padding',
+  'paddingInline','paddingBlock','paddingInlineStart','paddingInlineEnd','paddingBlockStart','paddingBlockEnd',
+  'overflow','overflowX','overflowY','scrollSnapType','scrollPadding','scrollPaddingInlineStart','scrollPaddingInlineEnd','scrollPaddingBlockStart','scrollPaddingBlockEnd',
+  'scrollSnapAlign','scrollSnapStop','scrollMargin','scrollMarginInlineStart','scrollMarginInlineEnd','scrollMarginBlockStart','scrollMarginBlockEnd',
+  'gap','flexGrow','flexShrink','flexBasis','alignSelf','order',
+  'gridTemplateColumns','gridTemplateRows','gridColumn','gridRow','gridAutoFlow','justifyItems','justifySelf','gridAutoRows','gridAutoColumns',
+  'webkitTextStrokeWidth','webkitTextStrokeColor','transition','animationName','animationDuration','animationDelay','animationTimingFunction',
   'fontFamily','color','fontStyle','fontVariantNumeric','fontKerning','fontOpticalSizing','fontVariantCaps','fontVariantLigatures','direction','textAlignLast',
   'backgroundColor','backgroundImage','backgroundSize','backgroundPosition','backgroundRepeat','backgroundBlendMode','backgroundOrigin','backgroundClip',
   'borderWidth','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','borderStyle','borderColor',
