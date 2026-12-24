@@ -6,7 +6,7 @@
 
 **D-06 layout:** Core 795/795; browser 9/9; CI/Worker PASS. [Evidence](evidence/editor-d06-inspector-layout-style-parity-2026-12-24.md).
 **D-06 Creator:** teardown; 600010, média/MED-10 suite 3/3 PASS; runtime unchanged. [Evidence](evidence/editor-d06-creator-workspace-test-cleanup-2026-12-24.md).
-**D-06 (12/24):** preview 9/9; X-ray 2/2; clipboard 3/3. [preview](evidence/editor-d06-preview-compare-readonly-2026-12-24.md), [X-ray](evidence/editor-d06-xray-row-gap-2026-12-24.md), [clipboard](evidence/editor-d06-node-clipboard-browser-2026-12-24.md).
+**D-06 regression (12/24):** preview 9/9, X-ray 2/2, clipboard 3/3, new Creator page 1/1. [Evidence](evidence/editor-d06-create-draft-automated-2026-12-24.md).
 
 **2026-12-23 — Turnstile 600010:** [diagnosztika](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
 **12/24 kézi lista:** tulajdonosi PASS; source `d4bbedbd`, Worker `246329b7-5459-4ea5-91c0-3a8f6fa0d6d0` 100%; health + 5 oldal 200; admin login UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
