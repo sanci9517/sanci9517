@@ -19,7 +19,13 @@
     "worker_deployed": false,
     "production_data_changed": false,
     "production_content_published": false,
-    "ci": "Not yet recorded for this test-only commit."
+    "ci": {
+      "editor_core": "PASS — run 51674083292",
+      "f0_baseline_checks": "PASS — run 51674083300",
+      "twitch_integration_check": "PASS — run 51674083276",
+      "canonical_plan_active_point_audit": "PASS — run 51674083316",
+      "canonical_creator_platform_plan": "PASS — run 51674083344"
+    }
   },
   "scope_limits": [
     "This browser fixture covers keyboard Escape selection clearing in a mobile viewport. It does not claim verification of the mobile OS Back action or all mobile input methods.",
