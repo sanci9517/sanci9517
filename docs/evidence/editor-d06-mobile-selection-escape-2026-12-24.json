@@ -19,7 +19,13 @@
     "worker_deployed": false,
     "production_data_changed": false,
     "production_content_published": false,
-    "ci": "The 320px narrow-viewport assertion was added after the first green CI set; exact-SHA CI for this expanded test is pending."
+    "ci": {
+      "editor_core": "PASS — run 51675791616",
+      "f0_baseline_checks": "PASS — run 51675791500",
+      "twitch_integration_check": "PASS — run 51675791586",
+      "canonical_plan_active_point_audit": "PASS — run 51675791543",
+      "canonical_creator_platform_plan": "PASS — run 51675791581"
+    }
   },
   "scope_limits": [
     "This browser fixture covers keyboard Escape selection clearing in a mobile viewport. It does not claim verification of the mobile OS Back action or all mobile input methods.",
