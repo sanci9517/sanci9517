@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261224080358-529f8c17",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-24T08:03:58.532Z",
+  "finished_at": "2026-12-24T08:09:21.640Z",
+  "wall_seconds": 323,
+  "paused_seconds": 0,
+  "measured_seconds": 323,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Added exact 600010 Turnstile callback/no-login-POST browser regression while preserving server verification; the Creator workspace Playwright/Miniflare suite passed 1/1 after teardown fix. Three related Creator suites pass, canonical and 396-ID checks pass. No runtime or production changes.",
+  "evidence": [
+    "docs/evidence/editor-d06-creator-workspace-test-cleanup-2026-12-24.md",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Creator workspace, selected media and MED-10 Chromium suites; canonical plan; 22 plan-contract tests; active-point audit; 396-ID traceability; diff check",
+  "started_revision": "c51bf18e57802d7346421a24256a045a0de182bd",
+  "finished_revision": "c51bf18e57802d7346421a24256a045a0de182bd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

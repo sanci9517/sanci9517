@@ -56,10 +56,12 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/register',{...payload('demo'),siteId:'site-default'})).status,403);
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:390,height:844}});
+ let loginPosts=0;
  page.setDefaultTimeout(5000);
  await page.route('**/*',async route=>{
   const r=route.request();
   if(r.url().startsWith('https://challenges.cloudflare.com/'))return route.fulfill({contentType:'text/javascript',body:"document.querySelector('.cf-turnstile').innerHTML='<input type=hidden name=cf-turnstile-response value=test>'"});
+  if(r.method()==='POST'&&new URL(r.url()).pathname==='/creator')loginPosts++;
   assert.equal(new URL(r.url()).origin,origin);
   const res=/^\/(editor-v2|assets)\//.test(new URL(r.url()).pathname)?await env.ASSETS.fetch(r.url()):await worker.fetch(new Request(r.url(),{method:r.method(),headers:await r.allHeaders(),body:r.postDataBuffer()}),env,{});
   await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});
@@ -75,6 +77,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(await page.locator('.cf-turnstile').getAttribute('data-error-callback'),'onCreatorTurnstileError');
  await page.evaluate(()=>window.onCreatorTurnstileError(200500));
  assert.match(await page.locator('[role=status]').innerText(),/hibát jelzett \(kód: 200500\)/);
+ await page.evaluate(()=>window.onCreatorTurnstileError(600010));
+ assert.match(await page.locator('[role=status]').innerText(),/hibát jelzett \(kód: 600010\)/);
+ assert.equal(loginPosts,0,'a Turnstile-klienshiba nem küld bejelentkezési kérést');
  await page.locator('#email').fill('alpha');await page.locator('#password').fill(pw);
  await page.locator('[name="cf-turnstile-response"]').evaluate(el=>el.value='invalid');
  await page.getByRole('button',{name:'Belépés'}).click();
