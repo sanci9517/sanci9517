@@ -66,3 +66,15 @@ that fix.
 - This changes public Editor runtime source. The production Worker was not
   modified in this local test run; rollout remains subject to the existing CI
   and release checks. Overall D-06 functional acceptance remains NOT CERTIFIED.
+- Commit `c6b96d465f062d63d273c0fd450c2c05b23cc37e`: Editor Core workflow
+  `51601870530`, F0 `51601870680`, production source smoke `51601870452`,
+  Twitch Integration `51601870512`, canonical plan `51601870503`, and active
+  plan audit `51601870427` all **PASS**.
+- The configured Cloudflare Build automatically deployed Worker version
+  `56b1e9d9-c3e0-4f0a-956f-6fe623db0911` to **100%** after the runtime push.
+  Production `/api/health` returned HTTP 200, production source smoke passed,
+  and a direct uncached read of `editor-v2/app.js` exactly matched the local
+  SHA-256 `5bf1c5224efee986f24a52d82dd8d566334f9c9534b55796a5813570ca219c30`.
+  The post-release D1 migration-ledger SELECT read 8 rows and wrote 0; `0078`
+  remains the latest migration. No production migration or content change
+  occurred in this release.
