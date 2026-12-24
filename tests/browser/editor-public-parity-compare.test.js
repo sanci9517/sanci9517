@@ -31,7 +31,7 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
   if(path==='/api/public/pages'){if(publicPageGate)await publicPageGate;return json({ok:true,data:{id:pageId,slug:'parity-check',title:'Paritás',description:'',content:publicPage,preview:{binding,pageId}}})}
   if(path==='/p/parity-check'){
    let html=await readFile(resolve(publicRoot,'visual-page.html'),'utf8');
-   html=html.replace('</head>',`<meta name="sanci-draft-binding" content="${binding}"><meta name="sanci-draft-page-id" content="${pageId}"><style>#content-canvas [data-node-id="${target.id}"]{padding-left:12px!important}</style></head>`).replace('data-sanci-shell="__SANCI_SHELL__"','data-sanci-shell="0"');
+   html=html.replace('</head>',`<meta name="sanci-draft-binding" content="${binding}"><meta name="sanci-draft-page-id" content="${pageId}"><style>#content-canvas [data-node-id="${target.id}"]{padding-left:12px!important;font-size:22px!important}</style></head>`).replace('data-sanci-shell="__SANCI_SHELL__"','data-sanci-shell="0"');
    res.setHeader('content-type','text/html');res.setHeader('cache-control','private, no-store');return res.end(html);
   }
   if(path.startsWith('/api/'))return json({ok:true,data:{items:[],tokens:{},siteName:'Teszt'}});
@@ -56,6 +56,7 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  assert.match(await editor.locator('#publicParityStatus').textContent(),/eltérés/);
  const result=editor.getByRole('button',{name:/Eltérő geometria.*Paritás próba/});await result.waitFor({state:'visible'});
  assert.match(await result.textContent(),/bal belső térköz/,'the parity result calls out a box-model difference alongside geometry');
+ assert.match(await result.textContent(),/betűméret/,'the parity result calls out a typography difference alongside geometry');
  assert.equal(await dialog.locator('#publicParityResults li').count(),1,'the root wrapper default is aligned; only the deliberately shifted authored layer is reported');
  const previewFrame=preview.locator('iframe[data-preview-viewport="desktop"]');await previewFrame.waitFor({state:'attached'});
  const editorRootLayout=await editor.locator('.node[data-node-id="'+canvasPage.rootId+'"]').evaluate(el=>({display:getComputedStyle(el).display,direction:getComputedStyle(el).flexDirection,gap:getComputedStyle(el).gap,minHeight:getComputedStyle(el).minHeight,height:el.getBoundingClientRect().height}));

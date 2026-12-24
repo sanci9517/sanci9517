@@ -93,7 +93,8 @@ export const PUBLIC_PARITY_STYLE_KEYS=Object.freeze([
   'boxSizing',
   'paddingTop','paddingRight','paddingBottom','paddingLeft',
   'rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent',
-  'visibility','opacity','zIndex'
+  'visibility','opacity','zIndex',
+  'fontSize','fontWeight','lineHeight','letterSpacing','textAlign'
 ]);
 const finiteRect=value=>value&&['left','top','width','height'].every(key=>Number.isFinite(value[key]))&&value.width>=0&&value.height>=0;
 

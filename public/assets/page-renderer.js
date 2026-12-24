@@ -595,7 +595,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   else setDevice(requestedDevice,initialWidth,initialHeight);
   return true;
  }
- const PUBLIC_PARITY_STYLE_KEYS=['boxSizing','paddingTop','paddingRight','paddingBottom','paddingLeft','rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent','visibility','opacity','zIndex'];
+ const PUBLIC_PARITY_STYLE_KEYS=['boxSizing','paddingTop','paddingRight','paddingBottom','paddingLeft','rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent','visibility','opacity','zIndex','fontSize','fontWeight','lineHeight','letterSpacing','textAlign'];
  async function sendEditorParitySnapshot(page,slug,canvas){
   const params=new URL(location.href).searchParams,channelName=params.get('inspectChannel');
   if(params.get('preview')!=='1'||params.get('embed')!=='1'||!/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(channelName||'')||

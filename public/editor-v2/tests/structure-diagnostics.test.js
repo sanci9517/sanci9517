@@ -56,7 +56,7 @@ test('gap diagnostics ignore unrelated spacing, invalid geometry and bounded exc
   assert.deepEqual(findStructureGapBands([rect(0,0,40,40),rect(56,0,40,40)],{columnGap:16,scale:0}),[]);
 });
 
-const parityStyle=()=>Object.fromEntries(['boxSizing','paddingTop','paddingRight','paddingBottom','paddingLeft','rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent','visibility','opacity','zIndex'].map(key=>[key,'']));
+const parityStyle=()=>Object.fromEntries(['boxSizing','paddingTop','paddingRight','paddingBottom','paddingLeft','rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent','visibility','opacity','zIndex','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','color'].map(key=>[key,'']));
 const parityNode=(id,left=0,top=0,width=20,height=20,display='block',position='relative',style=parityStyle())=>({id,rect:{left,top,width,height},display,position,style});
 test('public parity compares stable node geometry with CSS-pixel tolerance and reports missing layers read-only',()=>{
   const same=[parityNode('root',0,0,390,844),parityNode('card',12,20,180,60)];
@@ -72,13 +72,14 @@ test('public parity compares stable node geometry with CSS-pixel tolerance and r
 });
 test('public parity reports box-model and stacking/layout mismatches even when geometry is identical',()=>{
   const canvas=parityNode('card'),publicStyle=parityStyle();
-  publicStyle.paddingLeft='12px';publicStyle.columnGap='16px';publicStyle.zIndex='3';
+  publicStyle.paddingLeft='12px';publicStyle.columnGap='16px';publicStyle.zIndex='3';publicStyle.fontSize='24px';
   const result=compareRenderedNodeGeometry([canvas],[parityNode('card',0,0,20,20,'block','relative',publicStyle)]);
   assert.equal(result.ok,true);assert.equal(result.geometry.length,1);
   assert.deepEqual(result.geometry[0].styleDiff,[
     {property:'paddingLeft',canvas:'',public:'12px'},
     {property:'columnGap',canvas:'',public:'16px'},
-    {property:'zIndex',canvas:'',public:'3'}
+    {property:'zIndex',canvas:'',public:'3'},
+    {property:'fontSize',canvas:'',public:'24px'}
   ]);
   assert.deepEqual(result.geometry[0].delta,{left:0,top:0,width:0,height:0});
 });
@@ -88,7 +89,7 @@ test('public parity fails closed for ambiguous, malformed, or oversized DOM snap
   assert.equal(compareRenderedNodeGeometry(Array.from({length:501},(_,i)=>parityNode(String(i))),[]).reason,'invalid-input');
   const missingStyle=parityNode('a');delete missingStyle.style;
   assert.equal(compareRenderedNodeGeometry([missingStyle],[parityNode('a')]).ok,false,'style measurements are required before reporting parity');
-  const oversizedStyle=parityStyle();oversizedStyle.paddingLeft='x'.repeat(97);
+  const oversizedStyle=parityStyle();oversizedStyle.fontSize='x'.repeat(97);
   assert.equal(compareRenderedNodeGeometry([parityNode('a')],[parityNode('a',0,0,20,20,'block','relative',oversizedStyle)]).reason,'invalid-node-measurement');
   assert.equal(compareRenderedNodeGeometry([parityNode('a')],[parityNode('a',0,0,20,20,'grid')],{tolerance:Infinity}).geometry.length,1,'non-finite tolerance falls back to one CSS pixel');
 });
