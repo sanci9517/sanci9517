@@ -207,7 +207,7 @@ add_editor_scope(['EDT-001','EDT-002','EDT-003','EDT-004','EDT-005','EDT-006'],
     ['public/editor-v2/tests/command-history-regression.test.js'])
 add_editor_scope(['EDT-006'],
     ['public/editor-v2/ui/canvas-marquee.js','public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/editor-refresh.css'],
-    ['tests/browser/editor-canvas-marquee.test.js'])
+    ['tests/browser/editor-canvas-marquee.test.js','tests/browser/editor-canvas-multi-drag.test.js'])
 add_editor_scope(['EDT-001','EDT-002'],
     ['src/core/page-model.ts'],
     ['tests/web013-tenant-pages-editor.test.js'])

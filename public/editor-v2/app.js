@@ -5758,6 +5758,12 @@ document.addEventListener('DOMContentLoaded',()=>{
      return;
    }
    if(e.key==='Escape'&&mobileTouch.active){e.preventDefault();cancelMobileMultiSelect();return}
+   if(e.key==='Escape'&&!e.defaultPrevented&&state?.selection?.ids?.length){
+     const target=e.target instanceof Element?e.target:null;
+     if(!target?.closest('input,textarea,select,[contenteditable="true"],[role="textbox"],[role="combobox"],[role="dialog"],dialog,[role="menu"],details[open],[data-escape-scope]')){
+       e.preventDefault();command('selection.clear');return;
+     }
+   }
    if(isCanvasDeleteShortcut(e)){e.preventDefault();deleteSelectedNodes();return}
    if((e.ctrlKey||e.metaKey)&&['c','v','d'].includes(e.key.toLowerCase())&&!e.shiftKey&&!e.altKey&&isCanvasClipboardShortcut(e)){
      e.preventDefault();if(e.key.toLowerCase()==='c')copySelectedNodes();else if(e.key.toLowerCase()==='d')duplicateSelectedNodes();else pasteSelectedNodes();return;
