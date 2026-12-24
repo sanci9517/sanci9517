@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261224175046-05abbab0",
+  "task": "canvas-group-drag",
+  "trigger": "manual",
+  "started_at": "2026-12-24T17:50:46.432Z",
+  "finished_at": "2026-12-24T18:16:33.529Z",
+  "wall_seconds": 1547,
+  "paused_seconds": 0,
+  "measured_seconds": 1547,
+  "status": "partial",
+  "kind": "code",
+  "summary": "Csoportos Canvas húzás implementálva és részverifikálva; a teljes hosted Editor Core CI még fut.",
+  "evidence": [
+    "tests/browser/editor-canvas-multi-drag.test.js:PASS"
+  ],
+  "checks": "Focused Chromium 9/9; Editor core local 798/798; CI shard 1 PASS; Worker source smoke PASS; full Editor Core pipeline IN_PROGRESS",
+  "started_revision": "d550692defc546f7c2023be32a78429407a930d6",
+  "finished_revision": "b5de49c23a70d2c8519ff6c6f9523d91d41116de",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-runtime-release-evidence-not-acceptance",
+  "task": "77.44.7.D",
+  "feature": "EDT-006 selected Canvas group drag",
+  "status": "PARTIAL_IMPLEMENTATION_NOT_ACCEPTED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_base": "d550692defc546f7c2023be32a78429407a930d6",
+  "source_commit": "b5de49c23a70d2c8519ff6c6f9523d91d41116de",
+  "implemented": [
+    "Dragging a selected Canvas node preserves the existing multi-selection and moves the selected top-level roots by one shared snapped delta.",
+    "Locked, root, stale and invalid-parent members reject the whole gesture before a partial Page Model mutation; cancellation and rejected commands restore preview styles.",
+    "A completed group drag is one atomic undoable Page Model batch. Save remains draft-only and the published snapshot stays unchanged until an explicit Publish."
+  ],
+  "scope_limits": [
+    "This is a partial EDT-006 implementation slice. D-06, 77.44.7.D and the full Visual Editor remain OPEN / NOT CERTIFIED.",
+    "Consolidated authenticated desktop/mobile manual acceptance remains deferred until the planned Editor scope is implemented.",
+    "No production D1 migration, D1 write or R2 operation was introduced."
+  ],
+  "checks": {
+    "editor_core_local": "PASS — npm run test:editor, 798/798.",
+    "canvas_browser": "PASS — focused Canvas keyboard, alignment, resize, marquee and multi-drag Chromium regressions; 9/9 on source commit.",
+    "typecheck": "PASS — npm run typecheck.",
+    "cache_bust": "PASS — node --test tests/editor-public-asset-cache-bust.test.js, 20/20.",
+    "plan_contract": "PASS — python3 tests/plan-contract.test.py, 22/22.",
+    "canonical_plan": "PASS — python3 scripts/check-canonical-plan.py; 13 master files, one current cursor, 396 feature mappings; acceptance NOT_CERTIFIED.",
+    "active_point": "PASS — cursor 77.44 / WEB-011; next 77.44.7.D; NOT_CERTIFIED.",
+    "traceability": "PASS — python3 scripts/build-feature-traceability.py --check; 396 mappings, acceptance NOT_CERTIFIED.",
+    "layout_runner_contract": "PASS — python3 tests/run-with-linux-subreaper.test.py, 6/6.",
+    "deploy_safe_dry_run": "PASS — migration safety gate plus Wrangler 4.130.0 deploy --dry-run; 578 assets; no deployment from the dry-run."
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 query API; read-only SELECT on the production migration ledger.",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "sql": "SELECT id, name, applied_at FROM d1_migrations ORDER BY id DESC LIMIT 8;",
+    "latest_migration": "0078_media_asset_caption.sql",
+    "rows_read": 8,
+    "rows_written": 0
+  },
+  "release": {
+    "push": "Normal fast-forward from d550692 to v2/foundation.",
+    "worker_deployment_id": "3adaa85d-fafb-498f-904a-856663db5a1b",
+    "worker_version_id": "df7406ec-2b36-4a7a-97ff-95c556a8621e",
+    "traffic_percent": 100,
+    "production_health": "PASS — /api/health HTTP 200.",
+    "live_asset_hashes": {
+      "public/editor-v2/app.js": "PASS — live SHA-256 0996f75dc786d0023675b0a7fd9cb92b13600d8b72136731eeeff8ed6bd57c0d matches source.",
+      "public/editor-v2/index.html": "PASS — live /editor-v2/ directory route SHA-256 0578a017547643f9fbc9e9763e7db0aac33ed71675e651d3f5c1d22c431be461 matches source."
+    },
+    "github_actions": {
+      "Editor Core Test": "SUCCESS — run 51640979558, all layout shards including shard 1.",
+      "Canonical Plan Active Point Audit": "SUCCESS — run 51640979608.",
+      "Canonical Creator Platform Plan": "SUCCESS — run 51640979620.",
+      "F0 baseline checks": "SUCCESS — run 51640979643.",
+      "Production Worker source smoke": "SUCCESS — run 51640979831.",
+      "Twitch Integration Check": "SUCCESS — run 51640979951."
+    }
+  },
+  "acceptance": "This evidence does not certify EDT-006, D-06 or the full Visual Editor. Save and Publish remain distinct. Manual authenticated desktop/mobile acceptance is still deferred.",
+  "cost": "No new service, plan upgrade, migration, D1 write or R2 operation; no new paid spend."
+}

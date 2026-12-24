@@ -1634,13 +1634,27 @@ function moveCanvasNodeByKeyboard(id,event){
   const current=page(),node=current?.nodes?.[id],element=canvas.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);
   if(!node||!element||id===current.rootId||isNodeEffectivelyLocked(current,node))return;
   event.preventDefault();event.stopPropagation();
-  const computed=getComputedStyle(element),left=Number.parseFloat(computed.left),top=Number.parseFloat(computed.top),step=event.shiftKey?10:1;
-  const x=(Number.isFinite(left)?left:0)+direction.x*step,y=(Number.isFinite(top)?top:0)+direction.y*step,device=state.viewport.device;
-  const saved=command('responsive.set',{nodeId:id,device,patch:{x:`${x}px`,y:`${y}px`}},{render:false,typingGroup:`canvas-keyboard-move:${id}:${device}`});
-  if(!saved)return;
+  const selectedIds=(state.selection.ids||[]).includes(id)?state.selection.ids:[id],group=selectedIds.length>1,rootIds=group?selectedClipboardRoots(current,selectedIds):[id],step=event.shiftKey?10:1,device=state.viewport.device;
+  const items=[];
+  for(const selectedId of rootIds){
+    const selectedNode=current.nodes[selectedId],selectedElement=canvas.querySelector(`.node[data-node-id="${CSS.escape(selectedId)}"]`);
+    if(!selectedNode||selectedId===current.rootId||!selectedElement?.isConnected||!hasValidCanvasParent(current,selectedNode)||isNodeEffectivelyLocked(current,selectedNode)){
+      if(group){setStatus('A többes kijelölés egyik rétege nem mozgatható ezen a vásznon; a billentyűzetes mozgatás megszakadt.');return}
+      return;
+    }
+    const computed=getComputedStyle(selectedElement),left=Number.parseFloat(computed.left),top=Number.parseFloat(computed.top);
+    items.push({nodeId:selectedId,left:Number.isFinite(left)?left:0,top:Number.isFinite(top)?top:0});
+  }
+  if(!items.length)return;
+  const actions=items.map(item=>({type:'responsive.set',payload:{nodeId:item.nodeId,device,patch:{x:`${item.left+direction.x*step}px`,y:`${item.top+direction.y*step}px`}}}));
+  try{
+    if(actions.length>1)executeBatch(state,actions,{label:'Kijelölt rétegek mozgatása',atomic:true});
+    else if(!command('responsive.set',actions[0].payload,{render:false,typingGroup:`canvas-keyboard-move:${id}:${device}`}))return;
+    if(actions.length>1)queueLocalCrashSnapshot();
+  }catch(error){showError(error);return}
   render();
   canvas.querySelector(`.canvas-keyboard-move[data-node-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
-  setStatus(`Nem mentett módosítás · ${node.name||node.type} helye: ${x}px, ${y}px`);
+  setStatus(items.length>1?`Nem mentett módosítás · ${items.length} kijelölt réteg mozgatva.`:`Nem mentett módosítás · ${node.name||node.type} helye: ${items[0].left+direction.x*step}px, ${items[0].top+direction.y*step}px`);
 }
 function resizeCanvasNodeByKeyboard(id,event){
   const direction={ArrowLeft:{width:-1,height:0},ArrowRight:{width:1,height:0},ArrowUp:{width:0,height:-1},ArrowDown:{width:0,height:1}}[event.key];

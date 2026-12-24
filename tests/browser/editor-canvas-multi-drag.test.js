@@ -96,7 +96,19 @@ test('Canvas drag moves an unlocked multi-selection as one undoable draft batch'
   await editor.waitForFunction(ids=>document.querySelector(`.node[data-node-id="${CSS.escape(ids[0])}"]`)?.style.left==='20px'&&document.querySelector(`.node[data-node-id="${CSS.escape(ids[1])}"]`)?.style.left==='140px',[firstId,secondId]);
   await editor.keyboard.press('Control+Shift+z');
   await editor.waitForFunction(ids=>document.querySelector(`.node[data-node-id="${CSS.escape(ids[0])}"]`)?.style.left!=='20px'&&document.querySelector(`.node[data-node-id="${CSS.escape(ids[1])}"]`)?.style.left!=='140px',[firstId,secondId]);
-  assert.equal(writes.length,0,'batch Undo/Redo never saves or publishes');
+  const beforeKeyboard=[await geometry(firstId),await geometry(secondId)];
+  await editor.locator(`.canvas-keyboard-move[data-node-id="${secondId}"]`).press('ArrowRight');
+  const afterKeyboard=[await geometry(firstId),await geometry(secondId)];
+  for(let index=0;index<2;index++){
+    assert.ok(Math.abs((Number.parseFloat(afterKeyboard[index].x)-Number.parseFloat(beforeKeyboard[index].x))-1)<.02,'one keyboard move advances every selected root by one pixel');
+    assert.equal(afterKeyboard[index].y,beforeKeyboard[index].y,'horizontal group movement leaves vertical position intact');
+  }
+  assert.ok(Math.abs((Number.parseFloat(afterKeyboard[0].x)-Number.parseFloat(beforeKeyboard[0].x))-(Number.parseFloat(afterKeyboard[1].x)-Number.parseFloat(beforeKeyboard[1].x)))<.02,'keyboard movement preserves the spacing between selected roots');
+  await editor.keyboard.press('Control+z');
+  await editor.waitForFunction(({ids,expected})=>ids.every((id,index)=>{const element=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return element?.style.left===expected[index].x&&element?.style.top===expected[index].y}),{ids:[firstId,secondId],expected:beforeKeyboard});
+  await editor.keyboard.press('Control+Shift+z');
+  await editor.waitForFunction(({ids,expected})=>ids.every((id,index)=>{const element=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return element?.style.left===expected[index].x&&element?.style.top===expected[index].y}),{ids:[firstId,secondId],expected:afterKeyboard});
+  assert.equal(writes.length,0,'keyboard move and both batch Undo/Redo steps never save or publish');
   await editor.locator('#save').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   assert.equal(writes.length,1);assert.equal(writes[0].publish,false,'Save remains a draft-only request');
