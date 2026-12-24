@@ -78,3 +78,15 @@ that fix.
   The post-release D1 migration-ledger SELECT read 8 rows and wrote 0; `0078`
   remains the latest migration. No production migration or content change
   occurred in this release.
+
+## EDT-027–031 — local Worker save and recovery slice
+
+The same real-Worker Creator workspace test exercises the Bravo tenant's
+save/recovery lifecycle. After a controlled HTTP 503, the test checks that
+the draft bytes in isolated D1 are unchanged, no automatic second write was
+sent, and the explicit recovery export retains the unsaved caption. A user
+initiated retry then succeeds through the Worker; a subsequent Save remains
+unpublished and the Editor reload preserves the authored state. This is
+positive and negative lifecycle evidence for EDT-027–031 on the current
+runtime source, not a live Production two-account recovery acceptance.
+The five IDs remain PARTIAL pending the canonical live acceptance gate.
