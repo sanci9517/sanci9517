@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261224075009-cd97965c",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-24T07:50:09.714Z",
+  "finished_at": "2026-12-24T07:58:28.733Z",
+  "wall_seconds": 499,
+  "paused_seconds": 0,
+  "measured_seconds": 499,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Fixed Creator Worker/Miniflare Chromium teardown ordering in three tenant/media browser suites. All three targeted tests passed via project subreaper (Creator workspace 1/1; selected media 1/1; MED-10 publication 1/1). Canonical and traceability checks passed; no runtime/deployment changes.",
+  "evidence": [
+    "docs/evidence/editor-d06-creator-workspace-test-cleanup-2026-12-24.md",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "3 targeted Chromium suites, canonical plan, 22 plan-contract tests, active-point audit, 396-ID traceability, diff check",
+  "started_revision": "fe69795da3a586278c8798d54845ccdffa15139b",
+  "finished_revision": "fe69795da3a586278c8798d54845ccdffa15139b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -11,7 +11,8 @@ import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js';
 
 test('Creator selected-layer media replacement uses tenant-scoped verification and keeps other refs',{timeout:300000},async t=>{
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'',r2Buckets:['MEDIA'],d1Databases:{DB:'signup-local'}}));
- t.after(()=>mf.dispose());
+ let browser;
+ t.after(async()=>{if(browser)await browser.close();await mf.dispose();});
  const DB=await mf.getD1Database('DB');
  const schema=JSON.parse(readFileSync('docs/evidence/d1-ledger-postflight-2026-11-21.json')).result[0].results;
  for(const kind of ['table','index','trigger','view'])for(const row of schema.filter(x=>x.type===kind&&!x.name.startsWith('_cf_')))await DB.prepare(row.sql).run();
@@ -50,8 +51,7 @@ test('Creator selected-layer media replacement uses tenant-scoped verification a
  assert.equal((await call('/register',payload('first'))).status,409);
  assert.equal((await call('/register',payload('demo'),'','https://foreign.test')).status,403);
  assert.equal((await call('/register',{...payload('demo'),siteId:'site-default'})).status,403);
- const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
- t.after(()=>browser.close());
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  const evidence=[];
  const check=(name,detail)=>{evidence.push({name,detail});console.log('QA-PASS '+name+' '+detail)};
  const routeContext=async opts=>{

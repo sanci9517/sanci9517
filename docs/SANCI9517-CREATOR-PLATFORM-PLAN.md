@@ -5,6 +5,7 @@
 **Állapot:** OPEN / NOT CERTIFIED.
 
 **2026-12-24 — D-06 layout-paritás:** Core 795/795; browser 9/9; exact-SHA CI/Worker PASS. [Evidence](evidence/editor-d06-inspector-layout-style-parity-2026-12-24.md).
+**2026-12-24 — D-06 Creator/Miniflare teardown:** böngésző előbb zár; Creator login, média és MED-10 suite 3/3 PASS, runtime változatlan. [Evidence](evidence/editor-d06-creator-workspace-test-cleanup-2026-12-24.md).
 
 **2026-12-23 — Turnstile 600010:** [diagnosztika](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
 **2026-12-24 — D-06 maradék kézi lista:** a tulajdonos minden sorra PASS-t jelentett; ellenőrzött build SHA nincs megadva. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
