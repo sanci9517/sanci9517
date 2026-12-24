@@ -595,6 +595,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   else setDevice(requestedDevice,initialWidth,initialHeight);
   return true;
  }
+ const PUBLIC_PARITY_STYLE_KEYS=['boxSizing','paddingTop','paddingRight','paddingBottom','paddingLeft','rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent','visibility','opacity','zIndex'];
  async function sendEditorParitySnapshot(page,slug,canvas){
   const params=new URL(location.href).searchParams,channelName=params.get('inspectChannel');
   if(params.get('preview')!=='1'||params.get('embed')!=='1'||!/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(channelName||'')||
@@ -618,7 +619,8 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   const elements=[{id:page.rootId,element:root},...[...canvas.querySelectorAll('[data-node-id]')].filter(element=>element.dataset.nodeId!==page.rootId).map(element=>({id:element.dataset.nodeId,element}))];
   for(const {id,element} of elements){
    if(!id)continue;const rect=element.getBoundingClientRect(),style=getComputedStyle(element);
-   nodes.push({id,rect:{left:rect.left-origin.left,top:rect.top-origin.top,width:rect.width,height:rect.height},display:style.display,position:style.position});
+   const computed={};for(const key of PUBLIC_PARITY_STYLE_KEYS)computed[key]=style[key];
+   nodes.push({id,rect:{left:rect.left-origin.left,top:rect.top-origin.top,width:rect.width,height:rect.height},display:style.display,position:style.position,style:computed});
    if(nodes.length>500)return;
   }
   if(!nodes.some(node=>node.id===page.rootId))return;

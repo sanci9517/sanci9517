@@ -116,7 +116,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the versioned entry script must request the responsive resolver cache key');
   assert.match(app,/ui\/structured-inspector\.js\?v=20261222-res013-font-registry-v2/,
     'the versioned entry script must request the structured Inspector accessible-name controls, including Accordion');
-  assert.match(app,/core\/structure-diagnostics\.js\?v=20261209-editor-d06-public-parity-v1/,
+  assert.match(app,/core\/structure-diagnostics\.js\?v=20261224-editor-d06-style-parity-v1/,
     'the X-ray runtime requests the pure overflow diagnostics helper under its release key');
   assert.match(app,new RegExp(`ui\/forms-inspector\\.js\\?v=${formInspectorVersion}`),
     'the versioned entry script must request the save-locked Forms Inspector');
@@ -445,7 +445,7 @@ test('custom disclosure defaults and portable component and motion workflows use
   const source=await readFile(resolve(root,path),'utf8');
  for(const name of deps){const expected=name==='core/authored-content.js'||name==='authored-content.js'?'20261224-d06-icon-media-v1':name==='ui/component-library.js'?'20261222-res013-font-registry-v2':name==='component-instances.js'?'20261222-res013-font-registry-v2':path==='index.html'&&name==='app.js'?'20261223-d06-ime-shortcut-guard-v1':name==='page-renderer.js'?'20261224-d06-icon-media-v1':v;assert.ok(source.includes(name+'?v='+expected),path+' -> '+name)}
  }
- assert.ok((await readFile(resolve(root,'app.js'),'utf8')).includes('core/structure-diagnostics.js?v=20261209-editor-d06-public-parity-v1'));
+ assert.ok((await readFile(resolve(root,'app.js'),'utf8')).includes('core/structure-diagnostics.js?v=20261224-editor-d06-style-parity-v1'));
 });
 
 test('breakpoint batch preview requests the matching explicit scope helper',async()=>{const app=await readFile(resolve(root,'app.js'),'utf8');assert.ok(app.includes('ui/responsive-group-reset.js?v=20261209-editor-breakpoint-batch-v1'));});

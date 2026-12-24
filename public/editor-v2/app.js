@@ -27,7 +27,7 @@ import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubC
 import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261209-editor-qa-round2-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
-import {measureStructureOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry} from './core/structure-diagnostics.js?v=20261209-editor-d06-public-parity-v1';
+import {measureStructureOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry,PUBLIC_PARITY_STYLE_KEYS} from './core/structure-diagnostics.js?v=20261224-editor-d06-style-parity-v1';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
@@ -5466,7 +5466,8 @@ function readParityNodes(scope,rootId,scale=1){
   // heading, the unpositioned default is static. Do not treat this technical
   // wrapper difference as authored positioning; explicit offsets still compare.
   const technicalHeadingPosition=scope.dataset.publicGeometry==='ordinary'&&scope.dataset.publicNarrow!=='1'&&(element.dataset.publicLegacyHeading==='1'||(!element.classList.contains('richtext-empty')&&element.querySelector(':scope > .richtext-content:not(.richtext-inline-surface)')))&&!element.classList.contains('managed-layout')&&!element.style.position&&style.position==='relative';
-  nodes.push({id,rect:{left:(rect.left-origin.left)/scale,top:(rect.top-origin.top)/scale,width:rect.width/scale,height:rect.height/scale},display:style.display,position:technicalHeadingPosition?'static':style.position});
+  const computed={};for(const key of PUBLIC_PARITY_STYLE_KEYS)computed[key]=style[key];
+  nodes.push({id,rect:{left:(rect.left-origin.left)/scale,top:(rect.top-origin.top)/scale,width:rect.width/scale,height:rect.height/scale},display:style.display,position:technicalHeadingPosition?'static':style.position,style:computed});
  }
  return nodes;
 }
@@ -5528,9 +5529,10 @@ async function renderPublicParityResult(){
  if(!result.ok){status.textContent='A kapott rétegazonosítók vagy geometriai adatok nem egyértelműek; az összevetés biztonságosan megszakadt.';return}
  const total=result.canvasOnly.length+result.publicOnly.length+result.geometry.length,unsaved=state.persistence.dirty||pendingEditorInput();
  status.textContent=`${result.canvasCount} vászonréteg és ${result.publicCount} publikus réteg összevetve (${pending.width} px). ${total?`${total} eltérés`:'Nincs mért eltérés'} (1 px tűrés). A publikus nézet a szerveren mentett piszkozat; ${unsaved?'a nem mentett vászonmódosítások eltérésként jelenhetnek meg.':'nincs nem mentett módosítás.'} Látogatói állapotú vászon, csak olvasás: nem ment és nem publikál.`;
- const rows=[...result.canvasOnly.map(id=>({id,label:'Csak a vásznon jelenik meg'})),...result.publicOnly.map(id=>({id,label:'Csak a publikus oldalon jelenik meg'})),...result.geometry.map(item=>({id:item.id,label:`Eltérő geometria · bal ${item.delta.left}px · fent ${item.delta.top}px · szélesség ${item.delta.width}px · magasság ${item.delta.height}px`}))].slice(0,40);
+ const styleLabels={boxSizing:'dobozméret',paddingTop:'felső belső térköz',paddingRight:'jobb belső térköz',paddingBottom:'alsó belső térköz',paddingLeft:'bal belső térköz',rowGap:'sorok közti térköz',columnGap:'oszlopok közti térköz',flexDirection:'flex iránya',flexWrap:'flex tördelése',justifyContent:'főtengely igazítása',alignItems:'keresztirányú igazítás',alignContent:'sorok igazítása',visibility:'láthatóság',opacity:'átlátszóság',zIndex:'rétegsorrend'};
+ const rows=[...result.canvasOnly.map(id=>({id,label:'Csak a vásznon jelenik meg'})),...result.publicOnly.map(id=>({id,label:'Csak a publikus oldalon jelenik meg'})),...result.geometry.map(item=>{const styleSummary=item.styleDiff.slice(0,3).map(diff=>`${styleLabels[diff.property]||diff.property}: ${diff.canvas} → ${diff.public}`).join('; ');const geometryChanged=Object.values(item.delta).some(value=>Math.abs(value)>1);return{id:item.id,label:[geometryChanged?`Eltérő geometria · bal ${item.delta.left}px · fent ${item.delta.top}px · szélesség ${item.delta.width}px · magasság ${item.delta.height}px`:'',styleSummary?`Eltérő elrendezés/stílus · ${styleSummary}`:''].filter(Boolean).join(' · ')}})].slice(0,40);
  for(const row of rows){const item=document.createElement('li'),button=document.createElement('button');button.type='button';button.className='public-parity-result';button.dataset.nodeId=row.id;button.textContent=`${row.label} · ${current.nodes?.[row.id]?.name||current.nodes?.[row.id]?.type||row.id}`;button.disabled=!current.nodes?.[row.id];button.onclick=()=>{if(!isCurrentPublicParitySession(pending)||!page()?.nodes?.[row.id]){list.replaceChildren();status.textContent='Az összevetés elavult. Töltsd újra az összevetést.';return}$('#publicParityDialog')?.close();selectNodeInteraction(row.id,null)};item.append(button);list.append(item)}
- if(!total){const item=document.createElement('li');item.className='public-parity-empty';item.textContent='A jelenlegi képernyőméreten a mért rétegpozíciók és alapvető megjelenítési módok egyeznek.';list.append(item)}
+ if(!total){const item=document.createElement('li');item.className='public-parity-empty';item.textContent='A jelenlegi képernyőméreten a mért geometria, box model és alapvető elrendezési értékek egyeznek.';list.append(item)}
  if(total>rows.length){const more=document.createElement('li');more.className='public-parity-empty';more.textContent=`További ${total-rows.length} eltérés nincs felsorolva; az eredmény legfeljebb 40 sort mutat.`;list.append(more)}
 }
 let publicParityPending=null;

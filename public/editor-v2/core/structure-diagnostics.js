@@ -89,6 +89,12 @@ export function findStructureGapBands(rects, {columnGap=0,rowGap=0,scale=1,limit
 }
 
 const PARITY_LIMIT=500;
+export const PUBLIC_PARITY_STYLE_KEYS=Object.freeze([
+  'boxSizing',
+  'paddingTop','paddingRight','paddingBottom','paddingLeft',
+  'rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent',
+  'visibility','opacity','zIndex'
+]);
 const finiteRect=value=>value&&['left','top','width','height'].every(key=>Number.isFinite(value[key]))&&value.width>=0&&value.height>=0;
 
 /**
@@ -104,8 +110,10 @@ export function compareRenderedNodeGeometry(canvasNodes,publicNodes,{tolerance=1
   const normalize=items=>{
     const map=new Map();
     for(const item of items){
-      if(!item||typeof item.id!=='string'||!item.id||item.id.length>180||!finiteRect(item.rect)||map.has(item.id))return null;
-      map.set(item.id,{rect:{left:item.rect.left,top:item.rect.top,width:item.rect.width,height:item.rect.height},display:typeof item.display==='string'?item.display:'',position:typeof item.position==='string'?item.position:''});
+      if(!item||typeof item.id!=='string'||!item.id||item.id.length>180||!finiteRect(item.rect)||map.has(item.id)||!item.style||typeof item.style!=='object'||Array.isArray(item.style))return null;
+      const style={};
+      for(const key of PUBLIC_PARITY_STYLE_KEYS){const value=item.style[key];if(typeof value!=='string'||value.length>96)return null;style[key]=value}
+      map.set(item.id,{rect:{left:item.rect.left,top:item.rect.top,width:item.rect.width,height:item.rect.height},display:typeof item.display==='string'?item.display:'',position:typeof item.position==='string'?item.position:'',style});
     }
     return map;
   };
@@ -117,8 +125,9 @@ export function compareRenderedNodeGeometry(canvasNodes,publicNodes,{tolerance=1
     const actual=publicView.get(id);
     if(!actual){canvasOnly.push(id);continue}
     const delta=Object.fromEntries(['left','top','width','height'].map(key=>[key,Math.round((actual.rect[key]-item.rect[key])*100)/100]));
-    const changed=Object.entries(delta).some(([,value])=>Math.abs(value)>threshold)||item.display!==actual.display||item.position!==actual.position;
-    if(changed)geometry.push({id,delta,canvas:{...item.rect,display:item.display,position:item.position},public:{...actual.rect,display:actual.display,position:actual.position}});
+    const styleDiff=PUBLIC_PARITY_STYLE_KEYS.filter(key=>item.style[key]!==actual.style[key]).map(key=>({property:key,canvas:item.style[key],public:actual.style[key]}));
+    const changed=Object.entries(delta).some(([,value])=>Math.abs(value)>threshold)||item.display!==actual.display||item.position!==actual.position||styleDiff.length>0;
+    if(changed)geometry.push({id,delta,canvas:{...item.rect,display:item.display,position:item.position},public:{...actual.rect,display:actual.display,position:actual.position},styleDiff});
   }
   for(const id of publicView.keys())if(!canvas.has(id))publicOnly.push(id);
   return {ok:true,reason:'',canvasCount:canvas.size,publicCount:publicView.size,canvasOnly,publicOnly,geometry};
