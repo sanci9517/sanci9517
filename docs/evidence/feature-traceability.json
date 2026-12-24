@@ -477,7 +477,7 @@
     "tests/browser/editor-layout.test.js": "af539382bbb1876f95c4c29590401a7c454006f8ed40606b94b0cb360826abb8",
     "tests/browser/editor-legacy-media-parity.test.js": "abf57e8d0ba2e3d9ed79c6ed38a08d9859ded554b657e0aa327cb505ac363bd9",
     "tests/browser/editor-media-picker-pagination.test.js": "f6a70c37a24f851b497a2ac372b396cdc0d7fdcd946eb6d1c0ae029d82c45cad",
-    "tests/browser/editor-page-load-recovery.test.js": "9e5330a0b2b08f751b0b67bbe4a5f85f1152c40aa47de88251a7bf2e30815845",
+    "tests/browser/editor-page-load-recovery.test.js": "7397c68102e1e61bf5145a49f8535d9f42383534a8b9f31b6bea5a59c68bd121",
     "tests/browser/editor-provider-content.test.js": "c39b3e2a390400d9e5e0e08433e9e96c87167a4a0784205f76ddec3bc107fa2c",
     "tests/browser/editor-responsive-layout.test.js": "88873a7c84ad7445dd16265be9dfcacc5959d4ad8032582490316e30ecaf1136",
     "tests/browser/editor-selection-breadcrumb.test.js": "88bf0227076cfc8e4662819128f68e42e088b0f5a7d0da9fce93af796c154516",

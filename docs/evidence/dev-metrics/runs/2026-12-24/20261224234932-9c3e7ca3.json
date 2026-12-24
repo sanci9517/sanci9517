@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261224234932-9c3e7ca3",
+  "task": "77.44.7.D-mobile-escape-restore",
+  "trigger": "scheduled",
+  "started_at": "2026-12-24T23:49:32.576Z",
+  "finished_at": "2026-12-24T23:49:41.202Z",
+  "wall_seconds": 9,
+  "paused_seconds": 0,
+  "measured_seconds": 9,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Verified Escape restores the original mobile Canvas selection after a touch long press; refreshed source traceability.",
+  "evidence": [
+    "tests/browser/editor-page-load-recovery.test.js 1/1; tests/plan-contract.test.py 22/22; scripts/build-feature-traceability.py --check PASS. No runtime change or deployment."
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "a3a5bcca1f5a2e1fda771c8b98802fe0fc2967ec",
+  "finished_revision": "a3a5bcca1f5a2e1fda771c8b98802fe0fc2967ec",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

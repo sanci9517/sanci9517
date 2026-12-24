@@ -7,11 +7,13 @@
   "verified_behavior": [
     "At 390x844 and 320x700 mobile viewports, the open Layers drawer is closed before focus moves to the Canvas.",
     "Hardware Escape clears the complete multi-selection from the Canvas and Layers tree.",
+    "On a touch-enabled mobile browser, Escape exits long-press multi-select and restores the selection snapshot that existed before the long press.",
     "The selection action creates no Save or Publish request and leaves the published Page Model unchanged."
   ],
   "verification": {
     "targeted_chromium": "PASS — tests/browser/editor-canvas-multi-drag.test.js, 2/2",
-    "full_editor_suite": "PASS — npm run test:editor, 798/798",
+    "mobile_touch_snapshot_restore": "PASS — node --test tests/browser/editor-page-load-recovery.test.js, 1/1",
+    "previous_full_editor_suite": "PASS — npm run test:editor, 798/798 before the new touch snapshot assertion; current test-only delta was verified by the focused 1/1 mobile browser regression.",
     "git_diff_check": "PASS"
   },
   "release": {
@@ -19,13 +21,14 @@
     "worker_deployed": false,
     "production_data_changed": false,
     "production_content_published": false,
-    "ci": {
+    "prior_test_commit_ci": {
       "editor_core": "PASS — run 51675791616",
       "f0_baseline_checks": "PASS — run 51675791500",
       "twitch_integration_check": "PASS — run 51675791586",
       "canonical_plan_active_point_audit": "PASS — run 51675791543",
       "canonical_creator_platform_plan": "PASS — run 51675791581"
-    }
+    },
+    "current_test_only_delta_ci": "Not run; this repository uses [skip ci] after the targeted local browser regression for test-harness-only changes."
   },
   "scope_limits": [
     "This browser fixture covers keyboard Escape selection clearing in a mobile viewport. It does not claim verification of the mobile OS Back action or all mobile input methods.",

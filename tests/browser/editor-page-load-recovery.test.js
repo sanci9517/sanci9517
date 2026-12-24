@@ -17,7 +17,9 @@ test('failed page selection restores the active page and draft, then retries wit
   const pageAOtherId=stateA.selection.primaryId;
   const pageB=createPage({id:'page-b',name:'B oldal',slug:'b'}),documentB=createDocument(pageB),pageBState=createEditorState(documentB);
   execute(pageBState,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:pageBState.document.pages[pageB.id].rootId,name:'B mobil kijelölés',props:{text:'B mobil kijelölés'}}});
-  const pageBNodeId=pageBState.selection.primaryId,pageBDocument=pageBState.document;
+  const pageBNodeId=pageBState.selection.primaryId;
+  execute(pageBState,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:pageBState.document.pages[pageB.id].rootId,name:'B visszaállítandó kijelölés',props:{text:'B visszaállítandó kijelölés'}}});
+  const pageBRestoreNodeId=pageBState.selection.primaryId,pageBDocument=pageBState.document;
   const pageC=createPage({id:'page-c',name:'C oldal',slug:'c'}),documentC=createDocument(pageC);
   const pageD=createPage({id:'page-d',name:'D oldal',slug:'d'}),documentD=createDocument(pageD);
   const invalidDocument={...structuredClone(pageBDocument),activePageId:'missing-page'};
@@ -178,5 +180,14 @@ test('failed page selection restores the active page and draft, then retries wit
   assert.equal(await mobile.locator('#mobileMultiSelectBar').isHidden(),true,'Escape cancels only the current page B selection');
   assert.equal(await mobile.locator(`#layersTree .layer-row[aria-selected="true"][data-node-id="${nodeA}"],#layersTree .layer-row[aria-selected="true"][data-node-id="${pageAOtherId}"]`).count(),0,'Escape cannot restore stale page A selection IDs');
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'page-scoped mobile selection and Escape do not Save or Publish');
+  await mobile.locator('#mobileBackdrop').click({position:{x:10,y:15}});
+  await mobile.locator(`#canvas .node[data-node-id="${pageBNodeId}"]`).click();
+  assert.deepEqual(await mobile.locator('#canvas .node.selected').evaluateAll(nodes=>nodes.map(node=>node.dataset.nodeId)),[pageBNodeId]);
+  await longPressNode(pageBRestoreNodeId);
+  assert.equal(await mobile.locator('#mobileSelectionCount').textContent(),'1 elem kijelölve','long press enters mobile multi-select while keeping its original selection snapshot');
+  await mobile.keyboard.press('Escape');
+  assert.deepEqual(await mobile.locator('#canvas .node.selected').evaluateAll(nodes=>nodes.map(node=>node.dataset.nodeId)),[pageBNodeId],'Escape restores the selection that existed before mobile multi-select began');
+  assert.equal(await mobile.locator('#mobileMultiSelectBar').isHidden(),true,'Escape exits mobile multi-select after restoring the prior selection');
+  assert.equal(requests.filter(request=>request.method==='POST').length,0,'restoring the prior mobile selection remains local and unsaved');
   assert.deepEqual(mobileErrors,[]);
 });
