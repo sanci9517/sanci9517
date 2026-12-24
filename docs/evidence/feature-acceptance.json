@@ -374,7 +374,9 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-edt017-authored-elements-lifecycle-2026-12-19.md",
-        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
+        "docs/evidence/editor-d06-custom-svg-icon-2026-12-24.md",
+        "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"
       ]
     },
     {
@@ -761,7 +763,9 @@
       "id": "RES-012",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-safe-svg-2026-12-16.md"
+        "docs/evidence/editor-d06-safe-svg-2026-12-16.md",
+        "docs/evidence/editor-d06-custom-svg-icon-2026-12-24.md",
+        "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"
       ]
     },
     {
