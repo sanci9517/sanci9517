@@ -35,4 +35,15 @@ uses an in-process API and browser, not production credentials or data.
 - `node --test --test-concurrency=1 --test-name-pattern='structured Inspector editing survives' tests/browser/editor-structured-content.test.js`: **1/1 PASS** (desktop and mobile path; 88.8 seconds).
 - `node --test --test-concurrency=1 tests/browser/editor-structured-content.test.js`: **14/14 PASS** (144.2 seconds).
 - `npm run test:editor`: **798/798 PASS**.
-- This is focused browser regression evidence only. It does not close the broader EDT-017, RES-012, D-06, or Visual Editor acceptance gaps.
+
+The existing `tests/media-api.test.js` custom-icon archival test now seeds two
+independent active Creator sites and accounts. Both upload/publish their own
+SVG under the same logical page/node IDs; either account is denied private
+read/archive access to the other's valid asset ID; each site's published
+asset remains protected from archival and public delivery stays site-bound.
+The test runs against the existing in-memory D1/R2 route fixture.
+
+- `npm run test:media`: **151/151 PASS** including the two-Creator SVG reference test.
+- Canonical contract suite **22/22 PASS**, plan cursor/396-ID traceability **396/396 PASS**; the active cursor stays `77.44 / WEB-011 → 77.44.7.D` and functional acceptance stays NOT CERTIFIED.
+- Runtime files and production data were not changed. The production Worker remains version `246329b7-5459-4ea5-91c0-3a8f6fa0d6d0` at 100%; health returned HTTP 200 during this check.
+- These are focused browser/API regression proofs. They do not close the broader EDT-017, RES-012, D-06, or Visual Editor acceptance gaps.

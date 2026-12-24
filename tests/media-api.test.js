@@ -624,6 +624,9 @@ test("internal public media URLs remain protected references across authored and
 
 test('published custom SVG icons protect their same-site sanitized asset from archival',async t=>{
   const f=await fixture(t),svg=new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>');
+  f.db.prepare('INSERT INTO users VALUES (?,?,?,?,1)').run('other-editor','other@test.local','Other','editor');
+  f.db.prepare("INSERT INTO site_memberships VALUES (?,?,?,'active')").run('other','other-editor','editor');
+  f.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(await hashSessionToken('other-editor'),'other-editor','2999-01-01');
   const uploaded=await f.call('POST','editor',svg,{name:'custom-icon.svg',contentType:'image/svg+xml'});
   assert.equal(uploaded.status,201);
   const asset=(await uploaded.json()).data;
@@ -638,6 +641,35 @@ test('published custom SVG icons protect their same-site sanitized asset from ar
   const response=await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}`),f.env,'site-default',asset.id);
   assert.equal(response.status,200);
   assert.equal(response.headers.get('Content-Type'),'image/svg+xml');
+
+  const otherUpload=await f.call('POST','other-editor',svg,{site:'other',name:'other-custom-icon.svg',contentType:'image/svg+xml'});
+  assert.equal(otherUpload.status,201,'an independent Creator can upload the same supported SVG kind to their own site');
+  const otherAsset=(await otherUpload.json()).data;
+  assert.notEqual(otherAsset.id,asset.id,'distinct Creator uploads receive distinct opaque asset IDs');
+  const otherNodes={root:{id:'root',type:'root',children:['icon']},icon:{id:'icon',type:'icon',metadata:{contentVersion:1},props:{icon:'star',iconAssetId:otherAsset.id,label:'Other saját ikon'},children:[]}};
+  const otherDocument={type:'sanci-page-document',schemaVersion:1,activePageId:'other-icon-page',pages:{'other-icon-page':{id:'other-icon-page',rootId:'root',nodes:otherNodes}}};
+  f.db.prepare('INSERT INTO pages (id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)')
+    .run('other-icon-page','other',null,1,JSON.stringify(otherDocument),JSON.stringify(otherDocument),'Other ikon','other-icon');
+  const otherUsage=(await (await f.call('GET','other-editor',null,{site:'other',usage:otherAsset.id})).json()).data;
+  assert.equal(otherUsage.complete,true);
+  assert.deepEqual(otherUsage.references.map(reference=>[reference.pageId,reference.path]),[['other-icon-page','props.iconAssetId'],['other-icon-page','props.iconAssetId']],
+    'the other Creator usage report includes both of their draft/published custom-icon references');
+  assert.equal((await f.call('PATCH','other-editor',JSON.stringify({archived:true}),{site:'other',id:otherAsset.id})).status,409,
+    'the second Creator cannot archive their own published custom icon while their page references it');
+  assert.equal((await f.call('GET','other-editor',null,{site:'other',id:asset.id})).status,404,
+    'the other Creator cannot privately read the first tenant SVG by its valid asset ID');
+  assert.equal((await f.call('PATCH','other-editor',JSON.stringify({archived:true}),{site:'other',id:asset.id})).status,404,
+    'the other Creator cannot archive the first tenant SVG by its valid asset ID');
+  assert.equal((await f.call('GET','editor',null,{id:otherAsset.id})).status,404,
+    'the first Creator cannot privately read the second tenant SVG');
+  assert.equal((await f.call('PATCH','editor',JSON.stringify({archived:true}),{id:otherAsset.id})).status,404,
+    'the first Creator cannot archive the second tenant SVG');
+  const otherPrivate=await f.call('GET','other-editor',null,{site:'other',id:otherAsset.id});
+  assert.equal(otherPrivate.status,200,'the second Creator can read their own private SVG');
+  assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${otherAsset.id}`),f.env,'other',otherAsset.id)).status,200,
+    'the second Creator can serve their published SVG on their own site');
+  assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${otherAsset.id}`),f.env,'site-default',otherAsset.id)).status,404,
+    'the first site cannot serve the second Creator published SVG');
 });
 
 test("same-origin absolute media URLs remain protected references and publishable",async t=>{
