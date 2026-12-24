@@ -4,16 +4,17 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**2026-12-24 — D-06:** layout-paritás; Core 795/795, Chromium 9/9. Worker és exact-SHA CI PASS. [Evidence](evidence/editor-d06-inspector-layout-style-parity-2026-12-24.md). OPEN.
+**2026-12-24 — D-06 layout-paritás:** Core 795/795; browser 9/9; exact-SHA CI/Worker PASS. [Evidence](evidence/editor-d06-inspector-layout-style-parity-2026-12-24.md).
 
-**2026-12-23 — Turnstile:** [600010](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
-**2026-12-24 — D-06 egyéni SVG ikon:** tenant-médiatár, sanitizer, editor/public renderer és archive guard. 23/23 célzott, 792/792 Editor, exact-SHA CI és Worker `a54c66fe` 100% PASS; séma/migráció nélkül. [Bizonyíték](evidence/editor-d06-custom-svg-icon-2026-12-24.md). Kézi elfogadás OPEN.
+**2026-12-23 — Turnstile 600010:** [diagnosztika](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
+**2026-12-24 — D-06 maradék kézi lista:** a tulajdonos minden sorra PASS-t jelentett; ellenőrzött build SHA nincs megadva. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
+**2026-12-24 — D-06 SVG ikon:** tenant-médiatár, sanitizer, renderer/archive; 23/23, Editor 792/792, exact CI + Worker `a54c66fe` 100% PASS; migráció nélkül. [Evidence](evidence/editor-d06-custom-svg-icon-2026-12-24.md). D-06 OPEN.
 
 **2026-12-23 — D-06 látogatói állapot:** [owner acceptance](evidence/editor-d06-owner-acceptance-2026-12-23.md). D-06 OPEN.
 
 **2026-12-23 — EDT-003–005 IME:** az Editor billentyűk IME közben passzívak; [evidence](evidence/editor-d06-ime-shortcut-guard-2026-12-23.md).
 
-**2026-12-23 — D-06 / TEN-05 elavult Editor-tab írási kapu:** az Editor a betöltött tulajdonost minden POST/PUT/DELETE előtt frissen összeveti az aktuális bejelentkezett fiókkal; eltérés vagy ellenőrzési hiba esetén a kérés elküldése előtt lezárja a helyi munkateret. A célzott stale-tab Chromium regresszió, teljes Editor Core, típusellenőrzés, migration gate, tervkapu és exact-SHA CI PASS. Runtime `f3df431cfeec6479b7da2685c144699167875e98` fast-forward push; a Worker `5dded924-3f2c-4525-b50b-d44877cff19b` 100%, health 200, éles `app.js` hash egyezik. [Release- és tesztbizonyíték](evidence/editor-d06-stale-account-write-fence-2026-12-23.md). Ez a részhiba javítása, nem két-Creator kézi fiókváltási acceptance; D-06 és a Visual Editor továbbra OPEN / NOT CERTIFIED.
+**2026-12-23 — D-06/TEN-05:** stale-tab írás fail-closed; Core/typecheck/migration/exact-SHA CI PASS. Runtime `f3df431c`; Worker `5dded924` 100%, health/hash PASS. [Evidence](evidence/editor-d06-stale-account-write-fence-2026-12-23.md). D-06 OPEN.
 
 **2026-12-23 — 77.44.1 palette/clipboard:** capability-jelzés és tenant-határ; böngésző 12/12, Editor 789/789, typecheck, cache/tervkapuk, exact-SHA CI és 100%-os Worker PASS. Részkiadás; összevont kézi elfogadás halasztva. [Bizonyíték](evidence/editor-d06-palette-capability-2026-12-23.md). D-06 OPEN.
 
