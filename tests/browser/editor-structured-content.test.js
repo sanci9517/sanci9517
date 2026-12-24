@@ -903,7 +903,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.ok(await mobile.evaluate(el=>getComputedStyle(el).minHeight==='44px'));
  await editor.screenshot({path:'/tmp/creator-ux-p0-structured-mobile.png'});
  const recovery=await editor.evaluate(async()=>{
-  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261222-editor-icon-preview-v1');const results=[];
+  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261224-d06-icon-media-v1');const results=[];
   for(const type of ['badge','quote','icon'])for(const mode of ['false','throw']){
    const original={text:'Mentett szöveg',attribution:'Mentett szerző',icon:'heart',label:'Mentett leírás',unknown:{keep:'same'}};
    const node={id:'basic-recovery',type,props:structuredClone(original)};let allow=false,accepted,guard;
@@ -928,7 +928,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  });
  for(const result of recovery)for(const key of ['rejected','escaped','fresh','unchanged','lockedSafe'])assert.equal(result[key],true,JSON.stringify(result));
  const legacyIconRecovery=await editor.evaluate(async()=>{
-  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261222-editor-icon-preview-v1');
+  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261224-d06-icon-media-v1');
   const original={icon:'old-camera-v1',label:'Megőrzendő képleírás'},node={id:'legacy-icon',type:'icon',props:{...original}};
   let calls=0,accepted;
   const panel=renderBasicContentInspector(node,next=>{calls++;accepted=structuredClone(next);return true;});
@@ -940,7 +940,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.deepEqual(legacyIconRecovery.opened,{selected:'old-camera-v1',notice:'A korábban mentett ikonazonosító nem támogatott. Válassz egy elérhető ikont a javításhoz; a megnyitás nem módosítja a piszkozatot.',noticeHidden:false,calls:0,original:{icon:'old-camera-v1',label:'Megőrzendő képleírás'}});
  assert.deepEqual(legacyIconRecovery.values,['old-camera-v1',...ICON_CHOICES.map(({id})=>id)]);
  assert.equal(legacyIconRecovery.calls,1,'an explicit supported replacement is the only recovery write');
- assert.deepEqual(legacyIconRecovery.accepted,{icon:'sparkles',label:'Megőrzendő képleírás'},'unsupported icon repair preserves the accessible label');
+ assert.deepEqual(legacyIconRecovery.accepted,{icon:'sparkles',label:'Megőrzendő képleírás',iconAssetId:''},'unsupported icon repair preserves the accessible label and clears any stale custom SVG reference');
  assert.equal(legacyIconRecovery.noticeHidden,true,'the recovery warning clears only after a valid choice');
  assert.deepEqual(legacyIconRecovery.original,{icon:'old-camera-v1',label:'Megőrzendő képleírás'},'opening the Inspector never mutates the legacy Page Model');
  const structuredRecovery=await editor.evaluate(async()=>{

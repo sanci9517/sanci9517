@@ -622,6 +622,24 @@ test("internal public media URLs remain protected references across authored and
   }
 });
 
+test('published custom SVG icons protect their same-site sanitized asset from archival',async t=>{
+  const f=await fixture(t),svg=new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 2h20v20H2z"/></svg>');
+  const uploaded=await f.call('POST','editor',svg,{name:'custom-icon.svg',contentType:'image/svg+xml'});
+  assert.equal(uploaded.status,201);
+  const asset=(await uploaded.json()).data;
+  const nodes={root:{id:'root',type:'root',children:['icon']},icon:{id:'icon',type:'icon',metadata:{contentVersion:1},props:{icon:'star',iconAssetId:asset.id,label:'Saját ikon'},children:[]}};
+  const document={type:'sanci-page-document',schemaVersion:1,activePageId:'icon-page',pages:{'icon-page':{id:'icon-page',rootId:'root',nodes}}};
+  f.db.prepare('INSERT INTO pages (id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)')
+    .run('icon-page','site-default',null,1,JSON.stringify(document),JSON.stringify(document),'Ikon','icon');
+  const usage=(await (await f.call('GET','editor',null,{usage:asset.id})).json()).data;
+  assert.equal(usage.complete,true);
+  assert.deepEqual(usage.references.map(reference=>reference.path),['props.iconAssetId','props.iconAssetId'],'both draft and published copies are retained as protected references');
+  assert.equal((await f.call('PATCH','editor',JSON.stringify({archived:true}),{id:asset.id})).status,409);
+  const response=await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}`),f.env,'site-default',asset.id);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('Content-Type'),'image/svg+xml');
+});
+
 test("same-origin absolute media URLs remain protected references and publishable",async t=>{
   const f=await fixture(t);
   const upload=await f.call("POST","editor",png,{name:"absolute-origin-media.png"});

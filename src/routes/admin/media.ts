@@ -341,7 +341,7 @@ function assetPaths(value: unknown, assetId: string, path = "", depth = 0, scan?
     const item = record[key];
     const next = path ? `${path}.${key}` : key;
     if (key === "fontFamily" && fontAssetId(item) === assetId) paths.push(next);
-    if ((key === "assetId" || key === "backgroundAssetId" || key === "imageAssetId" || key === "posterAssetId" || key === "tabletAssetId" || key === "mobileAssetId" || key === "captionsAssetId") && typeof item === "string" && MEDIA_ASSET_ID.test(item) && item.toLowerCase() === assetId) paths.push(next);
+    if ((key === "assetId" || key === "backgroundAssetId" || key === "imageAssetId" || key === "posterAssetId" || key === "iconAssetId" || key === "tabletAssetId" || key === "mobileAssetId" || key === "captionsAssetId") && typeof item === "string" && MEDIA_ASSET_ID.test(item) && item.toLowerCase() === assetId) paths.push(next);
     else if ((key === "src" || key === "poster" || key === "imageSrc") && publicMediaUrlAssetId(item, allowedOrigins) === assetId) paths.push(next);
     else if (item && typeof item === "object") paths.push(...assetPaths(item, assetId, next, depth + 1, scan, allowedOrigins));
   }
@@ -551,6 +551,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         path === "props.cardContent.imageAssetId" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImage() && compatible("image") ||
         path === "props.cardContent.imageSrc" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImageUrl() && compatible("image") ||
         path === "props.posterAssetId" && node.type === "video" && validPlayableSource() && compatible("image") ||
+        path === "props.iconAssetId" && node.type === "icon" && compatible("image") && mime === "image/svg+xml" ||
         path === "props.posterAssetId" && node.metadata?.contentVersion === 1 && providerPosterAssetId(node.type, props) === assetId && compatible("image") ||
         /^props\.items\[\d+\]\.assetId$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel", "accordion", "dropdown"].includes(node.type || "") && node.metadata?.contentVersion === 1 && compatible("image") ||
         Boolean(nestedResponsiveCandidate) && nestedItemIndex < 40 && ["gallery", "carousel"].includes(node.type || "") && node.metadata?.contentVersion === 1 && Boolean(validNestedResponsiveCandidate) && compatible("image") ||

@@ -7,17 +7,17 @@ import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './cor
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
-import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261223-d06-selected-media-scope-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&tenant-head=v2';
+import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&tenant-head=v2';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages} from './core/page-reference-usages.js?v=20261222-edt011-creator-public-routes-v1';
-import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261223-d06-selected-media-scope-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
+import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261222-res013-font-registry-v2';
 import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261222-res013-font-registry-v2';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261223-d06-selected-media-scope-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261223-d06-root-layout-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {collectFontAssetIds} from './core/font-registry.js?v=20261222-res013-font-registry-v3';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
@@ -79,7 +79,7 @@ import {renderCountdownInspector} from './ui/countdown-inspector.js?v=20261202-e
 import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
-import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261222-editor-icon-preview-v1';
+import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261224-d06-icon-media-v1';
 import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {renderCardInspector} from './ui/card-content-inspector.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
@@ -91,7 +91,7 @@ import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-edi
 import {opaqueContrast,effectiveAnchorId} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
 import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261223-d06-icon-contract-v1';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261224-d06-icon-media-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261222-res013-font-registry-v2';
 import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261222-res013-font-registry-v2';
@@ -1896,7 +1896,7 @@ function renderNode(currentPage,id,managed=false,comparison=null){const node=get
     el.ondblclick=e=>{e.stopPropagation();beginRichTextEditing(id)};
   }else if([NODE_TYPES.BADGE,NODE_TYPES.QUOTE,NODE_TYPES.ICON].includes(node.type)&&!isAuthoredContent(node)){
    const c=document.createElement('div');c.className='node-content basic-element-preview';
-   if(node.type===NODE_TYPES.ICON){const icon=iconById(node.props?.icon);c.textContent=icon.glyph;c.setAttribute('role','img');c.setAttribute('aria-label',node.props?.label||icon.label);c.classList.add('visual-icon');}
+   if(node.type===NODE_TYPES.ICON){const icon=iconById(node.props?.icon),assetId=node.props?.iconAssetId;c.classList.add('visual-icon');c.setAttribute('role','img');c.setAttribute('aria-label',node.props?.label||icon.label);if(typeof assetId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assetId)){const image=document.createElement('img');image.className='visual-custom-icon';image.src=(creatorScope||'/api/admin/media')+'?id='+encodeURIComponent(assetId);image.alt='';image.setAttribute('aria-hidden','true');image.decoding='async';c.append(image)}else c.textContent=icon.glyph;}
    else if(node.type===NODE_TYPES.BADGE){c.textContent=node.props?.text||'Címke';c.classList.add('visual-badge');}
    else{const q=document.createElement('blockquote');q.className='visual-quote';const p=document.createElement('p');p.textContent=node.props?.text||'';q.append(p);if(node.props?.attribution){const cite=document.createElement('cite');cite.textContent=node.props.attribution;q.append(cite)}c.append(q)}
    el.append(c);

@@ -5,6 +5,7 @@
 **Állapot:** OPEN / NOT CERTIFIED.
 
 **2026-12-23 — Turnstile:** [600010](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
+**2026-12-24 — D-06 egyéni SVG ikon:** a meglévő tenant-médiatár, szerveres SVG-szűrő, renderer és archiválási hivatkozás kapcsolva; helyi API, navigáció/csere és cache tesztek PASS, séma/migráció nélkül. Kézi elfogadás OPEN. [Bizonyíték](evidence/editor-d06-custom-svg-icon-2026-12-24.md).
 
 **2026-12-23 — D-06 látogatói állapot:** [owner acceptance](evidence/editor-d06-owner-acceptance-2026-12-23.md). D-06 OPEN.
 
@@ -12,7 +13,7 @@
 
 **2026-12-23 — D-06 / TEN-05 elavult Editor-tab írási kapu:** az Editor a betöltött tulajdonost minden POST/PUT/DELETE előtt frissen összeveti az aktuális bejelentkezett fiókkal; eltérés vagy ellenőrzési hiba esetén a kérés elküldése előtt lezárja a helyi munkateret. A célzott stale-tab Chromium regresszió, teljes Editor Core, típusellenőrzés, migration gate, tervkapu és exact-SHA CI PASS. Runtime `f3df431cfeec6479b7da2685c144699167875e98` fast-forward push; a Worker `5dded924-3f2c-4525-b50b-d44877cff19b` 100%, health 200, éles `app.js` hash egyezik. [Release- és tesztbizonyíték](evidence/editor-d06-stale-account-write-fence-2026-12-23.md). Ez a részhiba javítása, nem két-Creator kézi fiókváltási acceptance; D-06 és a Visual Editor továbbra OPEN / NOT CERTIFIED.
 
-**2026-12-23 — 77.44.1 elem-képesség jelzése és clipboard tenant-határ:** az Editor palettája a beilleszthető, de csak részlegesen elfogadott elemeket „Részleges” címkével jelzi; a funkcionális beszúrás aktív marad. Böngésző 12/12 + clipboard tenant-próba 3/3, Editor 789/789, typecheck, cache-contract 19/19, migration gate, plan contract és 396 traceability mapping PASS. A kód a `374b3791c71f626a90eef0b5d5777ba0b3c58c2d` commitban éles Workerre került; az új verzió 100%, health és élő `app.js` SHA-256 egyezik. [Bizonyíték és státuszkorlát](evidence/editor-d06-palette-capability-2026-12-23.md). Ez részkiadás; D-06 és a Visual Editor OPEN / NOT CERTIFIED. A tulajdonosi összevont kézi elfogadást a tulajdonos későbbi jelzéséig halasztjuk.
+**2026-12-23 — 77.44.1 palette/clipboard:** capability-jelzés és tenant-határ; böngésző 12/12, Editor 789/789, typecheck, cache/tervkapuk, exact-SHA CI és 100%-os Worker PASS. Részkiadás; összevont kézi elfogadás halasztva. [Bizonyíték](evidence/editor-d06-palette-capability-2026-12-23.md). D-06 OPEN.
 
 **2026-12-23 — EDT-003–005 history:** core 15/15; shell 4/4; Inspector Ctrl/Meta + mobile undo/redo→Save/reload/Publish 1/1. Részleges. [Bizonyíték](evidence/editor-edt003-005-inspector-history-roundtrip-2026-12-23.md).
 

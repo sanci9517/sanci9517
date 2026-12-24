@@ -396,7 +396,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     return `<div class="creator-public-form"${attributes} data-public-form-id="${esc(p.formId)}" data-public-page-id="${esc(pageId)}" role="region" aria-label="${esc(label)}"><p role="status" aria-live="polite">Űrlap betöltése…</p></div>`;
   }
   if(node.type==='quote'){const citation=displayText(p.citation);return `<div>${text}</div>${citation?`<cite>${esc(citation)}</cite>`:''}`}
-  if(node.type==='icon'){return `<span aria-hidden="true">${esc(iconById(p.icon).glyph)}</span>`}
+  if(node.type==='icon'){const asset=typeof p.iconAssetId==='string'&&MEDIA_ASSET_ID.test(p.iconAssetId)?mediaPath(p.iconAssetId,privateMedia):'';return asset?`<img class="visual-custom-icon" src="${esc(asset)}" alt="" aria-hidden="true" decoding="async">`:`<span aria-hidden="true">${esc(iconById(p.icon).glyph)}</span>`}
   if(node.type==='image'){
     const ratio=customAspectRatioForDevice(p,device)||(IMAGE_RATIOS.includes(p.ratio)?p.ratio:'');
     return `<figure class="creator-authored-image"><div class="creator-image-frame"${ratio?` style="aspect-ratio:${ratio}"`:''}>${image(p,true)}</div>${imageCaption(p)?`<figcaption>${esc(imageCaption(p))}</figcaption>`:''}</figure>`;

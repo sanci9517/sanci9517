@@ -1,5 +1,6 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {ICON_CHOICES,isSupportedIcon} from '../core/icon-options.js?v=20261222-editor-icon-catalog-v1';
+import {mediaAssetPicker} from './element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 
 export function renderBasicContentInspector(node,apply,{pending=()=>{}}={}){
  const model={...(node.props||{})},composition=createCompositionInputs(pending);
@@ -59,11 +60,13 @@ export function renderBasicContentInspector(node,apply,{pending=()=>{}}={}){
    section.append(unsupportedNotice);
   }
   select.onchange=()=>{
-   if(save({icon:select.value})===false)select.value=model.icon||'star';
+   if(save({icon:select.value,iconAssetId:''})===false)select.value=model.icon||'star';
    else if(unsupportedNotice)unsupportedNotice.hidden=isSupportedIcon(model.icon);
   };
   search.oninput=renderChoices;
   text('Ikon leírása','label');section.append(select);
+  const customLabel=document.createElement('p');customLabel.className='content-field-help';customLabel.textContent='Saját SVG ikon (a Médiatárból)';section.append(customLabel);
+  section.append(mediaAssetPicker(typeof model.iconAssetId==='string'?model.iconAssetId:'',(id)=>save({iconAssetId:id}),{disabled:Boolean(node.locked),mimes:['image/svg+xml'],ariaLabelledBy:null}));
  }
  return section;
 }

@@ -106,6 +106,7 @@ function hasVisibleContentText(value:unknown):boolean{
  return typeof value==='string'?Boolean(value.trim()):typeof value==='number'&&Number.isFinite(value);
 }
 function validateMediaNode(node:any):string|null{
+ if(node?.type==='icon'&&node.props?.iconAssetId!==undefined&&node.props.iconAssetId!==null&&node.props.iconAssetId!==''&&(typeof node.props.iconAssetId!=='string'||!MEDIA_ASSET_ID.test(node.props.iconAssetId)))return 'INVALID_ICON_ASSET';
  if(node?.type==='video'||node?.type==='audio'){
   const captions=node.props?.captionsAssetId,language=node.props?.captionsLanguage;
   const error=node.type==='video'?'INVALID_VIDEO_CAPTIONS':'INVALID_AUDIO_CAPTIONS';
