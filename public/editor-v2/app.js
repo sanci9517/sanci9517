@@ -151,7 +151,7 @@ const touchedLayerTreePages=new Set();
 function flushLayerRename(){return pendingLayerRename?.()!==false}
 let inspectorCategory='all';let richTextSelectionCleanup=null;let richTextToolTab='character';
 
-let editorBootReady=Promise.resolve(false);let state=null;let pages=[];let verifiedRouteOrigins=[];let verifiedRouteOriginsComplete=true;let archivedPages=[];let pageListLifecycleToken;let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let savedEditorTemplates=[];let savedEditorArchivedTemplates=[];let savedEditorTemplatesScope='';let savedEditorTemplatesOwnerId='';let savedEditorTemplatesLoadFailed=false;let savedEditorArchivedTemplatesLoaded=false;let savedEditorTemplateManagerOpen=false;let savedEditorTemplateArchiveOpen=false;let savedEditorTemplateMutationBusy=false;let savedEditorTemplateStatusMessage='';let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let layerPointerDrag={active:false,nodeId:null,pointerId:null,startX:0,startY:0,handle:null,overId:null,placement:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,pointerId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
+let editorBootReady=Promise.resolve(false);let state=null;let pages=[];let verifiedRouteOrigins=[];let verifiedRouteOriginsComplete=true;let archivedPages=[];let pageListLifecycleToken;let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let suppressCanvasDragClick=false;let canvasDragClickTimer=null;let pageStartTemplate='blank-page';let pageCreateBusy=false;let savedEditorTemplates=[];let savedEditorArchivedTemplates=[];let savedEditorTemplatesScope='';let savedEditorTemplatesOwnerId='';let savedEditorTemplatesLoadFailed=false;let savedEditorArchivedTemplatesLoaded=false;let savedEditorTemplateManagerOpen=false;let savedEditorTemplateArchiveOpen=false;let savedEditorTemplateMutationBusy=false;let savedEditorTemplateStatusMessage='';let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let layerPointerDrag={active:false,nodeId:null,pointerId:null,startX:0,startY:0,handle:null,overId:null,placement:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,pointerId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
 let canvasAlignmentPreferences={...CANVAS_ALIGNMENT_DEFAULTS};
 const canvasAlignmentAccount=createCanvasAlignmentAccountSync({api:(...args)=>api(...args),onChange:next=>{canvasAlignmentPreferences=next;syncCanvasAlignmentControls()},onStatus:message=>{const target=$('#canvasAlignmentStatus');if(target)target.textContent=message},onInvalidated:()=>handleEditorAccountChanged()});
 let canvasAspectRatioLocked=false;
@@ -1473,12 +1473,13 @@ function handleMobilePointerCancel(){clearTimeout(mobileTouch.timer);mobileTouch
 function resetMobileMultiSelectForPageChange(){clearTimeout(mobileTouch.timer);mobileTouch.active=false;mobileTouch.timer=null;mobileTouch.downId=null;mobileTouch.snapshot=[];mobileTouch.snapshotPrimary=null;mobileTouch.suppressClick=false;mobileTouch.longPressTriggered=false}
 function renderLayerSelection(id,focusLayerRow=false){if(render()===false)return false;if(focusLayerRow)focusVisibleLayer($('#layersTree'),page(),id);return true}
 function selectNodeInteraction(id,event,options={}){if(mobileTouch.suppressClick&&event?.pointerType!=='touch'){mobileTouch.suppressClick=false;return false}if(!prepareSelectionChange())return false;const current=page();const target=current?getNode(current,id):null;if(!current||!target)return;const rootId=current.rootId;if(id===rootId){layerKeyboardRangeAnchorId=null;setSelection(state,[id]);return renderLayerSelection(id,options.focusLayerRow);}const modifier=Boolean(event?.ctrlKey||event?.metaKey);const shift=Boolean(event?.shiftKey);if(shift){const primaryId=options.anchorId||layerKeyboardRangeAnchorId||state.selection.primaryId;const anchor=primaryId?getNode(current,primaryId):null;if(anchor&&anchor.id!==rootId&&anchor.parentId===target.parentId){const siblings=getChildren(current,target.parentId).map(node=>node.id);const from=siblings.indexOf(anchor.id);const to=siblings.indexOf(target.id);if(from>=0&&to>=0){const start=Math.min(from,to);const end=Math.max(from,to);layerKeyboardRangeAnchorId=anchor.id;setSelection(state,siblings.slice(start,end+1),target.id);return renderLayerSelection(id,options.focusLayerRow);}}layerKeyboardRangeAnchorId=primaryId||null;setSelection(state,[id]);return renderLayerSelection(id,options.focusLayerRow);}if(modifier){const ids=state.selection.ids.includes(id)?state.selection.ids.filter(x=>x!==id):[...state.selection.ids,id];layerKeyboardRangeAnchorId=options.keyboardAnchorId||id;setSelection(state,ids,id);return renderLayerSelection(id,options.focusLayerRow);}layerKeyboardRangeAnchorId=id;setSelection(state,[id]);return renderLayerSelection(id,options.focusLayerRow)}
-function canvasAlignmentCandidates(nodeId){
+function canvasAlignmentCandidates(nodeId,excludeIds=[]){
  const current=page(),node=current?getNode(current,nodeId):null;
  if(!current||!node||!hasValidCanvasParent(current,node))return [];
+ const excluded=new Set([nodeId,...excludeIds]);
  const siblings=getChildren(current,node.parentId),candidates=[];
  for(const sibling of siblings){
-  if(sibling.id===nodeId||!getNodeVisibilityState(current,sibling.id,state.viewport.device).effectiveVisible)continue;
+  if(excluded.has(sibling.id)||!getNodeVisibilityState(current,sibling.id,state.viewport.device).effectiveVisible)continue;
   const element=canvas.querySelector(`.node[data-node-id="${CSS.escape(sibling.id)}"]`);
   if(!element||element.dataset.visibility==='hidden'||getComputedStyle(element).display==='none'||getComputedStyle(element).visibility==='hidden')continue;
   const rect=element.getBoundingClientRect();
@@ -1499,7 +1500,7 @@ function renderCanvasAlignmentGuides(guides,target=canvas.querySelector('.page-c
 }
 function cancelCanvasGeometryInteraction(){
  let cancelled=false;
- if(canvasDrag){const drag=canvasDrag;canvasDrag=null;drag.element.style.position=drag.original.position;drag.element.style.left=drag.original.left;drag.element.style.top=drag.original.top;drag.element.style.cursor=drag.original.cursor;cancelled=true}
+ if(canvasDrag){const drag=canvasDrag;canvasDrag=null;for(const item of drag.items||[drag]){item.element.style.position=item.original.position;item.element.style.left=item.original.left;item.element.style.top=item.original.top;item.element.style.cursor=item.original.cursor}cancelled=true}
  if(canvasResize){const resize=canvasResize;canvasResize=null;restoreCanvasResizeStyles(resize.element,resize.original);cancelled=true}
  clearCanvasAlignmentGuides();
  return cancelled;
@@ -1511,13 +1512,30 @@ function beginCanvasDrag(id,event,element,{moveHandle=false}={}){
   if(event.target.closest('input,textarea,select,button,[contenteditable="true"],[role="textbox"]')&&!(moveHandle&&['mouse','pen','touch'].includes(event.pointerType)&&event.target.closest('.canvas-keyboard-move'))){event.stopPropagation();return}
   if(event.ctrlKey||event.metaKey||event.shiftKey)return;
   if(!prepareSelectionChange()||!element.isConnected){event.preventDefault();event.stopPropagation();return}
-  setSelection(state,[id],id);
+  const priorIds=(state.selection.ids||[]).filter(selectedId=>current.nodes[selectedId]);
+  const preserveGroup=priorIds.length>1&&priorIds.includes(id);
+  const selectedIds=preserveGroup?priorIds:[id];
+  const rejectGroupGesture=()=>{suppressCanvasDragClick=true;if(canvasDragClickTimer)clearTimeout(canvasDragClickTimer);canvasDragClickTimer=setTimeout(()=>{suppressCanvasDragClick=false;canvasDragClickTimer=null},0);event.preventDefault();event.stopPropagation()};
+  if(preserveGroup&&selectedIds.some(selectedId=>selectedId===current.rootId||isNodeEffectivelyLocked(current,getNode(current,selectedId)))){
+    setStatus('A többes kijelölés gyökér- vagy zárolt réteget tartalmaz; a húzás nem módosított semmit.');rejectGroupGesture();return;
+  }
+  const rootIds=selectedClipboardRoots(current,selectedIds);
+  const items=[];
+  for(const selectedId of rootIds){
+    const selectedNode=getNode(current,selectedId),selectedElement=canvas.querySelector(`.node[data-node-id="${CSS.escape(selectedId)}"]`);
+    if(!selectedNode||selectedId===current.rootId||!hasValidCanvasParent(current,selectedNode)||isNodeEffectivelyLocked(current,selectedNode)||!selectedElement?.isConnected){
+      if(preserveGroup){setStatus('A többes kijelölés egyik rétege nem mozgatható ezen a vásznon; a húzás megszakadt.');rejectGroupGesture();return}
+      continue;
+    }
+    const computed=getComputedStyle(selectedElement),left=Number.parseFloat(computed.left),top=Number.parseFloat(computed.top);
+    items.push({nodeId:selectedId,element:selectedElement,startLeft:Number.isFinite(left)?left:0,startTop:Number.isFinite(top)?top:0,x:Number.isFinite(left)?left:0,y:Number.isFinite(top)?top:0,original:{position:selectedElement.style.position,left:selectedElement.style.left,top:selectedElement.style.top,cursor:selectedElement.style.cursor}});
+  }
+  if(!items.length)return;
+  setSelection(state,selectedIds,id);
   syncSelectionBreadcrumb();
-  element.classList.add('selected');
-  const computed=getComputedStyle(element);
-  const left=Number.parseFloat(computed.left);
-  const top=Number.parseFloat(computed.top);
-  canvasDrag={nodeId:id,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,startLeft:Number.isFinite(left)?left:0,startTop:Number.isFinite(top)?top:0,x:Number.isFinite(left)?left:0,y:Number.isFinite(top)?top:0,moved:false,element,device:state.viewport.device,original:{position:element.style.position,left:element.style.left,top:element.style.top,cursor:element.style.cursor}};
+  for(const item of items){item.element.classList.add('selected');item.element.style.cursor='grab'}
+  const activeItem=items.find(item=>item.nodeId===id)||items[0];
+  canvasDrag={nodeId:id,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,startLeft:activeItem.startLeft,startTop:activeItem.startTop,x:activeItem.startLeft,y:activeItem.startTop,moved:false,element,items,device:state.viewport.device,original:activeItem.original};
   try{element.setPointerCapture(event.pointerId)}catch{}
   element.style.cursor='grabbing';
   event.preventDefault();
@@ -1531,17 +1549,22 @@ function moveCanvasDrag(id,event){
   if(Math.abs(dx)>3||Math.abs(dy)>3)drag.moved=true;
   if(!drag.moved)return;
   const rawX=drag.startLeft+dx,rawY=drag.startTop+dy;
-  drag.element.style.position='relative';
-  drag.element.style.left=`${rawX}px`;
-  drag.element.style.top=`${rawY}px`;
+  const activeItem=drag.items?.find(item=>item.nodeId===id)||drag;
+  activeItem.element.style.position='relative';
+  activeItem.element.style.left=`${rawX}px`;
+  activeItem.element.style.top=`${rawY}px`;
   updateCanvasExtent();
-  const rawRect=drag.element.getBoundingClientRect();
-  const resolved=resolveCanvasDragPosition({x:rawX,y:rawY,targetRect:{left:rawRect.left,top:rawRect.top,right:rawRect.right,bottom:rawRect.bottom},candidates:canvasAlignmentCandidates(id),zoom,preferences:canvasAlignmentPreferences});
+  const rawRect=activeItem.element.getBoundingClientRect();
+  const excludeIds=(drag.items||[]).map(item=>item.nodeId);
+  const resolved=resolveCanvasDragPosition({x:rawX,y:rawY,targetRect:{left:rawRect.left,top:rawRect.top,right:rawRect.right,bottom:rawRect.bottom},candidates:canvasAlignmentCandidates(id,excludeIds),zoom,preferences:canvasAlignmentPreferences});
   drag.x=resolved.x;drag.y=resolved.y;
-  drag.element.style.left=`${drag.x}px`;drag.element.style.top=`${drag.y}px`;
-  drag.element.style.cursor='grabbing';
+  const deltaX=drag.x-activeItem.startLeft,deltaY=drag.y-activeItem.startTop;
+  for(const item of drag.items||[drag]){
+    item.x=item.startLeft+deltaX;item.y=item.startTop+deltaY;
+    item.element.style.position='relative';item.element.style.left=`${item.x}px`;item.element.style.top=`${item.y}px`;item.element.style.cursor='grabbing';
+  }
   updateCanvasExtent();
-  const finalRect=drag.element.getBoundingClientRect();
+  const finalRect=activeItem.element.getBoundingClientRect();
   const finalGuides=findCanvasAlignment({left:finalRect.left,top:finalRect.top,right:finalRect.right,bottom:finalRect.bottom},canvasAlignmentCandidates(id),{zoom});
   renderCanvasAlignmentGuides(finalGuides);
   event.preventDefault();
@@ -1552,9 +1575,14 @@ function finishCanvasDrag(id,event,cancelled=false){
   if(!drag||drag.nodeId!==id||drag.pointerId!==event.pointerId)return;
   canvasDrag=null;
   try{drag.element.releasePointerCapture(event.pointerId)}catch{}
-  if(cancelled){drag.element.style.position=drag.original.position;drag.element.style.left=drag.original.left;drag.element.style.top=drag.original.top;drag.element.style.cursor=drag.original.cursor}
+  if(cancelled){for(const item of drag.items||[drag]){item.element.style.position=item.original.position;item.element.style.left=item.original.left;item.element.style.top=item.original.top;item.element.style.cursor=item.original.cursor}}
   if(!cancelled&&drag.moved){
-    try{command('responsive.set',{nodeId:id,device:drag.device,patch:{x:`${drag.x}px`,y:`${drag.y}px`}},{render:false})}catch(error){showError(error);return}
+    try{
+      const actions=(drag.items||[drag]).filter(item=>Math.abs(item.x-item.startLeft)>.01||Math.abs(item.y-item.startTop)>.01).map(item=>({type:'responsive.set',payload:{nodeId:item.nodeId,device:drag.device,patch:{x:`${item.x}px`,y:`${item.y}px`}}}));
+      if(actions.length>1)executeBatch(state,actions,{label:'Kijelölt rétegek mozgatása',atomic:true});
+      else if(actions.length===1)execute(state,actions[0]);
+      if(actions.length){queueLocalCrashSnapshot();setStatus(`${actions.length} kijelölt réteg mozgatva a piszkozatban — mentés szükséges.`)}
+    }catch(error){for(const item of drag.items||[drag]){item.element.style.position=item.original.position;item.element.style.left=item.original.left;item.element.style.top=item.original.top;item.element.style.cursor=item.original.cursor}clearCanvasAlignmentGuides();showError(error);render();return}
   }
   clearCanvasAlignmentGuides();
   render();
@@ -1989,7 +2017,7 @@ function renderNode(currentPage,id,managed=false,comparison=null){const node=get
   }
   // Authored Dropdown children belong to its first disclosure panel. Tooltip children remain outside the tooltip role so interactive descendants are accessible.
   const childTarget=node.type==='dropdown'&&isAuthoredContent(node)?el.querySelector(':scope > .creator-content-host > .creator-accordion > details > div')||el:el;
-  for(const child of getChildren(currentPage,id)){const x=renderNode(currentPage,child.id,managed,comparison);if(x)childTarget.append(x)}if(state.selection.primaryId===id&&id!==currentPage.rootId&&!isNodeEffectivelyLocked(currentPage,node)){const handle=document.createElement('button');handle.type='button';handle.className='canvas-resize-handle';handle.dataset.nodeId=id;const inverseZoom=1/(zoom||1);for(const property of ['width','height','minWidth','minHeight'])handle.style[property]=`${26*inverseZoom}px`;handle.style.right=`${-13*inverseZoom}px`;handle.style.bottom=`${-13*inverseZoom}px`;handle.setAttribute('aria-label',`${node.name||node.type} elem átméretezése`);handle.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown');handle.setAttribute('aria-description','Balra és jobbra a szélesség, fel és le a magasság módosul; Shift+nyíl 10 képpont. Alapértelmezett minimum 24 képpont; az Inspector mérethatárai elsőbbséget élveznek. Az oldalarány az Igazítás menüben zárolható; húzáskor a Shift megfordítja a zárolást. Ctrl+Z visszavon, Ctrl+Shift+Z újra végrehajt.');handle.title='Nyilak: 1 px · Shift+nyíl: 10 px · oldalarány: Igazítás menü';handle.onkeydown=e=>resizeCanvasNodeByKeyboard(id,e);handle.onpointerdown=e=>beginCanvasResize(id,e,el);handle.onpointermove=e=>moveCanvasResize(id,e);handle.onpointerup=e=>finishCanvasResize(id,e);handle.onpointercancel=e=>finishCanvasResize(id,e,true);el.append(handle)}el.onpointerdown=e=>{if(inlineEditingId===id)return;if(e.pointerType==='touch'){e.stopPropagation();handleMobilePointerDown(id,e);return}beginCanvasDrag(id,e,el)};el.onpointermove=e=>{if(canvasResize?.nodeId===id){moveCanvasResize(id,e);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId))handleMobilePointerMove(e);else moveCanvasDrag(id,e)};el.onpointerup=e=>{if(canvasResize?.nodeId===id){finishCanvasResize(id,e);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId)){e.stopPropagation();handleMobilePointerUp(id,e);return}finishCanvasDrag(id,e)};el.onpointercancel=e=>{if(canvasResize?.nodeId===id){finishCanvasResize(id,e,true);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId))handleMobilePointerCancel(e);else finishCanvasDrag(id,e,true)};el.onclick=e=>{e.stopPropagation();if(isAuthoredContent(node)&&e.target.closest('.creator-content-host')&&e.target.closest('button,summary,video,audio'))return;if(inlineEditingId===id)return;if(mobileTouch.active&&mobileTouch.suppressClick){mobileTouch.suppressClick=false;return}selectNodeInteraction(id,e)};return el}
+  for(const child of getChildren(currentPage,id)){const x=renderNode(currentPage,child.id,managed,comparison);if(x)childTarget.append(x)}if(state.selection.primaryId===id&&id!==currentPage.rootId&&!isNodeEffectivelyLocked(currentPage,node)){const handle=document.createElement('button');handle.type='button';handle.className='canvas-resize-handle';handle.dataset.nodeId=id;const inverseZoom=1/(zoom||1);for(const property of ['width','height','minWidth','minHeight'])handle.style[property]=`${26*inverseZoom}px`;handle.style.right=`${-13*inverseZoom}px`;handle.style.bottom=`${-13*inverseZoom}px`;handle.setAttribute('aria-label',`${node.name||node.type} elem átméretezése`);handle.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown');handle.setAttribute('aria-description','Balra és jobbra a szélesség, fel és le a magasság módosul; Shift+nyíl 10 képpont. Alapértelmezett minimum 24 képpont; az Inspector mérethatárai elsőbbséget élveznek. Az oldalarány az Igazítás menüben zárolható; húzáskor a Shift megfordítja a zárolást. Ctrl+Z visszavon, Ctrl+Shift+Z újra végrehajt.');handle.title='Nyilak: 1 px · Shift+nyíl: 10 px · oldalarány: Igazítás menü';handle.onkeydown=e=>resizeCanvasNodeByKeyboard(id,e);handle.onpointerdown=e=>beginCanvasResize(id,e,el);handle.onpointermove=e=>moveCanvasResize(id,e);handle.onpointerup=e=>finishCanvasResize(id,e);handle.onpointercancel=e=>finishCanvasResize(id,e,true);el.append(handle)}el.onpointerdown=e=>{if(inlineEditingId===id)return;if(e.pointerType==='touch'){e.stopPropagation();handleMobilePointerDown(id,e);return}beginCanvasDrag(id,e,el)};el.onpointermove=e=>{if(canvasResize?.nodeId===id){moveCanvasResize(id,e);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId))handleMobilePointerMove(e);else moveCanvasDrag(id,e)};el.onpointerup=e=>{if(canvasResize?.nodeId===id){finishCanvasResize(id,e);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId)){e.stopPropagation();handleMobilePointerUp(id,e);return}finishCanvasDrag(id,e)};el.onpointercancel=e=>{if(canvasResize?.nodeId===id){finishCanvasResize(id,e,true);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId))handleMobilePointerCancel(e);else finishCanvasDrag(id,e,true)};el.onclick=e=>{e.stopPropagation();if(suppressCanvasDragClick){suppressCanvasDragClick=false;if(canvasDragClickTimer){clearTimeout(canvasDragClickTimer);canvasDragClickTimer=null}return}if(isAuthoredContent(node)&&e.target.closest('.creator-content-host')&&e.target.closest('button,summary,video,audio'))return;if(inlineEditingId===id)return;if(mobileTouch.active&&mobileTouch.suppressClick){mobileTouch.suppressClick=false;return}selectNodeInteraction(id,e)};return el}
 
 function removeStructureGapOverlay(target){target?.querySelector(':scope > .structure-gap-overlay')?.remove()}
 function renderStructureGapOverlay(target,nodes){

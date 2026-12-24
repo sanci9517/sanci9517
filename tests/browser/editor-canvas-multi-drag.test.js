@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+import {chromium} from 'playwright';
+import {createDocument,createNode,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261224-editor-group-drag-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261224-editor-group-drag-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261224-editor-group-drag-v1';
+
+const publicRoot=resolve(import.meta.dirname,'../../public');
+
+test('Canvas drag moves an unlocked multi-selection as one undoable draft batch',async t=>{
+  const state=createEditorState(createDocument()),page=activePage(state),pageId=page.id,rootId=page.rootId;
+  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId,name:'Első csoporttag'}});
+  const firstId=state.selection.primaryId;
+  execute(state,{type:'responsive.set',payload:{nodeId:firstId,device:'desktop',patch:{x:'20px',y:'30px'}}});
+  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId,name:'Második csoporttag'}});
+  const secondId=state.selection.primaryId;
+  execute(state,{type:'responsive.set',payload:{nodeId:secondId,device:'desktop',patch:{x:'140px',y:'70px'}}});
+  const locked=createNode(NODE_TYPES.TEXT,{name:'Zárolt csoporttag',parentId:rootId,locked:true});
+  page.nodes[locked.id]=locked;page.nodes[rootId].children.push(locked.id);
+  execute(state,{type:'selection.set',payload:{ids:[firstId],primaryId:firstId}});
+
+  let draft=structuredClone(state.document),published=structuredClone(draft),revision=1;
+  const writes=[],errors=[];
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data));};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'canvas-group-drag',title:'Csoportos vászonmozgatás',content:draft,revision,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+revision,version:revision}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);writes.push(request);draft=structuredClone(request.document);revision++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{pageId,version:revision,revisionId:'revision-'+revision,published:Boolean(request.publish)}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'canvas-group-drag',title:'Csoportos vászonmozgatás',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/public/schedule')return json({ok:true,data:[]});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'SANCI9517'}});
+    const file=resolve(publicRoot,'.'+url.pathname);
+    if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const editor=await browser.newPage({viewport:{width:2560,height:900}});
+  editor.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push(error.message));
+  await editor.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
+  await editor.locator(`.node[data-node-id="${firstId}"]`).waitFor();
+  await editor.waitForFunction(()=>typeof window.sanciEditor?.showLeftTab==='function'&&document.querySelector('#saveStatus')?.textContent==='Mentve');
+  await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+  await editor.locator(`.layer-row[data-node-id="${firstId}"]`).click();
+  await editor.locator(`.layer-row[data-node-id="${secondId}"]`).click({modifiers:['Control']});
+  assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Második csoporttag kijelölve, 2 elem a kijelölésben');
+
+  await editor.locator(`.layer-row[data-node-id="${locked.id}"]`).click({modifiers:['Control']});
+  assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Zárolt csoporttag kijelölve, 3 elem a kijelölésben');
+  await editor.locator(`.layer-row[data-node-id="${firstId}"]`).click({modifiers:['Shift']});
+  assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Első csoporttag kijelölve, 3 elem a kijelölésben');
+  const blockedHandle=editor.locator(`.canvas-keyboard-move[data-node-id="${firstId}"]`);await blockedHandle.scrollIntoViewIfNeeded();const blockedBox=await blockedHandle.boundingBox();
+  const blockedStart={x:blockedBox.x+blockedBox.width/2,y:blockedBox.y+blockedBox.height/2};
+  await editor.mouse.move(blockedStart.x,blockedStart.y);
+  await editor.mouse.down();await editor.mouse.move(blockedStart.x+35,blockedStart.y+25,{steps:3});await editor.mouse.up();
+  await editor.waitForTimeout(20);
+  assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Első csoporttag kijelölve, 3 elem a kijelölésben','a rejected gesture keeps the complete selection intact');
+  assert.deepEqual(await editor.locator(`.node[data-node-id="${firstId}"]`).evaluate(el=>({x:el.style.left,y:el.style.top})),{x:'20px',y:'30px'});
+  assert.deepEqual(await editor.locator(`.node[data-node-id="${secondId}"]`).evaluate(el=>({x:el.style.left,y:el.style.top})),{x:'140px',y:'70px'});
+  assert.equal(writes.length,0,'rejecting a locked group never writes or partially previews geometry');
+  await editor.waitForTimeout(20);
+  await editor.locator(`.layer-row[data-node-id="${firstId}"]`).click();
+  await editor.locator(`.layer-row[data-node-id="${secondId}"]`).click({modifiers:['Control']});
+
+  const geometry=id=>editor.locator(`.node[data-node-id="${id}"]`).evaluate(el=>({x:el.style.left,y:el.style.top}));
+  assert.deepEqual(await geometry(firstId),{x:'20px',y:'30px'});
+  assert.deepEqual(await geometry(secondId),{x:'140px',y:'70px'});
+  const moveHandle=editor.locator(`.canvas-keyboard-move[data-node-id="${secondId}"]`);await moveHandle.scrollIntoViewIfNeeded();const box=await moveHandle.boundingBox();
+  const start={x:box.x+box.width/2,y:box.y+box.height/2};
+  await editor.mouse.move(start.x,start.y);
+  await editor.mouse.down();await editor.mouse.move(start.x+48,start.y+32,{steps:5});await editor.mouse.up();
+  const afterFirst=await geometry(firstId),afterSecond=await geometry(secondId);
+  assert.ok(Number.parseFloat(afterFirst.x)>20&&Number.parseFloat(afterSecond.x)>140,`the whole selection moved to the right (${JSON.stringify({afterFirst,afterSecond,box})})`);
+  assert.ok(Number.parseFloat(afterFirst.y)>30&&Number.parseFloat(afterSecond.y)>70,'the whole selection moved down');
+  assert.ok(Math.abs((Number.parseFloat(afterFirst.x)-20)-(Number.parseFloat(afterSecond.x)-140))<0.02,'both selected nodes receive the same horizontal movement');
+  assert.ok(Math.abs((Number.parseFloat(afterFirst.y)-30)-(Number.parseFloat(afterSecond.y)-70))<0.02,'both selected nodes receive the same vertical movement');
+  assert.equal(writes.length,0,'pointer movement remains local to the unsaved Page Model');
+  assert.deepEqual(published.pages[pageId].nodes[firstId].responsive.desktop,{x:'20px',y:'30px'});
+  assert.deepEqual(published.pages[pageId].nodes[secondId].responsive.desktop,{x:'140px',y:'70px'});
+
+  await editor.keyboard.press('Control+z');
+  await editor.waitForFunction(ids=>document.querySelector(`.node[data-node-id="${CSS.escape(ids[0])}"]`)?.style.left==='20px'&&document.querySelector(`.node[data-node-id="${CSS.escape(ids[1])}"]`)?.style.left==='140px',[firstId,secondId]);
+  await editor.keyboard.press('Control+Shift+z');
+  await editor.waitForFunction(ids=>document.querySelector(`.node[data-node-id="${CSS.escape(ids[0])}"]`)?.style.left!=='20px'&&document.querySelector(`.node[data-node-id="${CSS.escape(ids[1])}"]`)?.style.left!=='140px',[firstId,secondId]);
+  assert.equal(writes.length,0,'batch Undo/Redo never saves or publishes');
+  await editor.locator('#save').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(writes.length,1);assert.equal(writes[0].publish,false,'Save remains a draft-only request');
+  assert.notDeepEqual(draft.pages[pageId].nodes[firstId].responsive.desktop,published.pages[pageId].nodes[firstId].responsive.desktop);
+  assert.notDeepEqual(draft.pages[pageId].nodes[secondId].responsive.desktop,published.pages[pageId].nodes[secondId].responsive.desktop);
+  assert.deepEqual(errors,[]);
+});
