@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "feature": "77.44.7.D / D-06 / EDT-006 — desktop Canvas selection clear and Escape",
+  "status": "PARTIAL_IMPLEMENTATION_NOT_ACCEPTED",
+  "source_base": "1ffca24a98d9c6fa6759265de44bc168cdd87832",
+  "source_commit": "4422ec7b33b4d9d88cc4294fe6a36fd0f49723de",
+  "implemented": [
+    "Blank Canvas click clears the current selection without changing the Page Model or Save/Publish state.",
+    "Desktop Escape clears the active selection, except when an editable control or workspace panel button owns Escape; panel Escape still closes the panel and restores focus.",
+    "Layer Search keyboard interaction does not clear the Canvas selection."
+  ],
+  "verification": {
+    "canvas_multi_drag_browser": "PASS — 2/2 targeted Chromium tests",
+    "mobile_workspace_focus_browser": "PASS — 1/1 targeted Chromium test",
+    "full_editor_suite": "PASS — npm run test:editor, 798/798",
+    "typecheck": "PASS — npm run typecheck",
+    "app_syntax": "PASS — node --check public/editor-v2/app.js",
+    "public_asset_cache_bust": "PASS — 20/20",
+    "plan_contract": "PASS — 22/22",
+    "feature_traceability": "PASS — 396/396 mappings; functional acceptance remains open",
+    "canonical_plan_audit": "PASS — one active cursor, 77.44.7.D remains OPEN",
+    "git_diff_check": "PASS"
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "commit": "4422ec7b33b4d9d88cc4294fe6a36fd0f49723de",
+    "ci": {
+      "editor_core": "PASS — run 51654338010; failed shard 2 was rerun as job 159672085759 and succeeded; all final Editor Core jobs succeeded",
+      "f0_baseline_checks": "PASS — run 51654337990",
+      "canonical_plan_active_point_audit": "PASS — run 51654338043",
+      "canonical_creator_platform_plan": "PASS — run 51654338072",
+      "production_worker_source_smoke": "PASS — run 51654338108",
+      "twitch_integration_check": "PASS — run 51654338238"
+    },
+    "worker_deployment_id": "866ee579-da6e-49f6-b4f1-5421816ca6f5",
+    "worker_version_id": "c3bf86e3-0320-4679-a368-8ca907af9974",
+    "traffic_percent": 100,
+    "production_source_smoke": "PASS — production health and changed public asset source hashes verified",
+    "d1_preflight": {
+      "method": "Cloudflare D1 Query API, SELECT-only",
+      "rows_read": 8,
+      "rows_written": 0,
+      "changed_db": false,
+      "result": "PASS — latest migration ledger rows read; no production write"
+    },
+    "wrangler_dry_run": "PASS — npm run deploy:safe -- --dry-run; migration safety gate passed; 578 assets, 3488.43 KiB / 761 KiB gzip",
+    "first_editor_core_attempt": "A shared browser run hit an unrelated 5-second consent wait timeout in editor-twitch-chat.test.js; its isolated local test passed 1/1, and the failed hosted shard retry succeeded."
+  },
+  "scope_limits": [
+    "This evidence covers the targeted desktop selection-clear and Escape slice only. EDT-006, D-06, D-01–D-07, 77.44.7.D and full Visual Editor acceptance remain OPEN / NOT CERTIFIED.",
+    "The automated run does not replace the deferred two-tenant desktop/mobile manual acceptance.",
+    "No production D1 write, migration, R2 operation or content publication occurred. Save and Publish remain separate."
+  ]
+}

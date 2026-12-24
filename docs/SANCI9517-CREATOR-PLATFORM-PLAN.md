@@ -195,6 +195,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 - **EDT-039:** Page Action guards; exact CI/production PASS; D-06 OPEN. [Evidence](evidence/editor-d06-page-action-widget-target-type-guards-2026-12-18.md).
 - **EDT-001/002:** hierarchy fail-closed; Save ≠ Publish; EDT PARTIAL/D-06 OPEN. [Release](evidence/editor-edt001-page-model-hierarchy-2026-12-18.md), [CI](evidence/editor-ci-200px-menu-overflow-2026-12-18.md).
 - **EDT-003–007:** history 15/15; viewport 2/2 PASS; IDs OPEN. [Evidence](evidence/editor-edt007-viewport-selection-preservation-2026-12-18.md).
+- **EDT-006:** desktop blank-Canvas click and Escape clear selection; Escape remains owned by editable controls and panel buttons. Browser tests, full Editor 798/798, exact-SHA CI and production source smoke PASS. [Release evidence](evidence/editor-d06-selection-escape-2026-12-24.json). Targeted slice only; D-06 and full Editor remain OPEN / NOT CERTIFIED.
 - **EDT-037:** announcement 4/4; CI 12/12; Worker 100%. [Evidence](evidence/editor-edt037-canvas-selection-announcement-2026-12-18.md).
 - **EDT-008/009:** scoped move/resize browser E2E 5/5 PASS; full acceptance OPEN. [Evidence](evidence/editor-d06-canvas-geometry-2026-12-19.md).
 - **D-06:** media/24 icons/font fallback partial. [Media](evidence/editor-d06-responsive-srcset-2026-12-22.md), [icons](evidence/d06-icons-2026-12-22.md), [RES-013](evidence/editor-d06-res013-font-registry-2026-12-22.md).

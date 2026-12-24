@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261224191825-3e70d6b5",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-24T19:18:25.970Z",
+  "finished_at": "2026-12-24T19:54:22.381Z",
+  "wall_seconds": 2156,
+  "paused_seconds": 0,
+  "measured_seconds": 2156,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-006 Canvas selection clear and Escape behavior fixed, exact-SHA CI and production release verified",
+  "evidence": [
+    "docs/evidence/editor-d06-selection-escape-2026-12-24.json"
+  ],
+  "checks": "Canvas multi-drag 2/2; mobile focus 1/1; Editor 798/798; typecheck; cache 20/20; plan contract 22/22; traceability 396/396; exact-SHA CI workflows PASS; production smoke PASS",
+  "started_revision": "cb8682656e40478b8113a9359013c01234c159ea",
+  "finished_revision": "4422ec7b33b4d9d88cc4294fe6a36fd0f49723de",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
