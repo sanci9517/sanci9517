@@ -24,6 +24,7 @@ Runtime commit: `d4bbedbdbe0f3fb5f5a81a0fb9be2fab35c4e533`, fast-forward a `v2/f
 - Runtime commit `d4bbedbdbe0f3fb5f5a81a0fb9be2fab35c4e533`; Editor Core #4615, F0 #2888, Twitch Integration #3985, Production Worker source smoke #1084, Canonical Creator Plan #1845 és Active Point Audit #1387.
 - A Core #4615 sikertelen volt a `creator-editor-page-lifecycle-regression` teardown versenyénél: `mf.dispose()` megsemmisíthette a még élő Playwright route által használt D1 stubot. A layout-parity shard és a többi workflow PASS.
 - A teardown sorrend javítása három egymást követő helyi futáson PASS. A fix exact-SHA CI-je a javító commit után következik; addig a CI kapu nincs lezárva.
+- Javító tesztcommit `d6f78e313154c111f4e15c7b77243c0a81eaccb6`: a Core újrafutott; a Canonical Plan kapu a terv 60,052 bájtos méretét utasította el (felső határ 60,000). A rövid állapotsor csökkentése után a következő exact-SHA CI még függő.
 - Automatikus Worker deployment `526f70f6-9bd3-490b-aad9-18ccac5a98f2`: verzió `246329b7-5459-4ea5-91c0-3a8f6fa0d6d0`, 100% forgalom.
 - Production `/api/health`: HTTP 200, `ok:true`.
 - Éles és helyi SHA-256 egyezés: `structure-diagnostics.js` `507c5c5f330b0267901ed9676b3e16b8eb54a7cfbd721c69a3761f6639c8c930`; `app.js` `6c29b41e4a05d3fbb72fdfd963a2c6ad811a7421ec3f66f36d6f4c854c5013cc`; `page-renderer.js` `b59b15d592748a65c4f9ea36b2654606beabb6d7d1939257be96a0d16c0929af`.
