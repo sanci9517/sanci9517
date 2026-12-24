@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261224044042-944da535",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-24T04:40:42.441Z",
+  "finished_at": "2026-12-24T04:50:32.031Z",
+  "wall_seconds": 590,
+  "paused_seconds": 0,
+  "measured_seconds": 590,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "D-06 parity expanded to authored text, surface, border, radius, shadow and decoration styles; full exact-SHA CI and Worker source verification passed.",
+  "evidence": [
+    "docs/evidence/editor-d06-authored-visual-style-parity-2026-12-24.md",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "typecheck; Editor 794/794; Chromium 9/9; WEB-013 165/165; F0 #2885; Core #4612; Twitch #3982; source smoke #1082; Worker 100%; health 200; exact asset SHA",
+  "started_revision": "ba165f0552031855aa09c59245e54e5654765b0b",
+  "finished_revision": "1ea32f48379623072869914cfac944750e20d27c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
