@@ -115,6 +115,15 @@ test('canvas resize respects authored constraints and an accessible session-only
   await handle.focus();await desktop.keyboard.press('Shift+ArrowRight');await assertSize(desktop,156,104);
   await desktop.keyboard.press('Control+z');await assertSize(desktop,120,80); // a bound-blocked no-op must not create history
   await desktop.keyboard.press('Control+Shift+z');await assertSize(desktop,156,104);
+  // Escape aborts an in-flight pointer resize, restoring the transient preview
+  // before any Page Model command or Save can run.
+  const desktopBeforeEscapeResize=await size(desktop),escapeResizeRect=await handle.boundingBox(),escapeResizePointerId=992;
+  const escapeResizeStart={x:escapeResizeRect.x+escapeResizeRect.width/2,y:escapeResizeRect.y+escapeResizeRect.height/2};
+  await handle.evaluate((el,{x,y,pointerId})=>el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:x,clientY:y})),{...escapeResizeStart,pointerId:escapeResizePointerId});
+  await desktop.locator(nodeSelector).evaluate((el,{x,y,pointerId})=>el.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:x+36,clientY:y+12})),{...escapeResizeStart,pointerId:escapeResizePointerId});
+  const transientEscapeResize=await size(desktop);assert.ok(transientEscapeResize.width>120&&transientEscapeResize.height>80,'Escape test starts with a real transient resize preview');
+  await desktop.keyboard.press('Escape');await assertSize(desktop,desktopBeforeEscapeResize.width,desktopBeforeEscapeResize.height);
+  assert.equal(writes.length,0,'Escape resize cancellation remains draft-only and does not call Save');
   // Changing the responsive device during a live pointer preview cancels the
   // gesture before its stale pointerup can commit geometry to either device.
   const desktopBeforeViewportResize=await size(desktop);

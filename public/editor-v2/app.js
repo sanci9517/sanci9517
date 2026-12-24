@@ -5758,6 +5758,12 @@ document.addEventListener('DOMContentLoaded',()=>{
      return;
    }
    if(e.key==='Escape'&&mobileTouch.active){e.preventDefault();cancelMobileMultiSelect();return}
+   if(e.key==='Escape'&&!e.defaultPrevented&&(canvasDrag||canvasResize)){
+     e.preventDefault();e.stopPropagation();
+     if(canvasDrag){const drag=canvasDrag;finishCanvasDrag(drag.nodeId,{pointerId:drag.pointerId},true)}
+     else if(canvasResize){const resize=canvasResize;finishCanvasResize(resize.nodeId,{pointerId:resize.pointerId},true)}
+     return;
+   }
    if(e.key==='Escape'&&!e.defaultPrevented&&state?.selection?.ids?.length){
      const target=e.target instanceof Element?e.target:null;
      if(!target?.closest('button,[role="button"],input,textarea,select,[contenteditable="true"],[role="textbox"],[role="combobox"],[role="dialog"],dialog,[role="menu"],details[open],[data-escape-scope]')){

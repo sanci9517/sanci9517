@@ -96,6 +96,20 @@ test('Canvas drag moves an unlocked multi-selection as one undoable draft batch'
   assert.deepEqual(await geometry(firstId),{x:'20px',y:'30px'});
   assert.deepEqual(await geometry(secondId),{x:'140px',y:'70px'});
   const groupBeforeCancel=[await geometry(firstId),await geometry(secondId)];
+  const escapePreview=await editor.locator('.node[data-node-id="'+secondId+'"]').evaluate(el=>{
+    const rect=el.getBoundingClientRect(),pointerId=992,base={bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2};
+    el.dispatchEvent(new PointerEvent('pointerdown',base));
+    el.dispatchEvent(new PointerEvent('pointermove',{...base,clientX:base.clientX+52,clientY:base.clientY+28}));
+    return {x:el.style.left,y:el.style.top};
+  });
+  assert.notDeepEqual(escapePreview,groupBeforeCancel[1],'Escape scenario starts with a transient multi-selection preview');
+  await editor.keyboard.press('Escape');
+  await editor.waitForFunction(ids=>ids.every((id,index)=>{
+    const element=document.querySelector('.node[data-node-id="'+CSS.escape(id)+'"]'),expected=index===0?{x:'20px',y:'30px'}:{x:'140px',y:'70px'};
+    return element?.style.left===expected.x&&element?.style.top===expected.y;
+  }),[firstId,secondId]);
+  assert.equal(await editor.locator('#canvas .node.selected').count(),2,'Escape cancels an active drag without clearing group selection');
+  assert.equal(writes.length,0,'Escape cancellation never persists a transient group position');
   const cancelledPreview=await editor.locator(`.node[data-node-id="${secondId}"]`).evaluate(el=>{
     const rect=el.getBoundingClientRect(),pointerId=991,base={bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2};
     el.dispatchEvent(new PointerEvent('pointerdown',base));
