@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-test-only-evidence-not-acceptance",
+  "task": "77.44.7.D",
+  "feature": "EDT-006 selected-group pointer cancellation and zoom-scaled drag",
+  "status": "TARGETED_TEST_PASS_NOT_ACCEPTED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_base": "8cf7e53eca43fe9b3927463a97021932d0133046",
+  "source_commit": "88b4eb76a7f2de1050ebeca40bbee443b8c1869a",
+  "implemented": [
+    "Added a real-Chromium group pointer-cancel regression proving that every selected root returns to its exact original geometry and no API write occurs.",
+    "Ran multi-root drag at a non-default Canvas zoom and verified the selected roots retain one shared movement delta.",
+    "Retained the earlier nested ancestor/descendant normalization and Undo regression in the same focused browser test file."
+  ],
+  "checks": {
+    "focused_browser": "PASS — node --test tests/browser/editor-canvas-multi-drag.test.js; 2/2.",
+    "github_actions": {
+      "Editor Core Test": "SUCCESS — run 51648809122; main job and all 16 layout shards passed, including isolated media integration.",
+      "F0 baseline checks": "SUCCESS — run 51648809225.",
+      "Twitch Integration Check": "SUCCESS — run 51648809062; staging deploy step was skipped."
+    }
+  },
+  "release": {
+    "change_kind": "Test-only; no public runtime source changed and no Worker deployment was triggered.",
+    "worker_deployment_id": "282d4e16-28ff-49ee-a38c-361b9210740f",
+    "worker_version_id": "b1ba56c9-1a2f-4d28-b498-1b4b96c3b2ac",
+    "traffic_percent": 100,
+    "worker_state": "No deployment was requested by this test-only batch."
+  },
+  "acceptance": "This evidence does not certify EDT-006, D-06, 77.44.7.D or the Visual Editor. Consolidated authenticated desktop/mobile manual acceptance remains deferred.",
+  "cost": "No production D1/R2 operation, new service, paid upgrade or new paid spend."
+}
