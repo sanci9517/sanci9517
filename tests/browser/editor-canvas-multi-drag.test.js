@@ -126,6 +126,23 @@ test('Canvas drag moves an unlocked multi-selection as one undoable draft batch'
   }),[firstId,secondId]);
   assert.deepEqual([await geometry(firstId),await geometry(secondId)],groupBeforeCancel,'pointercancel restores every selected root atomically');
   assert.equal(writes.length,0,'pointercancel never writes the group preview');
+  const beforeLostCapture=[await geometry(firstId),await geometry(secondId)];
+  const captureNode=editor.locator(`.node[data-node-id="${secondId}"]`),captureBox=await captureNode.boundingBox();
+  await captureNode.evaluate(el=>el.addEventListener('pointerdown',event=>{window.__canvasLostCapturePointerId=event.pointerId},{once:true}));
+  await editor.mouse.move(captureBox.x+captureBox.width/2,captureBox.y+captureBox.height/2);
+  await editor.mouse.down();await editor.mouse.move(captureBox.x+captureBox.width/2+48,captureBox.y+captureBox.height/2+32,{steps:4});
+  assert.notDeepEqual(await geometry(secondId),beforeLostCapture[1],'native pointer drag creates a preview before capture is lost');
+  const lostCapturePointerId=await editor.evaluate(()=>window.__canvasLostCapturePointerId);
+  assert.equal(await captureNode.evaluate((el,id)=>el.hasPointerCapture(id),lostCapturePointerId),true,'the Canvas node owns native pointer capture during the drag');
+  await captureNode.evaluate((el,id)=>el.dispatchEvent(new PointerEvent('lostpointercapture',{bubbles:true,pointerId:id,pointerType:'mouse'})),lostCapturePointerId);
+  await editor.waitForFunction(ids=>ids.every((id,index)=>{
+    const element=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`),expected=index===0?{x:'20px',y:'30px'}:{x:'140px',y:'70px'};
+    return element?.style.left===expected.x&&element?.style.top===expected.y;
+  }),[firstId,secondId]);
+  await editor.mouse.up();
+  assert.deepEqual([await geometry(firstId),await geometry(secondId)],beforeLostCapture,'lostpointercapture restores the complete group geometry');
+  assert.equal(await editor.locator('#canvas .node.selected').count(),2,'lostpointercapture preserves group selection');
+  assert.equal(writes.length,0,'lostpointercapture never writes the group preview');
   await editor.locator('#zoomIn').click();await editor.locator('#zoomIn').click();
   const moveHandle=editor.locator(`.canvas-keyboard-move[data-node-id="${secondId}"]`);await moveHandle.scrollIntoViewIfNeeded();const box=await moveHandle.boundingBox();
   const start={x:box.x+box.width/2,y:box.y+box.height/2};

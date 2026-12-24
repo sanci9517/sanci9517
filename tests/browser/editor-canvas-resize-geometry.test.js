@@ -124,6 +124,17 @@ test('canvas resize respects authored constraints and an accessible session-only
   const transientEscapeResize=await size(desktop);assert.ok(transientEscapeResize.width>120&&transientEscapeResize.height>80,'Escape test starts with a real transient resize preview');
   await desktop.keyboard.press('Escape');await assertSize(desktop,desktopBeforeEscapeResize.width,desktopBeforeEscapeResize.height);
   assert.equal(writes.length,0,'Escape resize cancellation remains draft-only and does not call Save');
+  const beforeLostCaptureResize=await size(desktop),lostCaptureHandle=desktop.locator(handleSelector),lostCapturePoint=await dragPoint(desktop);
+  await lostCaptureHandle.evaluate(el=>el.addEventListener('pointerdown',event=>{window.__resizeLostCapturePointerId=event.pointerId},{once:true}));
+  await desktop.mouse.move(lostCapturePoint.x,lostCapturePoint.y);
+  await desktop.mouse.down();await desktop.mouse.move(lostCapturePoint.x-36*lostCapturePoint.scale,lostCapturePoint.y-18*lostCapturePoint.scale,{steps:4});
+  const lostCapturePreview=await size(desktop);assert.ok(lostCapturePreview.width<beforeLostCaptureResize.width,'native resize creates a preview before capture is lost');
+  const resizeLostCapturePointerId=await desktop.evaluate(()=>window.__resizeLostCapturePointerId);
+  assert.equal(await lostCaptureHandle.evaluate((el,id)=>el.hasPointerCapture(id),resizeLostCapturePointerId),true,'the resize handle owns native pointer capture during resize');
+  await lostCaptureHandle.evaluate((el,id)=>el.dispatchEvent(new PointerEvent('lostpointercapture',{bubbles:true,pointerId:id,pointerType:'mouse'})),resizeLostCapturePointerId);
+  await assertSize(desktop,beforeLostCaptureResize.width,beforeLostCaptureResize.height);
+  await desktop.mouse.up();
+  assert.equal(writes.length,0,'lostpointercapture resize rollback does not call Save');
   // Changing the responsive device during a live pointer preview cancels the
   // gesture before its stale pointerup can commit geometry to either device.
   const desktopBeforeViewportResize=await size(desktop);
