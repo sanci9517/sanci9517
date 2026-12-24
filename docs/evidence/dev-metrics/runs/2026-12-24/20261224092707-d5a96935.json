@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261224092707-d5a96935",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-24T09:27:07.687Z",
+  "finished_at": "2026-12-24T09:30:25.041Z",
+  "wall_seconds": 197,
+  "paused_seconds": 0,
+  "measured_seconds": 197,
+  "status": "partial",
+  "kind": "test",
+  "summary": "D-06 node clipboard test confirms keyboard copy/paste without Clipboard API and tenant isolation; owner release context recorded; admin login remains unverified",
+  "evidence": [
+    "tests/browser/editor-node-clipboard.test.js:3/3-PASS",
+    "docs/evidence/editor-d06-node-clipboard-browser-2026-12-24.md",
+    "docs/evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md"
+  ],
+  "checks": "Clipboard Chromium 3/3 PASS; plan-contract 22/22; canonical PASS; traceability 396/396; active-point PASS; plan 59985 bytes; diff-check PASS; no runtime/deploy",
+  "started_revision": "33df7f43175b22cb1885901b2ad769b12c87666e",
+  "finished_revision": "33df7f43175b22cb1885901b2ad769b12c87666e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
