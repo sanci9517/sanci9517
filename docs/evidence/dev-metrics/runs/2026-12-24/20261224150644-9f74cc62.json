@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261224150644-9f74cc62",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-24T15:06:44.878Z",
+  "finished_at": "2026-12-24T15:07:07.811Z",
+  "wall_seconds": 23,
+  "paused_seconds": 0,
+  "measured_seconds": 23,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Updated the canonical D-06 status header to the latest exact-source runtime/CI evidence and corrected the old manual-list version caveat. Full D-06 remains open; 40 EDT entries are partial and Aszi production admin login is unverified.",
+  "evidence": [
+    "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md",
+    "docs/evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md"
+  ],
+  "checks": "plan-contract 22/22 PASS; traceability 396/396 PASS; git diff --check PASS; header remains below 60000-byte cap; no runtime source changed",
+  "started_revision": "e8b293f1db591db6f9eb4ae98cd9cd51fba5695f",
+  "finished_revision": "e8b293f1db591db6f9eb4ae98cd9cd51fba5695f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

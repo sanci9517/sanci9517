@@ -4,13 +4,10 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**D-06 layout:** Core 795/795; browser 9/9; CI/Worker PASS. [Evidence](evidence/editor-d06-inspector-layout-style-parity-2026-12-24.md).
-**D-06 Creator:** teardown; 600010, média/MED-10 suite 3/3 PASS; runtime unchanged. [Evidence](evidence/editor-d06-creator-workspace-test-cleanup-2026-12-24.md).
-**D-06 regression (12/24):** preview 9/9, X-ray 2/2, clipboard 3/3, new Creator page 1/1. [Evidence](evidence/editor-d06-create-draft-automated-2026-12-24.md).
-
+**D-06 current runtime:** `c6b96d4` / Worker `56b1e9d9-c3e0-4f0a-956f-6fe623db0911` 100%; health + asset SHA PASS; Editor 798/798, media 151/151; exact-SHA CI PASS. [Evidence](evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md).
+**D-06 browser slices:** two-tenant SVG lifecycle 1/1; preview 9/9, X-ray 2/2, clipboard 3/3, new Creator page 1/1. [Evidence](evidence/editor-d06-create-draft-automated-2026-12-24.md).
+**12/24 kézi lista:** a tulajdonos minden sort PASS-nak jelentett; a lista korábbi source-verziót nevez meg, Aszi éles adminbelépése UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
 **2026-12-23 — Turnstile 600010:** [diagnosztika](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
-**12/24 kézi lista:** tulajdonosi PASS; source `d4bbedbd`, Worker `246329b7-5459-4ea5-91c0-3a8f6fa0d6d0` 100%; health + 5 oldal 200; admin login UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
-**2026-12-24 — D-06 SVG ikon:** tenant-médiatár, sanitizer, renderer/archive; 23/23, Editor 792/792, exact CI + Worker `a54c66fe` 100% PASS; migráció nélkül. [Evidence](evidence/editor-d06-custom-svg-icon-2026-12-24.md). D-06 OPEN.
 
 **2026-12-23 — D-06 látogatói állapot:** [owner acceptance](evidence/editor-d06-owner-acceptance-2026-12-23.md). D-06 OPEN.
 
