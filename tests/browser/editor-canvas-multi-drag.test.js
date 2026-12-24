@@ -79,6 +79,24 @@ test('Canvas drag moves an unlocked multi-selection as one undoable draft batch'
   const geometry=id=>editor.locator(`.node[data-node-id="${id}"]`).evaluate(el=>({x:el.style.left,y:el.style.top}));
   assert.deepEqual(await geometry(firstId),{x:'20px',y:'30px'});
   assert.deepEqual(await geometry(secondId),{x:'140px',y:'70px'});
+  const groupBeforeCancel=[await geometry(firstId),await geometry(secondId)];
+  const cancelledPreview=await editor.locator(`.node[data-node-id="${secondId}"]`).evaluate(el=>{
+    const rect=el.getBoundingClientRect(),pointerId=991,base={bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2};
+    el.dispatchEvent(new PointerEvent('pointerdown',base));
+    el.dispatchEvent(new PointerEvent('pointermove',{...base,clientX:base.clientX+64,clientY:base.clientY+40}));
+    return {x:el.style.left,y:el.style.top};
+  });
+  assert.notDeepEqual(cancelledPreview,groupBeforeCancel[1],'group pointer movement first creates a transient preview');
+  await editor.locator(`.node[data-node-id="${secondId}"]`).evaluate(el=>{
+    const rect=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:991,pointerType:'mouse',button:0,clientX:rect.left,clientY:rect.top}));
+  });
+  await editor.waitForFunction(ids=>ids.every((id,index)=>{
+    const element=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`),expected=index===0?{x:'20px',y:'30px'}:{x:'140px',y:'70px'};
+    return element?.style.left===expected.x&&element?.style.top===expected.y;
+  }),[firstId,secondId]);
+  assert.deepEqual([await geometry(firstId),await geometry(secondId)],groupBeforeCancel,'pointercancel restores every selected root atomically');
+  assert.equal(writes.length,0,'pointercancel never writes the group preview');
+  await editor.locator('#zoomIn').click();await editor.locator('#zoomIn').click();
   const moveHandle=editor.locator(`.canvas-keyboard-move[data-node-id="${secondId}"]`);await moveHandle.scrollIntoViewIfNeeded();const box=await moveHandle.boundingBox();
   const start={x:box.x+box.width/2,y:box.y+box.height/2};
   await editor.mouse.move(start.x,start.y);
@@ -86,8 +104,8 @@ test('Canvas drag moves an unlocked multi-selection as one undoable draft batch'
   const afterFirst=await geometry(firstId),afterSecond=await geometry(secondId);
   assert.ok(Number.parseFloat(afterFirst.x)>20&&Number.parseFloat(afterSecond.x)>140,`the whole selection moved to the right (${JSON.stringify({afterFirst,afterSecond,box})})`);
   assert.ok(Number.parseFloat(afterFirst.y)>30&&Number.parseFloat(afterSecond.y)>70,'the whole selection moved down');
-  assert.ok(Math.abs((Number.parseFloat(afterFirst.x)-20)-(Number.parseFloat(afterSecond.x)-140))<0.02,'both selected nodes receive the same horizontal movement');
-  assert.ok(Math.abs((Number.parseFloat(afterFirst.y)-30)-(Number.parseFloat(afterSecond.y)-70))<0.02,'both selected nodes receive the same vertical movement');
+  assert.ok(Math.abs((Number.parseFloat(afterFirst.x)-20)-(Number.parseFloat(afterSecond.x)-140))<0.02,'both selected nodes receive the same horizontal movement at a non-default zoom');
+  assert.ok(Math.abs((Number.parseFloat(afterFirst.y)-30)-(Number.parseFloat(afterSecond.y)-70))<0.02,'both selected nodes receive the same vertical movement at a non-default zoom');
   assert.equal(writes.length,0,'pointer movement remains local to the unsaved Page Model');
   assert.deepEqual(published.pages[pageId].nodes[firstId].responsive.desktop,{x:'20px',y:'30px'});
   assert.deepEqual(published.pages[pageId].nodes[secondId].responsive.desktop,{x:'140px',y:'70px'});
