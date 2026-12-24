@@ -56,21 +56,23 @@ test('gap diagnostics ignore unrelated spacing, invalid geometry and bounded exc
   assert.deepEqual(findStructureGapBands([rect(0,0,40,40),rect(56,0,40,40)],{columnGap:16,scale:0}),[]);
 });
 
-const parityStyle=()=>Object.fromEntries(['boxSizing','paddingTop','paddingRight','paddingBottom','paddingLeft','rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent','visibility','opacity','zIndex','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','color','backgroundColor','borderWidth','borderStyle','borderColor','borderRadius','boxShadow','textTransform','textDecoration','textDecorationStyle','textDecorationColor','textShadow'].map(key=>[key,'']));
+const parityStyle=()=>Object.fromEntries(PUBLIC_PARITY_STYLE_KEYS.map(key=>[key,'']));
 const parityNode=(id,left=0,top=0,width=20,height=20,display='block',position='relative',style=parityStyle())=>({id,rect:{left,top,width,height},display,position,style});
-test('public parity gates inherited appearance on authored Page Model values, including responsive inheritance',()=>{
- for(const key of ['fontFamily','color','backgroundColor','borderWidth','borderStyle','borderColor','borderRadius','boxShadow','textTransform','textDecoration','textDecorationStyle','textDecorationColor','textShadow'])assert.ok(PUBLIC_PARITY_STYLE_KEYS.includes(key),`${key} is compared`);
+test('public parity gates authored appearance across surfaces, text and responsive inheritance',()=>{
+ for(const key of ['fontFamily','color','backgroundImage','backgroundPosition','borderTopColor','borderRadius','fontStyle','textDecorationThickness','textWrap','whiteSpace','textOverflow','lineClamp','overflowWrap','filter','transform','writingMode'])assert.ok(PUBLIC_PARITY_STYLE_KEYS.includes(key),`${key} is compared`);
  assert.equal(hasExplicitParityStyle({style:{},responsive:{desktop:{},tablet:{},mobile:{}}},'fontFamily','desktop'),false);
- assert.deepEqual(PUBLIC_PARITY_AUTHORED_STYLE_KEYS,['fontFamily','color','backgroundColor','borderWidth','borderStyle','borderColor','borderRadius','boxShadow','textTransform','textDecoration','textDecorationStyle','textDecorationColor','textShadow']);
- const responsive={style:{},responsive:{desktop:{},tablet:{fontFamily:'Inter'},mobile:{borderRadius:'10px'}}};
+ for(const key of ['fontFamily','color','backgroundColor','backgroundImage','borderTopColor','borderRadius','boxShadow','fontStyle','textDecorationThickness','textWrap','whiteSpace','textOverflow','lineClamp','overflowWrap','filter','transform','writingMode'])assert.ok(PUBLIC_PARITY_AUTHORED_STYLE_KEYS.includes(key),`${key} is gated on authored data`);
+ const responsive={style:{},responsive:{desktop:{},tablet:{fontFamily:'Inter'},mobile:{borderRadius:'10px',backgroundPosition:'center'}}};
  assert.equal(hasExplicitParityStyle(responsive,'fontFamily','desktop'),false,'tablet style does not leak into desktop comparison');
  assert.equal(hasExplicitParityStyle(responsive,'fontFamily','mobile'),true,'mobile inherits the authored tablet value');
  assert.equal(hasExplicitParityStyle(responsive,'borderRadius','desktop'),false,'mobile style does not leak into desktop comparison');
  assert.equal(hasExplicitParityStyle(responsive,'borderRadius','mobile'),true,'mobile comparison includes its authored responsive radius');
+ assert.equal(hasExplicitParityStyle(responsive,'backgroundPosition','tablet'),false,'mobile background style does not leak into tablet comparison');
+ assert.equal(hasExplicitParityStyle(responsive,'backgroundPosition','mobile'),true,'mobile comparison includes its authored background position');
  assert.equal(hasExplicitParityStyle({style:{color:'#123456'},responsive:{}},'color','desktop'),true);
- const canvas=parityStyle(),publicStyle=parityStyle();canvas.fontFamily='Arial';canvas.color='#123456';canvas.backgroundColor='#fff';canvas.borderWidth='2px';canvas.textDecoration='underline';publicStyle.fontFamily='Inter';publicStyle.color='#654321';publicStyle.backgroundColor='#000';publicStyle.borderWidth='1px';publicStyle.textDecoration='none';
+ const canvas=parityStyle(),publicStyle=parityStyle();canvas.fontFamily='Arial';canvas.color='#123456';canvas.backgroundColor='#fff';canvas.backgroundImage='linear-gradient(90deg,#fff,#000)';canvas.borderWidth='2px';canvas.borderTopColor='#111';canvas.fontStyle='italic';canvas.textDecoration='underline';canvas.transform='scale(1.1)';publicStyle.fontFamily='Inter';publicStyle.color='#654321';publicStyle.backgroundColor='#000';publicStyle.backgroundImage='none';publicStyle.borderWidth='1px';publicStyle.borderTopColor='#eee';publicStyle.fontStyle='normal';publicStyle.textDecoration='none';publicStyle.transform='none';
  assert.deepEqual(compareRenderedNodeGeometry([parityNode('a',0,0,20,20,'block','relative',canvas)],[parityNode('a',0,0,20,20,'block','relative',publicStyle)]).geometry[0].styleDiff,[
-  {property:'fontFamily',canvas:'Arial',public:'Inter'},{property:'color',canvas:'#123456',public:'#654321'},{property:'backgroundColor',canvas:'#fff',public:'#000'},{property:'borderWidth',canvas:'2px',public:'1px'},{property:'textDecoration',canvas:'underline',public:'none'}
+  {property:'fontFamily',canvas:'Arial',public:'Inter'},{property:'color',canvas:'#123456',public:'#654321'},{property:'backgroundColor',canvas:'#fff',public:'#000'},{property:'backgroundImage',canvas:'linear-gradient(90deg,#fff,#000)',public:'none'},{property:'borderWidth',canvas:'2px',public:'1px'},{property:'borderTopColor',canvas:'#111',public:'#eee'},{property:'fontStyle',canvas:'italic',public:'normal'},{property:'textDecoration',canvas:'underline',public:'none'},{property:'transform',canvas:'scale(1.1)',public:'none'}
  ]);
 });
 test('public parity compares stable node geometry with CSS-pixel tolerance and reports missing layers read-only',()=>{

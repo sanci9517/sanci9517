@@ -95,12 +95,24 @@ export const PUBLIC_PARITY_STYLE_KEYS=Object.freeze([
   'rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent',
   'visibility','opacity','zIndex',
   'fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','color',
-  'backgroundColor','borderWidth','borderStyle','borderColor','borderRadius','boxShadow',
-  'textTransform','textDecoration','textDecorationStyle','textDecorationColor','textShadow'
+  'backgroundColor','backgroundImage','backgroundSize','backgroundPosition','backgroundRepeat','backgroundBlendMode','backgroundOrigin','backgroundClip',
+  'borderWidth','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','borderStyle','borderColor',
+  'borderTopStyle','borderRightStyle','borderBottomStyle','borderLeftStyle','borderTopColor','borderRightColor','borderBottomColor','borderLeftColor',
+  'borderRadius','borderTopLeftRadius','borderTopRightRadius','borderBottomRightRadius','borderBottomLeftRadius','boxShadow',
+  'fontStyle','fontVariantNumeric','fontKerning','fontOpticalSizing','fontVariantCaps','fontVariantLigatures','direction','textAlignLast',
+  'textTransform','textDecoration','textDecorationStyle','textDecorationColor','textDecorationThickness','textUnderlineOffset','textWrap',
+  'whiteSpace','textOverflow','lineClamp','overflowWrap','wordBreak','hyphens','wordSpacing','textIndent','textShadow',
+  'filter','backdropFilter','mixBlendMode','isolation','transform','transformOrigin','rotate','scale','translate','writingMode','textOrientation','paintOrder'
 ]);
 export const PUBLIC_PARITY_AUTHORED_STYLE_KEYS=Object.freeze([
-  'fontFamily','color','backgroundColor','borderWidth','borderStyle','borderColor','borderRadius','boxShadow',
-  'textTransform','textDecoration','textDecorationStyle','textDecorationColor','textShadow'
+  'fontFamily','color','fontStyle','fontVariantNumeric','fontKerning','fontOpticalSizing','fontVariantCaps','fontVariantLigatures','direction','textAlignLast',
+  'backgroundColor','backgroundImage','backgroundSize','backgroundPosition','backgroundRepeat','backgroundBlendMode','backgroundOrigin','backgroundClip',
+  'borderWidth','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','borderStyle','borderColor',
+  'borderTopStyle','borderRightStyle','borderBottomStyle','borderLeftStyle','borderTopColor','borderRightColor','borderBottomColor','borderLeftColor',
+  'borderRadius','borderTopLeftRadius','borderTopRightRadius','borderBottomRightRadius','borderBottomLeftRadius','boxShadow',
+  'textTransform','textDecoration','textDecorationStyle','textDecorationColor','textDecorationThickness','textUnderlineOffset','textWrap',
+  'whiteSpace','textOverflow','lineClamp','overflowWrap','wordBreak','hyphens','wordSpacing','textIndent','textShadow',
+  'filter','backdropFilter','mixBlendMode','isolation','transform','transformOrigin','rotate','scale','translate','writingMode','textOrientation','paintOrder'
 ]);
 /** Compare inherited appearance only when the Page Model explicitly authors
  * the value. This avoids false positives from the Editor and public shell
