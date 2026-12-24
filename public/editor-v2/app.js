@@ -6,6 +6,7 @@ import {hasContentProfile} from './core/content-profiles.js?v=20261222-res013-fo
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1';
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
+import {createCanvasMarqueeController} from './ui/canvas-marquee.js?v=20261224-edt006-marquee-v1';
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&tenant-head=v2';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
@@ -5675,7 +5676,9 @@ document.addEventListener('DOMContentLoaded',()=>{
  window.addEventListener('scroll',()=>{if(sizeMenu.open)positionSizeMenu()},{capture:true,passive:true});
  sizeMenu.addEventListener('keydown',event=>{if(event.key==='Escape'&&sizeMenu.open){event.preventDefault();event.stopPropagation();sizeMenu.open=false;sizeMenu.querySelector('summary')?.focus()}});
  document.addEventListener('pointerdown',event=>{if(sizeMenu.open&&!sizeMenu.contains(event.target))sizeMenu.open=false});
+ const canvasMarquee=createCanvasMarqueeController({canvas,getPage:()=>page(),getScope:()=>state?.document?.siteId||null,getSelection:()=>state?.selection,setSelection:(ids,primaryId)=>{if(state)setSelection(state,ids,primaryId)},render,enabled:()=>Boolean(state&&canvasTool==='select'&&!inlineEditingId)});
  canvas.addEventListener('click',event=>{
+   if(canvasMarquee.consumeClick()){event.preventDefault();event.stopImmediatePropagation();return}
    if(event.target.closest('.node')) return;
    if(state) { command('selection.clear'); }
  });

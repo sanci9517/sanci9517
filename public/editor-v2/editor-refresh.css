@@ -1303,3 +1303,5 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 
 :where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-440]) .visual-schedule .sanci-week-views{width:100%}
 :where(.page-canvas[data-visitor-comparison="1"][data-visitor-max-440]) .visual-schedule .sanci-week-views button{flex:1}
+
+.canvas-marquee-selection{position:absolute;z-index:35;box-sizing:border-box;border:1px solid #70b9ff;background:rgba(83,166,255,.13);pointer-events:none;contain:strict}

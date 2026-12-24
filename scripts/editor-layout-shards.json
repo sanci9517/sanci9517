@@ -42,6 +42,7 @@
       "tests/browser/editor-creator-widgets.test.js",
       "tests/browser/editor-malformed-public-text-links.test.js",
       "tests/browser/editor-canvas-keyboard-move.test.js",
+      "tests/browser/editor-canvas-marquee.test.js",
       "tests/browser/editor-local-draft-recovery.test.js",
       "tests/browser/editor-creator-embed.test.js",
       "tests/browser/editor-action-help.test.js",

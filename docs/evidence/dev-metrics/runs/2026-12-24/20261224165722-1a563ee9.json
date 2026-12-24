@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261224165722-1a563ee9",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-24T16:57:22.799Z",
+  "finished_at": "2026-12-24T17:36:16.717Z",
+  "wall_seconds": 2334,
+  "paused_seconds": 0,
+  "measured_seconds": 2334,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-006 canvas marquee implemented with modifier selection, scope cancellation, screen-to-canvas hit testing and read-only browser regressions. Editor Core 798/798, focused canvas browser 8/8, plan and traceability checks passed; broad layout suite was interrupted in unrelated existing slow browser tests. D-06 remains NOT_CERTIFIED.",
+  "evidence": [
+    "tests/browser/editor-canvas-marquee.test.js; npm run test:editor (798/798); python3 tests/plan-contract.test.py (22/22); python3 scripts/check-canonical-plan.py; git diff --check"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "2a4e8bbfe5669517b12692bff2eb26329f01a867",
+  "finished_revision": "2a4e8bbfe5669517b12692bff2eb26329f01a867",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
