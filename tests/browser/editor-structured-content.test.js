@@ -13,6 +13,8 @@ import {ICON_CHOICES,iconById} from '../../public/editor-v2/core/icon-options.js
 import {renderElementContent} from '../../public/editor-v2/core/element-content.js';
 import {authoredNodeHtml} from '../../public/editor-v2/core/authored-content.js?v=20261205-public-parity-v1';
 
+const customIconAssetId='8b1c2e65-e46e-4764-b234-123456789abc';
+
 test('a one-slide authored carousel exposes no-op-free controls and leaves arrow keys to the page',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  let server,page;
@@ -354,7 +356,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  expectedModels.secondaryTabs=structuredClone(activePage(model).nodes[ids.secondaryTabs].props.contentModel);
  const initialModels=structuredClone(expectedModels);
  let draft=structuredClone(model.document),published=structuredClone(model.document),version=1;
- const posts=[];
+ const posts=[],mediaRequests=[];
  const rootDir=resolve(import.meta.dirname,'../../public');
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
@@ -370,6 +372,9 @@ test('structured Inspector editing survives Save, Publish and public interaction
   if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',description:'',content:published.pages[pageId]}});
   if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
   if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+  if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id')){mediaRequests.push(url.search);return json({ok:true,data:{assets:[{id:customIconAssetId,name:'Egyedi lila ikon.svg',mimeType:'image/svg+xml',altText:'',caption:'',previewUrl:'/api/admin/media?id='+customIconAssetId}],nextCursor:null}});}
+  if(url.pathname==='/api/admin/media'&&url.searchParams.get('id')===customIconAssetId){res.setHeader('content-type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path fill="#8b5cf6" d="M2 2h20v20H2z"/></svg>');}
+  if(url.pathname==='/media/'+customIconAssetId){res.setHeader('content-type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path fill="#8b5cf6" d="M2 2h20v20H2z"/></svg>');}
   if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
   const path=url.pathname==='/p/test'?'/visual-page.html':url.pathname;
   const file=resolve(rootDir,'.'+path);
@@ -485,6 +490,30 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(await editor.locator('.basic-content-inspector').getByRole('textbox',{name:'Ikon leírása'}).inputValue(),finalIcon,'glyph selection preserves the freshly edited accessible label');
  await editor.keyboard.press('Control+z');assert.equal(await iconPicker.inputValue(),previousIcon.id);
  await editor.keyboard.press('Control+Shift+z');assert.equal(await iconPicker.inputValue(),lastIcon.id);
+ const iconAssetPicker=editor.locator('.basic-content-inspector .editor-media-picker');
+ const iconMediaOpen=iconAssetPicker.getByRole('button',{name:'Médiatár megnyitása'});
+ await iconMediaOpen.click();
+ const customIconChoice=iconAssetPicker.getByRole('button',{name:'Egyedi lila ikon.svg kiválasztása',exact:true});
+ await customIconChoice.waitFor();
+ assert.ok(mediaRequests.some(query=>new URLSearchParams(query).get('mime')==='image'),'the picker uses the Media API image-family filter before client-side SVG MIME validation');
+ assert.equal(await posts.length,0,'opening the SVG picker and loading metadata does not save or publish');
+ await customIconChoice.click();
+ assert.equal(await editor.locator(`.node[data-node-id="${ids.icon}"] .visual-custom-icon`).getAttribute('src'),`/api/admin/media?id=${customIconAssetId}`,
+  'selecting an allowed media-library SVG immediately previews the canonical asset reference in the Editor');
+ assert.equal(await editor.locator(`.node[data-node-id="${ids.icon}"] .visual-custom-icon`).getAttribute('aria-hidden'),'true');
+ assert.equal(await editor.locator('.basic-content-inspector').getByRole('textbox',{name:'Ikon leírása',exact:true}).inputValue(),finalIcon,
+  'the custom SVG stays decorative while the separate authored icon label supplies its accessible name');
+ assert.equal(posts.length,0,'custom SVG selection remains a local Page Model draft until explicit Save');
+ await editor.keyboard.press('Control+z');
+ assert.equal(await editor.locator(`.node[data-node-id="${ids.icon}"] .visual-custom-icon`).count(),0,'Undo restores the previous registered glyph');
+ await editor.keyboard.press('Control+Shift+z');
+ assert.equal(await editor.locator(`.node[data-node-id="${ids.icon}"] .visual-custom-icon`).getAttribute('src'),`/api/admin/media?id=${customIconAssetId}`,'Redo restores the canonical SVG asset reference');
+ await iconPicker.selectOption(lastIcon.id);
+ assert.equal(await editor.locator(`.node[data-node-id="${ids.icon}"] .visual-custom-icon`).count(),0,'choosing a registered glyph clears the custom SVG reference');
+ assert.equal(posts.length,0,'switching between custom and registered icons stays in the local draft');
+ await iconAssetPicker.getByRole('button',{name:'Médiatár megnyitása'}).click();
+ await iconAssetPicker.getByRole('button',{name:'Egyedi lila ikon.svg kiválasztása',exact:true}).click();
+ assert.equal(await editor.locator(`.node[data-node-id="${ids.icon}"] .visual-custom-icon`).getAttribute('src'),`/api/admin/media?id=${customIconAssetId}`,'the SVG can be selected again after a built-in icon');
   await select(ids.tabs);
  assert.equal(await editor.locator('.structured-inspector h3').textContent(),'Fülek');
  const first=editor.locator('.structured-item').first();
@@ -636,6 +665,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(draft.pages[pageId].nodes[ids.quote].props.attribution,finalAttribution);
  assert.equal(draft.pages[pageId].nodes[ids.icon].props.label,finalIcon);
  assert.equal(draft.pages[pageId].nodes[ids.icon].props.icon,lastIcon.id);
+ assert.equal(draft.pages[pageId].nodes[ids.icon].props.iconAssetId,customIconAssetId,'Save persists the stable custom SVG asset ID alongside the accessible label');
  for(const [type,label] of Object.entries(finalAccessibleNames))assert.equal(draft.pages[pageId].nodes[ids[type]].props.ariaLabel,label,`${type} accessible name is stored in draft props`);
  for(const [type,label] of Object.entries(initialAccessibleNames))assert.equal(published.pages[pageId].nodes[ids[type]].props.ariaLabel,label,`Save must preserve the previously published ${type} accessible name`);
  await viewer.goto(base+'/p/test');
@@ -654,6 +684,8 @@ test('structured Inspector editing survives Save, Publish and public interaction
  }
  assert.equal(await editor.locator('.basic-content-inspector').getByRole('combobox',{name:'Ikon',exact:true}).inputValue(),lastIcon.id,
   'the last canonical registry choice survives draft Save and Editor reload');
+ assert.equal(await editor.locator(`.node[data-node-id="${ids.icon}"] .visual-custom-icon`).getAttribute('src'),`/api/admin/media?id=${customIconAssetId}`,
+  'the selected SVG reference and its Inspector preview survive Editor reload');
  for(const [type,rowIndex,label,key] of structuredFields){
   await select(ids[type]);const value=type==='table'?expectedModels.table.rows[rowIndex][key]:type==='list'?expectedModels.list.items[rowIndex]:expectedModels[type].items[rowIndex][key];
   assert.equal(await editor.locator('.structured-item').nth(rowIndex).getByRole('textbox',{name:label,exact:true}).inputValue(),value,'saved structured fields survive editor reload');
@@ -713,10 +745,11 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.match(await quote.textContent(),/Végleges idézet/);
  assert.equal(await quote.locator('cite').textContent(),finalAttribution);
  assert.equal(await viewer.locator('span.visual-badge[data-node-id="'+ids.badge+'"]').count(),1);
- assert.equal(await viewer.locator('span.visual-icon[data-node-id="'+ids.icon+'"]').getAttribute('aria-label'),finalIcon);
+ assert.equal(await viewer.locator('span.visual-icon[data-node-id="'+ids.icon+'"]').locator('img.visual-custom-icon').count(),1,'separate Publish exposes the custom SVG inside the labelled icon node');
+ assert.equal(await viewer.locator('span.visual-icon[data-node-id="'+ids.icon+'"]').locator('img.visual-custom-icon').getAttribute('src'),`/media/${customIconAssetId}`);
  const publicBadge=viewer.locator('span.visual-badge[data-node-id="'+ids.badge+'"]'),publicIcon=viewer.locator('span.visual-icon[data-node-id="'+ids.icon+'"]');
  assert.equal(await publicBadge.textContent(),finalBadge);assert.equal(await publicBadge.locator('img,script').count(),0);
- assert.equal(await publicIcon.getAttribute('onload'),null);assert.equal(await publicIcon.textContent(),iconById(lastIcon.id).glyph);
+ assert.equal(await publicIcon.locator('.visual-custom-icon').getAttribute('onload'),null);assert.equal(await publicIcon.locator('.visual-custom-icon').getAttribute('alt'),'');assert.equal(await publicIcon.locator('.visual-custom-icon').getAttribute('aria-hidden'),'true');
  assert.equal(await quote.locator('p').textContent(),finalQuote,'multiline quote is preserved through Save/reload/Publish');
   const mediaImage=viewer.locator('.visual-editor-node[data-node-id="'+ids.image+'"]');
  assert.equal(await mediaImage.getAttribute('alt'),'Kezdőlap borítókép');

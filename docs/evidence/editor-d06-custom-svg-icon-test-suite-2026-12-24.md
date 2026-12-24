@@ -21,3 +21,18 @@ behavior changed.
 
 This improves automated regression coverage for the D-06 SVG icon slice; it
 does not certify that slice, D-06, `77.44.7.D`, or the Visual Editor as a whole.
+
+## Editor browser lifecycle follow-up
+
+The existing structured Inspector browser scenario now also selects a real
+SVG record from the media picker. It checks the image-family API filter and
+SVG MIME result, private Editor preview route, decorative image plus separate
+accessible icon name, built-in/custom switching, Undo/Redo, explicit Save,
+Editor reload, and separately published public `/media/{id}` output. Save is
+asserted to leave the previous published built-in icon intact. The fixture
+uses an in-process API and browser, not production credentials or data.
+
+- `node --test --test-concurrency=1 --test-name-pattern='structured Inspector editing survives' tests/browser/editor-structured-content.test.js`: **1/1 PASS** (desktop and mobile path; 88.8 seconds).
+- `node --test --test-concurrency=1 tests/browser/editor-structured-content.test.js`: **14/14 PASS** (144.2 seconds).
+- `npm run test:editor`: **798/798 PASS**.
+- This is focused browser regression evidence only. It does not close the broader EDT-017, RES-012, D-06, or Visual Editor acceptance gaps.
