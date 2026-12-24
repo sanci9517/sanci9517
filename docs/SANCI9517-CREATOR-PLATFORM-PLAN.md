@@ -4,9 +4,10 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**D-06 current runtime:** `c6b96d4` / Worker `56b1e9d9-c3e0-4f0a-956f-6fe623db0911` 100%; health + asset SHA PASS; Editor 798/798, media 151/151; exact-SHA CI PASS. [Evidence](evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md).
+**D-06 current runtime:** `98d36ed` / Worker version `374a65f5-51a4-454c-9390-27a8bcb96fd6` 100%; health + changed-asset SHA PASS; Editor 798/798, media 151/151; exact-SHA CI PASS. [Evidence](evidence/editor-d06-canvas-pointer-capture-loss-2026-12-24.json).
 **D-06 browser slices:** two-tenant SVG lifecycle 1/1; preview 9/9, X-ray 2/2, clipboard 3/3, new Creator page 1/1. [Evidence](evidence/editor-d06-create-draft-automated-2026-12-24.md).
 **12/24 kézi lista:** a tulajdonos minden sort PASS-nak jelentett; a lista korábbi source-verziót nevez meg, Aszi éles adminbelépése UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
+**2026-12-24 — EDT-006 mobile hardware Escape:** mobil viewportban a nyitott rétegpanel bezárása után a vászon fókuszálható; az Escape törli a többszörös kijelölést, mentés és publikálás nélkül. Browser 2/2, teljes Editor 798/798 PASS. Csak teszt és bizonyíték; runtime/deploy nem változott. [Evidence](evidence/editor-d06-mobile-selection-escape-2026-12-24.json). D-06 OPEN.
 **2026-12-23 — Turnstile 600010:** [diagnosztika](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
 
 **2026-12-23 — D-06 látogatói állapot:** [owner acceptance](evidence/editor-d06-owner-acceptance-2026-12-23.md). D-06 OPEN.

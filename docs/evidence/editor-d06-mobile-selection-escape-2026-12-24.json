@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "feature": "77.44.7.D / D-06 / EDT-006 — mobile hardware Escape selection clearing",
+  "status": "AUTOMATED_SLICE_PASS_ACCEPTANCE_OPEN",
+  "base_runtime_commit": "98d36ed6f2d995f8701b7664feed43312b0771f3",
+  "change_scope": "Browser-test coverage and canonical evidence only; no runtime source or database change.",
+  "verified_behavior": [
+    "At a 390x844 mobile viewport, the open Layers drawer is closed before focus moves to the Canvas.",
+    "Hardware Escape clears the complete multi-selection from the Canvas and Layers tree.",
+    "The selection action creates no Save or Publish request and leaves the published Page Model unchanged."
+  ],
+  "verification": {
+    "targeted_chromium": "PASS — tests/browser/editor-canvas-multi-drag.test.js, 2/2",
+    "full_editor_suite": "PASS — npm run test:editor, 798/798",
+    "git_diff_check": "PASS"
+  },
+  "release": {
+    "runtime_changed": false,
+    "worker_deployed": false,
+    "production_data_changed": false,
+    "production_content_published": false,
+    "ci": "Not yet recorded for this test-only commit."
+  },
+  "scope_limits": [
+    "This browser fixture covers keyboard Escape selection clearing in a mobile viewport. It does not claim verification of the mobile OS Back action or all mobile input methods.",
+    "This automated slice is not manual owner acceptance and does not certify EDT-006, D-06, 77.44.7.D, or the complete Visual Editor. These remain OPEN / NOT CERTIFIED.",
+    "Aszi's production Admin login remains unverified as separately recorded by the owner."
+  ]
+}

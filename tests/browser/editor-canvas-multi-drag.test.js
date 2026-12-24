@@ -71,6 +71,17 @@ test('Canvas drag moves an unlocked multi-selection as one undoable draft batch'
   await editor.keyboard.press('Escape');
   await editor.waitForFunction(()=>document.querySelectorAll('#canvas .node.selected').length===0&&document.querySelectorAll('#layersTree .layer-row[aria-selected="true"]').length===0);
   assert.equal(writes.length,0,'Escape clears the desktop group selection without Save or Publish');
+  await editor.setViewportSize({width:390,height:844});
+  await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+  await editor.locator(`.layer-row[data-node-id="${firstId}"]`).click();
+  await editor.locator(`.layer-row[data-node-id="${secondId}"]`).click({modifiers:['Control']});
+  await editor.locator('#editorMenu').click();
+  await editor.locator('#canvas').focus();
+  await editor.keyboard.press('Escape');
+  await editor.waitForFunction(()=>document.querySelectorAll('#canvas .node.selected').length===0&&document.querySelectorAll('#layersTree .layer-row[aria-selected="true"]').length===0);
+  assert.equal(writes.length,0,'hardware Escape clears the selection in a mobile viewport without Save or Publish');
+  assert.deepEqual(published.pages[pageId].nodes[firstId].responsive.desktop,{x:'20px',y:'30px'},'mobile selection clearing never changes the published Page Model');
+  await editor.setViewportSize({width:2560,height:900});
   await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
   await editor.locator(`.layer-row[data-node-id="${firstId}"]`).click();
   await editor.locator(`.layer-row[data-node-id="${secondId}"]`).click({modifiers:['Control']});
