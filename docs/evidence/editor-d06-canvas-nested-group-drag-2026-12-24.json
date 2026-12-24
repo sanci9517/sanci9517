@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-test-only-evidence-not-acceptance",
+  "task": "77.44.7.D",
+  "feature": "EDT-006 nested multi-selection drag normalization",
+  "status": "TARGETED_TEST_PASS_NOT_ACCEPTED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_base": "13f5f182e4ac0dc5af1ee1085b1e105c74ca2cac",
+  "source_commit": "280e1947e8d87640685fb1c71f1a3c8d3995ae30",
+  "implemented": [
+    "Added a real-Chromium regression where a selected parent and its selected descendant normalize to one moving root.",
+    "Verified the descendant follows the ancestor exactly once, multi-selection remains synchronized, Undo restores the subtree, and no API write occurs."
+  ],
+  "checks": {
+    "focused_browser": "PASS — node --test tests/browser/editor-canvas-multi-drag.test.js; 2/2 on the exact source commit.",
+    "editor_core_local": "PASS — npm run test:editor, 798/798.",
+    "plan_contract": "PASS — python3 tests/plan-contract.test.py, 22/22.",
+    "traceability": "PASS — python3 scripts/build-feature-traceability.py --check; 396 mappings, acceptance NOT certified.",
+    "canonical_plan": "PASS — python3 scripts/check-canonical-plan.py; one current cursor and 396 source mappings.",
+    "github_actions": {
+      "Editor Core Test": "SUCCESS — run 51647318718; main job, all layout shards and isolated media integration completed successfully.",
+      "F0 baseline checks": "SUCCESS — run 51647318788.",
+      "Twitch Integration Check": "SUCCESS — run 51647318814."
+    }
+  },
+  "release": {
+    "change_kind": "Test-only; no public runtime source changed and no Worker deployment was triggered.",
+    "worker_deployment_id": "282d4e16-28ff-49ee-a38c-361b9210740f",
+    "worker_version_id": "b1ba56c9-1a2f-4d28-b498-1b4b96c3b2ac",
+    "traffic_percent": 100,
+    "worker_state": "Verified unchanged; this batch did not request a deployment."
+  },
+  "acceptance": "This evidence does not certify EDT-006, D-06, 77.44.7.D or the Visual Editor. Consolidated authenticated desktop/mobile manual acceptance remains deferred.",
+  "cost": "No production D1/R2 operation, new service, paid upgrade or new paid spend."
+}
