@@ -131,3 +131,57 @@ test('Canvas drag moves an unlocked multi-selection as one undoable draft batch'
   assert.deepEqual(publicAfterPublish.data.content.nodes[secondId].responsive.desktop,{x:afterKeyboard[1].x,y:afterKeyboard[1].y});
   assert.deepEqual(errors,[]);
 });
+
+test('Canvas drag normalizes a selected ancestor and descendant to one movable root',async t=>{
+  const state=createEditorState(createDocument()),page=activePage(state),pageId=page.id,rootId=page.rootId;
+  execute(state,{type:'element.add',payload:{type:NODE_TYPES.SECTION,parentId:rootId,name:'Kijelölt szülő'}});
+  const parentId=state.selection.primaryId;
+  execute(state,{type:'responsive.set',payload:{nodeId:parentId,device:'desktop',patch:{x:'24px',y:'28px'}}});
+  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId,name:'Kijelölt gyermek'}});
+  const childId=state.selection.primaryId;
+  execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'desktop',patch:{x:'12px',y:'16px'}}});
+  execute(state,{type:'selection.set',payload:{ids:[parentId,childId],primaryId:childId}});
+  const draft=structuredClone(state.document),writes=[],errors=[];
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data));};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'nested-group',title:'Nested group',content:draft,revision:1,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-1',version:1}]}});
+      writes.push(req.method);return json({ok:false,error:{code:'UNEXPECTED_WRITE',message:'The drag must stay local.'}});
+    }
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{items:[],siteName:'SANCI9517'}});
+    const file=resolve(publicRoot,'.'+url.pathname);
+    if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const editor=await browser.newPage({viewport:{width:2560,height:900}});
+  editor.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push(error.message));
+  await editor.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
+  await editor.locator('.node[data-node-id="'+parentId+'"]').waitFor();
+  await editor.waitForFunction(()=>typeof window.sanciEditor?.showLeftTab==='function'&&document.querySelector('#saveStatus')?.textContent==='Mentve');
+  await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+  await editor.locator('.layer-row[data-node-id="'+parentId+'"]').click();
+  await editor.locator('.layer-row[data-node-id="'+childId+'"]').click({modifiers:['Control']});
+  assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Kijelölt gyermek kijelölve, 2 elem a kijelölésben');
+  const parent=editor.locator('.node[data-node-id="'+parentId+'"]'),child=editor.locator('.node[data-node-id="'+childId+'"]');
+  const beforeParent=await parent.boundingBox(),beforeChild=await child.boundingBox(),childBox=await child.boundingBox();
+  await editor.mouse.move(childBox.x+childBox.width/2,childBox.y+childBox.height/2);
+  await editor.mouse.down();await editor.mouse.move(childBox.x+childBox.width/2+48,childBox.y+childBox.height/2+32,{steps:5});await editor.mouse.up();
+  const afterParent=await parent.boundingBox(),afterChild=await child.boundingBox(),deltaX=afterParent.x-beforeParent.x,deltaY=afterParent.y-beforeParent.y;
+  assert.ok(deltaX>0&&deltaY>0,'dragging the selected child moves the canonical selected ancestor root');
+  assert.ok(Math.abs((afterChild.x-beforeChild.x)-deltaX)<.02&&Math.abs((afterChild.y-beforeChild.y)-deltaY)<.02,'the descendant follows its moved ancestor exactly once');
+  assert.equal(writes.length,0,'nested group preview is local and never writes the Page Model directly');
+  assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Kijelölt gyermek kijelölve, 2 elem a kijelölésben','the parent/child multi-selection stays synchronized after movement');
+  await editor.keyboard.press('Control+z');
+  await editor.waitForFunction(({parentId,childId,px,py,cx,cy})=>{
+    const p=document.querySelector('.node[data-node-id="'+CSS.escape(parentId)+'"]'),c=document.querySelector('.node[data-node-id="'+CSS.escape(childId)+'"]');
+    return Math.abs(p.getBoundingClientRect().x-px)<.02&&Math.abs(p.getBoundingClientRect().y-py)<.02&&Math.abs(c.getBoundingClientRect().x-cx)<.02&&Math.abs(c.getBoundingClientRect().y-cy)<.02;
+  },{parentId,childId,px:beforeParent.x,py:beforeParent.y,cx:beforeChild.x,cy:beforeChild.y});
+  assert.equal(writes.length,0,'Undo restores the canonical ancestor without persistence');
+  assert.deepEqual(errors,[]);
+});
