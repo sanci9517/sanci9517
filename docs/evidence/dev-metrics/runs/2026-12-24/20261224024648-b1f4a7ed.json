@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261224024648-b1f4a7ed",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-24T02:46:48.462Z",
+  "finished_at": "2026-12-24T03:15:16.282Z",
+  "wall_seconds": 1708,
+  "paused_seconds": 0,
+  "measured_seconds": 1708,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Typography parity slice shipped and verified; full D-06 remains open",
+  "evidence": [
+    "docs/evidence/editor-d06-public-typography-parity-2026-12-24.md"
+  ],
+  "checks": "Editor 793/793; parity 9/9; exact-SHA CI PASS; Worker 100%",
+  "started_revision": "5d6715a120da6f296cf677c5f98862fa1b0cd1d6",
+  "finished_revision": "6d27f9c5d710faa30e42569288076cefe29fbb59",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
