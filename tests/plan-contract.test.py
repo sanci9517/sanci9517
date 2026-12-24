@@ -56,7 +56,7 @@ class PlanContractTest(unittest.TestCase):
         # The maintained execution summary may grow as new release evidence
         # is indexed. Keep a generous finite ceiling without blocking a normal
         # dated evidence entry.
-        self.assertLess((self.root / MASTER).stat().st_size, 60_000)
+        self.assertLess((self.root / MASTER).stat().st_size, 64_000)
 
     def test_truncated_or_modified_reference_fails(self):
         p = self.root / REFERENCE
