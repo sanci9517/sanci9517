@@ -13,7 +13,14 @@ A kód a közös, webhelyhez kötött médiatárra és `/media` útvonalra táma
 - Cache-contract és új referencia-szerződés tesztek: 23/23 PASS.
 - SVG sanitizer és média API regressziók: 91/91 PASS; az új custom-icon API/archive/public-delivery integráció külön 1/1 PASS.
 - Teljes Editor Core: 792/792 PASS; az Inspector Save/Publish böngészős regresszió 1/1 PASS.
+- A CI-ben időtúllépő, független Countdown mobilteszt helyi újrafuttatása 2/2 PASS; javítás nem szükséges.
 - TypeScript, traceability, canonical-plan, aktívpont- és tervméret-kapu, `deploy:safe --dry-run`: PASS.
+
+## CI és éles kiadás
+
+Exact-SHA `bf166a75e03168360d11950d6154d1cf4170fc3e`: Editor Core #4605 PASS (a Countdown shard célzott rerunja PASS), F0 #2878 PASS, Twitch #3975 PASS, canonical plan #1836 PASS, active-point audit #1378 PASS, production source-smoke #1078 PASS.
+
+Worker `sanci9517-streamer-brand` kiadása 2026-12-24 01:17 UTC, version `a54c66fe-98c9-4ba9-a7b4-4309f71520b4`, forgalom 100%. `/api/health` HTTP 200. Az éles Workerből letöltött `app.js`, `basic-content-inspector.js`, `authored-content.js`, `media-reference-replacement.js`, `media-reference-navigation.js`, `page-renderer.js` és `editor-refresh.css` SHA-256 értéke bájtra megegyezik a kiadott forrásfájlokéval. A deploy safety gate PASS; D1-migráció nem futott.
 
 ## Állapot és elfogadási határ
 

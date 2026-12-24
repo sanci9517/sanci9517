@@ -5,7 +5,7 @@
 **Állapot:** OPEN / NOT CERTIFIED.
 
 **2026-12-23 — Turnstile:** [600010](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
-**2026-12-24 — D-06 egyéni SVG ikon:** a meglévő tenant-médiatár, szerveres SVG-szűrő, renderer és archiválási hivatkozás kapcsolva; helyi API, navigáció/csere és cache tesztek PASS, séma/migráció nélkül. Kézi elfogadás OPEN. [Bizonyíték](evidence/editor-d06-custom-svg-icon-2026-12-24.md).
+**2026-12-24 — D-06 egyéni SVG ikon:** tenant-médiatár, sanitizer, editor/public renderer és archive guard. 23/23 célzott, 792/792 Editor, exact-SHA CI és Worker `a54c66fe` 100% PASS; séma/migráció nélkül. [Bizonyíték](evidence/editor-d06-custom-svg-icon-2026-12-24.md). Kézi elfogadás OPEN.
 
 **2026-12-23 — D-06 látogatói állapot:** [owner acceptance](evidence/editor-d06-owner-acceptance-2026-12-23.md). D-06 OPEN.
 
