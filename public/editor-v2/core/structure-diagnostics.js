@@ -94,8 +94,18 @@ export const PUBLIC_PARITY_STYLE_KEYS=Object.freeze([
   'paddingTop','paddingRight','paddingBottom','paddingLeft',
   'rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent',
   'visibility','opacity','zIndex',
-  'fontSize','fontWeight','lineHeight','letterSpacing','textAlign'
+  'fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','color'
 ]);
+/** Compare inherited appearance only when the Page Model explicitly authors
+ * the value. This avoids false positives from the Editor and public shell
+ * having different theme defaults while retaining responsive overrides. */
+export function hasExplicitParityStyle(node,key,device='desktop'){
+  if(!node||typeof key!=='string')return false;
+  const authored=value=>(typeof value==='string'&&value.trim()!=='')||(typeof value==='number'&&Number.isFinite(value));
+  if(authored(node.style?.[key]))return true;
+  const order=device==='mobile'?['mobile','tablet','desktop']:device==='tablet'?['tablet','desktop']:['desktop'];
+  return order.some(scope=>authored(node.responsive?.[scope]?.[key]));
+}
 const finiteRect=value=>value&&['left','top','width','height'].every(key=>Number.isFinite(value[key]))&&value.width>=0&&value.height>=0;
 
 /**

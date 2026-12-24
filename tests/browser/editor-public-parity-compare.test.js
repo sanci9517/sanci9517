@@ -13,9 +13,9 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  canvasPage.nodes[canvasPage.rootId].metadata={...canvasPage.nodes[canvasPage.rootId].metadata,rootStyleVersion:1};
  canvasPage.nodes[canvasPage.rootId].style={width:'1440px'};
  const target=createNode('text',{name:'Paritás próba',parentId:canvasPage.rootId,props:{text:'Teszt tartalom'}});
- target.style={position:'relative',left:'0px',top:'0px',width:'120px',height:'48px',paddingLeft:'4px'};
+ target.style={position:'relative',left:'0px',top:'0px',width:'120px',height:'48px',paddingLeft:'4px',fontFamily:'Arial',color:'#123456'};
  canvasPage.nodes[target.id]=target;canvasPage.nodes[canvasPage.rootId].children.push(target.id);
- const publicPage=structuredClone(canvasPage);publicPage.nodes[target.id].style.left='28px';
+ const publicPage=structuredClone(canvasPage);publicPage.nodes[target.id].style.left='28px';publicPage.nodes[target.id].style.fontFamily='Inter';publicPage.nodes[target.id].style.color='#654321';
  const documentModel={type:'sanci-page-document',schemaVersion:1,siteId:'site',activePageId:canvasPage.id,revision:4,pages:{[canvasPage.id]:canvasPage}};
  const writes=[],errors=[],requests=[],unexpectedRequests=[],binding='a'.repeat(64),pageId=canvasPage.id;
  let publicPageGate=null;
@@ -57,6 +57,8 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  const result=editor.getByRole('button',{name:/Eltérő geometria.*Paritás próba/});await result.waitFor({state:'visible'});
  assert.match(await result.textContent(),/bal belső térköz/,'the parity result calls out a box-model difference alongside geometry');
  assert.match(await result.textContent(),/betűméret/,'the parity result calls out a typography difference alongside geometry');
+ assert.match(await result.textContent(),/betűcsalád/,'an explicitly authored font-family difference is reported');
+ assert.match(await result.textContent(),/szövegszín/,'an explicitly authored text-color difference is reported');
  assert.equal(await dialog.locator('#publicParityResults li').count(),1,'the root wrapper default is aligned; only the deliberately shifted authored layer is reported');
  const previewFrame=preview.locator('iframe[data-preview-viewport="desktop"]');await previewFrame.waitFor({state:'attached'});
  const editorRootLayout=await editor.locator('.node[data-node-id="'+canvasPage.rootId+'"]').evaluate(el=>({display:getComputedStyle(el).display,direction:getComputedStyle(el).flexDirection,gap:getComputedStyle(el).gap,minHeight:getComputedStyle(el).minHeight,height:el.getBoundingClientRect().height}));
