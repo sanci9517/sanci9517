@@ -6,7 +6,7 @@
 
 **2026-12-24 — D-06 layout-paritás:** Core 795/795; browser 9/9; exact-SHA CI/Worker PASS. [Evidence](evidence/editor-d06-inspector-layout-style-parity-2026-12-24.md).
 **2026-12-24 — D-06 Creator tests:** teardown fix; login callback 600010, média és MED-10 suite 3/3 PASS; runtime változatlan. [Evidence](evidence/editor-d06-creator-workspace-test-cleanup-2026-12-24.md).
-**2026-12-24 — D-06 preview:** a három nézetű összevetés read-only tesztje 1/1 PASS. [Evidence](evidence/editor-d06-preview-compare-readonly-2026-12-24.md).
+**D-06 preview (2026-12-24):** read-only, CSS Grid/Flex/overflow, Chromium 9/9 PASS. [Evidence](evidence/editor-d06-preview-compare-readonly-2026-12-24.md).
 
 **2026-12-23 — Turnstile 600010:** [diagnosztika](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
 **2026-12-24 — D-06 maradék kézi lista:** a tulajdonos minden sorra PASS-t jelentett; ellenőrzött build SHA nincs megadva. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261224085023-d02d904c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-24T08:50:23.090Z",
+  "finished_at": "2026-12-24T08:55:41.823Z",
+  "wall_seconds": 319,
+  "paused_seconds": 0,
+  "measured_seconds": 319,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Extended D-06 Canvas/Public parity regression coverage for Flex wrapping; Chromium suite and canonical gates passed; manual acceptance deferred",
+  "evidence": [
+    "tests/browser/editor-public-parity-compare.test.js:9/9-PASS",
+    "docs/evidence/editor-d06-preview-compare-readonly-2026-12-24.md"
+  ],
+  "checks": "Canvas/Public Chromium 9/9 PASS; plan-contract 22/22; canonical PASS; traceability 396/396; active-point PASS; diff-check PASS; runtime unchanged; no deploy",
+  "started_revision": "3c4848105c643e59f348cfd0ea02f738251de50f",
+  "finished_revision": "3c4848105c643e59f348cfd0ea02f738251de50f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -2,13 +2,16 @@
 
 ## Eredmény
 
-A mentett piszkozat desktop/tablet/mobil összehasonlítása ugyanazt a Worker által kiadott, oldalhoz és revízióhoz kötött preview bindinget használja mindhárom valódi CSS-viewportban. A browser regresszió most a kérések metódusát is rögzíti, és ellenőrzi, hogy az összehasonlítás alatt nincs POST, PUT, PATCH vagy DELETE: a háromnézetű előnézet önmagában nem ment és nem publikál.
+A mentett piszkozat desktop/tablet/mobil összehasonlítása ugyanazt a Worker által kiadott, oldalhoz és revízióhoz kötött preview bindinget használja mindhárom valódi CSS-viewportban. A browser regresszió rögzíti a kérések metódusát, és ellenőrzi, hogy az összehasonlítás alatt nincs POST, PUT, PATCH vagy DELETE: a háromnézetű előnézet önmagában nem ment és nem publikál.
 
 A próba az asztali 1440×900, tablet 768×1024 és mobil 568×320 CSS-méretet, a három renderben azonos mentett tartalmat és bindinget, majd a comparison ki/be kapcsolását ellenőrzi. Az elavult binding és az anonim draft-hozzáférés meglévő fail-closed ellenőrzése változatlan.
+
+A Canvas–Public böngészőteszt külön Flex `nowrap → wrap`, Grid-oszlop és vízszintes overflow eltérést generál. A Flex változás az `Elrendezési próba` mellett külön `Flex próba` sorként, a regisztrált magyar Inspector-címkével jelenik meg; mind a négy eltérő réteget pontosan egyszer listázza. Ez a teljes, dinamikus/tenant-fixture-ös fájl 9/9 Chromium PASS eredményének része.
 
 ## Ellenőrzés
 
 - `python3 scripts/run-with-linux-subreaper.py --test-files node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/editor-draft-preview-binding.test.js`: **1/1 PASS**, 18.4 s tesztidő.
+- `python3 scripts/run-with-linux-subreaper.py node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/editor-public-parity-compare.test.js`: **9/9 PASS**, 145.4 s; Canvas–Public parity, Flex/Grid/overflow eltérések, stale/dirty viewport-védelem, Save/Publish nélküli olvasás és dinamikus látogatói módok.
 - `git diff --check`: PASS.
 
 ## Határ és kiadás
