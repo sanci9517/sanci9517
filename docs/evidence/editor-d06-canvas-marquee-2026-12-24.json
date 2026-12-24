@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-runtime-release-evidence-not-acceptance",
+  "task": "77.44.7.D",
+  "feature": "EDT-006 canvas marquee selection",
+  "status": "PARTIAL_IMPLEMENTATION_NOT_ACCEPTED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_base": "2a4e8bbfe5669517b12692bff2eb26329f01a867",
+  "source_commit": "c11e12ba861573ef132f06ccf718779663901b55",
+  "implemented": [
+    "Added a Canvas-only mouse marquee for selecting top-level visible Page Model nodes, with additive Shift/Ctrl/Meta selection and empty-area clearing.",
+    "Kept selection UI-only; the test verifies that the page model is unchanged and that a drag does not fall through to the background clear handler.",
+    "Cancel a stale drag when the active page or site changes; convert viewport hit boxes into Canvas-local coordinates for offset canvases."
+  ],
+  "scope_limits": [
+    "This is one partial EDT-006 slice. D-06 and the full Visual Editor remain OPEN / NOT CERTIFIED.",
+    "No database migration or R2 operation was introduced. Save and Publish behavior was not changed.",
+    "The broad local layout suite was interrupted after a pre-existing, unrelated long-running browser test. Its overall local result is not PASS."
+  ],
+  "checks": {
+    "editor_core": "PASS — npm run test:editor, 798/798, on this source commit.",
+    "canvas_browser": "PASS — CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-canvas-keyboard-move.test.js tests/browser/editor-canvas-alignment.test.js tests/browser/editor-canvas-resize-geometry.test.js tests/browser/editor-canvas-marquee.test.js; 8/8.",
+    "focused_marquee": "PASS — tests/browser/editor-canvas-marquee.test.js, 2/2, including offset Canvas, additive selection, model immutability and stale-scope cancellation.",
+    "typecheck": "PASS — npm run typecheck.",
+    "cache_bust": "PASS — node --test tests/editor-public-asset-cache-bust.test.js, 20/20.",
+    "plan_contract": "PASS — python3 tests/plan-contract.test.py, 22/22.",
+    "canonical_plan": "PASS — python3 scripts/check-canonical-plan.py; one complete 13-file master, one current cursor, 396 mappings; functional acceptance NOT certified.",
+    "traceability": "PASS — python3 scripts/build-feature-traceability.py --check; source mapping refreshed, acceptance NOT certified.",
+    "layout_runner_contract": "PASS — python3 tests/run-with-linux-subreaper.test.py, 6/6; shard manifests cover the new browser test exactly once.",
+    "deploy_safe_dry_run": "PASS — migration safety gate plus Wrangler 4.130.0 deploy --dry-run; 578 assets; no deployment from the dry-run.",
+    "broad_layout_local": "INTERRUPTED — stopped after an unrelated long-running existing browser test; do not treat as PASS."
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Studio query API; read-only SELECT against the production migration ledger.",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "sql": "SELECT id, name, applied_at FROM d1_migrations ORDER BY id DESC LIMIT 8;",
+    "latest_migration": "0078_media_asset_caption.sql",
+    "rows_read": 8,
+    "rows_written": 0
+  },
+  "release": {
+    "push": "Normal fast-forward to v2/foundation.",
+    "worker_deployment_id": "0f027549-9e81-4c0c-84c5-bdb6d7db08fe",
+    "worker_version_id": "869814be-1f44-4332-971b-c47891573cab",
+    "traffic_percent": 100,
+    "production_health": "PASS — /api/health HTTP 200.",
+    "live_asset_hashes": {
+      "public/editor-v2/ui/canvas-marquee.js": "PASS — live SHA-256 matches source.",
+      "public/editor-v2/app.js": "PASS — live SHA-256 matches source.",
+      "public/editor-v2/index.html": "PASS — live SHA-256 matches source."
+    },
+    "github_actions_at_evidence_capture": {
+      "Editor Core Test": "IN_PROGRESS overall; editor-core job and Editor layout shard 1 (containing the marquee test) SUCCESS.",
+      "Canonical Plan Active Point Audit": "SUCCESS — run 51636089571.",
+      "Canonical Creator Platform Plan": "SUCCESS — run 51636089662.",
+      "F0 baseline checks": "SUCCESS — run 51636089540.",
+      "Production Worker source smoke": "SUCCESS — run 51636089498.",
+      "Twitch Integration Check": "SUCCESS — run 51636089510."
+    }
+  },
+  "acceptance": "This release evidence does not certify EDT-006, D-06, or Visual Editor completion. Deferred manual acceptance remains pending until the full planned editor scope reaches its consolidated gate.",
+  "cost": "No new service, plan upgrade, migration, or R2 operation; no new paid spend was authorized."
+}
