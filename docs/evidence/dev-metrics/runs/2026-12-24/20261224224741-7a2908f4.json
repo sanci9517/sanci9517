@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261224224741-7a2908f4",
+  "task": "77.44.7.D-mobile-touch-escape",
+  "trigger": "scheduled",
+  "started_at": "2026-12-24T22:47:41.604Z",
+  "finished_at": "2026-12-24T22:48:43.039Z",
+  "wall_seconds": 61,
+  "paused_seconds": 0,
+  "measured_seconds": 61,
+  "status": "pass",
+  "kind": "test",
+  "summary": "Reviewed mobile Canvas Escape coverage; existing long-press multi-select cancellation regression passes.",
+  "evidence": [
+    "node --test tests/browser/editor-page-load-recovery.test.js (1/1 PASS); no source or test edits needed."
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "87ac057d3165cf374e8cb7c1660ce716abbea520",
+  "finished_revision": "87ac057d3165cf374e8cb7c1660ce716abbea520",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
