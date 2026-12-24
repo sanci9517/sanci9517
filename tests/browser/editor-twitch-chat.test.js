@@ -482,7 +482,7 @@ test('published shared footer site consent: home to Twitch, direct decision, den
  assert.equal(await player(pub).count(),0);assert.equal(await chat(pub).count(),0);
  // Existing page-only consent cannot expand to site consent; denial overrides it.
  await other.evaluate(()=>localStorage.setItem('sanci:twitch-persistent-consent:v1:'+JSON.stringify(['','site-page-twitch','twitchdev']),JSON.stringify({mode:'joint',issuedAt:Date.now()})));
- await pref(other).click();await deny(other).click();
+ await pref(other).click();await panel(other).waitFor({state:'visible'});await deny(other).click();
  await other.waitForFunction(k=>{try{return JSON.parse(localStorage.getItem(k))?.mode==='deny'}catch{return false}},key,{timeout:5000});
  assert.equal(JSON.parse(await other.evaluate(k=>localStorage.getItem(k),key)).mode,'deny');await player(other).waitFor({state:'detached'});await chat(other).waitFor({state:'detached'});
  await player(pub).waitFor({state:'detached'});await chat(pub).waitFor({state:'detached'});await startToggle(pub).waitFor({state:'hidden'});
