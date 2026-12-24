@@ -13,7 +13,7 @@ Runtime source: `b542945d782d3f3e0450f7eedd38422d6efc7ca2`.
 - Production D1 preflight was SELECT-only: domain count 1; active users without membership 0; default-setting mismatches 0; snapshot tables 0; no foreign-key failures; `quick_check=ok`; 392 schema objects.
 - Wrangler `deploy:safe --dry-run`: **PASS**, 577 public assets read; no migration applied.
 - Cloudflare deployed Worker version `b486cf91-1a92-48d4-95c3-2fba0e7e9418` at 100%. Exact-source production smoke workflow #1077 **PASS**. Direct route checks from this environment returned HTTP 403; the workflow's production source smoke is the positive release verification.
-- Exact-SHA GitHub Editor Core #4604 is still in progress; its main test job passed while five layout shards and isolated Worker media upload remained active at capture time. Twitch Integration #3974 **PASS**; canonical plan #1835, active point #1377 and F0 #2877 **PASS**.
+- Exact-SHA GitHub Editor Core #4604 **PASS** (all 16 layout shards, main job and isolated Worker media upload); Twitch Integration #3974, canonical plan #1835, active point #1377 and F0 #2877 **PASS**.
 
 ## Acceptance boundary
 
