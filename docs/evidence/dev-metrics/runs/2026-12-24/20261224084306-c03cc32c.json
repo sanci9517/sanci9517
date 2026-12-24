@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261224084306-c03cc32c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-24T08:43:06.068Z",
+  "finished_at": "2026-12-24T08:47:15.095Z",
+  "wall_seconds": 249,
+  "paused_seconds": 0,
+  "measured_seconds": 249,
+  "status": "partial",
+  "kind": "test",
+  "summary": "D-06 three-viewport preview readonly regression test and evidence; manual acceptance deferred",
+  "evidence": [
+    "tests/browser/editor-draft-preview-binding.test.js:PASS",
+    "docs/evidence/editor-d06-preview-compare-readonly-2026-12-24.md"
+  ],
+  "checks": "browser targeted 1/1 PASS; plan-contract 22/22 PASS; canonical PASS; traceability 396/396 PASS; active-point PASS; diff-check PASS; no runtime/deploy",
+  "started_revision": "dd0e4bdcd2a98cf2fc1191a90a785dee6b4e5ef7",
+  "finished_revision": "dd0e4bdcd2a98cf2fc1191a90a785dee6b4e5ef7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

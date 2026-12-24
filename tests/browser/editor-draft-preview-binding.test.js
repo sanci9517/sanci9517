@@ -50,7 +50,7 @@ async function fixture(t){
       if(url.pathname==='/api/public/pages'&&url.searchParams.get('preview')==='1'&&race){race=false;mutate(5);}
       response=await worker.fetch(new Request(url,{method:req.method,headers}),env,{});
    }
-   requests.push({url,status:response.status});
+   requests.push({method:req.method,url,status:response.status});
    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
  }catch(cause){res.statusCode=500;res.end(String(cause));}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -92,6 +92,7 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  await tab.locator('#previewCompare').click();
  assert.equal(await tab.locator('#previewCompare').getAttribute('aria-pressed'),'true');
  assert.equal(await tab.locator('.preview-viewport').count(),3);
+ const writesBeforeComparison=requests.filter(request=>['POST','PUT','PATCH','DELETE'].includes(request.method)).length;
  for(const [device,width,height] of [['desktop',1440,900],['tablet',768,1024],['mobile',568,320]]){
   const selector='iframe[data-preview-viewport="'+device+'"]',frame=tab.frameLocator(selector);
   await frame.getByText('Draft v3',{exact:true}).waitFor();
@@ -99,6 +100,10 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
   assert.equal(url.searchParams.get('binding'),binding);assert.equal(url.searchParams.get('pageId'),pageId);
   assert.deepEqual(await tab.locator(selector).evaluate(el=>({width:el.contentWindow.innerWidth,height:el.contentWindow.innerHeight})),{width,height});
  }
+ assert.equal(requests.filter(request=>['POST','PUT','PATCH','DELETE'].includes(request.method)).length,writesBeforeComparison,
+  'opening three viewport previews is read-only and cannot save or publish');
+ assert.equal(requests.filter(request=>request.url.pathname==='/api/public/pages'&&request.method==='GET').length>0,true,
+  'all preview documents are loaded through the existing guarded draft read route');
  await tab.locator('#previewCompare').click();
  await iframe.getByText('Draft v3',{exact:true}).waitFor();
  assert.equal(await tab.locator('.preview-viewport').count(),1);
