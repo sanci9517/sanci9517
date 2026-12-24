@@ -47,3 +47,22 @@ The test runs against the existing in-memory D1/R2 route fixture.
 - Canonical contract suite **22/22 PASS**, plan cursor/396-ID traceability **396/396 PASS**; the active cursor stays `77.44 / WEB-011 → 77.44.7.D` and functional acceptance stays NOT CERTIFIED.
 - Runtime files and production data were not changed. The production Worker remains version `246329b7-5459-4ea5-91c0-3a8f6fa0d6d0` at 100%; health returned HTTP 200 during this check.
 - These are focused browser/API regression proofs. They do not close the broader EDT-017, RES-012, D-06, or Visual Editor acceptance gaps.
+
+## Real Creator Editor tenant route follow-up
+
+The local Worker + Miniflare D1/R2 + Chromium Creator workspace test now
+uploads a sanitized SVG for Bravo, checks that Alpha cannot read it through
+either tenant media route, selects it in Bravo's actual Editor Inspector, and
+checks the authenticated private preview URL. It then verifies draft Save,
+Editor reload, separate Publish, site-scoped public delivery, and the final
+Bravo media listing. The first end-to-end run exposed a real Editor bug: its
+canvas preview used `/creator/bravo?id=...` instead of `/creator/bravo/media?id=...`.
+The preview URL now uses the tenant media route; the regression test covers
+that fix.
+
+- `node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-name-pattern='registration, isolation, revocation and rollback on local D1 and Chromium' tests/browser/creator-workspace.test.mjs`: **1/1 PASS** (221.1 seconds).
+- `npm run test:editor`: **798/798 PASS**.
+- `npm run test:media`: **151/151 PASS**.
+- This changes public Editor runtime source. The production Worker was not
+  modified in this local test run; rollout remains subject to the existing CI
+  and release checks. Overall D-06 functional acceptance remains NOT CERTIFIED.

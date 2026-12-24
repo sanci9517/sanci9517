@@ -483,9 +483,21 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/bravo/media?id='+bravoWebVttAsset.id,null,token)).status,403,'Alpha cannot read Bravo WebVTT through the second-tenant private route');
  assert.equal((await call('/alpha/media?id='+bravoWebVttAsset.id,null,token)).status,404,'Bravo WebVTT is absent from Alpha media lookup');
  assert.equal((await visitor('creator/bravo/published-media/'+bravoWebVttAsset.id)).status,404,'the VTT stays private until Bravo separately publishes a referencing video');
+ const bravoSvg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#2563eb" d="M2 2h20v20H2z"/></svg>');
+ const bravoSvgUpload=await worker.fetch(new Request(origin+'/creator/bravo/media?name=bravo-custom-icon.svg',{
+  method:'POST',headers:{Origin:origin,Cookie:other,'Content-Type':'image/svg+xml'},body:bravoSvg
+ }),env,{});
+ assert.equal(bravoSvgUpload.status,201,await bravoSvgUpload.clone().text(),'Bravo can upload a sanitized custom SVG icon to its own tenant library');
+ const bravoSvgAsset=(await bravoSvgUpload.json()).data;
+ assert.equal(bravoSvgAsset.mimeType,'image/svg+xml');
+ assert.equal((await call('/bravo/media?id='+bravoSvgAsset.id,null,other)).status,200,'Bravo can privately read its own custom SVG');
+ assert.equal((await call('/bravo/media?id='+bravoSvgAsset.id,null,token)).status,403,'Alpha cannot read Bravo custom SVG through Bravo private media route');
+ assert.equal((await call('/alpha/media?id='+bravoSvgAsset.id,null,token)).status,404,'Bravo custom SVG is absent from Alpha media lookup');
+ assert.equal((await visitor('creator/bravo/published-media/'+bravoSvgAsset.id)).status,404,'Bravo custom SVG remains private before a separate page Publish');
  const bravoDraftRow=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  const bravoDocument=JSON.parse(bravoDraftRow.content_json),bravoPageDocument=bravoDocument.pages[createdId];
  const bravoImageNode=createNode('image',{name:'Bravo képe',parentId:bravoPageDocument.rootId,props:{}});
+ const bravoIconNode=createNode('icon',{name:'Bravo egyedi ikon',parentId:bravoPageDocument.rootId,metadata:{basicContentVersion:1},props:{icon:'star',label:'Bravo ikon'}});
  const bravoVideoNode=createNode('video',{name:'Bravo feliratos videó',parentId:bravoPageDocument.rootId,metadata:{contentVersion:1},props:{src:'/fixture.webm',controls:true}});
  const bravoAudioNode=createNode('audio',{name:'Bravo átiratos hang',parentId:bravoPageDocument.rootId,metadata:{contentVersion:1},props:{src:'/fixture.webm',controls:true}});
  const bravoRichTextNode=createNode('richtext',{name:'Bravo formázott tartalom',parentId:bravoPageDocument.rootId,props:{richText:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'Bravo saját formázott tartalom',marks:[]}]}]}}});
@@ -493,7 +505,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const bravoAnchorButtonNode=createNode('button',{name:'Bravo horgony gomb',parentId:bravoPageDocument.rootId,props:{text:'Ugrás a Bravo tartalomhoz',href:''},metadata:{contentVersion:1}});
  const bravoAnchorTargetNode=createNode('heading',{name:'Bravo horgony cél',parentId:bravoPageDocument.rootId,props:{text:'Bravo oldal tartalma',level:'2'},metadata:{contentVersion:1}});
  bravoAnchorTargetNode.accessibility={anchorId:'bravo-tartalom'};
- for(const node of [bravoImageNode,bravoVideoNode,bravoAudioNode,bravoRichTextNode,bravoKeyboardDeleteNode,bravoAnchorButtonNode,bravoAnchorTargetNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
+ for(const node of [bravoImageNode,bravoIconNode,bravoVideoNode,bravoAudioNode,bravoRichTextNode,bravoKeyboardDeleteNode,bravoAnchorButtonNode,bravoAnchorTargetNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
  const bravoDocumentJson=JSON.stringify(bravoDocument);
  await DB.prepare('UPDATE pages SET content_json=? WHERE id=? AND site_id=?').bind(bravoDocumentJson,createdId,createdRow.site_id).run();
  await DB.prepare('UPDATE editor_revisions SET document_json=? WHERE page_id=? AND version=(SELECT max(version) FROM editor_revisions WHERE page_id=?)').bind(bravoDocumentJson,createdId,createdId).run();
@@ -502,6 +514,19 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const bravoImage=secondPage.locator(`.node[data-node-id="${bravoImageNode.id}"]`);await bravoImage.waitFor();
  if(await secondPage.locator('#rightDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await secondPage.locator('#openInspector').click();
  await secondPage.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+ await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoIconNode.id}"]`).evaluate(el=>el.click());
+ const bravoContentTab=secondPage.getByRole('tab',{name:'Tartalom és szöveg'});
+ if(await bravoContentTab.getAttribute('aria-selected')!=='true')await bravoContentTab.click();
+ const bravoIconInspector=secondPage.locator('.basic-content-inspector');
+ const bravoIconLabel=bravoIconInspector.getByRole('textbox',{name:'Ikon leírása',exact:true});
+ const bravoIconPicker=bravoIconInspector.locator('.editor-media-picker');
+ assert.equal(await bravoIconLabel.inputValue(),'Bravo ikon','Bravo icon starts with its own authored accessible label');
+ await bravoIconPicker.getByRole('button',{name:'Médiatár megnyitása'}).click();
+ await secondPage.getByRole('button',{name:'bravo-custom-icon.svg kiválasztása',exact:true}).click();
+ const bravoCustomIcon=secondPage.locator(`.node[data-node-id="${bravoIconNode.id}"] .visual-custom-icon`);
+ assert.equal(await bravoCustomIcon.getAttribute('src'),'/creator/bravo/media?id='+bravoSvgAsset.id,'the real Bravo Editor previews its custom SVG through its authenticated tenant media route');
+ assert.equal(await bravoCustomIcon.getAttribute('aria-hidden'),'true','custom SVG remains decorative while its separate label names the icon');
+ assert.equal(await bravoIconLabel.inputValue(),'Bravo ikon','selecting the custom SVG preserves the separate accessible label');
  await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoVideoNode.id}"]`).click();
  await secondPage.locator('.inspector-tabs button').nth(1).click();
  const bravoVideoCaptionField=secondPage.locator('.content-schema-field[data-content-key="captionsAssetId"]');
@@ -529,6 +554,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const bravoCaptionDraft=JSON.parse((await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first()).content_json).pages[createdId].nodes[bravoVideoNode.id];
  assert.equal(bravoCaptionDraft.props.captionsAssetId,bravoWebVttAsset.id,'Bravo Save persists the selected VTT only in the second tenant draft');
  assert.equal(bravoCaptionDraft.props.captionsLanguage,'hu');
+ const bravoSavedIcon=JSON.parse((await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first()).content_json).pages[createdId].nodes[bravoIconNode.id];
+ assert.equal(bravoSavedIcon.props.iconAssetId,bravoSvgAsset.id,'Bravo Save persists its custom SVG reference only in its own tenant draft');
+ assert.equal(bravoSavedIcon.props.label,'Bravo ikon','Bravo Save preserves the icon accessible label independently of the SVG asset');
  const bravoAudioDraft=JSON.parse((await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first()).content_json).pages[createdId].nodes[bravoAudioNode.id];
  assert.equal(bravoAudioDraft.props.captionsAssetId,bravoWebVttAsset.id,'Bravo Save persists its own Audio transcript asset');
  assert.equal(bravoAudioDraft.props.captionsLanguage,'en-US');
@@ -662,8 +690,12 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(await bravoVideoCaptionField.locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott felirat','Bravo caption selection survives Editor reload');
  assert.equal(await bravoVideoLanguage.inputValue(),'hu','Bravo caption language survives Editor reload');
  assert.equal(await secondPage.locator(`.node[data-node-id="${bravoVideoNode.id}"] video track`).getAttribute('src'),'/creator/bravo/media?id='+bravoWebVttAsset.id,'reloaded Bravo Editor retains the private WebVTT preview route');
+ await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoIconNode.id}"]`).evaluate(el=>el.click());
+ if(await bravoContentTab.getAttribute('aria-selected')!=='true')await bravoContentTab.click();
+ assert.equal(await secondPage.locator(`.node[data-node-id="${bravoIconNode.id}"] .visual-custom-icon`).getAttribute('src'),'/creator/bravo/media?id='+bravoSvgAsset.id,'Bravo custom SVG selection and private preview survive a real Editor reload');
+ assert.equal(await secondPage.locator('.basic-content-inspector').getByRole('textbox',{name:'Ikon leírása',exact:true}).inputValue(),'Bravo ikon','Bravo custom icon keeps its accessible label after reload');
  await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoAudioNode.id}"]`).evaluate(el=>el.click());
- await secondPage.locator('.inspector-tabs button').nth(1).click();
+ if(await bravoContentTab.getAttribute('aria-selected')!=='true')await bravoContentTab.click();
  assert.equal(await bravoAudioCaptionField.locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott felirat','Bravo Audio transcript selection survives Editor reload');
  assert.equal(await bravoAudioLanguage.inputValue(),'en-US','Bravo Audio transcript language survives Editor reload');
  assert.equal(await secondPage.locator(`.node[data-node-id="${bravoAudioNode.id}"] audio track`).getAttribute('src'),'/creator/bravo/media?id='+bravoWebVttAsset.id,'reloaded Bravo Editor keeps the private Audio transcript route');
@@ -767,10 +799,14 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  bravoPageRow=await DB.prepare('SELECT content_json,published_content_json,published_revision_id FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  assert.ok(bravoPageRow.published_content_json&&bravoPageRow.published_revision_id,'second creator Publish creates the published revision independently');
  const bravoPublishedNode=JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoImageId];
+ const bravoPublishedIcon=JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoIconNode.id];
  const bravoPublishedVideo=JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoVideoNode.id];
  const bravoPublishedAudio=JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoAudioNode.id];
  assert.equal(bravoPublishedVideo.props.captionsAssetId,bravoWebVttAsset.id,'separate Publish includes the authored Video track in Bravo published content');
  assert.equal(bravoPublishedAudio.props.captionsAssetId,bravoWebVttAsset.id,'separate Publish includes the authored Audio transcript in Bravo published content');
+ assert.equal(bravoPublishedIcon.props.iconAssetId,bravoSvgAsset.id,'only the separate Bravo Publish exposes its custom SVG reference publicly');
+ assert.equal((await visitor('creator/bravo/published-media/'+bravoSvgAsset.id)).status,200,'separate Publish enables the site-scoped public custom SVG route');
+ assert.equal((await call('/alpha/media?id='+bravoSvgAsset.id,null,token)).status,404,'Alpha remains isolated from the published Bravo custom SVG');
  assert.equal((await visitor('creator/bravo/published-media/'+bravoWebVttAsset.id)).status,200,'separate Publish exposes only Bravo referenced VTT through its published media route');
  assert.equal((await call('/bravo/media?id='+bravoWebVttAsset.id,null,token)).status,403,'Alpha still cannot access Bravo private media after publication');
  assert.equal((await call('/alpha/media?id='+bravoWebVttAsset.id,null,token)).status,404,'Bravo published VTT is not returned from Alpha media route');
@@ -884,7 +920,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/alpha/media?orphanAudit=1',null,token)).status,403);
  assert.equal((await call('/alpha/media?name=x',{},token,'https://foreign.test')).status,403);
  const bravoOwnMedia=(await (await call('/bravo/media',null,other)).json()).data.assets;
- assert.deepEqual(bravoOwnMedia.map(row=>row.id).sort(),[bravoCaptionAsset.id,bravoWebVttAsset.id].sort(),'the second creator sees only its own image and WebVTT assets');
+ assert.deepEqual(bravoOwnMedia.map(row=>row.id).sort(),[bravoCaptionAsset.id,bravoWebVttAsset.id,bravoSvgAsset.id].sort(),'the second creator sees only its own image, WebVTT and custom SVG assets');
  const publicAsset=()=>visitor('creator/alpha/published-media/'+asset.id);
  const sendImage=(name,body=png)=>worker.fetch(new Request(origin+'/creator/bravo/media?name='+name,{
   method:'POST',headers:{Origin:origin,Cookie:other,'Content-Type':'image/png'},body
