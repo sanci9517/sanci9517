@@ -64,9 +64,14 @@ test('Canvas drag moves an unlocked multi-selection as one undoable draft batch'
   await editor.locator(`.layer-row[data-node-id="${firstId}"]`).click();
   await editor.locator(`.layer-row[data-node-id="${secondId}"]`).click({modifiers:['Control']});
   assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Második csoporttag kijelölve, 2 elem a kijelölésben','the group can be freshly selected after clearing on the Canvas');
+  const layerSearch=editor.locator('#leftPanelLayers .layers-tools > input');
+  await layerSearch.focus();await editor.keyboard.press('Escape');
+  assert.equal(await editor.locator('#canvas .node.selected').count(),2,'Escape inside the Layers search does not clear the Canvas selection');
+  await editor.locator('#canvas').focus();
   await editor.keyboard.press('Escape');
   await editor.waitForFunction(()=>document.querySelectorAll('#canvas .node.selected').length===0&&document.querySelectorAll('#layersTree .layer-row[aria-selected="true"]').length===0);
   assert.equal(writes.length,0,'Escape clears the desktop group selection without Save or Publish');
+  await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
   await editor.locator(`.layer-row[data-node-id="${firstId}"]`).click();
   await editor.locator(`.layer-row[data-node-id="${secondId}"]`).click({modifiers:['Control']});
 
