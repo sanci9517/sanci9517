@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261224183710-3acc4381",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-24T18:37:10.307Z",
+  "finished_at": "2026-12-24T18:48:01.489Z",
+  "wall_seconds": 651,
+  "paused_seconds": 0,
+  "measured_seconds": 651,
+  "status": "pass",
+  "kind": "test",
+  "summary": "A többes Canvas kijelölés Save/reload után mindkét réteget megőrzi, a publikus állapotot csak külön Publish változtatja; valós Chromium és hosted CI zöld.",
+  "evidence": [
+    "tests/browser/editor-canvas-multi-drag.test.js:PASS"
+  ],
+  "checks": "Focused Chromium 1/1; Editor Core all shards PASS; F0 PASS; Twitch Integration PASS; runtime unchanged",
+  "started_revision": "97dc215b70722f2af3b300c8fafa0279f2abdb6c",
+  "finished_revision": "85380c580e2abbe63ee5cae5037ba6ec62972fda",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

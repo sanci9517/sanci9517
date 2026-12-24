@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-test-only-evidence-not-acceptance",
+  "task": "77.44.7.D",
+  "feature": "EDT-006 selected-group Save/reload/Publish lifecycle",
+  "status": "TARGETED_TEST_PASS_NOT_ACCEPTED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_base": "97dc215b70722f2af3b300c8fafa0279f2abdb6c",
+  "source_commit": "85380c580e2abbe63ee5cae5037ba6ec62972fda",
+  "implemented": [
+    "Extended the existing real-Chromium multi-selection Canvas test to verify that group pointer and keyboard movement is Saveable as a draft, survives reload for both selected roots, and reaches the public snapshot only after a separate explicit Publish.",
+    "Verified the public snapshot remains unchanged after draft Save and reload, then both roots match the final Page Model after Publish."
+  ],
+  "checks": {
+    "focused_browser": "PASS — CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-canvas-multi-drag.test.js; 1/1.",
+    "hosted_ci": {
+      "Editor Core Test": "SUCCESS — run 51645444115; all layout shards including shard 1 and isolated media integration.",
+      "F0 baseline checks": "SUCCESS — run 51645444038.",
+      "Twitch Integration Check": "SUCCESS — run 51645444043."
+    }
+  },
+  "release": {
+    "change_kind": "Test-only; no public runtime source changed and no Worker deployment was triggered.",
+    "runtime_source_commit": "5d89c6c5c32af0dd325781531829b2e3e34542de",
+    "worker_deployment_id": "282d4e16-28ff-49ee-a38c-361b9210740f",
+    "worker_version_id": "b1ba56c9-1a2f-4d28-b498-1b4b96c3b2ac",
+    "traffic_percent": 100,
+    "worker_state": "Verified unchanged after the test-only push."
+  },
+  "acceptance": "This test evidence does not certify EDT-006, D-06, 77.44.7.D or the Visual Editor. Consolidated authenticated desktop/mobile manual acceptance remains deferred.",
+  "cost": "No production D1/R2 operation, new service, paid upgrade or new paid spend."
+}
