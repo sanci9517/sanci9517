@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "feature": "77.44.7.D / D-06 / EDT-006, EDT-008, EDT-009 — Canvas pointer capture loss rollback",
+  "status": "PARTIAL_IMPLEMENTATION_NOT_ACCEPTED",
+  "runtime_commit": "98d36ed6f2d995f8701b7664feed43312b0771f3",
+  "verified_commit": "4225863aa965652a113dc7aa81814690fe484274",
+  "implemented": [
+    "Unexpected lostpointercapture cancels an active Canvas group drag and restores all preview geometry while preserving group selection.",
+    "Unexpected lostpointercapture cancels an active Canvas resize and restores its starting geometry.",
+    "Neither cancellation path writes the Page Model through Save or Publish."
+  ],
+  "verification": {
+    "targeted_chromium": "PASS — editor-canvas-multi-drag and editor-canvas-resize-geometry, 3/3",
+    "full_editor_suite": "PASS — npm run test:editor, 798/798",
+    "typecheck": "PASS — npm run typecheck",
+    "public_asset_cache_bust": "PASS — 20/20",
+    "plan_contract": "PASS — python3 tests/plan-contract.test.py, 22/22; canonical-summary size ceiling aligned to the checked-in 60,336-byte master under the 64,000-byte cap",
+    "feature_traceability": "PASS — reproducible 396 mappings; acceptance remains open",
+    "canonical_plan_audit": "PASS — 77.44.7.D remains OPEN / NOT CERTIFIED",
+    "migration_gate_and_dry_run": "PASS — deploy safety gate; no migration applied; 578 assets, 3488.43 KiB / 761 KiB gzip",
+    "git_diff_check": "PASS"
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "runtime_commit": "98d36ed6f2d995f8701b7664feed43312b0771f3",
+    "verified_commit": "4225863aa965652a113dc7aa81814690fe484274",
+    "ci": {
+      "editor_core": "PASS — run 51667539220 on 4225863; prior 98d36ed run 51667231882 had one shared-runner 5-second Twitch-consent browser timeout in job 159710558977; isolated local Twitch suite 4/4 and retry job 159714878289 PASS",
+      "f0_baseline_checks": "PASS — run 51667539375",
+      "canonical_plan_active_point_audit": "PASS — run 51667539328",
+      "canonical_creator_platform_plan": "PASS — run 51667539285",
+      "twitch_integration_check": "PASS — run 51667539266",
+      "production_worker_source_smoke": "PASS — run 51667231853 on runtime commit 98d36ed"
+    },
+    "worker_deployment_id": "ce66d8b9-3bca-46e2-a6ff-79d8254e3970",
+    "worker_version_id": "374a65f5-51a4-454c-9390-27a8bcb96fd6",
+    "traffic_percent": 100,
+    "production_source_smoke": "PASS — exact runtime SHA health and changed public asset source verification",
+    "d1_safety": "PASS — no schema or DB changes in this slice; deploy dry-run did not apply migrations"
+  },
+  "scope_limits": [
+    "This evidence covers lost pointer capture for Canvas drag and resize only. EDT-006, EDT-008, EDT-009, D-06, D-01–D-07, 77.44.7.D and full Visual Editor acceptance remain OPEN / NOT CERTIFIED.",
+    "Deferred two-tenant and browser manual acceptance remains a separate gate.",
+    "No production D1 write, migration, R2 operation, or content publication occurred. Save and Publish remain separate."
+  ]
+}

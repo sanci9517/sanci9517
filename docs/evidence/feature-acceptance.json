@@ -284,7 +284,8 @@
         "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md",
         "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
         "docs/evidence/editor-d06-selection-escape-2026-12-24.json",
-        "docs/evidence/editor-d06-canvas-escape-cancel-2026-12-24.json"
+        "docs/evidence/editor-d06-canvas-escape-cancel-2026-12-24.json",
+        "docs/evidence/editor-d06-canvas-pointer-capture-loss-2026-12-24.json"
       ]
     },
     {
@@ -292,7 +293,8 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md",
-        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
+        "docs/evidence/editor-d06-canvas-pointer-capture-loss-2026-12-24.json"
       ]
     },
     {
@@ -300,7 +302,8 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-edt006-009-010-selection-canvas-2026-12-23.md",
-        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md"
+        "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
+        "docs/evidence/editor-d06-canvas-pointer-capture-loss-2026-12-24.json"
       ]
     },
     {
