@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-runtime-release-evidence-not-acceptance",
+  "task": "77.44.7.D",
+  "feature": "EDT-006 multi-selection keyboard movement",
+  "status": "PARTIAL_IMPLEMENTATION_NOT_ACCEPTED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_base": "b5de49c23a70d2c8519ff6c6f9523d91d41116de",
+  "source_commit": "5d89c6c5c32af0dd325781531829b2e3e34542de",
+  "implemented": [
+    "Arrow keys move every selected top-level Canvas root by one shared 1 px delta; Shift plus an arrow uses a 10 px delta.",
+    "The keyboard route validates every selected root before changing the Page Model and rejects a locked, root or otherwise invalid group without a partial move.",
+    "A multi-layer keyboard move is one atomic, undoable draft batch and keeps selection and focus. Save stays separate from Publish."
+  ],
+  "scope_limits": [
+    "This is a partial EDT-006 implementation slice. D-06, 77.44.7.D and the full Visual Editor remain OPEN / NOT CERTIFIED.",
+    "Consolidated authenticated desktop/mobile manual acceptance remains deferred until the planned Editor scope is implemented.",
+    "No production D1 migration, D1 write or R2 operation was introduced."
+  ],
+  "checks": {
+    "canvas_browser": "PASS — tests/browser/editor-canvas-keyboard-move.test.js and tests/browser/editor-canvas-multi-drag.test.js in real Chromium, 5/5.",
+    "editor_core_local": "PASS — npm run test:editor, 798/798.",
+    "typecheck": "PASS — npm run typecheck; node --check public/editor-v2/app.js.",
+    "cache_bust": "PASS — node --test tests/editor-public-asset-cache-bust.test.js, 20/20.",
+    "plan_contract": "PASS — python3 tests/plan-contract.test.py, 22/22.",
+    "traceability": "PASS — python3 scripts/build-feature-traceability.py --check; 396 mappings, acceptance NOT_CERTIFIED.",
+    "ci_retry": "One unrelated mobile Countdown case in layout shard 7 first timed out under parallel CI load; its isolated local rerun and GitHub failed-job retry passed.",
+    "production_worker_source_smoke": "PASS — GitHub run 51642869391 checked /api/health and exact changed public asset bytes.",
+    "deploy_safe_dry_run": "PASS — migration safety gate plus Wrangler 4.130.0 deploy --dry-run; 578 assets; no deployment from the dry-run."
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 query API; fresh read-only SELECT on the production migration ledger before the Worker release.",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "sql": "SELECT id, name, applied_at FROM d1_migrations ORDER BY id DESC LIMIT 8;",
+    "latest_migration": "0078_media_asset_caption.sql",
+    "rows_read": 8,
+    "rows_written": 0,
+    "database_changed": false
+  },
+  "release": {
+    "push": "Normal fast-forward from b5de49c to v2/foundation.",
+    "worker_deployment_id": "282d4e16-28ff-49ee-a38c-361b9210740f",
+    "worker_version_id": "b1ba56c9-1a2f-4d28-b498-1b4b96c3b2ac",
+    "traffic_percent": 100,
+    "production_health": "PASS — /api/health HTTP 200.",
+    "live_asset_hashes": {
+      "public/editor-v2/app.js": "PASS — live SHA-256 42443fbba76c863d6980cbfe712f9373a0840d5f3614a2d2d1b89d9f7261b47b matches source.",
+      "public/editor-v2/index.html": "PASS — live /editor-v2/ directory route SHA-256 ebc99bbb8aa8ed75d690a69f4ffe9069679ddc41b3e48e6cc654747d9ad68ed9 matches source."
+    },
+    "github_actions": {
+      "Editor Core Test": "SUCCESS — run 51642869484; all shards, including shard 1 containing the selected-group keyboard regression; shard 7 failed-job retry succeeded.",
+      "Canonical Plan Active Point Audit": "SUCCESS — run 51642869501.",
+      "Canonical Creator Platform Plan": "SUCCESS — run 51642869401.",
+      "F0 baseline checks": "SUCCESS — run 51642869447.",
+      "Production Worker source smoke": "SUCCESS — run 51642869391.",
+      "Twitch Integration Check": "SUCCESS — run 51642869369."
+    }
+  },
+  "acceptance": "This evidence does not certify EDT-006, D-06 or the full Visual Editor. Save and Publish remain distinct. Manual authenticated desktop/mobile acceptance is still deferred.",
+  "cost": "No new service, plan upgrade, migration, D1 write or R2 operation; no new paid spend."
+}

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261224181633-21f38b54",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-24T18:16:33.621Z",
+  "finished_at": "2026-12-24T18:36:05.206Z",
+  "wall_seconds": 1172,
+  "paused_seconds": 0,
+  "measured_seconds": 1172,
+  "status": "pass",
+  "kind": "code",
+  "summary": "A többes Canvas kijelölés egérrel és nyílbillentyűvel is egy atomikus piszkozatparancsban mozog; helyi, CI és éles ellenőrzések zöldek.",
+  "evidence": [
+    "tests/browser/editor-canvas-multi-drag.test.js:PASS"
+  ],
+  "checks": "Focused Chromium 5/5; Editor 798/798; typecheck PASS; CI all workflows PASS after one shard retry; Worker 100% and exact asset hashes",
+  "started_revision": "b5de49c23a70d2c8519ff6c6f9523d91d41116de",
+  "finished_revision": "5d89c6c5c32af0dd325781531829b2e3e34542de",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
