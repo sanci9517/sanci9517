@@ -4,7 +4,7 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**2026-12-24 — D-06:** szerzői CSS-paritás; Core 794/794, Chromium 9/9; CI/Worker PASS. [Evidence](evidence/editor-d06-public-authored-style-catalog-2026-12-24.md). OPEN.
+**2026-12-24 — D-06:** teljes Inspector-layout CSS-paritás; Core 795/795, Chromium 9/9; Worker PASS, Editor Core CI fixture-javítás/újrafuttatás folyamatban. [Evidence](evidence/editor-d06-inspector-layout-style-parity-2026-12-24.md). OPEN.
 
 **2026-12-23 — Turnstile:** [600010](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
 **2026-12-24 — D-06 egyéni SVG ikon:** tenant-médiatár, sanitizer, editor/public renderer és archive guard. 23/23 célzott, 792/792 Editor, exact-SHA CI és Worker `a54c66fe` 100% PASS; séma/migráció nélkül. [Bizonyíték](evidence/editor-d06-custom-svg-icon-2026-12-24.md). Kézi elfogadás OPEN.
