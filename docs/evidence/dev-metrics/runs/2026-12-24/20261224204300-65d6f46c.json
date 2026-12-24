@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261224204300-65d6f46c",
+  "task": "77.44.7.D-06-canvas-escape-cancel",
+  "trigger": "manual",
+  "started_at": "2026-12-24T20:43:00.140Z",
+  "finished_at": "2026-12-24T21:00:55.052Z",
+  "wall_seconds": 1075,
+  "paused_seconds": 0,
+  "measured_seconds": 1075,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-006/008/009 Escape cancels active Canvas drag/resize with rollback; release and CI verified",
+  "evidence": [
+    "docs/evidence/editor-d06-canvas-escape-cancel-2026-12-24.json"
+  ],
+  "checks": "targeted Chromium 3/3; Editor 798/798; typecheck; cache-bust 20/20; plan contract 22/22; traceability 396; migration gate; dry-run; exact-SHA CI; production source smoke",
+  "started_revision": "bd69afa1139a6adf9d1b03ba0ecf166a09b6754b",
+  "finished_revision": "78104b6762f60bab95da403efc383a7e2f2c46c9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

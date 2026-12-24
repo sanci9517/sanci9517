@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "feature": "77.44.7.D / D-06 / EDT-006, EDT-008, EDT-009 — Escape cancels active Canvas geometry gestures",
+  "status": "PARTIAL_IMPLEMENTATION_NOT_ACCEPTED",
+  "source_commit": "78104b6762f60bab95da403efc383a7e2f2c46c9",
+  "implemented": [
+    "Escape during a Canvas group drag or resize cancels the active gesture, restores its starting geometry, releases pointer capture, and preserves the selection.",
+    "Cancelled drag and resize gestures perform no Save or Publish API write."
+  ],
+  "verification": {
+    "targeted_chromium": "PASS — editor-canvas-multi-drag and editor-canvas-resize-geometry, 3/3",
+    "full_editor_suite": "PASS — npm run test:editor, 798/798",
+    "typecheck": "PASS — npm run typecheck",
+    "public_asset_cache_bust": "PASS — 20/20",
+    "plan_contract": "PASS — 22/22",
+    "feature_traceability": "PASS — 396 mappings; functional acceptance remains open",
+    "canonical_plan_audit": "PASS — 396 items; 77.44.7.D remains OPEN / NOT CERTIFIED",
+    "migration_gate_and_dry_run": "PASS — migration safety gate; no migration applied; 578 assets, 3488.43 KiB / 761 KiB gzip",
+    "git_diff_check": "PASS"
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "commit": "78104b6762f60bab95da403efc383a7e2f2c46c9",
+    "ci": {
+      "editor_core": "PASS — run 51664442949; initial shard 7 job 159701335245 failed at the 15-second Countdown assertion under hosted parallel load; retry job 159704889309 succeeded and the final run completed successfully",
+      "f0_baseline_checks": "PASS — run 51664442919",
+      "canonical_plan_active_point_audit": "PASS — run 51664442929",
+      "canonical_creator_platform_plan": "PASS — run 51664442951",
+      "production_worker_source_smoke": "PASS — run 51664442962",
+      "twitch_integration_check": "PASS — run 51664442981"
+    },
+    "worker_deployment_id": "69976d2a-e411-4e6b-a74b-9f380e3a64ff",
+    "worker_version_id": "058eafab-84cb-40d9-ac91-19ff4b15e5d8",
+    "traffic_percent": 100,
+    "production_source_smoke": "PASS — exact-SHA production health and changed public source checks",
+    "d1_preflight": {
+      "method": "Cloudflare D1 Query API, SELECT-only",
+      "rows_read": 8,
+      "rows_written": 0,
+      "changed_db": false,
+      "latest_migration": "0078",
+      "result": "PASS — migration ledger read; no production write"
+    },
+    "wrangler_dry_run": "PASS — npm run deploy:safe -- --dry-run; 578 assets, 3488.43 KiB / 761 KiB gzip"
+  },
+  "scope_limits": [
+    "This evidence covers the Escape cancellation slice for active Canvas drag and resize only. EDT-006, EDT-008, EDT-009, D-06, D-01–D-07, 77.44.7.D and full Visual Editor acceptance remain OPEN / NOT CERTIFIED.",
+    "Deferred two-tenant and browser manual acceptance is not replaced by these automated checks.",
+    "No production D1 write, migration, R2 operation, or content publication occurred. Save and Publish remain separate."
+  ]
+}
