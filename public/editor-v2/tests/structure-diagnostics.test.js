@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {measureStructureOverflow,findStructureGapBands,compareRenderedNodeGeometry,hasExplicitParityStyle,PUBLIC_PARITY_STYLE_KEYS} from '../core/structure-diagnostics.js';
+import {measureStructureOverflow,findStructureGapBands,compareRenderedNodeGeometry,hasExplicitParityStyle,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS} from '../core/structure-diagnostics.js';
 
 test('measures horizontal and vertical overflow independently with a one pixel tolerance',()=>{
   assert.deepEqual(measureStructureOverflow({clientWidth:100,scrollWidth:102,clientHeight:80,scrollHeight:80}),['x']);
@@ -56,18 +56,21 @@ test('gap diagnostics ignore unrelated spacing, invalid geometry and bounded exc
   assert.deepEqual(findStructureGapBands([rect(0,0,40,40),rect(56,0,40,40)],{columnGap:16,scale:0}),[]);
 });
 
-const parityStyle=()=>Object.fromEntries(['boxSizing','paddingTop','paddingRight','paddingBottom','paddingLeft','rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent','visibility','opacity','zIndex','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','color'].map(key=>[key,'']));
+const parityStyle=()=>Object.fromEntries(['boxSizing','paddingTop','paddingRight','paddingBottom','paddingLeft','rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent','visibility','opacity','zIndex','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','color','backgroundColor','borderWidth','borderStyle','borderColor','borderRadius','boxShadow','textTransform','textDecoration','textDecorationStyle','textDecorationColor','textShadow'].map(key=>[key,'']));
 const parityNode=(id,left=0,top=0,width=20,height=20,display='block',position='relative',style=parityStyle())=>({id,rect:{left,top,width,height},display,position,style});
-test('public parity gates font family and color on authored Page Model values, including responsive inheritance',()=>{
- assert.ok(PUBLIC_PARITY_STYLE_KEYS.includes('fontFamily'));assert.ok(PUBLIC_PARITY_STYLE_KEYS.includes('color'));
+test('public parity gates inherited appearance on authored Page Model values, including responsive inheritance',()=>{
+ for(const key of ['fontFamily','color','backgroundColor','borderWidth','borderStyle','borderColor','borderRadius','boxShadow','textTransform','textDecoration','textDecorationStyle','textDecorationColor','textShadow'])assert.ok(PUBLIC_PARITY_STYLE_KEYS.includes(key),`${key} is compared`);
  assert.equal(hasExplicitParityStyle({style:{},responsive:{desktop:{},tablet:{},mobile:{}}},'fontFamily','desktop'),false);
- const responsive={style:{},responsive:{desktop:{},tablet:{fontFamily:'Inter'},mobile:{}}};
+ assert.deepEqual(PUBLIC_PARITY_AUTHORED_STYLE_KEYS,['fontFamily','color','backgroundColor','borderWidth','borderStyle','borderColor','borderRadius','boxShadow','textTransform','textDecoration','textDecorationStyle','textDecorationColor','textShadow']);
+ const responsive={style:{},responsive:{desktop:{},tablet:{fontFamily:'Inter'},mobile:{borderRadius:'10px'}}};
  assert.equal(hasExplicitParityStyle(responsive,'fontFamily','desktop'),false,'tablet style does not leak into desktop comparison');
  assert.equal(hasExplicitParityStyle(responsive,'fontFamily','mobile'),true,'mobile inherits the authored tablet value');
+ assert.equal(hasExplicitParityStyle(responsive,'borderRadius','desktop'),false,'mobile style does not leak into desktop comparison');
+ assert.equal(hasExplicitParityStyle(responsive,'borderRadius','mobile'),true,'mobile comparison includes its authored responsive radius');
  assert.equal(hasExplicitParityStyle({style:{color:'#123456'},responsive:{}},'color','desktop'),true);
- const canvas=parityStyle(),publicStyle=parityStyle();canvas.fontFamily='Arial';canvas.color='#123456';publicStyle.fontFamily='Inter';publicStyle.color='#654321';
+ const canvas=parityStyle(),publicStyle=parityStyle();canvas.fontFamily='Arial';canvas.color='#123456';canvas.backgroundColor='#fff';canvas.borderWidth='2px';canvas.textDecoration='underline';publicStyle.fontFamily='Inter';publicStyle.color='#654321';publicStyle.backgroundColor='#000';publicStyle.borderWidth='1px';publicStyle.textDecoration='none';
  assert.deepEqual(compareRenderedNodeGeometry([parityNode('a',0,0,20,20,'block','relative',canvas)],[parityNode('a',0,0,20,20,'block','relative',publicStyle)]).geometry[0].styleDiff,[
-  {property:'fontFamily',canvas:'Arial',public:'Inter'},{property:'color',canvas:'#123456',public:'#654321'}
+  {property:'fontFamily',canvas:'Arial',public:'Inter'},{property:'color',canvas:'#123456',public:'#654321'},{property:'backgroundColor',canvas:'#fff',public:'#000'},{property:'borderWidth',canvas:'2px',public:'1px'},{property:'textDecoration',canvas:'underline',public:'none'}
  ]);
 });
 test('public parity compares stable node geometry with CSS-pixel tolerance and reports missing layers read-only',()=>{

@@ -12,7 +12,7 @@ import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validE
 import {hasFormCondition,evaluateFormFieldVisibility} from "../editor-v2/core/form-conditions.js?v=20261222-res013-font-registry-v2";
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,PREVIEW_HEIGHTS,PREVIEW_DEVICE_LABELS,PREVIEW_DEVICE_PRESETS,previewDimensions,comparisonViewports,previewWidthsFromParams} from "../editor-v2/core/viewport-width.js?v=20261209-editor-custom-device-presets-v1";
 import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText, textPresentationStyle } from "../editor-v2/core/canvas-engine.js?v=20261223-d06-root-layout-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7";
-import {hasExplicitParityStyle} from "../editor-v2/core/structure-diagnostics.js?v=20261224-editor-d06-authored-style-parity-v1";
+import {hasExplicitParityStyle,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS} from "../editor-v2/core/structure-diagnostics.js?v=20261224-editor-d06-authored-visual-style-v1";
 import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261205-motion-components-v1";
 import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2";
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_CELLS,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from '../editor-v2/core/richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
@@ -596,7 +596,6 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   else setDevice(requestedDevice,initialWidth,initialHeight);
   return true;
  }
- const PUBLIC_PARITY_STYLE_KEYS=['boxSizing','paddingTop','paddingRight','paddingBottom','paddingLeft','rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent','visibility','opacity','zIndex','fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','color'];
  async function sendEditorParitySnapshot(page,slug,canvas){
   const params=new URL(location.href).searchParams,channelName=params.get('inspectChannel');
   if(params.get('preview')!=='1'||params.get('embed')!=='1'||!/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(channelName||'')||
@@ -620,7 +619,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   const elements=[{id:page.rootId,element:root},...[...canvas.querySelectorAll('[data-node-id]')].filter(element=>element.dataset.nodeId!==page.rootId).map(element=>({id:element.dataset.nodeId,element}))];
   for(const {id,element} of elements){
    if(!id)continue;const rect=element.getBoundingClientRect(),style=getComputedStyle(element);
-   const computed={};for(const key of PUBLIC_PARITY_STYLE_KEYS)computed[key]=(key==='fontFamily'||key==='color')&&!hasExplicitParityStyle(page.nodes?.[id],key,device)?'':style[key];
+   const computed={};for(const key of PUBLIC_PARITY_STYLE_KEYS)computed[key]=PUBLIC_PARITY_AUTHORED_STYLE_KEYS.includes(key)&&!hasExplicitParityStyle(page.nodes?.[id],key,device)?'':style[key];
    nodes.push({id,rect:{left:rect.left-origin.left,top:rect.top-origin.top,width:rect.width,height:rect.height},display:style.display,position:style.position,style:computed});
    if(nodes.length>500)return;
   }

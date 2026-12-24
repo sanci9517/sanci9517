@@ -13,9 +13,9 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  canvasPage.nodes[canvasPage.rootId].metadata={...canvasPage.nodes[canvasPage.rootId].metadata,rootStyleVersion:1};
  canvasPage.nodes[canvasPage.rootId].style={width:'1440px'};
  const target=createNode('text',{name:'Paritás próba',parentId:canvasPage.rootId,props:{text:'Teszt tartalom'}});
- target.style={position:'relative',left:'0px',top:'0px',width:'120px',height:'48px',paddingLeft:'4px',fontFamily:'Arial',color:'#123456'};
+ target.style={position:'relative',left:'0px',top:'0px',width:'120px',height:'48px',paddingLeft:'4px',fontFamily:'Arial',color:'#123456',backgroundColor:'#ffffff',borderWidth:'2px',borderStyle:'solid',borderColor:'#123456',borderRadius:'10px',boxShadow:'0 2px 4px #000000',textTransform:'uppercase',textDecoration:'underline',textDecorationColor:'#123456',textShadow:'0 1px 2px #000000'};
  canvasPage.nodes[target.id]=target;canvasPage.nodes[canvasPage.rootId].children.push(target.id);
- const publicPage=structuredClone(canvasPage);publicPage.nodes[target.id].style.left='28px';publicPage.nodes[target.id].style.fontFamily='Inter';publicPage.nodes[target.id].style.color='#654321';
+ const publicPage=structuredClone(canvasPage);publicPage.nodes[target.id].style.left='28px';publicPage.nodes[target.id].style.fontFamily='Inter';publicPage.nodes[target.id].style.color='#654321';publicPage.nodes[target.id].style.backgroundColor='#eeeeee';publicPage.nodes[target.id].style.borderWidth='1px';publicPage.nodes[target.id].style.borderStyle='dashed';publicPage.nodes[target.id].style.borderColor='#654321';publicPage.nodes[target.id].style.borderRadius='4px';publicPage.nodes[target.id].style.boxShadow='0 0 1px #ffffff';publicPage.nodes[target.id].style.textTransform='none';publicPage.nodes[target.id].style.textDecoration='none';publicPage.nodes[target.id].style.textDecorationColor='#654321';publicPage.nodes[target.id].style.textShadow='none';
  const documentModel={type:'sanci-page-document',schemaVersion:1,siteId:'site',activePageId:canvasPage.id,revision:4,pages:{[canvasPage.id]:canvasPage}};
  const writes=[],errors=[],requests=[],unexpectedRequests=[],binding='a'.repeat(64),pageId=canvasPage.id;
  let publicPageGate=null;
@@ -59,6 +59,8 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  assert.match(await result.textContent(),/betűméret/,'the parity result calls out a typography difference alongside geometry');
  assert.match(await result.textContent(),/betűcsalád/,'an explicitly authored font-family difference is reported');
  assert.match(await result.textContent(),/szövegszín/,'an explicitly authored text-color difference is reported');
+ assert.match(await result.textContent(),/háttérszín/,'an explicitly authored background difference is reported');
+ assert.match(await result.textContent(),/további \d+ stíluseltérés/,'additional visual differences are counted instead of being silently dropped');
  assert.equal(await dialog.locator('#publicParityResults li').count(),1,'the root wrapper default is aligned; only the deliberately shifted authored layer is reported');
  const previewFrame=preview.locator('iframe[data-preview-viewport="desktop"]');await previewFrame.waitFor({state:'attached'});
  const editorRootLayout=await editor.locator('.node[data-node-id="'+canvasPage.rootId+'"]').evaluate(el=>({display:getComputedStyle(el).display,direction:getComputedStyle(el).flexDirection,gap:getComputedStyle(el).gap,minHeight:getComputedStyle(el).minHeight,height:el.getBoundingClientRect().height}));

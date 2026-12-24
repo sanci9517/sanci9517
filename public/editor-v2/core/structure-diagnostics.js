@@ -94,7 +94,13 @@ export const PUBLIC_PARITY_STYLE_KEYS=Object.freeze([
   'paddingTop','paddingRight','paddingBottom','paddingLeft',
   'rowGap','columnGap','flexDirection','flexWrap','justifyContent','alignItems','alignContent',
   'visibility','opacity','zIndex',
-  'fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','color'
+  'fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','color',
+  'backgroundColor','borderWidth','borderStyle','borderColor','borderRadius','boxShadow',
+  'textTransform','textDecoration','textDecorationStyle','textDecorationColor','textShadow'
+]);
+export const PUBLIC_PARITY_AUTHORED_STYLE_KEYS=Object.freeze([
+  'fontFamily','color','backgroundColor','borderWidth','borderStyle','borderColor','borderRadius','boxShadow',
+  'textTransform','textDecoration','textDecorationStyle','textDecorationColor','textShadow'
 ]);
 /** Compare inherited appearance only when the Page Model explicitly authors
  * the value. This avoids false positives from the Editor and public shell
