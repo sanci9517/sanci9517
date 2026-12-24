@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261224015233-15207d09",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-24T01:52:33.244Z",
+  "finished_at": "2026-12-24T02:20:57.919Z",
+  "wall_seconds": 1705,
+  "paused_seconds": 0,
+  "measured_seconds": 1705,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 paritás részfejlesztés; 793 Editor, 9 böngésző, exact-SHA CI és Worker PASS; teljes D-06 maradt nyitva",
+  "evidence": [
+    "docs/evidence/editor-d06-public-box-model-parity-2026-12-24.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b2c2e9152b8b74976105b3c8bdf14499cae25acb",
+  "finished_revision": "c342e0099ee6682d2c6241448951bd3598933ab5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
