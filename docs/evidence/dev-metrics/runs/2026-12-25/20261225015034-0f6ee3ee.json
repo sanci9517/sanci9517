@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261225015034-0f6ee3ee",
+  "task": "77.44.7.D-editor-320px-keyboard-movement",
+  "trigger": "scheduled",
+  "started_at": "2026-12-25T01:50:34.144Z",
+  "finished_at": "2026-12-25T01:51:50.325Z",
+  "wall_seconds": 76,
+  "paused_seconds": 0,
+  "measured_seconds": 76,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Extended the Canvas keyboard movement regression to 320px; browser and canonical plan checks passed.",
+  "evidence": [
+    "3cc0e8f701f523a192460b667a276e3e7570c68f",
+    "docs/evidence/editor-d06-320px-keyboard-movement-2026-12-25.json"
+  ],
+  "checks": "Chromium 5/5; plan contract 22/22; traceability 396; diff check PASS; no runtime deploy.",
+  "started_revision": "f235b887f00c33dd93c236766af97ed4a8863396",
+  "finished_revision": "3cc0e8f701f523a192460b667a276e3e7570c68f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
