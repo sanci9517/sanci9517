@@ -86,7 +86,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
     'the deployed entry page must request full-width nested tree groups');
-  assert.match(html,/src="\/editor-v2\/ui\/shell\.js\?v=20261220-edt011-wrapper-v1"/,
+  assert.match(html,/src="\/editor-v2\/ui\/shell\.js\?v=20261220-edt011-wrapper-v1&dock-breakpoint=v2"/,
     'the deployed entry page must request the layer/dock drag isolation fix');
   const [shell,actionHelp,actionCatalog]=await Promise.all(['ui/shell.js','ui/action-help.js','ui/action-catalog.js'].map(path=>readFile(resolve(root,path),'utf8')));
   assert.match(shell,/action-help\.js\?v=20261220-edt011-wrapper-v1/);
@@ -472,3 +472,6 @@ test('the Creator media replacement authenticated HEAD route reaches the deploye
  assert.match(app,/ui\/media-reference-replacement\.js\?[^"']*&tenant-head=v2/);
  assert.match(replacement,/creatorScope\?creatorScope\+'\/media':'\/api\/admin\/media'/);
 });
+
+
+test('rejected group drag and explicit dock selection at a breakpoint use fresh Editor entry modules', async()=>{const html=await readFile(resolve(root,'index.html'),'utf8');assert.match(html,/app\.js\?[^"']*&canvas-group-drag=edt006-v2/);assert.match(html,/ui\/shell\.js\?v=20261220-edt011-wrapper-v1&dock-breakpoint=v2/);});

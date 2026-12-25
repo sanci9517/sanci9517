@@ -233,7 +233,7 @@ test('decorations run after all authored content activators, not before their DO
   'activateStructuredContent(canvas);','activateCountdowns(canvas);',
   'const twitchChatConsent=activateTwitchChats(canvas,{preview,twitchConsentScope,readTwitchConsent:readScopedTwitchConsent});',
   'activateEmbeds(canvas,{twitchChatConsent,twitchConsentScope,twitchSiteConsent:activeSiteTwitchConsent});','activateCodeBlocks(canvas);',
-  'activatePublicForms(canvas,{preview});','activateLiveContent(canvas,{slug:p.slug||slug,preview});',
+  'activatePublicForms(canvas,{preview});',"activateLiveContent(canvas,{slug:p.slug||slug,preview:preview||(creatorSnapshot&&!creatorPublicScope),scope:creatorPublicScope||''});",
   'activateTwitchFeeds(canvas,','activateYoutubeFeeds(canvas,','activateCommunityStates(canvas,'
  ];
  const decoration=renderer.indexOf('decorateSanciShowcase(canvas,page,{slug,enabled:isSanciShowcase});');

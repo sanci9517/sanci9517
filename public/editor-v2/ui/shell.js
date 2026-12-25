@@ -33,6 +33,7 @@ let cancelDockResize=()=>{};
 let cancelFloatingDockMove=()=>{};
 let canvasFocus=false;
 let desktopDockSnapshot=null;
+let syncResponsiveDockLayout=()=>{};
 let initializingDocks=true;
 
 function readPersisted(key=activeStorageKey){
@@ -258,6 +259,7 @@ function setCanvasFocus(open){
   return true;
 }
 function setPanel(side,open,{save=true,restoreFocus=true,customize=false}={}){
+  syncResponsiveDockLayout();
   const panel=panels[side];if(!panel)return;
   const wasOpen=!panel.classList.contains('closed');
   const mobileOpener=mobileQuery.matches&&open&&!wasOpen&&document.activeElement instanceof HTMLElement
@@ -611,7 +613,9 @@ function setupDockReordering(){
     if(mobileQuery.matches){handle.removeAttribute('tabindex');handle.removeAttribute('aria-keyshortcuts')}
     else{handle.setAttribute('tabindex','0');handle.setAttribute('aria-keyshortcuts','Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown')}
   });
+  let lastResponsiveMobile=mobileQuery.matches;
   const restoreResponsiveDockLayout=()=>{
+    const mobile=mobileQuery.matches;if(mobile===lastResponsiveMobile)return;lastResponsiveMobile=mobile;
     cancelDockResize({announcement:'A képernyőméret változott, ezért a panel átméretezése megszakadt.'});
     cancelFloatingDockMove({announcement:'A képernyőméret változott, ezért a lebegő panel visszaállt az előző helyére.'});
     finishDrag({announcement:'A képernyőméret változott, ezért az átrendezés megszakadt.'});
@@ -635,7 +639,7 @@ function setupDockReordering(){
     }
     refreshHandles();
   };
-  refreshHandles();
+  refreshHandles();syncResponsiveDockLayout=restoreResponsiveDockLayout;
   mobileQuery.addEventListener('change',restoreResponsiveDockLayout);
   workspace.addEventListener('focusin',event=>{
     const handle=event.target.closest?.('.dock-heading,.canvas-toolbar');

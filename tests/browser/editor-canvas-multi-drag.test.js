@@ -102,13 +102,16 @@ test('Canvas drag moves an unlocked multi-selection as one undoable draft batch'
   const blockedHandle=editor.locator(`.canvas-keyboard-move[data-node-id="${firstId}"]`);await blockedHandle.scrollIntoViewIfNeeded();const blockedBox=await blockedHandle.boundingBox();
   const blockedStart={x:blockedBox.x+blockedBox.width/2,y:blockedBox.y+blockedBox.height/2};
   await editor.mouse.move(blockedStart.x,blockedStart.y);
-  await editor.mouse.down();await editor.mouse.move(blockedStart.x+35,blockedStart.y+25,{steps:3});await editor.mouse.up();
+  await editor.mouse.down();await editor.mouse.move(blockedStart.x+35,blockedStart.y+25,{steps:3});await editor.waitForTimeout(600);await editor.mouse.up();
   await editor.waitForTimeout(20);
   assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Első csoporttag kijelölve, 3 elem a kijelölésben','a rejected gesture keeps the complete selection intact');
   assert.deepEqual(await editor.locator(`.node[data-node-id="${firstId}"]`).evaluate(el=>({x:el.style.left,y:el.style.top})),{x:'20px',y:'30px'});
   assert.deepEqual(await editor.locator(`.node[data-node-id="${secondId}"]`).evaluate(el=>({x:el.style.left,y:el.style.top})),{x:'140px',y:'70px'});
   assert.equal(writes.length,0,'rejecting a locked group never writes or partially previews geometry');
-  await editor.waitForTimeout(20);
+  const blank=await editor.locator('#canvas').evaluate(canvas=>{const box=canvas.getBoundingClientRect();for(let x=box.left+15;x<box.right-15;x+=25)for(let y=box.top+15;y<box.bottom-15;y+=25){const el=document.elementFromPoint(x,y);if(el&&canvas.contains(el)&&!el.closest('.node,button,input,textarea,select,a'))return {x,y}}return null});
+  assert.ok(blank,'a real blank Canvas point is available for a new intentional gesture');
+  await editor.mouse.click(blank.x,blank.y);await editor.waitForFunction(()=>document.querySelectorAll('#canvas .node.selected').length===0);
+  assert.equal(writes.length,0,'a new intentional blank click after rejection still clears selection without persistence');
   await editor.locator(`.layer-row[data-node-id="${firstId}"]`).click();
   await editor.locator(`.layer-row[data-node-id="${secondId}"]`).click({modifiers:['Control']});
 
