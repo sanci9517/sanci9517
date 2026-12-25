@@ -499,27 +499,42 @@
     {
       "id": "EDT-027",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md", "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"]
+      "evidence": [
+        "docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md",
+        "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"
+      ]
     },
     {
       "id": "EDT-028",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md", "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"]
+      "evidence": [
+        "docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md",
+        "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"
+      ]
     },
     {
       "id": "EDT-029",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md", "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"]
+      "evidence": [
+        "docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md",
+        "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"
+      ]
     },
     {
       "id": "EDT-030",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md", "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"]
+      "evidence": [
+        "docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md",
+        "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"
+      ]
     },
     {
       "id": "EDT-031",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md", "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"]
+      "evidence": [
+        "docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md",
+        "docs/evidence/editor-d06-custom-svg-icon-test-suite-2026-12-24.md"
+      ]
     },
     {
       "id": "EDT-032",
@@ -534,27 +549,39 @@
     {
       "id": "EDT-033",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md", "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"]
+      "evidence": [
+        "docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md",
+        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"
+      ]
     },
     {
       "id": "EDT-034",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md", "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"]
+      "evidence": [
+        "docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md",
+        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"
+      ]
     },
     {
       "id": "EDT-035",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt035-036-mobile-workspace-partial-2026-12-19.md"]
+      "evidence": [
+        "docs/evidence/editor-edt035-036-mobile-workspace-partial-2026-12-19.md"
+      ]
     },
     {
       "id": "EDT-036",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt035-036-mobile-workspace-partial-2026-12-19.md"]
+      "evidence": [
+        "docs/evidence/editor-edt035-036-mobile-workspace-partial-2026-12-19.md"
+      ]
     },
     {
       "id": "EDT-037",
       "status": "VERIFIED",
-      "evidence": ["docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md"],
+      "evidence": [
+        "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md"
+      ],
       "verification": {
         "source_sha": "3fcd572650953ab7ec5a815578b172b987fe7237",
         "positive_test": "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md",
@@ -566,7 +593,9 @@
     {
       "id": "EDT-038",
       "status": "VERIFIED",
-      "evidence": ["docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md"],
+      "evidence": [
+        "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md"
+      ],
       "verification": {
         "source_sha": "3fcd572650953ab7ec5a815578b172b987fe7237",
         "positive_test": "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md",
@@ -589,7 +618,8 @@
         "docs/evidence/editor-d06-collection-media-error-2026-12-25.md",
         "docs/evidence/editor-d06-schedule-native-states-2026-12-25.md",
         "docs/evidence/editor-d06-native-button-link-creation-2026-12-25.md",
-        "docs/evidence/editor-d06-native-dialog-motion-2026-12-25.md"
+        "docs/evidence/editor-d06-native-dialog-motion-2026-12-25.md",
+        "docs/evidence/editor-d06-sanci-hydrated-header-arrival-2026-12-25.md"
       ]
     },
     {
@@ -613,7 +643,10 @@
         "docs/evidence/editor-d06-svg-morph-2026-12-25.md",
         "docs/evidence/editor-d06-svg-path-travel-2026-12-25.md",
         "docs/evidence/editor-d06-spring-timing-2026-12-25.md",
-        "docs/evidence/editor-d06-page-view-transition-2026-12-25.md"
+        "docs/evidence/editor-d06-page-view-transition-2026-12-25.md",
+        "docs/evidence/editor-d06-site-motion-policy-2026-12-25.md",
+        "docs/evidence/editor-d06-gentle-motion-intensity-2026-12-25.md",
+        "docs/evidence/editor-d06-sanci-hydrated-header-arrival-2026-12-25.md"
       ]
     },
     {
@@ -650,13 +683,19 @@
     },
     {
       "id": "DSN-001",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-site-motion-policy-2026-12-25.md",
+        "docs/evidence/editor-d06-site-presentation-scoped-storage-2026-12-25.md"
+      ]
     },
     {
       "id": "DSN-002",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-site-motion-policy-2026-12-25.md",
+        "docs/evidence/editor-d06-site-presentation-scoped-storage-2026-12-25.md"
+      ]
     },
     {
       "id": "DSN-003",
@@ -665,8 +704,11 @@
     },
     {
       "id": "DSN-004",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-site-motion-policy-2026-12-25.md",
+        "docs/evidence/editor-d06-gentle-motion-intensity-2026-12-25.md"
+      ]
     },
     {
       "id": "DSN-005",
@@ -2029,13 +2071,17 @@
     },
     {
       "id": "SET-001",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-site-presentation-scoped-storage-2026-12-25.md"
+      ]
     },
     {
       "id": "SET-002",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-site-presentation-scoped-storage-2026-12-25.md"
+      ]
     },
     {
       "id": "SET-003",
