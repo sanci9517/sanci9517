@@ -11,7 +11,7 @@ import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public
 
 const publicRoot=resolve(import.meta.dirname,'../../public');
 
-for(const width of [390,1366])test(`selected Canvas element can be moved and undone with the keyboard at ${width}px without implicit publishing`,async t=>{
+for(const width of [320,390,1366])test(`selected Canvas element can be moved and undone with the keyboard at ${width}px without implicit publishing`,async t=>{
   const state=createEditorState(createDocument()),page=activePage(state),pageId=page.id,rootId=page.rootId;
   execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId}});
   const movableId=state.selection.primaryId,movable=page.nodes[movableId];
