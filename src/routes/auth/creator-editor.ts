@@ -9,10 +9,10 @@ import {renderCreatorFooter} from './creator-footer';
 import {DRAFT_BINDING_PATTERN,DRAFT_PAGE_ID_PATTERN,draftPreviewErrorHtml,savedDraftBinding} from '../../core/draft-preview';
 import {normalizeOpenGraphMetadata} from '../../../public/editor-v2/core/seo-metadata.js';
 
-function headers(origin:string,scope:string,media=scope+'/media',view?:{path:string;embedded:boolean},schedulePath?:string,youtubePath?:string){
+function headers(origin:string,scope:string,media=scope+'/media',view?:{path:string;embedded:boolean},schedulePath?:string,youtubePath?:string,livePath?:string){
  return {'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
  'X-Robots-Tag':scope?'noindex, nofollow':'noindex',
- 'Content-Security-Policy':`default-src 'none'; script-src ${origin}/editor-v2/ ${origin}/assets/; style-src 'self' 'unsafe-inline'; img-src data: blob: ${origin}/assets/ ${origin}/editor-v2/ ${origin+media}${youtubePath?' https://i.ytimg.com':''}; media-src ${origin+media}; font-src 'self' data:; connect-src ${scope?origin+scope+'/':schedulePath?origin+schedulePath+' '+origin+media:"'none'"}${youtubePath?' '+origin+youtubePath:''}; frame-ancestors ${view?.embedded?"'self'":"'none'"}; ${view&&!view.embedded?'frame-src '+origin+view.path+'; ':youtubePath?'frame-src https://www.youtube-nocookie.com; ':''}base-uri 'none'; form-action 'none'`};
+ 'Content-Security-Policy':`default-src 'none'; script-src ${origin}/editor-v2/ ${origin}/assets/; style-src 'self' 'unsafe-inline'; img-src data: blob: ${origin}/assets/ ${origin}/editor-v2/ ${origin+media}${youtubePath?' https://i.ytimg.com':''}; media-src ${origin+media}; font-src 'self' data:; connect-src ${scope?origin+scope+'/':schedulePath?origin+schedulePath+' '+origin+media:"'none'"}${youtubePath?' '+origin+youtubePath:''}${livePath?' '+origin+livePath:''}; frame-ancestors ${view?.embedded?"'self'":"'none'"}; ${view&&!view.embedded?'frame-src '+origin+view.path+'; ':youtubePath?'frame-src https://www.youtube-nocookie.com; ':''}base-uri 'none'; form-action 'none'`};
 }
 
 export async function creatorEditorHtml(env:Env,origin:string,slug:string){
@@ -92,7 +92,8 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  const mediaPath='/creator/'+slug+(draft?'/media':'/published-media/');
  const schedulePath=outer?undefined:'/creator/'+slug+(draft?'/editor-schedule':'/published-schedule');
  const youtubePath=!draft&&Object.values(page.content.nodes).some((n:any)=>n?.type==='youtubefeed'&&n.metadata?.contentVersion===1)?'/creator/'+slug+'/published-youtube-feed':undefined;
- const renderHeaders=headers(origin,'',mediaPath,view?.toolbar?{path:previewPath,embedded:view.embedded}:undefined,schedulePath,youtubePath);
+ const livePath=!draft&&Object.values(page.content.nodes).some((n:any)=>['live','streamcount','followers','subs'].includes(n?.type)&&n.metadata?.contentVersion===1)?'/creator/'+slug+'/published-live':undefined;
+ const renderHeaders=headers(origin,'',mediaPath,view?.toolbar?{path:previewPath,embedded:view.embedded}:undefined,schedulePath,youtubePath,livePath);
  const responseHeaders=new Headers(renderHeaders);
  if(draft){
   responseHeaders.set('X-Robots-Tag','noindex, nofollow');

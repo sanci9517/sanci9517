@@ -29,7 +29,7 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
    const isCounter=[ids.followers,ids.subs].includes(url.searchParams.get('node'));
    if(isCounter)return json({ok:true,data:mode==='error'?{state:'unavailable',observedAt:null,aggregateCount:null}:{state:mode==='stale'?'stale':'fresh',observedAt:new Date(Date.now()-(mode==='stale'?90_000:0)).toISOString(),aggregateCount:url.searchParams.get('node')===ids.followers?42:0}});
    if(mode==='error')return json({ok:true,data:{state:'unavailable',observedAt:null,streamStatus:null,viewerCount:null}});
-   await new Promise(resolve=>setTimeout(resolve,200));const status=mode==='not_listed'?'not_listed':'live';
+   await new Promise(resolve=>setTimeout(resolve,mode==='hold'?1000:200));const status=mode==='not_listed'?'not_listed':'live';
    // Deliberately include all three fields even for an unconfigured widget.
    // Server projection is tested separately; the actual client must still
    // expose only its own opted-in fields and never interpret provider markup.
@@ -75,26 +75,39 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
    await title.check();await start.check();assert.equal(await widget.locator('[data-creator-live-detail]').count(),2);assert.match(await widget.textContent(),/Lekérdezés után/);assert.equal(await widget.locator('[data-creator-live-detail="streamCategory"]').count(),0);
   }else assert.equal(await editor.getByRole('checkbox',{name:'Az aktuális adás címének megjelenítése',exact:true}).count(),0);
  }
+ // The Inspector styles actual verified lifecycle markers, not data itself.
+ const colors={unknown:'#112233',loading:'#223344',live:'#334455',not_listed:'#445566',stale:'#556677',unavailable:'#667788',fresh:'#775533'};
+ const rgb=hex=>'rgb('+[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(', ')+')';
+ const colorOf=locator=>locator.evaluate(el=>getComputedStyle(el).backgroundColor);
+ const waitColor=async(locator,hex)=>{const expected=rgb(hex);await locator.evaluate(async(el,color)=>{const end=performance.now()+2000;while(getComputedStyle(el).backgroundColor!==color&&performance.now()<end)await new Promise(requestAnimationFrame)},expected);assert.equal(await colorOf(locator),expected);};
+ const stateGroup=editor.locator('.inspector-group-title').filter({hasText:/^Interaktív állapotok(?:\s*\d+)?$/}).locator('..');
+ const openStates=async type=>{await select(type);await editor.locator('#inspectorTabAdvanced').click();const title=stateGroup.locator(':scope > .inspector-group-title');if(await title.getAttribute('aria-expanded')==='false')await title.click();return stateGroup.getByLabel('Állapot előnézete',{exact:true});};
+ const setColor=async(type,mode,hex)=>{const picker=await openStates(type);await picker.selectOption(mode);const input=stateGroup.locator('[data-state-property="backgroundColor"] input[type=text]');await input.fill(hex);await input.press('Tab');const canvasWidget=node(type).locator('.creator-live-widget');await waitColor(canvasWidget,hex);assert.equal(await canvasWidget.getAttribute('data-creator-live-state'),'unknown','preview must not forge provider observations');};
+ const livePicker=await openStates('live');assert.deepEqual(await livePicker.locator('option').evaluateAll(els=>els.map(e=>e.value)),['none','hover','focus-visible','loading','unknown','live','not_listed','stale','unavailable']);
+ for(const name of ['unknown','loading','live','not_listed','stale','unavailable'])await setColor('live',name,colors[name]);
+ await setColor('followers','fresh',colors.fresh);const aggregatePicker=await openStates('followers');assert.equal(await aggregatePicker.locator('option[value="live"]').count(),0);assert.equal(await aggregatePicker.locator('option[value="not_listed"]').count(),0);
+ await editor.locator('.canvas-device-btn[data-device="mobile"]').click();await setColor('live','live','#885522');await editor.locator('.canvas-device-btn[data-device="desktop"]').click();
  assert.equal(requests.length,0);assert.equal(posts.length,0);
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
  assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(draft.pages[pageId].nodes[ids.live].props.channelLogin,'FixtureChannel');assert.equal(published.pages[pageId].nodes[ids.live],undefined);assert.equal(published.pages[pageId].nodes[ids.followers],undefined);assert.equal(published.pages[pageId].nodes[ids.subs],undefined);
- assert.equal(draft.pages[pageId].nodes[ids.live].props.showStreamTitle,true);assert.equal(draft.pages[pageId].nodes[ids.live].props.showCategory,false);assert.equal(draft.pages[pageId].nodes[ids.live].props.showStartTime,true);
+ assert.equal(draft.pages[pageId].nodes[ids.live].states.live.desktop.backgroundColor,colors.live);assert.equal(draft.pages[pageId].nodes[ids.live].states.live.mobile.backgroundColor,'#885522');assert.equal(draft.pages[pageId].nodes[ids.followers].states.fresh.desktop.backgroundColor,colors.fresh);assert.equal(draft.pages[pageId].nodes[ids.live].props.showStreamTitle,true);assert.equal(draft.pages[pageId].nodes[ids.live].props.showCategory,false);assert.equal(draft.pages[pageId].nodes[ids.live].props.showStartTime,true);
  await live.reload();assert.equal(await live.locator('.creator-live-widget').count(),0);
+ await editor.reload();await node('live').waitFor({state:'attached'});const savedStatePicker=await openStates('live');await savedStatePicker.selectOption('live');await waitColor(node('live').locator('.creator-live-widget'),colors.live);assert.equal(requests.length,0);
  const popup=editor.waitForEvent('popup');await editor.locator('#preview').click();const preview=await popup;preview.setDefaultTimeout(15000);
  const previewWidget=preview.frameLocator('.preview-viewport').locator('[data-page-node-id="'+ids.live+'"] .creator-live-widget');await previewWidget.waitFor({state:'visible'});
- assert.equal(await previewWidget.locator('button').isDisabled(),true);assert.equal(await previewWidget.locator('a[href]').count(),0);assert.equal(requests.length,0);assert.match(await previewWidget.locator('[data-creator-live-detail="streamTitle"]').textContent(),/Lekérdezés után/);await preview.close();
+ assert.equal(await previewWidget.locator('button').isDisabled(),true);await waitColor(previewWidget,colors.unknown);assert.equal(await previewWidget.locator('a[href]').count(),0);assert.equal(requests.length,0);assert.match(await previewWidget.locator('[data-creator-live-detail="streamTitle"]').textContent(),/Lekérdezés után/);await preview.close();
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');assert.equal(posts.length,2);
  await live.reload();const widget=type=>live.locator(`[data-page-node-id="${ids[type]}"] .creator-live-widget`);
- await widget('live').waitFor({state:'visible'});assert.match(await widget('live').textContent(),/még nem ellenőrizve/);assert.equal(requests.length,0);
+ await widget('live').waitFor({state:'visible'});await waitColor(widget('live'),colors.unknown);assert.match(await widget('live').textContent(),/még nem ellenőrizve/);assert.equal(requests.length,0);
  assert.equal(await widget('live').locator('[data-creator-live-details]').isVisible(),false);
  assert.equal(await widget('live').locator('a').getAttribute('href'),'https://www.twitch.tv/fixturechannel');
- const button=widget('live').locator('button');await button.focus();await button.press('Enter');await button.press('Enter');
- await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');
+ const button=widget('live').locator('button');mode='hold';await button.focus();await button.press('Enter');await button.press('Enter');await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='loading');await waitColor(widget('live'),colors.loading);
+ await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');await waitColor(widget('live'),colors.live);assert.notEqual(await colorOf(widget('streamcount')),rgb(colors.live));
  assert.equal(requests.length,1);assert.deepEqual(requests[0],{node:ids.live,slug:'test',device:'desktop',header:'1',cookie:undefined,query:['slug','node','device']});assert.match(await widget('live').textContent(),/Élő adás a lekérdezéskor/);assert.equal(await button.evaluate(el=>el===document.activeElement),true);
  const titleRow=widget('live').locator('[data-creator-live-detail="streamTitle"]'),startRow=widget('live').locator('[data-creator-live-detail="streamStartedAt"]');
  assert.equal(await titleRow.locator('dd').textContent(),'Kaland <img src="https://upstream.test/unsafe">');assert.equal(await titleRow.locator('img').count(),0);assert.equal(await widget('live').locator('[data-creator-live-detail="streamCategory"]').count(),0);assert.match(await startRow.locator('dd').textContent(),/\(budapesti idő\)/);
- mode='stale';await button.click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='stale');assert.equal(await titleRow.isVisible(),true);assert.match(await widget('live').textContent(),/Korábbi adat/);
- mode='not_listed';await button.click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='not_listed');assert.equal(await titleRow.isVisible(),false);assert.equal(await titleRow.locator('dd').textContent(),'');
+ mode='stale';await button.click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='stale');await waitColor(widget('live'),colors.stale);assert.equal(await titleRow.isVisible(),true);assert.match(await widget('live').textContent(),/Korábbi adat/);
+ mode='not_listed';await button.click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='not_listed');await waitColor(widget('live'),colors.not_listed);assert.equal(await titleRow.isVisible(),false);assert.equal(await titleRow.locator('dd').textContent(),'');
  mode='malformed';await button.click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');assert.equal(await widget('live').locator('[data-creator-live-details]').isVisible(),false);
  // Turning on an additional field and saving a draft must leave the existing
  // public widget unchanged until a second explicit Publish.
@@ -111,7 +124,7 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
  mode='fresh';
  const follower=widget('followers'),subscriber=widget('subs');
  await follower.locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="followers"]').dataset.creatorLiveState==='fresh');
- assert.match(await follower.textContent(),/42 követő a közzétett összesítésben/);
+ assert.match(await follower.textContent(),/42 követő a közzétett összesítésben/);await waitColor(follower,colors.fresh);assert.notEqual(await colorOf(widget('subs')),rgb(colors.fresh));
  await subscriber.locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="subs"]').dataset.creatorLiveState==='fresh');
  assert.match(await subscriber.textContent(),/0 feliratkozó a közzétett összesítésben/);
  mode='stale';await subscriber.locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="subs"]').dataset.creatorLiveState==='stale');
@@ -120,10 +133,10 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
  assert.doesNotMatch(await follower.textContent(),/42 követő/);
  await live.setViewportSize({width:390,height:844});await live.reload();await widget('live').waitFor({state:'visible'});const count=requests.length;assert.equal(await widget('live').getAttribute('data-creator-live-device'),'mobile');assert.ok((await widget('live').boundingBox()).width<=390);assert.ok((await widget('live').locator('button').boundingBox()).height>=44);assert.equal(requests.length,count);
  await live.clock.install();
- mode='fresh';await widget('live').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');assert.equal(requests.at(-1).device,'mobile');
+ mode='fresh';await widget('live').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');assert.equal(requests.at(-1).device,'mobile');await waitColor(widget('live'),'#885522');
  const refreshCount=requests.length;
- await live.clock.fastForward(31_000);assert.equal(await widget('live').getAttribute('data-creator-live-state'),'stale');assert.match(await widget('live').textContent(),/Korábbi adat/);
- await live.clock.fastForward(5*60_000);assert.equal(await widget('live').getAttribute('data-creator-live-state'),'unavailable');assert.equal(await widget('live').locator('[data-creator-live-details]').isVisible(),false);
+ await live.clock.fastForward(31_000);assert.equal(await widget('live').getAttribute('data-creator-live-state'),'stale');assert.equal(await colorOf(widget('live')),rgb(colors.stale));assert.match(await widget('live').textContent(),/Korábbi adat/);
+ await live.clock.fastForward(5*60_000);assert.equal(await widget('live').getAttribute('data-creator-live-state'),'unavailable');assert.equal(await colorOf(widget('live')),rgb(colors.unavailable));assert.equal(await widget('live').locator('[data-creator-live-details]').isVisible(),false);
  assert.equal(requests.length,refreshCount,'aging an observed DTO never triggers another provider or Worker query');
  // Opt into the new visitor view via the actual native Inspector, not a
  // manually crafted public Page Model. Save must remain inert until Publish.

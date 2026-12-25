@@ -122,6 +122,9 @@ test('aggregate UI sends one same-origin bound query per deliberate click; previ
  assert.match(publicView.result.textContent,/0 követő/);assert.equal(publicView.widget.dataset.creatorLiveState,'fresh');
  authorized=false;await publicView.button.click();assert.equal(requests.length,2);
  assert.equal(publicView.widget.dataset.creatorLiveState,'unavailable');assert.doesNotMatch(publicView.result.textContent,/0 követő/);
+ const scoped=mockWidget('followers'),bad=mockWidget('followers'),scopedPreview=mockWidget('subs');authorized=true;
+ activateLiveContent(scoped.host,{slug:'test-page',scope:'/creator/path-fixture',fetchImpl});await scoped.button.click();assert.equal(requests.length,3);assert.equal(requests[2].url,'/creator/path-fixture/published-live?slug=test-page&node=node-a&device=mobile');assert.equal(requests[2].options.redirect,'error');assert.equal(requests[2].options.credentials,'omit');
+ activateLiveContent(bad.host,{slug:'test-page',scope:'/creator/../../admin',fetchImpl});activateLiveContent(scopedPreview.host,{slug:'test-page',scope:'/creator/path-fixture',preview:true,fetchImpl});assert.equal(bad.button.disabled,true);assert.equal(scopedPreview.button.disabled,true);assert.equal(bad.button.click,undefined);assert.equal(scopedPreview.button.click,undefined);assert.equal(requests.length,3);
  t.mock.timers.reset();
 });
 

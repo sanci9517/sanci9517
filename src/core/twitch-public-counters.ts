@@ -1,5 +1,5 @@
 import type {Env} from '../types/env';
-import {isSiteId} from './site-context';
+import {DEFAULT_SITE_ID,isSiteId} from './site-context';
 import {requestHostSiteBinding,resolvedRequestSite} from './site-domain';
 import {decryptTwitchToken} from './twitch-crypto';
 import {TWITCH_FOLLOWER_READ_SCOPE,TWITCH_SUBSCRIPTION_READ_SCOPE} from './twitch-insights';
@@ -102,6 +102,17 @@ export function counterHostFence(request:Request,env:Env,siteId:string):{sql:str
  if(!binding||binding.siteId!==siteId||resolved&&resolved.siteId!==siteId)return null;
  return binding.requiresVerifiedDomain?{sql:`EXISTS(SELECT 1 FROM site_domains WHERE hostname=? AND site_id=? AND status='verified' AND verified_at IS NOT NULL)`,args:[binding.hostname,siteId]}:{sql:'1=1',args:[]};
 }
+/** Path-based Creator publication is not a custom-domain hostname grant.
+ * Require the exact platform origin, verified platform host, and the same
+ * active registered tenant again in the final aggregate SELECT. Never use
+ * this fence for admin/sampling or a generic host-based route. */
+function creatorCounterPathFence(request:Request,env:Env,siteId:string,slug:string):CounterFence|null{
+ if(!isSiteId(siteId)||!siteId.startsWith('creator_')||!twitchPublicCountersAllowed(env,siteId)||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return null;
+ const url=new URL(request.url),binding=requestHostSiteBinding(request,env),resolved=resolvedRequestSite(request,env);
+ if(url.protocol!=='https:'||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.pathname!==`/creator/${slug}/published-live`||!binding||binding.siteId!==DEFAULT_SITE_ID||resolved&&resolved.siteId!==DEFAULT_SITE_ID)return null;
+ const host=binding.requiresVerifiedDomain?` AND EXISTS(SELECT 1 FROM site_domains WHERE hostname=? AND site_id=? AND status='verified' AND verified_at IS NOT NULL)` : '';
+ return {sql:`s.slug=? AND s.id GLOB 'creator_*' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=s.id AND action='creator.register') AND EXISTS(SELECT 1 FROM sites platform WHERE platform.id=? AND platform.status='active')${host}`,args:[slug,DEFAULT_SITE_ID,...(binding.requiresVerifiedDomain?[binding.hostname,DEFAULT_SITE_ID]:[])]};
+}
 export const COUNTER_GRANT_COLUMNS=`c.id AS connectionId,c.broadcaster_id AS broadcasterId,lower(c.broadcaster_login) AS login,g.generation,c.scopes_json AS scopesJson,c.access_token_expires_at AS expiresAt`;
 export const COUNTER_GRANT_JOIN=`JOIN site_twitch_connections c ON c.site_id=s.id AND c.status='connected' AND (c.refresh_lock_token IS NULL OR julianday(c.refresh_lock_until)<=julianday('now')) JOIN twitch_managed_channel_generations g ON g.site_id=c.site_id AND g.connection_id=c.id`;
 export type CounterRow=CounterGrant&{valueJson:string|null};
@@ -127,8 +138,8 @@ export async function counterCredential(env:Env,siteId:string,grant:CounterGrant
 /** The EXACT published JSON used to establish the authored node is fenced in
  * the final SELECT. A concurrent unpublish/edit/archive or host reassignment
  * cannot disclose a count under a now-stale page binding. */
-export async function publishedCounterProjection(request:Request,env:Env,siteId:string,page:{id:string;published_content_json:string|null},slug:string,channelLogin:string,metric:CounterMetric):Promise<CounterProjection>{
- const host=counterHostFence(request,env,siteId);if(!host||!page.published_content_json)return counterUnavailable();
+export async function publishedCounterProjection(request:Request,env:Env,siteId:string,page:{id:string;published_content_json:string|null},slug:string,channelLogin:string,metric:CounterMetric,creatorSlug?:string):Promise<CounterProjection>{
+ const host=creatorSlug===undefined?counterHostFence(request,env,siteId):creatorCounterPathFence(request,env,siteId,creatorSlug);if(!host||!page.published_content_json)return counterUnavailable();
  const row=await env.DB.prepare(`SELECT t.value_json AS valueJson,${COUNTER_GRANT_COLUMNS} FROM sites s ${COUNTER_GRANT_JOIN}
    JOIN site_settings t ON t.key=? JOIN pages p ON p.site_id=s.id AND p.id=? AND p.published_slug=? AND p.is_published=1 AND p.archived_at IS NULL AND p.published_content_json=?
    WHERE s.id=? AND s.status='active' AND lower(c.broadcaster_login)=? AND ${host.sql} LIMIT 1`)

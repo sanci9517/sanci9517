@@ -17,7 +17,7 @@ function add(state,type,props={},extra={}){execute(state,{type:'element.add',pay
 function style(state,nodeId,mode,device,patch){execute(state,{type:'states.set',payload:{nodeId,state:mode,device,patch}})}
 
 test('new state choices follow native element semantics, not an arbitrary focusable wrapper',()=>{
-  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error','selected','disabled']);
+  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error','selected','disabled','unknown','live','not_listed','fresh','stale','unavailable']);
   for(const type of ['root','text','heading','image','form','tabs','carousel','card','section','checkbox','radio','input','modal','dropdown'])assert.deepEqual(listNodeStates({type}),baseline,type);
   assert.deepEqual(listNodeStates(authored('button')), [...baseline,'active','disabled']);
   assert.deepEqual(listNodeStates(authored('link',{href:''})),baseline);
@@ -147,4 +147,24 @@ test('native disabled buttons preserve destinations but strip all live actions, 
   const promoted={...legacy,metadata:{contentVersion:1},props:normalizeElementContent(legacy,{disabled:true})};
   assert.equal(promoted.props.href,'/legacy');assert.equal(promoted.props.target,'_blank');assert.equal(contentAttributes(promoted).href,undefined);
   const reenabled={...promoted,props:normalizeElementContent(promoted,{disabled:false})};assert.equal(contentAttributes(reenabled).href,'/legacy');assert.equal(contentAttributes(reenabled).rel,'noopener noreferrer');
+});
+
+
+test('provider-derived appearances are available only for typed valid Twitch bindings and follow their exact own observation state',()=>{
+ const state=make(),stream=add(state,'live',{channelLogin:'fixture'}),viewer=add(state,'streamcount',{channelLogin:'fixture'}),followers=add(state,'followers',{channelLogin:'fixture'}),unbound=add(state,'subs'),text=add(state,'text');
+ const page=()=>activePage(state),streamStates=['unknown','loading','stale','unavailable','live','not_listed'],aggregateStates=['unknown','loading','stale','unavailable','fresh'];
+ for(const id of [stream,viewer])assert.deepEqual(listNodeStates(page().nodes[id]),[...baseline,...streamStates]);
+ assert.deepEqual(listNodeStates(page().nodes[followers]),[...baseline,...aggregateStates]);assert.deepEqual(listNodeStates(page().nodes[unbound]),baseline);assert.deepEqual(listNodeStates(page().nodes[text]),baseline);
+ for(const [index,mode] of streamStates.entries())style(state,stream,mode,'desktop',{backgroundColor:'#12345'+index,scale:'0.95'});
+ style(state,stream,'live','tablet',{backgroundColor:'#654321'});style(state,followers,'fresh','desktop',{backgroundColor:'#345678'});
+ for(const [id,mode] of [[stream,'fresh'],[followers,'live'],[followers,'not_listed'],[unbound,'unavailable'],[text,'loading']])assert.throws(()=>style(state,id,mode,'desktop',{backgroundColor:'#123456'}));
+ assert.throws(()=>style(state,stream,'live','desktop',{backgroundColor:'red;display:none'}));
+ const css=buildStateStyles(page(),'mobile');assert.ok(css.includes(`data-node-id="${stream}"]:not([data-editor-state]) > .creator-live-widget[data-creator-live-type="live"][data-creator-live-node="${stream}"][data-creator-live-state="live"]`));
+ assert.ok(css.includes(`data-node-id="${stream}"][data-editor-state="live"] > :where(.creator-content-host) > .creator-live-widget[data-creator-live-type="live"][data-creator-live-node="${stream}"]`));
+ assert.match(css,/background-color:#654321!important/);assert.match(css,/@media \(prefers-reduced-motion: no-preference\)/);assert.ok(!css.includes(`data-node-id="${viewer}"`));
+ assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+ const malformed=structuredClone(page().nodes[stream]);malformed.states.live.desktop.color='red;display:none';assert.throws(()=>validateStateStyles(malformed));
+ const rebound=structuredClone(page().nodes[stream]);rebound.props.channelLogin='';assert.doesNotThrow(()=>validateStateStyles(rebound));assert.equal(buildStateStyles({nodes:{[stream]:rebound}},'desktop'),'');assert.equal(hasStateStyles(rebound,'live'),false);
+ const restored=structuredClone(rebound);restored.props.channelLogin='other';assert.equal(hasStateStyles(restored,'live'),true);
+ const snapshot=captureEditorBlock(state.document,stream);assert.deepEqual(validateLibrarySnapshot(snapshot,state.document.siteId).clipboard.nodes[stream].states,page().nodes[stream].states);
 });

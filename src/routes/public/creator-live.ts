@@ -20,13 +20,13 @@ const pageSlugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // Mirror the public renderer's atomic child contract. Fail closed if a node
 // cannot actually render, even in old/manual snapshots. Follow the published
 // child edges AND parent IDs, never a detached matching node in the node map.
-function findBinding(row:PublishedPage,nodeId:string,device:string):Binding|null{
+function findBinding(row:PublishedPage,nodeId:string,device:string,siteId:string):Binding|null{
  try{
   if(typeof row.published_content_json!=='string'||row.published_content_json.length>180_000)return null;
   const raw=JSON.parse(row.published_content_json);
   // Live authored bindings are v1 canonical Page Model nodes, not legacy
   // schema adapters or versionless placeholder nodes.
-  if(raw?.type!=='sanci-page-document'||raw.schemaVersion!==1)return null;
+  if(raw?.type!=='sanci-page-document'||raw.schemaVersion!==1||raw.siteId&&raw.siteId!==siteId)return null;
   const document=normalizeEditorDocument(raw,row.id),page=document?.pages?.[row.id];
   if(!page?.nodes||!Object.hasOwn(page.nodes,page.rootId)||page.settings?.access&&page.settings.access!=='public')return null;
   const nodes=page.nodes,target=Object.hasOwn(nodes,nodeId)?nodes[nodeId]:null;
@@ -57,10 +57,17 @@ function findBinding(row:PublishedPage,nodeId:string,device:string):Binding|null
 }
 
 /** siteId is resolved at Worker ingress; it is never accepted from the URL. */
-export async function creatorLiveRoute(request:Request,env:Env,siteId:string,reader:CreatorLiveReader=creatorLiveReader):Promise<Response>{
+export async function creatorLiveRoute(request:Request,env:Env,siteId:string,reader:CreatorLiveReader=creatorLiveReader,scope?:{creatorSlug:string}):Promise<Response>{
  if(request.method!=='GET')return error('METHOD_NOT_ALLOWED',405);
  if(!siteId||siteId.length>180)return error('LIVE_BINDING_NOT_FOUND',404);
  const url=new URL(request.url),params=url.searchParams;
+ // A path-scoped tenant is resolved by creatorWorkspace, never from query
+ // data. Recheck the exact registered slug in the binding and connection
+ // SELECTs so a remapped/archived path cannot reuse the prior tenant read.
+ const creatorSlug=scope?.creatorSlug;
+ if(scope&&(!creatorSlug||!siteId.startsWith('creator_')||!pageSlugPattern.test(creatorSlug)||url.protocol!=='https:'||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.pathname!==`/creator/${creatorSlug}/published-live`))return error('LIVE_BINDING_NOT_FOUND',404);
+ const pathFence=creatorSlug?" AND s.slug=? AND s.id GLOB 'creator_*' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=s.id AND action='creator.register')":'';
+ const pathArgs=creatorSlug?[creatorSlug]:[];
  // A custom header and same-origin browser guard prevent cross-site images,
  // iframe navigations etc. from triggering a read. This is not authentication
  // or a distributed rate limit: the exact binding and cache are still needed.
@@ -71,14 +78,14 @@ export async function creatorLiveRoute(request:Request,env:Env,siteId:string,rea
  if(slug.length>180||!pageSlugPattern.test(slug)||!node||node.length>180||/[\u0000-\u001f\u007f]/u.test(node)||!devices.includes(device))return error('INVALID_LIVE_REQUEST',400);
  try{
   const page=await env.DB.prepare(`SELECT p.id,p.published_content_json FROM pages p JOIN sites s ON s.id=p.site_id
-    WHERE p.site_id=? AND p.published_slug=? AND p.is_published=1 AND p.archived_at IS NULL AND s.status='active' LIMIT 1`).bind(siteId,slug).first<PublishedPage>();
-  const binding=page&&findBinding(page,node,device);
+    WHERE p.site_id=? AND p.published_slug=? AND p.is_published=1 AND p.archived_at IS NULL AND s.status='active'${pathFence} LIMIT 1`).bind(siteId,slug,...pathArgs).first<PublishedPage>();
+  const binding=page&&findBinding(page,node,device,siteId);
   if(!binding)return error('LIVE_BINDING_NOT_FOUND',404);
   // Aggregate widgets only read their explicit, previously sampled, public
   // site-admin opt-in. Unlike stream status, the visitor can never initiate
   // a Twitch API request or retrieve the broadcaster's OAuth credential.
   if(binding.type==='followers'||binding.type==='subs'){
-   try{return ok(await publishedCounterProjection(request,env,siteId,page!,slug,binding.login,binding.type==='followers'?'followers':'subscriptions'));}
+   try{return ok(await publishedCounterProjection(request,env,siteId,page!,slug,binding.login,binding.type==='followers'?'followers':'subscriptions',scope?.creatorSlug));}
    catch{return ok(counterUnavailable());}
   }
   // Preserve the deployed default-site role fallback, while honoring explicit
@@ -87,7 +94,7 @@ export async function creatorLiveRoute(request:Request,env:Env,siteId:string,rea
   const enabled=env.SITE_MEMBERSHIP_ENFORCEMENT==='enabled';
   if(!enabled&&siteId!==DEFAULT_SITE_ID)return unavailable();
   const {results}=await env.DB.prepare(`SELECT c.broadcaster_id FROM site_twitch_connections c
-    WHERE c.site_id=? AND lower(c.broadcaster_login)=? AND c.status='connected' LIMIT 2`).bind(siteId,binding.login).all<{broadcaster_id:string}>();
+    WHERE c.site_id=? AND lower(c.broadcaster_login)=? AND c.status='connected'${creatorSlug?` AND EXISTS(SELECT 1 FROM sites s WHERE s.id=c.site_id AND s.status='active'${pathFence})`:''} LIMIT 2`).bind(siteId,binding.login,...pathArgs).all<{broadcaster_id:string}>();
   // A stale or ambiguous connection does not authorize an arbitrary channel.
   if(results.length!==1||!broadcasterIdPattern.test(results[0].broadcaster_id))return unavailable();
   const result=await reader.read(env,siteId,results[0].broadcaster_id);

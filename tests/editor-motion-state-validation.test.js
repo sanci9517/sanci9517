@@ -102,3 +102,14 @@ test('native disabled and selected tab design are accepted only in the correct t
  check((b,t)=>t.states.selected.tablet.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');
  check((b,t)=>t.states.disabled=t.states.selected,'INVALID_EDITOR_CONTENT');
 });
+
+
+test('provider-backed state values and types are validated at actual Save and Publish boundaries',()=>{
+ const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'live',parentId,authored:true,props:{channelLogin:'fixture'}}});const live=state.selection.primaryId;
+ execute(state,{type:'element.add',payload:{type:'followers',parentId,authored:true,props:{channelLogin:'fixture'}}});const followers=state.selection.primaryId;
+ execute(state,{type:'states.set',payload:{nodeId:live,state:'live',device:'desktop',patch:{backgroundColor:'#123456'}}});execute(state,{type:'states.set',payload:{nodeId:followers,state:'fresh',device:'mobile',patch:{color:'#345678'}}});
+ const id=state.document.activePageId;
+ const check=(edit,expected,publishExpected=expected)=>{const doc=structuredClone(state.document),nodes=doc.pages[id].nodes;edit(nodes[live],nodes[followers]);const saved=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),publishExpected);assert.deepEqual(doc,saved);};
+ check(()=>{},null);check(l=>l.states.live.desktop.color='red;display:none','INVALID_EDITOR_CONTENT');check((l,f)=>f.states.live=f.states.fresh,'INVALID_EDITOR_CONTENT');check(l=>l.states.fresh=l.states.live,'INVALID_EDITOR_CONTENT');check(l=>l.type='text','INVALID_EDITOR_CONTENT');check(l=>l.props.channelLogin='',null,'INCOMPLETE_EDITOR_CONTENT');
+});

@@ -169,7 +169,11 @@ function offlinePlaybackTargets(widget){
   };
   return siblings.filter(sibling=>matchesLeaf(sibling)||([...(sibling.children||[])].length>0&&[...sibling.children].every(child=>child.hasAttribute('data-node-id')&&matchesLeaf(child))));
 }
-export function activateLiveContent(host,{slug='',preview=false,fetchImpl=globalThis.fetch}={}){
+export function activateLiveContent(host,{slug='',scope='',preview=false,fetchImpl=globalThis.fetch}={}){
+  const scoped=typeof scope==='string'&&/^\/creator\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(scope)?scope:'';
+  // A malformed nonempty creator scope must never fall back to the platform's
+  // default-site live endpoint. Protected draft/preview is always inert.
+  if(scope&&!scoped)preview=true;
   for(const widget of host.querySelectorAll('[data-creator-live-type][data-creator-live-node]')){
     const button=widget.querySelector('[data-creator-live-refresh]'),result=widget.querySelector('[data-creator-live-result]');
     if(!button||!result||initialised.has(widget))continue;
@@ -209,7 +213,7 @@ export function activateLiveContent(host,{slug='',preview=false,fetchImpl=global
       pending=true;if(!visitor)clearExpiry();button.setAttribute('aria-disabled','true');widget.setAttribute('aria-busy','true');if(!visitor||widget.dataset.creatorLiveState==='unknown'){widget.dataset.creatorLiveState='loading';result.textContent=visitor?(aggregate(type)?'Friss összesítés betöltése…':'Felfedezésre vár a csatorna.'):aggregate(type)?'Jóváhagyott összesítés lekérése…':'Élő adat ellenőrzése…';showDetails(widget);}
       try{
         const query=new URLSearchParams({slug,node,device});
-        const response=await fetchImpl(domainBlockSource(type).endpoint+'?'+query,{cache:'no-store',credentials:'omit',headers:{'X-Creator-Live-Refresh':'1'},signal:AbortSignal.timeout(12_000)});
+        const response=await fetchImpl((scoped?scoped+'/published-live':domainBlockSource(type).endpoint)+'?'+query,{cache:'no-store',credentials:'omit',redirect:'error',headers:{'X-Creator-Live-Refresh':'1'},signal:AbortSignal.timeout(12_000)});
         const payload=response.ok?await response.json():null;
         paintObservation(payload?.ok===true?payload.data:null);
       }catch{paintObservation(null)}

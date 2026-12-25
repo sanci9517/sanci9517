@@ -419,6 +419,9 @@ add_editor_scope(['EDT-041','WEB-013','DSN-010','DSN-011'],
 add_editor_scope(['EDT-020','DYN-002','INT-007','WEB-013'],
     ['src/core/twitch-public-counters.ts','src/routes/admin/twitch-public-counters.ts','src/routes/public/creator-live.ts','public/editor-v2/core/authored-live-content.js','public/editor-v2/core/domain-source.js','public/assets/admin-twitch-public-counters.js','public/assets/admin-twitch-public-counters.css','public/admin-integrations.html','public/admin-tenant-twitch.html'],
     ['tests/twitch-public-counters.test.mjs','public/editor-v2/tests/authored-live-content.test.js','tests/browser/editor-live-content.test.js','tests/browser/twitch-tenant-management.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
+add_editor_scope(['EDT-039','EDT-020','DYN-002','DYN-005','DYN-006','INT-007','WEB-013'],
+    ['public/editor-v2/core/state-styles.js','public/editor-v2/core/authored-live-content.js','public/editor-v2/app.js','public/assets/page-renderer.js','src/routes/auth/creator-workspace.ts','src/routes/auth/creator-editor.ts','src/routes/public/creator-live.ts','src/core/twitch-public-counters.ts'],
+    ['tests/browser/creator-native-live-states.test.mjs','tests/browser/editor-live-content.test.js','tests/creator-live-route.test.js','tests/twitch-public-counters.test.mjs','tests/editor-motion-state-validation.test.js','public/editor-v2/tests/expanded-interaction-states.test.js','public/editor-v2/tests/authored-live-content.test.js'])
 # D lifecycle: success-triggered safe page actions, complete conditional form
 # authoring, private portable page templates, and opt-in aggregate scheduling.
 add_editor_scope(['EDT-039','EDT-019','WEB-020'],

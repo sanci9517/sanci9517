@@ -294,3 +294,28 @@ test('default-off and empty queues write nothing; bounded scan progresses across
  if(Math.floor((current.slot+1)/1440)===Math.floor(current.slot/1440)){assert.equal((await cron(f,nextSlot)).attempted,0);assert.equal(f.calls.length,previousCalls);assert.equal(f.queries.length,previousQueries+1,'daily cap is checked before any candidate scan');}
  f.db.prepare('UPDATE site_settings SET value_json=? WHERE key=?').run('{bad',PUBLIC_COUNTER_CRON_STATE_KEY);assert.equal((await cron(f,nextSlot)).attempted,0);assert.equal(f.calls.length,previousCalls);
 });
+
+test('registered Creator path projection reads only the approved tenant aggregate via exact path/origin and never a colliding platform counter',async t=>{
+ const f=await fixture(t),site='creator_pathfixture',slug='path-fixture',host='https://path.example.test',actor='b',token=generateTenantSessionToken();
+ f.db.exec('ALTER TABLE sites ADD COLUMN slug TEXT');
+ f.db.prepare('INSERT INTO sites(id,name,status,slug) VALUES(?,?,?,?)').run(site,'Path Creator','active',slug);
+ f.db.prepare('INSERT INTO audit_log VALUES(?,?,?,?,?,?)').run('path-register',actor,'creator.register','site',site,'{}');
+ f.db.prepare('INSERT INTO site_domains VALUES(?,?,?,?)').run('path.example.test',site,'verified','2026-01-01');
+ f.db.prepare('INSERT INTO site_memberships(user_id,site_id,role,status) VALUES(?,?,?,?)').run(actor,site,'admin','active');
+ f.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(await hashTenantSessionToken(token,site,new Request(host)),actor,new Date(Date.now()+3600000).toISOString());
+ const encrypted=await encryptTwitchToken(KEY,'token-102'),refresh=await encryptTwitchToken(KEY,'refresh-102');
+ f.db.prepare(`INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)`).run('connection-path',site,actor,'102','creator_102',encrypted.ciphertext,encrypted.iv,refresh.ciphertext,refresh.iv,JSON.stringify(SCOPES),new Date(Date.now()+3600000).toISOString(),new Date().toISOString());
+ f.db.prepare('INSERT INTO pages VALUES(?,?,?,?,?,?,?,?)').run('page-path',site,'published','draft',doc('page-path','draftsecret'),doc('page-path','creator_102'),1,null);
+ const env={...f.env,CREATOR_SIGNUP_ORIGIN:OA,SITE_HOST_BINDINGS:JSON.stringify({'a.example.test':A,'b.example.test':B,'path.example.test':site})};
+ const approved=await adminTwitchPublicCountersRoute(new Request(host+endpoint,{method:'PUT',headers:{Cookie:'sanci9517_session='+token,Origin:host},body:JSON.stringify({followers:true,subscriptions:true,confirm:true})}),env,site,f.reader);
+ assert.equal((await response(approved,200)).data.followers.aggregateCount,102);
+ assert.equal((await response(await f.admin(A,{method:'PUT',body:{followers:true,subscriptions:false,confirm:true}}),200)).data.followers.aggregateCount,101);
+ const count=f.calls.length,readStart=f.queries.length;
+ const route=(creator=slug,extras='',origin=OA,overrides={})=>worker.fetch(new Request(origin+'/creator/'+creator+'/published-live?slug=published&node=followers&device=desktop'+extras,{headers:{'X-Creator-Live-Refresh':'1','X-Site-ID':A,...overrides}}),env,{});
+ const result=await response(await route(),200);assert.equal(result.data.aggregateCount,102);assert.deepEqual(Object.keys(result.data).sort(),['aggregateCount','observedAt','state']);assert.equal(f.calls.length,count);assert.ok(f.queries.slice(readStart).every(sql=>!sql.includes('access_token_ciphertext')&&!sql.includes('refresh_token_ciphertext')));
+ assert.equal((await route('nonexistent')).status,404);assert.equal((await route(slug,'&siteId='+A)).status,400);assert.equal((await route(slug,'',OA,{Origin:OB})).status,403);assert.equal((await route(slug,'',host)).status,404);
+ f.db.prepare("DELETE FROM audit_log WHERE entity_id=? AND action='creator.register'").run(site);assert.equal((await route()).status,404);f.db.prepare('INSERT INTO audit_log VALUES(?,?,?,?,?,?)').run('path-register',actor,'creator.register','site',site,'{}');
+ f.db.prepare("UPDATE sites SET status='archived' WHERE id=?").run(site);assert.equal((await route()).status,404);f.db.prepare("UPDATE sites SET status='active' WHERE id=?").run(site);
+ f.onRead(sql=>{if(sql.includes('SELECT t.value_json AS valueJson')){f.onRead(null);f.db.prepare('UPDATE sites SET slug=? WHERE id=?').run('renamed-path',site);}});assert.deepEqual((await response(await route(),200)).data,counterUnavailable(),'the final scoped projection rejects path reassignment after binding read');f.db.prepare('UPDATE sites SET slug=? WHERE id=?').run(slug,site);
+ f.db.prepare("UPDATE site_twitch_connections SET status='revoked' WHERE site_id=?").run(site);assert.deepEqual((await response(await route(),200)).data,counterUnavailable());assert.equal(f.calls.length,count);
+});
