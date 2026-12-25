@@ -1,4 +1,4 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=z';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=C';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
 // this implementation deliberately has no dependency, retained fill or unbounded repeats.
@@ -40,6 +40,9 @@ export const isScrollMotionTrigger=trigger=>trigger==='scroll-progress'||trigger
 export const MOTION_CURVE_DEFAULTS = Object.freeze({ x1:0.22, y1:1, x2:0.36, y2:1 });
 export const MOTION_PLAYBACK_DIRECTIONS = Object.freeze(['normal','reverse','alternate','alternate-reverse']);
 export const MOTION_MAX_ITERATIONS = 4;
+export const MOTION_PLAYBACK_SPEEDS=Object.freeze([.5,.75,1,1.25,1.5,2]);
+export const MOTION_CUE_MAX_CHARS=40;
+const validCue=value=>typeof value==='string'&&value.length>0&&value.length<=MOTION_CUE_MAX_CHARS&&value===value.trim()&&!/[<>\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/u.test(value);
 export const MOTION_REPLAY_LIMITS = Object.freeze({ maxStarts:4, minInterval:2000 });
 export const MOTION_SCROLL_RANGE_DEFAULTS = Object.freeze({ start:90, end:20 });
 export const MOTION_SCROLL_MIN_SPAN = 10;
@@ -60,10 +63,13 @@ const validSegment = segment => {
   return exact(segment,custom?['easing','curve']:['easing']) &&
     MOTION_KEYFRAME_EASINGS.includes(segment.easing) && (!custom||validCurve(segment.curve));
 };
-const validPlayback = playback => exact(playback,['iterations','direction']) &&
-  integer(playback.iterations,1,MOTION_MAX_ITERATIONS) && MOTION_PLAYBACK_DIRECTIONS.includes(playback.direction);
+const validPlayback = playback => exact(playback,record(playback)&&own(playback,'speed')?['iterations','direction','speed']:['iterations','direction']) &&
+  integer(playback.iterations,1,MOTION_MAX_ITERATIONS) && MOTION_PLAYBACK_DIRECTIONS.includes(playback.direction) && (!own(playback,'speed')||MOTION_PLAYBACK_SPEEDS.includes(playback.speed));
 const playbackOf = timeline => own(timeline,'playback') ? timeline.playback : {iterations:1,direction:'normal'};
-const activeDuration = timeline => timeline.duration*playbackOf(timeline).iterations;
+// The authored delay is absolute; speed affects only the finite active cycle.
+// Integer millisecond rounding keeps shared timeline clocks and seek bounds exact.
+const cycleDuration=timeline=>Math.round(timeline.duration/(playbackOf(timeline).speed??1));
+const activeDuration = timeline => cycleDuration(timeline)*playbackOf(timeline).iterations;
 const reversedIteration = (direction,index) => direction==='reverse'||(direction==='alternate'&&index%2===1)||(direction==='alternate-reverse'&&index%2===0);
 const usesSegments = timeline => timeline.frames.some(frame=>own(frame,'segment'));
 // Critically damped, monotone unit-step spring responses. Normalize each
@@ -103,7 +109,7 @@ export function validateMotionTimeline(timeline) {
   if (custom && !validCurve(timeline.curve)) fail('az egyéni Bézier-görbe négy 0–1 közötti véges számból álljon.');
   if (!integer(timeline.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration) ||
       !integer(timeline.delay, 0, MOTION_KEYFRAME_LIMITS.maxDelay)) fail('az időtartam vagy késleltetés tartományon kívüli.');
-  if (playback && (scroll||!validPlayback(timeline.playback)||activeDuration(timeline)>MOTION_KEYFRAME_LIMITS.maxDuration)) fail('a lejátszás legfeljebb 4 ismétlés és összesen 2000 ms; görgetéshez kötve nincs ismétlés vagy irányváltás.');
+  if (playback && (scroll||!validPlayback(timeline.playback)||cycleDuration(timeline)<MOTION_KEYFRAME_LIMITS.minDuration||activeDuration(timeline)>MOTION_KEYFRAME_LIMITS.maxDuration)) fail('a lejátszás 0,5–2× rögzített sebességű, legalább 120 ms ciklus, legfeljebb 4 lejátszás és összesen 2000 ms; görgetéshez nincs lejátszásmód.');
   const click=timeline.trigger==='on-click';
   if(click&&(timeline.delay!==0||timeline.duration>MOTION_CLICK_LIMITS.maxDuration||playback))fail('kattintásnál nincs késleltetés vagy ismétlés, legfeljebb 800 ms.');
   if (scroll && (!validScrollRange(timeline.scrollRange) || timeline.delay !== 0)) fail('a görgetési tartomány 0–100%, legalább 10 százalékpont, időbeli késleltetés nélkül.');
@@ -114,8 +120,9 @@ export function validateMotionTimeline(timeline) {
         !own(frames, key) || !own(Object.getOwnPropertyDescriptor(frames, key), 'value'))) fail('2–8 kulcskocka szükséges.');
   let previous = -1;
   for (const [index, frame] of frames.entries()) {
-    const segment=record(frame)&&own(frame,'segment');
-    if (!exact(frame,segment?[...FRAME_KEYS,'segment']:FRAME_KEYS) || !integer(frame.offset, 0, 100) || frame.offset <= previous) fail('a százalékos pozíciók legyenek egyediek és növekvők.');
+    const segment=record(frame)&&own(frame,'segment'),cue=record(frame)&&own(frame,'label');
+    if (!exact(frame,[...FRAME_KEYS,...(segment?['segment']:[]),...(cue?['label']:[])]) || !integer(frame.offset, 0, 100) || frame.offset <= previous) fail('a százalékos pozíciók legyenek egyediek és növekvők.');
+    if(cue&&!validCue(frame.label))fail('a kulcskocka címkéje 1–40 karakteres egyszerű szöveg legyen, vezérlőkarakter és HTML nélkül.');
     if (segment&&(index===frames.length-1||!validSegment(frame.segment))) fail('a szegmensgörbe csak egy következő kulcskockához tartozhat, és csak ellenőrzött időzítésből állhat.');
     previous = frame.offset;
     if ((index === 0 && frame.offset !== 0) || (index === frames.length - 1 && frame.offset !== 100)) fail('0% és 100% végpont szükséges.');
@@ -204,6 +211,7 @@ export function importMotionTimelinePreset(text) {
   return value.timeline;
 }
 
+export function motionCycleDuration(timeline){validateMotionTimeline(timeline);return cycleDuration(timeline);}
 export function motionActiveDuration(timeline){
   validateMotionTimeline(timeline);
   return activeDuration(timeline);
@@ -246,6 +254,7 @@ export function editMotionFrame(timeline, operation, index) {
     // left frame's explicit easing; the interpolated track value is linear
     // in the authored percentage (not sampled from a transient effect).
     if(own(left,'segment'))frame.segment=clone(left.segment);
+    if(operation==='duplicate-after'&&own(left,'label'))frame.label=left.label;
     frames.splice(++index, 0, frame);
   } else if (operation === 'remove') {
     frames.splice(index, 1); index = Math.min(index, frames.length - 1);
@@ -468,8 +477,8 @@ export function motionTimelineMarkers(timeline){
       // contradictory offsets at the same instant.
       if(index===frames.length-1&&iteration<iterations-1)continue;
       const progress=markerProgress(timeline,frame.offset);
-      const time=timeline.delay+timeline.duration*(iteration+(reversed?1-progress:progress));
-      markers.push({offset:frame.offset,time,...(iterations>1?{iteration:iteration+1}:{})});
+      const time=timeline.delay+cycleDuration(timeline)*(iteration+(reversed?1-progress:progress));
+      markers.push({offset:frame.offset,time,...(own(frame,'label')?{label:frame.label}:{}),...(iterations>1?{iteration:iteration+1}:{})});
     }
   }
   return markers;
@@ -482,8 +491,9 @@ export function playMotionKeyframes(element, timeline) {
     if (style.display === 'none' || style.visibility === 'hidden') return null;
     const frames = motionAnimationFrames(timeline, { opacity: Number(style.opacity), transform: style.transform,intensity:siteMotionFactor(element) });
     if (frames.every(frame => !own(frame, 'opacity') && !own(frame, 'transform'))) return null;
-    const animation = element.animate(frames, { duration: timeline.duration, delay: timeline.delay,
-      easing: motionTimelineEasing(timeline), ...playbackOf(timeline), fill: 'none' });
+    const {iterations,direction}=playbackOf(timeline);
+    const animation = element.animate(frames, { duration:cycleDuration(timeline), delay: timeline.delay,
+      easing: motionTimelineEasing(timeline),iterations,direction,fill: 'none' });
     return animation;
   } catch { return null; }
 }

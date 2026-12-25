@@ -1,5 +1,5 @@
-import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS,planSharedMotionRetiming} from '../core/shared-motion-timeline.js?v=20261222-res013-font-registry-v2&yts=z';
-import {motionFrameOffsetBounds,retimeMotionFrame,motionTimelineMarkers} from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z';
+import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS,planSharedMotionRetiming,planSharedMotionSequence} from '../core/shared-motion-timeline.js?v=20261222-res013-font-registry-v2&yts=C';
+import {motionFrameOffsetBounds,retimeMotionFrame,motionTimelineMarkers} from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=C';
 const deviceLabels={desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'};
 const ms=value=>Math.round(value)+' ms';
 export function createSharedMotionTimeline({getContext,getElement,prefersReducedMotion=()=>false,onBeforePreview=()=>{},canEditNode=()=>false,onApplyRetiming=null,document:doc=globalThis.document}){
@@ -22,9 +22,20 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
   const retimeApply=create('button','Időzítések alkalmazása'),retimeCancel=create('button','Időzítések elvetése');
   for(const [item,key] of [[retimeApply,'apply'],[retimeCancel,'cancel']]){item.type='button';item.dataset.sharedMotionRetimeAction=key;item.disabled=true;retimeActions.append(item);}
   element.append(retimeActions);
+  const sequencePanel=create('section',undefined,'shared-motion-sequence');sequencePanel.hidden=typeof onApplyRetiming!=='function';
+  const sequenceHelp=create('p','Betöltési sorrend rétegsorrendben: az egyik véges idővonal vége után indul a következő. Az első késleltetés megmarad. Csak előre számított időzítés, nem futásidejű eseménylánc; statikus vagy korlátozott mozgásnál effekt kimaradhat.','content-field-help');
+  const gapLabel=create('label','Sávok közötti szünet (ms)','shared-motion-control'),gapInput=create('input');gapInput.type='number';gapInput.min='0';gapInput.max='200';gapInput.step='1';gapInput.value='0';gapInput.dataset.sharedMotionSequenceGap='1';gapLabel.append(gapInput);
+  sequencePanel.append(sequenceHelp,gapLabel);
+  const sequenceButtons=create('div',undefined,'shared-motion-actions');sequencePanel.append(sequenceButtons);
+  const sequencePreview=create('button','Sorrend előnézete'),sequenceApply=create('button','Sorrend alkalmazása'),sequenceCancel=create('button','Sorrend elvetése');
+  for(const [item,key] of [[sequencePreview,'preview'],[sequenceApply,'apply'],[sequenceCancel,'cancel']]){item.type='button';item.dataset.sharedMotionSequenceAction=key;sequenceButtons.append(item);}
+  const sequenceRows=create('ol');sequenceRows.dataset.sharedMotionSequenceRows='1';sequenceRows.setAttribute('aria-label','Tervezett betöltési sorrend');sequenceRows.hidden=true;
+  const sequenceStatus=create('p','','content-field-help');sequenceStatus.dataset.sharedMotionSequenceStatus='1';sequenceStatus.setAttribute('role','status');
+  sequencePanel.append(sequenceRows,sequenceStatus);element.append(sequencePanel);
+
   const status=create('p','', 'content-field-help');status.dataset.sharedMotionStatus='1';status.setAttribute('role','status');status.setAttribute('aria-live','polite');element.append(status);
   let model=null,scope=null,markers=[],playheads=[],disposed=false,lastMode=null,lastMessage=null,lastTransport=null,lastCursor=null;
-  const staged=new Map();let retimeRows=new Map(),retimeMessage='';
+  const staged=new Map();let retimeRows=new Map(),retimeMessage='',sequenceDraft=null;
   const allowed=()=>!disposed&&element.isConnected&&!doc.hidden&&!prefersReducedMotion();
   const context=()=>getContext()||{};
   function isCurrent(plan,entries){
@@ -43,7 +54,8 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
   }
   function updateRetime(){
     const canApply=staged.size>0&&[...staged.keys()].every(editCurrent);
-    retimeApply.disabled=!canApply;retimeCancel.disabled=!staged.size;
+    retimeApply.disabled=!canApply||Boolean(sequenceDraft);retimeCancel.disabled=!staged.size;
+    sequencePreview.disabled=disposed||staged.size>0||!model?.duration||!!model.reason;sequenceApply.disabled=!sequenceDraft?.actions?.length||!sequenceDraft.actions.every(action=>editCurrent(action.payload.nodeId));sequenceCancel.disabled=!sequenceDraft;
   }
   function syncEditRow(row){
     const info=retimeRows.get(row.id);if(!info)return;
@@ -52,12 +64,13 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
       const bounds=motionFrameOffsetBounds(value,index),offset=value.frames[index].offset;
       const available=Boolean(editCurrent(row.id)&&bounds&&bounds.min<bounds.max);
       for(const field of [slider,number]){field.min=String(bounds?.min??offset);field.max=String(bounds?.max??offset);field.value=String(offset);field.disabled=!available;}
-      readout.textContent=offset+'%';
+      readout.textContent=offset+'%'+(value.frames[index].label?' · '+value.frames[index].label:'');
     }
     const marks=motionTimelineMarkers(value);
-    info.points.forEach((point,index)=>{const frame=marks[index];if(frame){point.style.left=frame.time/model.duration*100+'%';point.title=(frame.iteration?frame.iteration+'. lejátszás · ':'')+frame.offset+'% · '+ms(frame.time);}});
+    info.points.forEach((point,index)=>{const frame=marks[index];if(frame){point.style.left=frame.time/model.duration*100+'%';point.title=(frame.iteration?frame.iteration+'. lejátszás · ':'')+frame.offset+'% · '+ms(frame.time)+(frame.label?' · '+frame.label:'');}});
   }
   function stageOffset(row,index,offset){
+    if(sequenceDraft)clearSequence('A sorrend előnézete elvetve; most köztes pontot módosítasz.');
     if(!editCurrent(row.id)){retimeMessage='A réteg vagy a nézet megváltozott.';syncEditRow(row);update(preview.snapshot());return;}
     const current=staged.get(row.id)||row.timeline,next=retimeMotionFrame(current,index,offset);
     if(!next){retimeMessage='A köztes kulcskocka csak a szomszédos pontok között helyezhető el.';syncEditRow(row);update(preview.snapshot());return;}
@@ -68,12 +81,13 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
   function statusText(snapshot){
     if(retimeMessage)return retimeMessage;
     if(staged.size)return staged.size+' sáv időzítése módosítva · alkalmazás vagy elvetés szükséges.';
+    if(sequenceDraft)return 'A betöltési sorrend még nem alkalmazott; ellenőrizd az előnézetet.';
     if(prefersReducedMotion())return 'A csökkentett mozgás beállítása miatt a közös előnézet nem indítható.';
     if(model?.reason)return model.reason;
     return snapshot.message||({playing:'A közös előnézet fut.',paused:'A közös idővonal szünetel. A pozíció módosítható.',ended:'A közös előnézet befejeződött; a statikus tartalom megmarad.',idle:'Álló vászon · csak külön indításra mozog.',error:'A közös előnézet nem érhető el.'}[snapshot.mode]||'');
   }
   function update(snapshot){
-    const enabled=allowed()&&Boolean(model?.duration)&&!model.reason&&!staged.size;
+    const enabled=allowed()&&Boolean(model?.duration)&&!model.reason&&!staged.size&&!sequenceDraft;
     const running=preview.active;
     const transport=[enabled,running,snapshot.mode,model?.duration||0].join(':');
     if(lastTransport!==transport){
@@ -129,8 +143,8 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
       const points=[];
       for(const frame of row.markers){
         const iteration=frame.iteration?`${frame.iteration}. lejátszás · `:'';
-        const point=create('span',undefined,'shared-motion-marker');point.style.left=frame.time/model.duration*100+'%';point.title=iteration+frame.offset+'% · '+ms(frame.time);strip.append(point);points.push(point);
-        markers.push({id:row.id,label:(index+1)+'. '+row.label+' · '+iteration+frame.offset+'% · '+ms(frame.time),time:frame.time,order:index,offset:frame.offset});
+        const point=create('span',undefined,'shared-motion-marker');point.style.left=frame.time/model.duration*100+'%';point.title=iteration+frame.offset+'% · '+ms(frame.time)+(frame.label?' · '+frame.label:'');strip.append(point);points.push(point);
+        markers.push({id:row.id,label:(index+1)+'. '+row.label+' · '+iteration+frame.offset+'% · '+ms(frame.time)+(frame.label?' · '+frame.label:''),time:frame.time,order:index,offset:frame.offset});
       }
       const line=create('span',undefined,'shared-motion-playhead');strip.append(line);playheads.push(line);
       container.append(strip);
@@ -157,17 +171,41 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
     // Initial draw can occur before the element is mounted.
     queueMicrotask(()=>{if(!disposed)setZoom()});
   }
+  function clearSequence(message=''){
+    sequenceDraft=null;sequenceRows.replaceChildren();sequenceRows.hidden=true;sequenceStatus.textContent=message;
+  }
+  function showSequence(){
+    if(disposed||staged.size||!scope||!model||!model.rows.every(row=>editCurrent(row.id)))return;
+    preview.stop();clearSequence();
+    const gap=gapInput.value.trim()===''?NaN:Number(gapInput.value),result=planSharedMotionSequence(model,context(),gap,{canEditNode});
+    if(result.reason){sequenceStatus.textContent=result.reason;update(preview.snapshot());return;}
+    sequenceDraft={...result,gap};
+    for(const row of result.rows)sequenceRows.append(create('li',row.label+' · '+ms(row.start)+' – '+ms(row.end)));
+    sequenceRows.hidden=false;sequenceStatus.textContent=result.actions.length?'A sorrend még nem lett alkalmazva.':'A kijelölt sávok már ebben a sorrendben vannak.';update(preview.snapshot());
+  }
+  sequencePreview.addEventListener('click',showSequence);
+  gapInput.addEventListener('input',()=>{clearSequence('A szünet megváltozott; indíts új sorrend-előnézetet.');update(preview.snapshot());});
+  sequenceCancel.addEventListener('click',()=>{clearSequence('A sorrend előnézete elvetve.');update(preview.snapshot());});
+  sequenceApply.addEventListener('click',()=>{
+    if(disposed||!sequenceDraft?.actions.length||!model?.rows.every(row=>editCurrent(row.id)))return;
+    const fresh=planSharedMotionSequence(model,context(),sequenceDraft.gap,{canEditNode});
+    if(fresh.reason||JSON.stringify(fresh.actions)!==JSON.stringify(sequenceDraft.actions)){clearSequence(fresh.reason||'A sorrend már nem aktuális.');update(preview.snapshot());return;}
+    preview.stop();
+    try{if(onApplyRetiming(fresh.actions,{page:scope.page,device:model.device,scopeKey:scope.key,ids:[...scope.ids],mode:'sequence'})!==true){sequenceStatus.textContent='A sorrend nem alkalmazható.';return;}}
+    catch{sequenceStatus.textContent='A sorrend nem alkalmazható.';return;}
+    if(!disposed)reloadModel();
+  });
   function reloadModel(){
-    const current=context();staged.clear();retimeMessage='';model=deriveSharedMotionTimeline(current);scope={page:current.page,key:current.scopeKey,ids:new Set(current.selection?.ids||[])};draw();
+    const current=context();staged.clear();clearSequence();retimeMessage='';model=deriveSharedMotionTimeline(current);scope={page:current.page,key:current.scopeKey,ids:new Set(current.selection?.ids||[])};draw();
     update({mode:'idle',time:0,duration:model.duration,message:''});return model;
   }
   function start(at=0,run=true){
-    if(disposed||!allowed()||staged.size)return;
+    if(disposed||!allowed()||staged.size||sequenceDraft)return;
     onBeforePreview();preview.stop();reloadModel();if(model.reason)return;
     preview.start(model,getElement,{time:at,play:run});
   }
   function seekTo(value){
-    if(!allowed()||!model?.duration||!Number.isFinite(value)||staged.size)return;
+    if(!allowed()||!model?.duration||!Number.isFinite(value)||staged.size||sequenceDraft)return;
     if(preview.active){preview.seek(value);return;}
     start(value,false);
   }

@@ -1,6 +1,6 @@
-import {renderNamedMotionPresetLibrary} from './named-motion-presets.js?v=20261222-res013-font-registry-v2&yts=z';
-import { defaultMotionKeyframes, defaultClickMotionKeyframes, isClickMotionNode, isStickyMotionNode, isScrollMotionTrigger, MOTION_CLICK_LIMITS, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS,
-  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z';
+import {renderNamedMotionPresetLibrary} from './named-motion-presets.js?v=20261222-res013-font-registry-v2&yts=C';
+import { defaultMotionKeyframes, defaultClickMotionKeyframes, isClickMotionNode, isStickyMotionNode, isScrollMotionTrigger, MOTION_CLICK_LIMITS, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS, MOTION_PLAYBACK_SPEEDS, MOTION_CUE_MAX_CHARS,
+  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=C';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -293,7 +293,8 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     const easing = select(MOTION_KEYFRAME_EASINGS.map(value => [value, EASING_LABELS[value]]), draft.easing, disabled);
     const iterations=select(Array.from({length:MOTION_MAX_ITERATIONS},(_,i)=>[String(i+1),`${i+1}×`]),String(draft.playback?.iterations??1),disabled);
     const direction=select(MOTION_PLAYBACK_DIRECTIONS.map(value=>[value,DIRECTION_LABELS[value]]),draft.playback?.direction??'normal',disabled);
-    const iterationsField=field('Lejátszások száma',iterations,'iterations'),directionField=field('Lejátszás iránya',direction,'direction');
+    const speed=select(MOTION_PLAYBACK_SPEEDS.map(value=>[String(value),String(value).replace('.',',')+'×']),String(draft.playback?.speed??1),disabled);
+    const iterationsField=field('Lejátszások száma',iterations,'iterations'),directionField=field('Lejátszás iránya',direction,'direction'),speedField=field('Lejátszási sebesség',speed,'speed');
     const playbackHelp=create('p','','content-field-help');playbackHelp.dataset.motionPlaybackHelp='1';
     const segmentHelp=create('p','','content-field-help');segmentHelp.dataset.motionSegmentHelp='1';
     const durationField=field('Időtartam · ms', duration, 'duration'),delayField=field('Késleltetés · ms', delay, 'delay');
@@ -302,7 +303,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     const startField=field('Görgetés kezdete · nézet %',start,'scrollStart'),endField=field('Görgetés vége · nézet %',end,'scrollEnd');
     const scrollHelp=create('p','Az elem elrendezési felső éle halad át a nézet tetejétől mért kezdő és végső ponton (0–100%, legalább '+MOTION_SCROLL_MIN_SPAN+' százalékpont különbség). A tartományon kívül vagy fókuszban álló az elem; a görgetés visszafelé is követhető. A ms érték csak a külön indított szerkesztői előnézet időtartama, nincs késleltetés. Rögzített vagy sticky környezetben statikus marad. A görgetési átlátszóság legalább 0,25×, hogy tartalom ne váljon teljesen láthatatlanná egy megtartott görgetési pozíción.','content-field-help');
     scrollHelp.dataset.motionScrollHelp='1';
-    timing.append(field('Indítás', trigger, 'trigger'), durationField,delayField, field('Időzítési görbe', easing, 'easing'),startField,endField,iterationsField,directionField);
+    timing.append(field('Indítás', trigger, 'trigger'), durationField,delayField, field('Időzítési görbe', easing, 'easing'),startField,endField,iterationsField,directionField,speedField);
     const replayHelp=create('p','Újra lejátszható, ha az elem elhagyta a nézetet, majd ismét láthatóvá válik. Legalább '+MOTION_REPLAY_LIMITS.minInterval/1000+' másodperc a két indítás között, egy oldalra betöltve legfeljebb '+MOTION_REPLAY_LIMITS.maxStarts+' indítás. Fókuszban, rejtett lapon és csökkentett mozgásnál nincs automatikus animáció.','content-field-help');
     replayHelp.dataset.motionReplayHelp='1';
     const clickHelp=create('p','Csak valódi gomb- vagy hivatkozásaktiválás indítja. A művelet, navigáció és billentyűzetes fókusz változatlan. Legfeljebb 800 ms, késleltetés/ismétlés nélkül; végig látható elem (átlátszóság 1), X/Y ±16 px, méret 0,9–1,1, forgatás ±5°.','content-field-help');clickHelp.dataset.motionClickHelp='1';
@@ -318,13 +319,13 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       if(nextDelayless&&!delayless){legacyDelay=delay.valueAsNumber;delay.value='0';}
       else if(!nextDelayless&&delayless)delay.value=String(Number.isFinite(legacyDelay)?legacyDelay:0);
       scrollMode=nextScroll;clickMode=nextClick;delayless=nextDelayless;
-      delay.disabled=disabled||delayless;start.disabled=disabled||!scrollMode;end.disabled=disabled||!scrollMode;iterations.disabled=disabled||delayless;direction.disabled=disabled||delayless;
+      delay.disabled=disabled||delayless;start.disabled=disabled||!scrollMode;end.disabled=disabled||!scrollMode;iterations.disabled=disabled||delayless;direction.disabled=disabled||delayless;speed.disabled=disabled||delayless;
       duration.max=String(clickMode?MOTION_CLICK_LIMITS.maxDuration:MOTION_KEYFRAME_LIMITS.maxDuration);
       for(const input of opacityInputs)input.min=String(clickMode?1:scrollMode?MOTION_SCROLL_MIN_OPACITY:0);
-      durationField.firstElementChild.textContent=scrollMode?'Előnézet időtartama · ms':'Egy lejátszás · ms';
+      durationField.firstElementChild.textContent=scrollMode?'Előnézet időtartama · ms':'Egy lejátszás alapideje · ms';
       scrollHelp.textContent=trigger.value==='sticky-release'?'A natívan rögzített Sticky elem feloldását megelőző távolság a szülő alsó szélétől, a nézet magasságának százalékában. Csak normál blokk szülőben, felső rögzítéssel; a szülő és az ősei túlcsordulása legyen látható, ne legyenek transzformálva. A feloldáskor a semleges állapot visszaáll; fókusznál és csökkentett mozgásnál nincs hatás.':normalScrollHelp;
       for(const field of [startField,endField,scrollHelp]){field.hidden=!scrollMode;field.style.display=scrollMode?'':'none';}
-      for(const field of [iterationsField,directionField,playbackHelp]){field.hidden=delayless;field.style.display=delayless?'none':'';}
+      for(const field of [iterationsField,directionField,speedField,playbackHelp]){field.hidden=delayless;field.style.display=delayless?'none':'';}
       clickHelp.hidden=!clickMode;clickHelp.style.display=clickMode?'':'none';
       replayHelp.hidden=trigger.value!=='in-view-replay';replayHelp.style.display=replayHelp.hidden?'none':'';
     };
@@ -377,16 +378,17 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
         row.marker.style.left=visible?offset+'%':'0%';
         row.marker.textContent=visible?(index+1)+'. · '+offset+'%':'';
         row.marker.setAttribute('aria-valuenow',String(visible?offset:1));
-        row.marker.setAttribute('aria-valuetext',visible?offset+' százalék':'Érvénytelen pozíció');
+        const cue=row.cue?.value.trim();row.marker.title=cue||'';row.marker.setAttribute('aria-valuetext',visible?offset+' százalék'+(cue?' · '+cue:''):'Érvénytelen pozíció');
       }
     };
     const read = () => {
-      const scroll=isScrollMotionTrigger(trigger.value),click=trigger.value==='on-click',count=Number(iterations.value),playDirection=direction.value;
+      const scroll=isScrollMotionTrigger(trigger.value),click=trigger.value==='on-click',count=Number(iterations.value),playDirection=direction.value,playSpeed=Number(speed.value);
       return {trigger:trigger.value,duration:duration.valueAsNumber,delay:scroll||click?0:delay.valueAsNumber,
         ...(scroll?{scrollRange:{start:start.valueAsNumber,end:end.valueAsNumber}}:{}),easing:easing.value,
         ...(easing.value==='custom'?{curve:curve.read()}:{}),
-        ...(!scroll&&!click&&(count!==1||playDirection!=='normal')?{playback:{iterations:count,direction:playDirection}}:{}),
+        ...(!scroll&&!click&&(count!==1||playDirection!=='normal'||playSpeed!==1)?{playback:{iterations:count,direction:playDirection,...(playSpeed!==1?{speed:playSpeed}:{})}}:{}),
         frames:rows.map(row=>({offset:row.offset.valueAsNumber,
+          ...(row.cue?.value.trim()?{label:row.cue.value.trim()}:{}),
           ...Object.fromEntries(MOTION_KEYFRAME_TRACKS.map(track=>[track.key,row[track.key].valueAsNumber])),
           ...(row.segment&&row.segment.value!=='inherit'?{segment:{easing:row.segment.value,...(row.segment.value==='custom'?{curve:row.segmentCurve.read()}:{})}}:{})}))};
     };
@@ -428,9 +430,9 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       for(const row of segmentControls)row.segmentCurve.sync(row.segment.value==='custom');
       const perSegment=segmentControls.some(row=>row.segment.value!=='inherit');
       segmentHelp.textContent=perSegment?'Szegmensmód: a teljes időtengely egyenletes, minden köztes szakasz egyetlen görbét kap. Az örökölt szegmensek a fenti alapértelmezett görbét használják.':'Az alapértelmezett görbe a teljes idővonalat vezérli. Egy kockából a következőbe külön szegmensgörbét is választhatsz.';
-      const total=duration.valueAsNumber*Number(iterations.value);
-      playbackHelp.textContent=`Összes mozgási idő: ${Number.isFinite(total)?total+' ms':'—'}. Legfeljebb 4 lejátszás és 2000 ms összesen, végtelen ismétlés nélkül. Ha a lejátszás 0%-nál végződik, a kezdő állapotnak is semlegesnek kell lennie.`;
-      playbackHelp.classList.toggle('property-validation',!scrollMode&&(!Number.isFinite(total)||total>MOTION_KEYFRAME_LIMITS.maxDuration));
+      const cycle=Math.round(duration.valueAsNumber/Number(speed.value)),total=cycle*Number(iterations.value);
+      playbackHelp.textContent=`Összes mozgási idő: ${Number.isFinite(total)?total+' ms':'—'}. A késleltetés változatlan. Legalább 120 ms/ciklus, legfeljebb 4 lejátszás és 2000 ms összesen, végtelen ismétlés nélkül. Ha a lejátszás 0%-nál végződik, a kezdő állapotnak is semlegesnek kell lennie.`;
+      playbackHelp.classList.toggle('property-validation',!scrollMode&&(!Number.isFinite(total)||cycle<MOTION_KEYFRAME_LIMITS.minDuration||total>MOTION_KEYFRAME_LIMITS.maxDuration));
     };
     const changed = () => {if(!current())return;syncOptions();refreshMarkers(); refreshActions(); report('Nem alkalmazott módosítások.'); };
     let gesture=null;
@@ -573,6 +575,8 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
         remove.setAttribute('aria-label', `${index + 1}. kulcskocka törlése`); headline.append(remove);
       }
       item.append(headline);
+      const cue=create('input');cue.type='text';cue.value=frame.label??'';cue.maxLength=MOTION_CUE_MAX_CHARS;cue.disabled=disabled;cue.placeholder='Pl. Kiemelés';row.cue=cue;
+      cue.setAttribute('aria-label',(index+1)+'. kulcskocka címkéje');item.append(field('Címke · nem jelenik meg az oldalon',cue,'cue'));cue.title='A címke a mentett és publikált oldalmodell része; ne írj bele bizalmas adatot.';
       const tracks = create('div', '', 'motion-keyframes-tracks');
       for (const track of MOTION_KEYFRAME_TRACKS) {
         const input = numeric(frame[track.key], scrollMode&&track.key==='opacity'?MOTION_SCROLL_MIN_OPACITY:track.min, track.max, track.step, disabled || last);

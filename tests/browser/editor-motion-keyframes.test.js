@@ -10,7 +10,7 @@ import { execute } from '../../public/editor-v2/core/commands.js';
 import { defaultMotionKeyframes, patchMotionKeyframes, neutralMotionFrame } from '../../public/editor-v2/core/motion-keyframes.js';
 
 const launch = () => chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || (process.env.CI ? undefined : '/usr/bin/chromium'), args: ['--no-sandbox'] });
-async function fixture(t, {multi = false,shared=false,retime=false,named=false} = {}) {
+async function fixture(t, {multi = false,shared=false,retime=false,named=false,sequence=false} = {}) {
   const state = createEditorState(createDocument());
   const pageId = state.document.activePageId;
   execute(state, { type: 'element.add', payload: { type: 'heading', parentId: activePage(state).rootId, name: 'Keyframe heading' } });
@@ -20,12 +20,12 @@ async function fixture(t, {multi = false,shared=false,retime=false,named=false} 
   Object.assign(heading.responsive.desktop, { opacity: '0.5', scale: '1.05', rotate: '4deg', animationName: 'sanci-entry-left' });
   let targetId=null;
   if(multi){
-    const timeline=defaultMotionKeyframes();timeline.frames[0].x=16;timeline.delay=150;if(shared)timeline.duration=1800;if(retime)timeline.frames.splice(1,0,{...neutralMotionFrame(35),x:8});
+    const timeline=defaultMotionKeyframes();timeline.frames[0].x=16;timeline.delay=150;if(shared)timeline.duration=1800;if(sequence){timeline.duration=800;timeline.playback={iterations:1,direction:'normal',speed:2};timeline.frames[0].label='First cue';}if(retime)timeline.frames.splice(1,0,{...neutralMotionFrame(35),x:8});
     execute(state,{type:'motion.keyframes.set',payload:{nodeId:headingId,device:'desktop',value:timeline}});
     execute(state,{type:'element.add',payload:{type:'text',parentId:activePage(state).rootId,name:'Timeline target'}});
     targetId=state.selection.primaryId;
     execute(state,{type:'content.properties.set',payload:{nodeId:targetId,patch:{text:'Target content'}}});
-    if(shared){const target=defaultMotionKeyframes();target.duration=2000;target.delay=0;target.easing='linear';target.frames[0].x=-18;if(retime)target.frames.splice(1,0,{...neutralMotionFrame(40),x:-9});execute(state,{type:'motion.keyframes.set',payload:{nodeId:targetId,device:'desktop',value:target}});}
+    if(shared){const target=defaultMotionKeyframes();target.duration=sequence?1000:2000;target.delay=0;target.easing='linear';target.frames[0].x=-18;if(retime)target.frames.splice(1,0,{...neutralMotionFrame(40),x:-9});execute(state,{type:'motion.keyframes.set',payload:{nodeId:targetId,device:'desktop',value:target}});}
   }
   const draft = structuredClone(state.document);
   let published = structuredClone(activePage(state));
@@ -985,8 +985,8 @@ test('native compatible SVG outline morph interpolates actual path geometry thro
 test('all four compatible native SVG glyphs morph continuously rather than jumping, and unsupported shapes remain static',async t=>{
  const f=await fixture(t),p=await f.browser.newPage();await p.goto(f.origin+'/editor-v2/index.html');await p.locator('.node').first().waitFor();
  const results=await p.evaluate(async()=>{
-  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=z');
-  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=z');
+  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=C');
+  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=C');
   const style={animationName:'sanci-entry-svg-morph',animationDuration:'800ms',animationTimingFunction:'linear'};
   return ['star','heart','check','play','calendar'].map(icon=>{
    const wrap=document.createElement('div');wrap.innerHTML=renderOutlineIcon(icon,'2');document.body.append(wrap);const surface=wrap.firstElementChild,path=surface.querySelector('path'),rest=getComputedStyle(path).d,plan=svgDrawPlan({type:'icon',props:{icon,iconVariant:'outline'}},style,null);
@@ -1071,4 +1071,45 @@ test('EDT-040 timeline controls stay operable at 200% effective zoom, keyboard p
  assert.equal(f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop.duration,1800);assert.equal(f.published.nodes[f.headingId].metadata.motionKeyframes,undefined);
  f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:720,height:450},reducedMotion:'reduce'});visitor.on('pageerror',err=>errors.push(err.message));await visitor.goto(f.origin+'/p/keyframes');
  const live=visitor.locator('[data-node-id="'+f.headingId+'"]');await live.waitFor();assert.match(await live.textContent(),/Readable keyframes/);assert.equal(await live.evaluate(el=>el.getAnimations().length),0);assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);assert.deepEqual(errors,[]);
+});
+
+test('EDT-040 no-code cue labels and playback speed persist independently with exact native preview/public effective durations',async t=>{
+ const f=await fixture(t);const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',err=>errors.push(err.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]');let panel=await selectInspector(editor,heading);
+ await panel.locator(selector('new')).click();await panel.locator(field('duration')).fill('800');await panel.locator(field('speed')).selectOption('2');
+ await panel.locator(selector('add')).click();let middle=panel.locator('[data-motion-keyframe-index="1"]');await middle.locator(field('cue')).fill('Kiemelés');await middle.locator(field('x')).fill('7');
+ assert.match(await panel.locator('[data-motion-playback-help]').textContent(),/400 ms/);
+ await panel.locator(selector('apply')).click();await editor.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.dataset.motionKeyframes==='1',f.headingId);
+ assert.equal(await heading.evaluate(el=>el.getAnimations().length),0);
+ await editor.locator('[data-motion-preview-action="play"]').click();await editor.locator('[data-motion-preview-action="pause"]').click();
+ const actual=await heading.evaluate(el=>{const a=el.getAnimations().find(x=>x.constructor.name==='Animation');return {duration:a.effect.getTiming().duration,labels:a.effect.getKeyframes().some(k=>Object.hasOwn(k,'label'))}});
+ assert.deepEqual(actual,{duration:400,labels:false});await editor.locator('[data-motion-preview-action="stop"]').click();
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ const saved=f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop;assert.equal(saved.duration,800);assert.equal(saved.playback.speed,2);assert.equal(saved.frames[1].label,'Kiemelés');assert.equal(f.published.nodes[f.headingId].metadata.motionKeyframes,undefined);
+ await editor.reload();panel=await selectInspector(editor,heading);assert.equal(await panel.locator(field('speed')).inputValue(),'2');assert.equal(await panel.locator('[data-motion-keyframe-index="1"]').locator(field('cue')).inputValue(),'Kiemelés');
+ await panel.locator(field('duration')).fill('120');await panel.locator(selector('apply')).click();assert.match(await panel.locator('[data-motion-keyframes-status]').textContent(),/120 ms/);
+ assert.equal(f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop.duration,800);
+ f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});visitor.on('pageerror',err=>errors.push(err.message));await visitor.goto(f.origin+'/p/keyframes');const live=visitor.locator('[data-node-id="'+f.headingId+'"]');await live.waitFor();assert.equal(await live.evaluate(el=>el.getAnimations().length),0);assert.equal(await visitor.getByText('Kiemelés',{exact:true}).count(),0);assert.deepEqual(errors,[]);
+});
+
+test('EDT-040 shared load sequence proposal applies finite delays atomically without changing timeline cues or other device scopes',async t=>{
+ const f=await fixture(t,{multi:true,shared:true,sequence:true});const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',err=>errors.push(err.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');await openLayers(editor);
+ const source=editor.locator('#layersTree .layer-row[data-node-id="'+f.headingId+'"]'),target=editor.locator('#layersTree .layer-row[data-node-id="'+f.targetId+'"]');
+ const choose=async()=>{await target.click();await source.click({modifiers:['Control']});if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();};
+ await choose();await editor.locator('.canvas-devices [data-device="mobile"]').click();
+ const panel=editor.locator('[data-shared-motion-timeline]');await panel.waitFor();const gap=panel.locator('[data-shared-motion-sequence-gap]'),propose=panel.locator('[data-shared-motion-sequence-action="preview"]'),apply=panel.locator('[data-shared-motion-sequence-action="apply"]'),cancel=panel.locator('[data-shared-motion-sequence-action="cancel"]'),rows=panel.locator('[data-shared-motion-sequence-rows]');
+ await gap.fill('80');await propose.click();assert.deepEqual(await rows.locator('li').allTextContents(),['Keyframe heading · 150 ms – 550 ms','Timeline target · 630 ms – 1630 ms']);
+ assert.equal(await panel.locator('[data-shared-motion-action="play"]').isDisabled(),true);assert.equal(f.writes.length,0);await cancel.click();assert.equal(await rows.isHidden(),true);
+ await propose.click();await apply.click();await panel.waitFor();const summary=panel.locator('[data-shared-motion-track="'+f.targetId+'"] .shared-motion-track-summary');assert.match(await summary.textContent(),/630 ms – 1630 ms/);
+ await editor.locator('#undo').click();await panel.waitFor();assert.match(await summary.textContent(),/0 ms – 1000 ms/);await editor.locator('#redo').click();await panel.waitFor();assert.match(await summary.textContent(),/630 ms – 1630 ms/);
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ const saved=f.draft.pages[f.pageId].nodes;
+ assert.equal(saved[f.headingId].metadata.motionKeyframes.desktop.playback.speed,2);assert.equal(saved[f.headingId].metadata.motionKeyframes.desktop.frames[0].label,'First cue');
+ assert.equal(saved[f.targetId].metadata.motionKeyframes.desktop.delay,0);assert.equal(saved[f.targetId].metadata.motionKeyframes.mobile.delay,630);assert.equal(f.published.nodes[f.targetId].metadata.motionKeyframes.mobile,undefined);
+ await editor.reload();await openLayers(editor);await editor.locator('.canvas-devices [data-device="mobile"]').click();await choose();await panel.waitFor();assert.match(await summary.textContent(),/630 ms – 1630 ms/);
+ f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:390,height:900},reducedMotion:'no-preference'});visitor.on('pageerror',err=>errors.push(err.message));await visitor.goto(f.origin+'/p/keyframes');
+ const live=visitor.locator('[data-node-id="'+f.targetId+'"]');await visitor.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.constructor.name==='Animation'),f.targetId);
+ assert.equal(await live.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').effect.getTiming().delay),630);
+ await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length===0,f.targetId);assert.deepEqual(errors,[]);
 });

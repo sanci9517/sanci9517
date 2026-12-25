@@ -9,10 +9,10 @@ const publicDir=resolve(import.meta.dirname,'../../public');
 test('native published motion shares a bounded document lease across independent roots, clicks and scroll',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}section>div{height:20px}#gap{height:1100px}#target{height:120px}#tail{height:900px}</style><section id="one"></section><section id="two"></section><section id="decorations"><div class="visual-editor-node" data-node-id="word">Word</div><div class="visual-editor-node" data-node-id="outline"></div></section><div id="gap"></div><section id="three"><div id="target" class="visual-editor-node" data-node-id="target">scroll target</div></section><div id="tail"></div><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z';
- import {mountPublishedTextReveal} from '/editor-v2/core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=z';
- import {mountPublishedSvgDraw} from '/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=z';
- import {renderOutlineIcon} from '/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=z';
+ import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=C';
+ import {mountPublishedTextReveal} from '/editor-v2/core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=C';
+ import {mountPublishedSvgDraw} from '/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=C';
+ import {renderOutlineIcon} from '/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=C';
  const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
  const releases=[],normal=defaultMotionKeyframes(),metadata=timeline=>({motionKeyframes:{version:1,desktop:timeline}});
  for(const id of ['one','two']){

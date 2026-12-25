@@ -944,3 +944,20 @@ test('new Sticky drawn from default palette command is genuinely authored and st
  const node=activePage(state).nodes[state.selection.primaryId];
  assert.equal(node.metadata.contentVersion,1);assert.equal(resolveNodeStyle(node,'desktop').position,'sticky');assert.equal(resolveNodeStyle(node,'mobile').position,'sticky');
 });
+
+test('EDT-040 named finite cue markers and bounded playback speed preserve timing, retime and transfer without public cue output',async()=>{
+ const {motionCycleDuration,motionActiveDuration,motionTimelineMarkers,editMotionFrame,retimeMotionFrame,exportMotionTimelinePreset,importMotionTimelinePreset,seekMotionKeyframeAnimation,motionKeyframeProgress}=await import('../core/motion-keyframes.js');
+ const t={...defaultMotionKeyframes(),duration:801,delay:125,easing:'linear',playback:{iterations:2,direction:'normal',speed:2}};
+ t.frames=[{...neutralMotionFrame(0),label:'Kezdés'},{...neutralMotionFrame(45),x:5,label:'Kiemelés'},{...neutralMotionFrame(100),label:'Vége'}];
+ assert.equal(validateMotionTimeline(t),true);assert.equal(motionCycleDuration(t),401);assert.equal(motionActiveDuration(t),802);
+ assert.deepEqual(motionTimelineMarkers(t).map(m=>[m.label,m.offset,Number(m.time.toFixed(5))]),[['Kezdés',0,125],['Kiemelés',45,305.45],['Kezdés',0,526],['Kiemelés',45,706.45],['Vége',100,927]]);
+ assert.deepEqual(importMotionTimelinePreset(exportMotionTimelinePreset(t)),t);
+ assert.equal(retimeMotionFrame(t,1,55).frames[1].label,'Kiemelés');
+ assert.equal(editMotionFrame(t,'duplicate-after',1).timeline.frames[2].label,'Kiemelés');
+ assert.equal(Object.hasOwn(editMotionFrame(t,'insert-after',1).timeline.frames[2],'label'),false);
+ assert.ok(motionAnimationFrames(t).every(frame=>!Object.hasOwn(frame,'label')));
+ const a={pause(){},currentTime:0};assert.equal(seekMotionKeyframeAnimation(a,t,50),true);assert.equal(a.currentTime,526);assert.equal(motionKeyframeProgress(a,t),50);
+ for(const edit of [v=>v.playback.speed=3,v=>v.playback.speed='2',v=>v.duration=120,v=>{v.playback.speed=.5;v.playback.iterations=4;},v=>v.frames[1].label='<img>',v=>v.frames[1].label=' a ',v=>v.frames[1].label='x'.repeat(41),v=>v.frames[1].label='a\u202eb',v=>v.frames[1].label=5,v=>{v.trigger='on-click';v.delay=0;},v=>{v.trigger='scroll-progress';v.delay=0;v.scrollRange={start:90,end:20};}]){
+  const invalid=structuredClone(t);edit(invalid);assert.throws(()=>validateMotionTimeline(invalid));
+ }
+});

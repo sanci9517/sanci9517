@@ -143,7 +143,14 @@ test('shared timeline actual UI controller exposes bounded zoom, accessible mark
  first.value='45';first.fire('input');second.value='65';second.fire('change');locked=true;apply.fire('click');assert.deepEqual(applied,[]);
  locked=false;apply.fire('click');assert.equal(applied.length,1);assert.deepEqual(applied[0].map(a=>[a.payload.nodeId,a.payload.value.frames[1].offset]),[['a',45],['b',65]]);
  assert.equal(current.nodes.a.metadata.motionKeyframes.desktop.frames[1].offset,45);assert.equal(current.nodes.b.metadata.motionKeyframes.desktop.frames[1].offset,65);assert.equal(play.disabled,false);
- first=field('a','sharedMotionRetimeSlider');first.value='50';first.fire('input');key='tenant-b';apply.fire('click');assert.equal(applied.length,1,'same logical IDs on another account cannot apply stale row');
+ const propose=one('sharedMotionSequenceAction','preview'),seqApply=one('sharedMotionSequenceAction','apply'),seqCancel=one('sharedMotionSequenceAction','cancel'),gap=one('sharedMotionSequenceGap','1'),sequenceRows=one('sharedMotionSequenceRows','1');
+ gap.value='80';gap.fire('input');propose.fire('click');assert.equal(seqApply.disabled,false);assert.equal(play.disabled,true);
+ assert.match(sequenceRows.children[1].textContent,/830 ms/);assert.equal(current.nodes.b.metadata.motionKeyframes.desktop.delay,0);assert.equal(applied.length,1);
+ seqCancel.fire('click');assert.equal(play.disabled,false);assert.equal(sequenceRows.children.length,0);
+ propose.fire('click');locked=true;seqApply.fire('click');assert.equal(applied.length,1);locked=false;seqApply.fire('click');assert.equal(applied.length,2);
+ assert.equal(current.nodes.b.metadata.motionKeyframes.desktop.delay,830);assert.equal(current.nodes.b.metadata.motionKeyframes.desktop.frames[1].offset,65);
+
+ first=field('a','sharedMotionRetimeSlider');first.value='50';first.fire('input');key='tenant-b';apply.fire('click');assert.equal(applied.length,2,'same logical IDs on another account cannot apply stale row');
  panel.dispose();assert.equal(document.listeners.has('visibilitychange'),false);assert.equal(view.listeners.has('pagehide'),false);assert.equal(frames.size,0);
 });
 
@@ -172,4 +179,18 @@ test('shared multi-node marker seek derives exact updated authored offset withou
  assert.deepEqual(page.nodes.b,before.nodes.b);assert.equal(before.nodes.a.metadata.motionKeyframes.desktop.frames[1].offset,35);
  const h=clockHarness();assert.equal(h.controller.start(plan,h.getElement,{time:540,play:false}),true);
  assert.deepEqual(h.animations.map(a=>a.currentTime),[540,540]);h.controller.stop();
+});
+
+test('finite on-load sequence plans exact effective durations, row order and gap without modifying content or other scopes',async()=>{
+ const {planSharedMotionSequence}=await import('../core/shared-motion-timeline.js');
+ const page=fixture();page.nodes.a.metadata=patchMotionKeyframes(page.nodes.a,'desktop',{...timeline(600,150),playback:{iterations:1,direction:'normal',speed:2}});const model=derive(page,['b','a'],'mobile'),context={page,selection:{ids:['b','a']},device:'mobile'},before=structuredClone(page);
+ const result=planSharedMotionSequence(model,context,80,{canEditNode:()=>true});
+ assert.equal(result.reason,'');assert.deepEqual(result.rows.map(r=>[r.id,r.start,r.end]),[['a',150,450],['b',530,1330]]);assert.deepEqual(result.actions.map(a=>[a.payload.nodeId,a.payload.device,a.payload.value.delay]),[['b','mobile',530]]);
+ assert.deepEqual(result.actions[0].payload.value.frames,page.nodes.b.metadata.motionKeyframes.desktop.frames);assert.deepEqual(page,before);
+ for(const gap of [-1,201,.5,NaN])assert.ok(planSharedMotionSequence(model,context,gap,{canEditNode:()=>true}).reason);
+ assert.ok(planSharedMotionSequence(model,context,80,{canEditNode:id=>id==='b'}).reason);
+ assert.ok(planSharedMotionSequence(model,{...context,device:'desktop'},80,{canEditNode:()=>true}).reason);
+ const changed=structuredClone(page);changed.nodes.a.metadata.motionKeyframes.desktop.delay=200;assert.ok(planSharedMotionSequence(model,{...context,page:changed},80,{canEditNode:()=>true}).reason);
+ const all=derive(page,['a','b','c'],'mobile');assert.match(planSharedMotionSequence(all,{page,selection:{ids:['a','b','c']},device:'mobile'},200,{canEditNode:()=>true}).reason,/1000 ms/);
+ const mixed=fixture();mixed.nodes.b.metadata.motionKeyframes.desktop.trigger='in-view';const mixedModel=derive(mixed);assert.match(planSharedMotionSequence(mixedModel,{page:mixed,selection:{ids:['a','b']},device:'desktop'},0,{canEditNode:()=>true}).reason,/triggere/);
 });

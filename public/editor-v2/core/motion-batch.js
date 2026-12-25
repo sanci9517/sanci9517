@@ -1,7 +1,7 @@
-import {getNode,getChildren} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=z';
-import {getProperty,listProperties} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=z';
+import {getNode,getChildren} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=C';
+import {getProperty,listProperties} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=C';
 
-import {MOTION_KEYFRAME_LIMITS,patchMotionKeyframes,resolveMotionKeyframes,validatePageMotionKeyframes,validateMotionTimeline} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z';
+import {MOTION_KEYFRAME_LIMITS,patchMotionKeyframes,resolveMotionKeyframes,validatePageMotionKeyframes,validateMotionTimeline} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=C';
 
 const devices=new Set(['desktop','tablet','mobile']);
 export const MOTION_BATCH_LIMIT=100;

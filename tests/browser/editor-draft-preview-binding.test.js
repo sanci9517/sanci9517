@@ -81,7 +81,35 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  assert.ok(requests.some(r=>r.url.pathname==='/api/public/pages'&&r.url.searchParams.get('binding')===binding&&r.url.searchParams.get('pageId')===pageId&&r.status===200));
 
 
- // Device presets and height are actual iframe dimensions, not emulated CSS.
+ // An explicit bounded diagnostic observes only the authenticated saved viewport.
+ const performanceButton=tab.locator('#previewPerformance'),performanceStatus=tab.locator('#previewPerformanceStatus');
+ assert.equal(await performanceButton.isEnabled(),true);
+ const perfModules=()=>requests.filter(r=>r.url.pathname==='/editor-v2/core/preview-performance.js').length;
+ assert.equal(perfModules(),0,'performance observer module is lazy and never loaded before explicit click');
+ const writesBeforeSample=requests.filter(r=>['POST','PUT','PATCH','DELETE'].includes(r.method)).length;
+ await performanceButton.click();
+ assert.match(await performanceStatus.textContent(),/3 másodperces minta/);
+ // Test-only real child frame activity; no production requests.
+ await tab.locator('.preview-viewport').evaluate(el=>{const w=el.contentWindow,d=el.contentDocument;
+  w.setTimeout(()=>{const shift=d.createElement('div');shift.style.height='100px';d.getElementById('content-canvas').prepend(shift);
+   const start=w.performance.now();while(w.performance.now()-start<70){}},850);
+ });
+ await performanceStatus.filter({hasText:/rAF \d+\/s/}).waitFor();
+ const sample=await performanceStatus.textContent();assert.match(sample,/Helyi minta, nem renderelt FPS és nem teljes oldalas CLS/);
+ assert.match(sample,/1280|1440/);
+ const supported=await tab.locator('.preview-viewport').evaluate(el=>el.contentWindow.PerformanceObserver?.supportedEntryTypes||[]);
+ if(supported.includes('longtask'))assert.match(sample,/hosszú feladatok: [1-9]\d* db/);
+ else assert.match(sample,/hosszú feladatok: nem támogatott/);
+ if(supported.includes('layout-shift'))assert.match(sample,/eltolódás összege: (?:0\.\d*[1-9]\d*|[1-9]\d*(?:\.\d+)?)/);
+ else assert.match(sample,/eltolódás összege: nem támogatott/);
+ assert.equal(requests.filter(r=>['POST','PUT','PATCH','DELETE'].includes(r.method)).length,writesBeforeSample);
+ assert.equal(perfModules(),1,'one local lazy module, no additional diagnostic API');
+ await performanceButton.click();await performanceStatus.filter({hasText:/folyamatban/}).waitFor();
+ await performanceButton.click();assert.match(await performanceStatus.textContent(),/megszakadt/);
+ await performanceButton.click();await tab.locator('#previewPreset').selectOption('compact-phone');
+ await iframe.getByText('Draft v3',{exact:true}).waitFor();await tab.waitForTimeout(100);
+ assert.equal(await performanceStatus.textContent(),'','changing viewport cancels and clears the old sample');
+  // Device presets and height are actual iframe dimensions, not emulated CSS.
  await tab.locator('#previewPreset').selectOption('compact-phone');
  await iframe.getByText('Draft v3',{exact:true}).waitFor();
  assert.deepEqual(await tab.locator('.preview-viewport').evaluate(el=>({width:el.contentWindow.innerWidth,height:el.contentWindow.innerHeight})),{width:320,height:568});
@@ -91,6 +119,7 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  assert.equal(new URL(tab.url()).searchParams.get('binding'),binding);
  await tab.locator('#previewCompare').click();
  assert.equal(await tab.locator('#previewCompare').getAttribute('aria-pressed'),'true');
+ assert.equal(await performanceButton.isDisabled(),true);
  assert.equal(await tab.locator('.preview-viewport').count(),3);
  const writesBeforeComparison=requests.filter(request=>['POST','PUT','PATCH','DELETE'].includes(request.method)).length;
  for(const [device,width,height] of [['desktop',1440,900],['tablet',768,1024],['mobile',568,320]]){
@@ -125,6 +154,7 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  }
  await tab.locator('#previewCompare').click();
  await iframe.getByRole('heading',{name:'Előnézet nem érhető el'}).waitFor();
+ await performanceButton.click();await performanceStatus.filter({hasText:/nem mérhető/}).waitFor();
  const jsonBefore=requests.filter(r=>r.url.pathname==='/api/public/pages').length;
  await tab.locator('[data-preview-device="mobile"]').click();
  await iframe.getByRole('heading',{name:'Előnézet nem érhető el'}).waitFor();
@@ -152,9 +182,10 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  assert.equal(forbidden.status(),401);
  assert.equal(await publicTab.locator('script').count(),0);
  assert.equal(await publicTab.locator('meta[name="sanci-draft-binding"]').count(),0);
+ const moduleBeforePublic=perfModules();
  await publicTab.goto(base+'/p/published-fixture');
  await publicTab.getByText('Published only',{exact:true}).waitFor();
- assert.equal(await publicTab.getByText(/Draft v[345]/).count(),0);
+ assert.equal(await publicTab.getByText(/Draft v[345]/).count(),0);assert.equal(await publicTab.locator('#previewPerformance').count(),0);assert.equal(perfModules(),moduleBeforePublic,'public visitor never loads the diagnostic module');
  assert.equal(await publicTab.locator('meta[name="sanci-draft-binding"]').count(),0);
  await guest.close();await context.close();
 });

@@ -3,11 +3,12 @@ export type MotionTrigger = 'on-load'|'in-view'|'in-view-replay'|'scroll-progres
 export type MotionScrollRange = {start:number;end:number};
 export type MotionEasing = 'linear'|'ease'|'ease-in'|'ease-out'|'ease-in-out'|'cubic-bezier(0.22,1,0.36,1)'|'custom'|'spring-soft'|'spring-firm'|'spring-snap';
 export type MotionTrackKey = 'opacity'|'x'|'y'|'scale'|'rotate';
-export type MotionFrame = { offset:number; opacity:number; x:number; y:number; scale:number; rotate:number; segment?:MotionSegment };
+export type MotionFrame = { offset:number; opacity:number; x:number; y:number; scale:number; rotate:number; segment?:MotionSegment; label?:string };
 export type MotionCurve = {x1:number;y1:number;x2:number;y2:number};
 export type MotionSegment = {easing:Exclude<MotionEasing,'custom'>;curve?:never}|{easing:'custom';curve:MotionCurve};
 export type MotionDirection = 'normal'|'reverse'|'alternate'|'alternate-reverse';
-export type MotionPlayback = {iterations:number;direction:MotionDirection};
+export type MotionPlaybackSpeed=0.5|0.75|1|1.25|1.5|2;
+export type MotionPlayback = {iterations:number;direction:MotionDirection;speed?:MotionPlaybackSpeed};
 export type MotionTimeline = {duration:number;delay:number;frames:MotionFrame[]} & MotionSegment &
   ({trigger:'on-load'|'in-view'|'in-view-replay';scrollRange?:never;playback?:MotionPlayback}|{trigger:'scroll-progress'|'sticky-release';scrollRange:MotionScrollRange;playback?:never}|{trigger:'on-click';delay:0;scrollRange?:never;playback?:never});
 export type MotionKeyframeScopes = {version:1; desktop?:MotionTimeline|null; tablet?:MotionTimeline|null; mobile?:MotionTimeline|null};
@@ -20,6 +21,8 @@ export function defaultClickMotionKeyframes():MotionTimeline;
 export const MOTION_CURVE_DEFAULTS:Readonly<MotionCurve>;
 export const MOTION_PLAYBACK_DIRECTIONS:readonly MotionDirection[];
 export const MOTION_MAX_ITERATIONS:4;
+export const MOTION_PLAYBACK_SPEEDS:readonly MotionPlaybackSpeed[];
+export const MOTION_CUE_MAX_CHARS:40;
 export const MOTION_REPLAY_LIMITS:Readonly<{maxStarts:number;minInterval:number}>;
 export const MOTION_SCROLL_RANGE_DEFAULTS:Readonly<MotionScrollRange>;
 export const MOTION_SCROLL_MIN_SPAN:10;
@@ -44,8 +47,9 @@ export function patchMotionKeyframes(node:unknown,device:MotionDevice,value:Moti
 export type NativeMotionFrame = {offset:number;opacity?:number;transform?:string;easing?:string};
 export type NativeMotionAnimation = {playState:string;currentTime:number|null;finished:Promise<unknown>;play():void;pause():void;cancel():void};
 export function motionAnimationFrames(timeline:MotionTimeline,baseline?:{opacity?:number;transform?:string;intensity?:0.5|1}):NativeMotionFrame[];
+export function motionCycleDuration(timeline:MotionTimeline):number;
 export function motionActiveDuration(timeline:MotionTimeline):number;
-export function motionTimelineMarkers(timeline:MotionTimeline):Array<{offset:number;time:number;iteration?:number}>;
+export function motionTimelineMarkers(timeline:MotionTimeline):Array<{offset:number;time:number;iteration?:number;label?:string}>;
 export function motionTimelineEasing(timeline:MotionTimeline):string;
 export function playMotionKeyframes(element:unknown,timeline:MotionTimeline):NativeMotionAnimation|null;
 export function motionScrollProgress(top:unknown,viewportHeight:unknown,range:unknown):number|null;

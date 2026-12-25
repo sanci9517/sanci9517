@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {existsSync} from 'node:fs';
+import {chromium} from 'playwright';
+const binding='a'.repeat(64),id='opaque-preview-fixture',modulePath='/editor-v2/core/preview-performance.js';
+test('explicit local preview sample handles unavailable observer types and cancels hidden or wrong-bound frames',async t=>{
+ const script=await readFile(resolve(import.meta.dirname,'../../public'+modulePath));
+ const child='<!doctype html><meta name="sanci-draft-binding" content="'+binding+'"><meta name="sanci-draft-page-id" content="'+id+'"><main id="content-canvas" data-preview-perf-ready="1">Draft fixture</main>';
+ const outer='<!doctype html><iframe width="390" height="460" src="/child?preview=1&embed=1&binding='+binding+'&pageId='+id+'"></iframe><script type="module">import {measurePreviewFrame,formatPreviewPerformance} from "'+modulePath+'";window.start=(b="'+binding+'")=>{window.result=null;window.cancel=measurePreviewFrame(document.querySelector("iframe"),{binding:b,pageId:"'+id+'"},{onResult:r=>{window.result=r;window.summary=formatPreviewPerformance(r)}})};window.ready=true;</script>';
+ const server=createServer((req,res)=>{const path=new URL(req.url,'http://127.0.0.1').pathname;if(path===modulePath)return res.writeHead(200,{'Content-Type':'text/javascript'}).end(script);return res.writeHead(200,{'Content-Type':'text/html'}).end(path==='/child'?child:outer)});
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));let browser;t.after(async()=>{try{await browser?.close()}finally{server.closeAllConnections();await new Promise(done=>server.close(done))}});
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:720,height:700}});await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.ready&&document.querySelector('iframe').contentDocument.querySelector('#content-canvas'));
+ await page.evaluate(()=>window.start('b'.repeat(64)));assert.deepEqual(await page.evaluate(()=>window.result),{status:'unavailable'});
+ await page.evaluate(()=>{const w=document.querySelector('iframe').contentWindow;Object.defineProperty(w,'PerformanceObserver',{value:undefined,configurable:true});window.start()});
+ await page.waitForFunction(()=>window.result?.status==='complete');const result=await page.evaluate(()=>window.result);
+ assert.equal(result.longTasks,null);assert.equal(result.layoutShift,null);assert.ok(result.callbacksPerSecond>0);assert.ok(result.sampleMs>=3000&&result.sampleMs<4500);assert.match(await page.evaluate(()=>window.summary),/nem támogatott.*nem támogatott/);
+ await page.evaluate(()=>{window.start();document.querySelector('iframe').style.display='none'});await page.waitForFunction(()=>window.result?.status==='canceled');assert.deepEqual(await page.evaluate(()=>window.result),{status:'canceled'});
+ await page.evaluate(()=>window.start());assert.deepEqual(await page.evaluate(()=>window.result),{status:'unavailable'});
+ await page.evaluate(()=>{document.querySelector('iframe').style.display='block';window.start();window.cancel();window.cancel()});assert.deepEqual(await page.evaluate(()=>window.result),{status:'canceled'});
+});

@@ -1,15 +1,15 @@
 // Advisory, local Page Model review. Counts possible work, not measured FPS,
 // layout-shift scores, actual concurrency, or photosensitivity compliance.
-import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z';
-import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=z';
-import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=z';
-import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=z';
-import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=z';
+import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET,motionCycleDuration} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=C';
+import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=C';
+import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=C';
+import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=C';
+import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=C';
 export const MOTION_AUDIT_BUDGET=Object.freeze({...MOTION_RUNTIME_BUDGET,lottie:LOTTIE_RENDER_LIMIT});
 const transformNames=new Set(['sanci-entry-rise','sanci-entry-scale','sanci-entry-drop','sanci-entry-left','sanci-entry-right','sanci-entry-shrink','sanci-entry-tilt','sanci-entry-flip','sanci-entry-fold','sanci-entry-pulse','sanci-entry-bounce','sanci-entry-wiggle','sanci-entry-nudge']);
 function rapidOpacity(timeline){
- const frames=timeline.frames;let changes=0;
- for(let i=1;i<frames.length;i++)if(Math.abs(frames[i].opacity-frames[i-1].opacity)>=.65&&(frames[i].offset-frames[i-1].offset)*timeline.duration/100<=100)changes++;
+ const frames=timeline.frames,duration=motionCycleDuration(timeline);let changes=0;
+ for(let i=1;i<frames.length;i++)if(Math.abs(frames[i].opacity-frames[i-1].opacity)>=.65&&(frames[i].offset-frames[i-1].offset)*duration/100<=100)changes++;
  return changes*(timeline.playback?.iterations||1)>=3;
 }
 export function motionAuditFacts(node,device,style){

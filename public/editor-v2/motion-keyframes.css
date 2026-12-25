@@ -82,3 +82,5 @@
 .shared-motion-retime-field label{width:min(190px,100%);min-width:0;overflow-wrap:anywhere}
 .shared-motion-retime-field input[type=number]{box-sizing:border-box;width:76px;max-width:100%;min-height:44px;font:inherit}
 .shared-motion-actions[hidden]{display:none!important}
+
+.shared-motion-sequence{display:grid;gap:6px;min-width:0;padding:8px 0;border-top:1px solid var(--border,rgb(140 140 140 / .25))}.shared-motion-sequence[hidden]{display:none!important}.shared-motion-sequence ol{max-width:100%;min-width:0;margin:0;padding-inline-start:24px;overflow-wrap:anywhere;font-size:12px}.shared-motion-sequence ol[hidden]{display:none!important}.shared-motion-sequence .shared-motion-control input{max-width:100%;width:100%}

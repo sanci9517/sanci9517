@@ -618,6 +618,18 @@ add_editor_scope(['EDT-040','QA-005'],
 add_editor_scope(['EDT-040','QA-005'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/lottie-vector-runtime.js'],
     ['tests/browser/editor-motion-keyframes.test.js','tests/browser/editor-sticky-motion-release.test.js','tests/browser/lottie-vector-runtime.test.js'])
+# D-06 explicit local authenticated saved-preview timing sample.
+add_editor_scope(['EDT-040','EDT-032','QA-005'],
+    ['public/editor-v2/core/preview-performance.js','public/assets/page-renderer.js'],
+    ['tests/browser/editor-draft-preview-binding.test.js','tests/browser/preview-performance-runtime.test.js','tests/editor-public-asset-cache-bust.test.js'])
+# D-06 finite cue labels and playback speed preserve exact motion clocks.
+add_editor_scope(['EDT-040','QA-005'],
+    ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/motion-keyframes.d.ts','public/editor-v2/core/motion-audit.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/ui/shared-motion-timeline.js'],
+    ['public/editor-v2/tests/motion-keyframes.test.js','public/editor-v2/tests/design-audit.test.js','tests/browser/editor-motion-keyframes.test.js','tests/browser/creator-native-interaction-states.test.mjs'])
+# D-06 bounded common-load timed sequence with explicit local Apply/Undo.
+add_editor_scope(['EDT-040'],
+    ['public/editor-v2/core/shared-motion-timeline.js','public/editor-v2/ui/shared-motion-timeline.js','public/editor-v2/motion-keyframes.css','public/editor-v2/app.js'],
+    ['public/editor-v2/tests/shared-motion-timeline.test.js','tests/browser/editor-motion-keyframes.test.js','tests/browser/creator-native-interaction-states.test.mjs'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

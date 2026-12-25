@@ -1,6 +1,6 @@
 // EDT-040: a finite editor-only multi-node timeline. No model or persistence
 // writes; existing validated responsive keyframes and native WAAPI are reused.
-import {MOTION_KEYFRAME_LIMITS,MOTION_KEYFRAME_TRACKS,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z';
+import {MOTION_KEYFRAME_LIMITS,MOTION_KEYFRAME_TRACKS,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=C';
 
 export const SHARED_MOTION_ZOOMS=Object.freeze([1,2,4,8]);
 const MAX_TOTAL=MOTION_KEYFRAME_LIMITS.maxDelay+MOTION_KEYFRAME_LIMITS.maxDuration;
@@ -64,6 +64,30 @@ export function planSharedMotionRetiming(model,current,staged,{canEditNode=()=>f
     }catch{return fail('Érvénytelen idővonal-módosítás.');}
   }
   return actions.length?{actions,reason:''}:fail('Nincs alkalmazható módosítás.');
+}
+// Local sequence planning for a common one-shot load clock. No source-node
+// links, arbitrary events, callbacks or timing inferred from other triggers.
+// Apply keeps each authored timeline intact except its absolute delay.
+export const SHARED_MOTION_SEQUENCE_LIMITS=Object.freeze({maxRows:8,maxGap:200});
+export function planSharedMotionSequence(model,current,gap,{canEditNode=()=>false}={}){
+ const fail=reason=>({actions:[],rows:[],reason});
+ if(!model||model.reason||!Number.isInteger(gap)||gap<0||gap>SHARED_MOTION_SEQUENCE_LIMITS.maxGap)return fail('A szünet 0–200 ms közötti egész szám legyen.');
+ const actual=deriveSharedMotionTimeline(current);
+ if(actual.reason||actual.pageId!==model.pageId||actual.device!==model.device||actual.rows.length!==model.rows.length||
+    actual.rows.some((row,index)=>row.id!==model.rows[index].id||row.source!==model.rows[index].source||JSON.stringify(row.timeline)!==JSON.stringify(model.rows[index].timeline)))return fail('A közös idővonal időközben megváltozott.');
+ if(actual.rows.length>SHARED_MOTION_SEQUENCE_LIMITS.maxRows)return fail('Egyszerre 2–8 sávot lehet sorrendbe rendezni.');
+ if(actual.rows.some(row=>row.timeline.trigger!=='on-load'))return fail('Sorrendbe rendezés csak közös, egyszeri betöltéskor induló idővonalakkal használható. Más triggerek időpontja nem kiszámítható.');
+ if(actual.rows.some(row=>!canEditNode(row.id)))return fail('Minden kijelölt sávnak szerkeszthetőnek kell lennie.');
+ let nextStart=actual.rows[0].timeline.delay;const actions=[],rows=[];
+ for(const row of actual.rows){
+  if(nextStart>MOTION_KEYFRAME_LIMITS.maxDelay)return fail('A sorrend túllépné az 1000 ms-os késleltetési korlátot. Rövidítsd az idővonalakat vagy a szünetet.');
+  const value=structuredClone(row.timeline);value.delay=nextStart;validateMotionTimeline(value);
+  const end=nextStart+motionActiveDuration(value);
+  rows.push({id:row.id,label:row.label,start:nextStart,end});
+  if(row.timeline.delay!==nextStart)actions.push({type:'motion.keyframes.set',payload:{nodeId:row.id,device:actual.device,value}});
+  nextStart=end+gap;
+ }
+ return {actions,rows,reason:''};
 }
 const clampTime=(value,duration)=>Number.isFinite(value)?Math.max(0,Math.min(duration,value)):0;
 function validModel(model){

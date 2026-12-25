@@ -209,3 +209,10 @@ test('motion design diagnostics are responsive, bounded and do not claim measure
  for(let i=0;i<20;i++)add(page,'text',{style:{animationName:'sanci-entry-rise'}},hidden.id);
  assert.deepEqual(auditPageDesign(page).issues.find(i=>i.code==='motion-work-budget').devices,['mobile']);
 });
+
+test('motion design diagnostics use authored effective speed, not only nominal duration',()=>{
+ const page=createPage(),frames=[0,25,50,75,100].map((offset,i)=>({offset,opacity:i%2?0:1,x:0,y:0,scale:1,rotate:0}));
+ const motion=(speed)=>({version:1,desktop:{trigger:'on-load',duration:640,delay:0,easing:'linear',playback:{iterations:1,direction:'normal',speed},frames:structuredClone(frames)}});
+ const fast=add(page,'text',{props:{text:'Fast'},metadata:{motionKeyframes:motion(2)}}),slow=add(page,'text',{props:{text:'Slow'},metadata:{motionKeyframes:motion(.5)}});
+ const report=auditPageDesign(page);assert.ok(find(report,fast,'rapid-opacity-risk'));assert.equal(find(report,slow,'rapid-opacity-risk'),undefined);
+});
