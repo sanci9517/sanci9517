@@ -16,7 +16,7 @@ import {
 // This is a schema/registration guard, not a claim that the complete browser,
 // production-media or physical-device acceptance matrix is closed.
 const D_CONTENT_FIELDS = Object.freeze({
-  button: ['text', 'href', 'target', 'ariaLabel', 'glyph'],
+  button: ['text', 'href', 'target', 'ariaLabel', 'glyph', 'disabled'],
   link: ['text', 'href', 'target', 'ariaLabel', 'glyph', 'linkStretched', 'twitchSiteConsentChannel'],
   icon: ['icon', 'ariaLabel'],
   image: ['src', 'assetId', 'tabletAssetId', 'mobileAssetId', 'responsiveAssets', 'sizes', 'alt', 'decorative', 'caption', 'fit', 'ratio', 'ratioCustom', 'ratioTabletCustom', 'ratioMobileCustom', 'focalX', 'focalY', 'loading'],

@@ -4,6 +4,7 @@ import {createDocument} from '../core/schema.js?v=20261203-editor-pro-authoring-
 import {createEditorState,activePage} from '../core/state.js?v=20261205-studio-tools-v1';
 import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
 import {STATE_IDS,listNodeStates,normalizeStatePatch,buildStateStyles,hasStateStyles,validateStateStyles} from '../core/state-styles.js?v=20261205-studio-tools-v1';
+import {contentTag,contentAttributes,getPublicationContentGuidance,validateElementContent,normalizeElementContent} from '../core/authored-content.js';
 import {assertValidEditorDocument} from '../core/validation.js?v=20261205-studio-tools-v1';
 import {createNodeClipboard} from '../core/node-clipboard.js?v=20261203-editor-save-workspace-v1';
 import {captureEditorBlock} from '../core/editor-blocks.js?v=20261205-studio-tools-v1';
@@ -16,9 +17,9 @@ function add(state,type,props={},extra={}){execute(state,{type:'element.add',pay
 function style(state,nodeId,mode,device,patch){execute(state,{type:'states.set',payload:{nodeId,state:mode,device,patch}})}
 
 test('new state choices follow native element semantics, not an arbitrary focusable wrapper',()=>{
-  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error']);
+  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error','selected','disabled']);
   for(const type of ['root','text','heading','image','form','tabs','carousel','card','section','checkbox','radio','input','modal','dropdown'])assert.deepEqual(listNodeStates({type}),baseline,type);
-  assert.deepEqual(listNodeStates(authored('button')), [...baseline,'active']);
+  assert.deepEqual(listNodeStates(authored('button')), [...baseline,'active','disabled']);
   assert.deepEqual(listNodeStates(authored('link',{href:''})),baseline);
   assert.deepEqual(listNodeStates(authored('link',{href:'https://example.test/'})),[...baseline,'active']);
   assert.deepEqual(listNodeStates(authored('link',{href:'javascript:alert(1)'})),baseline);
@@ -27,7 +28,7 @@ test('new state choices follow native element semantics, not an arbitrary focusa
   assert.deepEqual(listNodeStates({...authored('button'),accessibility:{decorative:true}}),baseline);
   for(const type of ['accordion','dropdown','modal'])assert.deepEqual(listNodeStates(authored(type)),[...baseline,'expanded']);
   assert.deepEqual(listNodeStates({type:'accordion',props:{contentModel:{version:1}}}),[...baseline,'expanded']);
-  for(const [node,mode] of [[authored('text'),'active'],[authored('button'),'expanded'],[authored('form'),'checked'],[authored('button'),'disabled'],[authored('link'),'active']])assert.throws(()=>normalizeStatePatch(node,mode,'desktop',{color:'#123456'}),/Érvénytelen állapot/);
+  for(const [node,mode] of [[authored('text'),'active'],[authored('button'),'expanded'],[authored('form'),'checked'],[authored('link'),'disabled'],[authored('link'),'active']])assert.throws(()=>normalizeStatePatch(node,mode,'desktop',{color:'#123456'}),/Érvénytelen állapot/);
 });
 
 test('active and expanded use strictly typed responsive state styles, and malformed states never render',()=>{
@@ -119,4 +120,31 @@ test('bound Form-only lifecycle styles are typed, responsive, explicit in previe
   execute(state,{type:'element.update',payload:{nodeId:form,patch:{props:{...node().props,formId:''}}}});
   assert.deepEqual(listNodeStates(node()),baseline);assert.equal(hasStateStyles(node(),'success'),false);assert.doesNotThrow(()=>validateStateStyles(node()));
   execute(state,{type:'history.undo'});assert.equal(hasStateStyles(node(),'success'),true);
+});
+
+
+test('native disabled buttons preserve destinations but strip all live actions, and selected states scope exactly to actual tab controls',()=>{
+  const state=make(),button=add(state,'button',{text:'Coming soon',href:'/future',target:'_blank'}),tabs=add(state,'tabs',{items:[{title:'A',text:'One'},{title:'B',text:'Two'}]}),text=add(state,'text');
+  const page=()=>activePage(state),btn=()=>page().nodes[button];
+  assert.deepEqual(listNodeStates(page().nodes[tabs]),[...baseline,'selected']);
+  style(state,button,'disabled','desktop',{backgroundColor:'#123456',scale:'0.95'});style(state,button,'disabled','tablet',{backgroundColor:'#654321'});
+  style(state,tabs,'selected','desktop',{backgroundColor:'#234567'});style(state,tabs,'selected','mobile',{backgroundColor:'#345678'});
+  assert.throws(()=>style(state,text,'selected','desktop',{color:'#123456'}));assert.throws(()=>style(state,tabs,'disabled','desktop',{color:'#123456'}));
+  assert.throws(()=>style(state,button,'disabled','desktop',{width:'0px'}));
+  assert.equal(contentTag(btn()),'a');assert.equal(contentAttributes(btn(),{pageNodes:page().nodes}).href,'/future');
+  execute(state,{type:'content.properties.set',payload:{nodeId:button,patch:{disabled:true}}});
+  assert.equal(contentTag(btn()),'button');assert.equal(contentAttributes(btn(),{pageNodes:page().nodes}).disabled,'');assert.equal(contentAttributes(btn(),{pageNodes:page().nodes}).href,undefined);assert.equal(contentAttributes(btn()).target,undefined);assert.equal(btn().props.href,'/future');
+  assert.equal(getPublicationContentGuidance(btn(),{pageNodes:page().nodes}),null);
+  const placeholder={...btn(),props:{text:'Future',disabled:true}};assert.equal(getPublicationContentGuidance(placeholder),null);
+  assert.equal(getPublicationContentGuidance({...placeholder,props:{...placeholder.props,disabled:false}})?.fieldKey,'href');
+  assert.throws(()=>validateElementContent({...btn(),props:{...btn().props,disabled:'true'}}));
+  const css=buildStateStyles(page(),'mobile');assert.match(css,/button:disabled,\[data-preview-native-disabled="1"\]/);assert.match(css,/background-color:#654321!important/);assert.match(css,/background-color:#345678!important/);
+  assert.ok(css.includes(`data-node-id="${tabs}"]:not([data-editor-state]) > :where(.creator-tabs) > [role=tablist] > [role=tab][aria-selected="true"]`));
+  assert.ok(!css.includes(`data-node-id="${text}"]`));assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+  execute(state,{type:'history.undo'});assert.equal(contentTag(btn()),'a');execute(state,{type:'history.redo'});assert.equal(contentTag(btn()),'button');
+  execute(state,{type:'content.properties.set',payload:{nodeId:button,patch:{disabled:false}}});assert.equal(contentTag(btn()),'a');assert.equal(contentAttributes(btn()).href,'/future');
+  const legacy={type:'button',props:{text:'Legacy',url:'/legacy',newWindow:true}};
+  const promoted={...legacy,metadata:{contentVersion:1},props:normalizeElementContent(legacy,{disabled:true})};
+  assert.equal(promoted.props.href,'/legacy');assert.equal(promoted.props.target,'_blank');assert.equal(contentAttributes(promoted).href,undefined);
+  const reenabled={...promoted,props:normalizeElementContent(promoted,{disabled:false})};assert.equal(contentAttributes(reenabled).href,'/legacy');assert.equal(contentAttributes(reenabled).rel,'noopener noreferrer');
 });

@@ -198,7 +198,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 
 ## 77.44 / WEB-011 — A teljes Visual Editor és Inspector funkcionális befejezése
 
-- **EDT-039:** Page Action guards; exact CI/production PASS; D-06 OPEN. [Evidence](evidence/editor-d06-page-action-widget-target-type-guards-2026-12-18.md).
+- **EDT-039:** Page Action guards [PASS](evidence/editor-d06-page-action-widget-target-type-guards-2026-12-18.md); native disabled/selected states [evidence](evidence/editor-d06-native-interaction-states-2026-12-25.md). D-06 OPEN.
 - **EDT-001/002:** hierarchy fail-closed; Save ≠ Publish; EDT PARTIAL/D-06 OPEN. [Release](evidence/editor-edt001-page-model-hierarchy-2026-12-18.md), [CI](evidence/editor-ci-200px-menu-overflow-2026-12-18.md).
 - **EDT-003–007:** history 15/15; viewport 2/2 PASS; IDs OPEN. [Evidence](evidence/editor-edt007-viewport-selection-preservation-2026-12-18.md).
 - **EDT-006:** desktop blank-Canvas click and Escape clear selection; Escape remains owned by editable controls and panel buttons. Browser tests, full Editor 798/798, exact-SHA CI and production source smoke PASS. [Release evidence](evidence/editor-d06-selection-escape-2026-12-24.json). Targeted slice only; D-06 and full Editor remain OPEN / NOT CERTIFIED.

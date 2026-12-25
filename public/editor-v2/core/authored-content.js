@@ -115,7 +115,7 @@ export const CONTENT_FIELDS=Object.freeze({
   ...extensionFields,
   section:catalogFilterFields(field),grid:catalogFilterFields(field),
   heading:[text,field('level','Címsor szemantikai szintje','select',{options:{1:'H1 – főcím',2:'H2 – szakaszcím',3:'H3',4:'H4',5:'H5',6:'H6'}})],
-  text:[text],button:[text,...linkFields],link:[text,...linkFields,linkStretched,field('twitchSiteConsentChannel','Twitch webhelyengedély csatornája','text',{max:25,help:'Csak a közzétett közös lábléc egyetlen hivatkozásán: Twitch-csatornanév (üres = kikapcsolva). A hivatkozás célja az adatvédelmi tájékoztató.'})],quote:[text,field('citation','Forrás / szerző')],badge:[text],icon:[field('icon','Ikon','select',{options:authoredIconOptions}),field('ariaLabel','Ikon leírása','text',{max:160})],
+  text:[text],button:[text,...linkFields,field('disabled','Gomb letiltva','boolean',{help:'A letiltott gomb nem nyit hivatkozást és nem futtat műveletet. A cél és a művelet megmarad, ha újra engedélyezed.'})],link:[text,...linkFields,linkStretched,field('twitchSiteConsentChannel','Twitch webhelyengedély csatornája','text',{max:25,help:'Csak a közzétett közös lábléc egyetlen hivatkozásán: Twitch-csatornanév (üres = kikapcsolva). A hivatkozás célja az adatvédelmi tájékoztató.'})],quote:[text,field('citation','Forrás / szerző')],badge:[text],icon:[field('icon','Ikon','select',{options:authoredIconOptions}),field('ariaLabel','Ikon leírása','text',{max:160})],
   image:imageFields,video:[...externalMedia,playableAsset('video','Videó a Médiatárból'),field('poster','Külső borítókép címe','media-url',{help:'Meglévő HTTPS vagy belső kép-URL. A Médiatárból választott borítókép elsőbbséget kap.'}),field('posterAssetId','Borítókép a Médiatárból','asset',{help:'A videó továbbra is URL-ből játszódik le; csak a borítókép kerül a privát kép-Médiatárból az oldalra.'}),field('captionsAssetId','Felirat a Médiatárból','asset',{mimes:['text/vtt'],selectedKind:'text',help:'Opcionális WebVTT felirat. Csak a videó külön publikálásakor válik nyilvánossá.'}),field('captionsLanguage','Felirat nyelve (BCP 47)','text',{max:35,help:'A felirathoz szükséges nyelvkód, például hu vagy en-US.'}),field('controls','Lejátszó vezérlők','boolean'),field('muted','Némítás','boolean'),field('loop','Ismétlés','boolean'),field('autoplay','Automatikus indítás némítva','boolean')],audio:[...externalMedia,playableAsset('audio','Hang a Médiatárból'),field('captionsAssetId','Átirat / felirat a Médiatárból','asset',{mimes:['text/vtt'],selectedKind:'text',help:'Opcionális WebVTT átirat vagy felirat. Csak a hang külön publikálásakor válik nyilvánossá.'}),field('captionsLanguage','Átirat nyelve (BCP 47)','text',{max:35,help:'Az átirathoz szükséges nyelvkód, például hu vagy en-US.'}),field('controls','Lejátszó vezérlők','boolean'),field('loop','Ismétlés','boolean')],
   breadcrumb:[field('ariaLabel','Morzsamenü elnevezése','text',{max:160}),field('items','Útvonal elemei','repeater',{itemFields:[field('text','Oldal neve','text',{max:160}),field('href','Hivatkozás','url',{help:'A korábbi oldalakhoz adj meg hivatkozást. Az utolsó elem a jelenlegi oldal, ezért a felületen nem kattintható.'})]})],
   form:[],list:[field('ordered','Számozott lista','boolean'),field('orderedMarker','Számozott lista jelölése','select',{options:ORDERED_LIST_MARKERS,help:'A számozott listában érvényes.'}),field('unorderedMarker','Felsorolás jelölése','select',{options:UNORDERED_LIST_MARKERS,help:'A számozatlan listában érvényes.'}),field('listStart','Kezdősorszám','text',{max:4,listStart:true,help:'Számozott listához: 1–9999 vagy üres (automatikus kezdőérték).'}),field('listReversed','Fordított számozás','boolean',{help:'Számozott listában csökkenő sorrendű sorszámok, a tartalom sorrendje megmarad.'}),field('items','Listaelemek','repeater',{itemFields:[text,href]})],
@@ -141,8 +141,15 @@ export function imageFocalPosition(item={}){
   return {focalX:axis(item.focalX,preset[0]),focalY:axis(item.focalY,preset[1])};
 }
 export function contentProperties(node){
-  const defaults={initialDisclosureMode:'fallback',orderedMarker:'decimal',unorderedMarker:'disc',listStart:'',listReversed:false,level:'2',columns:'3',columnsTablet:'2',columnsMobile:'1',lightboxMode:'arrows',lightboxWrap:true,controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star',tabActivation:'automatic',tabOrientation:'horizontal',glyph:'none',linkStretched:false,pickerStyle:'select',autoRotate:false,rotationSeconds:'8'};
+  const defaults={initialDisclosureMode:'fallback',orderedMarker:'decimal',unorderedMarker:'disc',listStart:'',listReversed:false,level:'2',columns:'3',columnsTablet:'2',columnsMobile:'1',lightboxMode:'arrows',lightboxWrap:true,controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star',tabActivation:'automatic',tabOrientation:'horizontal',glyph:'none',linkStretched:false,disabled:false,pickerStyle:'select',autoRotate:false,rotationSeconds:'8'};
   const props={...Object.fromEntries((CONTENT_FIELDS[node.type]||[]).filter(field=>Object.hasOwn(defaults,field.key)).map(field=>[field.key,defaults[field.key]])),...authoredExtensionFor(node.type)?.defaults(node.type),...node.props};
+  // The legacy palette Button is promoted when its typed content Inspector
+  // is edited. Preserve its actual destination and new-window semantics when
+  // authoring the disabled state; never silently lose the existing action.
+  if(node.type==='button'&&!isAuthoredContent(node)){
+    if(typeof node.props?.url==='string'&&node.props.url.trim())props.href=safeHref(node.props.url)||props.href;
+    if(node.props?.newWindow===true)props.target='_blank';
+  }
   if(node.type==='breadcrumb'&&!Object.hasOwn(node.props||{},'items'))props.items=[{text:'Jelenlegi oldal'}];
   if(['image','gallery','carousel'].includes(node.type)){
     const legacy=imageFocalPosition({focalPoint:props.focalPoint});
@@ -264,7 +271,7 @@ export function getPublicationContentGuidance(node,{pageNodes=null}={}){
   if(node.type==='video'&&!missing&&!hasAssetId(p.posterAssetId)&&isEditorOnlyMediaUrl(safeSrc(p.poster)||p.poster))requireField('poster','A szerkesztői előnézeti útvonal nem használható videó-borítóképként a publikált oldalon.');
   if(node.type==='image'&&(hasMediaSource(p.src)||hasAssetId(p.assetId)||hasAssetId(p.tabletAssetId)||hasAssetId(p.mobileAssetId))&&p.decorative!==true&&!hasText(p.alt))requireField('alt','Adj meg képleírást, vagy jelöld a képet díszítőnek.');
   if(node.type==='link'&&!safeHref(p.href))requireField('href','Adj meg hivatkozási célt.');
-  if(node.type==='button'&&!safeHref(p.href)&&!safePageInteraction(node,pageNodes))requireField('href','Adj meg hivatkozási célt. Művelet nélküli gomb nem publikálható.');
+  if(node.type==='button'&&p.disabled!==true&&!safeHref(p.href)&&!safePageInteraction(node,pageNodes))requireField('href','Adj meg hivatkozási célt. Művelet nélküli gomb nem publikálható.');
   if(['link','button'].includes(node.type)&&!hasText(p.text))requireField('text','Adj meg látható feliratot.');
   if(node.type==='heading'&&!hasText(p.text))requireField('text','A címsor nem lehet üres.');
   if(['gallery','carousel'].includes(node.type)&&items.some(item=>item&&typeof item==='object'&&!Array.isArray(item)&&['assetId','tabletAssetId','mobileAssetId'].some(key=>hasInvalidAssetId(item[key]))))requireField('items','Egy kép Médiatár-azonosítója érvénytelen. Válassz új fájlt, vagy töröld az adott választást.');
@@ -343,12 +350,14 @@ const safeSrc=value=>{try{return typeof value==='string'?safeMediaUrl(value):''}
 const trimmedText=value=>typeof value==='string'?value.trim():'';
 const imageAlt=item=>item?.decorative===true?'':trimmedText(item?.alt);
 const imageCaption=item=>trimmedText(item?.caption);
-export function contentTag(node){const level=node.props?.level,number=typeof level==='string'||typeof level==='number'?Number(level):NaN;return node.type==='heading'?'h'+([1,2,3,4,5,6].includes(number)?number:2):['button','link'].includes(node.type)&&safeHref(node.props?.href)?'a':node.type==='button'?'button':node.type==='image'?'figure':node.type==='quote'?'blockquote':['footer','navbar','menu','sidebar'].includes(node.type)?{footer:'footer',navbar:'nav',menu:'nav',sidebar:'aside'}[node.type]:'div'}
+export function contentTag(node){const level=node.props?.level,number=typeof level==='string'||typeof level==='number'?Number(level):NaN;return node.type==='heading'?'h'+([1,2,3,4,5,6].includes(number)?number:2):['button','link'].includes(node.type)&&!(node.type==='button'&&node.props?.disabled===true)&&safeHref(node.props?.href)?'a':node.type==='button'?'button':node.type==='image'?'figure':node.type==='quote'?'blockquote':['footer','navbar','menu','sidebar'].includes(node.type)?{footer:'footer',navbar:'nav',menu:'nav',sidebar:'aside'}[node.type]:'div'}
 export function contentAttributes(node,{pageNodes=null}={}){
   const p=node.props||{},a=node.accessibility||{},attributes={};
   const target=['_self','_blank'].includes(p.target)?p.target:'_self';
-  if(['button','link'].includes(node.type)&&safeHref(p.href)){attributes.href=safeHref(p.href);attributes.target=target;if(target==='_blank')attributes.rel='noopener noreferrer'}
+  const disabled=node.type==='button'&&p.disabled===true;
+  if(['button','link'].includes(node.type)&&!disabled&&safeHref(p.href)){attributes.href=safeHref(p.href);attributes.target=target;if(target==='_blank')attributes.rel='noopener noreferrer'}
   if(node.type==='button'&&!attributes.href)attributes.type='button';
+  if(disabled)attributes.disabled='';
   // Legacy snapshots can still carry ariaLabel/anchorId. Resolve them here,
   // once, so Editor canvas and published HTML share the same attributes.
   const legacyLabel=!['image','video','audio'].includes(node.type)?trimmedText(a.ariaLabel):'';
@@ -360,7 +369,7 @@ export function contentAttributes(node,{pageNodes=null}={}){
   if(['en','hu','de','fr','es','it','pt','pl','ja','ko','zh'].includes(a.lang))attributes.lang=a.lang;
   if(a.decorative===true)attributes['aria-hidden']='true';
   Object.assign(attributes,catalogFilterAttributes(node));
-  if(pageNodes)Object.assign(attributes,pageInteractionAttributes(node,pageNodes));
+  if(pageNodes&&!disabled)Object.assign(attributes,pageInteractionAttributes(node,pageNodes));
   return attributes;
 }
 export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=false,preview=false,privateDraftMedia=false,reducedMotion=false,pageId='',formPreviewDefinition=null,formPreviewStatus=''}={}){

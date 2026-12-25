@@ -20,6 +20,8 @@ test('native pressed and expanded styles persist, preview independently and foll
   const legacy=add('accordion',{openFirst:false},{...background,width:'300px'},false);
   const modal=add('modal',{triggerText:'Open modal',title:'Modal',description:'Modal content',closeText:'Close'}, {...background,width:'280px'});
   const text=add('text',{text:'Non-interactive text'},background);
+  const tabs=add('tabs',{items:[{title:'One',text:'First panel'},{title:'Two',text:'Second panel'}]},background);
+  const siblingTabs=add('tabs',{items:[{title:'Other one',text:'First panel'},{title:'Other two',text:'Second panel'}]},background);
   // The actual native button has a valid idempotent Page Action. Closing an
   // already-closed second detail leaves the measured first detail untouched.
   execute(model,{type:'element.update',payload:{nodeId:button,patch:{interactions:[{schemaVersion:1,event:'click',action:'close-disclosure',targetId:dropdown,itemIndex:1}]}}});
@@ -57,6 +59,7 @@ test('native pressed and expanded styles persist, preview independently and foll
   await editor.goto(base+'/editor-v2/index.html');await viewer.goto(base+'/p/test');
   const target=id=>editor.locator(`.node[data-node-id="${id}"]`),live=id=>viewer.locator(`.visual-editor-node[data-node-id="${id}"]`);
   const bg=locator=>locator.evaluate(el=>getComputedStyle(el).backgroundColor);
+  const waitBg=async(locator,color)=>{await locator.evaluate(async(el,color)=>{const end=performance.now()+2000;while(getComputedStyle(el).backgroundColor!==color&&performance.now()<end)await new Promise(requestAnimationFrame)},color);assert.equal(await bg(locator),color)};
   const scale=locator=>locator.evaluate(el=>getComputedStyle(el).scale);
   const group=editor.locator('.inspector-group-title').filter({hasText:/^Interaktív állapotok(?:\s*\d+)?$/}).locator('..'),picker=group.getByLabel('Állapot előnézete',{exact:true});
   const select=async(id,mode)=>{
@@ -71,7 +74,7 @@ test('native pressed and expanded styles persist, preview independently and foll
     const field=group.locator('[data-state-property="backgroundColor"]');assert.equal(await field.getAttribute('data-property-command'),'states.set');
     const input=field.locator('input[type="text"]');await input.fill(value);await input.press('Tab');
   };
-  await select(button,'active');assert.deepEqual(await choices(),['none','hover','focus-visible','active']);
+  await select(button,'active');assert.deepEqual(await choices(),['none','hover','focus-visible','active','disabled']);
   assert.equal(await target(button).getAttribute('data-editor-state'),'active');assert.equal(await bg(target(button)),'rgb(18, 52, 86)');
   assert.equal(await target(button).evaluate(el=>el.matches(':active')),false,'forced preview does not press native UI');
   await editColor('#884422');assert.equal(await bg(target(button)),'rgb(136, 68, 34)');assert.equal(await scale(target(button)),'0.95');
@@ -110,5 +113,35 @@ test('native pressed and expanded styles persist, preview independently and foll
   await viewer.emulateMedia({reducedMotion:'reduce'});await live(accordion).locator('summary').first().click();assert.equal(await bg(live(accordion)),'rgb(68, 119, 153)');assert.equal(await live(accordion).evaluate(el=>getComputedStyle(el).translate),'none');
   await viewer.emulateMedia({reducedMotion:'no-preference'});await viewer.setViewportSize({width:390,height:900});await viewer.reload();await press('rgb(136, 68, 34)');await toggle(accordion,'rgb(68, 119, 153)');
   const touch=await browser.newPage({viewport:{width:390,height:900},hasTouch:true});touch.setDefaultTimeout(15000);touch.on('pageerror',error=>errors.push(error.message));await touch.goto(base+'/p/test');const touchBtn=touch.locator(`.visual-editor-node[data-node-id="${button}"]`);await touchBtn.tap();assert.equal(await bg(touchBtn),'rgb(238, 242, 255)');
+  // Actual selected-tab design, not an outer widget or merely a preview flag.
+  await select(tabs,'selected');assert.deepEqual(await choices(),['none','hover','focus-visible','selected']);
+  const editorTab=target(tabs).getByRole('tab',{name:'One'}),editorTab2=target(tabs).getByRole('tab',{name:'Two'});
+  await editColor('#225588');assert.equal(await bg(editorTab),'rgb(34, 85, 136)');assert.notEqual(await bg(editorTab2),'rgb(34, 85, 136)');
+  await editorTab2.click();assert.equal(await editorTab2.getAttribute('aria-selected'),'true');await waitBg(editorTab2,'rgb(34, 85, 136)');assert.equal(await bg(editorTab2),'rgb(34, 85, 136)');assert.notEqual(await bg(editorTab),'rgb(34, 85, 136)');
+  assert.notEqual(await bg(target(siblingTabs).getByRole('tab').first()),'rgb(34, 85, 136)');
+  await select(button,'disabled');await editColor('#775533');assert.equal(await bg(target(button)),'rgb(119, 85, 51)');
+  assert.equal(await target(button).getAttribute('data-preview-native-disabled'),null,'preview does not actually disable the model');
+  await editor.locator('#inspectorTabContent').click();await editor.getByRole('checkbox',{name:'Gomb letiltva',exact:true}).check();
+  assert.equal(await target(button).getAttribute('data-preview-native-disabled'),'1');
+  await save(false);assert.equal(draft.pages[pageId].nodes[button].props.disabled,true);assert.equal(draft.pages[pageId].nodes[button].interactions.length,1);
+  assert.equal(await live(button).evaluate(el=>el.disabled),false,'Save does not change public button');
+  assert.notEqual(await bg(live(tabs).getByRole('tab',{selected:true})),'rgb(34, 85, 136)');
+  await editor.reload({waitUntil:'domcontentloaded'});await select(button,'disabled');assert.equal(await bg(target(button)),'rgb(119, 85, 51)');
+  await editor.locator('#inspectorTabContent').click();assert.equal(await editor.getByRole('checkbox',{name:'Gomb letiltva',exact:true}).isChecked(),true);
+  await save(true);await viewer.reload();
+  assert.equal(await live(button).evaluate(el=>el.tagName),'BUTTON');assert.equal(await live(button).isDisabled(),true);assert.equal(await live(button).getAttribute('data-page-action'),null);assert.equal(await bg(live(button)),'rgb(119, 85, 51)');
+  await live(button).hover();await waitBg(live(button),'rgb(119, 85, 51)');assert.equal(await bg(live(button)),'rgb(119, 85, 51)','disabled state beats hover');
+  const panel=live(dropdown).locator('details').nth(1);await panel.locator('summary').click();assert.equal(await panel.evaluate(el=>el.open),true);
+  await live(button).evaluate(el=>el.click());assert.equal(await panel.evaluate(el=>el.open),true,'disabled native control cannot run the retained action');
+  await live(button).evaluate(el=>el.focus());assert.equal(await live(button).evaluate(el=>document.activeElement===el),false,'disabled control cannot take focus');
+  const publicTabs=live(tabs),first=publicTabs.getByRole('tab',{name:'One'}),second=publicTabs.getByRole('tab',{name:'Two'});
+  assert.equal(await bg(first),'rgb(34, 85, 136)');assert.notEqual(await bg(second),'rgb(34, 85, 136)');
+  await first.focus();await viewer.keyboard.press('ArrowRight');assert.equal(await second.getAttribute('aria-selected'),'true');await waitBg(second,'rgb(34, 85, 136)');assert.notEqual(await bg(first),'rgb(34, 85, 136)');
+  assert.notEqual(await bg(live(siblingTabs).getByRole('tab').first()),'rgb(34, 85, 136)');
+  await viewer.setViewportSize({width:1366,height:900});await viewer.reload();assert.notEqual(await bg(live(tabs).getByRole('tab',{selected:true})),'rgb(34, 85, 136)','tablet override does not leak to desktop');
+  await viewer.setViewportSize({width:390,height:900});await viewer.reload();assert.equal(await bg(live(tabs).getByRole('tab',{selected:true})),'rgb(34, 85, 136)');
+  await editor.getByRole('checkbox',{name:'Gomb letiltva',exact:true}).uncheck();await save(false);assert.equal(await live(button).isDisabled(),true);
+  await save(true);await viewer.reload();assert.equal(await live(button).isDisabled(),false);assert.equal(await live(button).getAttribute('data-page-action'),'close-disclosure');
+  await live(dropdown).locator('details').nth(1).locator('summary').click();await live(button).click();assert.equal(await live(dropdown).locator('details').nth(1).evaluate(el=>el.open),false,'reenabled action works');
   assert.deepEqual(errors,[]);
 });

@@ -1,5 +1,5 @@
-import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
-import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
+import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 
@@ -21,10 +21,14 @@ export const GRADIENTS=Object.freeze(['none','linear-gradient(135deg, #7047eb 0%
 // the native keyboard focus outline remains available. Only one Form state
 // may exist per mount at a time.
 const FORM_STATES=Object.freeze(['loading','submitting','success','error']);
-export const STATE_IDS=Object.freeze(['expanded','hover','active','focus-visible',...FORM_STATES]);
+export const STATE_IDS=Object.freeze(['expanded','hover','active','focus-visible',...FORM_STATES,'selected','disabled']);
 const DEVICES=['desktop','tablet','mobile'];
 const LEGACY_STATES=['hover','focus-visible'];
-const NEW_STATES=['expanded','active',...FORM_STATES];
+const NEW_STATES=['expanded','active',...FORM_STATES,'selected','disabled'];
+const disabledType=node=>node?.type==='button'&&node?.metadata?.contentVersion===1;
+const nativeDisabled=node=>disabledType(node)&&node.accessibility?.decorative!==true;
+const selectedType=node=>node?.type==='tabs';
+const nativeSelected=node=>selectedType(node)&&node.accessibility?.decorative!==true&&(node.metadata?.contentVersion===1||!!node.props?.contentModel);
 const activeType=node=>['button','link','submit'].includes(node?.type);
 const expandedType=node=>node?.type==='accordion'||(node?.metadata?.contentVersion===1&&['dropdown','modal'].includes(node?.type));
 function isNativeAction(node){
@@ -44,9 +48,9 @@ const isNativeForm=node=>formType(node)&&node.accessibility?.decorative!==true&&
 /** Expose only states backed by the element's actual public semantics. */
 export function listNodeStates(node){
   // Preserve the established hover/focus UI order independently of cascade.
-  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded']:[]),...(isNativeForm(node)?FORM_STATES:[])];
+  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded']:[]),...(isNativeForm(node)?FORM_STATES:[]),...(nativeSelected(node)?['selected']:[]),...(nativeDisabled(node)?['disabled']:[])];
 }
-const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(state==='expanded'&&expandedType(node))||(FORM_STATES.includes(state)&&formType(node));
+const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(state==='expanded'&&expandedType(node))||(FORM_STATES.includes(state)&&formType(node))||(state==='selected'&&selectedType(node))||(state==='disabled'&&disabledType(node));
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
 const MOTION_KEYS=new Set(['rotate','scale','transformOrigin','translate']);
 
@@ -119,8 +123,17 @@ export function hasStateStyles(node,state,device='desktop'){
 // so source order defines precedence. A disclosure can match only its own
 // immediate details group, never another nested Page Model node's details.
 // The two Canvas hosts are explicit and cannot match arbitrary descendants.
+function selectedTabSelectors(base,node){
+  const authored=node.metadata?.contentVersion===1;
+  const group=authored?'.creator-tabs':'.visual-structured-tabs';
+  const host=authored?'.creator-content-host':'.structured-preview';
+  const leaf=' > [role=tablist] > [role=tab][aria-selected="true"]';
+  return `${base} > :where(${group})${leaf},${base} > :where(${host}) > :where(${group})${leaf}`;
+}
 function actualSelector(selector,node,state){
   const base=`${selector}:not([data-editor-state])`;
+  if(state==='selected')return selectedTabSelectors(base,node);
+  if(state==='disabled')return `${base}:is(button:disabled,[data-preview-native-disabled="1"])`;
   if(FORM_STATES.includes(state))return `${base}:has(> :where(.creator-public-form)[data-creator-form-state="${state}"])`;
   if(state==='active')return `${base}:where(button:not(:disabled),a[href]):active:where(:not([data-creator-touch-input]))`;
   if(state==='expanded'){
@@ -141,7 +154,8 @@ export function buildStateStyles(page,device='desktop'){
       const {visual,motion}=stateDeclarations(node,state,device);
       if(!visual&&!motion)continue;
       const selector=`.creator-state-enabled[data-node-id="${node.id}"]`;
-      const preview=`${selector}[data-editor-state="${state}"]`;
+      const previewBase=`${selector}[data-editor-state="${state}"]`;
+      const preview=state==='selected'?selectedTabSelectors(previewBase,node):previewBase;
       const actual=actualSelector(selector,node,state);
       // Actual mouse hover is capability-gated so tapping a touch screen cannot
       // stick a native hover style. Explicit Editor preview works on touch too.
@@ -150,6 +164,16 @@ export function buildStateStyles(page,device='desktop'){
       if(state==='hover'){
         if(visual)css+=`${preview}{${visual}}@media (hover: hover){${actual}{${visual}}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview}{${motion}}}@media (hover: hover) and (prefers-reduced-motion: no-preference){${actual}{${motion}}}`;
+      }else if(state==='selected'){
+        // Style the actual selected tab, not the group or an unrelated nested
+        // tab. Selection is owned by the existing keyboard/click runtime.
+        if(visual)css+=`${preview},${actual}{${visual}}`;
+        if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview},${actual}{${motion}}}`;
+      }else if(state==='disabled'){
+        // Disabled styling belongs to a native disabled button; Canvas uses a
+        // private visual marker so the editing wrapper remains selectable.
+        if(visual)css+=`${preview}{${visual}}${actual}{${visual}}`;
+        if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview}{${motion}}${actual}{${motion}}}`;
       }else if(state==='expanded'||FORM_STATES.includes(state)){
         // A browser without :has can still render the explicit preview rule.
         if(visual)css+=`${preview}{${visual}}${actual}{${visual}}`;

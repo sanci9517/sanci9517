@@ -85,3 +85,20 @@ test('typed segment curves and bounded finite playback round-trip at both draft 
  check(()=>{},null);
  for(const edit of [t=>t.frames[0].segment.easing='steps(8)',t=>delete t.frames[0].segment.curve,t=>t.frames[0].segment.curve.x1=2,t=>t.frames.at(-1).segment={easing:'linear'},t=>t.playback.iterations=5,t=>t.playback.iterations='3',t=>t.playback.direction='reverse',t=>t.playback.extra='raw',t=>t.duration=800,t=>{t.trigger='scroll-progress';t.scrollRange={start:90,end:20}}])check(edit,'INVALID_MOTION_KEYFRAMES');
 });
+
+
+test('native disabled and selected tab design are accepted only in the correct typed authoring context',()=>{
+ const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'button',parentId,authored:true,props:{text:'Future',disabled:true}}});const button=state.selection.primaryId;
+ execute(state,{type:'element.add',payload:{type:'tabs',parentId,authored:true,props:{items:[{title:'First',text:'One'},{title:'Second',text:'Two'}]}}});const tabs=state.selection.primaryId;
+ execute(state,{type:'states.set',payload:{nodeId:button,state:'disabled',device:'desktop',patch:{backgroundColor:'#123456'}}});
+ execute(state,{type:'states.set',payload:{nodeId:tabs,state:'selected',device:'tablet',patch:{backgroundColor:'#654321'}}});
+ const id=state.document.activePageId;
+ const check=(edit,draftExpected,publishExpected=draftExpected)=>{const doc=structuredClone(state.document),nodes=doc.pages[id].nodes;edit(nodes[button],nodes[tabs]);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),draftExpected);assert.equal(validatePublishDocument(doc,id),publishExpected);assert.deepEqual(doc,before);};
+ check(()=>{},null);
+ check(b=>b.props.disabled=false,null,'INCOMPLETE_EDITOR_CONTENT');
+ check(b=>{b.props.disabled='true';b.props.href='/future'},null,'INVALID_EDITOR_CONTENT');
+ check(b=>b.states.disabled.desktop.width='0px','INVALID_EDITOR_CONTENT');
+ check((b,t)=>t.states.selected.tablet.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');
+ check((b,t)=>t.states.disabled=t.states.selected,'INVALID_EDITOR_CONTENT');
+});
