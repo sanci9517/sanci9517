@@ -336,7 +336,7 @@ for(const width of [320,390,1366])test(`selected Canvas element can be moved and
   assert.deepEqual(errors,[]);
 });
 
-for(const width of [390,1366])test(`selected Canvas element can be resized and clamped with the keyboard at ${width}px without implicit publishing`,async t=>{
+for(const width of [320,390,1366])test(`selected Canvas element can be resized and clamped with the keyboard at ${width}px without implicit publishing`,async t=>{
   const state=createEditorState(createDocument()),page=activePage(state),pageId=page.id,rootId=page.rootId;
   execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId}});
   const resizeId=state.selection.primaryId,resizeNode=page.nodes[resizeId];
