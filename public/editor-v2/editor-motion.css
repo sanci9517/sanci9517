@@ -31,6 +31,15 @@
 @keyframes sanci-entry-flip {
   from { opacity: 0; transform: perspective(800px) rotateY(-12deg); }
 }
+/* Bounded native mask and horizontal fold; never retain a clipping mask
+   after completion, so author shadows/outline and underlying styles return. */
+@keyframes sanci-entry-mask {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes sanci-entry-fold {
+  from { opacity: 0; transform: perspective(800px) rotateX(-15deg) scaleY(.96); }
+}
 /* A short attention effect changes only the visual transform at interior
    offsets; both endpoints are the authored base, not full opacity/scale. */
 @keyframes sanci-entry-pulse {
@@ -55,6 +64,11 @@
   animation-timing-function: ease-out;
   animation-iteration-count: 1;
   animation-fill-mode: both;
+}
+
+.visual-editor-node[style*="sanci-entry-mask"],
+.node[style*="sanci-entry-mask"] {
+  animation-fill-mode: backwards;
 }
 
 /* Modern browsers can bind the existing finite keyframes to the nearest

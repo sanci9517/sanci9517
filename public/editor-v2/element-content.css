@@ -281,3 +281,17 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 [data-schedule-next-layout="horizontal"] :is(.visual-schedule-title,.schedule-preview-title){display:block;font-size:clamp(18px,2vw,24px);font-weight:800;line-height:1.2}
 [data-schedule-next-layout="horizontal"] :is(.visual-schedule-meta,.schedule-preview-meta){display:flex;flex-direction:column;align-items:flex-start;gap:4px;line-height:1.35}
 [data-schedule-next-layout="horizontal"] :is(.visual-schedule-meta,.schedule-preview-meta) time{font-size:clamp(16px,1.8vw,22px);font-weight:750;line-height:1.25;color:inherit;overflow-wrap:anywhere;white-space:normal}
+
+/* Finite native tab activation feedback, not a second selection engine. */
+@media (prefers-reduced-motion:no-preference) {
+  .creator-tabs [role="tabpanel"]:not([hidden]):not(:focus-within)[data-creator-tab-motion-active="fade"] { animation:creator-tab-panel-fade 180ms ease-out; }
+  .creator-tabs [role="tabpanel"]:not([hidden]):not(:focus-within)[data-creator-tab-motion-active="rise"] { animation:creator-tab-panel-rise 180ms ease-out; }
+}
+@keyframes creator-tab-panel-fade { from { opacity:.45; } to { opacity:1; } }
+@keyframes creator-tab-panel-rise { from { opacity:.45; translate:0 6px; } to { opacity:1; translate:0 0; } }
+
+/* Native details/summary controls remain immediate on close. */
+@media (prefers-reduced-motion:no-preference) {
+  .creator-accordion > details[open] > div:not(:focus-within)[data-creator-disclosure-motion-active="fade"] { animation:creator-tab-panel-fade 180ms ease-out; }
+  .creator-accordion > details[open] > div:not(:focus-within)[data-creator-disclosure-motion-active="rise"] { animation:creator-tab-panel-rise 180ms ease-out; }
+}

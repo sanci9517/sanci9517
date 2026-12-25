@@ -70,6 +70,13 @@ test('EDT-040 motion controls are visible, typed, allowlisted and reduced-motion
   assert.equal(await trigger.inputValue(), 'on-load', 'the default keeps the existing load behavior');
   assert.equal(await entry.isVisible(), true, 'the control remains reachable in the Inspector');
 
+  for(const name of ['sanci-entry-mask','sanci-entry-fold']){
+    await entry.selectOption(name);await duration.selectOption('800ms');
+    assert.equal(await heading.evaluate(el=>getComputedStyle(el).animationName),'none');
+    await page.locator('[data-motion-preview-action="play"]').click();
+    await page.waitForFunction(({id,name})=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().some(a=>a.animationName===name),{id:headingId,name});
+    await page.locator('[data-motion-preview-action="stop"]').click();assert.equal(await heading.evaluate(el=>getComputedStyle(el).clipPath),'none');
+  }
   // The actual edit canvas remains still as property changes or selection
   // redraw it; the explicit replay button may play only the selected node.
   await entry.selectOption('sanci-entry-left');
@@ -261,7 +268,7 @@ test('EDT-040 every finite keyframe preserves the authored base and attention ne
   await page.setContent(`<style>${css}</style><main></main>`);
   const result=await page.evaluate(async names=>{
     const main=document.querySelector('main');
-    const authored={opacity:'.65',rotate:'8deg',scale:'1.2',translate:'8px 0px',filter:'brightness(1.15)'};
+    const authored={opacity:'.65',rotate:'8deg',scale:'1.2',translate:'8px 0px',filter:'brightness(1.15)',clipPath:'inset(2px)'};
     const make=(name,{authoring=false,tag='div'}={})=>{
       const el=document.createElement(tag);el.className=authoring?'node':'visual-editor-node';
       if(authoring)el.dataset.motionAuthoring='';
@@ -276,11 +283,11 @@ test('EDT-040 every finite keyframe preserves the authored base and attention ne
       const animation=animations[0];
       animation.pause();await animation.ready;
       animation.currentTime=1000;
-      const mid=getComputedStyle(el).opacity;
+      const mid=getComputedStyle(el).opacity,midClip=getComputedStyle(el).clipPath,midTransform=getComputedStyle(el).transform;
       animation.finish();
       const resolved=getComputedStyle(el);
       const matrix=resolved.transform==='none'||new DOMMatrix(resolved.transform).isIdentity;
-      sampled.push({name,mid:Number(mid),opacity:resolved.opacity,rotate:resolved.rotate,scale:resolved.scale,translate:resolved.translate.split(' ')[0],filter:resolved.filter,identity:matrix,iterations:animation.effect.getTiming().iterations});
+      sampled.push({name,mid:Number(mid),midClip,midTransform,clipPath:resolved.clipPath,opacity:resolved.opacity,rotate:resolved.rotate,scale:resolved.scale,translate:resolved.translate.split(' ')[0],filter:resolved.filter,identity:matrix,iterations:animation.effect.getTiming().iterations});
     }
     const edit=make('sanci-entry-rise',{authoring:true});edit.dataset.motionTrigger='in-view';
     const idle={name:getComputedStyle(edit).animationName,opacity:getComputedStyle(edit).opacity};
@@ -290,10 +297,13 @@ test('EDT-040 every finite keyframe preserves the authored base and attention ne
     const focused={name:getComputedStyle(control).animationName,opacity:getComputedStyle(control).opacity};
     return {sampled,idle,replay,focused};
   },MOTION_STYLE_OPTIONS.animationName.slice(1).filter(name=>!['sanci-entry-word-reveal','sanci-entry-character-reveal','sanci-entry-line-reveal'].includes(name)));
-  assert.equal(result.sampled.length,14);
+  assert.equal(result.sampled.length,16);
   for(const motion of result.sampled){
     assert.equal(motion.error,undefined,motion.name);
     assert.deepEqual({opacity:motion.opacity,rotate:motion.rotate,scale:motion.scale,translate:motion.translate,filter:motion.filter,identity:motion.identity,iterations:motion.iterations},{opacity:'0.65',rotate:'8deg',scale:'1.2',translate:'8px',filter:'brightness(1.15)',identity:true,iterations:1},motion.name+' restores all authored visual properties at completion');
+    assert.equal(motion.clipPath,'inset(2px)',motion.name+' restores authored clipping');
+    if(motion.name==='sanci-entry-mask')assert.match(motion.midClip,/inset\(0px 50%/,'native clip-path really reveals at midpoint');
+    if(motion.name==='sanci-entry-fold')assert.match(motion.midTransform,/matrix3d/,'native perspective fold');
     if(/(pulse|bounce|wiggle|nudge)$/.test(motion.name))assert.equal(motion.mid,.65,motion.name+' never fades the text');
   }
   assert.deepEqual(result.idle,{name:'none',opacity:'0.65'});

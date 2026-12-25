@@ -188,3 +188,19 @@ test('native dialog motion uses typed authored values and rejects forged CSS on 
  const forged=structuredClone(state.document);forged.pages[pageId].nodes[id].props.dialogMotion='rise;display:none';
  assert.notEqual(validatePublishDocument(forged,pageId),null);assert.equal(state.document.pages[pageId].nodes[id].props.dialogMotion,'rise');
 });
+
+
+test('native tab panel motion allows only finite typed options on authored tabs',()=>{
+ const state=createEditorState(),pageId=state.document.activePageId,parentId=state.document.pages[pageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'tabs',parentId,authored:true,props:{ariaLabel:'Tabs',items:[{title:'First',text:'A'},{title:'Second',text:'B'}],tabPanelMotion:'rise'}}});const id=state.selection.primaryId;
+ assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
+ const forged=structuredClone(state.document);forged.pages[pageId].nodes[id].props.tabPanelMotion='rise;display:none';
+ assert.notEqual(validatePublishDocument(forged,pageId),null);assert.equal(state.document.pages[pageId].nodes[id].props.tabPanelMotion,'rise');
+});
+
+test('native disclosure motion validates only finite typed options for accordion and dropdown',()=>{
+ const state=createEditorState(),pageId=state.document.activePageId,parentId=state.document.pages[pageId].rootId,ids=[];
+ for(const type of ['accordion','dropdown']){execute(state,{type:'element.add',payload:{type,parentId,authored:true,props:{ariaLabel:'Details',items:[{title:'First',text:'A'},{title:'Second',text:'B'}],disclosurePanelMotion:'fade'}}});ids.push(state.selection.primaryId);}
+ assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
+ for(const id of ids){const forged=structuredClone(state.document);forged.pages[pageId].nodes[id].props.disclosurePanelMotion='arbitrary-css';assert.notEqual(validatePublishDocument(forged,pageId),null);}
+});

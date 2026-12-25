@@ -24,9 +24,9 @@ const D_CONTENT_FIELDS = Object.freeze({
   audio: ['src', 'assetId', 'captionsAssetId', 'captionsLanguage', 'controls', 'loop'],
   list: ['ordered', 'orderedMarker', 'unorderedMarker', 'listStart', 'listReversed', 'items'],
   table: ['caption', 'header', 'rowHeader', 'sortable', 'rows'],
-  tabs: ['ariaLabel', 'appearance', 'showPanelTitle', 'tabActivation', 'tabOrientation', 'items'],
-  accordion: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'initialDisclosureMode', 'items'],
-  dropdown: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'initialDisclosureMode', 'items'],
+  tabs: ['ariaLabel', 'appearance', 'showPanelTitle', 'tabActivation', 'tabOrientation', 'tabPanelMotion', 'items'],
+  accordion: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'initialDisclosureMode', 'disclosurePanelMotion', 'items'],
+  dropdown: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'initialDisclosureMode', 'disclosurePanelMotion', 'items'],
   gallery: ['ariaLabel', 'columns', 'columnsTablet', 'columnsMobile', 'lightboxMode', 'lightboxWrap', 'items'],
   carousel: ['ariaLabel', 'ratio', 'ratioCustom', 'ratioTabletCustom', 'ratioMobileCustom', 'slidePicker', 'pickerStyle', 'wrapNavigation', 'autoRotate', 'rotationSeconds', 'lightboxMode', 'lightboxWrap', 'items']
 });

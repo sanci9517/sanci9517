@@ -1,8 +1,8 @@
 /* Native table clipboard bridge: allowlisted model -> detached DOM and
  * quoted TSV; external HTML -> existing bounded Rich Text sanitizer. */
-import {normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=b';
-import {renderRichTextEditor} from './richtext-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=b';
-import {importRichTextClipboard} from './richtext-import.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=b';
+import {normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=e';
+import {renderRichTextEditor} from './richtext-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=e';
+import {importRichTextClipboard} from './richtext-import.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=e';
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 import {parseTableTsv,serializeTableTsv} from './table-tsv.js?v=20261222-res013-font-registry-v2';
 

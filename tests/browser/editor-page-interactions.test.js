@@ -659,3 +659,62 @@ test('EDT-039 author-defined carousel navigation buttons are index-free, undoabl
   assert.equal(await node(secondary).locator('[data-carousel-step="1"]').getAttribute('aria-disabled'),'true');
   assert.deepEqual(errors,[]);
 });
+
+test('EDT-040 no-code native tab panel entrance motion and native disclosure motion use real state changes',async t=>{
+ const initial=createDocument(),pageId=initial.activePageId;let draft=structuredClone(initial),published=structuredClone(initial),revision=1;const posts=[];
+ const root=resolve(import.meta.dirname,'../../public');
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+revision,version:revision}]}});
+   let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);revision++;if(request.publish)published=structuredClone(draft);return json({ok:true,data:{pageId,version:revision,revisionId:'revision-'+revision,published:Boolean(request.publish)}});
+  }
+  if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'tabs-motion',title:'Tabs Motion',revision,isPublished:true}]});
+  if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'tabs-motion',title:'Tabs Motion',content:published.pages[pageId]}});
+  if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+  if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:false,user:null}});
+  if(url.pathname.startsWith('/api/'))return json({ok:true,data:{tokens:{},siteName:'Test'}});
+  const file=resolve(root,'.'+(url.pathname.startsWith('/p/')?'/visual-page.html':url.pathname));if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox']});
+ t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+ const base=`http://127.0.0.1:${server.address().port}`,editor=await browser.newPage({viewport:{width:1366,height:900}}),live=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'no-preference'});const errors=[];
+ for(const p of [editor,live]){p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));}
+ await editor.goto(base+'/editor-v2/index.html');await editor.locator('.node').first().waitFor();
+ const add=async(type,query)=>{if(await editor.locator('#leftDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await editor.locator('#editorMenu').click();await editor.locator('.tool-rail [data-tab="elements"]').click();await editor.locator('#elementSearch').fill(query);const selector=`.node[data-content-type="${type}"]`,prior=await editor.locator(selector).evaluateAll(els=>els.map(el=>el.dataset.nodeId));await editor.locator(`#elementList [data-palette-add-type="${type}"]`).first().click();const id=await editor.waitForFunction(({selector,prior})=>[...document.querySelectorAll(selector)].find(el=>!prior.includes(el.dataset.nodeId))?.dataset.nodeId||false,{selector,prior});const node=editor.locator(`.node[data-node-id="${await id.jsonValue()}"]`);await node.waitFor({state:'attached'});await node.evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();return node};
+ const tabNode=await add('tabs','fül'),tabsId=await tabNode.getAttribute('data-node-id');
+ const repeater=editor.locator('.content-repeater[data-content-key="items"]'),names=repeater.getByLabel('Fül címe',{exact:true});for(let i=0;i<2&&await names.count()<2;i++)await repeater.getByRole('button',{name:'Fülek hozzáadása',exact:true}).click();
+ for(const [i,name] of ['Első','Második'].entries()){await names.nth(i).fill(name);await names.nth(i).press('Tab');}
+ const motion=editor.getByRole('combobox',{name:'Fülpanel animációja',exact:true});assert.equal(await motion.inputValue(),'none');await motion.selectOption('rise');assert.equal(await tabNode.locator('[data-creator-tab-motion-active]').count(),0,'Canvas does not autoplay motion');
+ const button=await add('button','gomb'),buttonId=await button.getAttribute('data-node-id');const action=editor.locator('.page-interaction-inspector');await action.getByLabel('Művelet').selectOption('select-tab');await action.getByLabel('Cél elem').selectOption(tabsId);await action.getByLabel('Kiválasztott fül').selectOption('1');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));assert.equal(posts.at(-1).publish,false);assert.equal(draft.pages[pageId].nodes[tabsId].props.tabPanelMotion,'rise');assert.equal(published.pages[pageId].nodes[tabsId],undefined);
+ await editor.reload();await tabNode.waitFor();await tabNode.evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();assert.equal(await motion.inputValue(),'rise');
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));assert.equal(posts.at(-1).publish,true);
+ await live.goto(base+'/p/tabs-motion');const group=live.locator(`[data-page-node-id="${tabsId}"] .creator-tabs`);await group.waitFor();
+ const tabs=group.getByRole('tab'),panels=group.locator('[role="tabpanel"]');assert.equal(await tabs.nth(0).getAttribute('aria-selected'),'true');assert.equal(await group.locator('[data-creator-tab-motion-active]').count(),0,'no motion on initial selection');
+ await group.evaluate(el=>{el.dataset.testStarts='0';el.addEventListener('animationstart',e=>{if(e.animationName==='creator-tab-panel-rise')el.dataset.testStarts=String(Number(el.dataset.testStarts)+1);});});
+ await live.locator(`[data-page-node-id="${buttonId}"]`).click();await live.waitForFunction(id=>Number(document.querySelector(`[data-page-node-id="${id}"] .creator-tabs`)?.dataset.testStarts)===1,tabsId);assert.equal(await tabs.nth(1).getAttribute('aria-selected'),'true');assert.equal(await panels.nth(0).getAttribute('hidden'),'');assert.equal(await group.getByRole('tabpanel').count(),1);
+ await live.waitForFunction(id=>!document.querySelector(`[data-page-node-id="${id}"] [data-creator-tab-motion-active]`),tabsId);
+ await tabs.nth(1).click();assert.equal(await group.getAttribute('data-test-starts'),'1','same selection is not reanimated');
+ await tabs.nth(1).press('ArrowLeft');await live.waitForFunction(id=>Number(document.querySelector(`[data-page-node-id="${id}"] .creator-tabs`)?.dataset.testStarts)===2,tabsId);assert.equal(await tabs.nth(0).getAttribute('aria-selected'),'true');assert.equal(await tabs.nth(0).evaluate(el=>el===document.activeElement),true);
+ await panels.nth(0).focus();assert.equal(await group.locator('[data-creator-tab-motion-active]').count(),0,'focus keeps panel static immediately');
+ await live.emulateMedia({reducedMotion:'reduce'});await tabs.nth(1).click();assert.equal(await tabs.nth(1).getAttribute('aria-selected'),'true');assert.equal(await group.locator('[data-creator-tab-motion-active]').count(),0);
+ await live.emulateMedia({reducedMotion:'no-preference'});const before=await group.getAttribute('data-test-starts');await live.goBack();await live.waitForFunction(id=>document.querySelector(`[data-page-node-id="${id}"] [role=tab]`)?.getAttribute('aria-selected')==='true',tabsId);assert.equal(await group.getAttribute('data-test-starts'),before,'history restoration is static');
+ // Add an ordinary accordion with one default-open and one closed part.
+ const accordion=await add('accordion','Accordion'),accordionId=await accordion.getAttribute('data-node-id');
+ const ar=editor.locator('.content-repeater[data-content-key="items"]'),titles=ar.getByLabel('Rész címe',{exact:true});for(let i=0;i<2&&await titles.count()<2;i++)await ar.getByRole('button',{name:'Lenyitható részek hozzáadása',exact:true}).click();
+ for(const [i,title] of ['Első rész','Második rész'].entries()){await titles.nth(i).fill(title);await titles.nth(i).press('Tab');}
+ await editor.getByRole('checkbox',{name:'Egyszerre csak egy nyitott rész',exact:true}).check();await editor.getByRole('checkbox',{name:'Első rész kezdetben nyitva',exact:true}).check();await editor.getByRole('combobox',{name:'Lenyitható panel animációja',exact:true}).selectOption('fade');
+ assert.equal(await accordion.locator('[data-creator-disclosure-motion-active]').count(),0);
+ const opener=await add('button','gomb'),openerId=await opener.getAttribute('data-node-id');await action.getByLabel('Művelet').selectOption('open-disclosure');await action.getByLabel('Cél elem').selectOption(accordionId);await action.getByLabel('Kiválasztott rész').selectOption('1');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));assert.equal(posts.at(-1).publish,false);assert.equal(draft.pages[pageId].nodes[accordionId].props.disclosurePanelMotion,'fade');assert.equal(published.pages[pageId].nodes[accordionId],undefined);
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva')).catch(async e=>{throw Error('Publish status '+await editor.locator('#saveStatus').textContent()+' nodes '+JSON.stringify(Object.values(draft.pages[pageId].nodes).map(n=>({id:n.id,type:n.type,props:n.type==='button'?n.props:undefined,actions:n.interactions}))),{cause:e})});
+ await live.goto(base+'/p/tabs-motion');const disclosure=live.locator(`[data-page-node-id="${accordionId}"] .creator-accordion`);await disclosure.waitFor();const details=disclosure.locator(':scope > details');assert.equal(await details.nth(0).evaluate(el=>el.open),true);assert.equal(await disclosure.locator('[data-creator-disclosure-motion-active]').count(),0,'initial native open is static');
+ await disclosure.evaluate(el=>{el.dataset.testStarts='0';el.addEventListener('animationstart',e=>{if(e.animationName==='creator-tab-panel-fade')el.dataset.testStarts=String(Number(el.dataset.testStarts)+1);});});
+ await live.locator(`[data-page-node-id="${openerId}"]`).click();await live.waitForFunction(id=>Number(document.querySelector(`[data-page-node-id="${id}"] .creator-accordion`)?.dataset.testStarts)===1,accordionId);assert.equal(await details.nth(0).evaluate(el=>el.open),false);assert.equal(await details.nth(1).evaluate(el=>el.open),true);
+ await details.nth(1).locator('summary').press('Enter');assert.equal(await details.nth(1).evaluate(el=>el.open),false);await live.waitForFunction(id=>!document.querySelector(`[data-page-node-id="${id}"] [data-creator-disclosure-motion-active]`),accordionId);assert.equal(await disclosure.getAttribute('data-test-starts'),'1','close is native and immediate');
+ await live.emulateMedia({reducedMotion:'reduce'});await details.nth(0).locator('summary').press('Enter');assert.equal(await details.nth(0).evaluate(el=>el.open),true);assert.equal(await disclosure.locator('[data-creator-disclosure-motion-active]').count(),0);
+ assert.deepEqual(errors,[]);
+});

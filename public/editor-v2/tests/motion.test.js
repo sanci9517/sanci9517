@@ -9,7 +9,7 @@ import {readFileSync} from 'node:fs';
 
 test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CSS properties',()=>{
   const expected={
-    'motion.entry':['animationName',['none',...['fade','rise','scale','drop','left','right','shrink','tilt','focus','flip','pulse','bounce','wiggle','nudge','word-reveal','character-reveal','line-reveal'].map(name=>'sanci-entry-'+name)]],
+    'motion.entry':['animationName',['none',...['fade','rise','scale','drop','left','right','shrink','tilt','focus','flip','mask','fold','pulse','bounce','wiggle','nudge','word-reveal','character-reveal','line-reveal'].map(name=>'sanci-entry-'+name)]],
     'motion.duration':['animationDuration',['120ms','180ms','280ms','420ms','600ms','800ms']],
     'motion.delay':['animationDelay',['0ms','80ms','120ms','240ms','400ms','600ms','800ms','1000ms']],
     'motion.easing':['animationTimingFunction',['ease-out','cubic-bezier(0.22,1,0.36,1)','ease','ease-in-out','linear','cubic-bezier(0.4,0,0.2,1)']],

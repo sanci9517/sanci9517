@@ -15,6 +15,8 @@ const labels=Object.freeze({
     'sanci-entry-tilt':'Megjelenés · finom billenés',
     'sanci-entry-focus':'Megjelenés · élesedés',
     'sanci-entry-flip':'Megjelenés · térbeli fordulás',
+    'sanci-entry-mask':'Megjelenés · maszkos feltárás',
+    'sanci-entry-fold':'Megjelenés · finom felhajtás',
     'sanci-entry-pulse':'Figyelem · lágy pulzus',
     'sanci-entry-bounce':'Figyelem · finom felpattanás',
     'sanci-entry-wiggle':'Figyelem · apró billentés',
@@ -47,6 +49,8 @@ export const MOTION_STYLE_OPTIONS=Object.freeze(Object.fromEntries(
 // Native dialog lifecycle presets share this allowlist; CSS never receives arbitrary values.
 export const DIALOG_MOTION_LABELS=Object.freeze({none:'Nincs – azonnali',fade:'Finom megjelenés és eltűnés',rise:'Lágy emelkedés és visszahúzódás'});
 export const isDialogMotionName=value=>typeof value==='string'&&Object.hasOwn(DIALOG_MOTION_LABELS,value);
+export const PANEL_MOTION_LABELS=Object.freeze({none:'Nincs – azonnali',fade:'Finom megjelenés',rise:'Lágy emelkedés'});
+export const isPanelMotionName=value=>typeof value==='string'&&Object.hasOwn(PANEL_MOTION_LABELS,value);
 export const TEXT_REVEAL_NAMES=Object.freeze(['sanci-entry-word-reveal','sanci-entry-character-reveal','sanci-entry-line-reveal']);
 export const isTextRevealName=value=>TEXT_REVEAL_NAMES.includes(value);
 export const isTextRevealNodeType=type=>['heading','text'].includes(type);
