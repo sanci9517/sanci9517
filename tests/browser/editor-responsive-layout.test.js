@@ -620,7 +620,11 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   const activateLiveWidth=async width=>{
     const changed=await live.evaluate(next=>window.innerWidth!==next,width),rendered=changed?live.waitForResponse(response=>response.url().includes('/api/public/pages')):null;
     await live.setViewportSize({width,height:900});if(rendered)await rendered;
-    await live.waitForFunction(id=>Boolean(document.querySelector('.visual-editor-node[data-node-id="'+id+'"]')),children[0]);
+    // The response can arrive while the old node still exists and is about
+    // to be replaced. Wait for the exact expected computed presentation on
+    // the currently connected node, not merely an old matching ID.
+    const expected=width===390?{whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'ellipsis',webkitLineClamp:'none'}:width===768?{whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'clip',webkitLineClamp:'none'}:{whiteSpace:'normal',overflowX:'hidden',textOverflow:'clip',webkitLineClamp:'2'};
+    await live.waitForFunction(({id,expected})=>{const el=document.querySelector('.visual-editor-node[data-node-id="'+id+'"]');if(!el?.isConnected)return false;const computed=getComputedStyle(el);return Object.entries(expected).every(([key,value])=>computed[key]===value)}, {id:children[0],expected});
   };
   assert.deepEqual(await css(publicNode(children[0]),presentationKeys),{whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'ellipsis',webkitLineClamp:'none'},'published mobile keeps its independent ellipsis setting');
   await activateLiveWidth(768);
