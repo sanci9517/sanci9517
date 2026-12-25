@@ -136,6 +136,39 @@ for(const width of [320,390,1366])test(`selected Canvas element can be moved and
   }
   assert.equal(writes.length,0,'Ctrl+Y, Meta+Y, and the visible desktop toolbar Undo/Redo stay in the local draft');
 
+  // The accessible move handle applies one atomic responsive command to the
+  // whole keyboard-selected root set, preserving each item's relative offset.
+  await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+  const multiMovableRow=editor.locator(`.layer-row[data-node-id="${movableId}"]`),multiBackspaceRow=editor.locator(`.layer-row[data-node-id="${backspaceId}"]`);
+  await multiMovableRow.focus();await editor.keyboard.press('Shift+ArrowDown');
+  await editor.waitForFunction(({first,second})=>document.querySelector(`.layer-row[data-node-id="${CSS.escape(first)}"]`)?.getAttribute('aria-selected')==='true'&&document.querySelector(`.layer-row[data-node-id="${CSS.escape(second)}"]`)?.getAttribute('aria-selected')==='true',{first:movableId,second:backspaceId});
+  assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Backspace cél kijelölve, 2 elem a kijelölésben','the accessible Layer tree announces the multi-selection and its primary item');
+  if(width<=850){await editor.locator('#editorMenu').click();await editor.waitForFunction(()=>document.querySelector('.canvas-area')?.inert===false)}
+  const groupMove=editor.locator(`.canvas-keyboard-move[data-node-id="${backspaceId}"]`);
+  await groupMove.waitFor({state:'visible'});
+  const groupGeometry=async()=>Promise.all([movableId,backspaceId].map(id=>editor.locator(`.node[data-node-id="${id}"]`).evaluate(el=>({x:Number.parseFloat(getComputedStyle(el).left),y:Number.parseFloat(getComputedStyle(el).top)}))));
+  const beforeGroup=await groupGeometry();
+  await groupMove.focus();await editor.keyboard.press('ArrowRight');
+  await editor.waitForFunction(({ids,before})=>ids.every((id,index)=>{const node=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return Number.parseFloat(getComputedStyle(node).left)===before[index].x+1&&Number.parseFloat(getComputedStyle(node).top)===before[index].y}),{ids:[movableId,backspaceId],before:beforeGroup});
+  const afterGroup=await groupGeometry();
+  assert.deepEqual(afterGroup,beforeGroup.map(item=>({x:item.x+1,y:item.y})),'one keyboard step moves every selected root by the same CSS-pixel delta');
+  assert.equal(await editor.evaluate(()=>document.activeElement?.classList.contains('canvas-keyboard-move')),true,'atomic multi-move keeps focus on its accessible handle');
+  assert.equal(writes.length,0,'keyboard multi-move stays a local draft');
+  await editor.keyboard.press('Control+z');
+  await editor.waitForFunction(({ids,before})=>ids.every((id,index)=>{const node=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return Number.parseFloat(getComputedStyle(node).left)===before[index].x&&Number.parseFloat(getComputedStyle(node).top)===before[index].y}),{ids:[movableId,backspaceId],before:beforeGroup});
+  assert.deepEqual(await groupGeometry(),beforeGroup,'one Undo restores both selected items atomically');
+  await editor.keyboard.press('Control+Shift+z');
+  await editor.waitForFunction(({ids,after})=>ids.every((id,index)=>{const node=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return Number.parseFloat(getComputedStyle(node).left)===after[index].x&&Number.parseFloat(getComputedStyle(node).top)===after[index].y}),{ids:[movableId,backspaceId],after:afterGroup});
+  assert.deepEqual(await groupGeometry(),afterGroup,'one Redo restores the exact atomic multi-move');
+  await editor.keyboard.press('Control+z');
+  await editor.waitForFunction(({ids,before})=>ids.every((id,index)=>{const node=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return Number.parseFloat(getComputedStyle(node).left)===before[index].x&&Number.parseFloat(getComputedStyle(node).top)===before[index].y}),{ids:[movableId,backspaceId],before:beforeGroup});
+  await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+  await multiMovableRow.click();
+  if(width<=850){await editor.locator('#editorMenu').click();await editor.waitForFunction(()=>document.querySelector('.canvas-area')?.inert===false)}
+  await move.waitFor({state:'visible'});
+  assert.equal(await editor.locator('.layer-row[aria-selected="true"]').count(),1,'the later single-node resize/drag checks start from an explicit single selection');
+  assert.equal(writes.length,0,'keyboard multi-move, Undo and Redo never Save or Publish');
+
   if(width>850){
     for(let step=0;step<5;step++)await editor.locator('#zoomOut').click();
     await editor.waitForFunction(()=>document.querySelector('#zoom')?.textContent==='50%');
