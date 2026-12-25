@@ -33,7 +33,7 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
-  const editor=await browser.newPage({viewport:{width:390,height:850},hasTouch:true,isMobile:true});
+  const editor=await browser.newPage({viewport:{width:320,height:850},hasTouch:true,isMobile:true});
   editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',error=>errors.push(error.message));
   await editor.addInitScript(()=>{
     const fake=new EventTarget();let height=null,offsetTop=0,scale=1;
@@ -42,6 +42,11 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
     window.setTestVisualViewport=({height:newHeight=null,offsetTop:newTop=0,scale:newScale=1}={})=>{height=newHeight;offsetTop=newTop;scale=newScale;fake.dispatchEvent(new Event('resize'));fake.dispatchEvent(new Event('scroll'))};
   });
   await editor.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
+  const assertNoShellOverflow=async label=>{
+    const geometry=await editor.evaluate(()=>({viewport:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));
+    assert.ok(geometry.content<=geometry.viewport,`${label}: editor shell has no horizontal overflow at 320px: ${JSON.stringify(geometry)}`);
+  };
+  await assertNoShellOverflow('initial workspace');
   const node=id=>editor.locator(`.node[data-node-id="${id}"]`);
   const row=id=>editor.locator(`#layersTree .layer-row[data-node-id="${id}"]`);
   const activeMatches=selector=>editor.waitForFunction(selector=>document.activeElement?.matches(selector),selector);
@@ -53,6 +58,7 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   assert.deepEqual(await selectedIds(),[firstId]);
   await editor.locator('#openInspector').tap();
   await field.waitFor({state:'visible'});
+  await assertNoShellOverflow('Inspector open');
   for(let i=0;i<18;i++) {
     await editor.keyboard.press(i%2===0?'Tab':'Shift+Tab');
     assert.equal(await editor.evaluate(()=>Boolean(document.activeElement?.closest('#leftDock,.canvas-area,[inert],[hidden]'))),false,'Tab cannot enter hidden/inactive editor surfaces');
@@ -83,6 +89,7 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   await editor.waitForFunction(()=>document.activeElement.getBoundingClientRect().bottom<=480);
   assert.equal(await editor.locator('.mobile-bottom-bar').isVisible(),false);
   const sheet=await editor.locator('#rightDock').boundingBox();
+  await assertNoShellOverflow('Inspector above virtual keyboard');
   assert.ok(sheet.y+sheet.height<=481,`sheet bottom ${sheet.y+sheet.height} overlays virtual keyboard`);
   assert.equal(await editor.locator('#save').isVisible(),true);
   assert.equal(await editor.locator('#openInspector').isVisible(),true);
