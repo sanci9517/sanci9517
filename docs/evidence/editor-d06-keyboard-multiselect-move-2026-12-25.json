@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-automated-slice-evidence-not-acceptance",
+  "task": "77.44.7.D",
+  "feature": "EDT-037 — accessible keyboard movement of a multi-selection",
+  "status": "AUTOMATED_SLICE_PASS_ACCEPTANCE_OPEN",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_commit": "8de4b7a504ed26654b63573fb8975ea58f27b669",
+  "change_scope": "Browser test coverage and generated source fingerprint only; no runtime, schema, production data or authored content changed.",
+  "verified_behavior": [
+    "At 320px, 390px and 1366px, the real Chromium test selects two adjacent root layers through the keyboard-accessible Layers tree and confirms the live announcement names the primary selection and item count.",
+    "One ArrowRight step on the accessible Canvas move handle shifts both selected roots by exactly one CSS pixel while preserving their relative geometry and retaining focus.",
+    "One Undo restores both nodes atomically; Redo reapplies the same group movement; a second Undo restores the starting geometry.",
+    "The added multi-selection movement and history operations make no Save or Publish request. The existing touch, resize, clamping and Save-versus-Publish regressions in the same file also pass."
+  ],
+  "verification": {
+    "targeted_chromium": "PASS — CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-canvas-keyboard-move.test.js; 6/6 across 320px, 390px and 1366px.",
+    "plan_contract": "PASS — python3 tests/plan-contract.test.py; 22/22.",
+    "feature_traceability": "PASS — python3 scripts/build-feature-traceability.py --check; 396 source mappings; acceptance remains NOT CERTIFIED.",
+    "diff_check": "PASS — git diff --check.",
+    "github_ci": "Not run for this test-harness-only commit; committed with [skip ci] after relevant local checks."
+  },
+  "release": {
+    "runtime_changed": false,
+    "worker_deployed": false,
+    "production_data_changed": false,
+    "production_content_published": false,
+    "production_worker_status": "Unchanged by this test-only slice; no new live health or asset verification is claimed."
+  },
+  "scope_limits": [
+    "This is automated browser coverage for keyboard multi-selection movement and local Undo/Redo only.",
+    "It does not certify complete EDT-037, D-06, 77.44.7.D or the full Visual Editor; they remain OPEN / NOT CERTIFIED.",
+    "Physical-device and consolidated manual acceptance remain deferred. Aszi's production Admin login remains separately UNVERIFIED."
+  ],
+  "cost": "No new service, paid plan, migration, D1 write, R2 operation or production release."
+}

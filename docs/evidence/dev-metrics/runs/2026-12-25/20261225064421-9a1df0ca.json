@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261225064421-9a1df0ca",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-25T06:44:21.675Z",
+  "finished_at": "2026-12-25T06:51:35.655Z",
+  "wall_seconds": 434,
+  "paused_seconds": 0,
+  "measured_seconds": 434,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-037 keyboard multi-root Canvas movement: focused Chromium 6/6 across 320/390/1366; plan contract 22/22; traceability 396 mappings; diff check PASS.",
+  "evidence": [
+    "docs/evidence/editor-d06-keyboard-multiselect-move-2026-12-25.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "aa31360b35466ca675d1f03f8c3d6f163d12eb10",
+  "finished_revision": "8de4b7a504ed26654b63573fb8975ea58f27b669",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
