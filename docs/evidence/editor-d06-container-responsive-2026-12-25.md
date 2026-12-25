@@ -1,6 +1,6 @@
 # D-06 / EDT-020/021/023/024 — named native container-responsive layout
 
-Status: SOURCE CANDIDATE / OPEN / NOT CERTIFIED (not released).
+Status: PRODUCTION / scoped PARTIAL; D-06 OPEN / NOT CERTIFIED.
 
 Typed no-code control for eligible layout containers (section/container/row/columns/flex/grid/stack/group/slot). Explicit measuring wrapper creates CSS inline-size containment and a named container; child layout rules measure nearest opted-in ancestor's content-box inline size, independent of global viewport. Four bounded width thresholds 360/480/640/800px and modes original/stack/two-column grid. Native CSS supports nearest named container, normal existing viewport layout when no ancestor, threshold not matched, invalid or unsupported browser. Author controls are visible on layout nodes, explicit measuring mode may require a valid wrapper width. No arbitrary CSS/JS/module/provider/new paid resources. Canvas/public share typed attributes and CSS. Strict JSON client/draft/publish, root/unsupported type/invalid enumerations rejected; ordinary node and portable template copy preserve rule; component alternative style diff recognizes rule change. Shell metadata projection includes typed field, no static fallback route override. Reset, history and lock semantics explicit.
 
@@ -12,3 +12,7 @@ Final combined #35–36 exact isolated real Worker/D1/R2 and loopback TLS suite5
 
 ## Exact fresh #35–36 candidate gate — 2026-12-25 21:58 CET
 Fresh baseline previous scoped production closure eaa977764eff855a8e4e5c205c4f574a2c728b3e. All 84 changed runtime/test files byte-identical to fully tested combined candidate. Final actual isolated five fixture suite5/5 PASS310.89s, focused browser and unit/CAS evidence above. Full fresh Editor830/830, publish guard68/68, WEB013165/165, cache28, canonical plan22/22 (63999 bytes), source mapping396/396, migration safety, typecheck, pinned Wrangler dryrun, diff PASS. Preflight production SELECT unchanged pages45/published40/media47/font1/migration marker1/submissions0/preferences2/named0, rows_read189 rows_written0 changes0. No production writes or paid services. Exact six CI / Cloudflare current live evidence required before release closure; full D06 OPEN.
+
+## Verified production closure — 2026-12-25 22:33 CET
+
+See combined [exact runtime, corrections, all six CI, latest 17 Editor jobs, eight live hashes, D1 and scope evidence](editor-d06-container-responsive-batch-2026-12-25.md#verified-production-closure--2026-12-25-2233-cet). Named CSS container control plus accessible help is now produced by a3029480da27cb64b3f7c1d1aecfc94cf29e5a97, Cloudflare version d036fce4-76ac-4aca-b533-af46896be55d at 100%. Historic verification scopes preserved. D-06 OPEN.

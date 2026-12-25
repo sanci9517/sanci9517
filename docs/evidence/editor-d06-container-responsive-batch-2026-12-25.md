@@ -1,6 +1,6 @@
 # D-06 / EDT-020/021/023/024 — container rule clipboard and atomic bulk editing
 
-Status: SOURCE CANDIDATE / OPEN / NOT CERTIFIED (not released).
+Status: PRODUCTION / scoped PARTIAL; D-06 OPEN / NOT CERTIFIED.
 
 Dedicated account/site-scoped in-memory container rule clipboard; explicit copy/paste, no OS clipboard, network, cross-account persistence or unintended geometry changes. Cleared on account invalidation, verified loaded owner and site required for copy/paste, closure context checks selection/account. Existing general appearance clipboard remains geometry-free. Multi-selected supported layout nodes show mixed values, per-field patch changes only selected named property preserving different other values; no partial apply to unsupported, duplicated, missing or locked nodes/ancestors. Single typed atomic Page Model command, one Undo/Redo, reset and paste batched. Strict enum + exact bounded patch keys, no arbitrary CSS. Portable template and component geometry comparison remain independent.
 
@@ -10,3 +10,22 @@ Final combined #35–36 exact isolated real Worker/D1/R2 and loopback TLS suite5
 
 ## Exact fresh #35–36 candidate gate — 2026-12-25 21:58 CET
 Fresh baseline previous scoped production closure eaa977764eff855a8e4e5c205c4f574a2c728b3e. All 84 changed runtime/test files byte-identical to fully tested combined candidate. Final actual isolated five fixture suite5/5 PASS310.89s, focused browser and unit/CAS evidence above. Full fresh Editor830/830, publish guard68/68, WEB013165/165, cache28, canonical plan22/22 (63999 bytes), source mapping396/396, migration safety, typecheck, pinned Wrangler dryrun, diff PASS. Preflight production SELECT unchanged pages45/published40/media47/font1/migration marker1/submissions0/preferences2/named0, rows_read189 rows_written0 changes0. No production writes or paid services. Exact six CI / Cloudflare current live evidence required before release closure; full D06 OPEN.
+
+
+## Verified production closure — 2026-12-25 22:33 CET
+
+Original feature runtime dc668f5e6b4f62325e9f8309d6e777de6beb12eb, tree a002e3ddbfd5582e6f6f6da913aacdea03ce2d5e; Cloudflare build 6c920587-85fe-4ff0-ad4b-415ff35269a2 succeeded and version f6a48b4b-7db9-40a1-98ca-3e5ae05e81b2 was 100%. Original CI F0 failed because the isolated VM harness lacked the newly referenced typed rule controls. Test-only normal FF fed3898ae31623747d02fcf90fa7160642c2a267 corrected injection and added actual mixed field assertion, targeted 17/17 and F0/Twitch CI PASS, no runtime changes. Original Editor CI failed deterministic shared Inspector accessibility assertion in shards 0–7 because container controls lacked interactive field help. Corrected runtime **a3029480da27cb64b3f7c1d1aecfc94cf29e5a97**, tree c7f71be42f4d731722c05988a5004530ac0dc224, parent fed3898, normal expected-head FF, adds per-field accessible collapsed help and linked labels for single/multi controls, keyboard disclosure and no model writes, refreshes cache generation to yts=s and source fingerprints. Exact local Editor830/830, WEB013165/165, guard68, F0 multi-validation17, cache28, plan22/396/typecheck/migration/Wrangler dry-run/diff PASS; actual fluid keyboard2/2 (20.18/16.26s); all PARTIAL initial Inspector field assertions 31.69s; complete PARTIAL shard5 238.56s; exact isolated two-Creator named container/copy/batch publication 68.09s.
+
+Exact corrective CI **all six SUCCESS**: Plan 51848860158, Active Point Audit 51848860246, F0 51848860220, production source smoke 51848860167, Twitch 51848860077 and Editor 51848860171. Editor original corrective run sole failure at old Twitch shared footer deny test line486 (5-second timeout; exact fresh local isolated named test 9.71s PASS; no consent logic changed), ONE targeted retry job 160296717249 succeeded as 160301799715; all17 latest jobs SUCCESS, core 160301799745, actual native/provider/container/header step9 160301800878, real media step10 160301801706 SUCCESS. Original failed runs are NOT claimed successful.
+
+Cloudflare exact final build 3d4a560e-6f52-4334-a0e0-f95194c2880c SUCCESS stopped 21:14:15.432Z, deployment 3fff1b63-16cc-4b88-821e-8a5c242df7e0, Worker version d036fce4-76ac-4aca-b533-af46896be55d 100%, health HTTP200. Eight live hashes reverified immediately before closure:
+- /assets/page-renderer.js 49e35eac235238a3a4b45ced4c87d798fa5de10ab983f5b5fc2693356c1f19f9
+- /editor-v2/app.js 44adf3ba613a232d0d50859c2de6f09f90fc973059719e6492f1c6b9f3a9f4be
+- /editor-v2/core/container-responsive.js 62ea7f1ef68b4ac3607e6ab867da6fde016806390aec34baacd7df7a8be1d826
+- /editor-v2/ui/container-responsive.js e2fd1cdf9c82fedbb52ab95b1dcff9ddb6e535840f8e1e19cfcbba0bad94d94a
+- /editor-v2/core/commands.js 09c9151977e8dd30ce5d11fdd4235482d0502b2dffbe60fd39a0e79e55ac4a5d
+- /editor-v2/element-content.css 2d3bc4357cc691550dd138ddd34eaa007f9f3f6d1293adb2f6d089429cc771cb
+- /editor-v2/ 0956da7a37f13a88b8f42324d6bf9fb15184002639de29736c3f1bc071679aee
+- /visual-page.html fa8a0fba5039eab5cf407003d30791f4fb579ba1303403a183913c1a5eb99f6c
+
+D1 SELECT pre/post unchanged 45 pages/40 published/47 media/1 font/0079marker1/submissions0/preferences2/named0, rows_read189 rows_written0 changes0. No production data writes/migrations or new costs. EDT-020/021 remain PARTIAL; previous exact EDT-023/024 VERIFIED clauses remain intact, not expanded to all container behavior. D-06 OPEN.

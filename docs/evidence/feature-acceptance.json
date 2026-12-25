@@ -425,14 +425,18 @@
       "evidence": [
         "docs/evidence/editor-edt020-dynamic-sanci-blocks-2026-12-19.md",
         "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
-        "docs/evidence/editor-d06-schedule-native-states-2026-12-25.md"
+        "docs/evidence/editor-d06-schedule-native-states-2026-12-25.md",
+        "docs/evidence/editor-d06-container-responsive-2026-12-25.md",
+        "docs/evidence/editor-d06-container-responsive-batch-2026-12-25.md"
       ]
     },
     {
       "id": "EDT-021",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-edt021-property-registry-lifecycle-2026-12-19.md"
+        "docs/evidence/editor-edt021-property-registry-lifecycle-2026-12-19.md",
+        "docs/evidence/editor-d06-container-responsive-2026-12-25.md",
+        "docs/evidence/editor-d06-container-responsive-batch-2026-12-25.md"
       ]
     },
     {
@@ -447,7 +451,9 @@
       "id": "EDT-023",
       "status": "VERIFIED",
       "evidence": [
-        "docs/evidence/editor-edt023-resolved-viewport-value-2026-12-19.md"
+        "docs/evidence/editor-edt023-resolved-viewport-value-2026-12-19.md",
+        "docs/evidence/editor-d06-container-responsive-2026-12-25.md",
+        "docs/evidence/editor-d06-container-responsive-batch-2026-12-25.md"
       ],
       "verification": {
         "source_sha": "3fcd572650953ab7ec5a815578b172b987fe7237",
@@ -462,7 +468,9 @@
       "status": "VERIFIED",
       "evidence": [
         "docs/evidence/editor-edt024-responsive-override-reset-2026-12-19.md",
-        "docs/evidence/editor-d06-svg-shape-divider-2026-12-25.md"
+        "docs/evidence/editor-d06-svg-shape-divider-2026-12-25.md",
+        "docs/evidence/editor-d06-container-responsive-2026-12-25.md",
+        "docs/evidence/editor-d06-container-responsive-batch-2026-12-25.md"
       ],
       "verification": {
         "source_sha": "3fcd572650953ab7ec5a815578b172b987fe7237",
