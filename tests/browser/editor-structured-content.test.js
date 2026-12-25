@@ -913,6 +913,9 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.deepEqual(published.pages[pageId].nodes[ids.table].props.contentModel.rows,expectedModels.table.rows,
   'the public snapshot keeps the published third column until the separate Publish action');
  await viewer.goto(base+'/p/test');
+ // The public page shell loads before its async authored table hydration.
+ // Wait for the first actual header, then keep the exact pre-Publish count.
+ await viewer.locator('.visual-editor-node[data-node-id="'+ids.table+'"] thead th').first().waitFor({state:'attached'});
  assert.equal(await viewer.locator('.visual-editor-node[data-node-id="'+ids.table+'"] th').count(),3,
   'Save of the column removal does not alter the live public table');
  await editor.reload();
@@ -924,6 +927,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(posts.at(-1).publish,true,'column removal reaches the public snapshot only on explicit Publish');
  await viewer.goto(base+'/p/test');
  const finalTable=viewer.locator('.visual-editor-node[data-node-id="'+ids.table+'"]');
+ await finalTable.locator('thead th').first().waitFor({state:'attached'});
  assert.deepEqual(await finalTable.locator('thead th').allTextContents(),expectedModels.table.rows[0].slice(0,2));
  assert.deepEqual(await finalTable.locator('tbody tr').last().locator('td').allTextContents(),['További játék','77'],
   'the separately published removal preserves earlier headers, row order, and values');
