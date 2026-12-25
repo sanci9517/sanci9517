@@ -515,7 +515,10 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         const responsive = node.responsive as Record<string, Record<string, unknown>> | undefined;
         return [...(visibleDevices || [])].some(device => {
           let effective = style?.fontFamily;
-          for (const viewport of device === "mobile" ? ["tablet", "mobile"] : device === "tablet" ? ["tablet"] : []) {
+          // The Inspector stores desktop typography in responsive.desktop.
+          // Mirror the renderer's desktop -> tablet -> mobile cascade; otherwise
+          // a valid saved font is denied after Publish (or an overridden base leaks).
+          for (const viewport of device === "mobile" ? ["desktop", "tablet", "mobile"] : device === "tablet" ? ["desktop", "tablet"] : ["desktop"]) {
             const override = responsive?.[viewport]?.fontFamily;
             if (override !== undefined && override !== null && override !== "") effective = override;
           }

@@ -187,6 +187,30 @@ test("WOFF2 font uploads are signature-checked private site assets",async t=>{
   const publicDescriptor=await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}?fontDescriptor=1`),f.env,"site-default",asset.id);
   assert.equal(publicDescriptor.status,200);
   assert.deepEqual((await publicDescriptor.json()).data,{id:asset.id,fontWeight:"300 700",fontStyle:"italic"});
+  // Inspector-authored desktop overrides must be effective on every inheriting
+  // breakpoint, but an unused base reference cannot grant public font access.
+  const fontNode=published.pages["font-page"].nodes["font-root"];
+  const setFontSnapshot=()=>f.db.prepare("UPDATE pages SET published_content_json=? WHERE id='font-page'").run(JSON.stringify(published));
+  const assertFontPublic=async(expected,label)=>{
+    for(const suffix of ["","?fontDescriptor=1"]){
+      const response=await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}${suffix}`),f.env,"site-default",asset.id);
+      assert.equal(response.status,expected,label+suffix);
+    }
+  };
+  fontNode.style.fontFamily="Georgia";
+  fontNode.responsive={desktop:{fontFamily:`media:${asset.id}`},tablet:{},mobile:{}};
+  for(const device of ["desktop","tablet","mobile"]){
+    fontNode.visibility={desktop:device==="desktop",tablet:device==="tablet",mobile:device==="mobile"};
+    setFontSnapshot();await assertFontPublic(200,"desktop font survives on visible "+device);
+  }
+  fontNode.responsive.mobile.fontFamily="Arial";
+  setFontSnapshot();await assertFontPublic(404,"a mobile override removes the only visible reference");
+  fontNode.visibility=true;
+  fontNode.style.fontFamily=`media:${asset.id}`;
+  fontNode.responsive={desktop:{fontFamily:"Georgia"},tablet:{},mobile:{}};
+  setFontSnapshot();await assertFontPublic(404,"unused base font cannot authorize public media");
+  fontNode.style.fontFamily=`media:${asset.id}`;
+  delete fontNode.responsive;
   published.pages["font-page"].nodes["font-root"].visibility=false;
   f.db.prepare("UPDATE pages SET published_content_json=? WHERE id='font-page'").run(JSON.stringify(published));
   assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}`),f.env,"site-default",asset.id)).status,404,
