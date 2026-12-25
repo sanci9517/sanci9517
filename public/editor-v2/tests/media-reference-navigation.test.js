@@ -84,3 +84,9 @@ test('individual TikTok poster has an exact native Inspector media picker route'
  const target=targetFor(document,node.id,['props','posterAssetId']);
  assert.deepEqual(target.route,{tab:'content',device:null,fieldKind:'inspectorKey',key:'props.posterAssetId',label:'TikTok-borítókép',exact:true});
 });
+
+test('authored Lottie reference jumps to the exact typed media picker',()=>{
+ const {document,page}=fixture();const node=add(page,'lottie',{metadata:{contentVersion:1},props:{assetId:ID,ariaLabel:'Animáció',playMode:'manual'}});
+ const target=targetFor(document,node.id,['props','assetId']);
+ assert.equal(target.route.tab,'content');assert.equal(target.route.key,'props.assetId');assert.equal(target.route.label,'Lottie animáció');assert.equal(target.route.exact,true);
+});

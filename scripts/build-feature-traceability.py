@@ -593,6 +593,13 @@ add_editor_scope(['DSN-001','DSN-002','DSN-004','SET-001','SET-002'],
 add_editor_scope(['EDT-040','OBS-005'],
     ['src/core/chatbot-overlay.ts','src/index.ts','public/chatbot-overlay.html','public/chatbot-overlay.css','public/chatbot-overlay.js','public/editor-v2/core/site-motion-policy.js'],
     ['tests/chatbot-overlay.test.js','tests/browser/chatbot-overlay.test.js','tests/browser/creator-overlay-motion.test.mjs'])
+# D-06 M3 narrow, validated, self-hosted Lottie vector media.
+add_editor_scope(['EDT-040'],
+    ['public/editor-v2/core/authored-lottie.js','public/editor-v2/core/lottie-vector.js','public/editor-v2/core/lottie-vector-runtime.js','public/assets/vendor/lottie-light-5.13.0/lottie.min.js','public/assets/vendor/lottie-light-5.13.0/LICENSE.md','public/editor-v2/app.js','public/assets/page-renderer.js','public/editor-v2/element-content.css'],
+    ['public/editor-v2/tests/lottie-vector.test.js','tests/browser/lottie-vector-runtime.test.js','tests/browser/creator-lottie-vector.test.mjs'])
+add_editor_scope(['RES-001','RES-002','RES-003','RES-008','RES-009','RES-010'],
+    ['public/editor-v2/core/lottie-vector.js','public/editor-v2/core/authored-lottie.js','public/editor-v2/core/media-reference-replacement.js','public/editor-v2/core/media-reference-navigation.js','public/editor-v2/ui/element-content-controls.js','src/routes/admin/media.ts','src/core/editor-publication.ts'],
+    ['public/editor-v2/tests/lottie-vector.test.js','tests/media-api.test.js','tests/f0-3-route-integration.test.js','tests/browser/creator-lottie-vector.test.mjs'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

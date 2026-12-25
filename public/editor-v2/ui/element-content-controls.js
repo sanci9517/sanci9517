@@ -1,7 +1,7 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=u';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=v';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261222-res013-font-registry-v2';
-import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=u';
-import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=u';
+import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=v';
+import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=v';
 export {IMAGE_MIMES};
 const creatorMedia=globalThis.location?.pathname?.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];
 const mediaApi=creatorMedia?creatorMedia+'/media':'/api/admin/media';
@@ -93,7 +93,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     selection.replaceChildren();selection.classList.remove('is-unavailable');status.textContent='';if(!id)return;
     const mediaKind=asset?.mimeType?.split('/')[0]||selectedKind;
     const isImage=mediaKind==='image';
-    const kindLabel=asset?.mimeType==='font/woff2'||mediaKind==='font'?'betűtípus':asset?.mimeType==='text/vtt'||mediaKind==='text'?'felirat':mediaKind==='video'?'videó':mediaKind==='audio'?'hang':mediaKind==='image'?'kép':'médiafájl';
+    const kindLabel=asset?.mimeType==='application/json'||mediaKind==='animation'?'Lottie animáció':asset?.mimeType==='font/woff2'||mediaKind==='font'?'betűtípus':asset?.mimeType==='text/vtt'||mediaKind==='text'?'felirat':mediaKind==='video'?'videó':mediaKind==='audio'?'hang':mediaKind==='image'?'kép':'médiafájl';
     const preview=document.createElement(isImage?'img':'span');preview.className='editor-media-selected';
     if(isImage){
       preview.src=mediaApi+'?id='+encodeURIComponent(id);preview.alt='Kiválasztott kép';
@@ -131,6 +131,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
   const fileUploadMime=file=>{
     const accepted=mimes.length?mimes:IMAGE_MIMES;
     if(accepted.includes(file.type))return file.type;
+    if(mimes.includes('application/json')&&/\.json$/i.test(file.name)&&['','application/octet-stream','text/plain'].includes(file.type))return 'application/json';
     return mimes.includes('text/vtt')&&/\.vtt$/i.test(file.name)&&['','application/octet-stream','text/plain'].includes(file.type)?'text/vtt':file.type;
   };
   const sendUpload=(file,revision,uploadMime)=>new Promise((resolve,reject)=>{
@@ -278,7 +279,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
         const button=associateDescription(document.createElement('button'));button.type='button';button.className='editor-media-choice';button.disabled=disabled;
         button.setAttribute('aria-label',`${asset.name} kiválasztása`);
         const preview=!asset.mimeType||asset.mimeType.startsWith('image/')?document.createElement('img'):document.createElement('span');
-        if(preview.tagName==='IMG'){preview.src=asset.previewUrl;preview.alt='';preview.loading='lazy'}else{preview.textContent=asset.mimeType?.startsWith('video/')?'🎬':'🔊';preview.setAttribute('aria-hidden','true')}
+        if(preview.tagName==='IMG'){preview.src=asset.previewUrl;preview.alt='';preview.loading='lazy'}else{preview.textContent=asset.mimeType==='application/json'?'◇':asset.mimeType?.startsWith('video/')?'🎬':'🔊';preview.setAttribute('aria-hidden','true')}
         const name=document.createElement('span');name.textContent=asset.name;button.append(preview,name);
         if(typeof asset.caption==='string'&&asset.caption.trim()){
           const caption=document.createElement('small');caption.className='editor-media-caption';caption.textContent=asset.caption.trim().slice(0,500);button.append(caption);

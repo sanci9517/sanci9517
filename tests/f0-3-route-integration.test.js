@@ -758,6 +758,8 @@ test('new authored widgets publish only typed atomic nodes; legacy placeholders 
   const f=await fixture(t);
   const {AUTHORED_ONLY_CONTENT_TYPES}=await import('../public/editor-v2/core/authored-content.js');
   const {capabilityFixtureProps}=await import('./browser/helpers/editor-capability-fixture.js');
+  f.db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,mime_type TEXT NOT NULL,archived_at TEXT,rights_expires_on TEXT NOT NULL DEFAULT '',rights_consent_status TEXT NOT NULL DEFAULT 'unknown')");
+  f.db.prepare('INSERT INTO media VALUES(?,?,?,NULL,?,?)').run(capabilityFixtureProps('lottie').assetId,'site-default','application/json','','granted');
   const document=f.document('widgets'),page=document.pages.p;
   for(const type of AUTHORED_ONLY_CONTENT_TYPES){
     page.nodes.root.children.push(type);

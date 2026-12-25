@@ -84,7 +84,7 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 <p class="muted">PNG, JPG, GIF, WebP, MP3, OGG, WAV, WebM vagy WOFF2-betűtípus. Legfeljebb 4 MiB fájlonként. Kezdeti webhelykvóta: 5 GB.</p>
 <form id="uploadForm">
 <label for="imageInput">Médiafájl</label>
-<input id="imageInput" name="media" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,audio/mpeg,audio/ogg,audio/wav,video/webm,font/woff2" required>
+<input id="imageInput" name="media" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,audio/mpeg,audio/ogg,audio/wav,video/webm,font/woff2,application/json,.json" required>
 <button class="primary" id="uploadButton" type="submit">Feltöltés a médiatárba</button>
 <progress id="uploadProgress" aria-label="Médiafeltöltés elküldött adatmennyisége" max="100" value="0" hidden></progress>
 <button class="upload-secondary" id="uploadCancel" type="button" hidden>Feltöltés megszakítása</button>

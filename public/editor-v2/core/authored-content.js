@@ -1,6 +1,7 @@
-import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
-import {DIVIDER_SHAPES,dividerShapeHtml} from './decorative-elements.js?v=20261222-res013-font-registry-v2&yts=u';
-import {serviceFormHasChildren,SERVICE_FORM_CHILD_MESSAGE} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=u';
+import {lottieFields,lottieDefaults,lottieIssue,lottieHtml} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=v';
+import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=v';
+import {DIVIDER_SHAPES,dividerShapeHtml} from './decorative-elements.js?v=20261222-res013-font-registry-v2&yts=v';
+import {serviceFormHasChildren,SERVICE_FORM_CHILD_MESSAGE} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=v';
 import {OFFICIAL_MARK_OPTIONS,officialPlatformMark} from './official-platform-marks.js?v=20261222-brand-marks-v1';
 import {normalizeCustomAspectRatio,customAspectRatioForDevice} from './media-aspect-ratio.js?v=20261221-editor-image-aspect-ratio-v1';
 import {ICON_CHOICES,iconById} from './icon-options.js?v=20261222-editor-icon-catalog-v1';
@@ -8,18 +9,18 @@ import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from './authored-twitch-chat.js?v=20261205-public-parity-v1&twitch-consent=v1&twitch-adaptive=v7';
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1&visitor-mode=v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1&visitor-mode=v1';
-import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=u';
+import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=v';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
 import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261222-res013-font-registry-v2&checked-choice=v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
-import {renderOutlineIcon,OUTLINE_ICON_WEIGHTS} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=u';
-import {activateDisclosurePanelMotion} from './disclosure-panel-motion.js?v=20261225-native-panel-v1&yts=u';
-import {PANEL_MOTION_LABELS,isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=u';
-import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1&yts=u';
+import {renderOutlineIcon,OUTLINE_ICON_WEIGHTS} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=v';
+import {activateDisclosurePanelMotion} from './disclosure-panel-motion.js?v=20261225-native-panel-v1&yts=v';
+import {PANEL_MOTION_LABELS,isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=v';
+import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1&yts=v';
 import { providerFields,providerDefaults,providerIssue,providerHtml,providerPosterAssetId } from './authored-provider-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261221-handwritten-invitation-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=u';
+import { validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=v';
 import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, DISCLOSURE_GROUP_ACTIONS, applyDisclosureGroupAction, readClickSequence, createPageSequenceRunner, PAGE_VISIBILITY_ACTIONS, applyPageVisibility, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261222-res013-font-registry-v2';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus, ORDERED_LIST_MARKERS, UNORDERED_LIST_MARKERS, normalizeListStart, listPresentation, DISCLOSURE_INITIAL_MODES, initialDisclosureIndexes, initialTabIndex } from './element-content.js?v=20261222-res013-font-registry-v2';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
@@ -92,6 +93,7 @@ const imageFields=[...media,field('tabletAssetId','Tablet kép a Médiatárból'
 // New authored element families share the same Page Model, editable field
 // registry and publication gate. No separate editor state or renderer.
 const authoredExtensions=Object.freeze([
+  {fields:lottieFields(field),defaults:lottieDefaults,issue:lottieIssue,html:lottieHtml},
   {fields:navigationFields(field),defaults:navigationDefaults,issue:navigationIssue,html:navigationHtml},
   {fields:modalFields(field),defaults:modalDefaults,issue:modalIssue,html:modalHtml},
   {fields:providerFields(field),defaults:providerDefaults,issue:providerIssue,html:providerHtml},

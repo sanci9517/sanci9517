@@ -69,7 +69,7 @@ function renderQuota(data) {
   quotaProgress.value = Math.min(100, 100 * quota.usedBytes / limit);
   quotaProgress.hidden = false;
 }
-const supported = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml", "audio/mpeg", "audio/ogg", "audio/wav", "video/webm", "font/woff2"]);
+const supported = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml", "audio/mpeg", "audio/ogg", "audio/wav", "video/webm", "font/woff2","application/json"]);
 const maxBytes = 4 * 1024 * 1024;
 const progress = document.getElementById("uploadProgress");
 const cancel = document.getElementById("uploadCancel");
@@ -182,9 +182,9 @@ async function refresh(query = "", append = false) {
         img.src = link.href; img.alt = asset.altText || asset.name; img.loading = "lazy"; link.append(img);
       } else {
         const icon = document.createElement("span"); icon.className = "media-icon";
-        const isVideo=asset.mimeType?.startsWith("video/"),isFont=asset.mimeType?.startsWith("font/");
-        icon.textContent = isVideo ? "🎬" : isFont ? "🔤" : "🔊";
-        icon.setAttribute("aria-label", isVideo ? "Videófájl" : isFont ? "Betűtípus-fájl" : "Hangfájl"); link.append(icon);
+        const isVideo=asset.mimeType?.startsWith("video/"),isFont=asset.mimeType?.startsWith("font/"),isLottie=asset.mimeType==="application/json";
+        icon.textContent = isLottie ? "◇" : isVideo ? "🎬" : isFont ? "🔤" : "🔊";
+        icon.setAttribute("aria-label", isLottie ? "Lottie animáció" : isVideo ? "Videófájl" : isFont ? "Betűtípus-fájl" : "Hangfájl"); link.append(icon);
       }
       const details = document.createElement("div"); details.className = "details";
       const name = document.createElement("span"); name.className = "name";

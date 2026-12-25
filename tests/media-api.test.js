@@ -3089,3 +3089,41 @@ test("Atomic archive and retention SQL block a late same-site library dependency
  const revoked=await f.call("PATCH","editor",{archived:true},{id:asset.id});
  assert.equal(revoked.status,401);assert.equal(f.db.prepare("SELECT archived_at FROM media WHERE id=?").get(asset.id).archived_at,null);
 });
+
+test('private Lottie media registration canonicalizes only bounded vector data and denies unreferenced public delivery',async t=>{
+ const {originalVectorFixture}=await import('./helpers/lottie-vector-fixture.mjs');
+ const f=await fixture(t),value=originalVectorFixture(),bytes=new TextEncoder().encode(JSON.stringify(value,null,2));
+ const created=await f.call("POST","editor",bytes,{name:"own-vector.json",contentType:"application/json"});assert.equal(created.status,201,await created.clone().text());
+ const asset=(await created.json()).data;assert.equal(asset.mimeType,"application/json");
+ const saved=await f.call("GET","editor",null,{id:asset.id});assert.equal(saved.status,200);assert.equal(saved.headers.get("Content-Type"),"application/json");assert.match(saved.headers.get("Content-Security-Policy"),/script-src 'none'/);assert.deepEqual(await saved.json(),value);
+ const duplicate=await f.call("POST","editor",new TextEncoder().encode(JSON.stringify(value)),{name:"same-vector.json",contentType:"application/json"});assert.equal(duplicate.status,200);assert.equal((await duplicate.json()).data.id,asset.id);
+ const notPublic=await publishedMediaRoute(new Request("https://example.test/media/"+asset.id),f.env,"site-default",asset.id);assert.equal(notPublic.status,404);
+ for(const malicious of [{...value,assets:[{p:"https://evil.invalid"}]}, {...value,layers:[{...value.layers[0],ty:2}]}, {arbitrary:"JSON"}]){
+  assert.equal((await f.call("POST","editor",new TextEncoder().encode(JSON.stringify(malicious)),{name:"unsafe.json",contentType:"application/json"})).status,415);
+ }
+ assert.equal(f.files.size,1);assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media").get().n,1);
+});
+
+test('Lottie delivery and publication require the exact owned reachable authored role',async t=>{
+ const {originalVectorFixture}=await import('./helpers/lottie-vector-fixture.mjs');
+ const f=await fixture(t),value=originalVectorFixture();
+ const created=await f.call("POST","editor",new TextEncoder().encode(JSON.stringify(value)),{name:"own-vector.json",contentType:"application/json"});assert.equal(created.status,201);
+ const asset=(await created.json()).data;
+ const node={id:"vector",type:"lottie",metadata:{contentVersion:1},props:{assetId:asset.id,ariaLabel:"Saját animáció",playMode:"manual"},children:[]};
+ const docFor=(n,{reachable=true}={})=>({type:"sanci-page-document",schemaVersion:1,activePageId:"vector-page",pages:{"vector-page":{rootId:"root",nodes:{root:{id:"root",type:"root",children:reachable?[n.id]:[]},[n.id]:n}}}});
+ const persist=(doc,published=true)=>f.db.prepare("INSERT OR REPLACE INTO pages(id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)").run("vector-page","site-default",null,+published,published?JSON.stringify(doc):null,JSON.stringify(doc),"Vector page","vector-page");
+ const media=(site="site-default")=>publishedMediaRoute(new Request("https://example.test/media/"+asset.id),f.env,site,asset.id);
+ const deny=async(label,site)=>{const before={...f.mediaReads};assert.equal((await media(site)).status,404,label);assert.deepEqual(f.mediaReads,before)};
+ const valid=docFor(node);
+ assert.equal(await validatePublicationAssets(f.env.DB,"site-default",valid),null);
+ assert.equal(await validatePublicationAssets(f.env.DB,"other",valid),"MEDIA_NOT_FOUND");
+ persist(valid,false);await deny("draft");
+ for(const bad of [{...node,type:"image"},{...node,type:"custom"},{...node,metadata:{}},{...node,props:{...node.props,playMode:"loop"}},{...node,props:{...node.props,assetId:"",nested:{assetId:asset.id}}}]){
+  const doc=docFor(bad);assert.equal(await validatePublicationAssets(f.env.DB,"site-default",doc),"MEDIA_NOT_FOUND");persist(doc);await deny("wrong role");
+ }
+ persist(docFor(node,{reachable:false}));await deny("detached");
+ persist(docFor({...node,visibility:{desktop:false,tablet:false,mobile:false}}));await deny("hidden on all devices");
+ persist(valid);await deny("cross tenant","other");
+ const ok=await media();assert.equal(ok.status,200);assert.equal(ok.headers.get("Content-Type"),"application/json");assert.match(ok.headers.get("Content-Security-Policy"),/script-src 'none'/);assert.deepEqual(await ok.json(),value);
+ const blocked=await f.call("PATCH","editor",{archived:true},{id:asset.id});assert.equal(blocked.status,409);
+});

@@ -1,0 +1,86 @@
+import {parseLottieVector,LOTTIE_VECTOR_LIMITS} from './lottie-vector.js?v=20261225-vector-v1';
+import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=v';
+const ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_RENDERERS=4;
+const PLAYER_PATH='/assets/vendor/lottie-light-5.13.0/lottie.min.js';
+const PLAYER_INTEGRITY='sha256-lYhDK+wwyO+CALrEpn2KqtiBBHvCpsn6Yk2Q7JZAJBA=';
+let playerPromise;
+const playbackByRoot=new WeakMap();
+function loadPlayer(doc){
+ if(!playerPromise)playerPromise=new Promise((resolve,reject)=>{
+  const script=doc.createElement('script');script.src=PLAYER_PATH;script.integrity=PLAYER_INTEGRITY;script.crossOrigin='anonymous';script.async=true;
+  const fail=()=>{script.remove();playerPromise=null;reject(new Error('Lottie player unavailable'))};
+  script.addEventListener('load',()=>{const player=doc.defaultView?.lottie;if(player?.version!=='5.13.0'||typeof player.loadAnimation!=='function'||typeof player.useWebWorker!=='function')return fail();player.useWebWorker(false);resolve(player)},{once:true});
+  script.addEventListener('error',fail,{once:true});doc.head.append(script);
+ });
+ return playerPromise;
+}
+async function boundedData(response){
+ if(!response.ok||response.headers.get('content-type')?.split(';')[0].trim()!=='application/json')throw new Error('Unsupported media');
+ const size=response.headers.get('content-length');if(size!==null&&Number(size)>LOTTIE_VECTOR_LIMITS.bytes)throw new Error('Media too large');
+ if(!response.body)throw new Error('Media unavailable');
+ const reader=response.body.getReader(),chunks=[];let total=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>LOTTIE_VECTOR_LIMITS.bytes)throw new Error('Media too large');chunks.push(value)}}
+ finally{void reader.cancel().catch(()=>{});}
+ const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
+ return parseLottieVector(bytes);
+}
+export function mountLottieVectors(root,{editor=false,privateMedia=editor,scope=""}={}){
+ if(!root?.isConnected)return ()=>{};
+ const doc=root.ownerDocument,win=doc.defaultView,reduce=win.matchMedia?.('(prefers-reduced-motion: reduce)'),entries=[];
+ let disposed=false,observer=null;
+ let remembered=playbackByRoot.get(root);if(!remembered||remembered.scope!==scope){remembered={scope,keys:new Set()};playbackByRoot.set(root,remembered)}
+ const markPlayed=entry=>{entry.played=true;if(!editor&&entry.key&&remembered.keys.size<64)remembered.keys.add(entry.key)};
+ const runnable=entry=>!disposed&&root.isConnected&&entry.host.isConnected&&!doc.hidden&&!reduce?.matches&&!authorReducedMotion(root);
+ const stop=entry=>{try{entry.player?.goToAndStop(0,true)}catch{}entry.running=false};
+ const syncControl=entry=>{const blocked=reduce?.matches===true||authorReducedMotion(root);entry.button.disabled=blocked||(entry.loading&&!entry.ready);if(blocked)entry.button.setAttribute('aria-description','A mozgás kikapcsolva marad.');else entry.button.removeAttribute('aria-description')};
+ const play=entry=>{
+  if(!entry.player||!entry.ready||!runnable(entry))return false;
+  try{entry.player.setSpeed(siteMotionFactor(root));entry.player.goToAndPlay(0,true);entry.running=true;return true}catch{stop(entry);return false}
+ };
+ const fail=entry=>{if(disposed||!entry.host.isConnected)return;try{entry.player?.destroy()}catch{}entry.player=null;entry.container.replaceChildren();entry.status.textContent='Az animáció nem érhető el.';entry.button.hidden=true;entry.host.dataset.lottieState='unavailable';};
+ const load=async entry=>{
+  if(disposed||entry.loading||entry.player||!entry.host.isConnected)return;entry.loading=true;entry.button.disabled=true;
+  entry.host.dataset.lottieState='loading';
+  try{
+   const url=mediaPath(entry.id,privateMedia);
+   const response=await win.fetch(url,{credentials:privateMedia?'same-origin':'omit',cache:'no-store',redirect:'error',signal:entry.abort.signal});
+   const data=await boundedData(response);
+   if(disposed||!entry.host.isConnected)return;
+   const vendor=await loadPlayer(doc);if(disposed||!entry.host.isConnected)return;
+   const instance=vendor.loadAnimation({container:entry.container,renderer:'svg',loop:false,autoplay:false,animationData:data,rendererSettings:{preserveAspectRatio:'xMidYMid meet'}});
+   entry.player=instance;
+   const ready=()=>{
+    if(disposed||!entry.host.isConnected||entry.ready)return;entry.ready=true;
+    for(const svg of entry.container.querySelectorAll('svg')){svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false')}
+    instance.goToAndStop(0,true);entry.host.dataset.lottieState='ready';entry.status.textContent='';syncControl(entry);
+    if(entry.pendingPlay||(!editor&&entry.autoplay&&entry.visible&&!entry.played)){entry.pendingPlay=false;if(play(entry))markPlayed(entry)}
+   };
+   instance.addEventListener('DOMLoaded',ready);
+   instance.addEventListener('data_failed',()=>fail(entry));
+   instance.addEventListener('error',()=>fail(entry));
+   instance.addEventListener('complete',()=>{entry.running=false});
+   if(instance.isLoaded)ready();
+  }catch{fail(entry)}finally{entry.loading=false}
+ };
+ const hosts=[...root.querySelectorAll('[data-lottie-asset-id]')];
+ if(typeof win.IntersectionObserver==='function')observer=new win.IntersectionObserver(records=>{for(const r of records){const entry=entries.find(x=>x.host===r.target);if(!entry)continue;entry.visible=r.isIntersecting;if(entry.visible){if(entry.ready&&!editor&&entry.autoplay&&!entry.played&&play(entry))markPlayed(entry);else void load(entry)}else if(entry.running)stop(entry)}},{rootMargin:'0px'});
+ for(const host of hosts.slice(0,MAX_RENDERERS)){
+  const id=host.dataset.lottieAssetId,container=host.querySelector('[data-lottie-frame]'),button=host.querySelector('[data-lottie-play]'),status=host.querySelector('[data-lottie-status]');
+  if(!ASSET_ID.test(id||'')||!container||!button||!status)continue;
+  const nodeId=host.closest('[data-node-id]')?.dataset.nodeId;const key=nodeId?nodeId+':'+id:'';
+  const entry={host,id,key,container,button,status,autoplay:host.dataset.lottieMode==='inView',visible:false,loading:false,played:!editor&&Boolean(key&&remembered.keys.has(key)),pendingPlay:false,running:false,ready:false,player:null,abort:new AbortController()};
+  const click=event=>{event.preventDefault();event.stopPropagation();if(!runnable(entry))return;entry.pendingPlay=true;if(entry.ready){entry.pendingPlay=false;if(play(entry))markPlayed(entry)}else void load(entry)};
+  entry.click=click;syncControl(entry);button.addEventListener('click',click);entries.push(entry);observer?.observe(host);
+ }
+ for(const host of hosts.slice(MAX_RENDERERS)){const status=host.querySelector('[data-lottie-status]'),button=host.querySelector('[data-lottie-play]');if(status)status.textContent='Az animációs megjelenítési keret betelt.';if(button)button.hidden=true}
+ const stopAll=()=>{for(const entry of entries){entry.pendingPlay=false;stop(entry)}};
+ const visibility=()=>{if(doc.hidden)stopAll()};
+ const reduceChange=()=>{if(reduce.matches)stopAll();for(const entry of entries)syncControl(entry)};
+ doc.addEventListener('visibilitychange',visibility);reduce?.addEventListener?.('change',reduceChange);
+ const cleanup=()=>{if(disposed)return;disposed=true;observer?.disconnect();doc.removeEventListener('visibilitychange',visibility);reduce?.removeEventListener?.('change',reduceChange);win.removeEventListener('pagehide',cleanup);
+  for(const entry of entries){entry.abort.abort();entry.button.removeEventListener('click',entry.click);try{entry.player?.destroy()}catch{}entry.container.replaceChildren()}
+ };
+ win.addEventListener('pagehide',cleanup,{once:true});return cleanup;
+}

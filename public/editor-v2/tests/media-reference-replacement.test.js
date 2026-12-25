@@ -124,3 +124,12 @@ test('individual authored TikTok cover can be replaced without changing source; 
  const {document:profileDoc,page:profilePage}=fixture();add(profilePage,'iframe',{metadata:{contentVersion:1},props:{embedProvider:'tiktok-profile',source:'https://www.tiktok.com/@sanci9517',posterAssetId:OLD}});
  assert.equal(scanMediaReferenceReplacement(profileDoc,OLD).eligible,false);
 });
+
+test('authored Lottie asset replacement is animation-only, same-site and leaves accessible content intact',()=>{
+ const {document,page}=fixture(),node=add(page,'lottie',{metadata:{contentVersion:1},props:{assetId:OLD,ariaLabel:'Saját animáció',playMode:'inView',frameRatio:'portrait'}});
+ const plan=scanMediaReferenceReplacement(document,OLD);assert.equal(plan.eligible,true);assert.equal(plan.family,'animation');assert.deepEqual(plan.mimes,['application/json']);
+ deny(document,applyPayload(document,OLD,{mimeType:'image/png'}),/megfelelő típusú/);
+ deny(document,applyPayload(document,OLD,{mimeType:'application/json',siteId:'site-b'}),/megfelelő típusú/);
+ assert.deepEqual(replacePageMediaReferences(document,applyPayload(document,OLD,{mimeType:'application/json'})),{count:1,nodes:1});
+ assert.deepEqual(document.pages[page.id].nodes[node.id].props,{assetId:NEW,ariaLabel:'Saját animáció',playMode:'inView',frameRatio:'portrait'});
+});

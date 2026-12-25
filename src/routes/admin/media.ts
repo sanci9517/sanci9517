@@ -6,6 +6,7 @@ import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../..
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import type { Env } from "../../types/env";
 import { normalizeCardContent } from "../../../public/editor-v2/core/card-content.js";
+import { lottieIssue } from "../../../public/editor-v2/core/authored-lottie.js";
 import { CONTENT_TYPES, IMAGE_MIMES, isAuthoredContent, safeMediaUrl, providerPosterAssetId } from "../../../public/editor-v2/core/authored-content.js";
 import { creatorWidgetRenderedImageReference } from "../../../public/editor-v2/core/authored-creator-widgets.js";
 import { isLeafType } from "../../../public/editor-v2/core/schema.js";
@@ -15,6 +16,7 @@ import { prepareRetentionRequest, prepareRetentionCancellation } from "../../cor
 import { retentionQueries } from "../../core/media-retention-queries.js";
 import { mediaReferenceSql, mediaLibraryReferenceSql, mediaLibraryArchiveGuard } from "../../core/media-reference-sql.js";
 import { SCHEDULE_ARTWORK_ARCHIVE_GUARD,SCHEDULE_ARTWORK_ASSET_MATCH,SCHEDULE_ARTWORK_MALFORMED_PRESENT } from "../../core/schedule-artwork.ts";
+import { parseLottieVector,LOTTIE_VECTOR_LIMITS } from "../../../public/editor-v2/core/lottie-vector.js";
 import { sanitizeSvg } from "../../core/sanitize-svg.ts";
 
 // Keep playable uploads inside the existing low-cost, application-level cap.
@@ -37,8 +39,8 @@ type MediaRow = {
 };
 
 const PLAYABLE_MIMES = ["audio/mpeg", "audio/ogg", "audio/wav", "video/webm"] as const;
-const PUBLIC_MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES, "text/vtt", "font/woff2"] as const;
-const MEDIA_MIMES = [...PUBLIC_MEDIA_MIMES] as const;
+const PUBLIC_MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES, "text/vtt", "font/woff2", "application/json"] as const;
+const MEDIA_MIMES = PUBLIC_MEDIA_MIMES; // JSON is a validated, typed Lottie vector only
 const MEDIA_ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fontAssetId=(value:unknown):string|null=>typeof value==='string'?value.match(/^media:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i)?.[1]?.toLowerCase()||null:null;
 const WEBVTT_LANGUAGE = /^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
@@ -50,6 +52,11 @@ function normalizedMediaFile(input: Uint8Array): { bytes: Uint8Array; mime: stri
     return bytes ? { bytes, mime: "image/svg+xml" } : null;
   }
   if (isWebVtt(input)) return { bytes: input, mime: "text/vtt" };
+  if(/^\s*\{/.test(prefix)){
+    if(input.byteLength>LOTTIE_VECTOR_LIMITS.bytes)return null;
+    try{return {bytes:new TextEncoder().encode(JSON.stringify(parseLottieVector(input))),mime:"application/json"}}catch{return null}
+  }
+
   const bytes = input;
   const mime = binaryMediaMime(bytes);
   return mime ? { bytes, mime } : null;
@@ -584,6 +591,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
     };
     const renderedReference = (path: string): boolean => {
       if (!publicOnly) return true;
+      if (mime === "application/json") return nodeId !== page.rootId && path === "props.assetId" && node.type === "lottie" && node.metadata?.contentVersion === 1 && !lottieIssue("lottie", props);
       if (nodeId === page.rootId) return renderedBackground(path) && compatible("image") || renderedFont(path);
       // Legacy media renderers resolve the same shared asset IDs without a
       // contentVersion marker. Public delivery must match that rendered path,
@@ -1187,7 +1195,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       "X-Content-Type-Options": "nosniff",
       "Content-Disposition": "inline"
     };
-    if(row.mime_type==="image/svg+xml")headers["Content-Security-Policy"]="default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    if(row.mime_type==="image/svg+xml"||row.mime_type==="application/json")headers["Content-Security-Policy"]="default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
     return new Response(object.body, { headers });
   }
   if (request.method === "PATCH") {
@@ -1489,6 +1497,6 @@ export async function publishedMediaRoute(request: Request, env: Env, siteId: st
     "Content-Disposition": "inline",
     "Content-Length": String(objectSize)
   });
-  if(row.mime_type==="image/svg+xml")headers.set("Content-Security-Policy","default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  if(row.mime_type==="image/svg+xml"||row.mime_type==="application/json")headers.set("Content-Security-Policy","default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   return new Response(body, { headers });
 }

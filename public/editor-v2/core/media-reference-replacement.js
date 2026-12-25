@@ -1,7 +1,7 @@
 /* One-page, draft-only media reference replacement plan. Not a binary repair,
  * cross-page migration, string search/replace, or publishing operation. */
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=u';
-import {IMAGE_MIMES,PLAYABLE_MEDIA_MIMES} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=u';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=v';
+import {IMAGE_MIMES,PLAYABLE_MEDIA_MIMES} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=v';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 const MAX_VISITS=20000,MAX_DEPTH=24,MAX_REFERENCES=200,MAX_SOURCES=200;
@@ -18,7 +18,7 @@ const UUID_LIKE=new RegExp(UUID_PATTERN,'ig');
 const own=(record,key)=>record&&Object.hasOwn(record,key)?record[key]:undefined;
 const isRecord=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const canonicalId=value=>typeof value==='string'&&MEDIA_ASSET_ID.test(value)?value.toLowerCase():null;
-const mimesFor=family=>family==='image'?IMAGE_MIMES:PLAYABLE_MEDIA_MIMES[family]||[];
+const mimesFor=family=>family==='animation'?['application/json']:family==='image'?IMAGE_MIMES:PLAYABLE_MEDIA_MIMES[family]||[];
 const pathKey=path=>JSON.stringify(path);
 const pathName=path=>path.reduce((text,key)=>typeof key==='number'?`${text}[${key+1}]`:text?`${text}.${key}`:key,'');
 function valuesAt(node,path){let current=node;for(const key of path){if(!current||typeof current!=='object'||!Object.hasOwn(current,key))return undefined;current=current[key]}return current;}
@@ -36,6 +36,7 @@ function allowedFields(node,page){
   if(node.type==='video')imagePair(['props'],'posterAssetId','poster','image');
   if(node.type==='card'&&node.metadata?.cardContentVersion===1&&node.props?.cardContent?.version===1)imagePair(['props','cardContent'],'imageAssetId','imageSrc');
   const authored=node.metadata?.contentVersion===1;
+  if(authored&&node.type==='lottie')add(['props','assetId'],'animation','id');
   if(authored&&node.type==='iframe'&&node.props?.embedProvider==='tiktok')add(['props','posterAssetId'],'image','id');
   if(node.type==='icon')add(['props','iconAssetId'],'image','id');
   if(authored&&REPEATERS.has(node.type)&&Array.isArray(node.props?.items)&&node.props.items.length<=40){
