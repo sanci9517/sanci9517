@@ -174,8 +174,10 @@
     },
     {
       "id": "WEB-020",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-creator-form-scope-2026-12-25.md"
+      ]
     },
     {
       "id": "WEB-021",
