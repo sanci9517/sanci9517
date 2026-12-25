@@ -660,10 +660,17 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  const FORM_UPLOAD_MIMES=['image/jpeg','image/png','image/webp','application/pdf'];
  const FORM_UPLOAD_MAX_BYTES=5*1024*1024;
  const FORM_UPLOAD_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ function publicFormsUrl(formId,pageId){
+  if(creatorSnapshot&&!creatorPublicScope)throw new Error('form-scope-unavailable');
+  const endpoint=creatorSnapshot?creatorPublicScope+'/published-forms':'/api/public/forms';
+  return endpoint+'?formId='+encodeURIComponent(formId)+'&pageId='+encodeURIComponent(pageId);
+ }
  function formUploadUrl(formId,pageId,fieldId,upload){
   const query=new URLSearchParams({formId,pageId,fieldId});
   if(upload)query.set('uploadId',upload.uploadId);
-  return '/api/public/forms/uploads?'+query.toString();
+  if(creatorSnapshot&&!creatorPublicScope)throw new Error('form-scope-unavailable');
+  const endpoint=creatorSnapshot?creatorPublicScope+'/published-form-uploads':'/api/public/forms/uploads';
+  return endpoint+'?'+query.toString();
  }
  async function discardPublicFormUpload(formId,pageId,fieldId,upload){
   if(!upload?.uploadId||!upload?.uploadToken)return false;
@@ -792,7 +799,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   const showError=(retryable=true)=>{if(!mount.isConnected)return;mount.removeAttribute('aria-busy');setPublicFormState(mount,'error');mount.replaceChildren();const message=document.createElement('p');message.setAttribute('role','status');message.textContent='Az űrlap most nem érhető el. Próbáld újra később.';mount.append(message);if(retryable){const retry=document.createElement('button');retry.type='button';retry.className='creator-form-retry';retry.textContent='Űrlap újrapróbálása';retry.addEventListener('click',()=>{if(!mount.isConnected)return;delete mount.dataset.formInitialized;void activatePublicForms(host)});mount.append(retry)}};
   if(!/^[0-9a-f-]{36}$/i.test(formId||'')||!/^[0-9a-f-]{36}$/i.test(pageId||'')){showError(false);return}
   try{
-   const response=await fetch('/api/public/forms?formId='+encodeURIComponent(formId)+'&pageId='+encodeURIComponent(pageId),{cache:'no-store',credentials:'same-origin'});
+   const response=await fetch(publicFormsUrl(formId,pageId),{cache:'no-store',credentials:'same-origin'});
    const payload=await response.json().catch(()=>null);
    if(!response.ok||payload?.ok!==true||!Array.isArray(payload.data?.definition?.fields)||!Number.isSafeInteger(payload.data.version)||payload.data.version<1)throw new Error('form-load-failed');
    if(!mount.isConnected)return;
@@ -1045,7 +1052,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
      const values=Object.fromEntries([...fieldControls].filter(([id])=>!fieldWrappers.get(id)?.hidden).map(([id,control])=>{const field=definition.fields.find(candidate=>candidate.id===id);return [id,field?.type==='file'?(uploadIds.has(id)?[uploadIds.get(id)]:[]):control.classList?.contains('creator-form-radio-group')?(control.querySelector('input:checked')?.value||''):control.classList?.contains('creator-form-checkbox-group')?[...control.querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value):control.type==='checkbox'?control.checked:control.value]}));
      const fingerprint=JSON.stringify({values,consentAccepted:consent.checked});
      if(!pendingSubmission||pendingSubmission.fingerprint!==fingerprint)pendingSubmission={fingerprint,key:crypto.randomUUID()};
-     const result=await fetch('/api/public/forms?formId='+encodeURIComponent(formId)+'&pageId='+encodeURIComponent(pageId),{
+     const result=await fetch(publicFormsUrl(formId,pageId),{
       method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Idempotency-Key':pendingSubmission.key,'X-Form-Version':String(formVersion)},
       body:JSON.stringify({values,...(definition.fields.some(field=>field.type==='file')?{uploads}:{}),consentAccepted:consent.checked,website:trap.value})
      });

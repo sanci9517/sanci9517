@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { publicFormRoute } from "../src/routes/public/forms.ts";
+import { publicFormRoute, creatorFormScope } from "../src/routes/public/forms.ts";
 import { publicFormUploadRoute } from "../src/routes/public/form-uploads.ts";
 import { normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 import { DEFAULT_SITE_ID } from "../src/core/site-context.ts";
@@ -27,11 +27,14 @@ const definition = {
   retentionDays: 30
 };
 
-function makeDb({ published = true } = {}) {
+function makeDb({ published = true, targetSite = DEFAULT_SITE_ID } = {}) {
+  const siteId = targetSite;
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys=ON;");
   db.exec(`
-    CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active');
+    CREATE TABLE sites(id TEXT PRIMARY KEY,slug TEXT UNIQUE,name TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active');
+    CREATE TABLE audit_log(entity_id TEXT,action TEXT);
+    CREATE TABLE site_domains(hostname TEXT,site_id TEXT,status TEXT,verified_at TEXT);
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL,display_name TEXT NOT NULL,role TEXT NOT NULL,is_active INTEGER NOT NULL);
     CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,is_published INTEGER NOT NULL DEFAULT 0,archived_at TEXT,
       published_revision_id TEXT,published_content_json TEXT);
@@ -63,12 +66,14 @@ function makeDb({ published = true } = {}) {
     beforeBatch: null,
     beforeRun: null,
     beforeDiscard: null,
+    beforeCurrentRead: null,
     prepare(query) {
       const statement = db.prepare(query);
       let values = [];
       const prepared = {
         bind(...args) { values = args; return prepared; },
         async first() {
+          if (query.startsWith("SELECT 1 AS active WHERE") && binding.beforeCurrentRead) { const race=binding.beforeCurrentRead;binding.beforeCurrentRead=null;race(); }
           if (query.startsWith("UPDATE form_submission_uploads SET expires_at=CURRENT_TIMESTAMP") && binding.beforeDiscard) {
             const race = binding.beforeDiscard; binding.beforeDiscard = null; race();
           }
@@ -524,4 +529,64 @@ test("revoked page binding closes public Form and upload routes until explicit r
   assert.deepEqual(JSON.parse(submission.values_json).attachment, [currentReference.uploadId]);
   assert.deepEqual(events.filter(([kind]) => kind === "put").map(([kind, key]) => kind), ["put", "put"]);
   assert.equal(events.some(([kind]) => kind === "delete"), false);
+});
+
+test("Creator slug and verified platform host are fenced at the exact public Form read, submission and private upload boundary",async t=>{
+ const creator='creator_fixture',slug='fixture',origin='https://creator.test',path=origin+'/creator/'+slug;
+ const setup=()=>{
+  const {db,binding}=makeDb({targetSite:creator});
+  db.prepare('UPDATE sites SET slug=? WHERE id=?').run(slug,creator);
+  db.prepare("INSERT INTO sites(id,slug,name) VALUES(?,'platform','Platform')").run(DEFAULT_SITE_ID);
+  db.prepare("INSERT INTO audit_log VALUES(?,'creator.register')").run(creator);
+  db.prepare("INSERT INTO site_domains VALUES('creator.test',?,'verified',CURRENT_TIMESTAMP)").run(DEFAULT_SITE_ID);
+  const objects=new Map(),{env,events}=uploadEnv(binding,objects);
+  Object.assign(env,{CREATOR_SIGNUP_ORIGIN:origin,SITE_HOST_BINDINGS:JSON.stringify({'creator.test':DEFAULT_SITE_ID}),SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled'});
+  const request=(source,isUpload=false)=>{
+   const url=new URL(source.url);return new Request(path+(isUpload?'/published-form-uploads':'/published-forms')+url.search,source);
+  };
+  const uploadSource=()=>uploadRequest({bytes:pngBytes(),name:'race.png',type:'image/png'});
+  const upload=()=>{const req=request(uploadSource(),true);const scope=creatorFormScope(req,env,creator,slug,true);assert.ok(scope);return publicFormUploadRoute(req,env,creator,scope);};
+  const move=()=>db.prepare('UPDATE sites SET slug=? WHERE id=?').run('moved',creator);
+  return {db,binding,env,objects,events,request,upload,move};
+ };
+ await t.test("GET final SELECT rejects a remapped slug or withdrawn platform domain",async t=>{
+  for(const revoke of ['slug','host','registration']){
+   const {db,binding,env,move}=setup();t.after(()=>db.close());
+   const req=new Request(path+'/published-forms?formId='+formId+'&pageId='+pageId);
+   const scope=creatorFormScope(req,env,creator,slug,false);assert.ok(scope);
+   for(const suffix of ['&formId='+formId,'&siteId='+creator,'&ignored=1'])assert.equal(creatorFormScope(new Request(req.url+suffix),env,creator,slug,false),null);
+   assert.equal(creatorFormScope(new Request(req.url.replace('https://','http://')),env,creator,slug,false),null);
+   assert.equal((await publicFormRoute(req,env,creator,scope)).status,200);
+   binding.beforeCurrentRead=revoke==='slug'?move:revoke==='host'?()=>db.prepare("UPDATE site_domains SET status='pending'").run():()=>db.prepare("DELETE FROM audit_log").run();
+   assert.equal((await publicFormRoute(req,env,creator,scope)).status,404);
+  }
+ });
+ await t.test("renaming at submission batch cannot charge or attach a pending upload",async t=>{
+  const {db,binding,env,objects,upload,request,move}=setup();t.after(()=>db.close());
+  const response=await upload();assert.equal(response.status,200);const data=(await response.json()).data;
+  const req=request(jsonRequest({uploads:[{fieldId:'attachment',uploadId:data.uploadId,uploadToken:data.uploadToken}]}));
+  const scope=creatorFormScope(req,env,creator,slug,false);assert.ok(scope);binding.beforeBatch=move;
+  const result=await publicFormRoute(req,env,creator,scope);assert.equal(result.status,409);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM form_submissions').get().n,0);
+  assert.equal(db.prepare('SELECT submission_id FROM form_submission_uploads').get().submission_id,null);
+  assert.equal(db.prepare('SELECT attempts FROM form_submission_rate_limits').get().attempts,1);
+  assert.equal(objects.size,1);
+ });
+ await t.test("remapping before metadata or during R2 never returns a stale bearer",async t=>{
+  for(const stage of ['metadata','r2']){
+   const {db,binding,env,upload,move,objects}=setup();t.after(()=>db.close());
+   if(stage==='metadata')binding.beforeRun=move;else{const put=env.MEDIA.put;env.MEDIA.put=async(...args)=>{await put(...args);move()};}
+   const response=await upload();assert.equal(response.status,409);assert.equal((await response.json()).data,undefined);
+   const count=stage==='metadata'?0:1;assert.equal(objects.size,count);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM form_submission_uploads').get().n,count);
+  }
+ });
+ await t.test("a stale registered-path discard cannot invalidate or delete the pending object",async t=>{
+  const {db,binding,env,request,upload,objects,events,move}=setup();t.after(()=>db.close());
+  const response=await upload();assert.equal(response.status,200);const data=(await response.json()).data;
+  const req=request(discardRequest(data),true),scope=creatorFormScope(req,env,creator,slug,true);assert.ok(scope);
+  const before=db.prepare('SELECT expires_at FROM form_submission_uploads').get().expires_at;binding.beforeDiscard=move;
+  assert.equal((await publicFormUploadRoute(req,env,creator,scope)).status,404);
+  assert.equal(db.prepare('SELECT expires_at FROM form_submission_uploads').get().expires_at,before);
+  assert.equal(objects.size,1);assert.equal(events.some(([kind])=>kind==='delete'),false);
+ });
 });

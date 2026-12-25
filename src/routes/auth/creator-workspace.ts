@@ -1,6 +1,8 @@
 import {creatorSchedulePublication} from './creator-schedule-publication';
 import {publicScheduleRoute} from "../public/schedule";
 import {publicYoutubeFeed} from "../public/youtube-feed";
+import {creatorFormScope,publicFormRoute} from "../public/forms";
+import {publicFormUploadRoute} from "../public/form-uploads";
 import {creatorLiveRoute} from "../public/creator-live";
 import {adminPresentationRoute} from '../admin/presentation';
 import {loadPresentation} from '../../core/site-presentation';
@@ -732,7 +734,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
  // Only the precise read-only descriptor query is allowed on the public font route.
  const publicFontDescriptor=request.method==='GET'&&/^\/creator\/[a-z0-9-]+\/published-media\/[0-9a-f-]{36}$/.test(url.pathname)&&url.searchParams.size===1&&url.searchParams.get('fontDescriptor')==='1';
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!publicFontDescriptor&&!['/document','/editor','/editor-schedule','/published-schedule','/published-youtube-feed','/published-live','/media','/preview','/page-management','/editor-templates','/editor-components','/forms','/navigation','/editor-preferences'].some(path=>url.pathname.endsWith(path)))||
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!publicFontDescriptor&&!['/document','/editor','/editor-schedule','/published-schedule','/published-youtube-feed','/published-live','/published-forms','/published-form-uploads','/media','/preview','/page-management','/editor-templates','/editor-components','/forms','/navigation','/editor-preferences'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
@@ -747,6 +749,16 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
    const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicLive[1]).first<{id:string}>();
    if(!site)return unavailable();
    return creatorLiveRoute(request,env,site.id,undefined,{creatorSlug:publicLive[1]});
+  }
+  const publicForms=path.match(/^\/creator\/([a-z0-9-]+)\/(published-forms|published-form-uploads)$/);
+  if(publicForms&&handle(publicForms[1])){
+   const uploads=publicForms[2]==='published-form-uploads';
+   if(!(uploads?['POST','DELETE']:['GET','POST']).includes(request.method))return error('METHOD_NOT_ALLOWED',405);
+   const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicForms[1]).first<{id:string}>();
+   if(!site)return unavailable();
+   const scope=creatorFormScope(request,env,site.id,publicForms[1],uploads);
+   if(!scope)return unavailable();
+   return uploads?publicFormUploadRoute(request,env,site.id,scope):publicFormRoute(request,env,site.id,scope);
   }
   const publicCalendar=path.match(/^\/creator\/([a-z0-9-]+)\/published-schedule$/);
   if(publicCalendar&&handle(publicCalendar[1])&&request.method==='GET'){

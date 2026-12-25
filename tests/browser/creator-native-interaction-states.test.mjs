@@ -16,7 +16,7 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
  // Match the already deployed library schema; the November snapshot predates
  // these changes. Run real migration statements, including complete triggers,
  // only against isolated Miniflare D1. Never omit reference guards.
- for(const migration of ['0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0075_admin_ui_preferences.sql','0076_media_rights_metadata.sql','0077_media_rights_lifecycle.sql','0078_media_asset_caption.sql','0079_media_font_face_descriptors.sql']){
+ for(const migration of ['0033_forms_submission_uploads.sql','0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0075_admin_ui_preferences.sql','0076_media_rights_metadata.sql','0077_media_rights_lifecycle.sql','0078_media_asset_caption.sql','0079_media_font_face_descriptors.sql']){
   const source=readFileSync('scripts/pending/'+migration,'utf8').split('\n').filter(line=>!line.trimStart().startsWith('--')).join('\n');
   for(const sql of source.split(/\n(?=(?:CREATE|ALTER)\s)/).map(s=>s.trim()).filter(Boolean))await DB.prepare(sql).run();
   await DB.prepare('INSERT OR IGNORE INTO d1_migrations(name) VALUES(?)').bind(migration).run();
@@ -28,7 +28,7 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
- CREATOR_TURNSTILE_KEY:'fixture',CREATOR_TURNSTILE_SECRET:crypto.randomUUID(),CREATOR_SIGNUP_LIMIT:'3'};
+ SESSION_SECRET:crypto.randomUUID(),CREATOR_TURNSTILE_KEY:'fixture',CREATOR_TURNSTILE_SECRET:crypto.randomUUID(),CREATOR_SIGNUP_LIMIT:'3'};
  await DB.prepare("INSERT INTO sites(id,slug,name) VALUES('site-default','first','First')").run();
  await DB.prepare("INSERT INTO site_domains(hostname,site_id,status,verified_at,verification_method) VALUES('platform.test','site-default','verified',CURRENT_TIMESTAMP,'fixture')").run();
  const pw=crypto.randomUUID();
@@ -57,7 +57,7 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
    const r=route.request();
    if(r.url().startsWith('https://challenges.cloudflare.com/'))return route.fulfill({contentType:'text/javascript',body:"document.querySelector('.cf-turnstile').innerHTML='<input type=hidden name=cf-turnstile-response value=test>'"});
    assert.ok([origin,'https://qatesta.test','https://qatestb.test'].includes(new URL(r.url()).origin),'No request to live services');
-   const res=/^\/(editor-v2|assets)\//.test(new URL(r.url()).pathname)?await env.ASSETS.fetch(r.url()):await worker.fetch(new Request(r.url(),{method:r.method(),headers:await r.allHeaders(),body:r.postDataBuffer()}),env,{});
+   const res=/^\/(editor-v2|assets)\//.test(new URL(r.url()).pathname)?await env.ASSETS.fetch(r.url()):await worker.fetch(new Request(r.url(),{method:r.method(),headers:{...await r.allHeaders(),'CF-Connecting-IP':'203.0.113.99'},body:r.postDataBuffer()}),env,{});
    await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});
   });
   return context;
@@ -94,7 +94,7 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
  // site-scoped public Forms route; never modify production DNS or bindings.
  const bindings={'platform.test':'site-default'};
  for(const f of fixtures){const row=await DB.prepare('SELECT id FROM sites WHERE slug=?').bind(f.slug).first();f.siteId=row.id;f.domain=f.slug+'.test';bindings[f.domain]=row.id;await DB.prepare("INSERT INTO site_domains(hostname,site_id,status,verified_at,verification_method) VALUES(?,?,'verified',CURRENT_TIMESTAMP,'fixture')").bind(f.domain,row.id).run();
-  const definition={schemaVersion:12,name:'Choices '+f.slug,fields:[{id:'choice',type:'radio',label:'Mode',required:true,options:['One','Two'],defaultValue:'Two'},{id:'updates',type:'checkbox',label:'Updates',required:false},{id:'topics',type:'checkbox_group',label:'Topics',required:false,options:['A','B']}],consent:{text:'Consent '+f.slug,version:'v1',privacyUrl:'https://'+f.domain+'/privacy'},successMessage:'Thanks',retentionDays:30};
+  const definition={schemaVersion:12,name:'Choices '+f.slug,fields:[{id:'choice',type:'radio',label:'Mode',required:true,options:['One','Two'],defaultValue:'Two'},{id:'updates',type:'checkbox',label:'Updates',required:false},{id:'topics',type:'checkbox_group',label:'Topics',required:false,options:['A','B']},{id:'attachment',type:'file',label:'Attachment',required:false}],consent:{text:'Consent '+f.slug,version:'v1',privacyUrl:'https://'+f.domain+'/privacy'},successMessage:'Thanks',retentionDays:30};
   const created=await direct(f.ctx,'/creator/'+f.slug+'/forms','POST',{action:'create',definition});assert.equal(created.status,200,await created.clone().text());const data=(await created.json()).data;f.formId=data.id;const published=await direct(f.ctx,'/creator/'+f.slug+'/forms','POST',{action:'publish',formId:f.formId,expectedVersion:data.currentVersion});assert.equal(published.status,200,await published.text());
  }
  env.SITE_HOST_BINDINGS=JSON.stringify(bindings);
@@ -116,18 +116,65 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
   await stateStyle(p,f.form,'checked',f.tabColor);const formNode=p.locator('.node[data-node-id="'+f.form+'"]');const consentPreview=formNode.locator('.creator-form-consent');await expectBg(consentPreview,f.tabRgb);assert.equal(await consentPreview.locator('input').isChecked(),true);assert.equal(await consentPreview.locator('input').isDisabled(),true);assert.equal(await consentPreview.locator('input').getAttribute('name'),null);
   await persist(p,f.slug,false);const row=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=?').bind(f.pageId).first();assert.equal(row.published_content_json,null);const nodes=JSON.parse(row.content_json).pages[f.pageId].nodes;assert.equal(nodes[f.button].props.disabled,true);assert.equal(nodes[f.button].props.href,'/'+f.slug);assert.equal(nodes[f.button].states.disabled.desktop.backgroundColor,f.buttonColor);assert.equal(nodes[f.tabs].states.selected.desktop.backgroundColor,f.tabColor);assert.equal(nodes[f.image].states['media-error'].desktop.backgroundColor,f.buttonColor);assert.equal(JSON.stringify(nodes[f.image]).includes('data-creator-media-state'),false);assert.equal(nodes[f.form].props.formId,f.formId);assert.equal(nodes[f.form].states.checked.desktop.backgroundColor,f.tabColor);assert.equal(JSON.stringify(nodes[f.form]).includes('formCheckedPreview'),false);
   await p.reload();await btn.waitFor();await select(p,f.form);await p.locator('#inspectorTabContent').click();await p.waitForFunction(name=>document.querySelector('.creator-form-appearance-preview h2')?.textContent===name,'Choices '+f.slug);await expectBg(formNode.locator('label.creator-form-radio-option').filter({hasText:'Two'}),f.tabRgb);assert.equal(await formNode.locator('label.creator-form-consent input').isChecked(),false);await expectBg(btn,f.buttonRgb);await expectBg(tabNode.getByRole('tab',{selected:true}),f.tabRgb);
-  const preview=await f.ctx.newPage();await preview.goto(origin+'/creator/'+f.slug+'/preview?pageId='+f.pageId);const previewButton=preview.locator('.visual-editor-node[data-node-id="'+f.button+'"]');await previewButton.waitFor();assert.equal(await previewButton.isDisabled(),true);await expectBg(previewButton,f.buttonRgb);const previewImage=preview.locator('.visual-editor-node[data-node-id="'+f.image+'"]');await previewImage.scrollIntoViewIfNeeded();await expectBg(previewImage,f.buttonRgb);assert.equal(await previewImage.getAttribute('data-creator-media-state'),'error');await preview.close();
+  const preview=await f.ctx.newPage();const previewRequests=[];preview.on('request',r=>{if(/published-forms|published-form-uploads|api\/public\/forms/.test(r.url()))previewRequests.push(r.url())});const previewResponse=await preview.goto(origin+'/creator/'+f.slug+'/preview?pageId='+f.pageId);assert.ok(!(await previewResponse.allHeaders())['content-security-policy'].includes('published-forms'));const previewButton=preview.locator('.visual-editor-node[data-node-id="'+f.button+'"]');await previewButton.waitFor();assert.equal(await previewButton.isDisabled(),true);await expectBg(previewButton,f.buttonRgb);const previewImage=preview.locator('.visual-editor-node[data-node-id="'+f.image+'"]');await previewImage.scrollIntoViewIfNeeded();await expectBg(previewImage,f.buttonRgb);assert.equal(await previewImage.getAttribute('data-creator-media-state'),'error');await preview.getByText('Az űrlap beküldése előnézetben ki van kapcsolva.',{exact:true}).waitFor();assert.deepEqual(previewRequests,[]);await preview.close();assert.equal((await worker.fetch(new Request(origin+'/creator/'+f.slug+'/published-forms?formId='+f.formId+'&pageId='+f.pageId),env,{})).status,404);
   const guest=await pv.goto(origin+'/'+f.slug);assert.ok(guest.status()===200||guest.status()===404);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]').count(),0,'private draft not publicly visible');
  }
  assert.equal((await direct(b,'/creator/qatesta/document?pageId='+fixtures[0].pageId)).status,403);assert.equal((await direct(a,'/creator/qatestb/document?pageId='+fixtures[1].pageId)).status,403);assert.equal((await direct(b,'/creator/qatestb/forms?formId='+fixtures[0].formId)).status,404);assert.equal((await direct(a,'/creator/qatesta/forms?formId='+fixtures[1].formId)).status,404);
  for(const f of fixtures){await persist(f.p,f.slug,true);for(const width of [1366,768,390]){await pv.setViewportSize({width,height:900});assert.equal((await pv.goto(origin+'/'+f.slug)).status(),200);const disabled=pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]');await disabled.waitFor();assert.equal(await disabled.isDisabled(),true);assert.equal(await disabled.getAttribute('href'),null);await expectBg(disabled,f.buttonRgb);const group=pv.locator('.visual-editor-node[data-node-id="'+f.tabs+'"]');await expectBg(group.getByRole('tab',{selected:true}),f.tabRgb);const image=pv.locator('.visual-editor-node[data-node-id="'+f.image+'"]');await image.scrollIntoViewIfNeeded();await expectBg(image,f.buttonRgb);assert.equal(await image.getAttribute('data-creator-media-state'),'error');const other=fixtures.find(x=>x!==f);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+other.button+'"]').count(),0);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+other.image+'"]').count(),0);}}
  for(const f of fixtures){const row=await DB.prepare('SELECT published_slug FROM pages WHERE id=? AND site_id=?').bind(f.pageId,f.siteId).first();assert.ok(row.published_slug);const other=fixtures.find(x=>x!==f);
-  // Formerly published form snapshot must be accessed through its verified
-  // host; a foreign page/form UUID remains denied even with a valid host.
+  // The ordinary verified host stays usable, but never authorizes foreign
+  // IDs or the platform default host. Registered slug routing is separate.
   const formUrl='https://'+f.domain+'/api/public/forms?formId='+f.formId+'&pageId='+f.pageId;assert.equal((await worker.fetch(new Request(formUrl),env,{})).status,200);assert.equal((await worker.fetch(new Request(origin+'/api/public/forms?formId='+f.formId+'&pageId='+f.pageId),env,{})).status,404,'platform default host cannot read foreign Creator form');assert.equal((await worker.fetch(new Request('https://'+other.domain+'/api/public/forms?formId='+f.formId+'&pageId='+f.pageId),env,{})).status,404);
   for(const width of [1366,768,390]){await pv.setViewportSize({width,height:900});assert.equal((await pv.goto('https://'+f.domain+'/p/'+row.published_slug)).status(),200);const form=pv.locator('.visual-editor-node[data-node-id="'+f.form+'"] > .creator-public-form > form.creator-form');await form.waitFor();const on=form.locator('label.creator-form-radio-option').filter({hasText:'Two'}),off=form.locator('label.creator-form-radio-option').filter({hasText:'One'}),checkbox=form.locator('label.creator-form-checkbox'),option=form.locator('label.creator-form-checkbox-option').first(),consent=form.locator('label.creator-form-consent');await expectBg(on,f.tabRgb);assert.notEqual(await off.evaluate(el=>getComputedStyle(el).backgroundColor),f.tabRgb);assert.equal(await consent.locator('input').isChecked(),false);await off.locator('input').check();await expectBg(off,f.tabRgb);assert.notEqual(await on.evaluate(el=>getComputedStyle(el).backgroundColor),f.tabRgb);await checkbox.locator('input').check();await expectBg(checkbox,f.tabRgb);await checkbox.locator('input').uncheck();await option.locator('input').check();await expectBg(option,f.tabRgb);await option.locator('input').uncheck();await consent.locator('input').check();await expectBg(consent,f.tabRgb);await consent.locator('input').uncheck();assert.notEqual(await consent.evaluate(el=>getComputedStyle(el).backgroundColor),f.tabRgb);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+other.form+'"]').count(),0);}
   const submissions=await DB.prepare('SELECT COUNT(*) AS n FROM form_submissions WHERE site_id=? AND form_id=?').bind(f.siteId,f.formId).first();assert.equal(submissions.n,0,'native selection and preview do not submit or mutate consent records');
+  const pathScope=origin+'/creator/'+f.slug;
+  const formQuery='?formId='+f.formId+'&pageId='+f.pageId;
+  const pathForm=pathScope+'/published-forms'+formQuery, uploadUrl=pathScope+'/published-form-uploads'+formQuery+'&fieldId=attachment';
+  const req=(url,options={},override=env)=>worker.fetch(new Request(url,options),override,{});
+  const get=await req(pathForm);assert.equal(get.status,200,await get.clone().text());assert.equal((await get.json()).data.definition.name,'Choices '+f.slug);
+  for(const bad of [origin+'/creator/'+other.slug+'/published-forms'+formQuery,pathForm+'&formId='+other.formId,pathForm+'&siteId='+other.siteId,pathForm.replace('/published-forms','/published-forms/'),'https://'+f.domain+'/creator/'+f.slug+'/published-forms'+formQuery])assert.equal((await req(bad)).status,404,bad);
+  // Exact CSP paths, no generic platform API fallback, no public form reads
+  // from a private draft. Browser requests, not only direct route probes.
+  const pathRequests=[];
+  const observed=r=>{if(/(?:published-forms|published-form-uploads|api\/public\/forms)/.test(r.url()))pathRequests.push({url:r.url(),method:r.method()})};
+  pv.on('request',observed);
+  for(const width of [1366,768,390]){
+   await pv.setViewportSize({width,height:900});const response=await pv.goto(origin+'/'+f.slug);assert.equal(response.status(),200);
+   const csp=(await response.allHeaders())['content-security-policy'];assert.ok(csp.includes(pathScope+'/published-forms '));assert.ok(csp.includes(pathScope+'/published-form-uploads;'));assert.ok(!csp.includes('/api/public/forms'));
+   const form=pv.locator('.visual-editor-node[data-node-id="'+f.form+'"] > .creator-public-form > form.creator-form');await form.waitFor();await expectBg(form.locator('label.creator-form-radio-option').filter({hasText:'Two'}),f.tabRgb);assert.equal(await form.locator('label.creator-form-consent input').isChecked(),false);
+  }
+  assert.equal(pathRequests.filter(r=>r.method==='GET'&&r.url===pathForm).length,3);assert.ok(pathRequests.every(r=>r.url.startsWith(pathScope+'/')));
+  const form=pv.locator('.visual-editor-node[data-node-id="'+f.form+'"] > .creator-public-form > form.creator-form');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==','base64');
+  const uploadHeaders={Origin:origin,'CF-Connecting-IP':'203.0.113.100','X-Form-Version':'1'};
+  const createUpload=async(url=uploadUrl,headers=uploadHeaders,override=env)=>{
+   const body=new FormData();body.append('file',new File([png],'test.png',{type:'image/png'}));return req(url,{method:'POST',headers,body},override);
+  };
+  const upload=await createUpload();assert.equal(upload.status,200,await upload.clone().text());const pending=(await upload.json()).data;
+  const discard=(url=uploadUrl,token=pending.uploadToken,override=env)=>req(url+'&uploadId='+pending.uploadId,{method:'DELETE',headers:{Origin:origin,'X-Form-Upload-Token':token}},override);
+  assert.equal((await discard(uploadUrl.replace('/'+f.slug+'/','/'+other.slug+'/'))).status,404);
+  assert.equal((await discard(uploadUrl,'X'.repeat(43))).status,404);
+  assert.ok(await env.MEDIA.get('form-uploads/'+pending.uploadId));
+  assert.equal((await discard()).status,200);assert.equal(await env.MEDIA.get('form-uploads/'+pending.uploadId),null);
+  assert.equal((await createUpload(uploadUrl.replace('/'+f.slug+'/','/'+other.slug+'/'))).status,404);
+  assert.equal((await createUpload(uploadUrl,{...uploadHeaders,Origin:'https://foreign.test'})).status,403);
+  // Browser upload and submit use scoped paths; replay is idempotent and
+  // the exact private attachment is tied to this site's immutable revision.
+  await form.locator('label.creator-form-consent input').check();
+  await form.locator('input[type=file]').setInputFiles({name:'visitor-fixture.png',mimeType:'image/png',buffer:png});
+  const submitted=pv.waitForResponse(r=>r.url()===pathForm&&r.request().method()==='POST');
+  await form.getByRole('button',{name:'Küldés'}).click();const receipt=await submitted;assert.equal(receipt.status(),200,await receipt.text());await form.getByText('Thanks',{exact:true}).waitFor();
+  pv.off('request',observed);assert.ok(pathRequests.some(r=>r.method==='POST'&&r.url===uploadUrl));assert.ok(pathRequests.every(r=>r.url.startsWith(pathScope+'/')));
+  const sent=receipt.request(),sentHeaders=await sent.allHeaders(),sentBody=sent.postData();
+  const post=()=>{const headers=new Headers(sentHeaders);headers.set('Origin',origin);headers.set('CF-Connecting-IP','203.0.113.99');return {method:'POST',headers,body:sentBody}};
+  assert.equal((await req(pathForm,post())).status,200);
+  assert.equal((await req(pathForm.replace('/'+f.slug+'/','/'+other.slug+'/'),post())).status,404);
+  assert.equal((await req(origin+'/api/public/forms'+formQuery,post())).status,404);
+  const own=await DB.prepare('SELECT id,site_id,form_id,form_version,page_id,consent_version FROM form_submissions WHERE site_id=? AND form_id=?').bind(f.siteId,f.formId).all();assert.equal(own.results.length,1);const saved=own.results[0];assert.equal(saved.page_id,f.pageId);assert.equal(saved.form_version,1);assert.equal(saved.consent_version,'v1');
+  const attached=await DB.prepare('SELECT id,object_key,submission_id FROM form_submission_uploads WHERE site_id=? AND form_id=?').bind(f.siteId,f.formId).all();assert.equal(attached.results.length,1);assert.equal(attached.results[0].submission_id,saved.id);assert.ok(await env.MEDIA.get(attached.results[0].object_key));
+  const sentUpload=JSON.parse(sentBody).uploads[0];assert.equal((await req(uploadUrl+'&uploadId='+sentUpload.uploadId,{method:'DELETE',headers:{Origin:origin,'X-Form-Upload-Token':sentUpload.uploadToken}})).status,404);assert.ok(await env.MEDIA.get(attached.results[0].object_key));
+
  }
  const f=fixtures[0];await select(f.p,f.button);await f.p.locator('#inspectorTabContent').click();await f.p.getByRole('checkbox',{name:'Gomb letiltva',exact:true}).uncheck();await persist(f.p,f.slug,false);await pv.goto(origin+'/'+f.slug);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]').isDisabled(),true);await persist(f.p,f.slug,true);await pv.reload();const enabled=pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]');assert.equal(await enabled.evaluate(el=>el.tagName),'A');assert.equal(await enabled.getAttribute('href'),'/'+f.slug);await pv.goto(origin+'/'+fixtures[1].slug);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+fixtures[1].button+'"]').isDisabled(),true);
- console.log('EDT039 ACTUAL CREATOR PASS two separate accounts, Editor fields, media failure and checked option verified-domain states, D1 Save/reload, private preview, public 3 viewports, cross-tenant negatives and reenable boundary');
+ console.log('EDT039 ACTUAL CREATOR PASS two separate accounts, Editor fields, media failure and checked option verified-domain plus exact Creator path Forms read/submission/upload/discard, D1 Save/reload, private preview, public 3 viewports, cross-tenant negatives and reenable boundary');
 });

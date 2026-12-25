@@ -1,6 +1,7 @@
 import { error, ok } from "../../core/response";
 import { MAX_FORM_SUBMISSION_BYTES, normalizeFormDefinition, normalizeFormSubmission, type FormDefinition } from "../../core/forms-contract";
-import { publicFormUploadRoute } from "./form-uploads";
+import { requestHostSiteBinding, resolvedRequestSite } from "../../core/site-domain";
+import { DEFAULT_SITE_ID } from "../../core/site-context";
 import type { Env } from "../../types/env";
 
 export type PublishedForm = {
@@ -13,6 +14,28 @@ type ExistingSubmission = {
   page_revision_id: string | null; values_json: string; consent_text: string; consent_version: string;
 };
 
+/** A path-scoped request must retain the exact registered site and platform
+ * host at every public read/write boundary. Never derive the site from a
+ * submitted page, form, or URL query. */
+export type PublicFormScope = { sql: string; args: (string | number | null)[] };
+export function creatorFormScope(request: Request, env: Env, siteId: string, slug: string, uploads: boolean): PublicFormScope | null {
+  const url = new URL(request.url);
+  const binding = requestHostSiteBinding(request, env), resolved = resolvedRequestSite(request, env);
+  if (!siteId.startsWith("creator_") || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
+      env.SITE_MEMBERSHIP_ENFORCEMENT !== "enabled" || env.SITE_SCOPED_SETTINGS_ENABLED !== "enabled" ||
+      url.protocol !== "https:" || url.origin !== env.CREATOR_SIGNUP_ORIGIN ||
+      url.pathname !== `/creator/${slug}/${uploads ? "published-form-uploads" : "published-forms"}` ||
+      !binding || binding.siteId !== DEFAULT_SITE_ID || resolved && resolved.siteId !== DEFAULT_SITE_ID) return null;
+  if (!(uploads ? ["POST","DELETE"] : ["GET","POST"]).includes(request.method)) return null;
+  const keys = uploads ? (request.method === "DELETE" ? ["formId","pageId","fieldId","uploadId"] : ["formId","pageId","fieldId"]) : ["formId","pageId"];
+  if (url.searchParams.size !== keys.length || keys.some(k => url.searchParams.getAll(k).length !== 1)) return null;
+  return {
+    sql: `EXISTS(SELECT 1 FROM sites s WHERE s.id=? AND s.slug=? AND s.id GLOB 'creator_*' AND s.status='active'
+      AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=s.id AND action='creator.register'))
+      AND EXISTS(SELECT 1 FROM sites WHERE id=? AND status='active')${binding.requiresVerifiedDomain ? " AND EXISTS(SELECT 1 FROM site_domains WHERE hostname=? AND site_id=? AND status='verified' AND verified_at IS NOT NULL)" : ""}`,
+    args: [siteId, slug, DEFAULT_SITE_ID, ...(binding.requiresVerifiedDomain ? [binding.hostname, DEFAULT_SITE_ID] : [])]
+  };
+}
 function validIdempotencyKey(value: string): boolean {
   // The browser uses crypto.randomUUID(). Keep the key inside the submission
   // primary key so retries need no second index or schema migration.
@@ -28,11 +51,11 @@ function sameSubmission(existing: ExistingSubmission, expected: Omit<ExistingSub
 
 async function resolveIdempotencyReplay(
   env: Env, key: string, expected: Omit<ExistingSubmission, "id">,
-  successMessage: string
+  successMessage: string, scope?: PublicFormScope
 ): Promise<Response | null> {
   const existing = await env.DB.prepare(`SELECT id,site_id,form_id,form_version,page_id,page_revision_id,
-      values_json,consent_text,consent_version FROM form_submissions WHERE id=? LIMIT 1`)
-    .bind(key).first<ExistingSubmission>();
+      values_json,consent_text,consent_version FROM form_submissions WHERE id=?${scope ? " AND "+scope.sql : ""} LIMIT 1`)
+    .bind(key, ...(scope?.args || [])).first<ExistingSubmission>();
   if (!existing) return null;
   return sameSubmission(existing, expected)
     ? ok({ submitted: true, message: successMessage })
@@ -41,10 +64,10 @@ async function resolveIdempotencyReplay(
 
 async function replayAfterConcurrentSubmissionOrError(
   env: Env, key: string | null, expected: Omit<ExistingSubmission, "id">,
-  successMessage: string, failureCode: string, failureStatus: number
+  successMessage: string, failureCode: string, failureStatus: number, scope?: PublicFormScope
 ): Promise<Response> {
   if (key) {
-    const replay = await resolveIdempotencyReplay(env, key, expected, successMessage);
+    const replay = await resolveIdempotencyReplay(env, key, expected, successMessage, scope);
     if (replay) return replay;
   }
   return error(failureCode, failureStatus);
@@ -62,18 +85,18 @@ function safeFormBinding(page: PublishedPage, formId: string): boolean {
   }
 }
 
-export async function loadPublishedForm(env: Env, siteId: string, pageId: string, formId: string): Promise<PublishedFormBinding | null> {
+export async function loadPublishedForm(env: Env, siteId: string, pageId: string, formId: string, scope?: PublicFormScope): Promise<PublishedFormBinding | null> {
   const page = await env.DB.prepare(`SELECT id,published_revision_id,published_content_json FROM pages
     WHERE id=? AND site_id=? AND is_published=1 AND archived_at IS NULL
-      AND EXISTS(SELECT 1 FROM sites s WHERE s.id=pages.site_id AND s.status='active') LIMIT 1`)
-    .bind(pageId, siteId).first<PublishedPage>();
+      AND EXISTS(SELECT 1 FROM sites s WHERE s.id=pages.site_id AND s.status='active')${scope ? ' AND '+scope.sql : ''} LIMIT 1`)
+    .bind(pageId, siteId, ...(scope?.args || [])).first<PublishedPage>();
   if (!page || !safeFormBinding(page, formId)) return null;
   const form = await env.DB.prepare(`SELECT f.id,f.retention_days,
       r.version,r.definition_json
     FROM forms f JOIN form_revisions r
       ON r.site_id=f.site_id AND r.form_id=f.id AND r.version=f.published_version
-    WHERE f.id=? AND f.site_id=? AND f.status='published' AND f.published_version IS NOT NULL LIMIT 1`)
-    .bind(formId, siteId).first<PublishedForm>();
+    WHERE f.id=? AND f.site_id=? AND f.status='published' AND f.published_version IS NOT NULL${scope ? ' AND '+scope.sql : ''} LIMIT 1`)
+    .bind(formId, siteId, ...(scope?.args || [])).first<PublishedForm>();
   if (!form) return null;
   let raw: unknown;
   try { raw = JSON.parse(form.definition_json); } catch { return null; }
@@ -87,7 +110,7 @@ export async function loadPublishedForm(env: Env, siteId: string, pageId: string
 /** Use the exact validated public snapshots at the mutation boundary. A
  * draft Save does not change either public snapshot; an archive, withdrawal,
  * republish, or same-revision content repair invalidates this write. */
-export function publishedFormWriteFence(siteId: string, published: PublishedFormBinding) {
+export function publishedFormWriteFence(siteId: string, published: PublishedFormBinding, scope?: PublicFormScope) {
   return {
     sql: `EXISTS(SELECT 1 FROM sites WHERE id=? AND status='active')
       AND EXISTS(SELECT 1 FROM pages p WHERE p.id=? AND p.site_id=? AND p.is_published=1
@@ -95,15 +118,15 @@ export function publishedFormWriteFence(siteId: string, published: PublishedForm
       AND EXISTS(SELECT 1 FROM forms f JOIN form_revisions r
         ON r.site_id=f.site_id AND r.form_id=f.id AND r.version=f.published_version
         WHERE f.id=? AND f.site_id=? AND f.status='published'
-          AND f.published_version=? AND r.definition_json IS ?)`,
+          AND f.published_version=? AND r.definition_json IS ?)${scope ? " AND "+scope.sql : ""}`,
     args: [siteId, published.page.id, siteId, published.page.published_revision_id,
       published.page.published_content_json, published.form.id, siteId,
-      published.form.version, published.form.definition_json]
+      published.form.version, published.form.definition_json, ...(scope?.args || [])]
   };
 }
 
-export async function publishedFormStillCurrent(env: Env, siteId: string, published: PublishedFormBinding): Promise<boolean> {
-  const fence = publishedFormWriteFence(siteId, published);
+export async function publishedFormStillCurrent(env: Env, siteId: string, published: PublishedFormBinding, scope?: PublicFormScope): Promise<boolean> {
+  const fence = publishedFormWriteFence(siteId, published, scope);
   return Boolean(await env.DB.prepare(`SELECT 1 AS active WHERE ${fence.sql}`).bind(...fence.args).first());
 }
 
@@ -174,23 +197,26 @@ export async function clientDigest(siteId: string, formId: string, clientIp: str
   return [...signature].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function publicFormRoute(request: Request, env: Env, siteId: string): Promise<Response> {
+export async function publicFormRoute(request: Request, env: Env, siteId: string, scope?: PublicFormScope): Promise<Response> {
   const url = new URL(request.url);
   const formId = url.searchParams.get("formId") || "";
   const pageId = url.searchParams.get("pageId") || "";
   if (!/^[0-9a-f-]{36}$/i.test(formId) || !/^[0-9a-f-]{36}$/i.test(pageId)) return error("INVALID_FORM_REFERENCE", 400);
   try {
-    const published = await loadPublishedForm(env, siteId, pageId, formId);
+    const published = await loadPublishedForm(env, siteId, pageId, formId, scope);
     if (!published) return error("FORM_NOT_FOUND", 404);
-    if (request.method === "GET") return ok({
-      id: published.form.id,
-      // Form metadata must come from the same immutable revision as the
-      // public schema. `forms.name` tracks the latest draft and can change
-      // before Form Publish, which would otherwise leak draft metadata.
-      name: published.definition.name,
-      version: published.form.version,
-      definition: published.definition
-    });
+    if (request.method === "GET") {
+      if (scope && !await publishedFormStillCurrent(env, siteId, published, scope)) return error("FORM_NOT_FOUND", 404);
+      return ok({
+        id: published.form.id,
+        // Form metadata must come from the same immutable revision as the
+        // public schema. `forms.name` tracks the latest draft and can change
+        // before Form Publish, which would otherwise leak draft metadata.
+        name: published.definition.name,
+        version: published.form.version,
+        definition: published.definition
+      });
+    }
     if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
     const originError = sameOriginJson(request);
     if (originError) return originError;
@@ -213,13 +239,14 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
     const submissionId = suppliedKey?.toLowerCase() || crypto.randomUUID();
     const consentAcceptedAt = new Date().toISOString();
     const valuesJson = JSON.stringify(normalized.value.values);
+    const replayScope = scope ? publishedFormWriteFence(siteId, published, scope) : undefined;
     const expectedSubmission = {
       site_id: siteId, form_id: formId, form_version: published.form.version, page_id: pageId,
       page_revision_id: published.page.published_revision_id, values_json: valuesJson,
       consent_text: published.definition.consent.text, consent_version: published.definition.consent.version
     };
     if (suppliedKey) {
-      const replay = await resolveIdempotencyReplay(env, submissionId, expectedSubmission, published.definition.successMessage);
+      const replay = await resolveIdempotencyReplay(env, submissionId, expectedSubmission, published.definition.successMessage, replayScope);
       if (replay) return replay;
     }
     const uploadReferences = Array.isArray(body.uploads)
@@ -239,7 +266,7 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
         // upload after the first idempotency lookup. Resolve its immutable
         // submission before reporting an invalid/consumed upload.
         return replayAfterConcurrentSubmissionOrError(env, suppliedKey, expectedSubmission,
-          published.definition.successMessage, "FORM_UPLOAD_NOT_FOUND", 400);
+          published.definition.successMessage, "FORM_UPLOAD_NOT_FOUND", 400, replayScope);
       }
       uploadRows.push({ reference, tokenHash });
     }
@@ -251,9 +278,9 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
       published.page.published_revision_id, reference.fieldId
     ]);
     await env.DB.prepare(`DELETE FROM form_submission_rate_limits
-      WHERE expires_at<=? AND rowid IN (SELECT rowid FROM form_submission_rate_limits WHERE expires_at<=? LIMIT 100)`)
-      .bind(nowSeconds, nowSeconds).run();
-    const publicationFence = publishedFormWriteFence(siteId, published);
+      WHERE expires_at<=? AND rowid IN (SELECT rowid FROM form_submission_rate_limits WHERE expires_at<=?${scope ? " AND site_id=? AND "+scope.sql : ""} LIMIT 100)`)
+      .bind(nowSeconds, nowSeconds, ...(scope ? [siteId,...scope.args] : [])).run();
+    const publicationFence = publishedFormWriteFence(siteId, published, scope);
     const result = await env.DB.batch([
       env.DB.prepare(`INSERT INTO form_submission_rate_limits(site_id,form_id,client_hash,window_start,attempts,expires_at)
         SELECT ?,?,?,?,1,? WHERE NOT EXISTS(SELECT 1 FROM form_submissions WHERE id=?) AND ${publicationFence.sql}
@@ -279,22 +306,22 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
     ]);
     if (uploadRows.length && uploadRows.some((_, index) => Number(result[2 + index]?.meta?.changes || 0) !== 1)) {
       if (suppliedKey) {
-        const replay = await resolveIdempotencyReplay(env, submissionId, expectedSubmission, published.definition.successMessage);
+        const replay = await resolveIdempotencyReplay(env, submissionId, expectedSubmission, published.definition.successMessage, replayScope);
         if (replay) return replay;
       }
-      if (!await publishedFormStillCurrent(env, siteId, published)) return formPublicationChanged();
+      if (!await publishedFormStillCurrent(env, siteId, published, scope)) return formPublicationChanged();
       return error("FORM_UPLOAD_NOT_FOUND", 409);
     }
     if (Number(result[1]?.meta?.changes || 0) !== 1) {
       if (suppliedKey) {
         // A concurrent request may have committed the same key after the
         // initial lookup. Resolve it without revealing any other submission.
-        const replay = await resolveIdempotencyReplay(env, submissionId, expectedSubmission, published.definition.successMessage);
+        const replay = await resolveIdempotencyReplay(env, submissionId, expectedSubmission, published.definition.successMessage, replayScope);
         if (replay) return replay;
       }
     }
     if (Number(result[0]?.meta?.changes || 0) !== 1 || Number(result[1]?.meta?.changes || 0) !== 1) {
-      if (!await publishedFormStillCurrent(env, siteId, published)) return formPublicationChanged();
+      if (!await publishedFormStillCurrent(env, siteId, published, scope)) return formPublicationChanged();
       return error("FORM_RATE_LIMITED", 429, "Túl sok beküldés érkezett. Próbáld újra később.");
     }
     return ok({ submitted: true, message: published.definition.successMessage });

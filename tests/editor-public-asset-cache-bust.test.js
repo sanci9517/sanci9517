@@ -489,3 +489,8 @@ test('the Creator media replacement authenticated HEAD route reaches the deploye
 
 
 test('rejected group drag and explicit dock selection at a breakpoint use fresh Editor entry modules', async()=>{const html=await readFile(resolve(root,'index.html'),'utf8');assert.match(html,/app\.js\?[^"']*&canvas-group-drag=edt006-v2/);assert.match(html,/ui\/shell\.js\?v=20261220-edt011-wrapper-v1&dock-breakpoint=v2/);});
+
+test('both public page entrypoints request the scoped Creator Forms runtime',async()=>{
+ const entries=await Promise.all(['../public/visual-page.html','../src/routes/public/sanci-brand.ts'].map(path=>readFile(resolve(import.meta.dirname,path),'utf8')));
+ for(const entry of entries)assert.match(cacheKeyFor(entry,'page-renderer.js'),/&creator-forms=v1(?:[;&]|$)/);
+});
