@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261225004912-e0f3046b",
+  "task": "77.44.7.D-mobile-escape-restore",
+  "trigger": "scheduled",
+  "started_at": "2026-12-25T00:49:12.406Z",
+  "finished_at": "2026-12-25T00:49:48.989Z",
+  "wall_seconds": 37,
+  "paused_seconds": 0,
+  "measured_seconds": 37,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Mobile Escape cancels touch long-press selection and restores its prior selection; page-switch isolation remains intact.",
+  "evidence": [
+    "node --test tests/browser/editor-page-load-recovery.test.js (1/1 PASS); plan-contract.test.py (22/22 PASS); 396 feature crosswalk check and diff check PASS."
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "7383d328c9248044052f0c7f5e6f77439b47f18a",
+  "finished_revision": "7383d328c9248044052f0c7f5e6f77439b47f18a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

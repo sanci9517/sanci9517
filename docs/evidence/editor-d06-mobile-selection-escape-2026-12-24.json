@@ -8,6 +8,7 @@
     "At 390x844 and 320x700 mobile viewports, the open Layers drawer is closed before focus moves to the Canvas.",
     "Hardware Escape clears the complete multi-selection from the Canvas and Layers tree.",
     "On a touch-enabled mobile browser, Escape exits long-press multi-select and restores the selection snapshot that existed before the long press.",
+    "After a page change, Escape cannot restore IDs from the previously active page or tenant.",
     "The selection action creates no Save or Publish request and leaves the published Page Model unchanged."
   ],
   "verification": {
