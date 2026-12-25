@@ -23,7 +23,11 @@ const labels=Object.freeze({
     'sanci-entry-nudge':'Figyelem · enyhe oldalmozgás',
     'sanci-entry-word-reveal':'Szöveg · szavankénti megjelenés',
     'sanci-entry-character-reveal':'Szöveg · betűnkénti megjelenés',
-    'sanci-entry-line-reveal':'Szöveg · soronkénti megjelenés'
+    'sanci-entry-line-reveal':'Szöveg · soronkénti megjelenés',
+    'sanci-entry-svg-draw':'Kontúros ikon · kirajzolás',
+    'sanci-entry-svg-morph':'Kontúros ikon · alakváltozás (kompatibilis alakok)',
+    'sanci-entry-svg-arc':'Kontúros ikon · íves érkezés',
+    'sanci-entry-svg-orbit':'Kontúros ikon · egyszeri körpálya'
   }),
   animationDelay:Object.freeze({'0ms':'Azonnali','80ms':'80 ms','120ms':'120 ms','240ms':'240 ms','400ms':'400 ms','600ms':'600 ms','800ms':'800 ms','1000ms':'1000 ms'}),
   animationDuration:Object.freeze({'120ms':'Villámgyors · 120 ms','180ms':'Gyors · 180 ms','280ms':'Kiegyensúlyozott · 280 ms','420ms':'Lassú · 420 ms','600ms':'Nyugodt · 600 ms','800ms':'Hosszabb · 800 ms'}),
@@ -51,6 +55,11 @@ export const DIALOG_MOTION_LABELS=Object.freeze({none:'Nincs – azonnali',fade:
 export const isDialogMotionName=value=>typeof value==='string'&&Object.hasOwn(DIALOG_MOTION_LABELS,value);
 export const PANEL_MOTION_LABELS=Object.freeze({none:'Nincs – azonnali',fade:'Finom megjelenés',rise:'Lágy emelkedés'});
 export const isPanelMotionName=value=>typeof value==='string'&&Object.hasOwn(PANEL_MOTION_LABELS,value);
+export const isSvgDrawName=value=>value==='sanci-entry-svg-draw';
+export const isSvgMorphName=value=>value==='sanci-entry-svg-morph';
+export const isSvgPathMotionName=value=>value==='sanci-entry-svg-arc'||value==='sanci-entry-svg-orbit';
+export const isSvgVectorName=value=>isSvgDrawName(value)||isSvgMorphName(value)||isSvgPathMotionName(value);
+export const isSvgVectorNodeType=type=>type==='icon';
 export const TEXT_REVEAL_NAMES=Object.freeze(['sanci-entry-word-reveal','sanci-entry-character-reveal','sanci-entry-line-reveal']);
 export const isTextRevealName=value=>TEXT_REVEAL_NAMES.includes(value);
 export const isTextRevealNodeType=type=>['heading','text'].includes(type);

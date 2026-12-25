@@ -27,7 +27,23 @@ const paths=Object.freeze({
  location:['M12 2.5a7 7 0 0 1 7 7c0 4-7 12-7 12s-7-8-7-12a7 7 0 0 1 7-7Z','M12 6.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6'],
  clock:['M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 1 0 0-18.4','M12 6.5v6l4 2']
 });
+// The four compatible source endpoints have the same command topology as
+// their static destination. No authored path string is accepted.
+const morphSources=Object.freeze({
+ star:'M12 3 17.3 4.7 20.6 9.2 20.6 14.8 17.3 19.3 12 21 6.7 19.3 3.4 14.8 3.4 9.2 6.7 4.7Z',
+ heart:'M12 20.5 4.7 13.4C-.1 8.6 6.5 3.5 12 3.5 17.5 3.5 24.1 8.6 19.3 13.4Z',
+ check:'M4.6 12 12 12 19.6 12',
+ play:'M4.5 8 19 12 4.5 16Z'
+});
+export function outlineIconMorphPair(id){
+ if(typeof id!=='string'||!Object.hasOwn(morphSources,id)||!Object.hasOwn(paths,id)||paths[id].length!==1)return null;
+ const from=morphSources[id],to=paths[id][0];
+ // Compatible commands and coordinate counts are checked before any browser animation.
+ const signature=value=>value.match(/[a-z]|-?(?:\d+\.?\d*|\.\d+)/gi)?.map(token=>/^[a-z]$/i.test(token)?token:'#').join('');
+ return signature(from)===signature(to)?{from,to}:null;
+}
 export const OUTLINE_ICON_WEIGHTS=Object.freeze({'1':'Vékony · 1','1.5':'Finom · 1,5','2':'Normál · 2','2.5':'Erős · 2,5','3':'Vastag · 3'});
+export function outlineIconPathCount(id){return typeof id==='string'&&Object.hasOwn(paths,id)?paths[id].length:0;}
 export function renderOutlineIcon(id,weight){
  if(typeof id!=='string'||!Object.hasOwn(paths,id))return '';
  const width=typeof weight==='string'&&Object.hasOwn(OUTLINE_ICON_WEIGHTS,weight)?weight:'2';

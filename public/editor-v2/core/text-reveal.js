@@ -1,6 +1,6 @@
 // Original finite text effects. The Page Model stores only a normal typed
 // animation preset; this runtime never changes content or authored geometry.
-import {isTextRevealName,isTextRevealNodeType,isAllowlistedMotionStyle} from './motion-style.js?v=20261205-motion-components-v1&yts=h';
+import {isTextRevealName,isTextRevealNodeType,isAllowlistedMotionStyle} from './motion-style.js?v=20261205-motion-components-v1&yts=k';
 export const TEXT_REVEAL_LIMITS=Object.freeze({maxTextLength:220,maxSegments:64,maxNodes:16,maxPageSegments:256});
 export function textRevealPlan(node,style,timeline){
   if(timeline||!isTextRevealNodeType(node?.type)||node.accessibility?.decorative===true||node.children?.length||

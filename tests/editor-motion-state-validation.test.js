@@ -212,3 +212,11 @@ test('native outline icon appearance is typed and arbitrary SVG/CSS inputs canno
  assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
  for(const [key,value] of [['iconVariant','<svg onload=evil>'],['iconStrokeWidth','1;display:none']]){const bad=structuredClone(state.document);bad.pages[pageId].nodes[id].props[key]=value;assert.notEqual(validatePublishDocument(bad,pageId),null);}
 });
+
+test('SVG line draw accepts only the native icon motion type at save and publication',()=>{
+ const state=createEditorState(),pageId=state.document.activePageId,parentId=state.document.pages[pageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'icon',parentId,authored:true,props:{icon:'heart',ariaLabel:'Heart',iconVariant:'outline'}}});const id=state.selection.primaryId;
+ const node=state.document.pages[pageId].nodes[id];for(const name of ['sanci-entry-svg-draw','sanci-entry-svg-morph','sanci-entry-svg-arc','sanci-entry-svg-orbit']){node.responsive.desktop.animationName=name;assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);}
+ execute(state,{type:'element.add',payload:{type:'heading',parentId,authored:true}});const heading=state.document.pages[pageId].nodes[state.selection.primaryId];
+ for(const name of ['sanci-entry-svg-draw','sanci-entry-svg-morph','sanci-entry-svg-arc','sanci-entry-svg-orbit']){heading.responsive.desktop.animationName=name;assert.notEqual(validateDraftStructure(state.document,pageId),null);assert.notEqual(validatePublishDocument(state.document,pageId),null);}
+});

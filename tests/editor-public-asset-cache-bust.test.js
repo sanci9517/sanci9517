@@ -365,13 +365,13 @@ test('canonical route and site shell use the same release keys in both entrypoin
 test('visual fidelity assets and static site shell have consistent cache keys',async()=>{
  const [editor,app,templates,publicHtml,renderer,worker]=await Promise.all(['index.html','app.js','core/sanci-native-templates.js','../visual-page.html','../assets/page-renderer.js','../../src/routes/public/sanci-brand.ts'].map(path=>readFile(resolve(root,path),'utf8')));
  for(const html of [editor,publicHtml])assert.ok(html.includes('/assets/sanci-v3/type/type.css'));
- const elementContentVersion='20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1&next-type=v1&yts=h';
+ const elementContentVersion='20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1&next-type=v1&yts=k';
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
  const authoredContentVersion='20261224-d06-icon-media-v1';
- assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=h');
- for(const source of [templates,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=h');
- assert.equal(cacheKeyFor(renderer,'authored-content.js'),authoredContentVersion+'&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1&yts=h');
+ assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=k');
+ for(const source of [templates,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=k');
+ assert.equal(cacheKeyFor(renderer,'authored-content.js'),authoredContentVersion+'&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1&yts=k');
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
  assert.ok(worker.includes('page-renderer.js?v=20261225-d06-live-state-v1'));assert.match(worker,/page-renderer\.js\?v=[^"']+&twitch-adaptive=v7/);
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
@@ -431,14 +431,14 @@ test('editor lifecycle, counter and structured-text release is transitive across
  for(let previous=-1;previous!==youtubeStateClosure.size;){previous=youtubeStateClosure.size;for(const {from,to} of links)if(youtubeStateClosure.has(to))youtubeStateClosure.add(from);}
  for(const {from,to} of links)if(youtubeStateClosure.has(to)){
   const source=await readFile(from,'utf8');const refs=[...source.matchAll(/([./][^\s"'<>]*?\.js)\?v=([^\s"'<>;]+)/g)].filter(m=>(m[1].startsWith('/')?resolve(publicRoot,m[1].slice(1)):resolve(dirname(from),m[1]))===to);
-  assert.ok(refs.length&&refs.every(m=>m[2].includes('&yts=h')),relative(publicRoot,from)+' -> '+relative(publicRoot,to)+' native YouTube state cache');
+  assert.ok(refs.length&&refs.every(m=>m[2].includes('&yts=k')),relative(publicRoot,from)+' -> '+relative(publicRoot,to)+' native YouTube state cache');
  }
  const formHierarchyClosure=new Set(['core/motion-keyframes.js','ui/motion-keyframes.js','core/text-reveal.js','core/motion-style.js','core/shared-motion-timeline.js','ui/shared-motion-timeline.js','core/schedule-preview.js','core/state-styles.js','core/service-form-hierarchy.js','core/schema.js','core/layer-drop.js','core/commands.js','core/authored-content.js','app.js'].map(x=>resolve(root,x)));
  formHierarchyClosure.add(resolve(publicRoot,'assets/page-renderer.js'));
  for(let previous=-1;previous!==formHierarchyClosure.size;){previous=formHierarchyClosure.size;for(const {from,to} of links)if(formHierarchyClosure.has(to))formHierarchyClosure.add(from);}
  for(const {from,to} of links)if(formHierarchyClosure.has(to)){
   const source=await readFile(from,'utf8');const refs=[...source.matchAll(/([./][^\s"'<>]*?\.js)\?v=([^\s"'<>;]+)/g)].filter(m=>(m[1].startsWith('/')?resolve(publicRoot,m[1].slice(1)):resolve(dirname(from),m[1]))===to);
-  assert.ok(refs.length&&refs.every(m=>m[2].includes('&yts=h')),relative(publicRoot,from)+' -> '+relative(publicRoot,to)+' native Form hierarchy cache');
+  assert.ok(refs.length&&refs.every(m=>m[2].includes('&yts=k')),relative(publicRoot,from)+' -> '+relative(publicRoot,to)+' native Form hierarchy cache');
  }
  const scheduleClosure=new Set(['core/schedule-schema.js','core/schedule-week.js','app.js'].map(path=>resolve(root,path)));
  scheduleClosure.add(resolve(publicRoot,'assets/page-renderer.js'));
@@ -506,33 +506,33 @@ test('rejected group drag and explicit dock selection at a breakpoint use fresh 
 
 test('both public page entrypoints request scoped Creator Forms and YouTube state runtime',async()=>{
  const entries=await Promise.all(['../public/visual-page.html','../src/routes/public/sanci-brand.ts'].map(path=>readFile(resolve(import.meta.dirname,path),'utf8')));
- for(const entry of entries){assert.match(cacheKeyFor(entry,'page-renderer.js'),/&creator-forms=v1(?:[;&]|$)/);assert.match(cacheKeyFor(entry,'page-renderer.js'),/&yts=h(?:[;&]|$)/);}
+ for(const entry of entries){assert.match(cacheKeyFor(entry,'page-renderer.js'),/&creator-forms=v1(?:[;&]|$)/);assert.match(cacheKeyFor(entry,'page-renderer.js'),/&yts=k(?:[;&]|$)/);}
 });
 
 test('shared motion row authoring refreshes exact JS graph and all stylesheet shells',async()=>{
  for(const path of ['index.html','../visual-page.html','../../src/routes/public/sanci-brand.ts']){
-  const source=await readFile(resolve(root,path),'utf8');assert.ok(/motion-keyframes\.css\?v=[^"\s]+&yts=h/.test(source),path);
+  const source=await readFile(resolve(root,path),'utf8');assert.ok(/motion-keyframes\.css\?v=[^"\s]+&yts=k/.test(source),path);
  }
 });
 
 test('native text reveal runtime and motion stylesheet share fresh shell cache generation',async()=>{
  for(const path of ['index.html','../visual-page.html']){
-  const source=await readFile(resolve(root,path),'utf8');assert.ok(/editor-motion\.css\?v=[^"\s]+&yts=h/.test(source),path);
+  const source=await readFile(resolve(root,path),'utf8');assert.ok(/editor-motion\.css\?v=[^"\s]+&yts=k/.test(source),path);
  }
  for(const path of ['app.js','../assets/page-renderer.js']){
-  const source=await readFile(resolve(root,path),'utf8');assert.match(source,/text-reveal\.js\?v=[^"\s]+&yts=h/);
+  const source=await readFile(resolve(root,path),'utf8');assert.match(source,/text-reveal\.js\?v=[^"\s]+&yts=k/);
  }
 });
 
 test('native modal motion shares the exact finite registry and CSS shell cache generation',async()=>{
  for(const path of ['index.html','../visual-page.html']){
-  const source=await readFile(resolve(root,path),'utf8');assert.match(source,/modal-content\.css\?v=[^"\s]+&yts=h/);
+  const source=await readFile(resolve(root,path),'utf8');assert.match(source,/modal-content\.css\?v=[^"\s]+&yts=k/);
  }
  const modal=await readFile(resolve(root,'core/authored-modal.js'),'utf8'),authored=await readFile(resolve(root,'core/authored-content.js'),'utf8');
- assert.match(modal,/motion-style\.js\?v=[^"\s]+&yts=h/);assert.match(authored,/authored-modal\.js\?v=[^"\s]+&yts=h/);
+ assert.match(modal,/motion-style\.js\?v=[^"\s]+&yts=k/);assert.match(authored,/authored-modal\.js\?v=[^"\s]+&yts=k/);
 });
 
 test('native state panel motion shares the versioned registry, native disclosure controller and public shell CSS',async()=>{
- for(const path of ['index.html','../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(await readFile(resolve(root,path),'utf8'),/element-content\.css\?v=[^"\s]+&yts=h/);
- const source=await readFile(resolve(root,'core/authored-content.js'),'utf8'),disclosure=await readFile(resolve(root,'core/disclosure-panel-motion.js'),'utf8');assert.match(source,/disclosure-panel-motion\.js\?v=[^"\s]+&yts=h/);assert.match(disclosure,/motion-style\.js\?v=[^"\s]+&yts=h/);
+ for(const path of ['index.html','../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(await readFile(resolve(root,path),'utf8'),/element-content\.css\?v=[^"\s]+&yts=k/);
+ const source=await readFile(resolve(root,'core/authored-content.js'),'utf8'),disclosure=await readFile(resolve(root,'core/disclosure-panel-motion.js'),'utf8');assert.match(source,/disclosure-panel-motion\.js\?v=[^"\s]+&yts=k/);assert.match(disclosure,/motion-style\.js\?v=[^"\s]+&yts=k/);
 });

@@ -1,6 +1,6 @@
-import {isTextRevealName,isTextRevealNodeType} from './motion-style.js?v=20261205-motion-components-v1&yts=h';
-import { listProperties, STRICT_DESIGN_STYLE_KEYS, isAllowlistedDesignControlStyle } from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=h';
-import { normalizeInspectorValue } from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=h';
+import {isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261205-motion-components-v1&yts=k';
+import { listProperties, STRICT_DESIGN_STYLE_KEYS, isAllowlistedDesignControlStyle } from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=k';
+import { normalizeInspectorValue } from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=k';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';
@@ -31,6 +31,7 @@ export function validateDesignControlStyles(node) {
   for(const scope of [node?.style,node?.responsive?.desktop,node?.responsive?.tablet,node?.responsive?.mobile]){
     if(!scope||typeof scope!=='object')continue;
     if(isTextRevealName(scope.animationName)&&!isTextRevealNodeType(node?.type))return false;
+    if(isSvgVectorName(scope.animationName)&&!isSvgVectorNodeType(node?.type))return false;
     for(const key of STRICT_DESIGN_STYLE_KEYS)if(Object.hasOwn(scope,key)&&!isAllowlistedDesignControlStyle(key,scope[key],node?.type))return false;
   }
   return true;

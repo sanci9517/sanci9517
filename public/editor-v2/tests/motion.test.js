@@ -4,12 +4,12 @@ import {getElementInspectorContract} from '../core/capability-matrix.js?v=202612
 import {getProperty} from '../core/property-registry.js?v=20261205-studio-tools-v1';
 import {normalizeInspectorValue} from '../core/property-values.js?v=20261205-studio-tools-v1';
 import {STYLE_MAP} from '../core/canvas-engine.js?v=20261205-studio-tools-v1';
-import {isAllowlistedMotionStyle,MOTION_STYLE_OPTIONS,MOTION_STYLE_LABELS,MOTION_TRIGGER_OPTIONS,motionTriggerForStyle,isTextRevealName} from '../core/motion-style.js';
+import {isAllowlistedMotionStyle,MOTION_STYLE_OPTIONS,MOTION_STYLE_LABELS,MOTION_TRIGGER_OPTIONS,motionTriggerForStyle,isTextRevealName,isSvgVectorName} from '../core/motion-style.js';
 import {readFileSync} from 'node:fs';
 
 test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CSS properties',()=>{
   const expected={
-    'motion.entry':['animationName',['none',...['fade','rise','scale','drop','left','right','shrink','tilt','focus','flip','mask','fold','pulse','bounce','wiggle','nudge','word-reveal','character-reveal','line-reveal'].map(name=>'sanci-entry-'+name)]],
+    'motion.entry':['animationName',['none',...['fade','rise','scale','drop','left','right','shrink','tilt','focus','flip','mask','fold','pulse','bounce','wiggle','nudge','word-reveal','character-reveal','line-reveal','svg-draw','svg-morph','svg-arc','svg-orbit'].map(name=>'sanci-entry-'+name)]],
     'motion.duration':['animationDuration',['120ms','180ms','280ms','420ms','600ms','800ms']],
     'motion.delay':['animationDelay',['0ms','80ms','120ms','240ms','400ms','600ms','800ms','1000ms']],
     'motion.easing':['animationTimingFunction',['ease-out','cubic-bezier(0.22,1,0.36,1)','ease','ease-in-out','linear','cubic-bezier(0.4,0,0.2,1)']],
@@ -63,7 +63,7 @@ test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CS
 test('EDT-040 public and Editor motion CSS is finite and reduced-motion safe',()=>{
   const css=readFileSync(new URL('../editor-motion.css',import.meta.url),'utf8');
   const names=[...css.matchAll(/@keyframes (sanci-entry-[\w-]+)\s*\{/g)].map(match=>match[1]);
-  assert.deepEqual(names,MOTION_STYLE_OPTIONS.animationName.slice(1).filter(name=>!isTextRevealName(name)),'all CSS motion presets have real keyframes; segmented text uses the native WAAPI controller');
+  assert.deepEqual(names,MOTION_STYLE_OPTIONS.animationName.slice(1).filter(name=>!isTextRevealName(name)&&!isSvgVectorName(name)),'all CSS motion presets have real keyframes; segmented text uses the native WAAPI controller');
   assert.match(css,/animation-iteration-count:\s*1/);
   assert.match(css,/animation-fill-mode:\s*both/);
   assert.match(css,/animation-duration:\s*280ms/);
@@ -107,4 +107,32 @@ test('EDT-040 text reveal is bounded plain native text, grapheme-safe, typed and
  assert.ok(entry('heading').options.includes(style.animationName));assert.ok(!entry('button').options.includes(style.animationName));
  assert.equal(validateInspectorStyleContract({...node,style}),true);
  assert.equal(validateInspectorStyleContract({...node,type:'button',style}),false);
+});
+
+
+test('native SVG draw accepts only local outline icon paths and typed finite motion',async()=>{
+ const {svgDrawPlan}=await import('../core/svg-line-draw.js'),{listProperties}=await import('../core/property-registry.js'),{validateInspectorStyleContract}=await import('../core/inspector-style-contract.js');
+ const icon={type:'icon',props:{icon:'heart',iconVariant:'outline'}},style={animationName:'sanci-entry-svg-draw',animationDuration:'420ms',animationDelay:'120ms',animationTimingFunction:'linear'};
+ const plan=svgDrawPlan(icon,style,null);assert.equal(plan.count,1);assert.equal(plan.duration,420);assert.equal(plan.delay,120);
+ assert.equal(svgDrawPlan({...icon,props:{...icon.props,iconAssetId:'asset'}},style,null),null);assert.equal(svgDrawPlan({...icon,props:{...icon.props,iconVariant:'glyph'}},style,null),null);assert.equal(svgDrawPlan({...icon,type:'button'},style,null),null);assert.equal(svgDrawPlan(icon,style,{frames:[]}),null);
+ const entry=type=>listProperties({nodeType:type}).find(p=>p.id==='motion.entry');assert.ok(entry('icon').options.includes(style.animationName));assert.ok(!entry('button').options.includes(style.animationName));assert.equal(validateInspectorStyleContract({...icon,style}),true);assert.equal(validateInspectorStyleContract({...icon,type:'button',style}),false);
+});
+
+test('SVG morph is a finite typed preset only for the four matching local path pairs',async()=>{
+ const {svgDrawPlan}=await import('../core/svg-line-draw.js'),{outlineIconMorphPair}=await import('../core/outline-icon.js'),{validateInspectorStyleContract}=await import('../core/inspector-style-contract.js');
+ const style={animationName:'sanci-entry-svg-morph',animationDuration:'420ms'},icon={type:'icon',props:{icon:'heart',iconVariant:'outline'}};
+ for(const id of ['heart','star','check','play']){const pair=outlineIconMorphPair(id);assert.ok(pair && pair.from!==pair.to);assert.deepEqual(svgDrawPlan({...icon,props:{...icon.props,icon:id}},style,null).morph,pair);}
+ for(const id of ['calendar','mail','__proto__','M 0 0 L 10 10'])assert.equal(svgDrawPlan({...icon,props:{...icon.props,icon:id}},style,null),null);
+ assert.equal(svgDrawPlan({...icon,props:{...icon.props,iconAssetId:'asset'}},style,null),null);assert.equal(svgDrawPlan({...icon,props:{...icon.props,iconVariant:'glyph'}},style,null),null);
+ assert.equal(validateInspectorStyleContract({...icon,style}),true);assert.equal(validateInspectorStyleContract({...icon,type:'heading',style}),false);
+});
+
+test('native SVG travel selects only bounded original curve IDs and local outline icon surface',async()=>{
+ const {svgDrawPlan}=await import('../core/svg-line-draw.js'),{validateInspectorStyleContract}=await import('../core/inspector-style-contract.js');
+ const icon={type:'icon',props:{icon:'star',iconVariant:'outline'}};
+ for(const animationName of ['sanci-entry-svg-arc','sanci-entry-svg-orbit']){
+  const style={animationName,animationDuration:'420ms'};const plan=svgDrawPlan(icon,style,null);assert.equal(plan.travel,animationName);assert.equal(plan.morph,null);assert.equal(validateInspectorStyleContract({...icon,style}),true);
+  assert.equal(svgDrawPlan({...icon,props:{...icon.props,iconAssetId:'asset'}},style,null),null);assert.equal(svgDrawPlan({...icon,type:'heading'},style,null),null);assert.equal(svgDrawPlan(icon,style,{frames:[]}),null);
+ }
+ assert.equal(svgDrawPlan(icon,{animationName:'M 0 0 C 10 5 5 20 0 0'},null),null);
 });

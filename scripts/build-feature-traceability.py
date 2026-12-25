@@ -375,6 +375,14 @@ add_editor_scope(['EDT-015','EDT-018','EDT-040'],
 add_editor_scope(['EDT-037','EDT-042'],
     ['public/editor-v2/core/design-audit.js','public/editor-v2/ui/design-audit.js','public/editor-v2/design-audit.css','public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/command-palette.js','public/editor-v2/core/structure-diagnostics.js','public/editor-v2/app.js','public/editor-v2/editor-refresh.css'],
     ['public/editor-v2/tests/design-audit.test.js','public/editor-v2/tests/structure-diagnostics.test.js','tests/browser/editor-design-audit.test.js'])
+# Native bounded SVG draw, compatible morph and original curve travel.
+add_editor_scope(['EDT-018','EDT-040'],
+    ['public/editor-v2/core/outline-icon.js','public/editor-v2/core/svg-line-draw.js','public/editor-v2/core/motion-style.js','public/editor-v2/editor-motion.css'],
+    ['public/editor-v2/tests/motion.test.js','tests/browser/editor-motion-keyframes.test.js','tests/editor-motion-state-validation.test.js','tests/browser/creator-native-interaction-states.test.mjs'])
+# Private account named motion preset library and validated portable transfer.
+add_editor_scope(['EDT-040'],
+    ['public/editor-v2/core/named-motion-presets.js','public/editor-v2/ui/named-motion-presets.js','src/routes/admin/editor-preferences.ts'],
+    ['tests/editor-preferences-route.test.js','tests/browser/editor-motion-keyframes.test.js','tests/browser/creator-native-interaction-states.test.mjs'])
 # 2026-12-05 public-route parity starter templates and native public widgets.
 add_editor_scope(['EDT-041'],
     ['public/editor-v2/core/sanci-native-templates.js','public/editor-v2/core/sanci-native-catalog-templates.js','public/editor-v2/core/sanci-native-creator-templates.js','public/assets/sanci-v3/sanci-signature.svg'],

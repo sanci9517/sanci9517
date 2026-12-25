@@ -124,3 +124,9 @@
 :is(.visual-editor-node,.node)[style*="sanci-entry-line-reveal"] {
   animation-name: none !important;
 }
+
+/* Native outlined path draw is controlled by the finite WAAPI group. */
+:is(.visual-editor-node,.node)[style*="sanci-entry-svg-draw"],
+:is(.visual-editor-node,.node)[style*="sanci-entry-svg-morph"],
+:is(.visual-editor-node,.node)[style*="sanci-entry-svg-arc"],
+:is(.visual-editor-node,.node)[style*="sanci-entry-svg-orbit"] { animation-name:none!important; }
