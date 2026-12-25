@@ -5,10 +5,11 @@
  * of changing the Page Model directly. Validation and history stay centralized.
  */
 
-import {replacePageMediaReferences} from './media-reference-replacement.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
-import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1';
-import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
-import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
+import {isServiceFormNode,introducesServiceFormChildren,SERVICE_FORM_CHILD_MESSAGE} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=3';
+import {replacePageMediaReferences} from './media-reference-replacement.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
+import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=3';
+import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
+import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261222-res013-font-registry-v2';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
@@ -17,23 +18,23 @@ import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=2';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=3';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeStatePatch} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
-import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS, isLayoutPropertyRelevant } from './layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
+import {normalizeStatePatch} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
+import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS, isLayoutPropertyRelevant } from './layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
-import {listProperties,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
-import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
+import {listProperties,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
+import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
 import {normalizeOpenGraphMetadata} from './seo-metadata.js?v=20261215-editor-page-seo-v1';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=2';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=3';
 import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261217-clipboard-tenant-fence-v1';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
 import {patchMotionKeyframes} from './motion-keyframes.js?v=20261222-res013-font-registry-v2';
-import {planHierarchyPlacement} from './layer-drop.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
+import {planHierarchyPlacement} from './layer-drop.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=3';
 import {MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {detachPageAnchorReferences} from './page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
 
@@ -185,6 +186,7 @@ function commit(state, action, mutate) {
   try {
     mutate(state);
     assertValidEditorDocument(state.document);
+    if(introducesServiceFormChildren(before,state.document))throw new Error(SERVICE_FORM_CHILD_MESSAGE);
     record(state, before, action, selectionBefore, state.runtime.coalescing);
     return state;
   }catch(error){
@@ -570,6 +572,17 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
     setSelection(draft,ids,draft.selection.primaryId);bumpRevision(draft.document);
   }),
   'hierarchy.ungroup': (state, { nodeId } = {}) => commit(state,{type:'hierarchy.ungroup',payload:{nodeId:nodeId??state.selection.primaryId}},(draft)=>{const page=requirePage(draft);const targetId=nodeId??draft.selection.primaryId;if(!targetId)throw new Error('Ungroup requires a selected group');const group=getNode(page,targetId);if(!group)throw new Error(`Node not found: ${targetId}`);if(group.type!=='group')throw new Error('Ungroup requires a GROUP node');if(group.locked)throw new Error(`Node is locked: ${targetId}`);if(!group.parentId)throw new Error('Group has no parent');const parent=requireUnlockedParent(page,group.parentId,'ungroup');const childIds=[...group.children];const children=childIds.map((childId)=>{const child=getNode(page,childId);if(!child)throw new Error(`Node not found: ${childId}`);if(child.locked)throw new Error(`Node is locked: ${childId}`);return child});const groupIndex=parent.children.indexOf(group.id);if(groupIndex<0)throw new Error('Group is not present in its parent');const removedIds=new Set([group.id]);detachPageActionsTargeting(page,removedIds);detachPageAnchorsTargeting(page,removedIds);parent.children=parent.children.filter((id)=>id!==group.id);for(const child of children)child.parentId=parent.id;parent.children.splice(groupIndex,0,...childIds);delete page.nodes[group.id];setSelection(draft,childIds,childIds.at(-1)??null);bumpRevision(draft.document)}),
+  // One undoable repair; no child or content is deleted or cloned. The
+  // user explicitly moves all existing generic children after their Form.
+  'hierarchy.extract-form-children': (state,{nodeId}={})=>commit(state,{type:'hierarchy.extract-form-children',payload:{nodeId}},draft=>{
+    const {page,node}=requireNode(draft,nodeId);
+    if(!isServiceFormNode(node)||!Array.isArray(node.children)||!node.children.length)throw Error('Nincs áthelyezhető oldalelem az űrlap alatt.');
+    requireUnlockedSubtree(page,node.id);
+    const parent=requireUnlockedParent(page,node.parentId,'repair Form');const index=parent.children.indexOf(node.id);if(index<0)throw Error('Érvénytelen űrlap elhelyezés.');
+    const children=[...node.children];for(const childId of children){const child=getNode(page,childId);if(!child||child.parentId!==node.id||!canContain(parent,child.type))throw Error('A befogadó elem nem fogadja az űrlap gyermekelemeit.');}
+    node.children=[];for(const [offset,childId] of children.entries()){page.nodes[childId].parentId=parent.id;insertChild(parent,childId,index+1+offset);}
+    setSelection(draft,children,children[0]);bumpRevision(draft.document);
+  }),
   'hierarchy.reparent': (state, { nodeId, parentId, index } = {}) => moveHierarchy(state,'hierarchy.reparent',nodeId,parentId,index),
   'hierarchy.reorder': (state, { nodeId, index } = {}) => moveHierarchy(state,'hierarchy.reorder',nodeId,getNode(requirePage(state),nodeId)?.parentId,index),
   'history.undo': (state) => moveHistory(state,true),

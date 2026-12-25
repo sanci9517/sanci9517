@@ -133,3 +133,15 @@ test('collapsed styles are typed for native disclosures and rejected for foreign
  const pageId=state.document.activePageId,check=(edit,expected)=>{const doc=structuredClone(state.document);edit(doc.pages[pageId].nodes);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,pageId),expected);assert.equal(validatePublishDocument(doc,pageId),expected);assert.deepEqual(doc,before);};
  check(()=>{},null);check(n=>n[ids[0]].states.collapsed.desktop.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');check(n=>n[ids[1]].states.collapsed={color:'#123456'},'INVALID_EDITOR_CONTENT');check(n=>n[ids[2]].type='text','INVALID_EDITOR_CONTENT');
 });
+
+test('historical service Form children stay draft-recoverable but cannot be newly published, including hidden Forms',()=>{
+ const state=createEditorState(),pageId=state.document.activePageId,root=state.document.pages[pageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'form',parentId:root,authored:true,props:{formId:'11111111-1111-4111-8111-111111111111',formBindingVersion:1,ariaLabel:'Kapcsolat'}}});const form=state.selection.primaryId;
+ execute(state,{type:'element.add',payload:{type:'text',parentId:root,props:{text:'Preserve me'}}});const child=state.selection.primaryId;
+ const original=structuredClone(state.document);const old=structuredClone(original),page=old.pages[pageId];page.nodes[root].children=page.nodes[root].children.filter(id=>id!==child);page.nodes[form].children=[child];page.nodes[child].parentId=form;
+ assert.equal(validateDraftStructure(old,pageId),null);assert.equal(validatePublishDocument(old,pageId),'INCOMPLETE_EDITOR_CONTENT');
+ assert.equal(validatePublishDocument(old,pageId,{allowHistoricalServiceFormChildren:true}),null,'existing published SANCI reader must not disappear due new admission guard');
+ page.nodes[form].visibility={desktop:false,tablet:false,mobile:false};assert.equal(validatePublishDocument(old,pageId),'INCOMPLETE_EDITOR_CONTENT');
+ state.document=old;execute(state,{type:'hierarchy.extract-form-children',payload:{nodeId:form}});assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
+ assert.equal(state.document.pages[pageId].nodes[child].props.text,'Preserve me');
+});

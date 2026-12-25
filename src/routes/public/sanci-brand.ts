@@ -30,7 +30,7 @@ async function readPublishedOptIn(env:Env,siteId:string,slug:string){
   if(raw?.type!=="sanci-page-document"||raw.schemaVersion!==1||raw.siteId!==siteId)return null;
   const document=normalizeEditorDocument(raw,row.id,row.published_title??"",row.published_slug,row.published_description??"");
   const page=document?.pages?.[row.id];
-  if(!page||page.settings?.access!=="public"||!page.nodes?.[page.rootId]||page.nodes[page.rootId].type!=="root"||validatePublishDocument(document,row.id))return null;
+  if(!page||page.settings?.access!=="public"||!page.nodes?.[page.rootId]||page.nodes[page.rootId].type!=="root"||validatePublishDocument(document,row.id,{allowHistoricalServiceFormChildren:true}))return null;
   return {row,page};
  }catch{return null;}
 }
@@ -74,7 +74,7 @@ const STATIC_SHELL_ASSETS=[
  '<link rel="stylesheet" href="/editor-v2/sanci-site-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/sanci-static-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/schedule-compact.css?v=20261215-mobile-week-v1&creator-layout=v1">',
- '<script type="module" src="/assets/page-renderer.js?v=20261225-d06-live-state-v1&private-draft-media=v2&visitor-compare=v1&responsive-assets=v1&media-captions=v2&youtube-feed=v2&visitor-mode=v1&hydration=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&media-error=v1&checked-choice=v1&creator-forms=v1&yts=2"></script>'
+ '<script type="module" src="/assets/page-renderer.js?v=20261225-d06-live-state-v1&private-draft-media=v2&visitor-compare=v1&responsive-assets=v1&media-captions=v2&youtube-feed=v2&visitor-mode=v1&hydration=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&media-error=v1&checked-choice=v1&creator-forms=v1&yts=3"></script>'
 ].join('');
 /** Attach only inert published Page Model data to the repository-owned fixed
  * asset. Original main content, scripts and fallback chrome remain byte-for-

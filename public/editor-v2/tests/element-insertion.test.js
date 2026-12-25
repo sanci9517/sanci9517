@@ -339,3 +339,36 @@ test('moving an unlocked ancestor preserves the locked descendant record; direct
   lock(state,root,false);
   assert.equal(activePage(state).nodes[root].locked,false);
 });
+
+test('authored service Forms accept contextual fields only; generic insertion is a sibling and old child recovery is atomic',()=>{
+ const state=createEditorState(createDocument()),root=activePage(state).rootId;
+ const form=add(state,NODE_TYPES.FORM,root),legacyChild=add(state,NODE_TYPES.TEXT,root);
+ const page=activePage(state);
+ // Legacy non-service Form remains a real generic container.
+ const legacyPage=structuredClone(page);legacyPage.nodes[form].metadata={};
+ assert.equal(resolveElementInsertion(legacyPage,form,NODE_TYPES.ACCORDION).parentId,form);
+ // Simulate an existing old saved Page Model link, never a new command.
+ page.nodes[form].props={...page.nodes[form].props,formId:'11111111-1111-4111-8111-111111111111',formBindingVersion:1};
+ page.nodes[root].children=page.nodes[root].children.filter(id=>id!==legacyChild);page.nodes[form].children=[legacyChild];page.nodes[legacyChild].parentId=form;
+ const historic=structuredClone(state.document),past=state.history.past.length;
+ assert.deepEqual(resolveElementInsertion(page,form,NODE_TYPES.ACCORDION),{parentId:root,index:1});
+ assert.throws(()=>execute(state,{type:'element.add',payload:{type:NODE_TYPES.ACCORDION,parentId:form,authored:true}}),/Invalid parent/i);
+ assert.deepEqual(state.document,historic);assert.equal(state.history.past.length,past);
+ assert.throws(()=>execute(state,{type:'element.duplicate',payload:{nodeId:form}}),/oldalelemek/);
+ assert.deepEqual(state.document,historic);
+ activePage(state).nodes[legacyChild].locked=true;const locked=structuredClone(state.document);
+ assert.throws(()=>execute(state,{type:'hierarchy.extract-form-children',payload:{nodeId:form}}),/locked node/i);assert.deepEqual(state.document,locked);assert.equal(state.history.past.length,past);
+ activePage(state).nodes[legacyChild].locked=historic.pages[page.id].nodes[legacyChild].locked;
+ execute(state,{type:'hierarchy.extract-form-children',payload:{nodeId:form}});
+ assert.deepEqual(activePage(state).nodes[form].children,[]);
+ assert.deepEqual(activePage(state).nodes[root].children,[form,legacyChild]);assert.equal(activePage(state).nodes[legacyChild].parentId,root);
+ assert.deepEqual(activePage(state).nodes[legacyChild].props,historic.pages[page.id].nodes[legacyChild].props);
+ assert.equal(activePage(state).nodes[form].props.formId,historic.pages[page.id].nodes[form].props.formId);
+ assert.equal(state.history.past.length,past+1);
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,historic);
+ execute(state,{type:'history.redo'});assert.deepEqual(activePage(state).nodes[form].children,[]);
+ assert.throws(()=>execute(state,{type:'hierarchy.reparent',payload:{nodeId:legacyChild,parentId:form,index:0}}),/Invalid reparent target/);
+ // Recoverable ancestry remains draggable/reparentable out of a service Form.
+ execute(state,{type:'history.undo'});execute(state,{type:'hierarchy.reparent',payload:{nodeId:legacyChild,parentId:root,index:1}});
+ assert.deepEqual(activePage(state).nodes[form].children,[]);
+});

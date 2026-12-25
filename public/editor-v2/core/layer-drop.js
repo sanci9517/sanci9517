@@ -1,4 +1,5 @@
-import {canContain,getNode} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1';
+import {isServiceFormNode} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=3';
+import {canContain,getNode} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=3';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 // A single bounded placement planner is used by previews, keyboard/Inspector
@@ -10,7 +11,7 @@ function assertChildList(page,parent){
  const ids=new Set();
  for(const id of siblings){
   const child=getNode(page,id);
-  if(!child||child.id!==id||ids.has(id)||child.parentId!==parent.id||!canContain(parent,child.type))throw Error('Invalid hierarchy child relationship');
+  if(!child||child.id!==id||ids.has(id)||child.parentId!==parent.id||(!canContain(parent,child.type)&&!isServiceFormNode(parent)))throw Error('Invalid hierarchy child relationship');
   ids.add(id);
  }
  return siblings;
