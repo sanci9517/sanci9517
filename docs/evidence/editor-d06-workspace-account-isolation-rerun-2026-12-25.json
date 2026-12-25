@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "kind": "editor-workspace-account-isolation-regression-rerun",
+  "task": "77.44.7.D",
+  "feature": "EDT-044 — account-scoped workspace preferences",
+  "status": "TARGETED_RERUN_PASS_BROAD_SUITE_NOT_CERTIFIED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_commit": "9b6cf1b1286460a6d4b687eb2198b27766a696f5",
+  "change_scope": "Test and evidence only. No runtime, schema, production data or authored content changed.",
+  "related_existing_evidence": [
+    "docs/evidence/editor-d06-create-draft-automated-2026-12-24.md",
+    "docs/evidence/editor-d06-mobile-keyboard-clipboard-2026-12-25.json"
+  ],
+  "observations": [
+    "The 107-file Editor layout suite observed one failure in the workspace appearance file: after an account switch, account B unexpectedly had a server workspace preference. The overall suite was later interrupted during file 26/107 and is not a pass.",
+    "The exact account-isolation test then passed 10 consecutive isolated Chromium runs.",
+    "A subsequent workspace appearance run printed passing results for the same account-isolation case and the related stale-session, conflict and two-site alignment cases, but its process ended before a final test summary was captured; that run is not counted as a complete-file pass.",
+    "No deterministic reproduction was found. No runtime change was made because the suspected tenant-state write could not be reproduced in the focused reruns."
+  ],
+  "verification": {
+    "command": "for i in 1 2 3 4 5 6 7 8 9 10; do CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 --test-name-pattern='same-browser account switch' tests/browser/editor-workspace-appearance.test.js || exit $?; done",
+    "result": "PASS — 10/10 consecutive runs; the matching test passed each time.",
+    "broad_editor_layout": "NOT CERTIFIED — one earlier failure and the 107-file run was interrupted before completion.",
+    "affected_file_full_rerun": "NOT CERTIFIED — final summary was not captured.",
+    "runtime_or_release": "No change; no deploy or production claim."
+  },
+  "next_step": "Keep the account-isolation assertion. If the failure recurs, capture the failing request owner ID, selected storage key and preference PUT timing, then fix the reproduced source path before retrying the affected browser regression."
+}
