@@ -157,6 +157,16 @@ jobs:
         if: matrix.shard == 11
         run: node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/creator-native-interaction-states.test.mjs tests/browser/creator-native-live-states.test.mjs tests/browser/creator-native-youtube-states.test.mjs tests/browser/creator-page-view-transition.test.mjs tests/browser/creator-container-responsive.test.mjs tests/browser/creator-site-motion-policy.test.mjs tests/browser/sanci-route-arrival.test.mjs tests/browser/creator-overlay-motion.test.mjs tests/browser/creator-lottie-vector.test.mjs tests/browser/lottie-vector-runtime.test.js tests/browser/editor-sticky-motion-release.test.js tests/browser/creator-sticky-release.test.mjs tests/browser/editor-native-motion-budget.test.js
 
+      - name: Install additional motion acceptance browsers
+        if: matrix.shard == 14
+        run: npx playwright install --with-deps firefox webkit
+
+      - name: Run Firefox and WebKit native motion and local vector acceptance
+        if: matrix.shard == 14
+        run: |
+          MOTION_TEST_BROWSER=firefox node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js
+          MOTION_TEST_BROWSER=webkit node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js
+
       - name: Test real Worker media upload with isolated D1 and R2
         if: matrix.shard == 12
         run: npm run test:media:storage

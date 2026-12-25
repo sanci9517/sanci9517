@@ -1048,3 +1048,27 @@ test('EDT-040 Sticky release trigger appears only on Sticky Inspector; authored 
  const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]');panel=await selectInspector(editor,heading,{layerId:f.headingId});await panel.locator(selector('new')).click();assert.equal(await panel.locator(field('trigger')).locator('option[value="sticky-release"]').count(),0);
  f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:1366,height:900},reducedMotion:'reduce'});visitor.on('pageerror',err=>errors.push(err.message));await visitor.goto(f.origin+'/p/keyframes');const live=visitor.locator('[data-node-id="'+stickyId+'"]');await live.waitFor();assert.equal(await live.getAttribute('data-motion-keyframes'),'1');assert.equal(await live.evaluate(el=>el.getAnimations().length),0);assert.deepEqual(errors,[]);
 });
+
+test('EDT-040 timeline controls stay operable at 200% effective zoom, keyboard preview and reduced public motion',async t=>{
+ const f=await fixture(t);const editor=await f.browser.newPage({viewport:{width:720,height:450},reducedMotion:'no-preference'});
+ editor.setDefaultTimeout(15000);const errors=[];editor.on('pageerror',err=>errors.push(err.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');assert.deepEqual(await editor.evaluate(()=>[innerWidth,innerHeight]),[720,450]);
+ const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]');if(await editor.locator('#leftDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await editor.locator('#editorMenu').click();
+ await editor.locator('.rail-btn[data-tab="layers"]').click();let panel=await selectInspector(editor,heading,{layerId:f.headingId});
+ const reach=async control=>{
+  await control.scrollIntoViewIfNeeded();const box=await control.boundingBox();assert.ok(box&&box.width>0&&box.height>0&&box.x>=-1&&box.y>=-1&&box.x+box.width<=721&&box.y+box.height<=451,JSON.stringify(box));
+  await control.focus();assert.equal(await control.evaluate(el=>document.activeElement===el),true);
+ };
+ const make=panel.locator(selector('new'));await reach(make);await make.press('Enter');
+ const duration=panel.locator(field('duration'));await reach(duration);await duration.fill('1800');
+ const apply=panel.locator(selector('apply'));await reach(apply);await apply.press('Enter');
+ await editor.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.dataset.motionKeyframes==='1',f.headingId);
+ assert.equal(await heading.evaluate(el=>el.getAnimations().length),0);
+ const scrub=editor.locator('[data-motion-preview-action="scrub"]');await reach(scrub);await scrub.press('Home');await scrub.press('ArrowRight');assert.equal(await scrub.inputValue(),'1');
+ const stop=editor.locator('[data-motion-preview-action="stop"]');await reach(stop);await stop.press('Enter');assert.equal(await heading.evaluate(el=>el.getAnimations().length),0);
+ assert.equal(await editor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'no document horizontal overflow');
+ await editor.keyboard.press('Control+s');await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop.duration,1800);assert.equal(f.published.nodes[f.headingId].metadata.motionKeyframes,undefined);
+ f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:720,height:450},reducedMotion:'reduce'});visitor.on('pageerror',err=>errors.push(err.message));await visitor.goto(f.origin+'/p/keyframes');
+ const live=visitor.locator('[data-node-id="'+f.headingId+'"]');await live.waitFor();assert.match(await live.textContent(),/Readable keyframes/);assert.equal(await live.evaluate(el=>el.getAnimations().length),0);assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);assert.deepEqual(errors,[]);
+});

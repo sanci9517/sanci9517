@@ -1,6 +1,6 @@
 {
   "source_hashes": {
-    ".github/workflows/editor-core-test.yml": "a7a6f89ead7d64b50bd3a8888d8f90f00197b6239e2418cb3d311f1c28e0ebf9",
+    ".github/workflows/editor-core-test.yml": "a9cb73958077ac02033dbba1c426d7d8aa9e083082f1d6d4960374946adbb41d",
     ".github/workflows/f0-baseline.yml": "1187acdad3e199fefd2db1740d75184aec45639bcf4df53014f7464e4e70bfce",
     "migrations/0002_editor_platform.sql": "f0f3f646001170c36df0e5f2a7ed225c310db5f236242d8318b2c101b4553969",
     "public/_sanci-v3-pages/twitch.page": "e6209fa69b91722acc1541f229a11b082d1717651ca975b82e073cec9c3eed42",
@@ -19179,7 +19179,9 @@
         "tests/browser/lottie-vector-runtime.test.js",
         "tests/browser/creator-native-interaction-states.test.mjs",
         "tests/browser/creator-lottie-vector.test.mjs",
-        "tests/browser/creator-sticky-release.test.mjs"
+        "tests/browser/creator-sticky-release.test.mjs",
+        "tests/browser/editor-motion-keyframes.test.js",
+        "tests/browser/editor-sticky-motion-release.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",

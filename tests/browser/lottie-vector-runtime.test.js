@@ -4,7 +4,10 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {existsSync} from 'node:fs';
-import {chromium} from 'playwright';
+import {chromium,firefox,webkit} from 'playwright';
+const selected=process.env.MOTION_TEST_BROWSER||'chromium';
+const engines={chromium,firefox,webkit};
+assert.ok(Object.hasOwn(engines,selected),'unsupported motion test engine');
 import {originalVectorFixture} from '../helpers/lottie-vector-fixture.mjs';
 const publicDir=resolve(import.meta.dirname,'../../public'),id='00000000-0000-4000-8000-000000000123';
 test('Lottie light self-hosted strict CSP plays validated original vector on explicit request and cleans up',async t=>{
@@ -17,8 +20,9 @@ test('Lottie light self-hosted strict CSP plays validated original vector on exp
   const file=resolve(publicDir,'.'+u.pathname);if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
   try{res.writeHead(200,{'Content-Type':extname(file)==='.js'?'text/javascript':'application/octet-stream'});return res.end(await readFile(file))}catch{return res.writeHead(404).end()}
  });
- await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
- t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});const origin='http://127.0.0.1:'+server.address().port;
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));let browser;
+ t.after(async()=>{try{await browser?.close()}finally{server.closeAllConnections();await new Promise(done=>server.close(done))}});
+ browser=await engines[selected].launch(selected==='chromium'?{executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']}:{headless:true});const origin='http://127.0.0.1:'+server.address().port;
  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'no-preference'});page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():((external.push(r.request().url())),r.abort()));
  await page.goto(origin);await page.locator('[data-lottie-state=ready]').waitFor();const groups=()=>page.locator('svg g').evaluateAll(nodes=>nodes.map(e=>e.getAttribute('transform')));
  const before=await groups();await page.getByRole('button',{name:'Play'}).click();await page.waitForTimeout(120);

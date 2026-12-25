@@ -614,6 +614,10 @@ add_editor_scope(['OBS-005'],
 add_editor_scope(['EDT-040','QA-005'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/motion-audit.js','public/editor-v2/core/text-reveal.js','public/editor-v2/core/svg-line-draw.js','public/editor-v2/core/lottie-vector-runtime.js','public/assets/page-renderer.js'],
     ['tests/browser/editor-native-motion-budget.test.js','tests/browser/lottie-vector-runtime.test.js','tests/browser/creator-native-interaction-states.test.mjs','tests/browser/creator-lottie-vector.test.mjs','tests/browser/creator-sticky-release.test.mjs'])
+# D-06 actual Chromium effective zoom and additional engine acceptance harness.
+add_editor_scope(['EDT-040','QA-005'],
+    ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/lottie-vector-runtime.js'],
+    ['tests/browser/editor-motion-keyframes.test.js','tests/browser/editor-sticky-motion-release.test.js','tests/browser/lottie-vector-runtime.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():
