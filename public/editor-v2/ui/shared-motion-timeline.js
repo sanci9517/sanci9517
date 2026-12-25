@@ -1,5 +1,5 @@
-import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS,planSharedMotionRetiming} from '../core/shared-motion-timeline.js?v=20261222-res013-font-registry-v2&yts=l';
-import {motionFrameOffsetBounds,retimeMotionFrame,motionTimelineMarkers} from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=l';
+import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS,planSharedMotionRetiming} from '../core/shared-motion-timeline.js?v=20261222-res013-font-registry-v2&yts=n';
+import {motionFrameOffsetBounds,retimeMotionFrame,motionTimelineMarkers} from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=n';
 const deviceLabels={desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'};
 const ms=value=>Math.round(value)+' ms';
 export function createSharedMotionTimeline({getContext,getElement,prefersReducedMotion=()=>false,onBeforePreview=()=>{},canEditNode=()=>false,onApplyRetiming=null,document:doc=globalThis.document}){

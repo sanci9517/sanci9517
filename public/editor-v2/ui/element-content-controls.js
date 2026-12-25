@@ -1,7 +1,7 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=l';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=n';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261222-res013-font-registry-v2';
-import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
-import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
+import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
+import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
 export {IMAGE_MIMES};
 const creatorMedia=globalThis.location?.pathname?.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];
 const mediaApi=creatorMedia?creatorMedia+'/media':'/api/admin/media';
@@ -472,7 +472,7 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
     if(definition.type==='select'){input=document.createElement('select');for(const [value,text] of Object.entries(definition.options)){const option=document.createElement('option');option.value=value;option.textContent=text;input.append(option)}input.value=inspectorText(value)||Object.keys(definition.options)[0]}
     else if(definition.type==='boolean'){input=document.createElement('input');input.type='checkbox';input.checked=value===true}
     else if(definition.type==='asset'){input=null}
-    else {input=document.createElement(definition.type==='textarea'?'textarea':'input');if(input.tagName==='INPUT'){input.type=definition.type==='range'?'range':'text';if(definition.type==='range'){input.min=String(definition.min??0);input.max=String(definition.max??100);input.step=String(definition.step??1)}}input.value=inspectorText(value);if(definition.type!=='range')input.maxLength=definition.max||2048}
+    else {input=document.createElement(definition.type==='textarea'?'textarea':'input');if(input.tagName==='INPUT'){input.type=definition.type==='range'?'range':definition.type==='color'?'color':'text';if(definition.type==='range'){input.min=String(definition.min??0);input.max=String(definition.max??100);input.step=String(definition.step??1)}}input.value=inspectorText(value);if(definition.type!=='range')input.maxLength=definition.max||2048}
     if(definition.type==='asset'){
       label.id='content-media-label-'+crypto.randomUUID();
       const picker=mediaAssetPicker(typeof value==='string'?value:'',(id,asset)=>{try{save(id,undefined,asset);fail.textContent='';return true}catch(error){fail.textContent=error.message;return false}},{disabled:Boolean(node.locked),mimes:definition.mimes||IMAGE_MIMES,selectedKind:definition.selectedKind||'image',ariaLabelledBy:label.id,ariaDescribedBy:fail.id});
@@ -521,7 +521,8 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
         flush();
       });
       input.addEventListener('blur',()=>{if(!composing)flush()});
-    }else input.addEventListener(['select','boolean'].includes(definition.type)?'change':'input',update);
+    }else if(definition.type==='color'){input.addEventListener('input',update);input.addEventListener('change',()=>{if(input.value!==committed)update()});}
+    else input.addEventListener(['select','boolean'].includes(definition.type)?'change':'input',update);
     input.addEventListener('focus',()=>pending(()=>!composing&&!root.querySelector('[aria-invalid="true"]')));
     input.addEventListener('keydown',event=>{
       if(event.key!=='Escape')return;

@@ -1,44 +1,44 @@
 import {readHydrationJson} from './page-hydration.js?v=20261222-hydration-v1';
-import {stretchedLinkAttributes} from '../editor-v2/core/stretched-link.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
+import {stretchedLinkAttributes} from '../editor-v2/core/stretched-link.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
 import {sanciRouteForSlug,sanciRouteForPath,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG} from '../editor-v2/core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell,activateSanciSiteShell,applySanciShellCurrentRoute} from '../editor-v2/core/sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
+import {validatePublicSanciShell,activateSanciSiteShell,applySanciShellCurrentRoute} from '../editor-v2/core/sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
 import {activateTwitchChats} from '../editor-v2/core/authored-twitch-chat.js?v=20261205-public-parity-v1&twitch-consent=v1&twitch-adaptive=v7';
 import {activateCommunityStates} from '../editor-v2/core/authored-community-state.js?v=20261205-public-parity-v1&visitor-mode=v1';
 import {activateTwitchFeeds} from '../editor-v2/core/authored-twitch-feed.js?v=20261205-public-parity-v1&visitor-mode=v1';
-import {activateYoutubeFeeds} from '../editor-v2/core/authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=l';
+import {activateYoutubeFeeds} from '../editor-v2/core/authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=n';
 import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../editor-v2/core/form-field-validation.js?v=20261203-editor-components-responsive-v2";
 import {hasFormCondition,evaluateFormFieldVisibility} from "../editor-v2/core/form-conditions.js?v=20261222-res013-font-registry-v2";
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,PREVIEW_HEIGHTS,PREVIEW_DEVICE_LABELS,PREVIEW_DEVICE_PRESETS,previewDimensions,comparisonViewports,previewWidthsFromParams} from "../editor-v2/core/viewport-width.js?v=20261209-editor-custom-device-presets-v1";
-import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText, textPresentationStyle } from "../editor-v2/core/canvas-engine.js?v=20261223-d06-root-layout-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l";
+import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText, textPresentationStyle } from "../editor-v2/core/canvas-engine.js?v=20261223-d06-root-layout-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n";
 import {hasExplicitParityStyle,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS} from "../editor-v2/core/structure-diagnostics.js?v=20261224-editor-d06-parity-style-catalog-v2";
-import {mountPublishedSvgDraw} from '../editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=l';
-import {mountPublishedTextReveal} from '../editor-v2/core/text-reveal.js?v=20261225-text-reveal-v1&yts=l';
-import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261205-motion-components-v1&yts=l";
-import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=l";
+import {mountPublishedSvgDraw} from '../editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=n';
+import {mountPublishedTextReveal} from '../editor-v2/core/text-reveal.js?v=20261225-text-reveal-v1&yts=n';
+import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261205-motion-components-v1&yts=n";
+import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=n";
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_CELLS,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from '../editor-v2/core/richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 import { fontFamilyStack, isFontFamily, collectFontAssetIds, mediaFontFaceRule, normalizeMediaFontFace } from "../editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v4";
-import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=l";
-import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l";
+import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=n";
+import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n";
 import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261222-res013-font-registry-v2";
 import {legacyImageSource,legacyResponsiveImageSources,responsiveImageCandidates,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261222-res013-font-registry-v2&responsive-srcset=v2";
 import {iconById} from "../editor-v2/core/icon-options.js";
 import {mediaPath} from "../editor-v2/core/media-path.js?v=20261214-creator-media-v1";
-import {normalizeDividerStyle} from "../editor-v2/core/decorative-elements.js";
+import {dividerShapeHtml,normalizeDividerStyle} from "../editor-v2/core/decorative-elements.js?v=20261222-res013-font-registry-v2&yts=n";
 import {normalizeCardContent,cardImageSrc} from "../editor-v2/core/card-content.js?v=20261222-res013-font-registry-v2";
 import {renderCountdownContent,activateCountdowns} from "../editor-v2/core/countdown-content.js?v=20261116-countdown-malformed-text-fallback-v1";
 import {renderSocialLinksHtml} from "../editor-v2/core/social-links.js";
 import {renderEmbedHtml,activateEmbeds,readTwitchSessionConsent,activateTwitchSiteConsent} from "../editor-v2/core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7";
 import {renderCodeSnippet,activateCodeBlocks} from "../editor-v2/core/code-snippet.js";
-import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261224-d06-icon-media-v1&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1&yts=l";
+import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261224-d06-icon-media-v1&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1&yts=n";
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
-import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l";
+import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n";
 import {currentBudapestDate,currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek,weekScheduleDays,scheduleCalendarFile} from "../editor-v2/core/schedule-week.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1";
 import {scheduleUsesDayPicker,normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1";
 import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1";
-import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l";
+import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
 import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1";
 (()=>{
@@ -256,6 +256,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
 }if(n.type==='divider'){
  if(n.metadata?.decorativeVersion===1){
   const cfg=normalizeDividerStyle(p.decoration);
+  const shape=dividerShapeHtml(cfg);if(shape)return `<div class="visual-editor-node visual-divider" role="separator" style="${st}">${shape}</div>`;
   // The decoration profile provides defaults; shared responsive Inspector
   // styles must come last so explicit border width/style/color edits survive
   // into the published renderer just as they do on the Editor canvas.

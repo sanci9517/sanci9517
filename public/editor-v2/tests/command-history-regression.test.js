@@ -170,3 +170,10 @@ test('page Open Graph edits use one Page Model command, save-dirty tracking and 
  assert.throws(()=>execute(state,{type:'page.open-graph.set',payload:{value:{title:'x'.repeat(121)}}}));
  assert.equal(activePage(state).metadata.openGraph.title,'Saját megosztási cím');
 });
+
+test('page transition is a typed page command with Undo/Redo and no invalid state',()=>{
+ const state=createEditorState();execute(state,{type:'page.view-transition.set',payload:{value:'nav-fade'}});
+ assert.equal(activePage(state).metadata.viewTransition,'nav-fade');
+ undo(state);assert.equal(activePage(state).metadata.viewTransition,undefined);redo(state);assert.equal(activePage(state).metadata.viewTransition,'nav-fade');
+ assert.throws(()=>execute(state,{type:'page.view-transition.set',payload:{value:'custom-css'}}));assert.equal(activePage(state).metadata.viewTransition,'nav-fade');
+});

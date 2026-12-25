@@ -985,8 +985,8 @@ test('native compatible SVG outline morph interpolates actual path geometry thro
 test('all four compatible native SVG glyphs morph continuously rather than jumping, and unsupported shapes remain static',async t=>{
  const f=await fixture(t),p=await f.browser.newPage();await p.goto(f.origin+'/editor-v2/index.html');await p.locator('.node').first().waitFor();
  const results=await p.evaluate(async()=>{
-  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=l');
-  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=l');
+  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=n');
+  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=n');
   const style={animationName:'sanci-entry-svg-morph',animationDuration:'800ms',animationTimingFunction:'linear'};
   return ['star','heart','check','play','calendar'].map(icon=>{
    const wrap=document.createElement('div');wrap.innerHTML=renderOutlineIcon(icon,'2');document.body.append(wrap);const surface=wrap.firstElementChild,path=surface.querySelector('path'),rest=getComputedStyle(path).d,plan=svgDrawPlan({type:'icon',props:{icon,iconVariant:'outline'}},style,null);

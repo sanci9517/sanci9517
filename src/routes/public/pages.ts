@@ -18,7 +18,7 @@ const pageSlugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 function noStore(response:Response):Response{const headers=new Headers(response.headers);headers.set('Cache-Control','private, no-store, max-age=0');headers.set('Vary','Cookie');return new Response(response.body,{status:response.status,statusText:response.statusText,headers})}
 function parse(value:string|null|undefined):any{try{return JSON.parse(value||'{}')}catch{return null}}
 const PAGE_PUBLIC_KEYS=['id','name','slug','status','settings','schemaVersion','rootId','nodes','revision','metadata'] as const;
-const PAGE_METADATA_PUBLIC_KEYS=['canonical','description','openGraph','sanciPublicRoute','sanciSiteShell'] as const;
+const PAGE_METADATA_PUBLIC_KEYS=['canonical','description','openGraph','sanciPublicRoute','sanciSiteShell','viewTransition'] as const;
 const NODE_PUBLIC_KEYS=['id','type','name','parentId','children','props','style','responsive','states','visibility','accessibility','interactions','metadata'] as const;
 // Preserve only metadata that the public renderer uses to select a versioned
 // presentation contract. Dropping these markers made Creator draft previews
@@ -34,6 +34,7 @@ function projectPublicPage(content:Record<string,any>):Record<string,any>{
  const page=pickPublicFields(content,PAGE_PUBLIC_KEYS) as Record<string,any>;
  const metadata=pickPublicFields(content.metadata,PAGE_METADATA_PUBLIC_KEYS);
  if(Object.hasOwn(metadata,'openGraph'))metadata.openGraph=pickPublicFields(metadata.openGraph,['title','description']);
+ if(Object.hasOwn(metadata,'viewTransition')&&!['none','nav-fade'].includes(metadata.viewTransition as string))delete metadata.viewTransition;
  page.metadata=metadata;
  const settings=pickPublicFields(content.settings,['access','templateId','customCode']);
  if(Object.hasOwn(settings,'customCode'))settings.customCode=pickPublicFields(settings.customCode,['head','bodyStart','bodyEnd']);

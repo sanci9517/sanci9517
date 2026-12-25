@@ -1,8 +1,9 @@
+import {PAGE_VIEW_TRANSITIONS,normalizePageViewTransition} from '../core/page-view-transition.js?v=20261222-res013-font-registry-v2&yts=n';
 import {normalizeOpenGraphMetadata,SEO_METADATA_LIMITS} from '../core/seo-metadata.js';
 
 const el=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node};
 
-export function renderPageSeoInspector(page,{onChange=()=>{},disabled=false}={}){
+export function renderPageSeoInspector(page,{onChange=()=>{},onTransition=()=>{},disabled=false}={}){
  const section=el('section',undefined,'inspector-group page-seo-inspector');
  const heading=el('div',undefined,'inspector-group-title');heading.append(el('strong','SEO és megosztás'),el('small','Oldalszintű beállítások'));section.append(heading);
  const help=el('p','Az oldal címe és leírása az alapérték. A megosztási mezők csak a közösségi kártyát írják felül; a cím, URL, canonical és publikálás külön kezelődik.','page-seo-help');section.append(help);
@@ -16,5 +17,11 @@ export function renderPageSeoInspector(page,{onChange=()=>{},disabled=false}={})
   return wrap;
  };
  section.append(field('title','Megosztási cím',SEO_METADATA_LIMITS.title,false),field('description','Megosztási leírás',SEO_METADATA_LIMITS.description,true));
+ const row=el('label',undefined,'field typed-inspector-field');row.dataset.propertyId='page.view-transition';
+ const caption=el('span','Oldalváltási effekt'),select=el('select');select.disabled=disabled;select.setAttribute('aria-label','Oldalváltási effekt');
+ for(const [key,label] of Object.entries(PAGE_VIEW_TRANSITIONS)){const option=el('option',label);option.value=key;select.append(option)}
+ try{select.value=normalizePageViewTransition(page?.metadata?.viewTransition)}catch{select.value='none'}
+ select.onchange=()=>onTransition(normalizePageViewTransition(select.value));
+ row.append(caption,select,el('small','A publikált, azonos Creator-webhely menüjében; mindkét oldalnak engedélyeznie kell.','page-seo-help'));section.append(row);
  return section;
 }

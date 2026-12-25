@@ -87,6 +87,7 @@ test('root Inspector appearance matches published canvas only after Publish at d
  await group('Szülő és elhelyezés');
  await enableRoot.click();
  await editor.locator('.inspector-tabs button').nth(2).click();
+ const transition=editor.getByRole('combobox',{name:'Oldalváltási effekt',exact:true});assert.equal(await transition.inputValue(),'none');await transition.selectOption('nav-fade');
  const stateGroup=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
  const stateTitle=stateGroup.locator(':scope > .inspector-group-title');
  if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();
@@ -113,6 +114,7 @@ test('root Inspector appearance matches published canvas only after Publish at d
  await editor.locator('#save').click();
  await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
  assert.equal(posts.at(-1).publish,false);
+ assert.equal(draft.pages[pageId].metadata.viewTransition,'nav-fade');assert.equal(published.pages[pageId].metadata.viewTransition,undefined);
  assert.equal(draft.pages[pageId].nodes[rootId].metadata.rootStyleVersion,1);
  assert.equal(draft.pages[pageId].nodes[rootId].states['focus-visible'].desktop.backgroundColor,'#5b22aa');
  assert.equal(published.pages[pageId].nodes[rootId].states?.['focus-visible'],undefined,'root focus state remains draft-only after Save');
@@ -136,6 +138,7 @@ test('root Inspector appearance matches published canvas only after Publish at d
  await editor.locator('#publish').click();
  await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
  assert.equal(posts.at(-1).publish,true);
+ assert.equal(published.pages[pageId].metadata.viewTransition,'nav-fade');
  assert.equal(published.pages[pageId].nodes[rootId].states['focus-visible'].desktop.backgroundColor,'#5b22aa');
  await viewer.reload();
  assert.equal(await canvas.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(18, 52, 86)','desktop root appearance is published');

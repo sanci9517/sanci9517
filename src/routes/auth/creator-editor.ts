@@ -1,3 +1,4 @@
+import {publishedCreatorTransitionHead} from '../../core/page-view-transition';
 import {loadPresentation} from '../../core/site-presentation';
 import type {Env} from '../../types/env';
 import {error} from '../../core/response';
@@ -103,7 +104,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
   responseHeaders.set('Cross-Origin-Resource-Policy','same-origin');
   responseHeaders.set('X-Frame-Options',view?.embedded?'SAMEORIGIN':'DENY');
  }else responseHeaders.delete('X-Robots-Tag');
- return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeAttribute(headTitle)}</title>${seo}${meta}${styles}${!draft&&navigationHtml?creatorMenuPresentation(page.content):''}</head>
+ return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeAttribute(headTitle)}</title>${seo}${meta}${publishedCreatorTransitionHead(page.content?.metadata?.viewTransition,slug,Boolean(navigationHtml),draft)}${styles}${!draft&&navigationHtml?creatorMenuPresentation(page.content):''}</head>
  <body data-creator-snapshot="1"${draft?' data-creator-draft="1"':''} data-creator-media="/creator/${slug}/${draft?'media':'published-media/'}">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}
  ${navigationHtml}<main>${fallback}<h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas" class="content-canvas"></div></main>${footer}
  ${outer?'':`<script type="application/json" id="creator-snapshot">${snapshot}</script>`}${watchdog}${renderer}</body></html>`,{headers:responseHeaders});

@@ -379,6 +379,13 @@ add_editor_scope(['EDT-037','EDT-042'],
 add_editor_scope(['EDT-018','EDT-040'],
     ['public/editor-v2/core/outline-icon.js','public/editor-v2/core/svg-line-draw.js','public/editor-v2/core/motion-style.js','public/editor-v2/editor-motion.css'],
     ['public/editor-v2/tests/motion.test.js','tests/browser/editor-motion-keyframes.test.js','tests/editor-motion-state-validation.test.js','tests/browser/creator-native-interaction-states.test.mjs'])
+# Native public header transitions, original typed shape dividers.
+add_editor_scope(['EDT-040'],
+    ['public/editor-v2/core/page-view-transition.js','public/editor-v2/ui/page-seo-inspector.js','public/assets/page-view-transition.js','src/core/page-view-transition.ts','src/routes/auth/creator-editor.ts','src/routes/public/pages.ts'],
+    ['public/editor-v2/tests/command-history-regression.test.js','public/editor-v2/tests/editor-templates.test.js','tests/browser/editor-root-style.test.js','tests/browser/creator-page-view-transition.test.mjs','tests/editor-motion-state-validation.test.js'])
+add_editor_scope(['EDT-018','EDT-019','EDT-024'],
+    ['public/editor-v2/core/decorative-elements.js','public/editor-v2/app.js','public/editor-v2/core/authored-content.js','public/editor-v2/ui/element-content-controls.js','public/assets/page-renderer.js','src/core/editor-validation.ts'],
+    ['tests/browser/editor-decorative-elements.test.js','tests/browser/creator-native-interaction-states.test.mjs','tests/editor-motion-state-validation.test.js'])
 # Private account named motion preset library and validated portable transfer.
 add_editor_scope(['EDT-040'],
     ['public/editor-v2/core/named-motion-presets.js','public/editor-v2/ui/named-motion-presets.js','src/routes/admin/editor-preferences.ts'],

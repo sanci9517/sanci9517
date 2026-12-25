@@ -1,4 +1,5 @@
-import {isServiceFormNode} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=l';
+import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-res013-font-registry-v2&yts=n';
+import {isServiceFormNode} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=n';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import { normalizePageInteractions } from './page-interactions.js?v=20261222-res013-font-registry-v2';
 import {FONT_FAMILIES,isFontFamily} from './font-registry.js?v=20261222-res013-font-registry-v3';
@@ -410,6 +411,7 @@ export function validatePage(page) {
   }
 
   if (!page.id || !page.rootId) errors.push('page.id and page.rootId are required');
+  try{normalizePageViewTransition(page.metadata?.viewTransition)}catch{errors.push('invalid page view transition')}
   const nodes = page.nodes && typeof page.nodes === 'object' && !Array.isArray(page.nodes) ? page.nodes : null;
   if (!nodes) errors.push('page.nodes must be an object');
   const nodeLimitExceeded = Boolean(nodes && hasExcessPageNodes(nodes));

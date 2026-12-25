@@ -14,6 +14,7 @@ test('partial palette types and Divider/Spacer Inspector edits become public onl
  const model=createEditorState(createDocument()),pageId=model.document.activePageId,root=activePage(model).rootId;
  execute(model,{type:'element.add',payload:{type:'divider',parentId:root}});const dividerId=model.selection.primaryId;
  execute(model,{type:'element.add',payload:{type:'spacer',parentId:root}});const spacerId=model.selection.primaryId;
+ execute(model,{type:'element.add',payload:{type:'divider',parentId:root,authored:true}});const authoredDividerId=model.selection.primaryId;
  const legacyDividerId='legacy-divider-fixture';
  const legacyDivider=createNode('divider',{id:legacyDividerId,parentId:root,name:'Régi elválasztóvonal'});
  legacyDivider.style.border='7px solid red';
@@ -182,6 +183,18 @@ test('partial palette types and Divider/Spacer Inspector edits become public onl
  await color.evaluate(el=>{el.value='#22aa66';el.dispatchEvent(new Event('change',{bubbles:true}))});
  assert.equal(await canvasNode(dividerId).locator('.divider-preview').evaluate(el=>getComputedStyle(el).borderTopWidth),'6px');
  assert.equal(await canvasNode(dividerId).locator('.divider-preview').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(34, 170, 102)');
+ await select(paletteAddedNodeId);
+ const shape=editor.getByRole('combobox',{name:'Elválasztó alakja'});await shape.selectOption('wave');
+ const height=editor.getByRole('spinbutton',{name:'Alakzat magassága'});await height.fill('80');await height.press('Tab');
+ await editor.getByRole('checkbox',{name:'Függőleges tükrözés'}).check();
+ const svg=canvasNode(paletteAddedNodeId).locator('.creator-shape-divider svg');
+ assert.equal(await svg.getAttribute('height'),'80');assert.equal(await svg.locator('path').getAttribute('transform'),'translate(0 100) scale(1 -1)');
+ await select(authoredDividerId);
+ await editor.getByRole('combobox',{name:'Elválasztó alakja',exact:true}).selectOption('ridge');
+ const authoredHeight=editor.locator('[data-content-key="shapeHeight"] input');await authoredHeight.evaluate(el=>{el.value='72';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))});
+ await editor.locator('[data-content-key="shapeColor"] input').evaluate(el=>{el.value='#336699';el.dispatchEvent(new Event('change',{bubbles:true}))});
+ await editor.getByRole('checkbox',{name:'Függőleges tükrözés',exact:true}).check();
+ const authoredSvg=canvasNode(authoredDividerId).locator('.creator-shape-divider svg');assert.equal(await authoredSvg.getAttribute('height'),'72');assert.equal(await authoredSvg.locator('path').getAttribute('fill'),'#336699');
  await select(spacerId);
  assert.equal(await editor.locator('.decorative-inspector h3').textContent(),'Üres térköz');
  const spacerHeight=editor.locator('.decorative-inspector .typed-inspector-field[data-property-id="size.height"]');
@@ -226,6 +239,11 @@ test('partial palette types and Divider/Spacer Inspector edits become public onl
  // missing published node. Waiting for the newly published divider keeps the assertion about
  // Save/Publish semantics while making the browser check deterministic on slower CI runners.
  await waitForPublicNode(paletteAddedNodeIds.divider);
+ const publishedShape=publicNode(paletteAddedNodeId).locator('.creator-shape-divider svg');
+ assert.equal(await publishedShape.getAttribute('height'),'80');assert.equal(await publishedShape.getAttribute('aria-hidden'),'true');
+ assert.equal(await publishedShape.locator('path').getAttribute('transform'),'translate(0 100) scale(1 -1)');
+ const modernShape=publicNode(authoredDividerId).locator('.creator-shape-divider svg');
+ assert.equal(await modernShape.getAttribute('height'),'72');assert.equal(await modernShape.locator('path').getAttribute('fill'),'#336699');assert.equal(await modernShape.locator('path').getAttribute('transform'),'translate(0 100) scale(1 -1)');
  for(const [type,nodeId] of Object.entries(paletteAddedNodeIds)){
   assert.equal(await publicNode(nodeId).count(),1,`palette-created ${type} appears publicly only after Publish`);
   assert.equal(await publicNode(nodeId).evaluate(el=>getComputedStyle(el).backgroundColor),asRgb(paletteColors[type]),`published ${type} preserves Inspector background color`);

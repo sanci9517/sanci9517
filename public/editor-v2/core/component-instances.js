@@ -1,29 +1,30 @@
+import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-res013-font-registry-v2&yts=n';
 /*
  * Versioned site-owned component snapshots and pinned instance change guards.
  * Canonical sorted-key comparison follows the deterministic JSON concept in
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=l';
-import {assertValidEditorDocument} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=l';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=n';
+import {assertValidEditorDocument} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=n';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
-import {LAYOUT_TYPES,LAYOUT_PRESETS,LAYOUT_VERSION} from './layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
-import {listProperties} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
+import {STYLE_MAP} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
+import {LAYOUT_TYPES,LAYOUT_PRESETS,LAYOUT_VERSION} from './layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
+import {listProperties} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeFormAppearance} from './form-appearance.js?v=20261222-res013-font-registry-v2&checked-choice=v1';
-import {normalizeDividerStyle} from './decorative-elements.js';
+import {normalizeDividerStyle} from './decorative-elements.js?v=20261222-res013-font-registry-v2&yts=n';
 import {normalizeCardContent} from './card-content.js?v=20261222-res013-font-registry-v2';
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
-import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=l';
-import {validateMotionKeyframes} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=l';
-import {STATE_IDS} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=l';
+import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=n';
+import {validateMotionKeyframes} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=n';
+import {STATE_IDS} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
@@ -369,7 +370,8 @@ function portablePageDocument(raw,siteId,name,description,{exporting=false}={}){
   const page=document.pages[document.activePageId];
   keys(page,['id','name','slug','status','metadata','settings','schemaVersion','rootId','nodes','revision'],'page',['id','name','slug','status','metadata','settings','schemaVersion','rootId','nodes']);
   if(page.id!==document.activePageId||page.schemaVersion!==1||!validId(page.rootId)||!plain(page.nodes)||!validName(page.name)||typeof page.slug!=='string')fail('Érvénytelen sablonoldal.');
-  keys(page.metadata,['title','description','canonical','openGraph'],'page metadata');
+  keys(page.metadata,['title','description','canonical','openGraph','viewTransition'],'page metadata');
+  normalizePageViewTransition(page.metadata.viewTransition);
   keys(page.metadata.openGraph??{},['title','description'],'openGraph');
   if(page.metadata.openGraph?.title!==undefined&&(typeof page.metadata.openGraph.title!=='string'||page.metadata.openGraph.title.length>120)||page.metadata.openGraph?.description!==undefined&&(typeof page.metadata.openGraph.description!=='string'||page.metadata.openGraph.description.length>300))fail('Érvénytelen Open Graph metaadat.');
   for(const key of ['title','description','canonical'])if(page.metadata[key]!==undefined&&typeof page.metadata[key]!=='string')fail('Érvénytelen oldalmetaadat.');
@@ -419,7 +421,7 @@ function portablePageDocument(raw,siteId,name,description,{exporting=false}={}){
     const id=idMap.get(oldId);
     nodes[id]={...node,id,parentId:node.parentId===null?null:idMap.get(node.parentId),children:node.children.map(child=>idMap.get(child)),interactions:node.interactions.map(action=>({...action,targetId:idMap.get(action.targetId)}))};
   }
-  const detachedPage={...page,id:pageId,name,slug:'mentett-sablon',status:'draft',rootId:idMap.get(page.rootId),nodes,revision:1,metadata:{title:name,description,canonical:'',openGraph:{}},settings:{...page.settings,templateId:null}};
+  const detachedPage={...page,id:pageId,name,slug:'mentett-sablon',status:'draft',rootId:idMap.get(page.rootId),nodes,revision:1,metadata:{title:name,description,canonical:'',openGraph:{},...(page.metadata.viewTransition!==undefined?{viewTransition:page.metadata.viewTransition}:{})},settings:{...page.settings,templateId:null}};
   const detached={type:'sanci-page-document',schemaVersion:1,siteId,activePageId:pageId,pages:{[pageId]:detachedPage},metadata:{},revision:1};
   assertValidEditorDocument(detached);
   assertPlainJson(detached,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);

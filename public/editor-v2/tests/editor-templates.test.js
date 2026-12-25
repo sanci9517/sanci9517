@@ -264,6 +264,7 @@ test('portable saved-template data remaps page, node and local interaction IDs w
  const title=createNode('heading',{name:'Cím',parentId:root.id,props:{text:'Hello',level:2},metadata:{contentVersion:1}});
  const button=createNode('button',{name:'Gomb',parentId:root.id,props:{text:'Ugrás'},metadata:{contentVersion:1},interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:title.id}]});
  root.children.push(title.id,button.id);page.nodes[title.id]=title;page.nodes[button.id]=button;page.status='published';page.settings.templateId='creator-home';
+ page.metadata.viewTransition='nav-fade';
  const document=createDocument(page,{modern:true});document.siteId='site-a';const before=JSON.stringify(document);
  const source={siteId:'site-a',schemaVersion:1,name:'Helyi sablon',description:'Teszt',category:'page',document};
  const file=createSavedTemplateTransfer(source,'site-a');
@@ -271,10 +272,12 @@ test('portable saved-template data remaps page, node and local interaction IDs w
  const imported=validateSavedTemplateTransfer(JSON.parse(JSON.stringify(file)),'site-a');
  for(const doc of [file.document,imported.document]){
   const p=doc.pages[doc.activePageId],nodes=Object.values(p.nodes),b=nodes.find(node=>node.type==='button'),h=nodes.find(node=>node.type==='heading');
+  assert.equal(p.metadata.viewTransition,'nav-fade');
   assert.equal(b.interactions[0].targetId,h.id);assert.equal(p.status,'draft');assert.equal(p.settings.templateId,null);assert.notEqual(p.id,page.id);assert.ok(nodes.every(n=>!Object.hasOwn(page.nodes,n.id)));assert.doesNotThrow(()=>assertValidEditorDocument(doc));
  }
  assert.notEqual(file.document.activePageId,imported.document.activePageId);
  assert.throws(()=>validateSavedTemplateTransfer(file,'site-b'),/webhely/);
+ const forgedTransition=structuredClone(file);forgedTransition.document.pages[forgedTransition.document.activePageId].metadata.viewTransition='arbitrary-css';assert.throws(()=>validateSavedTemplateTransfer(forgedTransition,'site-a'));
  const bad=structuredClone(file);bad.document.pages[bad.document.activePageId].settings.customCode.head='console.log(1)';assert.throws(()=>validateSavedTemplateTransfer(bad,'site-a'),/kód/);
  const withSecret=structuredClone(file);withSecret.document.pages[withSecret.document.activePageId].settings.password='secret';assert.throws(()=>validateSavedTemplateTransfer(withSecret,'site-a'),/Privát/);
  const withUnsafeLink=structuredClone(file);const invalidButton=Object.values(withUnsafeLink.document.pages[withUnsafeLink.document.activePageId].nodes).find(n=>n.type==='button');invalidButton.interactions=[];invalidButton.props.href='https://example.test/a?access_token=secret';assert.throws(()=>validateSavedTemplateTransfer(withUnsafeLink,'site-a'),/Hitelesítési/);

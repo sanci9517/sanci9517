@@ -230,3 +230,17 @@ test('typed damped global and segment spring timing is accepted by save and publ
   const forged=structuredClone(state.document);edit(forged.pages[pageId].nodes[id].metadata.motionKeyframes.desktop);assert.notEqual(validateDraftStructure(forged,pageId),null);assert.notEqual(validatePublishDocument(forged,pageId),null);
  }
 });
+
+test('page transitions and native divider shapes reject foreign markup and invalid bounds on Save/Publish',()=>{
+ const state=createEditorState();const pageId=state.document.activePageId;
+ execute(state,{type:'page.view-transition.set',payload:{value:'nav-fade'}});
+ execute(state,{type:'element.add',payload:{type:'divider'}});
+ const legacy=state.selection.primaryId;
+ execute(state,{type:'element.update',payload:{nodeId:legacy,patch:{props:{decoration:{version:1,thickness:2,color:'#345678',lineStyle:'dashed',shape:'wave',shapeHeight:80,shapeFlip:true}}}}});
+ execute(state,{type:'element.add',payload:{type:'divider',parentId:state.document.pages[pageId].rootId,authored:true,props:{shape:'ridge',shapeColor:'#123456',shapeHeight:60,shapeFlip:false}}});
+ const modern=state.selection.primaryId;
+ assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
+ for(const forge of [p=>p.metadata.viewTransition='url(x)',p=>p.nodes[legacy].props.decoration.shape='<svg>',p=>p.nodes[legacy].props.decoration.shapeHeight=161,p=>p.nodes[legacy].props.decoration.shapeFlip='true',p=>p.nodes[modern].props.shapeColor='url(x)',p=>p.nodes[modern].props.shapeHeight=8.5]){
+   const doc=structuredClone(state.document);forge(doc.pages[pageId]);assert.notEqual(validateDraftStructure(doc,pageId),null,"draft "+forge);assert.notEqual(validatePublishDocument(doc,pageId),null,"publish "+forge);
+ }
+});
