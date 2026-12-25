@@ -144,6 +144,7 @@ const event={id:'fixture-event',title:'Következő adás',startsAt:'2026-03-29T0
 test('weekly editor settings control public initial view, no-read toggle, accessible navigation and actual local ICS files',async t=>{
  const page=createPage({id:'schedule-parity',name:'Schedule fixture',slug:'schedule-parity'}),root=page.nodes[page.rootId];
  const calendar=createNode('schedule',{parentId:root.id,props:{schedule:cfg}});page.nodes[calendar.id]=calendar;root.children.push(calendar.id);
+ calendar.metadata={...calendar.metadata,stateVersion:1};calendar.states={loading:{desktop:{backgroundColor:'#112233'}},ready:{desktop:{backgroundColor:'#225588'}},empty:{desktop:{backgroundColor:'#775533'}},unavailable:{desktop:{backgroundColor:'#883322'}}};
  const doc=createDocument(page,{modern:true});doc.siteId='fixture-site';
  const reads=[],pageReads=[],writes=[],errors=[];let unavailable=false,nextTitle='Következő heti adás';
  const server=createServer(async(req,res)=>{
@@ -152,7 +153,7 @@ test('weekly editor settings control public initial view, no-read toggle, access
    if(req.method!=='GET'){writes.push(req.method);return json({ok:false},405)}
    if(url.pathname==='/api/public/pages'){pageReads.push(url.search);return json({ok:true,data:{id:page.id,slug:page.slug,title:page.name,content:doc.pages[page.id]}})}
    if(url.pathname==='/api/public/schedule'){
-    const selected=url.searchParams.get('weekStart');reads.push({selected,cookie:req.headers.cookie});
+    const selected=url.searchParams.get('weekStart');reads.push({selected,cookie:req.headers.cookie});if(selected===next)await new Promise(resolve=>setTimeout(resolve,300));
     if(unavailable&&selected===next)return json({ok:false},503);
     const rows=selected===week?[event,{...event,id:'cancelled',title:'Elmaradt adás',status:'cancelled'},{...event,id:'completed',title:'Lezajlott adás',status:'completed',startsAt:'2026-03-25T18:00',endsAt:null}]:selected===next?[{...event,id:'next-event',title:nextTitle,startsAt:'2026-03-31T18:30',endsAt:null}]:[];
     return json({ok:true,data:rows});
@@ -179,7 +180,7 @@ test('weekly editor settings control public initial view, no-read toggle, access
  const download=async(button)=>{const [file]=await Promise.all([visitor.waitForEvent('download'),button.click()]);const content=await readFile(await file.path(),'utf8');return{filename:file.suggestedFilename(),content}};
  const one=await download(board.locator('[data-schedule-event-export]'));assert.match(one.filename,/\.ics$/);assert.match(one.content,/DTSTART:20260329T013000Z\r\n/);assert.match(one.content,/DTEND:20260329T023000Z\r\n/);assert.match(one.content,/SUMMARY:Következő adás\r\n/);assert.doesNotMatch(one.content,/Elmaradt|Lezajlott/);
  const weekly=await download(board.locator('[data-schedule-week-export]'));assert.equal(weekly.filename,'sanci-adasrend-2026-03-23.ics');assert.equal(weekly.content.split('\r\n').filter(line=>line==='BEGIN:VEVENT').length,1);assert.equal(reads.length,1);assert.equal(pageReads.length,1);assert.deepEqual(writes,[]);
- unavailable=true;await board.getByRole('button',{name:'Következő hét'}).click();await board.locator('[data-schedule-week-state="unavailable"]').waitFor();assert.equal(await board.locator('[data-schedule-event-export],[data-schedule-week-export]').count(),0);assert.equal(await board.locator('.visual-schedule-error').count(),1);assert.equal(await calendarView.getAttribute('data-schedule-display-view'),'list');
+ unavailable=true;await board.getByRole('button',{name:'Következő hét'}).click();await board.locator('xpath=self::*[@data-creator-schedule-state="loading"]').waitFor();assert.equal(await board.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(17, 34, 51)');await board.locator('[data-schedule-week-state="unavailable"]').waitFor();assert.equal(await board.getAttribute('data-creator-schedule-state'),'unavailable');assert.equal(await board.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(136, 51, 34)');assert.equal(await board.locator('[data-schedule-event-export],[data-schedule-week-export]').count(),0);assert.equal(await board.locator('.visual-schedule-error').count(),1);assert.equal(await calendarView.getAttribute('data-schedule-display-view'),'list');
  unavailable=false;await board.getByRole('button',{name:'Aktuális hét'}).click();await board.locator('[data-schedule-week-state="populated"]').waitFor();await board.getByRole('button',{name:'Következő hét'}).click();await board.getByText('Következő heti adás',{exact:true}).waitFor();assert.equal(await calendarView.getAttribute('data-schedule-display-view'),'list');assert.equal(pageReads.length,1);
  await board.getByRole('button',{name:'Naptár',exact:true}).click();assert.equal(await calendarView.getAttribute('data-schedule-display-view'),'week');
  nextTitle='Frissített következő heti adás';await visitor.setViewportSize({width:390,height:850});await board.getByText(nextTitle,{exact:true}).waitFor();
@@ -192,7 +193,7 @@ test('weekly editor settings control public initial view, no-read toggle, access
  const beforePick=reads.length;
  assert.equal(await board.locator('[data-schedule-pick-day]').count(),7);
  const emptyDay=board.locator('[data-schedule-pick-day="2026-03-28"]');
- await emptyDay.click();
+ await emptyDay.click();assert.equal(await board.getAttribute('data-creator-schedule-state'),'ready','selected empty day is not an empty source week');
  assert.equal(await emptyDay.getAttribute('aria-pressed'),'true');
  assert.equal(await board.locator('.sanci-week-day').count(),1);
  assert.match(await board.locator('.sanci-week-picked').textContent(),/Erre a napra nincs meghirdetett adás/);
@@ -207,5 +208,6 @@ test('weekly editor settings control public initial view, no-read toggle, access
  assert.equal(await board.locator('[data-schedule-pick-day]').count(),0);
  await board.getByRole('button',{name:'Naptár',exact:true}).click();
  assert.equal(await sunday.getAttribute('aria-pressed'),'true');
+ await board.getByRole('button',{name:'Következő hét'}).click();await board.locator('.sanci-week-event-title').filter({hasText:nextTitle}).waitFor();await board.getByRole('button',{name:'Következő hét'}).click();await board.locator('xpath=self::*[@data-creator-schedule-state="empty"]').waitFor();assert.equal(await board.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(119, 85, 51)');
  assert.deepEqual(errors,[]);assert.ok(reads.every(read=>!read.cookie));assert.deepEqual(writes,[]);
 });

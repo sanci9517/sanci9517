@@ -124,6 +124,13 @@ test('native media-error style validation accepts typed media only and rejects a
  check(()=>{},null);check(n=>n.states['media-error'].desktop.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');check(n=>n.states['media-error']={color:'#123456'},'INVALID_EDITOR_CONTENT');check(n=>n.type='text','INVALID_EDITOR_CONTENT');
 });
 
+test('schedule observed styles are supported by typed Editor validation without arbitrary CSS or foreign widget states',()=>{
+ const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'schedule',parentId,props:{schedule:{version:1,mode:'week'}}}});const id=state.selection.primaryId;
+ for(const mode of ['loading','ready','empty','unavailable'])execute(state,{type:'states.set',payload:{nodeId:id,state:mode,device:'desktop',patch:{backgroundColor:'#225588'}}});
+ const pageId=state.document.activePageId,check=(edit,expected)=>{const doc=structuredClone(state.document);edit(doc.pages[pageId].nodes[id]);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,pageId),expected);assert.equal(validatePublishDocument(doc,pageId),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);check(n=>n.states.empty.desktop.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');check(n=>n.type='text','INVALID_EDITOR_CONTENT');const bad=structuredClone(state.document);bad.pages[pageId].nodes[id].props.schedule.version=99;assert.equal(validateDraftStructure(bad,pageId),null,'invalid domain config is draft-editable');assert.equal(validatePublishDocument(bad,pageId),'INVALID_SCHEDULE_CONFIG');
+});
 test('collection media-error accepts typed authored and structured items, not untyped foreign nodes',()=>{
  const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId,ids=[];
  for(const type of ['gallery','carousel']){

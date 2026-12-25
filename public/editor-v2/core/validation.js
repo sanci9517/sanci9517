@@ -6,10 +6,10 @@ import {validateAccessibility} from './accessibility.js?v=20261203-editor-functi
  * A document must be structurally valid before it may be saved or published.
  */
 
-import { getNode, validateDocument, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=4';
+import { getNode, validateDocument, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=5';
 import { validateElementContent as validateStructuredContent,isStructuredType } from './element-content.js?v=20261222-res013-font-registry-v2';
-import { validateElementContent as validateAuthoredContent } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=4';
-import {validateStateStyles} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=4';
+import { validateElementContent as validateAuthoredContent } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=5';
+import {validateStateStyles} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=5';
 import {validatePageMotionKeyframes} from './motion-keyframes.js?v=20261222-res013-font-registry-v2';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT,MAX_PAGE_CHILD_REFERENCE_COUNT,hasExcessPageNodes,hasExcessPageChildReferences} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 

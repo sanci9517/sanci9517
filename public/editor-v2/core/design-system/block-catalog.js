@@ -6,7 +6,7 @@
  * colors, styles and node implementation are original, with no imported HTML,
  * Bootstrap runtime, remote assets, or executable snippets.
  */
-import { SCHEMA_VERSION } from '../schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=4';
+import { SCHEMA_VERSION } from '../schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=5';
 
 export const DETACHED_BLOCK_VERSION = 1;
 

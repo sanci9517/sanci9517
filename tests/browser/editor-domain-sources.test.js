@@ -17,6 +17,7 @@ test('schedule Canvas reads the true public source only on request, preserves dr
  execute(model,{type:'schedule.config.set',payload:{nodeId:scheduleId,patch:{showTime:true,showNotes:true,showStatus:true,showArtwork:true}}});
  execute(model,{type:'element.add',payload:{type:'schedule',parentId:rootId}});const secondId=model.selection.primaryId;
  execute(model,{type:'schedule.config.set',payload:{nodeId:secondId,patch:{showTitle:false,showArtwork:false,emptyText:'Más üres szöveg'}}});
+ for(const [state,color] of [['loading','#112233'],['ready','#225588'],['empty','#775533'],['unavailable','#883322']])execute(model,{type:'states.set',payload:{nodeId:scheduleId,state,device:'desktop',patch:{backgroundColor:color}}});
  const document=structuredClone(model.document),reads=[],writes=[],errors=[],external=[];
  const asset='6b1c2e65-e46e-4764-b234-123456789abc',publicDir=resolve(import.meta.dirname,'../../public');
  let mode='ready',ownerRevision=1;
@@ -54,9 +55,10 @@ test('schedule Canvas reads the true public source only on request, preserves dr
  await editor.goto(base+'/editor-v2/index.html');
  const preview=id=>editor.locator(`.node[data-node-id="${id}"] .schedule-preview`),first=preview(scheduleId),second=preview(secondId);
  await first.waitFor();assert.equal(reads.length,0);assert.equal(await first.getAttribute('data-schedule-preview-state'),'sample');assert.match(await first.textContent(),/nem valós adások/);assert.equal(await first.locator('.schedule-preview-card').count(),2);
+ const mount=editor.locator(`.node[data-node-id="${scheduleId}"]`),bg=locator=>locator.evaluate(el=>getComputedStyle(el).backgroundColor);assert.equal(await first.getAttribute('data-creator-schedule-state'),null);
  const button=first.locator('.schedule-preview-source-refresh');await button.focus();await button.press('Enter');
  await first.locator('.schedule-preview-title').filter({hasText:'Valódi adás #1'}).waitFor();
- assert.equal(await first.getAttribute('data-schedule-preview-state'),'ready');assert.equal(reads.length,1);assert.equal(reads[0].cookie,undefined);assert.equal(await first.locator('a[href]').count(),0);
+ assert.equal(await first.getAttribute('data-schedule-preview-state'),'ready');assert.equal(await first.getAttribute('data-creator-schedule-state'),'ready');assert.equal(await bg(mount),'rgb(34, 85, 136)');assert.equal(reads.length,1);assert.equal(reads[0].cookie,undefined);assert.equal(await first.locator('a[href]').count(),0);
  assert.match(await first.locator('time').textContent(),/09:30/);assert.equal(await first.locator('.schedule-preview-artwork').getAttribute('src'),'/media/'+asset);
  assert.equal(await second.getAttribute('data-schedule-preview-state'),'sample');assert.doesNotMatch(await first.textContent(),/SECRET-token/);
  // The renderer intentionally tears down and recreates canvas DOM on selection
@@ -67,20 +69,24 @@ test('schedule Canvas reads the true public source only on request, preserves dr
  await first.locator('.schedule-preview-title').filter({hasText:'Valódi adás #1'}).waitFor();assert.equal(reads.length,1);
  await editor.clock.install();await editor.clock.fastForward(61_000);
  await editor.locator('.canvas-device-btn[data-device="mobile"]').click();
- await first.locator('.schedule-preview-title').filter({hasText:'Valódi adás #1'}).waitFor();assert.equal(reads.length,1);assert.equal(await first.getAttribute('data-schedule-preview-state'),'stale');assert.match(await first.textContent(),/Korábban lekért adat/);
+ await first.locator('.schedule-preview-title').filter({hasText:'Valódi adás #1'}).waitFor();assert.equal(reads.length,1);assert.equal(await first.getAttribute('data-schedule-preview-state'),'stale');assert.equal(await first.getAttribute('data-creator-schedule-state'),null);assert.match(await first.textContent(),/Korábban lekért adat/);
  await editor.locator('.canvas-device-btn[data-device="desktop"]').click();
  // Owner updates are read explicitly; failures never regress to fake samples.
  ownerRevision=2;await button.click();await first.locator('.schedule-preview-title').filter({hasText:'Valódi adás #2'}).waitFor();
  mode='error';await button.click();await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${id}"] .schedule-preview`)?.dataset.schedulePreviewState==='error',scheduleId);
- assert.equal(await first.locator('.schedule-preview-card').count(),0);assert.doesNotMatch(await first.textContent(),/private provider token/);assert.match(await first.textContent(),/Nem jelenítünk meg helyette mintaadatot/);
- mode='empty';await button.click();await first.locator('.schedule-preview-empty').waitFor();assert.equal(await first.getAttribute('data-schedule-preview-state'),'empty');
+ assert.equal(await first.getAttribute('data-creator-schedule-state'),'unavailable');assert.equal(await bg(mount),'rgb(136, 51, 34)');assert.equal(await first.locator('.schedule-preview-card').count(),0);assert.doesNotMatch(await first.textContent(),/private provider token/);assert.match(await first.textContent(),/Nem jelenítünk meg helyette mintaadatot/);
+ mode='empty';await button.click();await first.locator('.schedule-preview-empty').waitFor();assert.equal(await first.getAttribute('data-schedule-preview-state'),'empty');assert.equal(await bg(mount),'rgb(119, 85, 51)');
  mode='ready';await button.click();await first.locator('.schedule-preview-title').filter({hasText:'Valódi adás #2'}).waitFor();assert.deepEqual(writes,[]);
  const beforePublic=reads.length,viewer=await context.newPage();viewer.setDefaultTimeout(15000);viewer.on('pageerror',error=>errors.push('public: '+error.message));await viewer.goto(base+'/p/schedule-fixture');
  const publicFirst=viewer.locator(`.visual-schedule[data-node-id="${scheduleId}"]`),publicSecond=viewer.locator(`.visual-schedule[data-node-id="${secondId}"]`);
  await publicFirst.locator('.visual-schedule-title').filter({hasText:'Valódi adás #2'}).waitFor();assert.equal(reads.length,beforePublic+1,'two distinct display settings reuse one identical owner query');
  assert.equal(await publicFirst.locator('time').textContent(),await first.locator('time').textContent());assert.equal(await publicFirst.locator('.visual-schedule-artwork').getAttribute('src'),'/media/'+asset);
  assert.equal(await publicFirst.locator('[data-node-id="'+childId+'"]').count(),1,'schedule must render its nested layer');
+ assert.equal(await publicFirst.getAttribute('data-creator-schedule-state'),'ready');assert.equal(await bg(publicFirst),'rgb(34, 85, 136)');
  assert.equal(await publicSecond.locator('.visual-schedule-title,.visual-schedule-artwork').count(),0);assert.equal(await publicFirst.locator('a').getAttribute('href'),'https://www.twitch.tv/sanci9517');
+ mode='empty';await viewer.reload();await publicFirst.locator('.visual-schedule-empty').waitFor();assert.equal(await publicFirst.getAttribute('data-creator-schedule-state'),'empty');assert.equal(await bg(publicFirst),'rgb(119, 85, 51)');
+ mode='error';await viewer.reload();await publicFirst.locator('.visual-schedule-error').waitFor();assert.equal(await publicFirst.getAttribute('data-creator-schedule-state'),'unavailable');assert.equal(await bg(publicFirst),'rgb(136, 51, 34)');
+ mode='ready';
  await editor.locator('.node[data-node-id="'+scheduleId+'"]').evaluate(el=>el.click());
  if(await editor.locator("#rightDock").evaluate(el=>el.classList.contains("closed")))await editor.locator("#openInspector").click();
  await editor.locator('.inspector-tabs button').filter({hasText:'Tartalom'}).click();

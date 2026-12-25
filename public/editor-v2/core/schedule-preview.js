@@ -53,7 +53,7 @@ function sourceState(scopeKey,query){
 }
 
 export function renderSchedulePreview(container, config = {}, {scopeKey=null,allowSource=true,fetchImpl=globalThis.fetch,creatorScope}={}) {
-  container.replaceChildren();container.classList.add('schedule-preview');
+  container.replaceChildren();container.classList.add('schedule-preview');delete container.dataset.creatorScheduleState;
   let normalized,query,weekStart;
   try{
     normalized=normalizeScheduleConfig(config);
@@ -77,6 +77,7 @@ export function renderSchedulePreview(container, config = {}, {scopeKey=null,all
   const paint=()=>{
     const stale=state.lastRead instanceof Date&&Date.now()-state.lastRead.getTime()>=60_000;
     container.dataset.schedulePreviewState=stale?'stale':state.status;
+    if(stale||state.status==='sample')delete container.dataset.creatorScheduleState;else container.dataset.creatorScheduleState=state.status==='error'?'unavailable':state.status;
     const sample=state.status==='sample';
     const loading=state.status==='loading';
     container.setAttribute('aria-busy',String(loading));

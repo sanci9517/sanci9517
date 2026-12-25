@@ -1,9 +1,10 @@
-import {youtubeFeedDefaults,youtubeFeedIssue} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=4';
+import {youtubeFeedDefaults,youtubeFeedIssue} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=5';
 import {liveDefaults,liveIssue} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
-import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=4';
-import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=4';
+import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=5';
+import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=5';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=4';
+import {normalizeScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=5';
 
 // State styles reuse the Inspector's typed value contracts. Only these visual
 // properties are admitted: no layout/visibility/asset/HTML/URL changes. Keep
@@ -29,6 +30,13 @@ const LIVE_AGGREGATE_STATES=Object.freeze(['fresh']);
 const MEDIA_STATES=Object.freeze(['media-error']);
 const YOUTUBE_FEED_STATES=Object.freeze(['loading','ready','empty','unavailable']);
 const YOUTUBE_COUNTER_STATES=Object.freeze(['loading','fresh','stale','unavailable']);
+const SCHEDULE_STATES=Object.freeze(['loading','ready','empty','unavailable']);
+const scheduleStateShape=(node,state)=>node?.type==='schedule'&&SCHEDULE_STATES.includes(state);
+function scheduleStatesFor(node){
+  if(node?.type!=='schedule'||node.accessibility?.decorative===true)return [];
+  try{normalizeScheduleConfig(node.props?.schedule??{});return SCHEDULE_STATES}catch{return []}
+}
+const scheduleState=(node,state)=>scheduleStatesFor(node).includes(state);
 const YOUTUBE_EXTRA_STATES=Object.freeze(['ready','empty']);
 const youtubeType=node=>node?.type==='youtubefeed'&&node.metadata?.contentVersion===1;
 function youtubeStatesFor(node){
@@ -80,9 +88,9 @@ const isNativeForm=node=>formType(node)&&node.accessibility?.decorative!==true&&
 /** Expose only states backed by the element's actual public semantics. */
 export function listNodeStates(node){
   // Preserve the established hover/focus UI order independently of cascade.
-  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded','collapsed']:[]),...(isNativeForm(node)?[...FORM_STATES,'checked']:[]),...(nativeSelected(node)?['selected']:[]),...(nativeDisabled(node)?['disabled']:[]),...(nativeLive(node)?liveStatesFor(node):[]),...(nativeMedia(node)?MEDIA_STATES:[]),...youtubeStatesFor(node)];
+  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded','collapsed']:[]),...(isNativeForm(node)?[...FORM_STATES,'checked']:[]),...(nativeSelected(node)?['selected']:[]),...(nativeDisabled(node)?['disabled']:[]),...(nativeLive(node)?liveStatesFor(node):[]),...(nativeMedia(node)?MEDIA_STATES:[]),...youtubeStatesFor(node),...scheduleStatesFor(node)];
 }
-const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(['expanded','collapsed'].includes(state)&&expandedType(node))||((FORM_STATES.includes(state)||state==='checked')&&formType(node))||(state==='selected'&&selectedType(node))||(state==='disabled'&&disabledType(node))||liveState(node,state)||youtubeStateShape(node,state)||(MEDIA_STATES.includes(state)&&mediaType(node));
+const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(['expanded','collapsed'].includes(state)&&expandedType(node))||((FORM_STATES.includes(state)||state==='checked')&&formType(node))||(state==='selected'&&selectedType(node))||(state==='disabled'&&disabledType(node))||liveState(node,state)||youtubeStateShape(node,state)||scheduleStateShape(node,state)||(MEDIA_STATES.includes(state)&&mediaType(node));
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
 const MOTION_KEYS=new Set(['rotate','scale','transformOrigin','translate']);
 
@@ -236,6 +244,7 @@ function actualSelector(selector,node,state){
   const base=`${selector}:not([data-editor-state])`;
   if(liveState(node,state))return liveWidgetSelectors(base,node,state);
   if(youtubeState(node,state))return youtubeWidgetSelectors(base,node,state);
+  if(scheduleState(node,state))return `${base}[data-creator-schedule-state="${state}"],${base}:has(> :where(.schedule-preview-host)[data-creator-schedule-state="${state}"])`;
   if(state==='checked')return checkedFormSelectors(base);
   if(state==='media-error')return collectionMediaType(node)?collectionItemSelectors(base,node):`${base}[data-creator-media-state="error"]`;
   if(state==='selected')return selectedTabSelectors(base,node);
@@ -271,7 +280,7 @@ export function buildStateStyles(page,device='desktop'){
       if(state==='hover'){
         if(visual)css+=`${preview}{${visual}}@media (hover: hover){${actual}{${visual}}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview}{${motion}}}@media (hover: hover) and (prefers-reduced-motion: no-preference){${actual}{${motion}}}`;
-      }else if(liveState(node,state)||youtubeState(node,state)){
+      }else if(liveState(node,state)||youtubeState(node,state)||scheduleState(node,state)){
         // A live-data visual preview never changes the actual observation or
         // triggers a provider request. Public styles follow only the runtime's
         // validated observation marker, including its stale/expiry transitions.

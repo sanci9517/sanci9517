@@ -257,3 +257,19 @@ test('gallery and carousel media failure styles target native items only and pre
  assert.ok(listNodeStates(legacy).includes('media-error'));assert.ok(buildStateStyles({nodes:{legacy}}).includes('.visual-structured-carousel) > :where(.visual-carousel-track) > article.visual-carousel-slide[data-creator-media-state="error"]'));
  assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
 });
+
+test('schedule states are typed, responsive and scoped to valid schedule nodes and actual observations',()=>{
+ const state=make(),page=()=>activePage(state);
+ execute(state,{type:'element.add',payload:{type:'schedule',parentId:page().rootId,props:{schedule:{version:1,mode:'week'}}}});
+ const id=state.selection.primaryId,node=()=>page().nodes[id];
+ assert.deepEqual(listNodeStates(node()),[...baseline,'loading','ready','empty','unavailable']);
+ for(const mode of ['loading','ready','empty','unavailable'])style(state,id,mode,'desktop',{backgroundColor:'#225588'});
+ style(state,id,'empty','tablet',{backgroundColor:'#654321'});
+ const css=buildStateStyles(page(),'mobile');
+ assert.ok(css.includes('[data-creator-schedule-state="empty"]'));assert.ok(css.includes('.schedule-preview-host)[data-creator-schedule-state="empty"]'));
+ assert.match(css,/background-color:#654321!important/);
+ assert.equal(listNodeStates({...node(),props:{schedule:{version:99}}}).includes('ready'),false);
+ assert.equal(buildStateStyles({nodes:{[id]:{...node(),props:{schedule:{version:99}}}}}),'');
+ assert.throws(()=>normalizeStatePatch({type:'text'},'ready','desktop',{backgroundColor:'#123456'}));
+ assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+});
