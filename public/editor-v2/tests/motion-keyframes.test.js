@@ -883,3 +883,14 @@ test('EDT-040 M1/M2 native gallery filtering and local loading preserve lock, re
   const locked=renderMotionKeyframesInspector(read(),'mobile',{locked:true,onSet:()=>assert.fail('locked preset cannot apply')});assert.equal(one(locked,'motionKeyframesAction','preset-load').disabled,true);one(locked,'motionKeyframesAction','preset-load').onclick();
   panel.disconnect();action('preset-load').onclick();action('apply').onclick();assert.equal(state.history.past.length,count+1);
 });
+
+test('EDT-040 on-click animation only applies safe finite visible feedback to button or link',async()=>{
+ const {defaultClickMotionKeyframes,validateMotionTimeline,patchMotionKeyframes,resolveMotionKeyframes,validateMotionKeyframes}=await import('../core/motion-keyframes.js');
+ const value=defaultClickMotionKeyframes(),button={type:'button',metadata:{}},heading={type:'heading',metadata:{}};
+ assert.equal(validateMotionTimeline(value),true);assert.equal(value.trigger,'on-click');
+ const applied={...button,metadata:patchMotionKeyframes(button,'desktop',value)};assert.equal(resolveMotionKeyframes(applied,'mobile').timeline.trigger,'on-click');
+ assert.throws(()=>patchMotionKeyframes(heading,'desktop',value));const foreign={...heading,metadata:applied.metadata};assert.throws(()=>validateMotionKeyframes(foreign));assert.equal(resolveMotionKeyframes(foreign,'desktop').timeline,null);
+ for(const edit of [v=>v.delay=1,v=>v.duration=801,v=>v.playback={iterations:2,direction:'normal'},v=>v.frames[1].opacity=.99,v=>v.frames[1].x=17,v=>v.frames[1].scale=.8,v=>v.frames[1].rotate=6]){
+  const bad=structuredClone(value);edit(bad);assert.throws(()=>validateMotionTimeline(bad));
+ }
+});

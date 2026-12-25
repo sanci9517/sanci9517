@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createEditorState} from '../public/editor-v2/core/state.js';
 import {execute} from '../public/editor-v2/core/commands.js';
-import {defaultMotionKeyframes} from '../public/editor-v2/core/motion-keyframes.js';
+import {defaultMotionKeyframes,defaultClickMotionKeyframes} from '../public/editor-v2/core/motion-keyframes.js';
 import {validateDraftStructure,validatePublishDocument} from '../src/core/editor-validation.ts';
 test('typed motion and state metadata are validated at both draft and publication boundaries',()=>{
  const state=createEditorState();
@@ -124,11 +124,20 @@ test('native media-error style validation accepts typed media only and rejects a
  check(()=>{},null);check(n=>n.states['media-error'].desktop.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');check(n=>n.states['media-error']={color:'#123456'},'INVALID_EDITOR_CONTENT');check(n=>n.type='text','INVALID_EDITOR_CONTENT');
 });
 
+test('native click keyframe feedback is valid only on real button/link type with visible finite time limits',()=>{
+ const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'button',parentId,authored:true,props:{text:'Action',href:'/test'}}});const id=state.selection.primaryId;
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId:id,device:'desktop',value:defaultClickMotionKeyframes()}});
+ const pageId=state.document.activePageId,check=(edit,expected)=>{const doc=structuredClone(state.document);edit(doc.pages[pageId].nodes[id]);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,pageId),expected);assert.equal(validatePublishDocument(doc,pageId),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);check(n=>{n.type='heading';n.props={text:'Action',level:'2'}},'INVALID_MOTION_KEYFRAMES');
+ for(const edit of [v=>v.delay=1,v=>v.duration=801,v=>v.frames[1].opacity=.5,v=>v.frames[1].scale=.8,v=>v.playback={iterations:2,direction:'normal'}])check(n=>edit(n.metadata.motionKeyframes.desktop),'INVALID_MOTION_KEYFRAMES');
+});
 test('segmented text animation names are non-executable typed plain text choices and excluded from foreign widgets',()=>{
  const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId;
  execute(state,{type:'element.add',payload:{type:'heading',parentId,authored:true,props:{text:'Readable words',level:'2'}}});const id=state.selection.primaryId;
  execute(state,{type:'responsive.set',payload:{nodeId:id,device:'desktop',patch:{animationName:'sanci-entry-word-reveal'}}});
  execute(state,{type:'responsive.set',payload:{nodeId:id,device:'mobile',patch:{animationName:'sanci-entry-character-reveal'}}});
+ execute(state,{type:'responsive.set',payload:{nodeId:id,device:'tablet',patch:{animationName:'sanci-entry-line-reveal'}}});
  const pageId=state.document.activePageId,doc=structuredClone(state.document);assert.equal(validateDraftStructure(doc,pageId),null);assert.equal(validatePublishDocument(doc,pageId),null);
  const wrong=structuredClone(doc);wrong.pages[pageId].nodes[id].type='button';wrong.pages[pageId].nodes[id].props={text:'Readable words',href:'/test',target:'_self'};assert.equal(validateDraftStructure(wrong,pageId),'INVALID_INSPECTOR_STYLE');assert.equal(validatePublishDocument(wrong,pageId),'INVALID_INSPECTOR_STYLE');
  const bad=structuredClone(doc);bad.pages[pageId].nodes[id].responsive.mobile.animationName='sanci-entry-character-reveal;display:none';assert.equal(validateDraftStructure(bad,pageId),null,'repairable draft style is not executable');assert.equal(validatePublishDocument(bad,pageId),'INVALID_INSPECTOR_STYLE');
@@ -169,4 +178,13 @@ test('historical service Form children stay draft-recoverable but cannot be newl
  page.nodes[form].visibility={desktop:false,tablet:false,mobile:false};assert.equal(validatePublishDocument(old,pageId),'INCOMPLETE_EDITOR_CONTENT');
  state.document=old;execute(state,{type:'hierarchy.extract-form-children',payload:{nodeId:form}});assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
  assert.equal(state.document.pages[pageId].nodes[child].props.text,'Preserve me');
+});
+
+
+test('native dialog motion uses typed authored values and rejects forged CSS on publication',()=>{
+ const state=createEditorState(),pageId=state.document.activePageId,parentId=state.document.pages[pageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'modal',parentId,authored:true,props:{triggerText:'Open',title:'Dialog',description:'Content',closeText:'Close',dialogMotion:'rise'}}});const id=state.selection.primaryId;
+ assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
+ const forged=structuredClone(state.document);forged.pages[pageId].nodes[id].props.dialogMotion='rise;display:none';
+ assert.notEqual(validatePublishDocument(forged,pageId),null);assert.equal(state.document.pages[pageId].nodes[id].props.dialogMotion,'rise');
 });

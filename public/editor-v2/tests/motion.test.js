@@ -9,7 +9,7 @@ import {readFileSync} from 'node:fs';
 
 test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CSS properties',()=>{
   const expected={
-    'motion.entry':['animationName',['none',...['fade','rise','scale','drop','left','right','shrink','tilt','focus','flip','pulse','bounce','wiggle','nudge','word-reveal','character-reveal'].map(name=>'sanci-entry-'+name)]],
+    'motion.entry':['animationName',['none',...['fade','rise','scale','drop','left','right','shrink','tilt','focus','flip','pulse','bounce','wiggle','nudge','word-reveal','character-reveal','line-reveal'].map(name=>'sanci-entry-'+name)]],
     'motion.duration':['animationDuration',['120ms','180ms','280ms','420ms','600ms','800ms']],
     'motion.delay':['animationDelay',['0ms','80ms','120ms','240ms','400ms','600ms','800ms','1000ms']],
     'motion.easing':['animationTimingFunction',['ease-out','cubic-bezier(0.22,1,0.36,1)','ease','ease-in-out','linear','cubic-bezier(0.4,0,0.2,1)']],
@@ -100,6 +100,7 @@ test('EDT-040 text reveal is bounded plain native text, grapheme-safe, typed and
  const words=textRevealPlan(node,style,null);assert.deepEqual(words.pieces,['Árvíz','  ','a\u0301',' ','👩‍👩‍👧‍👦']);assert.equal(words.count,3);assert.equal(words.duration,420);assert.equal(words.delay,120);
  const chars=textRevealPlan(node,{...style,animationName:'sanci-entry-character-reveal',motionTrigger:'in-view'},null);
  assert.ok(chars.pieces.includes('a\u0301'));assert.ok(chars.pieces.includes('👩‍👩‍👧‍👦'));assert.equal(chars.delay,0);assert.equal(chars.pieces.join(''),node.props.text);
+ const lines=textRevealPlan(node,{...style,animationName:'sanci-entry-line-reveal'},null);assert.equal(lines.mode,'line');assert.deepEqual(lines.pieces,words.pieces);
  for(const bad of [{...node,type:'richtext'},{...node,type:'button'},{...node,children:['x']},{...node,props:{text:'x'.repeat(TEXT_REVEAL_LIMITS.maxTextLength+1)}},{...node,accessibility:{decorative:true}}])assert.equal(textRevealPlan(bad,style,null),null);
  assert.equal(textRevealPlan(node,style,{frames:[]}),null);assert.equal(textRevealPlan(node,{...style,animationName:'evil()'},null),null);
  const entry=type=>listProperties({nodeType:type}).find(p=>p.id==='motion.entry');

@@ -257,6 +257,7 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   await first.click();
   await palette.filter({has:tab.locator('span').getByText('Link',{exact:true})}).click();
   const link=await findChild('link');const linkId=await link.getAttribute('data-node-id');
+  assert.equal(await link.getAttribute('data-content-type'),'link','a new palette link immediately uses typed authored content');
   await tab.locator('.element-favorites .element-favorite-shortcut').filter({hasText:'Divider'}).click();
   const divider=await findChild('divider');const dividerId=await divider.getAttribute('data-node-id');
   assert.deepEqual(await tab.locator('#elementRecent [data-recent-type]').evaluateAll(nodes=>nodes.map(node=>node.dataset.recentType)),['divider','link','heading','text'],'recent types include favorite insertions, newest first');
@@ -304,6 +305,14 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   assert.equal(posts.at(-1)?.publish,false,'Save keeps publishing separate');
   assert.deepEqual(draft.pages[pageId].nodes[rootId].children,[firstId,linkId,dividerId,headingId]);
   assert.equal(published,null);
+  assert.equal(draft.pages[pageId].nodes[linkId].metadata.contentVersion,1);
+  const writes=posts.length;await tab.locator('#publish').click();
+  await tab.locator('[data-validation-kind="publication"]').waitFor();
+  assert.match(await tab.locator('[data-validation-kind="publication"]').textContent(),/hivatkozási célt/);
+  assert.equal(posts.length,writes,'the unresolved authored link stays repairable in a saved draft, not public');
+  await tab.getByLabel('Hivatkozás',{exact:true}).fill('/p/test');await tab.getByLabel('Hivatkozás',{exact:true}).press('Tab');
+  await tab.locator('#publish').click();await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Publikálva'));
+  assert.equal(posts.at(-1)?.publish,true);assert.equal(published.pages[pageId].nodes[linkId].props.href,'/p/test');
   assert.deepEqual(errors,[]);
 });
 

@@ -106,6 +106,7 @@
 /* The segmented text presets use their bounded native runtime, never an
    animation on the whole parent or a competing view-timeline CSS effect. */
 :is(.visual-editor-node,.node)[style*="sanci-entry-word-reveal"],
-:is(.visual-editor-node,.node)[style*="sanci-entry-character-reveal"] {
+:is(.visual-editor-node,.node)[style*="sanci-entry-character-reveal"],
+:is(.visual-editor-node,.node)[style*="sanci-entry-line-reveal"] {
   animation-name: none !important;
 }

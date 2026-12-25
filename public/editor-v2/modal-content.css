@@ -13,7 +13,7 @@
 .creator-modal-preview-issue { display:block; margin-top:.4rem; overflow-wrap:anywhere; }
 .creator-modal-unavailable { overflow-wrap:anywhere; }
 .creator-modal-dialog:not([open]) { display:none; }
-.creator-modal-dialog[open] {
+.creator-modal-dialog {
   box-sizing:border-box; width:min(36rem,calc(100% - 32px)); max-width:100%;
   max-height:calc(100% - 32px); max-height:calc(100dvh - 32px); overflow:auto;
   margin:auto; padding:0; border:1px solid #6b7280; border-radius:14px;
@@ -37,3 +37,28 @@
 /* Keep the explicit exit available when a long informational body scrolls. */
 .creator-modal-actions { position:sticky; bottom:0; background:#fff; padding-block:8px; }
 .creator-modal-title:focus { outline:2px solid #6b7280; outline-offset:3px; }
+
+/* Optional native top-layer motion. Closing is always a synchronous native
+   dialog.close(); only the inert, non-pointer visual residue transitions. */
+@media (prefers-reduced-motion:no-preference) {
+  @supports (transition-behavior: allow-discrete) and (overlay:auto) {
+    .creator-modal-dialog[data-creator-modal-motion-ready="1"] {
+      opacity:0; translate:0 0;
+      transition:opacity 180ms ease-out, translate 180ms ease-out,
+        display 180ms allow-discrete, overlay 180ms allow-discrete;
+    }
+    .creator-modal-dialog[data-creator-modal-motion-ready="1"][data-creator-modal-motion="rise"] { translate:0 8px; }
+    .creator-modal-dialog[data-creator-modal-motion-ready="1"][open] { opacity:1; translate:0 0; }
+    .creator-modal-dialog[data-creator-modal-motion-ready="1"]:not([open]),
+    .creator-modal-dialog[data-creator-modal-motion-ready="1"]:not([open])::backdrop { pointer-events:none; }
+    .creator-modal-dialog[data-creator-modal-motion-ready="1"]::backdrop {
+      opacity:0; transition:opacity 180ms ease-out, display 180ms allow-discrete, overlay 180ms allow-discrete;
+    }
+    .creator-modal-dialog[data-creator-modal-motion-ready="1"][open]::backdrop { opacity:1; }
+    @starting-style {
+      .creator-modal-dialog[data-creator-modal-motion-ready="1"][open] { opacity:0; }
+      .creator-modal-dialog[data-creator-modal-motion-ready="1"][data-creator-modal-motion="rise"][open] { translate:0 8px; }
+      .creator-modal-dialog[data-creator-modal-motion-ready="1"][open]::backdrop { opacity:0; }
+    }
+  }
+}

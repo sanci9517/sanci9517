@@ -289,7 +289,7 @@ test('EDT-040 every finite keyframe preserves the authored base and attention ne
     const control=make('sanci-entry-fade',{tag:'button'});control.focus();
     const focused={name:getComputedStyle(control).animationName,opacity:getComputedStyle(control).opacity};
     return {sampled,idle,replay,focused};
-  },MOTION_STYLE_OPTIONS.animationName.slice(1).filter(name=>!['sanci-entry-word-reveal','sanci-entry-character-reveal'].includes(name)));
+  },MOTION_STYLE_OPTIONS.animationName.slice(1).filter(name=>!['sanci-entry-word-reveal','sanci-entry-character-reveal','sanci-entry-line-reveal'].includes(name)));
   assert.equal(result.sampled.length,14);
   for(const motion of result.sampled){
     assert.equal(motion.error,undefined,motion.name);

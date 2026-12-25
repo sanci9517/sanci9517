@@ -64,6 +64,7 @@ test('Authored Modal uses inert Canvas, exact draft/publish lifecycle and indepe
  const href=field('Opcionális hivatkozás');await href.fill('/p/other');assert.equal(await warning.isVisible(),false);
  await href.fill('javascript:alert(1)');assert.equal(await href.getAttribute('aria-invalid'),'true');
  await href.press('Escape');assert.equal(await href.inputValue(),'/p/other');
+ const motion=editor.getByRole('combobox',{name:'Ablak animációja',exact:true});assert.equal(await motion.inputValue(),'none');await motion.selectOption('rise');
  // A second independent authored instance gets its own title, body and focus scope.
  await palette.click();await editor.waitForFunction(()=>document.querySelectorAll('.node[data-content-type="modal"]').length===2);
  const second=modals.nth(1),secondId=await second.getAttribute('data-node-id');await select(second);
@@ -74,14 +75,14 @@ test('Authored Modal uses inert Canvas, exact draft/publish lifecycle and indepe
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
  assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(published.pages[pageId].nodes[nodeId],undefined);
  const saved=draft.pages[pageId].nodes[nodeId];assert.equal(saved.metadata.contentVersion,1);assert.equal(saved.props.description,'Első sor\n<script>alert(1)</script>');
- assert.equal(saved.props.href,'/p/other');assert.equal(draft.pages[pageId].nodes[secondId].props.description,longText);
+ assert.equal(saved.props.href,'/p/other');assert.equal(saved.props.dialogMotion,'rise');assert.equal(draft.pages[pageId].nodes[secondId].props.description,longText);
  // The protected Safe Preview uses the saved draft and actual modal without publishing.
  await desktop.goto(base+'/p/test?preview=1');
  const previewFrame=desktop.frameLocator('.preview-viewport');
  const previewTrigger=previewFrame.getByRole('button',{name:'Tudj meg többet',exact:true});await previewTrigger.waitFor();await previewTrigger.click();
  const previewDialog=previewFrame.getByRole('dialog',{name:'Rövid tájékoztatás'});await previewDialog.waitFor();assert.equal(await previewDialog.evaluate(el=>el.matches(':modal')),true);
  await previewDialog.getByRole('button',{name:'Csukd be',exact:true}).click();assert.equal(await previewDialog.isVisible(),false);assert.equal(posts.length,1);
- await editor.reload();await select(modal);assert.equal(await field('Nyitógomb felirata').inputValue(),'Tudj meg többet');assert.equal(await field('Opcionális hivatkozás').inputValue(),'/p/other');
+ await editor.reload();await select(modal);assert.equal(await field('Nyitógomb felirata').inputValue(),'Tudj meg többet');assert.equal(await field('Opcionális hivatkozás').inputValue(),'/p/other');assert.equal(await motion.inputValue(),'rise');
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');
  assert.equal(posts.length,2);assert.equal(posts[1].publish,true);
  await desktop.goto(base+'/p/test');
@@ -90,7 +91,13 @@ test('Authored Modal uses inert Canvas, exact draft/publish lifecycle and indepe
  assert.equal(await firstDialog.isVisible(),false);assert.equal(await secondDialog.isVisible(),false);
  assert.notEqual(await firstDialog.getAttribute('id'),await secondDialog.getAttribute('id'));
  assert.notEqual(await firstDialog.getAttribute('aria-labelledby'),await secondDialog.getAttribute('aria-labelledby'));
+ await firstDialog.evaluate(el=>{el.dataset.testOpacityTransitions='0';el.addEventListener('transitionrun',e=>{if(e.target===el&&!e.pseudoElement&&e.propertyName==='opacity')el.dataset.testOpacityTransitions=String(Number(el.dataset.testOpacityTransitions)+1);});});
  await open.focus();await open.press('Enter');await firstDialog.waitFor();
+ assert.equal(await firstDialog.getAttribute('data-creator-modal-motion'),'rise');
+ const opening=await firstDialog.evaluate(el=>({supported:CSS.supports('transition-behavior','allow-discrete')&&CSS.supports('overlay','auto'),inert:el.inert}));
+ assert.equal(opening.supported,true);assert.equal(opening.inert,false);
+ await desktop.waitForFunction(id=>Number(document.querySelector(`[data-page-node-id="${id}"] dialog`)?.dataset.testOpacityTransitions)>=1,nodeId); // actual native CSS entry transition
+ await firstDialog.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
  assert.equal(await firstDialog.evaluate(el=>el.matches(':modal')),true);assert.equal(await secondDialog.isVisible(),false);
  assert.equal(await open.getAttribute('aria-expanded'),'true');
  assert.equal(await desktop.getByRole('dialog',{name:'Rövid tájékoztatás',exact:true}).count(),1);
@@ -98,7 +105,12 @@ test('Authored Modal uses inert Canvas, exact draft/publish lifecycle and indepe
  assert.equal(await desktop.evaluate(()=>document.activeElement?.textContent),'Csukd be');
  // Native focus containment prevents focusing a background dialog's trigger.
  await otherOpen.evaluate(el=>el.focus());assert.equal(await firstDialog.evaluate(el=>el.contains(document.activeElement)),true);
- await desktop.keyboard.press('Escape');await firstDialog.waitFor({state:'hidden'});
+ await desktop.keyboard.press('Escape');
+ const closing=await firstDialog.evaluate(el=>{const style=getComputedStyle(el);return {open:el.open,modal:el.matches(':modal'),inert:el.inert,pointer:style.pointerEvents,focused:document.activeElement?.hasAttribute('data-creator-modal-open'),backgroundHit:(()=>{const trigger=el.parentElement.querySelector('[data-creator-modal-open]'),r=trigger.getBoundingClientRect();return trigger.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()};});
+ assert.deepEqual(closing,{open:false,modal:false,inert:true,pointer:'none',focused:true,backgroundHit:true},'the real exit animation never postpones close or focus');
+ assert.equal(await desktop.getByRole('dialog',{name:'Rövid tájékoztatás',exact:true}).count(),0,'closed exiting dialog is absent from accessible role queries');
+ await desktop.waitForFunction(id=>Number(document.querySelector(`[data-page-node-id="${id}"] dialog`)?.dataset.testOpacityTransitions)>=2,nodeId); // actual CSS exit transition
+ await firstDialog.waitFor({state:'hidden'});
  await desktop.waitForFunction(id=>document.querySelector(`[data-page-node-id="${id}"] [data-creator-modal-open]`)?.getAttribute('aria-expanded')==='false',nodeId);assert.equal(await open.evaluate(el=>el===document.activeElement),true);
  await otherOpen.focus();await otherOpen.press('Enter');await secondDialog.waitFor();
  assert.equal(await firstDialog.isVisible(),false);assert.equal(await secondDialog.evaluate(el=>el.matches(':modal')&&document.activeElement===el.querySelector('h2')),true);
@@ -110,8 +122,8 @@ test('Authored Modal uses inert Canvas, exact draft/publish lifecycle and indepe
  assert.equal(geometry.scrollTop,0);assert.ok(geometry.scrollHeight>geometry.clientHeight);assert.ok(geometry.scrollWidth<=geometry.clientWidth+1,'long unbroken text does not create horizontal overflow');assert.ok(geometry.closeHeight>=44);
  await longDialog.getByRole('button',{name:'Bezárás',exact:true}).tap();await longDialog.waitFor({state:'hidden'});
  assert.equal(await mobileOpen.evaluate(el=>el===document.activeElement),true);
- const mobileShort=mobile.getByRole('button',{name:'Tudj meg többet',exact:true});await mobileShort.tap();
- const mobileShortDialog=mobile.getByRole('dialog',{name:'Rövid tájékoztatás',exact:true});await mobileShortDialog.waitFor();
+ const mobileShort=mobile.getByRole('button',{name:'Tudj meg többet',exact:true});await mobile.emulateMedia({reducedMotion:'reduce'});await mobileShort.tap();
+ const mobileShortDialog=mobile.getByRole('dialog',{name:'Rövid tájékoztatás',exact:true});await mobileShortDialog.waitFor();assert.equal(await mobileShortDialog.evaluate(el=>el.getAnimations().length),0,'reduced motion is static on physical-sized viewport');
  assert.equal(await mobileShortDialog.getByRole('link',{name:'Tovább',exact:true}).getAttribute('href'),'/p/other');
  await mobileShortDialog.getByRole('link',{name:'Tovább',exact:true}).tap();await mobile.waitForURL(/\/p\/other$/);
  assert.deepEqual(errors,[]);assert.equal(posts.length,2);

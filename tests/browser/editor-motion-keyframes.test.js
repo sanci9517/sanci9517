@@ -868,3 +868,61 @@ test('EDT-040 segmented word and character motion is no-code, semantic once, exp
  const fallback=await f.browser.newPage({viewport:{width:1366,height:900},reducedMotion:'no-preference'});await fallback.addInitScript(()=>{Element.prototype.animate=undefined});await fallback.goto(f.origin+'/p/keyframes');const fallbackNode=fallback.locator('[data-node-id="'+f.headingId+'"]');await fallbackNode.waitFor();assert.equal(await fallbackNode.locator('[data-creator-text-reveal]').count(),0);assert.equal(await fallbackNode.textContent(),original);await fallback.close();
  assert.deepEqual(errors,[]);
 });
+
+test('EDT-040 line reveal derives actual wrapped native text rows and cancels on resize without changing content',async t=>{
+ const f=await fixture(t);const original='Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa';
+ const authored=f.draft.pages[f.pageId].nodes[f.headingId];authored.props.text=original;
+ Object.assign(authored.responsive.desktop,{width:'245px',rotate:'0deg',scale:'1',fontSize:'24px'});
+ Object.assign(authored.responsive.mobile,{width:'220px',fontSize:'20px'});
+ const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',err=>errors.push(err.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]');await selectInspector(editor,heading,{layerId:f.headingId});
+ const surface=heading.locator('.plain-text-content-surface'),entry=editor.locator('[data-property-id="motion.entry"] select'),duration=editor.locator('[data-property-id="motion.duration"] select'),delay=editor.locator('[data-property-id="motion.delay"] select');
+ await entry.selectOption('sanci-entry-line-reveal');await duration.selectOption('800ms');await delay.selectOption('1000ms');
+ const nativeRows=locator=>locator.evaluate(el=>{const original=el.firstChild,range=document.createRange(),rows=[];let cursor=0;for(const piece of original.data.split(/(\s+)/u).filter(Boolean)){const start=cursor;cursor+=piece.length;if(/^\s+$/u.test(piece))continue;range.setStart(original,start);range.setEnd(original,cursor);rows.push(Math.round(range.getBoundingClientRect().top));}return rows;});
+ const before=await nativeRows(surface);assert.ok(new Set(before).size>1,before);
+ await editor.locator('[data-motion-preview-action="play"]').click();const visual=surface.locator('[data-creator-text-reveal]');await visual.waitFor();
+ const delays=await visual.locator('[data-creator-text-reveal-segment]').evaluateAll(nodes=>nodes.map(el=>el.getAnimations()[0].effect.getTiming().delay));
+ assert.equal(delays.length,before.length);for(let i=1;i<before.length;i++){if(before[i]===before[i-1])assert.equal(delays[i],delays[i-1]);else assert.ok(delays[i]>delays[i-1]);}
+ assert.equal(await visual.getAttribute('aria-hidden'),'true');await editor.locator('[data-motion-preview-action="stop"]').click();assert.equal(await surface.textContent(),original);
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(f.draft.pages[f.pageId].nodes[f.headingId].responsive.desktop.animationName,'sanci-entry-line-reveal');assert.equal(f.draft.pages[f.pageId].nodes[f.headingId].props.text,original);
+ assert.notEqual(f.published.nodes[f.headingId].responsive.desktop.animationName,'sanci-entry-line-reveal');f.publishFixture();
+ const visitor=await f.browser.newPage({viewport:{width:390,height:900},reducedMotion:'no-preference'});await visitor.goto(f.origin+'/p/keyframes');
+ const mount=visitor.locator('[data-node-id="'+f.headingId+'"]'),copy=mount.locator('[data-creator-text-reveal]');await copy.waitFor();
+ const rows=await copy.locator('[data-creator-text-reveal-segment]').evaluateAll(nodes=>nodes.map(el=>({top:Math.round(el.getBoundingClientRect().top),delay:el.getAnimations()[0].effect.getTiming().delay})));
+ assert.ok(new Set(rows.map(r=>r.top)).size>1);for(let i=1;i<rows.length;i++){if(rows[i].top===rows[i-1].top)assert.equal(rows[i].delay,rows[i-1].delay);else assert.ok(rows[i].delay>rows[i-1].delay);}
+ assert.equal((await mount.ariaSnapshot()).split(original).length-1,1);
+ await visitor.setViewportSize({width:420,height:900});await copy.waitFor({state:'detached'});assert.equal(await mount.textContent(),original);
+ f.draft.pages[f.pageId].nodes[f.headingId].responsive.mobile.rotate='4deg';f.publishFixture();await visitor.reload();await mount.waitFor();assert.equal(await copy.count(),0,'ambiguous rotated geometry stays static');assert.equal(await mount.textContent(),original);
+ assert.deepEqual(errors,[]);
+});
+
+
+test('EDT-040 click trigger uses trusted native mouse and Enter activation without interrupting Page Action',async t=>{
+ const f=await fixture(t);const state=createEditorState(f.draft),rootId=activePage(state).rootId;
+ execute(state,{type:'element.add',payload:{type:'tabs',authored:true,parentId:rootId,props:{ariaLabel:'Feedback target',items:[{title:'First',text:'First panel'},{title:'Second',text:'Second panel'}]}}});const tabsId=state.selection.primaryId;
+ execute(state,{type:'element.add',payload:{type:'button',authored:true,parentId:rootId,props:{text:'Try motion',href:''}}});const buttonId=state.selection.primaryId;
+ activePage(state).nodes[buttonId].interactions=[{schemaVersion:1,event:'click',action:'select-tab',targetId:tabsId,itemIndex:1}];
+ Object.assign(f.draft,state.document);
+ const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',err=>errors.push(err.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');const button=editor.locator('.node[data-node-id="'+buttonId+'"]');const panel=await selectInspector(editor,button,{layerId:buttonId});
+ await panel.locator('[data-motion-keyframes-action="new-click"]').click();assert.equal(await panel.locator('[data-motion-keyframe-field="trigger"]').inputValue(),'on-click');
+ await panel.locator('[data-motion-keyframe-field="duration"]').fill('800');await panel.locator('[data-motion-keyframes-action="apply"]').click();
+ assert.equal(await button.evaluate(el=>el.getAnimations().length),0,'Canvas never autoplays click trigger');
+ await editor.locator('[data-motion-preview-action="play"]').click();await editor.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.getAnimations().length>0,buttonId);await editor.locator('[data-motion-preview-action="stop"]').click();
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(f.draft.pages[f.pageId].nodes[buttonId].metadata.motionKeyframes.desktop.trigger,'on-click');assert.equal(f.published.nodes[buttonId],undefined);
+ await editor.reload();await selectInspector(editor,button,{layerId:buttonId});assert.equal(await panel.locator('[data-motion-keyframe-field="trigger"]').inputValue(),'on-click');
+ f.publishFixture();const guest=await f.browser.newPage({viewport:{width:1366,height:900},reducedMotion:'no-preference'});guest.on('pageerror',err=>errors.push(err.message));await guest.goto(f.origin+'/p/keyframes');
+ const live=guest.locator('[data-node-id="'+buttonId+'"]'),tabs=guest.locator('[data-node-id="'+tabsId+'"]');await live.waitFor();
+ assert.equal(await live.evaluate(el=>el.getAnimations().length),0,'click motion never autoplays on page load');
+ await live.evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0})));assert.equal(await live.evaluate(el=>el.getAnimations().length),0,'untrusted click never animates');
+ await tabs.getByRole('tab',{name:'First',exact:true}).click();
+ await live.click();await guest.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.constructor.name==='Animation'),buttonId);
+ assert.equal(await tabs.getByRole('tab',{name:'Second',exact:true}).getAttribute('aria-selected'),'true','normal Page Action remains functional');
+ const values=await live.evaluate(el=>{const a=el.getAnimations().find(x=>x.constructor.name==='Animation');return {duration:a.effect.getTiming().duration,offsets:a.effect.getKeyframes().map(k=>k.offset),focus:document.activeElement===el}});assert.equal(values.duration,800);assert.deepEqual(values.offsets,[0,.45,1]);
+ await guest.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length===0,buttonId);
+ await tabs.getByRole('tab',{name:'First',exact:true}).click();await live.focus();await live.press('Enter');await guest.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length>0,buttonId);assert.equal(await tabs.getByRole('tab',{name:'Second',exact:true}).getAttribute('aria-selected'),'true');
+ await guest.emulateMedia({reducedMotion:'reduce'});await guest.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length===0,buttonId);
+ await tabs.getByRole('tab',{name:'First',exact:true}).click();await live.click();assert.equal(await live.evaluate(el=>el.getAnimations().length),0);assert.equal(await tabs.getByRole('tab',{name:'Second',exact:true}).getAttribute('aria-selected'),'true');assert.deepEqual(errors,[]);
+});

@@ -17,7 +17,9 @@ const fail = message => { throw new Error(`Kulcskockás animáció: ${message}`)
 export const MOTION_KEYFRAME_LIMITS = Object.freeze({ minFrames: 2, maxFrames: 8, maxNodes: 64,
   minDuration: 120, maxDuration: 2000, maxDelay: 1000 });
 export const MOTION_KEYFRAME_EASINGS = Object.freeze(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.22,1,0.36,1)', 'custom']);
-export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'in-view-replay', 'scroll-progress']);
+export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'in-view-replay', 'scroll-progress','on-click']);
+export const MOTION_CLICK_LIMITS=Object.freeze({maxDuration:800,maxOffset:16,minScale:.9,maxScale:1.1,maxRotate:5});
+export const isClickMotionNode=node=>['button','link'].includes(node?.type);
 export const MOTION_CURVE_DEFAULTS = Object.freeze({ x1:0.22, y1:1, x2:0.36, y2:1 });
 export const MOTION_PLAYBACK_DIRECTIONS = Object.freeze(['normal','reverse','alternate','alternate-reverse']);
 export const MOTION_MAX_ITERATIONS = 4;
@@ -59,6 +61,9 @@ export function defaultMotionKeyframes() {
 
 // Schema is exhaustive and JSON-only. No property names, CSS snippets, easing
 // expressions, composed strings, unbounded timing or duplicate offsets.
+export function defaultClickMotionKeyframes(){
+  return {trigger:'on-click',duration:280,delay:0,easing:'ease-out',frames:[neutralMotionFrame(0),{...neutralMotionFrame(45),scale:.96},neutralMotionFrame(100)]};
+}
 export function validateMotionTimeline(timeline) {
   // Inspect the data descriptor rather than invoking an untrusted accessor.
   const scroll = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'trigger')?.value === 'scroll-progress';
@@ -72,6 +77,8 @@ export function validateMotionTimeline(timeline) {
   if (!integer(timeline.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration) ||
       !integer(timeline.delay, 0, MOTION_KEYFRAME_LIMITS.maxDelay)) fail('az időtartam vagy késleltetés tartományon kívüli.');
   if (playback && (scroll||!validPlayback(timeline.playback)||activeDuration(timeline)>MOTION_KEYFRAME_LIMITS.maxDuration)) fail('a lejátszás legfeljebb 4 ismétlés és összesen 2000 ms; görgetéshez kötve nincs ismétlés vagy irányváltás.');
+  const click=timeline.trigger==='on-click';
+  if(click&&(timeline.delay!==0||timeline.duration>MOTION_CLICK_LIMITS.maxDuration||playback))fail('kattintásnál nincs késleltetés vagy ismétlés, legfeljebb 800 ms.');
   if (scroll && (!validScrollRange(timeline.scrollRange) || timeline.delay !== 0)) fail('a görgetési tartomány 0–100%, legalább 10 százalékpont, időbeli késleltetés nélkül.');
   const frames = timeline.frames;
   if (!Array.isArray(frames) || frames.length < MOTION_KEYFRAME_LIMITS.minFrames || frames.length > MOTION_KEYFRAME_LIMITS.maxFrames ||
@@ -90,6 +97,8 @@ export function validateMotionTimeline(timeline) {
       if (!number(frame[track.key], min, track.max)) fail(`${track.label}: tartományon kívüli érték.`);
       if (index === frames.length - 1 && frame[track.key] !== track.neutral) fail('a 100%-os végpont maradjon semleges.');
     }
+    if(click&&(frame.opacity!==1||Math.abs(frame.x)>MOTION_CLICK_LIMITS.maxOffset||Math.abs(frame.y)>MOTION_CLICK_LIMITS.maxOffset||frame.scale<MOTION_CLICK_LIMITS.minScale||frame.scale>MOTION_CLICK_LIMITS.maxScale||Math.abs(frame.rotate)>MOTION_CLICK_LIMITS.maxRotate))
+      fail('kattintási visszajelzésnél az elem végig látható; X/Y ±16 px, méret 0,9–1,1, forgatás ±5°.');
   }
   // No reversed final iteration may end at a non-neutral first frame.
   // This avoids a visible jump to the authored style when the no-fill effect ends.
@@ -320,6 +329,7 @@ export function validateMotionKeyframes(node) {
   if (!node?.metadata || !own(node.metadata, 'motionKeyframes')) return;
   if (node.type === 'root') fail('az oldal gyökere nem animálható.');
   validateScopes(node.metadata.motionKeyframes);
+  if(!isClickMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-click'))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
 }
 export function validatePageMotionKeyframes(page) {
   let active = 0;
@@ -337,7 +347,7 @@ export function resolveMotionKeyframes(node, device = 'desktop') {
   const fallback = { timeline: null, source: null, inherited: false };
   const scopes = node?.metadata && own(node.metadata, 'motionKeyframes') ? node.metadata.motionKeyframes : null;
   if (!scopes || node?.type === 'root' || !DEVICES.includes(device)) return fallback;
-  try { validateScopes(scopes); } catch { return fallback; }
+  try { validateMotionKeyframes(node); } catch { return fallback; }
   const index = DEVICES.indexOf(device);
   for (let cursor = index; cursor >= 0; cursor--) {
     const source = DEVICES[cursor];
@@ -350,7 +360,7 @@ export function resolveMotionKeyframes(node, device = 'desktop') {
 // explicitly turn custom timeline off, including inherited desktop motion.
 export function patchMotionKeyframes(node, device, value) {
   if (!DEVICES.includes(device) || node?.type === 'root') fail('nem támogatott elem/eszköz.');
-  if (value !== undefined && value !== null) validateMotionTimeline(value);
+  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');}
   const metadata = { ...(node?.metadata || {}) };
   let scopes = { version: 1 };
   if (own(metadata, 'motionKeyframes')) {
@@ -550,7 +560,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   const doc = root.ownerDocument;
   const win = doc.defaultView;
   const media = mediaQuery(root);
-  const active = new Map(), pending = new Map(), scrollEntries = new Map(), replayEntries = new Map();
+  const active = new Map(), pending = new Map(), scrollEntries = new Map(), replayEntries = new Map(), clickEntries=new Map();
   let observer = null, resizeObserver = null, scrollFrame = null;
   let disposed = false, suspended = false;
   const cancel = element => {
@@ -571,9 +581,9 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   };
   const stopAll = () => {cancelEntrance();clearScroll();};
   const runnable = () => !disposed&&!suspended&&!media?.matches&&!doc.hidden&&root.isConnected;
-  const start = (element, timeline) => {
+  const start = (element, timeline,{allowFocus=false}={}) => {
     pending.delete(element); if(!replayEntries.has(element))observer?.unobserve(element);
-    if (!runnable() || !root.contains(element) || element.contains(doc.activeElement) || !element.isConnected || element.closest('[hidden]') || active.has(element)) return false;
+    if (!runnable() || !root.contains(element) || (!allowFocus&&element.contains(doc.activeElement)) || !element.isConnected || element.closest('[hidden]') || active.has(element)) return false;
     const animation = playMotionKeyframes(element, timeline);
     if (!animation) return false;
     active.set(element, animation);
@@ -616,6 +626,15 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     for (const element of [...active.keys(), ...pending.keys()]) if (element.contains(event.target)) cancel(element);
     for(const [element,entry] of scrollEntries)if(element.contains(event.target))cancelScroll(entry);
   };
+  const onClick=event=>{
+    if(!event.isTrusted||event.button!==0||!runnable())return;
+    const element=event.target?.closest?.('button,a[href]');
+    const timeline=clickEntries.get(element);
+    if(!timeline||!root.contains(element)||element.matches('button:disabled,[aria-disabled="true"],[aria-hidden="true"]')||element.closest('[hidden],[aria-hidden="true"]')||active.has(element))return;
+    // The browser's actual activation owns navigation, Page Action and focus.
+    // Never preventDefault, synthesize clicks or delay the native action.
+    start(element,timeline,{allowFocus:true});
+  };
   const onBlur = () => scheduleScroll();
   const onMedia = event => { if (event.matches) stopAll();else scheduleScroll(); };
   const onVisibility = () => { if (doc.hidden) stopAll();else scheduleScroll(); };
@@ -657,7 +676,10 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     // Marker may also be emitted at initial HTML render, preventing the
     // legacy CSS preset and custom animation from playing simultaneously.
     element.dataset.motionKeyframes = '1';
-    if(timeline.trigger==='scroll-progress'){
+    if(timeline.trigger==='on-click'){
+      if(isClickMotionNode(node)&&node.accessibility?.decorative!==true&&element.matches('button,a[href]')&&
+        MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral)))clickEntries.set(element,timeline);
+    }else if(timeline.trigger==='scroll-progress'){
       const effect=MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
       if(effect)scrollEntries.set(element,{timeline:clone(timeline),animation:null,failed:false});
     }else if(timeline.trigger==='in-view-replay'){
@@ -673,7 +695,8 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   }
   // Exactly one scroll/resize frame lane per mounted page/shell, no timers.
   // Capturing scroll also handles nested native scroll containers.
-  if(scrollEntries.size||replayEntries.size||pending.size||active.size){
+  if(clickEntries.size)root.addEventListener('click',onClick);
+  if(scrollEntries.size||replayEntries.size||clickEntries.size||pending.size||active.size){
     win?.addEventListener?.('pagehide',onPageHide);
     win?.addEventListener?.('pageshow',onPageShow);
   }
@@ -688,9 +711,9 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     scheduleScroll();
   }
   return () => {
-    disposed = true; stopAll(); observer?.disconnect();resizeObserver?.disconnect();scrollEntries.clear();replayEntries.clear();
+    disposed = true; stopAll(); observer?.disconnect();resizeObserver?.disconnect();scrollEntries.clear();replayEntries.clear();clickEntries.clear();
     media?.removeEventListener?.('change', onMedia);
-    root.removeEventListener('focusin', onFocus);
+    root.removeEventListener('focusin', onFocus);root.removeEventListener('click',onClick);
     root.removeEventListener('focusout',onBlur);root.removeEventListener('load',scheduleScroll,true);
     doc.removeEventListener('visibilitychange', onVisibility);
     win?.removeEventListener?.('scroll',scheduleScroll,true);

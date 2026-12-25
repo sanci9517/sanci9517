@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import worker from '../../src/index.ts';
 import {handle} from '../../src/routes/auth/creator-workspace.ts';
 
-test('EDT-039: actual two-Creator native disabled button, selected tab, media-error including collections, Schedule, shared motion, text reveal and checked option publication lifecycle',{timeout:300000},async t=>{
+test('EDT-039: actual two-Creator native disabled button, selected tab, media-error including collections, Schedule, shared motion, text/line reveal, click motion and checked option publication lifecycle',{timeout:300000},async t=>{
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'',r2Buckets:['MEDIA'],d1Databases:{DB:'signup-local'}}));
  let browser;
  t.after(async()=>{if(browser)await browser.close();await mf.dispose();});
@@ -109,6 +109,21 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
   await stateStyle(p,f.button,'disabled',f.buttonColor);const btn=p.locator('.node[data-node-id="'+f.button+'"]');assert.equal(await btn.getAttribute('data-preview-native-disabled'),'1');await expectBg(btn,f.buttonRgb);
   f.tabs=await add(p,'tabs','fül');await select(p,f.tabs);await p.locator('#inspectorTabContent').click();const repeater=p.locator('.content-repeater[data-content-key="items"]');const names=repeater.getByLabel('Fül címe',{exact:true});for(let i=0;i<2&&await names.count()<2;i++)await repeater.getByRole('button',{name:'Fülek hozzáadása',exact:true}).click();assert.ok(await names.count()>=2);for(const [i,name] of ['First','Second'].entries()){await names.nth(i).fill(name);await names.nth(i).press('Tab');}
   await stateStyle(p,f.tabs,'selected',f.tabColor);const tabNode=p.locator('.node[data-node-id="'+f.tabs+'"]');await expectBg(tabNode.getByRole('tab',{selected:true}),f.tabRgb);
+  // Actual native button Page Action increases the selected tab. The
+  // separate no-code click animation feedback never replaces that action.
+  f.clickMotion=await add(p,'button','gomb');await select(p,f.clickMotion);await p.locator('#inspectorTabContent').click();
+  assert.equal(await p.locator('.node[data-node-id="'+f.clickMotion+'"]').getAttribute('data-content-type'),'button');assert.equal(await p.getByLabel('Hivatkozás',{exact:true}).inputValue(),'');
+  // The incomplete fresh button can be stored in a draft but must not publish
+  // as a dead control. Native action setup is immediately available.
+  await persist(p,f.slug,false);const attempts=[];const track=r=>{if(r.method()==='POST'&&new URL(r.url()).pathname==='/creator/'+f.slug+'/document')attempts.push(r.postDataJSON()?.publish);};p.on('request',track);
+  await p.locator('#publish').click();await p.locator('[data-validation-kind="publication"]').waitFor();assert.match(await p.locator('[data-validation-kind="publication"]').textContent(),/Művelet nélküli gomb/);assert.deepEqual(attempts,[]);p.off('request',track);
+  const action=p.locator('.page-interaction-inspector');await action.getByLabel('Művelet').selectOption('select-tab');await action.getByLabel('Cél elem').selectOption(f.tabs);await action.getByLabel('Kiválasztott fül').selectOption('1');
+  await p.locator('.inspector-tabs button').first().click();const clickGroup=p.locator('.inspector-group-title').filter({hasText:/^Animáció(?:\s*\d+)?$/});if(await clickGroup.getAttribute('aria-expanded')==='false')await clickGroup.click();
+  const clickPanel=p.locator('[data-motion-keyframes-inspector]');await clickPanel.locator('[data-motion-keyframes-action="new-click"]').click();await clickPanel.locator('[data-motion-keyframe-field="duration"]').fill('800');assert.equal(await clickPanel.locator('[data-motion-keyframe-field="trigger"]').inputValue(),'on-click');await clickPanel.locator('[data-motion-keyframes-action="apply"]').click();
+  const clickNode=p.locator('.node[data-node-id="'+f.clickMotion+'"]');assert.equal(await clickNode.evaluate(el=>el.getAnimations().length),0);
+  await p.locator('[data-motion-preview-action="play"]').click();await p.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.getAnimations().length>0,f.clickMotion);await p.locator('[data-motion-preview-action="stop"]').click();await select(p,f.button);
+  f.modal=await add(p,'modal','modal');await select(p,f.modal);await p.locator('#inspectorTabContent').click();
+  f.modalMotion=f.slug==='qatesta'?'rise':'fade';await p.getByRole('combobox',{name:'Ablak animációja',exact:true}).selectOption(f.modalMotion);await p.getByRole('textbox',{name:'Ablak címe',exact:true}).fill('Modal '+f.slug);await p.getByRole('textbox',{name:'Ablak címe',exact:true}).press('Tab');assert.equal(await p.locator('.node[data-node-id="'+f.modal+'"] dialog').count(),0,'the design Canvas stays inert');
   f.image=await add(p,'image','kép');await select(p,f.image);await p.locator('#inspectorTabContent').click();
   const source=p.locator('[data-content-key="src"] input,.legacy-media-inspector [data-inspector-key="props.src"] input').first();await source.fill('/assets/qa-missing-'+f.slug+'.png');await source.press('Tab');
   const alt=p.locator('[data-content-key="alt"] input,[data-content-key="alt"] textarea,.legacy-media-inspector [data-inspector-key="props.alt"] input').first();await alt.fill('QA image '+f.slug);await alt.press('Tab');
@@ -142,6 +157,15 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
   await p.locator('[data-motion-preview-action="play"]').click();await visual.waitFor();assert.equal(await visual.locator('[data-creator-text-reveal-segment]').count(),3);assert.equal(await visual.getAttribute('aria-hidden'),'true');await p.locator('[data-motion-preview-action="stop"]').click();assert.equal(await reveal.textContent(),f.revealText);
   await p.locator('.canvas-device-btn[data-device="mobile"]').click();await entry.selectOption('sanci-entry-character-reveal');await p.locator('[data-motion-preview-action="play"]').click();await visual.waitFor();assert.ok((await visual.locator('[data-creator-text-reveal-segment]').allTextContents()).includes('a\u0301'));await p.locator('[data-motion-preview-action="stop"]').click();
   await p.locator('.canvas-device-btn[data-device="desktop"]').click();await select(p,f.image);
+  // The actual Creator's native wrapping determines line groups; no forced
+  // content line breaks or duplicated accessible text are persisted.
+  f.lineReveal=await add(p,'heading','címsor');f.lineRevealText='Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu '+f.slug;await select(p,f.lineReveal);await p.locator('#inspectorTabContent').click();const lineText=p.getByRole('textbox',{name:'Szöveg tartalma',exact:true});await lineText.fill(f.lineRevealText);await lineText.press('Tab');
+  await p.locator('.inspector-tabs button').first().click();if(await motionGroup.getAttribute('aria-expanded')==='false')await motionGroup.click();await entry.selectOption('sanci-entry-line-reveal');await duration.selectOption('800ms');await delay.selectOption('1000ms');
+  await p.locator('.canvas-device-btn[data-device="mobile"]').click();
+  const lineSurface=p.locator('.node[data-node-id="'+f.lineReveal+'"] .plain-text-content-surface'),lineCopy=lineSurface.locator('[data-creator-text-reveal]');assert.equal(await lineSurface.textContent(),f.lineRevealText);
+  await p.locator('[data-motion-preview-action="play"]').click();await lineCopy.waitFor();
+  const lineDelays=await lineCopy.locator('[data-creator-text-reveal-segment]').evaluateAll(nodes=>nodes.map(el=>el.getAnimations()[0].effect.getTiming().delay));assert.ok(new Set(lineDelays).size>1,'actual mobile text wraps to multiple native lines');
+  await p.locator('[data-motion-preview-action="stop"]').click();assert.equal(await lineSurface.textContent(),f.lineRevealText);await p.locator('.canvas-device-btn[data-device="desktop"]').click();await select(p,f.image);
   f.collections=[];
   for(const [type,query,addLabel,regionLabel] of [['gallery','galéria','Képek hozzáadása','Képgaléria elnevezése'],['carousel','carousel','Lapozható képek hozzáadása','Galéria elnevezése']]){
    const id=await add(p,type,query);f.collections.push({type,id});await select(p,id);await p.locator('#inspectorTabContent').click();
@@ -213,6 +237,29 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
    assert.equal(await copy.getAttribute('aria-hidden'),'true');assert.equal(await mount.locator('.creator-text-reveal-accessible').textContent(),f.revealText);assert.equal((await mount.ariaSnapshot()).split(f.revealText).length-1,1);
    await pv.emulateMedia({reducedMotion:'reduce'});await copy.waitFor({state:'detached'});assert.equal(await mount.textContent(),f.revealText);await pv.emulateMedia({reducedMotion:'no-preference'});
   }
+ }
+ for(const f of fixtures){
+  const row=await DB.prepare('SELECT published_content_json FROM pages WHERE id=? AND site_id=?').bind(f.pageId,f.siteId).first(),nodes=JSON.parse(row.published_content_json).pages[f.pageId].nodes;
+  assert.equal(nodes[f.lineReveal].props.text,f.lineRevealText);assert.equal(nodes[f.lineReveal].responsive.desktop.animationName,'sanci-entry-line-reveal');
+  await pv.setViewportSize({width:390,height:900});assert.equal((await pv.goto(origin+'/'+f.slug)).status(),200);
+  const mount=pv.locator('.visual-editor-node[data-node-id="'+f.lineReveal+'"]'),copy=mount.locator('[data-creator-text-reveal]');await copy.waitFor();
+  const rows=await copy.locator('[data-creator-text-reveal-segment]').evaluateAll(nodes=>nodes.map(el=>({top:Math.round(el.getBoundingClientRect().top),delay:el.getAnimations()[0].effect.getTiming().delay})));assert.ok(new Set(rows.map(r=>r.top)).size>1);for(let i=1;i<rows.length;i++){if(rows[i].top===rows[i-1].top)assert.equal(rows[i].delay,rows[i-1].delay);else assert.ok(rows[i].delay>rows[i-1].delay);}
+  assert.equal((await mount.ariaSnapshot()).split(f.lineRevealText).length-1,1);
+  await pv.setViewportSize({width:420,height:900});await copy.waitFor({state:'detached'});assert.equal(await mount.textContent(),f.lineRevealText);
+ }
+ // Trusted real native activation reaches the existing Page Action and
+ // separately starts the scoped animation (never load or synthetic click).
+ for(const f of fixtures){
+  const row=await DB.prepare('SELECT published_content_json FROM pages WHERE id=? AND site_id=?').bind(f.pageId,f.siteId).first(),nodes=JSON.parse(row.published_content_json).pages[f.pageId].nodes;
+  assert.equal(nodes[f.clickMotion].metadata.motionKeyframes.desktop.trigger,'on-click');
+  await pv.setViewportSize({width:390,height:900});assert.equal((await pv.goto(origin+'/'+f.slug)).status(),200);
+  const control=pv.locator('.visual-editor-node[data-node-id="'+f.clickMotion+'"]'),tabs=pv.locator('.visual-editor-node[data-node-id="'+f.tabs+'"]');await control.waitFor();assert.equal(await control.evaluate(el=>el.getAnimations().length),0);
+  await control.evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true,button:0})));assert.equal(await control.evaluate(el=>el.getAnimations().length),0);
+  await tabs.getByRole('tab',{name:'First',exact:true}).click();await control.click();await pv.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.constructor.name==='Animation'),f.clickMotion);assert.equal(await tabs.getByRole('tab',{name:'Second',exact:true}).getAttribute('aria-selected'),'true');
+  await pv.emulateMedia({reducedMotion:'reduce'});await pv.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length===0,f.clickMotion);await tabs.getByRole('tab',{name:'First',exact:true}).click();await control.click();assert.equal(await control.evaluate(el=>el.getAnimations().length),0);assert.equal(await tabs.getByRole('tab',{name:'Second',exact:true}).getAttribute('aria-selected'),'true');await pv.emulateMedia({reducedMotion:'no-preference'});
+  assert.equal(nodes[f.modal].props.dialogMotion,f.modalMotion);const m=pv.locator('.visual-editor-node[data-node-id="'+f.modal+'"]'),trigger=m.locator('[data-creator-modal-open]'),dialog=m.locator('dialog');
+  await trigger.click();assert.equal(await dialog.getAttribute('data-creator-modal-motion'),f.modalMotion);assert.equal(await dialog.evaluate(el=>el.open&&el.matches(':modal')&&!el.inert),true);
+  await dialog.getByRole('button',{name:'Bezárás',exact:true}).click();assert.equal(await trigger.getAttribute('aria-expanded'),'false');assert.equal(await dialog.evaluate(el=>!el.open&&el.inert&&el.getAttribute('aria-hidden')==='true'),true);assert.equal(await trigger.evaluate(el=>document.activeElement===el),true);
  }
  // Actual separate owner/public Schedule scopes, independent of Page Model.
  for(const f of fixtures){
@@ -294,5 +341,5 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
 
  }
  const f=fixtures[0];await select(f.p,f.button);await f.p.locator('#inspectorTabContent').click();await f.p.getByRole('checkbox',{name:'Gomb letiltva',exact:true}).uncheck();await persist(f.p,f.slug,false);await pv.goto(origin+'/'+f.slug);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]').isDisabled(),true);await persist(f.p,f.slug,true);await pv.reload();const enabled=pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]');assert.equal(await enabled.evaluate(el=>el.tagName),'A');assert.equal(await enabled.getAttribute('href'),'/'+f.slug);await pv.goto(origin+'/'+fixtures[1].slug);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+fixtures[1].button+'"]').isDisabled(),true);
- console.log('EDT039 ACTUAL CREATOR PASS two separate accounts, Editor fields, standalone and collection media failure, scoped Schedule, shared row motion retiming, text reveal, collapsed disclosure with bound Form insertion/recovery and checked option verified-domain plus exact Creator path Forms read/submission/upload/discard, D1 Save/reload, private preview, public 3 viewports, cross-tenant negatives and reenable boundary');
+ console.log('EDT039 ACTUAL CREATOR PASS two separate accounts, Editor fields, standalone and collection media failure, scoped Schedule, shared row motion retiming, text/line reveal, native click motion, collapsed disclosure with bound Form insertion/recovery and checked option verified-domain plus exact Creator path Forms read/submission/upload/discard, D1 Save/reload, private preview, public 3 viewports, cross-tenant negatives and reenable boundary');
 });

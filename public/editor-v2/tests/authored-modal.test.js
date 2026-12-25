@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {modalFields,modalDefaults,modalIssue,modalHtml} from '../core/authored-modal.js?v=20261202-editor-widgets-v1';
+import {validateElementContent} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=b';
 import {validatedLinkHref} from '../core/richtext-links.js?v=20261202-editor-advanced-v1';
 
 const field=(key,label,type='text',extra={})=>({key,label,type,...extra});
@@ -12,7 +13,7 @@ const markup=(props,editor=false,id='creator-safe-one')=>modalHtml({type:'modal'
 
 test('Modal has typed, bounded fields and independent usable default props',()=>{
  const defs=modalFields(field).modal;
- assert.deepEqual(defs.map(def=>[def.key,def.type]),[['triggerText','text'],['title','text'],['description','textarea'],['closeText','text'],['linkText','text'],['href','url']]);
+ assert.deepEqual(defs.map(def=>[def.key,def.type]),[['triggerText','text'],['title','text'],['description','textarea'],['closeText','text'],['linkText','text'],['href','url'],['dialogMotion','select']]);
  assert.equal(defs.find(def=>def.key==='description').max,4000);
  const a=modalDefaults('modal'),b=modalDefaults('modal');a.title='Different';
  assert.notEqual(a.title,b.title);assert.equal(modalIssue('modal',b,helpers),null);
@@ -55,4 +56,19 @@ test('Long modal description focuses the title rather than scrolling to the last
  const html=markup({...modalDefaults('modal'),description:'Hosszú szöveg\n'.repeat(80)});
  assert.match(html,/<h2[^>]+tabindex="-1" autofocus>/);
  assert.doesNotMatch(html,/aria-describedby=|data-creator-modal-close autofocus/);
+});
+
+
+test('Native modal motion uses only the bounded registry and legacy invalid persisted values render statically',()=>{
+ const defs=modalFields(field).modal, motion=defs.find(def=>def.key==='dialogMotion');
+ assert.deepEqual(Object.keys(motion.options),['none','fade','rise']);
+ const base=modalDefaults('modal');assert.equal(base.dialogMotion,'none');
+ assert.doesNotMatch(markup(base),/data-creator-modal-motion=/);
+ assert.match(markup({...base,dialogMotion:'rise'}),/data-creator-modal-motion="rise"/);
+ assert.match(markup({...base,dialogMotion:'fade'}),/data-creator-modal-motion="fade"/);
+ assert.doesNotMatch(markup({...base,dialogMotion:'rise'},true),/data-creator-modal-motion=/);
+ assert.doesNotMatch(markup({...base,dialogMotion:'rise" onclick="alert(1)'}),/data-creator-modal-motion=|onclick=/);
+ const typed=props=>({type:'modal',metadata:{contentVersion:1},props});
+ assert.doesNotThrow(()=>validateElementContent(typed({...base,dialogMotion:'fade'})));
+ assert.throws(()=>validateElementContent(typed({...base,dialogMotion:'forged-css'})),/Érvénytelen választás/);
 });
