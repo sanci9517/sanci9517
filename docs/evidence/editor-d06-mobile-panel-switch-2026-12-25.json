@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-automated-slice-evidence-not-acceptance",
+  "task": "77.44.7.D",
+  "feature": "EDT-036 — mobile Layers/Inspector panel switching",
+  "status": "AUTOMATED_SLICE_PASS_ACCEPTANCE_OPEN",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_commit": "7efd253aee5406d9e2e7e9925f77296fa3e649fb",
+  "change_scope": "Browser test coverage only. No runtime, schema, production data or authored content changed.",
+  "verified_behavior": [
+    "At 320px, the test opens the Layers drawer using the mobile shell control and selects the Layers tab through its visible UI.",
+    "The Layers tab and row expose the active selection state before switching to Inspector.",
+    "Switching from Inspector back to Layers restores the previously focused Layers tab while preserving selection and the unsaved document state.",
+    "Existing checks continue to cover hidden-surface keyboard exclusion, caret restoration, virtual keyboard viewport geometry, Escape focus return and no implicit save."
+  ],
+  "verification": {
+    "targeted_chromium": "PASS — CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-mobile-workspace-focus.test.js; 1/1.",
+    "plan_contract": "PASS — python3 tests/plan-contract.test.py; 22/22.",
+    "feature_traceability": "PASS — python3 scripts/build-feature-traceability.py --check; 396 source mappings.",
+    "diff_check": "PASS — git diff --check.",
+    "github_ci": "Not run for this test-harness-only commit; committed with [skip ci] after relevant local checks."
+  },
+  "release": {
+    "runtime_changed": false,
+    "worker_deployed": false,
+    "production_data_changed": false,
+    "production_content_published": false,
+    "production_worker_status": "Unchanged by this test-only slice; Worker version 374a65f5-51a4-454c-9390-27a8bcb96fd6 at 100%, /api/health HTTP 200."
+  },
+  "scope_limits": [
+    "The 320px viewport and virtual keyboard are browser-emulated; this is not physical-device acceptance.",
+    "This does not certify complete EDT-036, the Visual Editor, D-06 or 77.44.7.D; they remain OPEN / NOT CERTIFIED.",
+    "Aszi's production Admin login remains separately UNVERIFIED."
+  ],
+  "cost": "No new service, paid plan, migration, D1 write, R2 operation or production release."
+}
