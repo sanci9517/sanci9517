@@ -1,0 +1,92 @@
+// Original finite text effects. The Page Model stores only a normal typed
+// animation preset; this runtime never changes content or authored geometry.
+import {isTextRevealName,isTextRevealNodeType,isAllowlistedMotionStyle} from './motion-style.js?v=20261205-motion-components-v1&yts=7';
+export const TEXT_REVEAL_LIMITS=Object.freeze({maxTextLength:220,maxSegments:64,maxNodes:16,maxPageSegments:256});
+export function textRevealPlan(node,style,timeline){
+  if(timeline||!isTextRevealNodeType(node?.type)||node.accessibility?.decorative===true||node.children?.length||
+    !isTextRevealName(style?.animationName)||typeof node.props?.text!=='string')return null;
+  const text=node.props.text;
+  if(!text.trim()||text.length>TEXT_REVEAL_LIMITS.maxTextLength||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(text))return null;
+  const word=style.animationName==='sanci-entry-word-reveal';
+  let pieces;
+  try{
+    if(word)pieces=text.split(/(\s+)/u).filter(Boolean);
+    else if(typeof Intl.Segmenter==='function')pieces=Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text),entry=>entry.segment);
+    else return null; // Never split grapheme clusters on older browsers.
+  }catch{return null;}
+  const count=pieces.filter(piece=>!/^\s+$/u.test(piece)).length;
+  if(!count||count>TEXT_REVEAL_LIMITS.maxSegments)return null;
+  const duration=isAllowlistedMotionStyle('animationDuration',style.animationDuration)?parseInt(style.animationDuration,10):280;
+  const delay=style.motionTrigger==='in-view'?0:isAllowlistedMotionStyle('animationDelay',style.animationDelay)?parseInt(style.animationDelay,10):0;
+  const easing=isAllowlistedMotionStyle('animationTimingFunction',style.animationTimingFunction)?style.animationTimingFunction:'ease-out';
+  return {text,pieces,count,duration,delay,easing,trigger:style.motionTrigger==='in-view'?'in-view':'on-load'};
+}
+
+// Preserve the exact original native Text node. A short-lived accessible
+// original plus aria-hidden visual segments allows assistive technology to
+// read the logical text once. Restore the original node on every end/cancel.
+// An unavailable API, complex/edited DOM or failed animation stays static.
+export function playTextReveal(surface,plan,{canRun=()=>true}={}){
+  if(!surface?.isConnected||!plan||!canRun()||surface.isContentEditable||surface.childNodes.length!==1)return null;
+  const original=surface.firstChild,doc=surface.ownerDocument;
+  if(original?.nodeType!==3||original.data!==plan.text||!doc?.createElement)return null;
+  const accessible=doc.createElement('span');accessible.className='creator-text-reveal-accessible';accessible.textContent=original.data;
+  accessible.style.cssText='position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none;';
+  const visual=doc.createElement('span');visual.dataset.creatorTextReveal='1';visual.setAttribute('aria-hidden','true');
+  const targets=[];
+  for(const piece of plan.pieces){
+    if(/^\s+$/u.test(piece)){visual.append(doc.createTextNode(piece));continue;}
+    const span=doc.createElement('span');span.dataset.creatorTextRevealSegment='1';span.textContent=piece;visual.append(span);targets.push(span);
+  }
+  if(targets.length!==plan.count||targets.some(span=>typeof span.animate!=='function'))return null;
+  let done=false,paused=false;const animations=[];
+  const restore=()=>{
+    if(done)return;done=true;
+    for(const animation of animations)try{animation.cancel()}catch{}
+    // If the actual surface changed, do not overwrite new content.
+    if(surface.childNodes.length===2&&surface.firstChild===accessible&&surface.lastChild===visual)surface.replaceChildren(original);
+  };
+  surface.replaceChildren(accessible,visual);
+  try{
+    const active=plan.count===1?plan.duration:Math.max(1,Math.round(plan.duration*.6)),stagger=plan.count===1?0:(plan.duration-active)/(plan.count-1);
+    for(const [index,span] of targets.entries()){
+      if(!canRun()){restore();return null;}
+      const animation=span.animate([{opacity:0},{opacity:1}],{duration:active,delay:plan.delay+Math.round(index*stagger),easing:plan.easing,fill:'backwards',iterations:1});
+      if(!animation){restore();return null;}animation.finished?.catch(()=>{});animations.push(animation);
+    }
+  }catch{restore();return null;}
+  const finished=Promise.allSettled(animations.map(animation=>animation.finished)).then(()=>restore());
+  return {finished,cancel:restore,get playState(){return done?'finished':paused?'paused':'running';},get pending(){return !done&&animations.some(animation=>animation.pending);},
+    pause(){if(done)return;try{for(const animation of animations)animation.pause();paused=true}catch{restore()}},
+    play(){if(done||!canRun()){restore();return;}try{for(const animation of animations)animation.play();paused=false}catch{restore()}}};
+}
+
+export function mountPublishedTextReveal(root,page,device,{resolveStyle,resolveTimeline}={}){
+  const doc=root?.ownerDocument,win=doc?.defaultView;
+  if(!doc||typeof resolveStyle!=='function'||typeof resolveTimeline!=='function')return ()=>{};
+  const media=win?.matchMedia?.('(prefers-reduced-motion: reduce)'),active=new Map(),pending=new Map();
+  let disposed=false,observer=null,nodes=0,segments=0;
+  const runnable=()=>!disposed&&!doc.hidden&&!media?.matches;
+  const stop=element=>{pending.delete(element);observer?.unobserve(element);active.get(element)?.cancel();active.delete(element);};
+  const stopAll=()=>{for(const element of [...pending.keys(),...active.keys()])stop(element);};
+  const start=(element,plan)=>{
+    pending.delete(element);observer?.unobserve(element);
+    if(!runnable()||!root.contains(element)||element.contains(doc.activeElement))return;
+    const value=playTextReveal(element,plan,{canRun:runnable});if(!value)return;
+    active.set(element,value);value.finished.then(()=>{if(active.get(element)===value)active.delete(element);});
+  };
+  try{if(typeof win?.IntersectionObserver==='function')observer=new win.IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting&&pending.has(entry.target))start(entry.target,pending.get(entry.target));});}catch{}
+  for(const element of root.querySelectorAll('.visual-editor-node[data-node-id]')){
+    const id=element.dataset.nodeId,node=Object.hasOwn(page?.nodes||{},id)?page.nodes[id]:null;
+    if(!node||element.hidden||element.getAttribute('aria-hidden')==='true')continue;let plan;try{plan=textRevealPlan(node,resolveStyle(node,device),resolveTimeline(node,device));}catch{continue;}
+    if(!plan||nodes>=TEXT_REVEAL_LIMITS.maxNodes||segments+plan.count>TEXT_REVEAL_LIMITS.maxPageSegments)continue;
+    if(!runnable())continue;
+    nodes++;segments+=plan.count;
+    if(plan.trigger==='in-view'&&observer){pending.set(element,plan);observer.observe(element);}else start(element,plan);
+  }
+  const motionChange=event=>{if(event.matches)stopAll();};
+  const hide=()=>{if(doc.hidden)stopAll();};
+  const focus=event=>{for(const element of [...pending.keys(),...active.keys()])if(element.contains(event.target))stop(element);};
+  media?.addEventListener?.('change',motionChange);doc.addEventListener('visibilitychange',hide);root.addEventListener('focusin',focus);root.addEventListener('pointerdown',focus,true);win?.addEventListener?.('pagehide',stopAll);
+  return ()=>{disposed=true;stopAll();observer?.disconnect();media?.removeEventListener?.('change',motionChange);doc.removeEventListener('visibilitychange',hide);root.removeEventListener('focusin',focus);root.removeEventListener('pointerdown',focus,true);win?.removeEventListener?.('pagehide',stopAll);};
+}

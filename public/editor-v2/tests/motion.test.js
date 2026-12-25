@@ -4,12 +4,12 @@ import {getElementInspectorContract} from '../core/capability-matrix.js?v=202612
 import {getProperty} from '../core/property-registry.js?v=20261205-studio-tools-v1';
 import {normalizeInspectorValue} from '../core/property-values.js?v=20261205-studio-tools-v1';
 import {STYLE_MAP} from '../core/canvas-engine.js?v=20261205-studio-tools-v1';
-import {isAllowlistedMotionStyle,MOTION_STYLE_OPTIONS,MOTION_STYLE_LABELS,MOTION_TRIGGER_OPTIONS,motionTriggerForStyle} from '../core/motion-style.js';
+import {isAllowlistedMotionStyle,MOTION_STYLE_OPTIONS,MOTION_STYLE_LABELS,MOTION_TRIGGER_OPTIONS,motionTriggerForStyle,isTextRevealName} from '../core/motion-style.js';
 import {readFileSync} from 'node:fs';
 
 test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CSS properties',()=>{
   const expected={
-    'motion.entry':['animationName',['none',...['fade','rise','scale','drop','left','right','shrink','tilt','focus','flip','pulse','bounce','wiggle','nudge'].map(name=>'sanci-entry-'+name)]],
+    'motion.entry':['animationName',['none',...['fade','rise','scale','drop','left','right','shrink','tilt','focus','flip','pulse','bounce','wiggle','nudge','word-reveal','character-reveal'].map(name=>'sanci-entry-'+name)]],
     'motion.duration':['animationDuration',['120ms','180ms','280ms','420ms','600ms','800ms']],
     'motion.delay':['animationDelay',['0ms','80ms','120ms','240ms','400ms','600ms','800ms','1000ms']],
     'motion.easing':['animationTimingFunction',['ease-out','cubic-bezier(0.22,1,0.36,1)','ease','ease-in-out','linear','cubic-bezier(0.4,0,0.2,1)']],
@@ -63,7 +63,7 @@ test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CS
 test('EDT-040 public and Editor motion CSS is finite and reduced-motion safe',()=>{
   const css=readFileSync(new URL('../editor-motion.css',import.meta.url),'utf8');
   const names=[...css.matchAll(/@keyframes (sanci-entry-[\w-]+)\s*\{/g)].map(match=>match[1]);
-  assert.deepEqual(names,MOTION_STYLE_OPTIONS.animationName.slice(1),'every and only allowlisted animation has a real keyframe');
+  assert.deepEqual(names,MOTION_STYLE_OPTIONS.animationName.slice(1).filter(name=>!isTextRevealName(name)),'all CSS motion presets have real keyframes; segmented text uses the native WAAPI controller');
   assert.match(css,/animation-iteration-count:\s*1/);
   assert.match(css,/animation-fill-mode:\s*both/);
   assert.match(css,/animation-duration:\s*280ms/);
@@ -90,4 +90,20 @@ test('EDT-040 public and Editor motion CSS is finite and reduced-motion safe',()
   assert.equal(isAllowlistedMotionStyle('animationDelay','240ms'),true);
   assert.equal(isAllowlistedMotionStyle('animationDelay','12s'),false);
   assert.equal(isAllowlistedMotionStyle('animationTimingFunction','steps(9,end)'),false);
+});
+
+test('EDT-040 text reveal is bounded plain native text, grapheme-safe, typed and dormant under custom keyframes',async()=>{
+ const {textRevealPlan,TEXT_REVEAL_LIMITS}=await import('../core/text-reveal.js');
+ const {listProperties}=await import('../core/property-registry.js');
+ const {validateInspectorStyleContract}=await import('../core/inspector-style-contract.js');
+ const node={type:'heading',props:{text:'Árvíz  a\u0301 👩‍👩‍👧‍👦'},children:[],metadata:{contentVersion:1}},style={animationName:'sanci-entry-word-reveal',animationDuration:'420ms',animationDelay:'120ms',animationTimingFunction:'linear'};
+ const words=textRevealPlan(node,style,null);assert.deepEqual(words.pieces,['Árvíz','  ','a\u0301',' ','👩‍👩‍👧‍👦']);assert.equal(words.count,3);assert.equal(words.duration,420);assert.equal(words.delay,120);
+ const chars=textRevealPlan(node,{...style,animationName:'sanci-entry-character-reveal',motionTrigger:'in-view'},null);
+ assert.ok(chars.pieces.includes('a\u0301'));assert.ok(chars.pieces.includes('👩‍👩‍👧‍👦'));assert.equal(chars.delay,0);assert.equal(chars.pieces.join(''),node.props.text);
+ for(const bad of [{...node,type:'richtext'},{...node,type:'button'},{...node,children:['x']},{...node,props:{text:'x'.repeat(TEXT_REVEAL_LIMITS.maxTextLength+1)}},{...node,accessibility:{decorative:true}}])assert.equal(textRevealPlan(bad,style,null),null);
+ assert.equal(textRevealPlan(node,style,{frames:[]}),null);assert.equal(textRevealPlan(node,{...style,animationName:'evil()'},null),null);
+ const entry=type=>listProperties({nodeType:type}).find(p=>p.id==='motion.entry');
+ assert.ok(entry('heading').options.includes(style.animationName));assert.ok(!entry('button').options.includes(style.animationName));
+ assert.equal(validateInspectorStyleContract({...node,style}),true);
+ assert.equal(validateInspectorStyleContract({...node,type:'button',style}),false);
 });

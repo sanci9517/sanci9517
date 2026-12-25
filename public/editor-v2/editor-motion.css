@@ -102,3 +102,10 @@
 :where(.content-canvas [data-page-node-id][id]) {
   scroll-margin-block-start: 6rem;
 }
+
+/* The segmented text presets use their bounded native runtime, never an
+   animation on the whole parent or a competing view-timeline CSS effect. */
+:is(.visual-editor-node,.node)[style*="sanci-entry-word-reveal"],
+:is(.visual-editor-node,.node)[style*="sanci-entry-character-reveal"] {
+  animation-name: none !important;
+}

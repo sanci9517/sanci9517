@@ -835,3 +835,36 @@ test('EDT-040 shared row marker authoring stages independent offsets, atomically
  assert.deepEqual(await publicB.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').effect.getKeyframes().map(k=>k.offset)),[0,.6,1]);
  await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length===0,f.headingId);assert.deepEqual(errors,[]);
 });
+
+test('EDT-040 segmented word and character motion is no-code, semantic once, explicit on Canvas and finite public',async t=>{
+ const f=await fixture(t);const original='Árvíz a\u0301 👩‍👩‍👧‍👦';
+ f.draft.pages[f.pageId].nodes[f.headingId].props.text=original;
+ const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',err=>errors.push(err.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]');await selectInspector(editor,heading,{layerId:f.headingId});
+ const surface=heading.locator('.plain-text-content-surface'),entry=editor.locator('[data-property-id="motion.entry"] select'),duration=editor.locator('[data-property-id="motion.duration"] select'),delay=editor.locator('[data-property-id="motion.delay"] select');
+ const play=editor.locator('[data-motion-preview-action="play"]'),pause=editor.locator('[data-motion-preview-action="pause"]'),stop=editor.locator('[data-motion-preview-action="stop"]');
+ await entry.selectOption('sanci-entry-word-reveal');await duration.selectOption('800ms');await delay.selectOption('1000ms');
+ assert.equal(await surface.textContent(),original);assert.equal(await surface.locator('[data-creator-text-reveal]').count(),0);
+ await play.click();const visual=surface.locator('[data-creator-text-reveal]');await visual.waitFor();
+ assert.equal(await visual.getAttribute('aria-hidden'),'true');assert.equal(await surface.locator('.creator-text-reveal-accessible').textContent(),original);
+ assert.equal(await visual.locator('[data-creator-text-reveal-segment]').count(),3);
+ await pause.click();assert.equal(await visual.locator('[data-creator-text-reveal-segment]').evaluateAll(nodes=>nodes.every(el=>el.getAnimations().every(a=>a.playState==='paused'))),true);
+ await stop.click();assert.equal(await surface.textContent(),original);assert.equal(await visual.count(),0);assert.equal(f.writes.length,0);
+ await play.click();await visual.waitFor();await editor.emulateMedia({reducedMotion:'reduce'});await visual.waitFor({state:'detached'});assert.equal(await surface.textContent(),original);assert.equal(await play.isDisabled(),true);
+ await editor.emulateMedia({reducedMotion:'no-preference'});await editor.locator('.canvas-devices [data-device="mobile"]').click();await entry.selectOption('sanci-entry-character-reveal');await editor.locator('[data-property-id="motion.trigger"] select').selectOption('in-view');await play.click();await visual.waitFor();
+ const graphemes=await visual.locator('[data-creator-text-reveal-segment]').allTextContents();assert.ok(graphemes.includes('a\u0301'));assert.ok(graphemes.includes('👩‍👩‍👧‍👦'));assert.equal(graphemes.length,7);
+ await stop.click();await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ const saved=f.draft.pages[f.pageId].nodes[f.headingId];assert.equal(saved.props.text,original);assert.equal(saved.responsive.desktop.animationName,'sanci-entry-word-reveal');assert.equal(saved.responsive.mobile.animationName,'sanci-entry-character-reveal');assert.ok(!JSON.stringify(saved).includes('data-creator-text-reveal'));assert.notEqual(f.published.nodes[f.headingId].responsive.desktop.animationName,'sanci-entry-word-reveal');
+ await editor.reload();await selectInspector(editor,heading,{layerId:f.headingId});await editor.locator('.canvas-devices [data-device="mobile"]').click();assert.equal(await entry.inputValue(),'sanci-entry-character-reveal');assert.equal(await visual.count(),0);
+ f.publishFixture();
+ for(const [width,count] of [[1366,3],[390,7]]){
+  const guest=await f.browser.newPage({viewport:{width,height:900},reducedMotion:'no-preference'});guest.on('pageerror',err=>errors.push(err.message));if(width===390)await guest.addInitScript(()=>document.addEventListener('DOMContentLoaded',()=>{const css=document.createElement('style');css.textContent='#content-canvas {padding-top:1600px !important}';document.head.append(css)}));await guest.goto(f.origin+'/p/keyframes');
+  const node=guest.locator('[data-node-id="'+f.headingId+'"]'),copy=node.locator('[data-creator-text-reveal]');await node.waitFor();if(width===390){assert.ok((await node.boundingBox()).y>900,'fixture is below the initial viewport');assert.equal(await copy.count(),0,'in-view text remains static offscreen');await node.scrollIntoViewIfNeeded();}await copy.waitFor();assert.equal(await copy.locator('[data-creator-text-reveal-segment]').count(),count);
+  assert.equal(await copy.getAttribute('aria-hidden'),'true');assert.equal(await node.locator('.creator-text-reveal-accessible').textContent(),original);
+  const ax=await node.ariaSnapshot();assert.equal(ax.split(original).length-1,1,'real accessibility snapshot exposes logical text once');
+  await guest.emulateMedia({reducedMotion:'reduce'});await copy.waitFor({state:'detached'});assert.equal(await node.textContent(),original);
+  await guest.reload();await node.waitFor();assert.equal(await copy.count(),0);assert.equal(await node.textContent(),original);await guest.close();
+ }
+ const fallback=await f.browser.newPage({viewport:{width:1366,height:900},reducedMotion:'no-preference'});await fallback.addInitScript(()=>{Element.prototype.animate=undefined});await fallback.goto(f.origin+'/p/keyframes');const fallbackNode=fallback.locator('[data-node-id="'+f.headingId+'"]');await fallbackNode.waitFor();assert.equal(await fallbackNode.locator('[data-creator-text-reveal]').count(),0);assert.equal(await fallbackNode.textContent(),original);await fallback.close();
+ assert.deepEqual(errors,[]);
+});

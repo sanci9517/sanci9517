@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import worker from '../../src/index.ts';
 import {handle} from '../../src/routes/auth/creator-workspace.ts';
 
-test('EDT-039: actual two-Creator native disabled button, selected tab, media-error including collections, Schedule, shared motion and checked option publication lifecycle',{timeout:300000},async t=>{
+test('EDT-039: actual two-Creator native disabled button, selected tab, media-error including collections, Schedule, shared motion, text reveal and checked option publication lifecycle',{timeout:300000},async t=>{
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'',r2Buckets:['MEDIA'],d1Databases:{DB:'signup-local'}}));
  let browser;
  t.after(async()=>{if(browser)await browser.close();await mf.dispose();});
@@ -132,6 +132,16 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
   assert.equal(await first.inputValue(),'55');assert.equal(await second.inputValue(),'65');
   await p.locator('#undo').click();assert.equal(await first.inputValue(),'35');assert.equal(await second.inputValue(),'40');await p.locator('#redo').click();assert.equal(await first.inputValue(),'55');assert.equal(await second.inputValue(),'65');
   await p.locator('.canvas-device-btn[data-device="desktop"]').click();await select(p,f.image);
+  // Plain authored heading: no-code word reveal desktop and grapheme
+  // reveal mobile, independent responsive styles, original semantic text.
+  f.reveal=await add(p,'heading','címsor');f.revealText='Árvíz a\u0301 '+f.slug;await select(p,f.reveal);await p.locator('#inspectorTabContent').click();const headingText=p.getByRole('textbox',{name:'Szöveg tartalma',exact:true});await headingText.fill(f.revealText);await headingText.press('Tab');
+  await p.locator('.inspector-tabs button').first().click();const motionGroup=p.locator('.inspector-group-title').filter({hasText:/^Animáció(?:\s*\d+)?$/});if(await motionGroup.getAttribute('aria-expanded')==='false')await motionGroup.click();
+  const entry=p.locator('[data-property-id="motion.entry"] select'),duration=p.locator('[data-property-id="motion.duration"] select'),delay=p.locator('[data-property-id="motion.delay"] select');
+  await entry.selectOption('sanci-entry-word-reveal');await duration.selectOption('800ms');await delay.selectOption('1000ms');
+  const reveal=p.locator('.node[data-node-id="'+f.reveal+'"] .plain-text-content-surface'),visual=reveal.locator('[data-creator-text-reveal]');assert.equal(await reveal.textContent(),f.revealText);assert.equal(await visual.count(),0);
+  await p.locator('[data-motion-preview-action="play"]').click();await visual.waitFor();assert.equal(await visual.locator('[data-creator-text-reveal-segment]').count(),3);assert.equal(await visual.getAttribute('aria-hidden'),'true');await p.locator('[data-motion-preview-action="stop"]').click();assert.equal(await reveal.textContent(),f.revealText);
+  await p.locator('.canvas-device-btn[data-device="mobile"]').click();await entry.selectOption('sanci-entry-character-reveal');await p.locator('[data-motion-preview-action="play"]').click();await visual.waitFor();assert.ok((await visual.locator('[data-creator-text-reveal-segment]').allTextContents()).includes('a\u0301'));await p.locator('[data-motion-preview-action="stop"]').click();
+  await p.locator('.canvas-device-btn[data-device="desktop"]').click();await select(p,f.image);
   f.collections=[];
   for(const [type,query,addLabel,regionLabel] of [['gallery','galéria','Képek hozzáadása','Képgaléria elnevezése'],['carousel','carousel','Lapozható képek hozzáadása','Galéria elnevezése']]){
    const id=await add(p,type,query);f.collections.push({type,id});await select(p,id);await p.locator('#inspectorTabContent').click();
@@ -192,6 +202,17 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
   await pv.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.constructor.name==='Animation'),f.button);
   assert.deepEqual(await button.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').effect.getKeyframes().map(k=>k.offset)),[0,.55,1]);
   assert.deepEqual(await image.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').effect.getKeyframes().map(k=>k.offset)),[0,.65,1]);
+ }
+ // Exact real published heading text and responsive native reveal segments.
+ for(const f of fixtures){
+  const row=await DB.prepare('SELECT published_content_json FROM pages WHERE id=? AND site_id=?').bind(f.pageId,f.siteId).first(),nodes=JSON.parse(row.published_content_json).pages[f.pageId].nodes;
+  assert.equal(nodes[f.reveal].props.text,f.revealText);assert.equal(nodes[f.reveal].responsive.desktop.animationName,'sanci-entry-word-reveal');assert.equal(nodes[f.reveal].responsive.mobile.animationName,'sanci-entry-character-reveal');assert.ok(!row.published_content_json.includes('data-creator-text-reveal'));
+  for(const [width,count] of [[1366,3],[390,13]]){
+   await pv.setViewportSize({width,height:900});assert.equal((await pv.goto(origin+'/'+f.slug)).status(),200);
+   const mount=pv.locator('.visual-editor-node[data-node-id="'+f.reveal+'"]'),copy=mount.locator('[data-creator-text-reveal]');await copy.waitFor();assert.equal(await copy.locator('[data-creator-text-reveal-segment]').count(),count);
+   assert.equal(await copy.getAttribute('aria-hidden'),'true');assert.equal(await mount.locator('.creator-text-reveal-accessible').textContent(),f.revealText);assert.equal((await mount.ariaSnapshot()).split(f.revealText).length-1,1);
+   await pv.emulateMedia({reducedMotion:'reduce'});await copy.waitFor({state:'detached'});assert.equal(await mount.textContent(),f.revealText);await pv.emulateMedia({reducedMotion:'no-preference'});
+  }
  }
  // Actual separate owner/public Schedule scopes, independent of Page Model.
  for(const f of fixtures){
@@ -273,5 +294,5 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
 
  }
  const f=fixtures[0];await select(f.p,f.button);await f.p.locator('#inspectorTabContent').click();await f.p.getByRole('checkbox',{name:'Gomb letiltva',exact:true}).uncheck();await persist(f.p,f.slug,false);await pv.goto(origin+'/'+f.slug);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]').isDisabled(),true);await persist(f.p,f.slug,true);await pv.reload();const enabled=pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]');assert.equal(await enabled.evaluate(el=>el.tagName),'A');assert.equal(await enabled.getAttribute('href'),'/'+f.slug);await pv.goto(origin+'/'+fixtures[1].slug);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+fixtures[1].button+'"]').isDisabled(),true);
- console.log('EDT039 ACTUAL CREATOR PASS two separate accounts, Editor fields, standalone and collection media failure, scoped Schedule, shared row motion retiming, collapsed disclosure with bound Form insertion/recovery and checked option verified-domain plus exact Creator path Forms read/submission/upload/discard, D1 Save/reload, private preview, public 3 viewports, cross-tenant negatives and reenable boundary');
+ console.log('EDT039 ACTUAL CREATOR PASS two separate accounts, Editor fields, standalone and collection media failure, scoped Schedule, shared row motion retiming, text reveal, collapsed disclosure with bound Form insertion/recovery and checked option verified-domain plus exact Creator path Forms read/submission/upload/discard, D1 Save/reload, private preview, public 3 viewports, cross-tenant negatives and reenable boundary');
 });

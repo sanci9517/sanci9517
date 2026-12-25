@@ -1,5 +1,5 @@
-import {getNode,getChildren} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=6';
-import {getProperty,listProperties} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=6';
+import {getNode,getChildren} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=7';
+import {getProperty,listProperties} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=7';
 
 import {MOTION_KEYFRAME_LIMITS,patchMotionKeyframes,resolveMotionKeyframes,validatePageMotionKeyframes,validateMotionTimeline} from './motion-keyframes.js?v=20261222-res013-font-registry-v2';
 
@@ -25,7 +25,8 @@ export function planBatchMotion(page,selection,device,settings){
  for(const id of ids){
   const node=getNode(page,id);
   if(!node||node.id===page.rootId)return reject('A gyökérelem nem animálható csoportosan.');
-  const available=new Set(listProperties({nodeType:node.type}).map(property=>property.id));
+  const properties=listProperties({nodeType:node.type});const entry=properties.find(property=>property.id==='motion.entry');if(!entry?.options?.includes(patch.animationName))return reject('A választott szövegmozgás csak szöveg és címsor elemen használható.');
+  const available=new Set(properties.map(property=>property.id));
   if(commonIds.some(id=>!available.has(id))||(settings.delayMode!=='keep'&&!available.has('motion.delay')))return reject('A kijelölésben nem animálható elem is van.');
   let current=node;const seen=new Set();
   while(current){

@@ -18,7 +18,9 @@ const labels=Object.freeze({
     'sanci-entry-pulse':'Figyelem · lágy pulzus',
     'sanci-entry-bounce':'Figyelem · finom felpattanás',
     'sanci-entry-wiggle':'Figyelem · apró billentés',
-    'sanci-entry-nudge':'Figyelem · enyhe oldalmozgás'
+    'sanci-entry-nudge':'Figyelem · enyhe oldalmozgás',
+    'sanci-entry-word-reveal':'Szöveg · szavankénti megjelenés',
+    'sanci-entry-character-reveal':'Szöveg · betűnkénti megjelenés'
   }),
   animationDelay:Object.freeze({'0ms':'Azonnali','80ms':'80 ms','120ms':'120 ms','240ms':'240 ms','400ms':'400 ms','600ms':'600 ms','800ms':'800 ms','1000ms':'1000 ms'}),
   animationDuration:Object.freeze({'120ms':'Villámgyors · 120 ms','180ms':'Gyors · 180 ms','280ms':'Kiegyensúlyozott · 280 ms','420ms':'Lassú · 420 ms','600ms':'Nyugodt · 600 ms','800ms':'Hosszabb · 800 ms'}),
@@ -41,6 +43,9 @@ export const MOTION_STYLE_LABELS=labels;
 export const MOTION_STYLE_OPTIONS=Object.freeze(Object.fromEntries(
   Object.entries(labels).map(([key,values])=>[key,Object.freeze(Object.keys(values))])
 ));
+export const TEXT_REVEAL_NAMES=Object.freeze(['sanci-entry-word-reveal','sanci-entry-character-reveal']);
+export const isTextRevealName=value=>TEXT_REVEAL_NAMES.includes(value);
+export const isTextRevealNodeType=type=>['heading','text'].includes(type);
 export const MOTION_TRIGGER_OPTIONS = Object.freeze(['on-load','in-view']);
 
 export function isAllowlistedMotionStyle(property, value) {

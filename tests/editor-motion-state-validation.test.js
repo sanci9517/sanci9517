@@ -124,6 +124,15 @@ test('native media-error style validation accepts typed media only and rejects a
  check(()=>{},null);check(n=>n.states['media-error'].desktop.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');check(n=>n.states['media-error']={color:'#123456'},'INVALID_EDITOR_CONTENT');check(n=>n.type='text','INVALID_EDITOR_CONTENT');
 });
 
+test('segmented text animation names are non-executable typed plain text choices and excluded from foreign widgets',()=>{
+ const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'heading',parentId,authored:true,props:{text:'Readable words',level:'2'}}});const id=state.selection.primaryId;
+ execute(state,{type:'responsive.set',payload:{nodeId:id,device:'desktop',patch:{animationName:'sanci-entry-word-reveal'}}});
+ execute(state,{type:'responsive.set',payload:{nodeId:id,device:'mobile',patch:{animationName:'sanci-entry-character-reveal'}}});
+ const pageId=state.document.activePageId,doc=structuredClone(state.document);assert.equal(validateDraftStructure(doc,pageId),null);assert.equal(validatePublishDocument(doc,pageId),null);
+ const wrong=structuredClone(doc);wrong.pages[pageId].nodes[id].type='button';wrong.pages[pageId].nodes[id].props={text:'Readable words',href:'/test',target:'_self'};assert.equal(validateDraftStructure(wrong,pageId),'INVALID_INSPECTOR_STYLE');assert.equal(validatePublishDocument(wrong,pageId),'INVALID_INSPECTOR_STYLE');
+ const bad=structuredClone(doc);bad.pages[pageId].nodes[id].responsive.mobile.animationName='sanci-entry-character-reveal;display:none';assert.equal(validateDraftStructure(bad,pageId),null,'repairable draft style is not executable');assert.equal(validatePublishDocument(bad,pageId),'INVALID_INSPECTOR_STYLE');
+});
 test('schedule observed styles are supported by typed Editor validation without arbitrary CSS or foreign widget states',()=>{
  const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId;
  execute(state,{type:'element.add',payload:{type:'schedule',parentId,props:{schedule:{version:1,mode:'week'}}}});const id=state.selection.primaryId;
