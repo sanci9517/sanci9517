@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261225015242-bb3876e3",
+  "task": "77.44.7.D-editor-320px-keyboard-resize",
+  "trigger": "scheduled",
+  "started_at": "2026-12-25T01:52:42.864Z",
+  "finished_at": "2026-12-25T01:54:14.750Z",
+  "wall_seconds": 92,
+  "paused_seconds": 0,
+  "measured_seconds": 92,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Expanded the Canvas keyboard resize regression to 320px; focused browser and canonical checks passed.",
+  "evidence": [
+    "d1b4c7a0dae47b0efa9d94e397ba76c303cfa0ec",
+    "docs/evidence/editor-d06-320px-keyboard-resize-2026-12-25.json"
+  ],
+  "checks": "Chromium 6/6; plan contract 22/22; traceability 396; diff check PASS; no runtime deploy.",
+  "started_revision": "5dbd40b7a91d0959d52569cd123bbdd14772361b",
+  "finished_revision": "d1b4c7a0dae47b0efa9d94e397ba76c303cfa0ec",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
