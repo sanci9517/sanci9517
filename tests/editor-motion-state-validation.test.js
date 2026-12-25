@@ -113,3 +113,11 @@ test('provider-backed state values and types are validated at actual Save and Pu
  const check=(edit,expected,publishExpected=expected)=>{const doc=structuredClone(state.document),nodes=doc.pages[id].nodes;edit(nodes[live],nodes[followers]);const saved=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),publishExpected);assert.deepEqual(doc,saved);};
  check(()=>{},null);check(l=>l.states.live.desktop.color='red;display:none','INVALID_EDITOR_CONTENT');check((l,f)=>f.states.live=f.states.fresh,'INVALID_EDITOR_CONTENT');check(l=>l.states.fresh=l.states.live,'INVALID_EDITOR_CONTENT');check(l=>l.type='text','INVALID_EDITOR_CONTENT');check(l=>l.props.channelLogin='',null,'INCOMPLETE_EDITOR_CONTENT');
 });
+
+test('native media-error style validation accepts typed media only and rejects arbitrary state CSS',()=>{
+ const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'image',parentId,authored:true,props:{src:'https://example.test/picture.png',alt:'Example'}}});const image=state.selection.primaryId;
+ execute(state,{type:'states.set',payload:{nodeId:image,state:'media-error',device:'desktop',patch:{backgroundColor:'#123456'}}});const id=state.document.activePageId;
+ const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[image];edit(node);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);check(n=>n.states['media-error'].desktop.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');check(n=>n.states['media-error']={color:'#123456'},'INVALID_EDITOR_CONTENT');check(n=>n.type='text','INVALID_EDITOR_CONTENT');
+});

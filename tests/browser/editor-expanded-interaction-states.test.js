@@ -145,3 +145,47 @@ test('native pressed and expanded styles persist, preview independently and foll
   await live(dropdown).locator('details').nth(1).locator('summary').click();await live(button).click();assert.equal(await live(dropdown).locator('details').nth(1).evaluate(el=>el.open),false,'reenabled action works');
   assert.deepEqual(errors,[]);
 });
+
+test('native media-error styles follow actual load failures, scoped recovery and Save/Publish independently',async t=>{
+ const model=createEditorState(createDocument(createPage(),{modern:true})),page=activePage(model),pageId=page.id,rootId=page.rootId;
+ const add=(type,props,authored=true)=>{execute(model,{type:'element.add',payload:{type,parentId:rootId,authored,props,style:{backgroundColor:'#eef2ff',width:'300px',height:'120px'}}});return model.selection.primaryId};
+ const bad=add('image',{src:'/assets/qa-missing.png',alt:'Broken picture',loading:'eager'}),good=add('image',{src:'/assets/qa-good.png',alt:'Working picture',loading:'eager'}),video=add('video',{src:'/assets/qa-missing.mp4',controls:true}),audio=add('audio',{src:'/assets/qa-missing.mp3',controls:true}),legacy=add('image',{src:'/assets/qa-missing.png',alt:'Legacy broken',caption:'Legacy caption',loading:'eager'},false);
+ for(const id of [bad,good,video,audio,legacy])execute(model,{type:'states.set',payload:{nodeId:id,state:'media-error',device:'desktop',patch:{backgroundColor:'#123456',scale:'0.95'}}});
+ let draft=structuredClone(model.document),published=structuredClone(draft),version=1;const posts=[],errors=[],publicDir=resolve(import.meta.dirname,'../../public');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ1sAAAAASUVORK5CYII=','base64');
+ const server=createServer(async(req,res)=>{const u=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+  if(u.pathname==='/assets/qa-good.png')return res.writeHead(200,{'content-type':'image/png'}).end(png);
+  if(u.pathname.startsWith('/assets/qa-missing.'))return res.writeHead(404).end();
+  if(u.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'state-user',role:'editor'}}});
+  if(u.pathname==='/api/admin/pages')return json({ok:true,data:u.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Media states',content:draft,revision:version,isPublished:true}]});
+  if(u.pathname==='/api/admin/editor'){if(req.method==='GET')return json({ok:true,data:{ownerUserId:'state-user',page:{id:pageId,version,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);posts.push(request);assert.equal(request.expectedVersion,version);draft=structuredClone(request.document);version++;if(request.publish)published=structuredClone(draft);return json({ok:true,data:{ownerUserId:'state-user',pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}})}
+  if(u.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Media states',description:'',content:published.pages[pageId]}});
+  if(u.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+  if(u.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Media fixture'}});
+  const file=resolve(publicDir,'.'+(u.pathname==='/p/test'?'/visual-page.html':u.pathname));if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
+ const editor=await browser.newPage({viewport:{width:1366,height:900}}),viewer=await browser.newPage({viewport:{width:768,height:900}});for(const p of [editor,viewer]){p.setDefaultTimeout(15000);p.on('pageerror',error=>errors.push(error.message));}
+ const base='http://127.0.0.1:'+server.address().port;await editor.goto(base+'/editor-v2/index.html');await viewer.goto(base+'/p/test');
+ const target=id=>editor.locator(`.node[data-node-id="${id}"]`),live=id=>viewer.locator(`.visual-editor-node[data-node-id="${id}"]`),bg=locator=>locator.evaluate(el=>getComputedStyle(el).backgroundColor);
+ const waitState=async(locator,state)=>{await locator.evaluate(async(el,state)=>{const end=performance.now()+8000;while((el.dataset.creatorMediaState||null)!==state&&performance.now()<end)await new Promise(requestAnimationFrame)},state);assert.equal(await locator.getAttribute('data-creator-media-state'),state)};
+ for(const id of [bad,video,audio,legacy]){await waitState(live(id),'error');assert.equal(await bg(live(id)),'rgb(18, 52, 86)')}
+ await live(good).locator('img').evaluate(img=>img.decode());await waitState(live(good),null);assert.equal(await bg(live(good)),'rgb(238, 242, 255)');
+ // A real successful resource and an unrelated nested element cannot claim failure.
+ await live(good).evaluate(el=>{el.querySelector('img').dispatchEvent(new Event('error'));const other=document.createElement('img');other.src='/assets/qa-missing.png';el.append(other)});
+ await waitState(live(good),null);assert.equal(await bg(live(good)),'rgb(238, 242, 255)');
+ // Real failure recovery on the same native element; no observer-driven reload.
+ await live(bad).locator('img').evaluate(async img=>{img.src='/assets/qa-good.png';await img.decode()});await waitState(live(bad),null);assert.equal(await bg(live(bad)),'rgb(238, 242, 255)');
+ await live(bad).locator('img').evaluate(img=>img.src='/assets/qa-missing.png');await waitState(live(bad),'error');
+ await editor.locator('.canvas-device-btn[data-device="tablet"]').click();await target(good).evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabAdvanced').click();
+ const group=editor.locator('.inspector-group-title').filter({hasText:/^Interaktív állapotok(?:\s*\d+)?$/}).locator('..'),title=group.locator(':scope > .inspector-group-title');if(await title.getAttribute('aria-expanded')==='false')await title.click();const picker=group.getByLabel('Állapot előnézete',{exact:true});assert.deepEqual(await picker.locator('option').evaluateAll(options=>options.map(o=>o.value)),['none','hover','focus-visible','media-error']);await picker.selectOption('media-error');await target(good).locator('img').evaluate(img=>img.decode());assert.equal(await bg(target(good)),'rgb(18, 52, 86)');assert.equal(await target(good).getAttribute('data-creator-media-state'),null,'visual preview cannot manufacture a media failure');assert.ok((await target(good).locator('img').getAttribute('src')).endsWith('/assets/qa-good.png'));await picker.selectOption('none');assert.equal(await bg(target(good)),'rgb(238, 242, 255)');await target(bad).evaluate(el=>el.click());await picker.selectOption('media-error');
+ const input=group.locator('[data-state-property="backgroundColor"] input[type=text]');await input.fill('#775533');await input.press('Tab');assert.equal(await bg(target(bad)),'rgb(119, 85, 51)');
+ await editor.emulateMedia({reducedMotion:'reduce'});assert.equal(await target(bad).evaluate(el=>getComputedStyle(el).scale),'none');assert.equal(await bg(target(bad)),'rgb(119, 85, 51)');
+ const save=async publish=>{await editor.locator(publish?'#publish':'#save').click();await editor.waitForFunction(p=>document.querySelector('#saveStatus').textContent.startsWith(p?'Publikálva':'Mentve'),publish);assert.equal(posts.at(-1).publish,publish)};
+ await save(false);assert.equal(draft.pages[pageId].nodes[bad].states['media-error'].tablet.backgroundColor,'#775533');assert.equal(JSON.stringify(draft).includes('data-creator-media-state'),false);assert.equal(JSON.stringify(draft).includes('data-editor-state'),false);
+ await viewer.reload();await waitState(live(bad),'error');assert.equal(await bg(live(bad)),'rgb(18, 52, 86)');
+ await editor.reload({waitUntil:'domcontentloaded'});await editor.locator('.canvas-device-btn[data-device="tablet"]').click();await target(bad).evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabAdvanced').click();if(await title.getAttribute('aria-expanded')==='false')await title.click();await picker.selectOption('media-error');assert.equal(await bg(target(bad)),'rgb(119, 85, 51)');
+ await save(true);await viewer.reload();await waitState(live(bad),'error');assert.equal(await bg(live(bad)),'rgb(119, 85, 51)');
+ await viewer.setViewportSize({width:1366,height:900});await viewer.reload();await waitState(live(bad),'error');assert.equal(await bg(live(bad)),'rgb(18, 52, 86)');
+ await viewer.setViewportSize({width:390,height:900});await viewer.reload();await waitState(live(bad),'error');assert.equal(await bg(live(bad)),'rgb(119, 85, 51)');assert.deepEqual(errors,[]);
+});

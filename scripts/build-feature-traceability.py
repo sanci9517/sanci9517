@@ -481,6 +481,9 @@ add_editor_scope(['EDT-039','EDT-019','WEB-020'],
 add_editor_scope(['EDT-039','EDT-019'],
     ['public/editor-v2/core/authored-content.js','public/editor-v2/core/state-styles.js','public/editor-v2/app.js','public/assets/page-renderer.js'],
     ['tests/browser/creator-native-interaction-states.test.mjs','tests/browser/editor-expanded-interaction-states.test.js','tests/editor-motion-state-validation.test.js','public/editor-v2/tests/expanded-interaction-states.test.js'])
+add_editor_scope(['EDT-018','EDT-039'],
+    ['public/editor-v2/core/state-styles.js','public/editor-v2/core/state-styles.d.ts','public/editor-v2/app.js','public/assets/page-renderer.js'],
+    ['public/editor-v2/tests/expanded-interaction-states.test.js','tests/editor-motion-state-validation.test.js','tests/browser/editor-expanded-interaction-states.test.js','tests/browser/creator-native-interaction-states.test.mjs'])
 add_editor_scope(['EDT-043','EDT-038'],
     ['public/editor-v2/core/richtext-import.js','public/editor-v2/core/richtext-table-operations.js','public/editor-v2/app.js'],
     ['public/editor-v2/tests/core.test.js','public/editor-v2/tests/richtext-tables.test.js','tests/browser/editor-richtext-nested-paste.test.js','tests/browser/editor-richtext-table-operations.test.js'])

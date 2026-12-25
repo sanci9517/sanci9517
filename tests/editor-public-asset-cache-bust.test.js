@@ -412,6 +412,13 @@ test('editor lifecycle, counter and structured-text release is transitive across
   const source=await readFile(from,'utf8');const references=[...source.matchAll(/([./][^\s"'<>]*?\.js)\?v=([^\s"'<>;]+)/g)].filter(m=>(m[1].startsWith('/')?resolve(publicRoot,m[1].slice(1)):resolve(dirname(from),m[1]))===to);
   assert.ok(references.length&&references.every(m=>[resolve(root,'app.js'),resolve(publicRoot,'assets/page-renderer.js')].includes(to)?m[2].startsWith('20261225-d06-live-state-v1'):m[2].includes('&live-state=v1')),relative(publicRoot,from)+' -> '+relative(publicRoot,to)+' provider-state cache');
  }
+ const mediaErrorClosure=new Set(['core/state-styles.js','app.js'].map(x=>resolve(root,x)));
+ mediaErrorClosure.add(resolve(publicRoot,'assets/page-renderer.js'));
+ for(let previous=-1;previous!==mediaErrorClosure.size;){previous=mediaErrorClosure.size;for(const {from,to} of links)if(mediaErrorClosure.has(to))mediaErrorClosure.add(from);}
+ for(const {from,to} of links)if(mediaErrorClosure.has(to)){
+  const source=await readFile(from,'utf8');const refs=[...source.matchAll(/([./][^\s"'<>]*?\.js)\?v=([^\s"'<>;]+)/g)].filter(m=>(m[1].startsWith('/')?resolve(publicRoot,m[1].slice(1)):resolve(dirname(from),m[1]))===to);
+  assert.ok(refs.length&&refs.every(m=>m[2].includes('&media-error=v1')),relative(publicRoot,from)+' -> '+relative(publicRoot,to)+' native-media error cache');
+ }
  const scheduleClosure=new Set(['core/schedule-schema.js','core/schedule-week.js','app.js'].map(path=>resolve(root,path)));
  scheduleClosure.add(resolve(publicRoot,'assets/page-renderer.js'));
  for(let previous=-1;previous!==scheduleClosure.size;){

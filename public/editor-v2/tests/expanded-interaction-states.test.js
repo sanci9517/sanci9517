@@ -17,8 +17,9 @@ function add(state,type,props={},extra={}){execute(state,{type:'element.add',pay
 function style(state,nodeId,mode,device,patch){execute(state,{type:'states.set',payload:{nodeId,state:mode,device,patch}})}
 
 test('new state choices follow native element semantics, not an arbitrary focusable wrapper',()=>{
-  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error','selected','disabled','unknown','live','not_listed','fresh','stale','unavailable']);
-  for(const type of ['root','text','heading','image','form','tabs','carousel','card','section','checkbox','radio','input','modal','dropdown'])assert.deepEqual(listNodeStates({type}),baseline,type);
+  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error','selected','disabled','unknown','live','not_listed','fresh','stale','unavailable','media-error']);
+  for(const type of ['root','text','heading','form','tabs','carousel','card','section','checkbox','radio','input','modal','dropdown'])assert.deepEqual(listNodeStates({type}),baseline,type);
+  assert.deepEqual(listNodeStates({type:'image'}),[...baseline,'media-error']);
   assert.deepEqual(listNodeStates(authored('button')), [...baseline,'active','disabled']);
   assert.deepEqual(listNodeStates(authored('link',{href:''})),baseline);
   assert.deepEqual(listNodeStates(authored('link',{href:'https://example.test/'})),[...baseline,'active']);
@@ -167,4 +168,21 @@ test('provider-derived appearances are available only for typed valid Twitch bin
  const rebound=structuredClone(page().nodes[stream]);rebound.props.channelLogin='';assert.doesNotThrow(()=>validateStateStyles(rebound));assert.equal(buildStateStyles({nodes:{[stream]:rebound}},'desktop'),'');assert.equal(hasStateStyles(rebound,'live'),false);
  const restored=structuredClone(rebound);restored.props.channelLogin='other';assert.equal(hasStateStyles(restored,'live'),true);
  const snapshot=captureEditorBlock(state.document,stream);assert.deepEqual(validateLibrarySnapshot(snapshot,state.document.siteId).clipboard.nodes[stream].states,page().nodes[stream].states);
+});
+
+test('native authored media error is typed, responsive and scoped; no fake failure for unrelated widgets',()=>{
+ const state=make(),image=add(state,'image',{src:'https://example.test/image.png',alt:'Picture'}),video=add(state,'video',{src:'https://example.test/movie.mp4'}),audio=add(state,'audio',{src:'https://example.test/sound.mp3'}),gallery=add(state,'gallery'),page=()=>activePage(state);
+ for(const id of [image,video,audio]){
+  assert.deepEqual(listNodeStates(page().nodes[id]),[...baseline,'media-error']);
+  style(state,id,'media-error','desktop',{backgroundColor:'#123456',scale:'0.95'});style(state,id,'media-error','tablet',{backgroundColor:'#654321'});
+  assert.equal(hasStateStyles(page().nodes[id],'media-error','mobile'),true);
+  const invalid=structuredClone(page().nodes[id]);invalid.states['media-error'].desktop.width='0px';assert.throws(()=>validateStateStyles(invalid));
+  const flat=structuredClone(page().nodes[id]);flat.states['media-error']={color:'#123456'};assert.throws(()=>validateStateStyles(flat));
+ }
+ assert.throws(()=>style(state,gallery,'media-error','desktop',{backgroundColor:'#123456'}));
+ const css=buildStateStyles(page(),'mobile');assert.ok(css.includes(`data-node-id="${image}"]:not([data-editor-state])[data-creator-media-state="error"]`));assert.ok(css.includes(`data-node-id="${image}"][data-editor-state="media-error"]`));assert.match(css,/background-color:#654321!important/);assert.match(css,/@media \(prefers-reduced-motion: no-preference\).*scale:0.95!important/);assert.ok(!css.includes(`data-node-id="${gallery}"`));
+ assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+ const snap=captureEditorBlock(state.document,image);assert.deepEqual(validateLibrarySnapshot(snap,state.document.siteId).clipboard.nodes[image].states,page().nodes[image].states);
+ const decorative={...page().nodes[image],accessibility:{decorative:true}};assert.equal(hasStateStyles(decorative,'media-error'),false);assert.equal(buildStateStyles({nodes:{[image]:decorative}},'desktop'),'');
+ execute(state,{type:'history.undo'});assert.equal(page().nodes[audio].states['media-error'].tablet.backgroundColor,undefined);execute(state,{type:'history.redo'});assert.equal(page().nodes[audio].states['media-error'].tablet.backgroundColor,'#654321');
 });

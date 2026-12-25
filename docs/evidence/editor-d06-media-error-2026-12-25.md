@@ -1,0 +1,19 @@
+# D-06 / EDT-018, EDT-039 — native media load failure appearance (2026-12-25)
+
+Baseline `e10ef7fa290077d704d4294347e1ef3e8395778a`, previous exact runtime `c604c2394286d49b9b0f79e1bcf0f44efb242138`. Canonical 38.10 requires a genuine media load-failure state. No previous native image/video/audio failure-specific appearance was exposed in the Inspector.
+
+## Implementation
+
+- **Média betöltési hiba** is now a typed, visual-only, responsive state on native image, video and audio nodes, including existing legacy nodes. It shares the existing state property whitelist, inheritance/reset, copy, undo/redo, validation and Save/Publish lifecycle. Nonmedia and decorative elements do not expose this appearance. Unset media is not treated as a failed load.
+- The style is applied to only the immediate authored or legacy media's own Page Model node when the browser actually reports a failed image (`complete` with no natural width and a real source) or native media network/decode/unsupported-source error. An aborted playback does not count. Exact known image/picture/figure and audio/video markup paths exclude any nested nodes, poster or captions-track errors. Direct listeners handle non-bubbling events, a cached failure readback covers early errors, and a real successful reload clears the marker. No extra source probing, retry, autoplay or network call, no persisted runtime flags and no policy/authorization changes.
+- The explicit Canvas appearance preview can be selected voluntarily without changing a source or manufacturing a visitor error. Motion-like state properties are restricted by prefers-reduced-motion. Public and Editor use the same scoped implementation. Cache generation `media-error=v1` propagated across the complete reverse dependency closure, including actual public/Editor entrypoints, preserving prior tokens and registry identity.
+
+## Local verification and release preflight
+
+- State unit contract 8/8 PASS; actual backend draft/publish validators 8/8 PASS; strict malformed CSS/foreign type checks and responsive undo/redo are exercised. Full Editor 802/802 PASS plus auxiliary suites. Production D1 SELECT preflight pages45/published40/media47/font1/0079 marker1, rows_read185, rows_written0, changes0 and changed_db false. No production data writes or new paid services.
+- Real Chromium (existing native states plus media) 2/2 PASS before the final preview assertion extension; media test includes HTTP 404 image/video/audio, successful image, legacy image caption, real same-element failure→successful load→failure, nested and synthetic-event negatives, desktop/tablet/mobile, reduced motion and separate Save/reload/Publish. Final rerun recorded below.
+- Two isolated synthetic Creator accounts with actual Worker/Miniflare D1/R2 and Chromium: 1/1 PASS, native palette add + Inspector source/alt and media appearance, exact D1 draft readback, private preview, anonymous public widths 1366/768/390 and foreign-scope denial. Tests use missing fixture assets and do not touch real production user accounts or providers.
+
+Full D-06/Editor OPEN / NOT CERTIFIED. This is native single-image/video/audio failure appearance only; gallery/carousel individual-item failure, CMS empty states, real-user browser/device acceptance and all remaining plan criteria are separate. Exact hosted CI and production rollout pending.
+
+Final targeted Chromium 2/2 PASS (including explicit good-image appearance preview with real source unchanged, no native failure marker, return to default); full Editor 802/802, auxiliary template/preferences/subreaper PASS, cache contract 21/21, TypeScript, migration safety, plan contract 22/22, source traceability 396/396, pinned Wrangler dry-run and `git diff --check` all PASS. The two-Creator real fixture completed in 44 seconds and runs in the existing required shard-11 CI step; final release verification remains separate.
