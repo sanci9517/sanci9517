@@ -3383,7 +3383,7 @@ function renderInspector(){
           if(ok){richTextFontSelection=id; fontPickerBookmark=null;}
           return ok;
         },{disabled:isNodeEffectivelyLocked(page(),node),mimes:['font/woff2'],selectedKind:'font',ariaLabelledBy:fontPickerLabel.id});
-        richTextFontPicker.dataset.richtextFontAssetPicker='true';pickerWrap.append(richTextFontPicker);characterTools.append(pickerWrap);
+        richTextFontPicker.dataset.richtextFontAssetPicker='true';pickerWrap.append(richTextFontPicker);
         const captureFontPickerSelection=()=>{
           rememberSelection(false);
           fontPickerBookmark={model:getNode(page(),node.id)?.props?.richText,range:savedFormatSelection?structuredClone(savedFormatSelection):null,text:fontPickerTextSnapshot()};
@@ -3939,7 +3939,10 @@ function renderInspector(){
         const clearFormat=document.createElement('button');clearFormat.type='button';clearFormat.textContent='Alapformázás';clearFormat.setAttribute('aria-label','Kijelölt szöveg formázásának törlése');clearFormat.title='Az elem alapstílusának visszaállítása a kijelölt szavakon. A szöveg és a linkek megmaradnak.';
         clearFormat.onpointerdown=event=>{rememberSelection(false);event.preventDefault()};
         clearFormat.onclick=()=>{const range=savedFormatSelection;if(!range){formatStatus.textContent='Előbb jelölj ki egy szövegrészt.';return}const doc=clearRichTextInlineFormatting(richTextEditorToDocument(editor),range);if(commitWithoutRender(doc)){renderRichTextEditor(editor,doc);restoreFormattingSelection()}};
-        characterTools.append(clearFormat);
+        // The custom asset controls follow the existing mark buttons. In a narrow
+        // Inspector, adding them above the buttons scrolls the selected text
+        // off-screen when a mark is clicked, breaking a subsequent native drag.
+        characterTools.append(clearFormat,pickerWrap);
         const scope=document.createElement('div');scope.className='richtext-scope-banner';scope.setAttribute('role','status');scope.textContent='Élő szöveg · kijelölt rész formázása';
         section.append(scope,editor,toolbar,linkControls);
         if(isNodeEffectivelyLocked(page(),node)){toolbar.inert=true;linkControls.inert=true;pastePlain.disabled=true}
