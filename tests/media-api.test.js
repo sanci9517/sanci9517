@@ -179,7 +179,7 @@ test("WOFF2 font uploads are signature-checked private site assets",async t=>{
     "publication validates an owned WOFF2 token as a font role");
   assert.equal(await validatePublicationAssets(f.env.DB,"other",{style:{fontFamily:`media:${asset.id}`}}),"MEDIA_NOT_FOUND",
     "font tokens cannot be published from another tenant");
-  const published={type:"sanci-page-document",schemaVersion:1,activePageId:"font-page",pages:{"font-page":{id:"font-page",rootId:"font-root",nodes:{"font-root":{id:"font-root",type:"root",style:{fontFamily:`media:${asset.id}`},children:[]}}}}};
+  const published={type:"sanci-page-document",schemaVersion:1,activePageId:"font-page",pages:{"font-page":{id:"font-page",rootId:"font-root",nodes:{"font-root":{id:"font-root",type:"root",metadata:{rootStyleVersion:1},style:{fontFamily:`media:${asset.id}`},children:[]}}}}};
   f.db.prepare("INSERT INTO pages(id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)")
     .run("font-page","site-default",null,1,JSON.stringify(published),"{}","Font page","font-page");
   assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}`),f.env,"site-default",asset.id)).status,200,
@@ -197,6 +197,39 @@ test("WOFF2 font uploads are signature-checked private site assets",async t=>{
       assert.equal(response.status,expected,label+suffix);
     }
   };
+  // An unstyled legacy root and non-rendered Rich Text metadata cannot
+  // authorize otherwise private font bytes or descriptor metadata.
+  delete fontNode.metadata;
+  setFontSnapshot();await assertFontPublic(404,"legacy root style is not rendered");
+  fontNode.metadata={rootStyleVersion:1};
+  fontNode.style.fontFamily="Georgia";
+  const rich={id:"rich",type:"richtext",style:{},children:[],props:{richText:{schemaVersion:1,type:"richtext-document",blocks:[]}}};
+  published.pages["font-page"].nodes.rich=rich;
+  fontNode.children=["rich"];
+  const run={type:"text",text:"A visible custom font",marks:[],styles:{fontFamily:`media:${asset.id}`}};
+  rich.props.decoy={styles:run.styles};
+  setFontSnapshot();await assertFontPublic(404,"unrendered Rich Text props");
+  delete rich.props.decoy;
+  const blocks=rich.props.richText.blocks;
+  blocks.push({type:"paragraph",children:[run]});
+  setFontSnapshot();await assertFontPublic(200,"visible Rich Text run");
+  rich.metadata={contentVersion:1};
+  setFontSnapshot();await assertFontPublic(404,"authored widget branch does not render legacy Rich Text");
+  delete rich.metadata;
+  blocks[0]={type:"bulleted-list",items:[[run]]};
+  setFontSnapshot();await assertFontPublic(200,"visible canonical list run");
+  blocks[0]={type:"numbered-list",items:[{children:[run]}]};
+  setFontSnapshot();await assertFontPublic(200,"visible historical list run");
+  blocks[0]={type:"table",rows:[{cells:[{children:[run]}]}]};
+  setFontSnapshot();await assertFontPublic(200,"visible table cell run");
+  blocks[0]={type:"paragraph",items:[[run]],children:[]};
+  setFontSnapshot();await assertFontPublic(404,"list path on a paragraph is not rendered");
+  blocks[0]={type:"bulleted-list",children:[run],items:[]};
+  setFontSnapshot();await assertFontPublic(404,"paragraph path on a list is not rendered");
+  rich.props.richText.schemaVersion=99;blocks[0]={type:"paragraph",children:[run]};
+  setFontSnapshot();await assertFontPublic(404,"unrenderable document version");
+  delete published.pages["font-page"].nodes.rich;
+  fontNode.children=[];
   fontNode.style.fontFamily="Georgia";
   fontNode.responsive={desktop:{fontFamily:`media:${asset.id}`},tablet:{},mobile:{}};
   for(const device of ["desktop","tablet","mobile"]){

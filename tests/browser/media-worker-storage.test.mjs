@@ -1193,10 +1193,19 @@ test('RES-013 real WOFF2 upload, Inspector Save-reload and anonymous Publish',{t
  t.after(()=>viewer.close());
  const anonymous=await viewer.newPage();anonymous.on('pageerror',e=>errors.push(e.message));
  for(const suffix of ['', '?fontDescriptor=1'])assert.equal((await viewer.request.get(base+'/media/'+id+suffix)).status(),404);
+ const inlineName='inline-font.woff2';
+ const inlineUpload=await context.request.post(base+'/api/admin/media?name='+inlineName,{headers:{'Content-Type':'font/woff2',Origin:base},data:readFileSync(resolve(root,'public/assets/sanci-v3/type/inter-latin.woff2'))});
+ assert.equal(inlineUpload.status(),201,await inlineUpload.text());
+ const inlineId=(await inlineUpload.json()).data.id;
+ assert.notEqual(inlineId,id);
+
  const pageId=crypto.randomUUID(),slug='font-qa-'+crypto.randomUUID().replaceAll('-','');
  const authored=createPage({id:pageId,name:'Font lifecycle',slug});
  const heading=createNode(NODE_TYPES.HEADING,{name:'Font QA',parentId:authored.rootId,props:{text:'Font QA ABC 123',level:2},style:{fontFamily:'Georgia',fontWeight:'600',fontStyle:'normal',fontSize:'32px'}});
  authored.nodes[heading.id]=heading;authored.nodes[authored.rootId].children.push(heading.id);
+ const rich=createNode(NODE_TYPES.RICHTEXT,{name:'Inline font QA',parentId:authored.rootId,props:{richText:{type:'richtext-document',schemaVersion:1,blocks:[{type:'paragraph',children:[{type:'text',text:'Special ordinary',marks:[]}]}]}}});
+ authored.nodes[rich.id]=rich;authored.nodes[authored.rootId].children.push(rich.id);
+
  const created=await context.request.post(base+'/api/admin/pages',{data:{id:pageId,title:authored.name,slug,description:'',document:createDocument(authored,{modern:true})}});
  assert.equal(created.status(),200,await created.text());
  const editor=await context.newPage();editor.setDefaultTimeout(30000);
@@ -1221,6 +1230,23 @@ test('RES-013 real WOFF2 upload, Inspector Save-reload and anonymous Publish',{t
   assert.ok(loaded.some(f=>f.status==='loaded'&&f.weight==='300 700'&&f.style==='normal'),JSON.stringify(loaded));
  };
  await checkFace(editor,canvas,'#editor-media-font-faces','/api/admin/media?id='+id);
+ const richNode=editor.locator('.node[data-node-id="'+rich.id+'"]');
+ await richNode.evaluate(el=>el.click());
+ await editor.locator('.inspector-tabs button').nth(1).evaluate(el=>el.click());
+ const surface=editor.locator('.richtext-editor-surface');await surface.waitFor();
+ const picker=editor.locator('[data-richtext-font-asset-picker=true]');
+ await picker.getByRole('button',{name:'Médiatár megnyitása'}).click();
+ await picker.getByRole('button',{name:inlineName+' kiválasztása'}).click();
+ assert.match(await editor.locator('.richtext-format-feedback').textContent(),/Jelöld ki újra/);
+ await picker.getByRole('button',{name:'Médiatár bezárása'}).click();
+ await surface.evaluate(el=>{el.focus();const node=el.querySelector('p span').firstChild;const range=document.createRange();range.setStart(node,0);range.setEnd(node,7);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range)});
+ await editor.evaluate(()=>new Promise(requestAnimationFrame));
+ await picker.getByRole('button',{name:'Médiatár megnyitása'}).click();
+ await picker.getByRole('button',{name:inlineName+' kiválasztása'}).click();
+ const inlineSpan=surface.locator('span').filter({hasText:'Special'}).first();
+ await editor.waitForFunction(id=>document.querySelector('#editor-media-font-faces')?.textContent?.includes('creator-font-'+id),inlineId);
+ assert.match(await inlineSpan.evaluate(el=>getComputedStyle(el).fontFamily),new RegExp('creator-font-'+inlineId));
+ assert.doesNotMatch(await surface.getByText(' ordinary',{exact:true}).evaluate(el=>getComputedStyle(el).fontFamily),new RegExp('creator-font-'+inlineId));
  const snapshot=()=>DB.prepare('SELECT content_json,published_content_json,is_published FROM pages WHERE id=?').bind(pageId).first();
  const selectedModel=JSON.parse((await snapshot()).content_json).pages[pageId].nodes[heading.id];
  assert.notEqual(selectedModel.responsive?.desktop?.fontFamily,'media:'+id,'Inspector selection is local until Save');
@@ -1232,6 +1258,9 @@ test('RES-013 real WOFF2 upload, Inspector Save-reload and anonymous Publish',{t
  const draft=await snapshot(),model=JSON.parse(draft.content_json).pages[pageId].nodes[heading.id];
  assert.equal(model.responsive?.desktop?.fontFamily,'media:'+id);
  assert.equal(draft.is_published,0);
+ assert.equal(JSON.parse(draft.content_json).pages[pageId].nodes[rich.id].props.richText.blocks[0].children[0].styles.fontFamily,'media:'+inlineId);
+ assert.equal((await viewer.request.get(base+'/media/'+inlineId)).status(),404);
+
  for(const suffix of ['', '?fontDescriptor=1'])assert.equal((await viewer.request.get(base+'/media/'+id+suffix)).status(),404);
  await editor.reload();await canvas.waitFor();
  await checkFace(editor,canvas,'#editor-media-font-faces','/api/admin/media?id='+id);
@@ -1247,6 +1276,28 @@ test('RES-013 real WOFF2 upload, Inspector Save-reload and anonymous Publish',{t
  const publicNode=anonymous.locator('.visual-editor-node[data-node-id="'+heading.id+'"]');
  await publicNode.waitFor({timeout:30000});
  await checkFace(anonymous,publicNode,'#published-media-font-faces','/media/'+id);
+ const publicInline=anonymous.locator('[data-node-id="'+rich.id+'"] span').filter({hasText:'Special'}).first();
+ assert.match(await publicInline.evaluate(el=>getComputedStyle(el).fontFamily),new RegExp('creator-font-'+inlineId));
+ assert.equal((await viewer.request.get(base+'/media/'+inlineId+'?fontDescriptor=1')).status(),200);
+ assert.equal((await viewer.request.get(base+'/media/'+inlineId)).status(),200);
+ const inlineLoaded=await anonymous.evaluate(async(id)=>(await document.fonts.load('400 24px "creator-font-'+id+'"','Special')).some(f=>f.status==='loaded'),inlineId);
+ assert.equal(inlineLoaded,true);
+ // Reopening the exact selected run restores its asset-backed choice. Clear
+ // only that inline font, Save (old public stays unchanged), then Publish.
+ await richNode.evaluate(el=>el.click());
+ await editor.locator('.inspector-tabs button').nth(1).evaluate(el=>el.click());
+ await surface.evaluate(el=>{el.focus();const node=el.querySelector('p span').firstChild;const range=document.createRange();range.setStart(node,0);range.setEnd(node,node.length);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range)});
+ await editor.evaluate(()=>new Promise(requestAnimationFrame));
+ await picker.getByRole('button',{name:'Betűtípus eltávolítása'}).waitFor();
+ assert.equal(await editor.getByRole('combobox',{name:'Betűcsalád',exact:true}).inputValue(),'media:'+inlineId);
+ await picker.getByRole('button',{name:'Betűtípus eltávolítása'}).click();
+ await save(false);
+ assert.equal((await viewer.request.get(base+'/media/'+inlineId)).status(),200);
+ assert.equal(JSON.parse((await snapshot()).content_json).pages[pageId].nodes[rich.id].props.richText.blocks[0].children.some(run=>run.styles?.fontFamily==='media:'+inlineId),false);
+ await save(true);
+ assert.equal((await viewer.request.get(base+'/media/'+inlineId)).status(),404);
+ assert.equal((await viewer.request.get(base+'/media/'+inlineId+'?fontDescriptor=1')).status(),404);
+ assert.equal((await viewer.request.get(base+'/media/'+id)).status(),200);
  assert.deepEqual(errors,[]);
  console.log('RES013-REAL-WOFF2 PASS upload descriptor private draft reload publication anonymous font loaded');
 });

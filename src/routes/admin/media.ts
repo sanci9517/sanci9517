@@ -9,6 +9,7 @@ import { normalizeCardContent } from "../../../public/editor-v2/core/card-conten
 import { CONTENT_TYPES, IMAGE_MIMES, isAuthoredContent, safeMediaUrl, providerPosterAssetId } from "../../../public/editor-v2/core/authored-content.js";
 import { creatorWidgetRenderedImageReference } from "../../../public/editor-v2/core/authored-creator-widgets.js";
 import { isLeafType } from "../../../public/editor-v2/core/schema.js";
+import { richTextTableGrid, MAX_RICH_TEXT_TABLE_ROWS, MAX_RICH_TEXT_TABLE_COLUMNS, MAX_RICH_TEXT_TABLE_CELLS } from "../../../public/editor-v2/core/richtext-table-grid.js";
 import { isStructuredType, normalizeElementContent } from "../../../public/editor-v2/core/element-content.js";
 import { prepareRetentionRequest, prepareRetentionCancellation } from "../../core/media-retention-request.js";
 import { retentionQueries } from "../../core/media-retention-queries.js";
@@ -508,8 +509,62 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         return typeof effective === "string" && effective.toLowerCase() === assetId;
       });
     };
+    // Match the native public Rich Text renderer, not arbitrary nested
+    // props that happen to have a styles.fontFamily property. Legacy list
+    // and recoverable unmerged table shapes remain supported.
+    const richTextFontPaths = (): Set<string> => {
+      const paths = new Set<string>();
+      const doc = props?.richText as any;
+      if (node.type !== "richtext" || node.metadata?.contentVersion === 1 ||
+          doc?.type !== "richtext-document" || doc.schemaVersion !== 1 || !Array.isArray(doc.blocks)) return paths;
+      let tableSlots = 0;
+      const runs = (items: unknown, path: string) => {
+        if (!Array.isArray(items)) return;
+        for (let i = 0; i < items.length; i++) {
+          const run = items[i];
+          if (fontAssetId(run?.styles?.fontFamily) === assetId) paths.add(`${path}[${i}].styles.fontFamily`);
+        }
+      };
+      for (let i = 0; i < doc.blocks.length; i++) {
+        const block = doc.blocks[i];
+        if (!block || typeof block !== "object" || Array.isArray(block)) continue;
+        const path = `props.richText.blocks[${i}]`;
+        if (block.type === "table") {
+          const rows = block.rows;
+          let slots: number;
+          try { const { width, height } = richTextTableGrid(rows); slots = width * height; }
+          catch {
+            if (!Array.isArray(rows) || !rows.length || rows.length > MAX_RICH_TEXT_TABLE_ROWS) continue;
+            let width = 0, invalid = false;
+            for (const row of rows) {
+              const cells = Array.isArray(row?.cells) ? row.cells : [];
+              if (cells.length > MAX_RICH_TEXT_TABLE_COLUMNS || cells.some((cell: any) => cell && typeof cell === "object" && (Object.hasOwn(cell, "rowSpan") || Object.hasOwn(cell, "colSpan")))) { invalid = true; break; }
+              width = Math.max(width, cells.length);
+            }
+            if (!width || invalid) continue;
+            slots = width * rows.length;
+          }
+          tableSlots += slots;
+          if (tableSlots > MAX_RICH_TEXT_TABLE_CELLS) continue;
+          for (let r = 0; r < rows.length; r++) {
+            const cells = Array.isArray(rows[r]?.cells) ? rows[r].cells : [];
+            for (let c = 0; c < cells.length; c++) runs(cells[c]?.children, `${path}.rows[${r}].cells[${c}].children`);
+          }
+        } else if (block.type === "bulleted-list" || block.type === "numbered-list") {
+          if (!Array.isArray(block.items)) continue;
+          for (let j = 0; j < block.items.length; j++) {
+            const item = block.items[j];
+            if (Array.isArray(item)) runs(item, `${path}.items[${j}]`);
+            else runs(item?.children, `${path}.items[${j}].children`);
+          }
+        } else runs(block.children, `${path}.children`);
+      }
+      return paths;
+    };
+    let renderedRichTextFontPaths: Set<string> | undefined;
     const renderedFont = (path: string): boolean => {
       if (!mime || mime !== "font/woff2") return false;
+      if (nodeId === page.rootId && node.metadata?.rootStyleVersion !== 1 && node.metadata?.editorRootVersion !== 1) return false;
       if (/^(?:style|responsive\.(?:desktop|tablet|mobile))\.fontFamily$/.test(path)) {
         const style = node.style as Record<string, unknown> | undefined;
         const responsive = node.responsive as Record<string, Record<string, unknown>> | undefined;
@@ -525,7 +580,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
           return fontAssetId(effective) === assetId;
         });
       }
-      return node.type === "richtext" && /^props\..+\.styles\.fontFamily$/.test(path);
+      return (renderedRichTextFontPaths ??= richTextFontPaths()).has(path);
     };
     const renderedReference = (path: string): boolean => {
       if (!publicOnly) return true;

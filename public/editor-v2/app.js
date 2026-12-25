@@ -20,7 +20,7 @@ import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecyc
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261223-d06-root-layout-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
-import {collectFontAssetIds,mediaFontFaceRule,normalizeMediaFontFace} from './core/font-registry.js?v=20261222-res013-font-registry-v4';
+import {collectFontAssetIds,mediaFontFaceRule,normalizeMediaFontFace,fontAssetId,fontAssetToken,FONT_OPTIONS} from './core/font-registry.js?v=20261222-res013-font-registry-v4';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261222-res013-font-registry-v2';
@@ -94,7 +94,7 @@ import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
 import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261224-d06-icon-media-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261222-res013-font-registry-v2';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
+import {renderElementContentControls,pageLinkPicker,mediaAssetPicker,setMediaAssetPickerSelection} from './ui/element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261222-res013-font-registry-v2';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,resolveCanvasDragPosition,resolveCanvasResizeSize,parseCanvasGridSpacing} from './core/canvas-alignment.js?v=20261222-res013-font-registry-v2';
 import {createCanvasAlignmentAccountSync} from './core/canvas-alignment-account.js?v=20261222-res013-font-registry-v2';
@@ -3361,9 +3361,35 @@ function renderInspector(){
         characterTools.hidden=richTextToolTab!=='character';paragraphTools.hidden=richTextToolTab!=='paragraph';colorTools.hidden=richTextToolTab!=='color';toolbar.prepend(toolTabs);toolTabs.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;const buttons=[...toolTabs.querySelectorAll('button')],index=buttons.indexOf(document.activeElement),next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;event.preventDefault();buttons[next].click();buttons[next].focus()};
         const fontFamilyLabel=document.createElement('label');fontFamilyLabel.className='richtext-typography-control';fontFamilyLabel.title='Kijelölt szövegrész betűcsaládja';fontFamilyLabel.append(document.createTextNode('Betűcsalád'));
         const fontFamilySelect=document.createElement('select');fontFamilySelect.setAttribute('aria-label','Betűcsalád');fontFamilySelect.title='Betűcsalád alkalmazása a kijelölt szövegre';
-        [['','Alapértelmezett'],['Inter','Inter · SANCI'],['Bricolage Grotesque','Bricolage Grotesque · SANCI'],['Arial','Arial'],['Aptos','Aptos'],['Calibri','Calibri'],['Cambria','Cambria'],['Georgia','Georgia'],['Tahoma','Tahoma'],['Trebuchet MS','Trebuchet MS'],['Verdana','Verdana'],['Times New Roman','Times New Roman'],['Courier New','Courier New'],['system-ui','Rendszer'],['serif','Talpas'],['sans-serif','Talpatlan'],['monospace','Rögzített szélesség']]
-          .forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;fontFamilySelect.append(option)});
+        [['Alapértelmezett',''],...FONT_OPTIONS].forEach(([label,value])=>{const option=document.createElement('option');option.value=value;option.textContent=label;fontFamilySelect.append(option)});
         fontFamilyLabel.append(fontFamilySelect);characterTools.append(fontFamilyLabel);
+        const fontPickerLabel=document.createElement('span');fontPickerLabel.id=richTextTabIdBase+'-custom-font-label';fontPickerLabel.textContent='Saját WOFF2 betűtípus a kijelölt szövegre';
+        const pickerWrap=document.createElement('div');pickerWrap.className='richtext-typography-control';pickerWrap.style.cssText='flex:1 1 100%;min-width:0';pickerWrap.append(fontPickerLabel);
+        let richTextFontSelection='',fontPickerBookmark=null;
+        const fontPickerTextSnapshot=()=>{try{return JSON.stringify(richTextEditorToDocument(editor))}catch{return null}};
+        const richTextFontPicker=mediaAssetPicker('',id=>{
+          const fresh=getNode(page(),node.id);
+          // The picker is asynchronous. A different page, node, document, or
+          // edited text must not receive the old selection's font.
+          if(!sameTableScope()||!fresh||isNodeEffectivelyLocked(page(),fresh)||composing||!fontPickerBookmark||
+             fontPickerBookmark.model!==fresh.props?.richText||!fontPickerBookmark.range||
+             fontPickerBookmark.text===null||fontPickerBookmark.text!==fontPickerTextSnapshot()){
+            formatStatus.textContent='Jelöld ki újra a szövegrészt, majd válaszd ki a betűtípust.';return false;
+          }
+          const token=id?fontAssetToken(id):'';
+          if(id&&!token)return false;
+          savedFormatSelection=fontPickerBookmark.range;
+          const ok=applyInlineStyle('fontFamily',token);
+          if(ok){richTextFontSelection=id; fontPickerBookmark=null;}
+          return ok;
+        },{disabled:isNodeEffectivelyLocked(page(),node),mimes:['font/woff2'],selectedKind:'font',ariaLabelledBy:fontPickerLabel.id});
+        richTextFontPicker.dataset.richtextFontAssetPicker='true';pickerWrap.append(richTextFontPicker);characterTools.append(pickerWrap);
+        const captureFontPickerSelection=()=>{
+          rememberSelection(false);
+          fontPickerBookmark={model:getNode(page(),node.id)?.props?.richText,range:savedFormatSelection?structuredClone(savedFormatSelection):null,text:fontPickerTextSnapshot()};
+        };
+        richTextFontPicker.addEventListener('pointerdown',event=>{if(event.target.closest('button[aria-controls],.editor-media-selection button'))captureFontPickerSelection()},true);
+        richTextFontPicker.addEventListener('click',event=>{if(event.detail===0&&event.target.closest('button[aria-controls],.editor-media-selection button'))captureFontPickerSelection()},true);
         const fontSizeLabel=document.createElement('label');fontSizeLabel.className='richtext-typography-control richtext-size-control';fontSizeLabel.title='Kijelölt szöveg mérete 8 és 96 képpont között';fontSizeLabel.append(document.createTextNode('Méret'));
         const fontSizeInput=document.createElement('input');fontSizeInput.type='number';fontSizeInput.min='8';fontSizeInput.max='96';fontSizeInput.step='1';fontSizeInput.value='16';fontSizeInput.setAttribute('aria-label','Betűméret képpontban');fontSizeLabel.append(fontSizeInput);characterTools.append(fontSizeLabel);
         const editor=document.createElement('div');editor.className='richtext-content richtext-editor-surface';
@@ -3490,7 +3516,12 @@ function renderInspector(){
           const native=window.getSelection(),anchor=native?.anchorNode;
           const element=anchor&&surface.contains(anchor)?anchor.nodeType===Node.ELEMENT_NODE?anchor:anchor.parentElement:surface;
           const css=getComputedStyle(element);
-          fontFamilySelect.value=format.mixed.includes('fontFamily')?'':format.styles.fontFamily||'';
+          const selectedFamily=format.mixed.includes('fontFamily')?'':format.styles.fontFamily||'';
+          fontFamilySelect.querySelectorAll('option[data-richtext-custom-font]').forEach(option=>{if(option.value!==selectedFamily)option.remove()});
+          const selectedFontId=fontAssetId(selectedFamily)||'';
+          if(selectedFontId&&![...fontFamilySelect.options].some(option=>option.value===selectedFamily)){const option=document.createElement('option');option.value=selectedFamily;option.textContent='Saját betűtípus · Médiatár';option.dataset.richtextCustomFont='true';fontFamilySelect.append(option)}
+          fontFamilySelect.value=selectedFamily;
+          if(richTextFontSelection!==selectedFontId){richTextFontSelection=selectedFontId;setMediaAssetPickerSelection(richTextFontPicker,selectedFontId);}
           fontFamilySelect.title=format.mixed.includes('fontFamily')?'Vegyes betűcsalád':format.styles.fontFamily||css.fontFamily;
           if(fontSizeInput.dataset.pending!=='true')fontSizeInput.value=format.mixed.includes('fontSize')?'':String(parseFloat(format.styles.fontSize||css.fontSize)||16);
           fontSizeInput.placeholder=format.mixed.includes('fontSize')?'Vegyes':'';
@@ -3557,7 +3588,7 @@ function renderInspector(){
           rememberSelection();return true;
         };
         const selectionObserver=()=>{if(!editor.isConnected){document.removeEventListener('selectionchange',selectionObserver);return}if(!toolbar.contains(document.activeElement)&&!linkControls.contains(document.activeElement))rememberSelection()};
-        const refreshCanvasRichText=doc=>syncTextSurfaces(node.id,doc,editor);
+        const refreshCanvasRichText=doc=>{syncEditorFontFaces(page());syncTextSurfaces(node.id,doc,editor)};
         const commitWithoutRender=(doc,group=null)=>{const saved=command('richtext.content.set',{nodeId:node.id,document:doc},{render:false,typingGroup:group});if(saved){richTextDirty=false;refreshCanvasRichText(doc);setStatus(persistenceStatus());syncPublishControls()}return saved};
         const formatStatus=document.createElement('small');formatStatus.className='richtext-format-feedback';formatStatus.setAttribute('role','status');
         const saveRich=(group=typingGroup)=>{

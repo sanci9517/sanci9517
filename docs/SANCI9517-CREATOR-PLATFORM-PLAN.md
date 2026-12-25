@@ -207,6 +207,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 - **EDT-037:** announcement 4/4; CI 12/12; Worker 100%. [Evidence](evidence/editor-edt037-canvas-selection-announcement-2026-12-18.md).
 - **EDT-008/009:** scoped move/resize browser E2E 5/5 PASS; full acceptance OPEN. [Evidence](evidence/editor-d06-canvas-geometry-2026-12-19.md).
 - **D-06 / RES-013:** WOFF2 weight/style, guarded 0079, Worker 100%/exact-source smoke PASS; Editor CI repair pending. OPEN. [Evidence](evidence/editor-d06-res013-woff2-descriptors-2026-12-25.md).
+- **D-06 / RES-013:** Rich Text saját WOFF2-részformázás, publikus hivatkozás-validáció. [Evidence](evidence/editor-d06-res013-richtext-font-2026-12-25.md). OPEN.
 - **EDT-014:** 8 shards, 73 types. [Evidence](evidence/editor-d06-edt014-visibility-2026-12-19.md).
 - **EDT-015:** több szavas alias-keresés; browser 10/10, Editor 763/763, cache 19/19, typecheck és migration gate PASS. [Evidence](evidence/editor-d06-edt015-component-library-search-2026-12-21.md). Partial; D-06 OPEN.
 - **EDT-010/011 drag/drop:** a dock nem foglalja el a rétegfa natív drag/drop eseményeit; Chromium Save/reload/Publish regresszió és pontos [CI/éles bizonyíték](evidence/editor-d06-native-layer-drag-2026-12-20.md). Részbatch; D-06 OPEN.
