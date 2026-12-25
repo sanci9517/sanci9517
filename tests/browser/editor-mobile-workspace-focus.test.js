@@ -123,6 +123,24 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   await activeMatches('#editorMenu');
   assert.equal(await editor.locator('#rightDock').evaluate(el=>el.inert),true);
   assert.equal(await editor.locator('#saveStatus').textContent(),'Mentve');
+  // A 683 CSS px desktop viewport models the reflow width of 200% browser
+  // zoom on a 1366 CSS px display. Headless Chromium does not expose browser
+  // chrome zoom commands to a page, so this checks the CSS reflow boundary
+  // without claiming to emulate the browser's native zoom UI.
+  const zoomEquivalent=await browser.newPage({viewport:{width:683,height:850}});
+  zoomEquivalent.setDefaultTimeout(10000);zoomEquivalent.on('pageerror',error=>errors.push(error.message));
+  await zoomEquivalent.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
+  await zoomEquivalent.locator('.page-canvas').waitFor({state:'attached'});
+  assert.equal(await zoomEquivalent.evaluate(()=>innerWidth),683,'the reflow viewport is half of 1366 CSS pixels');
+  const assertZoomEquivalentNoOverflow=async label=>{
+    const geometry=await zoomEquivalent.evaluate(()=>({viewport:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));
+    assert.ok(geometry.content<=geometry.viewport,`${label}: 683px reflow has no horizontal overflow: ${JSON.stringify(geometry)}`);
+  };
+  await assertZoomEquivalentNoOverflow('initial workspace');
+  await zoomEquivalent.locator('#openInspector').click();
+  await zoomEquivalent.waitForFunction(()=>!document.querySelector('#rightDock')?.classList.contains('closed'));
+  await assertZoomEquivalentNoOverflow('Inspector open');
+  await zoomEquivalent.close();
   assert.deepEqual(posts,[],'panel/keyboard operations must never save or mutate the model');
   assert.deepEqual(errors,[]);
 });
