@@ -647,7 +647,8 @@
         "docs/evidence/editor-d06-site-motion-policy-2026-12-25.md",
         "docs/evidence/editor-d06-gentle-motion-intensity-2026-12-25.md",
         "docs/evidence/editor-d06-sanci-hydrated-header-arrival-2026-12-25.md",
-        "docs/evidence/editor-d06-obs-site-motion-reuse-2026-12-25.md"
+        "docs/evidence/editor-d06-obs-site-motion-reuse-2026-12-25.md",
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
       ]
     },
     {
@@ -783,18 +784,24 @@
     },
     {
       "id": "RES-001",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
+      ]
     },
     {
       "id": "RES-002",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
+      ]
     },
     {
       "id": "RES-003",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
+      ]
     },
     {
       "id": "RES-004",
@@ -829,7 +836,8 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md",
-        "docs/evidence/editor-d06-media-replacement-2026-12-14.md"
+        "docs/evidence/editor-d06-media-replacement-2026-12-14.md",
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
       ]
     },
     {
@@ -837,7 +845,8 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md",
-        "docs/evidence/editor-d06-media-replacement-2026-12-14.md"
+        "docs/evidence/editor-d06-media-replacement-2026-12-14.md",
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
       ]
     },
     {
@@ -845,7 +854,8 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md",
-        "docs/evidence/editor-d06-media-replacement-2026-12-14.md"
+        "docs/evidence/editor-d06-media-replacement-2026-12-14.md",
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
       ]
     },
     {
