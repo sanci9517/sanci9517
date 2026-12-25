@@ -123,3 +123,13 @@ test('native media-error style validation accepts typed media only and rejects a
  const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[image];edit(node);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
  check(()=>{},null);check(n=>n.states['media-error'].desktop.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');check(n=>n.states['media-error']={color:'#123456'},'INVALID_EDITOR_CONTENT');check(n=>n.type='text','INVALID_EDITOR_CONTENT');
 });
+
+test('collapsed styles are typed for native disclosures and rejected for foreign widget types or untrusted CSS',()=>{
+ const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId,ids=[];
+ for(const type of ['accordion','dropdown','modal']){
+  execute(state,{type:'element.add',payload:{type,parentId,authored:true,props:type==='modal'?{triggerText:'Open modal',title:'Modal',description:'Modal content',closeText:'Close'}:{ariaLabel:'Details',items:[{title:'First disclosure',text:'First panel'},{title:'Second disclosure',text:'Second panel'}]}}});
+  const id=state.selection.primaryId;ids.push(id);execute(state,{type:'states.set',payload:{nodeId:id,state:'collapsed',device:'desktop',patch:{backgroundColor:'#225588'}}});
+ }
+ const pageId=state.document.activePageId,check=(edit,expected)=>{const doc=structuredClone(state.document);edit(doc.pages[pageId].nodes);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,pageId),expected);assert.equal(validatePublishDocument(doc,pageId),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);check(n=>n[ids[0]].states.collapsed.desktop.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');check(n=>n[ids[1]].states.collapsed={color:'#123456'},'INVALID_EDITOR_CONTENT');check(n=>n[ids[2]].type='text','INVALID_EDITOR_CONTENT');
+});

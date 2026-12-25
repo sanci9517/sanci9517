@@ -1,7 +1,7 @@
-import {youtubeFeedDefaults,youtubeFeedIssue} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=1';
+import {youtubeFeedDefaults,youtubeFeedIssue} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=2';
 import {liveDefaults,liveIssue} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
-import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=1';
-import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=1';
+import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
+import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=2';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 
@@ -52,10 +52,10 @@ function liveStatesFor(node){
 }
 const nativeLive=node=>liveStatesFor(node).length>0&&node.accessibility?.decorative!==true&&!liveIssue(node.type,{...liveDefaults(node.type),...node.props});
 const liveState=(node,state)=>liveStatesFor(node).includes(state);
-export const STATE_IDS=Object.freeze(['expanded','hover','active','focus-visible',...FORM_STATES,'selected','disabled','checked',...LIVE_EXTRA_STATES,...MEDIA_STATES,...YOUTUBE_EXTRA_STATES]);
+export const STATE_IDS=Object.freeze(['expanded','collapsed','hover','active','focus-visible',...FORM_STATES,'selected','disabled','checked',...LIVE_EXTRA_STATES,...MEDIA_STATES,...YOUTUBE_EXTRA_STATES]);
 const DEVICES=['desktop','tablet','mobile'];
 const LEGACY_STATES=['hover','focus-visible'];
-const NEW_STATES=['expanded','active',...FORM_STATES,'selected','disabled','checked',...LIVE_EXTRA_STATES,...MEDIA_STATES,...YOUTUBE_EXTRA_STATES];
+const NEW_STATES=['expanded','collapsed','active',...FORM_STATES,'selected','disabled','checked',...LIVE_EXTRA_STATES,...MEDIA_STATES,...YOUTUBE_EXTRA_STATES];
 const disabledType=node=>node?.type==='button'&&node?.metadata?.contentVersion===1;
 const nativeDisabled=node=>disabledType(node)&&node.accessibility?.decorative!==true;
 const selectedType=node=>node?.type==='tabs';
@@ -79,9 +79,9 @@ const isNativeForm=node=>formType(node)&&node.accessibility?.decorative!==true&&
 /** Expose only states backed by the element's actual public semantics. */
 export function listNodeStates(node){
   // Preserve the established hover/focus UI order independently of cascade.
-  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded']:[]),...(isNativeForm(node)?[...FORM_STATES,'checked']:[]),...(nativeSelected(node)?['selected']:[]),...(nativeDisabled(node)?['disabled']:[]),...(nativeLive(node)?liveStatesFor(node):[]),...(nativeMedia(node)?MEDIA_STATES:[]),...youtubeStatesFor(node)];
+  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded','collapsed']:[]),...(isNativeForm(node)?[...FORM_STATES,'checked']:[]),...(nativeSelected(node)?['selected']:[]),...(nativeDisabled(node)?['disabled']:[]),...(nativeLive(node)?liveStatesFor(node):[]),...(nativeMedia(node)?MEDIA_STATES:[]),...youtubeStatesFor(node)];
 }
-const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(state==='expanded'&&expandedType(node))||((FORM_STATES.includes(state)||state==='checked')&&formType(node))||(state==='selected'&&selectedType(node))||(state==='disabled'&&disabledType(node))||liveState(node,state)||youtubeStateShape(node,state)||(MEDIA_STATES.includes(state)&&mediaType(node));
+const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(['expanded','collapsed'].includes(state)&&expandedType(node))||((FORM_STATES.includes(state)||state==='checked')&&formType(node))||(state==='selected'&&selectedType(node))||(state==='disabled'&&disabledType(node))||liveState(node,state)||youtubeStateShape(node,state)||(MEDIA_STATES.includes(state)&&mediaType(node));
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
 const MOTION_KEYS=new Set(['rotate','scale','transformOrigin','translate']);
 
@@ -189,6 +189,34 @@ function youtubeWidgetSelectors(base,node,state=null){
   const marker=state?`[data-youtube-${counter?'counter-':''}state="${state}"]`:'';
   return `${base} > ${widget}${marker},${base} > :where(.creator-content-host) > ${widget}${marker}`;
 }
+// A collapsed disclosure is a real mounted native group with no open
+// immediate member. Merely lacking an open member is insufficient: invalid,
+// empty or nested markup must never masquerade as a closed widget.
+function disclosureMembers(node){
+  if(node.type==='modal')return ['> :where(.creator-modal) > :where(dialog.creator-modal-dialog)','> :where(.creator-content-host) > :where(.creator-modal) > :where(dialog.creator-modal-dialog)'];
+  const group=node.metadata?.contentVersion===1?'.creator-accordion':'.visual-structured-accordion';
+  const host=node.metadata?.contentVersion===1?'.creator-content-host':'.structured-preview';
+  return [`> :where(${group}) > :where(details)`,`> :where(${host}) > :where(${group}) > :where(details)`];
+}
+function collapsedSelector(base,node,{preview=false}={}){
+  const members=disclosureMembers(node);
+  if(preview){
+    // Modal Canvas intentionally has only an inert, validated trigger mirror
+    // (no dialog, no activation). This explicit appearance preview may style
+    // it, but a missing/invalid public dialog never matches the actual state.
+    if(node.type==='modal'){
+      const mirror=':where(.creator-modal.creator-modal-preview[data-creator-modal-preview="1"])';
+      const wrappers=[`> ${mirror}`,`> :where(.creator-content-host) > ${mirror}`];
+      const previewMembers=[...members,...wrappers.map(wrapper=>wrapper+' > :where(.creator-modal-trigger)')];
+      return `${base}:where(:has(${previewMembers.join(',')})):where(:not(:has(${wrappers.map(wrapper=>wrapper+' > .creator-modal-preview-issue').join(',')})))`;
+    }
+    return `${base}:where(:has(${members.join(',')}))`;
+  }
+  // Match expanded/hover/focus specificity. The zero-specificity condition
+  // excludes any open direct member, while the first :has proves one closed
+  // member exists. A nested group's own open/closed state is irrelevant.
+  return `${base}:has(${members.map(member=>member+':not([open])').join(',')}):where(:not(:has(${members.map(member=>member+'[open]').join(',')})))`;
+}
 function actualSelector(selector,node,state){
   const base=`${selector}:not([data-editor-state])`;
   if(liveState(node,state))return liveWidgetSelectors(base,node,state);
@@ -199,6 +227,7 @@ function actualSelector(selector,node,state){
   if(state==='disabled')return `${base}:is(button:disabled,[data-preview-native-disabled="1"])`;
   if(FORM_STATES.includes(state))return `${base}:has(> :where(.creator-public-form)[data-creator-form-state="${state}"])`;
   if(state==='active')return `${base}:where(button:not(:disabled),a[href]):active:where(:not([data-creator-touch-input]))`;
+  if(state==='collapsed')return collapsedSelector(base,node);
   if(state==='expanded'){
     if(node.type==='modal')return `${base}:has(> :where(.creator-modal) > :where(dialog.creator-modal-dialog)[open])`;
     const group=node.metadata?.contentVersion===1?'.creator-accordion':'.visual-structured-accordion';
@@ -218,7 +247,7 @@ export function buildStateStyles(page,device='desktop'){
       if(!visual&&!motion)continue;
       const selector=`.creator-state-enabled[data-node-id="${node.id}"]`;
       const previewBase=`${selector}[data-editor-state="${state}"]`;
-      const preview=liveState(node,state)?liveWidgetSelectors(previewBase,node):youtubeState(node,state)?youtubeWidgetSelectors(previewBase,node):state==='selected'?selectedTabSelectors(previewBase,node):state==='checked'?checkedFormSelectors(previewBase,{canvasOnly:true}):previewBase;
+      const preview=liveState(node,state)?liveWidgetSelectors(previewBase,node):youtubeState(node,state)?youtubeWidgetSelectors(previewBase,node):state==='selected'?selectedTabSelectors(previewBase,node):state==='checked'?checkedFormSelectors(previewBase,{canvasOnly:true}):state==='collapsed'?collapsedSelector(previewBase,node,{preview:true}):previewBase;
       const actual=actualSelector(selector,node,state);
       // Actual mouse hover is capability-gated so tapping a touch screen cannot
       // stick a native hover style. Explicit Editor preview works on touch too.
@@ -243,7 +272,7 @@ export function buildStateStyles(page,device='desktop'){
         // private visual marker so the editing wrapper remains selectable.
         if(visual)css+=`${preview}{${visual}}${actual}{${visual}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview}{${motion}}${actual}{${motion}}}`;
-      }else if(state==='media-error'||state==='expanded'||FORM_STATES.includes(state)){
+      }else if(state==='media-error'||state==='expanded'||state==='collapsed'||FORM_STATES.includes(state)){
         // A browser without :has can still render the explicit preview rule.
         if(visual)css+=`${preview}{${visual}}${actual}{${visual}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview}{${motion}}${actual}{${motion}}}`;

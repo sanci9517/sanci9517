@@ -17,7 +17,7 @@ function add(state,type,props={},extra={}){execute(state,{type:'element.add',pay
 function style(state,nodeId,mode,device,patch){execute(state,{type:'states.set',payload:{nodeId,state:mode,device,patch}})}
 
 test('new state choices follow native element semantics, not an arbitrary focusable wrapper',()=>{
-  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error','selected','disabled','checked','unknown','live','not_listed','fresh','stale','unavailable','media-error','ready','empty']);
+  assert.deepEqual(STATE_IDS,['expanded','collapsed','hover','active','focus-visible','loading','submitting','success','error','selected','disabled','checked','unknown','live','not_listed','fresh','stale','unavailable','media-error','ready','empty']);
   for(const type of ['root','text','heading','form','tabs','carousel','card','section','checkbox','radio','input','modal','dropdown'])assert.deepEqual(listNodeStates({type}),baseline,type);
   assert.deepEqual(listNodeStates({type:'image'}),[...baseline,'media-error']);
   assert.deepEqual(listNodeStates(authored('button')), [...baseline,'active','disabled']);
@@ -27,8 +27,8 @@ test('new state choices follow native element semantics, not an arbitrary focusa
   assert.deepEqual(listNodeStates({type:'button',props:{url:'#target'}}),[...baseline,'active']);
   assert.deepEqual(listNodeStates({type:'button'}),baseline);
   assert.deepEqual(listNodeStates({...authored('button'),accessibility:{decorative:true}}),baseline);
-  for(const type of ['accordion','dropdown','modal'])assert.deepEqual(listNodeStates(authored(type)),[...baseline,'expanded']);
-  assert.deepEqual(listNodeStates({type:'accordion',props:{contentModel:{version:1}}}),[...baseline,'expanded']);
+  for(const type of ['accordion','dropdown','modal'])assert.deepEqual(listNodeStates(authored(type)),[...baseline,'expanded','collapsed']);
+  assert.deepEqual(listNodeStates({type:'accordion',props:{contentModel:{version:1}}}),[...baseline,'expanded','collapsed']);
   for(const [node,mode] of [[authored('text'),'active'],[authored('button'),'expanded'],[authored('form'),'checked'],[authored('link'),'disabled'],[authored('link'),'active']])assert.throws(()=>normalizeStatePatch(node,mode,'desktop',{color:'#123456'}),/Érvénytelen állapot/);
 });
 
@@ -216,4 +216,23 @@ test('YouTube state appearances are native widget-specific, mode-safe and respon
  const invalid=structuredClone(page().nodes[feed]);invalid.states.empty.desktop.backgroundColor='red;display:none';assert.throws(()=>validateStateStyles(invalid));
  const foreign={...page().nodes[feed],type:'text'};assert.throws(()=>validateStateStyles(foreign));assert.equal(buildStateStyles({nodes:{[feed]:foreign}},'desktop'),'');
  execute(state,{type:'history.undo'});assert.equal(hasStateStyles(page().nodes[counter],'loading','tablet'),false);execute(state,{type:'history.redo'});assert.equal(hasStateStyles(page().nodes[counter],'loading','tablet'),true);
+});
+
+test('collapsed disclosure is available only on native mounted groups and has explicit responsive appearance',()=>{
+ const state=make(),accordion=add(state,'accordion'),dropdown=add(state,'dropdown'),modal=add(state,'modal');
+ for(const id of [accordion,dropdown,modal])style(state,id,'collapsed','desktop',{backgroundColor:'#225588',scale:'0.95'});
+ style(state,accordion,'collapsed','tablet',{backgroundColor:'#884422'});
+ const page=()=>activePage(state),css=buildStateStyles(page(),'mobile');
+ assert.ok(css.includes(':has(> :where(.creator-accordion) > :where(details):not([open])'));
+ assert.ok(css.includes(':where(:not(:has(> :where(.creator-accordion) > :where(details)[open]'));
+ assert.ok(css.includes('> :where(.creator-modal) > :where(dialog.creator-modal-dialog):not([open])'));
+ assert.ok(css.includes(`[data-node-id="${accordion}"][data-editor-state="collapsed"]:where(:has(`));
+ assert.match(css,/background-color:#884422!important/);assert.match(css,/@media \(prefers-reduced-motion: no-preference\).*scale:0.95!important/);
+ assert.equal(hasStateStyles(page().nodes[accordion],'collapsed','mobile'),true);
+ assert.throws(()=>normalizeStatePatch(authored('text'),'collapsed','desktop',{backgroundColor:'#225588'}));
+ const invalid=structuredClone(page().nodes[accordion]);invalid.states.collapsed.desktop.backgroundColor='red;display:none';assert.throws(()=>validateStateStyles(invalid));
+ const legacy={...page().nodes[accordion],metadata:{stateVersion:1},props:{contentModel:{version:1}}};
+ assert.match(buildStateStyles({nodes:{[accordion]:legacy}},'desktop'),/visual-structured-accordion/);
+ const decorative={...page().nodes[accordion],accessibility:{decorative:true}};assert.equal(buildStateStyles({nodes:{[accordion]:decorative}},'desktop'),'');
+ execute(state,{type:'history.undo'});assert.equal(page().nodes[accordion].states.collapsed.tablet.backgroundColor,undefined);execute(state,{type:'history.redo'});assert.equal(page().nodes[accordion].states.collapsed.tablet.backgroundColor,'#884422');
 });

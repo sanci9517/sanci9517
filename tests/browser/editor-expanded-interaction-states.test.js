@@ -15,7 +15,7 @@ test('native pressed and expanded styles persist, preview independently and foll
   const background={backgroundColor:'#eef2ff',color:'#112233'};
   const button=add('button',{text:'Press action'},{...background,width:'220px',height:'70px'});
   const sections=[{title:'First disclosure',text:'First panel'},{title:'Second disclosure',text:'Second panel'}];
-  const accordion=add('accordion',{openFirst:false,items:sections},{...background,width:'300px'});
+  const accordion=add('accordion',{openFirst:false,singleOpen:false,items:sections},{...background,width:'300px'});
   const dropdown=add('dropdown',{openFirst:false,items:sections},{...background,width:'300px'});
   const legacy=add('accordion',{openFirst:false},{...background,width:'300px'},false);
   const modal=add('modal',{triggerText:'Open modal',title:'Modal',description:'Modal content',closeText:'Close'}, {...background,width:'280px'});
@@ -81,7 +81,7 @@ test('native pressed and expanded styles persist, preview independently and foll
   await editor.emulateMedia({reducedMotion:'reduce'});assert.equal(await scale(target(button)),'none');assert.equal(await bg(target(button)),'rgb(136, 68, 34)');
   await editor.emulateMedia({reducedMotion:'no-preference'});
   await select(text);assert.deepEqual(await choices(),['none','hover','focus-visible']);assert.equal(await picker.inputValue(),'none');assert.equal(await target(text).getAttribute('data-editor-state'),null);
-  await select(accordion,'expanded');assert.deepEqual(await choices(),['none','hover','focus-visible','expanded']);
+  await select(accordion,'expanded');assert.deepEqual(await choices(),['none','hover','focus-visible','expanded','collapsed']);
   const detail=target(accordion).locator('details').first();assert.equal(await detail.evaluate(el=>el.open),false,'preview does not mutate authored disclosure state');
   assert.equal(await bg(target(accordion)),'rgb(52, 86, 120)');await editColor('#447799');assert.equal(await bg(target(accordion)),'rgb(68, 119, 153)');
   assert.equal(await detail.evaluate(el=>el.open),false);
@@ -143,6 +143,34 @@ test('native pressed and expanded styles persist, preview independently and foll
   await editor.getByRole('checkbox',{name:'Gomb letiltva',exact:true}).uncheck();await save(false);assert.equal(await live(button).isDisabled(),true);
   await save(true);await viewer.reload();assert.equal(await live(button).isDisabled(),false);assert.equal(await live(button).getAttribute('data-page-action'),'close-disclosure');
   await live(dropdown).locator('details').nth(1).locator('summary').click();await live(button).click();assert.equal(await live(dropdown).locator('details').nth(1).evaluate(el=>el.open),false,'reenabled action works');
+  // Independent collapsed appearance: model Save stays private, explicit
+  // preview leaves native open flags unchanged. Actual all-closed semantics.
+  for(const [id,color] of [[accordion,'#225588'],[dropdown,'#335577'],[legacy,'#445566'],[modal,'#556677']]){
+    await select(id,'collapsed');await editColor(color);
+    assert.equal(await target(id).getAttribute('data-editor-state'),'collapsed');
+    assert.equal(await bg(target(id)),`rgb(${parseInt(color.slice(1,3),16)}, ${parseInt(color.slice(3,5),16)}, ${parseInt(color.slice(5,7),16)})`);
+    assert.equal(await target(id).locator('details[open],dialog[open]').count(),0);
+    if(id===modal){
+      const mirror=target(modal).locator('[data-creator-modal-preview="1"]');assert.equal(await target(modal).locator('dialog').count(),0,'editor modal remains an inert mirror');
+      await mirror.evaluate(el=>{const issue=document.createElement('small');issue.className='creator-modal-preview-issue';el.append(issue)});assert.equal(await bg(target(modal)),'rgb(238, 242, 255)','invalid inert mirror cannot show a valid collapsed appearance');await mirror.locator('.creator-modal-preview-issue').evaluate(el=>el.remove());
+      assert.equal(await bg(target(modal)),'rgb(85, 102, 119)');
+    }
+  }
+  await save(false);assert.equal(draft.pages[pageId].nodes[accordion].states.collapsed.tablet.backgroundColor,'#225588');
+  await viewer.reload();assert.equal(await bg(live(accordion)),'rgb(238, 242, 255)');
+  await editor.reload({waitUntil:'domcontentloaded'});await select(accordion,'collapsed');assert.equal(await bg(target(accordion)),'rgb(34, 85, 136)');
+  await save(true);await viewer.reload();
+  for(const [id,color] of [[accordion,'rgb(34, 85, 136)'],[dropdown,'rgb(51, 85, 119)'],[legacy,'rgb(68, 85, 102)']]){
+    const node=live(id);assert.equal(await bg(node),color);const first=node.locator('details').first();await first.locator('summary').click();assert.notEqual(await bg(node),color);
+    await first.locator('summary').focus();await viewer.keyboard.press('Space');assert.equal(await bg(node),color);
+  }
+  const closedModal=live(modal);assert.equal(await bg(closedModal),'rgb(85, 102, 119)');await closedModal.locator('[data-creator-modal-open]').click();assert.equal(await bg(closedModal),'rgb(101, 67, 33)');await viewer.keyboard.press('Escape');await closedModal.locator('dialog').waitFor({state:'hidden'});assert.equal(await bg(closedModal),'rgb(85, 102, 119)');
+  const closed=live(accordion),items=closed.locator('details');
+  await items.nth(0).locator('summary').click();await items.nth(1).locator('summary').click();assert.equal(await closed.locator('details[open]').count(),2);await items.nth(0).locator('summary').click();assert.equal(await closed.locator('details[open]').count(),1);assert.equal(await bg(closed),'rgb(68, 119, 153)','one direct open item prevents collapsed appearance');await items.nth(1).locator('summary').click();assert.equal(await bg(closed),'rgb(34, 85, 136)');
+  await closed.evaluate(el=>{const wrapper=document.createElement('div');wrapper.innerHTML='<details open><summary>Nested unrelated</summary></details>';el.append(wrapper)});assert.equal(await bg(closed),'rgb(34, 85, 136)','unrelated open detail cannot suppress valid closed group');
+  await closed.evaluate(el=>el.querySelector(':scope > .creator-accordion').remove());assert.equal(await bg(closed),'rgb(238, 242, 255)','missing direct native group cannot look collapsed');
+  await viewer.setViewportSize({width:1366,height:900});await viewer.reload();assert.equal(await bg(live(accordion)),'rgb(238, 242, 255)','tablet override does not leak to desktop');
+  await viewer.setViewportSize({width:390,height:900});await viewer.reload();assert.equal(await bg(live(accordion)),'rgb(34, 85, 136)');
   assert.deepEqual(errors,[]);
 });
 
