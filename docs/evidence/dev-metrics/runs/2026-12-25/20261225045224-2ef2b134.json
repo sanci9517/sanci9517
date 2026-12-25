@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261225045224-2ef2b134",
+  "task": "77.44.7.D-editor-200pct-equivalent-viewport",
+  "trigger": "scheduled",
+  "started_at": "2026-12-25T04:52:24.031Z",
+  "finished_at": "2026-12-25T04:53:51.148Z",
+  "wall_seconds": 87,
+  "paused_seconds": 0,
+  "measured_seconds": 87,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Added a 683 CSS px responsive reflow regression; explicitly documented that native browser zoom is not available in headless Chromium.",
+  "evidence": [
+    "ee9a2bc019bc27c7768223667ee1a437e2fda372",
+    "docs/evidence/editor-d06-zoom-equivalent-reflow-2026-12-25.json"
+  ],
+  "checks": "Chromium 1/1; plan contract 22/22; diff check PASS; no runtime deploy.",
+  "started_revision": "53d3b02b18410ba8235f4dc294da28d715787c40",
+  "finished_revision": "ee9a2bc019bc27c7768223667ee1a437e2fda372",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
