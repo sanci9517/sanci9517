@@ -56,8 +56,17 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   await node(firstId).waitFor({state:'attached'});
   await node(firstId).dispatchEvent('click',{bubbles:true});
   assert.deepEqual(await selectedIds(),[firstId]);
+  // Exercise the actual mobile shell controls, not only the editor's public
+  // panel API: open the Layers drawer, choose its tab, then switch to Inspector.
+  await editor.locator('#editorMenu').tap();
+  await editor.waitForFunction(()=>!document.querySelector('#leftDock')?.classList.contains('closed'));
+  await editor.locator('#leftTabLayers').tap();
+  await row(firstId).waitFor({state:'visible'});
+  assert.equal(await editor.locator('#leftTabLayers').getAttribute('aria-selected'),'true','the mobile Layers tab exposes its active state');
+  assert.equal(await row(firstId).getAttribute('aria-selected'),'true','the layer drawer mirrors the existing Canvas selection');
   await editor.locator('#openInspector').tap();
   await field.waitFor({state:'visible'});
+  assert.equal(await row(firstId).getAttribute('aria-selected'),'true','switching to Inspector keeps layer selection synchronized');
   await assertNoShellOverflow('Inspector open');
   for(let i=0;i<18;i++) {
     await editor.keyboard.press(i%2===0?'Tab':'Shift+Tab');
@@ -69,7 +78,8 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   // Programmatic switch is also used by Editor actions. It must not bookmark
   // the input inside the becoming-inert Inspector as the left drawer's opener.
   await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers'));
-  await activeMatches('#leftDock [data-collapse="left"]');
+  await activeMatches('#leftTabLayers');
+  assert.equal(await editor.locator('#leftTabLayers').getAttribute('aria-selected'),'true','switching back to Layers restores its last focused tab');
   assert.equal(await editor.locator('#rightDock').evaluate(el=>el.inert),true);
   assert.equal(await editor.locator('.canvas-area').evaluate(el=>el.inert),true);
   // Re-selecting the same node is a real app rerender of Inspector controls.
