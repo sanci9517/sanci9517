@@ -1,3 +1,4 @@
+import {siteMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './editor-v2/core/site-motion-policy.js?v=20261225-overlay-motion-v1';
 "use strict";
 (() => {
   const token = location.hash.slice(1);
@@ -14,6 +15,24 @@
   const detail = document.getElementById("detail"), amount = document.getElementById("amount");
   let settings = { ...defaultSettings }, active = null, displayTimer = 0, speechTimer = 0, pollTimer = 0;
   let failures = 0, stopped = false, storageKey = "", audio = null, resumePending = null, chimeNodes = [];
+  const reducedQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
+  let motionPolicy='system',appearanceAnimation=null;
+  function cancelAppearance(){try{appearanceAnimation?.cancel()}catch{}appearanceAnimation=null}
+  function updateMotion(raw){
+    const value=raw===undefined?'system':typeof raw==='string'&&Object.hasOwn(SITE_MOTION_POLICIES,raw)?siteMotionPolicy({motion:{policy:raw}}):'static';
+    if(value!==motionPolicy)cancelAppearance();motionPolicy=value;document.documentElement.dataset.creatorMotionPolicy=value;
+  }
+  function showAppearance(){
+    cancelAppearance();
+    if(motionPolicy==='static'||reducedQuery?.matches||document.hidden||typeof alert.animate!=='function')return;
+    const factor=siteMotionFactor(alert);
+    try{const anim=alert.animate([{opacity:1-factor,transform:'translateY('+12*factor+'px)'},{opacity:1,transform:'translateY(0px)'}],{duration:350,easing:'ease-out'});appearanceAnimation=anim;
+      anim.finished.then(()=>{if(appearanceAnimation===anim)appearanceAnimation=null},()=>{if(appearanceAnimation===anim)appearanceAnimation=null});
+    }catch{cancelAppearance()}
+  }
+  reducedQuery?.addEventListener?.('change',()=>{if(reducedQuery.matches)cancelAppearance()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelAppearance()});
+
   const integer = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
   const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
   function normalizeSettings(value) {
@@ -128,7 +147,7 @@
     document.documentElement.lang = settings.locale.slice(0, 2);
   }
   function finish() {
-    clearTimeout(displayTimer); stopAudio();
+    clearTimeout(displayTimer); stopAudio();cancelAppearance();
     alert.hidden = true; message.textContent = ""; detail.textContent = ""; amount.textContent = "";
     detail.hidden = true; amount.hidden = true; active = null;
   }
@@ -147,7 +166,7 @@
       amount.textContent = event.details?.amount === undefined ? "" : new Intl.NumberFormat(settings.locale).format(event.details.amount);
       amount.hidden = event.details?.amount === undefined;
       // All typed display fields use textContent, never markup.
-      alert.hidden = false;
+      alert.hidden = false;showAppearance();
       if (!settings.muted && settings.volume > 0) {
         if (settings.sound === "chime") void playChime(event);
         if (settings.tts) speechTimer = setTimeout(() => speak(event, label), settings.sound === "chime" ? 350 : 0);
@@ -210,7 +229,7 @@
           const body = await result.json();
           if (!body || body.ok !== true || !Array.isArray(body.events)) throw Error("invalid");
           if (stopped) return;
-          updateSettings(normalizeSettings(body.settings));
+          updateSettings(normalizeSettings(body.settings));updateMotion(body.motionPolicy);
           if(Object.hasOwn(body,"community"))renderCommunity(body.community);
           receive(body.events);
           failures = 0;

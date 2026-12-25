@@ -9,7 +9,7 @@ const token = "cbov1_" + "b".repeat(64);
 const base = new URL("../../public/", import.meta.url);
 const defaults = { sound: "off", tts: false, muted: false, volume: 35, durationMs: 5000, locale: "hu-HU" };
 const config = { ...defaults, sound: "chime", tts: true, durationMs: 3000, volume: 40 };
-const mime = { "chatbot-overlay.html": "text/html", "chatbot-overlay.js": "text/javascript", "chatbot-overlay.css": "text/css" };
+const mime = { "chatbot-overlay.html": "text/html", "chatbot-overlay.js": "text/javascript", "chatbot-overlay.css": "text/css", "editor-v2/core/site-motion-policy.js":"text/javascript" };
 const payload = (events, settings = defaults) => ({ ok: true, events, settings, pollAfterMs: 2000 });
 
 async function browserFixture(t) {
@@ -198,4 +198,23 @@ test("OBS shows only aggregate queue state, keeps snapshot across unsampled poll
   await page.waitForFunction(()=>document.querySelector("#community-state")?.textContent.includes("5 jelentkező"));
   await page.waitForTimeout(3300);assert.ok(calls.length>=2);assert.ok(await page.locator("#community-state").isVisible());
   await page.locator("#community-state").waitFor({state:"hidden",timeout:6000});assert.ok(calls.length>=3);assert.deepEqual(errors,[]);
+});
+
+test("OBS source reuses published motion policy, halves native amplitude and preserves alert lifecycle under static/reduced",async t=>{
+ const {page,navigate,respond,calls,errors}=await browserFixture(t);
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ await page.addInitScript(()=>{globalThis.motionFrames=[];const native=Element.prototype.animate;Element.prototype.animate=function(frames,options){if(this.id==='alert')globalThis.motionFrames.push({frames,options});return native.call(this,frames,options)}});
+ const now=Date.now();await page.clock.install({time:new Date(now)});
+ const a=event("follow",now-100,now+60000),b=event("raid",now-90,now+60000),c=event("sub",now-80,now+60000),d=event("reward",now-70,now+60000);
+ respond(async n=>({status:200,json:{...payload(n===1?[a]:n===2?[b]:n===3?[c]:n===4?[d]:[],{...defaults,durationMs:3000}),motionPolicy:n===1?"subtle":n===2?"static":"system"}}));
+ await navigate();await page.locator("#alert").waitFor({state:"visible"});assert.equal(await page.locator("#message").textContent(),"Új követés!");
+ const frames=()=>page.evaluate(()=>globalThis.motionFrames);
+ assert.deepEqual(await frames(),[{frames:[{opacity:.5,transform:"translateY(6px)"},{opacity:1,transform:"translateY(0px)"}],options:{duration:350,easing:"ease-out"}}]);
+ const next=()=>page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay")&&r.status()===200);
+ let response=next();await page.clock.runFor(3200);await response;await page.waitForFunction(()=>document.querySelector("#message").textContent==="Raid érkezett!");
+ assert.equal(await page.locator("html").getAttribute("data-creator-motion-policy"),"static");assert.equal((await frames()).length,1);assert.equal(await page.locator("#alert").isVisible(),true);
+ response=next();await page.clock.runFor(3200);await response;await page.waitForFunction(()=>document.querySelector("#message").textContent==="Feliratkozás!");
+ assert.equal((await frames()).length,2);assert.deepEqual((await frames())[1].frames[0],{opacity:0,transform:"translateY(12px)"});
+ await page.emulateMedia({reducedMotion:"reduce"});response=next();await page.clock.runFor(3200);await response;await page.waitForFunction(()=>document.querySelector("#message").textContent==="Jutalom beváltva!");
+ assert.equal((await frames()).length,2);assert.equal(await page.locator("#alert").isVisible(),true);assert.ok(calls.length>=4);assert.deepEqual(errors,[]);
 });

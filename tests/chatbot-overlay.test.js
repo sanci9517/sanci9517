@@ -235,3 +235,30 @@ test("community projection sampled only after authenticated overlay allowance, w
   for(let i=2;i<=10;i++)assert.equal(Object.hasOwn(await (await get(token)).json(),"community"),false);
   assert.equal(calls,1);assert.equal((await (await get(token)).json()).community.game.count,3);assert.equal(calls,2);
 });
+
+test('overlay inherits only its own published typed Brand Kit motion policy in the existing authorized event read',async t=>{
+ const {db,sql,provision,enable,event}=fixture(t),other='site-other';
+ sql.exec("CREATE TABLE site_scoped_settings(site_id TEXT,key TEXT CHECK(key='site'),value_json TEXT CHECK(json_valid(value_json)),PRIMARY KEY(site_id,key)); CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT)");
+ const document=(site,published,draft='static')=>({schemaVersion:1,draft:{siteId:site,status:'draft',tokens:{motion:{policy:draft},private:'do-not-project'}},published:published===null?null:{siteId:site,status:'published',tokens:{motion:{policy:published},private:'do-not-project'}}});
+ const put=(site,value)=>sql.prepare("INSERT INTO site_scoped_settings VALUES(?,'site',?) ON CONFLICT(site_id,key) DO UPDATE SET value_json=excluded.value_json").run(site,JSON.stringify({siteName:'private-site-name',presentation:value}));
+ put(SITE,document(SITE,'subtle'));put(other,document(other,'system'));
+ const a=await provision(SITE),b=await provision(other);enable(SITE);enable(other);
+ const ownEvent=event('follow',NOW,30000,SITE),otherEvent=event('sub',NOW,30000,other);
+ const get=(token,site=SITE,source='scoped')=>readChatbotOverlay(request(token),db,site,OVERLAY,NOW,undefined,source);
+ let res=await get(a.token);assert.equal(res.status,200);let body=await res.json();assert.equal(body.motionPolicy,'subtle');assert.deepEqual(body.events,[ownEvent]);assert.deepEqual(body.settings,DEFAULT_CHATBOT_OVERLAY_SETTINGS);assert.doesNotMatch(JSON.stringify(body),/do-not-project|private-site-name|site-alpha|site-other/);
+ res=await get(b.token,other);body=await res.json();assert.equal(body.motionPolicy,'system');assert.deepEqual(body.events,[otherEvent]);
+ put(SITE,document(SITE,'static'));assert.equal((await(await get(a.token)).json()).motionPolicy,'static');
+ put(SITE,document(SITE,null));assert.equal((await(await get(a.token)).json()).motionPolicy,'system','draft choice is not public');
+ put(SITE,document(other,'subtle'));assert.equal((await(await get(a.token)).json()).motionPolicy,'static','mismatched stored owner fails safe');
+ put(SITE,document(SITE,'unsafe-value'));assert.equal((await(await get(a.token)).json()).motionPolicy,'static','invalid value fails safe');
+ assert.equal((await get(a.token,other)).status,404);
+ sql.prepare('UPDATE chatbot_overlay_tokens SET revoked_at_ms=? WHERE site_id=?').run(NOW,SITE);const denied=await get(a.token);assert.equal(denied.status,404);assert.deepEqual(await denied.json(),{ok:false,code:'OVERLAY_NOT_AVAILABLE'});
+ const legacy=await provision('site-default');enable('site-default');sql.prepare("INSERT INTO site_settings VALUES('design-system',?)").run(JSON.stringify(document('site-default','subtle')));
+ assert.equal((await(await get(legacy.token,'site-default','legacy')).json()).motionPolicy,'subtle');
+ assert.equal(Object.hasOwn(await(await get(b.token,other,'legacy')).json(),'motionPolicy'),false,'legacy never projects another tenant');
+});
+
+test('OBS browser source uses the current module and stylesheet cache version and shared site policy',()=>{
+ const html=readFileSync(new URL('../public/chatbot-overlay.html',import.meta.url),'utf8'),js=readFileSync(new URL('../public/chatbot-overlay.js',import.meta.url),'utf8');
+ assert.match(html,/chatbot-overlay\.css\?v=4/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=4"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v1/);
+});

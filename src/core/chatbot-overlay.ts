@@ -1,3 +1,4 @@
+import {siteMotionPolicy,SITE_MOTION_POLICIES} from '../../public/editor-v2/core/site-motion-policy.js';
 import type {CommunitySlotProjection} from "./community-participation";
 // CB-08: read-only browser-source contract. An OBS page can keep the
 // one-time token in its URL fragment and send it as a Bearer header. Never
@@ -21,7 +22,7 @@ export const DEFAULT_CHATBOT_OVERLAY_SETTINGS: Readonly<ChatbotOverlaySettings> 
 export type ChatbotOverlayDetails = { text?: string; amount?: number };
 export type OverlayEvent = { id: string; kind: ChatbotOverlayEventKind; occurredAtMs: number; expiresAtMs: number; details?: ChatbotOverlayDetails };
 type OverlayRow = {
-  site_id: string; overlay_id: string; rate_count?: number;
+  site_id: string; overlay_id: string; rate_count?: number; motion_policy?: unknown;
   event_id: string | null; kind: string | null; occurred_at_ms: number | null; expires_at_ms: number | null;
   display_text: string | null; amount: number | null; sound: string | null; tts: number | null; muted: number | null; volume: number | null; duration_ms: number | null; locale: string | null;
 };
@@ -158,7 +159,7 @@ function response(payload: Record<string, unknown>, status: number, extra: Recor
 }
 const missing = () => response({ ok: false, code: "OVERLAY_NOT_AVAILABLE" }, 404);
 
-export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>): Promise<Response> {
+export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>, motionSource?:'scoped'|'legacy'): Promise<Response> {
   if (request.method !== "GET") return response({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" });
   // Reject all query parameters, even when valid Authorization is present.
   // The trusted browser HTML should exchange the fragment into the header.
@@ -192,14 +193,28 @@ export async function readChatbotOverlay(request: Request, db: D1Database, siteI
     }
     // LEFT JOIN distinguishes a valid overlay with no current events from
     // revoked/disabled credentials. Recheck auth in the data query itself.
+    // Reuse the published, site-owned Brand Kit policy in the existing
+    // authorized event read. Only a three-value scalar can leave the row;
+    // no draft, account preset, settings JSON, extra per-poll query or write.
+    const scope=motionSource==='scoped'?'$.presentation':motionSource==='legacy'&&siteId==='site-default'?'$':null;
+    const motionJoin=scope==='$.presentation'?"LEFT JOIN site_scoped_settings p ON p.site_id=t.site_id AND p.key='site'":scope==='$'?"LEFT JOIN site_settings p ON p.key='design-system' AND t.site_id='site-default'":'';
+    const motionField=scope?`,CASE
+      WHEN p.value_json IS NULL THEN 'system'
+      WHEN NOT json_valid(p.value_json) THEN 'static'
+      WHEN json_type(p.value_json,'${scope}') IS NULL THEN 'system'
+      WHEN json_extract(p.value_json,'${scope}.schemaVersion') IS NOT 1 OR json_extract(p.value_json,'${scope}.draft.siteId') IS NOT t.site_id THEN 'static'
+      WHEN json_type(p.value_json,'${scope}.published') IS NULL OR json_type(p.value_json,'${scope}.published')='null' THEN 'system'
+      WHEN json_extract(p.value_json,'${scope}.published.siteId') IS NOT t.site_id OR json_extract(p.value_json,'${scope}.published.status') IS NOT 'published' THEN 'static'
+      ELSE COALESCE(json_extract(p.value_json,'${scope}.published.tokens.motion.policy'),'system') END AS motion_policy`:'';
     const queried = await db.prepare(`
       SELECT t.site_id,t.overlay_id,t.rate_count,e.event_id,e.kind,e.occurred_at_ms,e.expires_at_ms,d.display_text,d.amount,
-        s.sound,s.tts,s.muted,s.volume,s.duration_ms,s.locale
+        s.sound,s.tts,s.muted,s.volume,s.duration_ms,s.locale${motionField}
       FROM chatbot_overlay_tokens t
       LEFT JOIN chatbot_overlay_events e ON e.site_id=t.site_id AND e.overlay_id=t.overlay_id
         AND e.occurred_at_ms<=? AND e.expires_at_ms>? AND e.occurred_at_ms>=?
       LEFT JOIN chatbot_overlay_settings s ON s.site_id=t.site_id AND s.overlay_id=t.overlay_id
       LEFT JOIN chatbot_overlay_event_details d ON d.site_id=e.site_id AND d.overlay_id=e.overlay_id AND d.event_id=e.event_id
+      ${motionJoin}
       WHERE t.site_id=? AND t.overlay_id=? AND t.token_hash=? AND t.enabled=1 AND t.revoked_at_ms IS NULL AND t.expires_at_ms>?
       ORDER BY e.occurred_at_ms DESC,e.event_id DESC LIMIT ?
     `).bind(now, now, now - MAX_EVENT_TTL_MS, siteId, overlayId, hash, now, MAX_EVENTS).all<OverlayRow>();
@@ -207,7 +222,9 @@ export async function readChatbotOverlay(request: Request, db: D1Database, siteI
     if (!queried.results.length) return missing();
     const sample=queried.results[0].rate_count;
     const communitySnapshot=community&&typeof sample==="number"&&(sample===1||sample===11||sample===21)?{community:await community().catch(()=>null)}:{};
-    return response({ ...communitySnapshot, ok: true, events: projectChatbotOverlayEvents(queried.results, siteId, overlayId, now), pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
+    const rawPolicy=queried.results[0].motion_policy;
+    const motion=scope?{motionPolicy:typeof rawPolicy==='string'&&Object.hasOwn(SITE_MOTION_POLICIES,rawPolicy)?siteMotionPolicy({motion:{policy:rawPolicy}}):'static'}:{};
+    return response({ ...communitySnapshot, ...motion, ok: true, events: projectChatbotOverlayEvents(queried.results, siteId, overlayId, now), pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
   } catch {
     // Don't expose SQL errors, hashed credentials, or request details.
     return response({ ok: false, code: "OVERLAY_STORAGE_UNAVAILABLE" }, 503);

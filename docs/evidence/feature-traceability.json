@@ -1,6 +1,6 @@
 {
   "source_hashes": {
-    ".github/workflows/editor-core-test.yml": "67c4437e659b88a9091e9a56f9df9837df6351e44788f64974e5ffa1301b7dde",
+    ".github/workflows/editor-core-test.yml": "c62d8ef802e67fc5e330e5c8a2194afb5cb67054836a23a265d31494ce81f9d7",
     ".github/workflows/f0-baseline.yml": "1187acdad3e199fefd2db1740d75184aec45639bcf4df53014f7464e4e70bfce",
     "migrations/0002_editor_platform.sql": "f0f3f646001170c36df0e5f2a7ed225c310db5f236242d8318b2c101b4553969",
     "public/_sanci-v3-pages/twitch.page": "e6209fa69b91722acc1541f229a11b082d1717651ca975b82e073cec9c3eed42",
@@ -62,9 +62,9 @@
     "public/assets/sanci-v3/video-wall.css": "b62dda659eff09be4f9b92913818d2c8ff9a6d4eb62c1484af3b17fa56575988",
     "public/assets/site.css": "450e2e388ef2135839c7c832938064b8333c2dbd6cc24518810c360b908aa3ac",
     "public/assets/site.js": "f82b5ed62cc8c9455923a8dbe5040e4ddbd3fb681bed3d23006c00449f36bf12",
-    "public/chatbot-overlay.css": "f04693bf79b8b3f70dae8d6917d75efbb4774cd424f0cd8de8393268c8d54e04",
-    "public/chatbot-overlay.html": "bb08ef1e8c46e709cea067003c94657db6432234841d1a680e19af6e2de46997",
-    "public/chatbot-overlay.js": "c7ba150c9c6c06122b4a0738c9409e6c924b73904fbd4be895b356aabe832bab",
+    "public/chatbot-overlay.css": "499e1e2258c3858e2f0a72bf9daf329821f1f6f205ff1a6a24f1952e2eb9e8ba",
+    "public/chatbot-overlay.html": "c83833ca78d52e5a65082cfba216d9d64450352f4912c6ad921ea236bd288b0c",
+    "public/chatbot-overlay.js": "3347c8f0b697b259c56e850c60294c50f86b24405c81566e029873e1167f7a67",
     "public/editor-v2/action-help.css": "591c1a09dd8602196329d7a2f21d692091174a4b2c2ade2b734e65a7631f8602",
     "public/editor-v2/app.js": "747aa4bc15d2a5e9546100123c185e78f46809f96ee67a2237ac84a998b6f38e",
     "public/editor-v2/command-palette.css": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
@@ -297,7 +297,7 @@
     "src/core/chatbot-moderation-dispatch.ts": "955f9e03e1efec7e8e6595377ad41f1ef820df56721ac74395d87219a185c155",
     "src/core/chatbot-moderation-runtime.ts": "c9fefb4de952e81787ebba61980c93e95e6a8036a3ac53f3899520dae99d96b8",
     "src/core/chatbot-moderation.ts": "001cbfe1dec315c023f59c0debb4d6e0e42356e4a89bbf7a62c2afe26a606171",
-    "src/core/chatbot-overlay.ts": "af69b10159bdfea695161cffbe13834cb1d90bfebc72bf20775973272f9cf590",
+    "src/core/chatbot-overlay.ts": "41203aa5ebeb4d73b8dd4bd8a6180d291d79fbd181b945016ba8a026fbc65514",
     "src/core/chatbot-private-activity-timeline.ts": "810c421cc622c915c68122d67a662b587198ef0ca6093ac56a236c765bbeaccf",
     "src/core/chatbot-private-execution-fence.ts": "ad26f2a1e75438ebabbba486dca4bf08814e15ae13fb2b5dfc39889f71dc8dfe",
     "src/core/chatbot-provider-events.ts": "e5e019981618ec0aeccf2926dd37b90bc6059fd4525cd4b64590deaca2737be8",
@@ -417,7 +417,7 @@
     "src/core/youtube-public-feed.ts": "ff59b64013cd346814a7076c28bde2e87c94034eda6520d9f587b92a17791133",
     "src/core/youtube-studio.d.mts": "19031ad89d78fe8494ee7668d1f95ef54e0a6f650285a42160599c637a1c7db1",
     "src/core/youtube-studio.mjs": "1ec7e4f754c7b920050ee37455a8caff02a72406f0a021a39af41bfc5f117964",
-    "src/index.ts": "7896410d3363c28f3e88383ac80163e2d1f2d687cb2af78596ebe57371dbd248",
+    "src/index.ts": "3191c6a92bf43da486f939a1b1946c3e466599bc4d81eaed5c24afd37c7a1b27",
     "src/routes/admin/chatbot.ts": "249db69cf8636f24a2fcc549dad5a66e8cba93f6fcd32d8eee8c6444693f7b18",
     "src/routes/admin/community-participation.ts": "c4c9d262a9e87c0766446ef8cc709ae1bc1a01ffda14e6b0603b0e3c33698e61",
     "src/routes/admin/editor-components.ts": "2e232604c682630799976b4034156ba657f81dc2b5fdc1560a518c15b2d6d088",
@@ -9455,7 +9455,12 @@
         "public/editor-v2/core/site-motion-policy.d.ts",
         "public/editor-v2/core/design-tokens.js",
         "public/assets/sanci-route-arrival.js",
-        "src/core/site-presentation.ts"
+        "src/core/site-presentation.ts",
+        "src/core/chatbot-overlay.ts",
+        "src/index.ts",
+        "public/chatbot-overlay.html",
+        "public/chatbot-overlay.css",
+        "public/chatbot-overlay.js"
       ],
       "test_candidates": [
         "public/editor-v2/tests/motion.test.js",
@@ -9480,7 +9485,10 @@
         "tests/browser/creator-site-motion-policy.test.mjs",
         "tests/browser/sanci-route-arrival.test.mjs",
         "tests/browser/editor-sanci-route-shell.test.js",
-        "tests/browser/editor-sanci-fixed-shell.test.js"
+        "tests/browser/editor-sanci-fixed-shell.test.js",
+        "tests/chatbot-overlay.test.js",
+        "tests/browser/chatbot-overlay.test.js",
+        "tests/browser/creator-overlay-motion.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",

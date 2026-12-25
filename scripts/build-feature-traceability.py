@@ -589,6 +589,10 @@ add_editor_scope(['EDT-039','EDT-040'],
 add_editor_scope(['DSN-001','DSN-002','DSN-004','SET-001','SET-002'],
     ['public/editor-v2/core/design-tokens.js','public/editor-v2/core/site-motion-policy.js','public/assets/admin-design.js','src/core/site-presentation.ts','src/routes/admin/presentation.ts','src/core/site-scoped-settings.ts'],
     ['tests/site-presentation.test.js','tests/web013-site-scoped-settings.test.js','tests/browser/creator-site-motion-policy.test.mjs','tests/browser/sanci-route-arrival.test.mjs'])
+# D-06 M4 exact existing authenticated OBS browser-alert motion inheritance.
+add_editor_scope(['EDT-040','OBS-005'],
+    ['src/core/chatbot-overlay.ts','src/index.ts','public/chatbot-overlay.html','public/chatbot-overlay.css','public/chatbot-overlay.js','public/editor-v2/core/site-motion-policy.js'],
+    ['tests/chatbot-overlay.test.js','tests/browser/chatbot-overlay.test.js','tests/browser/creator-overlay-motion.test.mjs'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():
