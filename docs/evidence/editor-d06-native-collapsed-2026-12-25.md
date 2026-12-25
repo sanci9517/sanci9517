@@ -12,3 +12,10 @@
 ## Release gates
 - On fresh exact closed #12 baseline all 49 modified runtime/test files byte-match the tested candidate; final combined actual isolated three Creator fixtures 3/3 PASS. Independent public browser 2/2; full Editor807/807, cache22/22, backend9/9. Plan22/22, source mapping396/396, typecheck, pinned Wrangler dry-run, migration safety gate and diff check PASS.
 - Production preflight SELECT pages45/published40/media47/font1/0079 marker1/submissions0; rows_read185, rows_written0, changes0. No production data writes. Live source SHA checks pending exact rollout.
+
+## Exact production and hosted CI — 2026-12-25 18:33 CET
+- Runtime `669f00a4c2d249eeb03a575c7b6d1a562ddeb4e3`, tree `e6aae8985fc0705974421e94f5ebd04789a41506`, parent `32a6d64c67e981548206f38b9203c0e95921ded4`; normal fast-forward.
+- Cloudflare build `2741b92e-38e1-49a4-8f60-1b5a858096a6` SUCCESS stopped 17:22:55.719Z, deployment `d9aacb7e-3b87-48c0-a35e-8d0ce53f53d5`, version `021e4968-0d64-4d72-b1fa-c50f3924fb00` 100% current at 17:33Z. Health HTTP200, all five local/live SHA256 match: renderer 90c51639cc6e32ea0e3e3fa8c77d875fda3062fb3ee32a44524e6521b20b1c8c, app e2bf8959d27ccb0e6f300749bafcc2085d7102e45b1edf1d266fc53ed24b582f, state styles ab349f2ccdfa9a4c4a0a1a111cf49b4709f8972f0776d53cb8d46bfe644094fb, Editor index 73acd38c3d1072b3f6c817f43a654fd4f85c293cea30bb81ca8f09c4e513708f, visual page 142ea88899029a9902be8df906d9d9a4a93ebecb05f6b0639039544e81926651; both shells yts=2.
+- Postflight SELECT same 45/40/47/1/1/0, rows_read185, rows_written0, changes0. No production data writes or provider calls, no additional cost.
+- Six exact workflows SUCCESS: [Editor](https://github.com/sanci9517/sanci9517/actions/runs/51821156369), Plan 51821156286, Audit 51821156289, F0 51821156326, Twitch 51821156348, Production smoke 51821156282. All 17 Editor jobs SUCCESS; core 160208185162 and shard11 160208185479 step9 SUCCESS, actual three Creator fixtures.
+- Scoped native collapsed state delivered. EDT-039 PARTIAL; D-06 remains OPEN/NOT CERTIFIED. Next separate Form hierarchy/public parity fix.
