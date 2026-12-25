@@ -218,3 +218,15 @@ test("OBS source reuses published motion policy, halves native amplitude and pre
  await page.emulateMedia({reducedMotion:"reduce"});response=next();await page.clock.runFor(3200);await response;await page.waitForFunction(()=>document.querySelector("#message").textContent==="Jutalom beváltva!");
  assert.equal((await frames()).length,2);assert.equal(await page.locator("#alert").isVisible(),true);assert.ok(calls.length>=4);assert.deepEqual(errors,[]);
 });
+
+
+test("adaptive source resolves only local bounded processor availability and leaves alerts functional",async t=>{
+ const {page,navigate,respond,errors,others}=await browserFixture(t);
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ await page.addInitScript(()=>{Object.defineProperty(navigator,'hardwareConcurrency',{value:2,configurable:true});globalThis.nativeCalls=0;const native=Element.prototype.animate;Element.prototype.animate=function(...args){if(this.id==='alert')globalThis.nativeCalls++;return native.apply(this,args)}});
+ const now=Date.now();respond(async()=>({status:200,json:{...payload([event("follow",now-100,now+60000)]),motionPolicy:"adaptive"}}));
+ await navigate();await page.locator("#alert").waitFor({state:"visible"});
+ assert.equal(await page.locator("#message").textContent(),"Új követés!");
+ assert.equal(await page.locator("html").getAttribute("data-creator-motion-policy"),"static");
+ assert.equal(await page.evaluate(()=>globalThis.nativeCalls),0);assert.deepEqual(errors,[]);assert.deepEqual(others,[]);
+});

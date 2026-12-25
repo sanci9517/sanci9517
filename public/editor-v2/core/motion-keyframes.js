@@ -1,4 +1,4 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=v';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=y';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
 // this implementation deliberately has no dependency, retained fill or unbounded repeats.
@@ -18,9 +18,11 @@ const fail = message => { throw new Error(`Kulcskockás animáció: ${message}`)
 export const MOTION_KEYFRAME_LIMITS = Object.freeze({ minFrames: 2, maxFrames: 8, maxNodes: 64,
   minDuration: 120, maxDuration: 2000, maxDelay: 1000 });
 export const MOTION_KEYFRAME_EASINGS = Object.freeze(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.22,1,0.36,1)', 'custom','spring-soft','spring-firm','spring-snap']);
-export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'in-view-replay', 'scroll-progress','on-click']);
+export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'in-view-replay', 'scroll-progress','sticky-release','on-click']);
 export const MOTION_CLICK_LIMITS=Object.freeze({maxDuration:800,maxOffset:16,minScale:.9,maxScale:1.1,maxRotate:5});
 export const isClickMotionNode=node=>['button','link'].includes(node?.type);
+export const isStickyMotionNode=node=>node?.type==='sticky';
+export const isScrollMotionTrigger=trigger=>trigger==='scroll-progress'||trigger==='sticky-release';
 export const MOTION_CURVE_DEFAULTS = Object.freeze({ x1:0.22, y1:1, x2:0.36, y2:1 });
 export const MOTION_PLAYBACK_DIRECTIONS = Object.freeze(['normal','reverse','alternate','alternate-reverse']);
 export const MOTION_MAX_ITERATIONS = 4;
@@ -77,7 +79,7 @@ export function defaultClickMotionKeyframes(){
 }
 export function validateMotionTimeline(timeline) {
   // Inspect the data descriptor rather than invoking an untrusted accessor.
-  const scroll = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'trigger')?.value === 'scroll-progress';
+  const scroll = record(timeline) && isScrollMotionTrigger(Object.getOwnPropertyDescriptor(timeline,'trigger')?.value);
   const custom = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'easing')?.value === 'custom';
   const playback = record(timeline)&&own(timeline,'playback');
   const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[]), ...(playback?['playback']:[])];
@@ -340,6 +342,7 @@ export function validateMotionKeyframes(node) {
   if (!node?.metadata || !own(node.metadata, 'motionKeyframes')) return;
   if (node.type === 'root') fail('az oldal gyökere nem animálható.');
   validateScopes(node.metadata.motionKeyframes);
+  if(!isStickyMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='sticky-release'))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');
   if(!isClickMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-click'))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
 }
 export function validatePageMotionKeyframes(page) {
@@ -371,7 +374,7 @@ export function resolveMotionKeyframes(node, device = 'desktop') {
 // explicitly turn custom timeline off, including inherited desktop motion.
 export function patchMotionKeyframes(node, device, value) {
   if (!DEVICES.includes(device) || node?.type === 'root') fail('nem támogatott elem/eszköz.');
-  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');}
+  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');}
   const metadata = { ...(node?.metadata || {}) };
   let scopes = { version: 1 };
   if (own(metadata, 'motionKeyframes')) {
@@ -508,7 +511,7 @@ const MAX_LAYOUT_DEPTH=128;
 // before any animation writes. The offset chain intentionally ignores all CSS
 // transforms, including authored transforms. Sticky/fixed contexts have no
 // stable viewport-crossing layout anchor and remain static in this mode.
-export function measureMotionScrollAnchor(element, doc, win, cache={styles:new Map(),rects:new Map()}) {
+export function measureMotionScrollAnchor(element, doc, win, cache={styles:new Map(),rects:new Map()},stickyRelease=false) {
   if (!element?.isConnected || !doc?.documentElement || !win || element.closest?.('[hidden]')) return null;
   const viewportHeight=doc.documentElement.clientHeight||win.innerHeight,viewportWidth=doc.documentElement.clientWidth||win.innerWidth;
   if (!finite(viewportHeight)||!finite(viewportWidth)||viewportHeight<=0||viewportWidth<=0) return null;
@@ -550,6 +553,31 @@ export function measureMotionScrollAnchor(element, doc, win, cache={styles:new M
     if(!rect||rect.right<=0||rect.left>=viewportWidth||rect.bottom<=0||rect.top>=viewportHeight)return null;
     const elementStyle=styleOf(element);
     if(elementStyle.display==='none'||elementStyle.visibility==='hidden'||elementStyle.visibility==='collapse')return null;
+    if(stickyRelease){
+      // A native sticky element must be visibly pinned in its ordinary
+      // block containing container. Offset geometry ignores the animated
+      // transform; never measure the animated bounding rectangle.
+      const parent=element.parentElement,stickyTop=Number.parseFloat(elementStyle.top);
+      if(!parent||parent===doc.body||parent===doc.documentElement||elementStyle.position!=='sticky'||elementStyle.bottom!=='auto'||
+        !/^\d+(?:\.\d+)?px$/.test(elementStyle.top)||!finite(stickyTop)||Math.abs(rect.top-stickyTop)>2||
+        Number.parseFloat(elementStyle.marginTop)!==0||Number.parseFloat(elementStyle.marginBottom)!==0)return null;
+      const parentStyle=styleOf(parent),parentRect=rectOf(parent);
+      if(parentStyle.display!=='block'||!parentRect||parent.clientHeight<=element.offsetHeight)return null;
+      let ancestor=parent,seen=new Set();
+      while(ancestor){
+        if(seen.has(ancestor)||seen.size>=MAX_LAYOUT_DEPTH)return null;seen.add(ancestor);
+        const style=styleOf(ancestor);
+        if(['fixed','sticky'].includes(style.position)||style.display==='none'||style.transform!=='none'||
+          ancestor!==doc.body&&ancestor!==doc.documentElement&&(clipping(style.overflowX)||clipping(style.overflowY)))return null;
+        ancestor=ancestor.parentElement;
+      }
+      const paddingBottom=Number.parseFloat(parentStyle.paddingBottom);
+      if(!finite(paddingBottom))return null;
+      const gap=parentRect.top+parent.clientTop+parent.clientHeight-paddingBottom-stickyTop-element.offsetHeight;
+      if(!finite(gap)||gap<0)return null;
+      return {top:gap,viewportHeight};
+    }
+
     let visible={left:Math.max(0,rect.left),top:Math.max(0,rect.top),right:Math.min(viewportWidth,rect.right),bottom:Math.min(viewportHeight,rect.bottom)};
     let cursor=element,seen=new Set();
     while(cursor){
@@ -621,7 +649,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     const cache={styles:new Map(),rects:new Map()},samples=[];
     // Read phase: offset geometry is unaffected by any native effect.
     for(const [element,entry] of scrollEntries){
-      const anchor=root.contains(element)&&!element.contains(doc.activeElement)&&!entry.failed?measureMotionScrollAnchor(element,doc,win,cache):null;
+      const anchor=root.contains(element)&&!element.contains(doc.activeElement)&&!entry.failed?measureMotionScrollAnchor(element,doc,win,cache,entry.timeline.trigger==='sticky-release'):null;
       const progress=anchor?motionScrollProgress(anchor.top,anchor.viewportHeight,entry.timeline.scrollRange):null;
       samples.push({element,entry,progress});
     }
@@ -699,7 +727,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     if(timeline.trigger==='on-click'){
       if(isClickMotionNode(node)&&node.accessibility?.decorative!==true&&element.matches('button,a[href]')&&
         MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral)))clickEntries.set(element,timeline);
-    }else if(timeline.trigger==='scroll-progress'){
+    }else if(isScrollMotionTrigger(timeline.trigger)){
       const effect=MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
       if(effect)scrollEntries.set(element,{timeline:clone(timeline),animation:null,failed:false});
     }else if(timeline.trigger==='in-view-replay'){

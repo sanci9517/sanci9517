@@ -1,6 +1,6 @@
-import {renderNamedMotionPresetLibrary} from './named-motion-presets.js?v=20261222-res013-font-registry-v2&yts=v';
-import { defaultMotionKeyframes, defaultClickMotionKeyframes, isClickMotionNode, MOTION_CLICK_LIMITS, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS,
-  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=v';
+import {renderNamedMotionPresetLibrary} from './named-motion-presets.js?v=20261222-res013-font-registry-v2&yts=y';
+import { defaultMotionKeyframes, defaultClickMotionKeyframes, isClickMotionNode, isStickyMotionNode, isScrollMotionTrigger, MOTION_CLICK_LIMITS, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS,
+  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=y';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -240,7 +240,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     try {
       // Validate before replacing anything: failed imports must leave every
       // previous typed value and selection untouched.
-      const imported=importMotionTimelinePreset(transferText.value);if(imported.trigger==='on-click'&&!isClickMotionNode(node))throw new Error('Kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
+      const imported=importMotionTimelinePreset(transferText.value);if(imported.trigger==='sticky-release'&&!isStickyMotionNode(node))throw new Error('Sticky feloldás csak a Sticky elemhez tartozhat.');if(imported.trigger==='on-click'&&!isClickMotionNode(node))throw new Error('Kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
       cancelMarkerDrag();draft=imported;selectedFrameIndices.clear();draw();
       reportTransfer('Az idővonal betöltve a helyi piszkozatba. Még nincs alkalmazva.');
       report('Importált, még nem alkalmazott idővonal.');
@@ -253,7 +253,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     if(disabled||panel.isConnected===false)return;cancelMarkerDrag();draft=timeline;selectedFrameIndices.clear();draw();report('Gyári minta betöltve; még nincs alkalmazva.');
   }});
   if(typeof namedPresetsApi==='function')panel.append(renderNamedMotionPresetLibrary({api:namedPresetsApi,expectedOwner:namedPresetsOwner,onOwnerChanged:onNamedOwnerChanged,isCurrent,disabled,readDraft:()=>readTransferDraft?.(),onLoad:timeline=>{
-    if(disabled||panel.isConnected===false||isCurrent?.()!==true)throw new Error('A kijelölés megváltozott.');if(timeline.trigger==='on-click'&&!isClickMotionNode(node))throw new Error('Kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');cancelMarkerDrag();draft=timeline;selectedFrameIndices.clear();draw();report('Saját minta betöltve; még nincs alkalmazva.');
+    if(disabled||panel.isConnected===false||isCurrent?.()!==true)throw new Error('A kijelölés megváltozott.');if(timeline.trigger==='sticky-release'&&!isStickyMotionNode(node))throw new Error('Sticky feloldás csak a Sticky elemhez tartozhat.');if(timeline.trigger==='on-click'&&!isClickMotionNode(node))throw new Error('Kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');cancelMarkerDrag();draft=timeline;selectedFrameIndices.clear();draw();report('Saját minta betöltve; még nincs alkalmazva.');
   }}));
   panel.append(gallery,transfer,body,status);
 
@@ -286,7 +286,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     readTransferDraft=null;exportButton.disabled=true;
     if (!draft) return;
     const timing = create('div', '', 'motion-keyframes-timing');
-    const triggerOptions=[['on-load', 'Egyszer, betöltéskor'], ['in-view', 'Egyszer, láthatóvá váláskor'], ['in-view-replay', 'Ismét, visszagörgetéskor'], ['scroll-progress', 'Görgetési pozícióhoz kötve']];if(isClickMotionNode(node))triggerOptions.push(['on-click','Kattintáskor (natív aktiválás)']);
+    const triggerOptions=[['on-load', 'Egyszer, betöltéskor'], ['in-view', 'Egyszer, láthatóvá váláskor'], ['in-view-replay', 'Ismét, visszagörgetéskor'], ['scroll-progress', 'Görgetési pozícióhoz kötve']];if(isStickyMotionNode(node))triggerOptions.push(['sticky-release','Sticky feloldás előtt']);if(isClickMotionNode(node))triggerOptions.push(['on-click','Kattintáskor (natív aktiválás)']);
     const trigger=select(triggerOptions,draft.trigger,disabled);
     const duration = numeric(draft.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration, 1, disabled);
     const delay = numeric(draft.delay, 0, MOTION_KEYFRAME_LIMITS.maxDelay, 1, disabled);
@@ -310,10 +310,11 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     body.append(timing,scrollHelp,replayHelp,clickHelp,playbackHelp,curve.element,segmentHelp);
     const syncCurve=()=>curve.sync(easing.value==='custom');
     syncCurve();
-    let scrollMode=draft.trigger==='scroll-progress',clickMode=draft.trigger==='on-click',delayless=scrollMode||clickMode,legacyDelay=delayless?0:draft.delay;
+    let scrollMode=isScrollMotionTrigger(draft.trigger),clickMode=draft.trigger==='on-click',delayless=scrollMode||clickMode,legacyDelay=delayless?0:draft.delay;
     const opacityInputs=[];
+    const normalScrollHelp=scrollHelp.textContent;
     const syncTrigger=()=>{
-      const nextScroll=trigger.value==='scroll-progress',nextClick=trigger.value==='on-click',nextDelayless=nextScroll||nextClick;
+      const nextScroll=isScrollMotionTrigger(trigger.value),nextClick=trigger.value==='on-click',nextDelayless=nextScroll||nextClick;
       if(nextDelayless&&!delayless){legacyDelay=delay.valueAsNumber;delay.value='0';}
       else if(!nextDelayless&&delayless)delay.value=String(Number.isFinite(legacyDelay)?legacyDelay:0);
       scrollMode=nextScroll;clickMode=nextClick;delayless=nextDelayless;
@@ -321,6 +322,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       duration.max=String(clickMode?MOTION_CLICK_LIMITS.maxDuration:MOTION_KEYFRAME_LIMITS.maxDuration);
       for(const input of opacityInputs)input.min=String(clickMode?1:scrollMode?MOTION_SCROLL_MIN_OPACITY:0);
       durationField.firstElementChild.textContent=scrollMode?'Előnézet időtartama · ms':'Egy lejátszás · ms';
+      scrollHelp.textContent=trigger.value==='sticky-release'?'A natívan rögzített Sticky elem feloldását megelőző távolság a szülő alsó szélétől, a nézet magasságának százalékában. Csak normál blokk szülőben, felső rögzítéssel; a szülő és az ősei túlcsordulása legyen látható, ne legyenek transzformálva. A feloldáskor a semleges állapot visszaáll; fókusznál és csökkentett mozgásnál nincs hatás.':normalScrollHelp;
       for(const field of [startField,endField,scrollHelp]){field.hidden=!scrollMode;field.style.display=scrollMode?'':'none';}
       for(const field of [iterationsField,directionField,playbackHelp]){field.hidden=delayless;field.style.display=delayless?'none':'';}
       clickHelp.hidden=!clickMode;clickHelp.style.display=clickMode?'':'none';
@@ -379,7 +381,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       }
     };
     const read = () => {
-      const scroll=trigger.value==='scroll-progress',click=trigger.value==='on-click',count=Number(iterations.value),playDirection=direction.value;
+      const scroll=isScrollMotionTrigger(trigger.value),click=trigger.value==='on-click',count=Number(iterations.value),playDirection=direction.value;
       return {trigger:trigger.value,duration:duration.valueAsNumber,delay:scroll||click?0:delay.valueAsNumber,
         ...(scroll?{scrollRange:{start:start.valueAsNumber,end:end.valueAsNumber}}:{}),easing:easing.value,
         ...(easing.value==='custom'?{curve:curve.read()}:{}),

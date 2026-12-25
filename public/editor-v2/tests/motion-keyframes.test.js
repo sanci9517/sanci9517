@@ -923,3 +923,24 @@ test('typed damped spring profiles have distinct finite native easing, exact mar
  assert.ok(times[0]>times[1]&&times[1]>times[2]);
  const invalid={...defaultMotionKeyframes(),easing:'linear(0,1.5,1)'};assert.throws(()=>validateMotionTimeline(invalid));
 });
+
+test('sticky release admits the bounded scroll schema only for typed Sticky nodes',async()=>{
+ const {defaultMotionKeyframes,validateMotionTimeline,patchMotionKeyframes,validateMotionKeyframes,resolveMotionKeyframes}=await import('../core/motion-keyframes.js');
+ const timeline={...defaultMotionKeyframes(),trigger:'sticky-release',duration:600,delay:0,scrollRange:{start:90,end:0}};
+ assert.doesNotThrow(()=>validateMotionTimeline(timeline));
+ const node={type:'sticky',metadata:{}};node.metadata=patchMotionKeyframes(node,'desktop',timeline);
+ assert.doesNotThrow(()=>validateMotionKeyframes(node));assert.equal(resolveMotionKeyframes(node,'mobile').timeline.trigger,'sticky-release');
+ assert.throws(()=>patchMotionKeyframes({type:'text',metadata:{}},'desktop',timeline));assert.throws(()=>validateMotionKeyframes({...node,type:'text'}));
+ assert.throws(()=>validateMotionTimeline({...timeline,delay:1}));assert.throws(()=>validateMotionTimeline({...timeline,playback:{iterations:2,direction:'normal'}}));
+ assert.throws(()=>validateMotionTimeline({...timeline,scrollRange:{start:5,end:0}}));
+});
+
+test('new Sticky drawn from default palette command is genuinely authored and sticky by default',async()=>{
+ const {createEditorState,activePage}=await import('../core/state.js');
+ const {execute}=await import('../core/commands.js');
+ const {resolveNodeStyle}=await import('../core/canvas-engine.js');
+ const state=createEditorState();
+ execute(state,{type:'element.add',payload:{type:'sticky'}});
+ const node=activePage(state).nodes[state.selection.primaryId];
+ assert.equal(node.metadata.contentVersion,1);assert.equal(resolveNodeStyle(node,'desktop').position,'sticky');assert.equal(resolveNodeStyle(node,'mobile').position,'sticky');
+});

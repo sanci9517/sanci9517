@@ -1,8 +1,8 @@
 import {parseLottieVector,LOTTIE_VECTOR_LIMITS} from './lottie-vector.js?v=20261225-vector-v1';
 import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=v';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=y';
 const ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MAX_RENDERERS=4;
+export const LOTTIE_RENDER_LIMIT=4;
 const PLAYER_PATH='/assets/vendor/lottie-light-5.13.0/lottie.min.js';
 const PLAYER_INTEGRITY='sha256-lYhDK+wwyO+CALrEpn2KqtiBBHvCpsn6Yk2Q7JZAJBA=';
 let playerPromise;
@@ -66,7 +66,7 @@ export function mountLottieVectors(root,{editor=false,privateMedia=editor,scope=
  };
  const hosts=[...root.querySelectorAll('[data-lottie-asset-id]')];
  if(typeof win.IntersectionObserver==='function')observer=new win.IntersectionObserver(records=>{for(const r of records){const entry=entries.find(x=>x.host===r.target);if(!entry)continue;entry.visible=r.isIntersecting;if(entry.visible){if(entry.ready&&!editor&&entry.autoplay&&!entry.played&&play(entry))markPlayed(entry);else void load(entry)}else if(entry.running)stop(entry)}},{rootMargin:'0px'});
- for(const host of hosts.slice(0,MAX_RENDERERS)){
+ for(const host of hosts.slice(0,LOTTIE_RENDER_LIMIT)){
   const id=host.dataset.lottieAssetId,container=host.querySelector('[data-lottie-frame]'),button=host.querySelector('[data-lottie-play]'),status=host.querySelector('[data-lottie-status]');
   if(!ASSET_ID.test(id||'')||!container||!button||!status)continue;
   const nodeId=host.closest('[data-node-id]')?.dataset.nodeId;const key=nodeId?nodeId+':'+id:'';
@@ -74,7 +74,7 @@ export function mountLottieVectors(root,{editor=false,privateMedia=editor,scope=
   const click=event=>{event.preventDefault();event.stopPropagation();if(!runnable(entry))return;entry.pendingPlay=true;if(entry.ready){entry.pendingPlay=false;if(play(entry))markPlayed(entry)}else void load(entry)};
   entry.click=click;syncControl(entry);button.addEventListener('click',click);entries.push(entry);observer?.observe(host);
  }
- for(const host of hosts.slice(MAX_RENDERERS)){const status=host.querySelector('[data-lottie-status]'),button=host.querySelector('[data-lottie-play]');if(status)status.textContent='Az animációs megjelenítési keret betelt.';if(button)button.hidden=true}
+ for(const host of hosts.slice(LOTTIE_RENDER_LIMIT)){const status=host.querySelector('[data-lottie-status]'),button=host.querySelector('[data-lottie-play]');if(status)status.textContent='Az animációs megjelenítési keret betelt.';if(button)button.hidden=true}
  const stopAll=()=>{for(const entry of entries){entry.pendingPlay=false;stop(entry)}};
  const visibility=()=>{if(doc.hidden)stopAll()};
  const reduceChange=()=>{if(reduce.matches)stopAll();for(const entry of entries)syncControl(entry)};

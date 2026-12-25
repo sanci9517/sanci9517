@@ -1,5 +1,5 @@
-import {SITE_MOTION_POLICIES} from '../editor-v2/core/site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=v';
-import {TOKEN_SPECS,defaultTokens,normalizeTokens,tokenValue,applyTokenVariables} from '../editor-v2/core/design-tokens.js?v=20261222-res013-font-registry-v2&yts=v';
+import {SITE_MOTION_POLICIES} from '../editor-v2/core/site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=y';
+import {TOKEN_SPECS,defaultTokens,normalizeTokens,tokenValue,applyTokenVariables} from '../editor-v2/core/design-tokens.js?v=20261222-res013-font-registry-v2&yts=y';
 const $=selector=>document.querySelector(selector);
 const creatorScope=$('main')?.dataset.creatorScope;
 const sessionEndpoint=creatorScope?creatorScope+'/session':'/api/auth/session';
@@ -56,7 +56,7 @@ function controls(){
       else {input=document.createElement('input');input.type='text';input.maxLength=80}
       input.id=id;input.value=tokenValue(tokens,id);input.addEventListener(['font','shadow','motion-policy'].includes(spec.kind)?'change':'input',()=>change(id,input.value,input));
       if(spec.kind==='color'){const picker=document.createElement('input');picker.type='color';picker.value=/^#[\da-f]{6}$/i.test(input.value)?input.value:'#7047eb';picker.setAttribute('aria-label',spec.label+' színválasztó');picker.oninput=()=>{input.value=picker.value;change(id,input.value,input)};inputs.append(picker)}
-      inputs.append(input);const help=document.createElement('small');help.textContent=spec.kind==='motion-policy'?'Külön mentés és publikálás szükséges. A finom mód felezi a natív elmozdulásokat, a csökkentett mozgás mindig elsőbbséget élvez.':spec.kind==='length'?'Példa: 16px vagy 1rem. Csak az ehhez a közös értékhez kapcsolt mezők változnak.':'Az Editorban a mező Közös stílus választójával kapcsolhatod hozzá az elemeket.';row.append(label,inputs,help);section.append(row);
+      inputs.append(input);const help=document.createElement('small');help.textContent=spec.kind==='motion-policy'?'Külön mentés és publikálás szükséges. A finom mód felezi az elmozdulásokat. Az automatikus kímélő mód helyben statikus megjelenítésre vált, ha a böngésző legfeljebb két elérhető processzort jelez vagy lassú kijelzőfrissítést támogat; nem küld eszközadatot. A csökkentett mozgás mindig elsőbbséget élvez.':spec.kind==='length'?'Példa: 16px vagy 1rem. Csak az ehhez a közös értékhez kapcsolt mezők változnak.':'Az Editorban a mező Közös stílus választójával kapcsolhatod hozzá az elemeket.';row.append(label,inputs,help);section.append(row);
     }
     host.append(section);
   }

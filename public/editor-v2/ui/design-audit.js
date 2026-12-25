@@ -1,4 +1,4 @@
-import {auditPageDesign} from '../core/design-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=v';
+import {auditPageDesign} from '../core/design-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=y';
 
 const LABELS=Object.freeze({error:'Hiba',warning:'Figyelmeztetés',info:'Tájékoztatás'});
 const DEVICES=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'});

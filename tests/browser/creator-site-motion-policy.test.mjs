@@ -73,25 +73,25 @@ test('EDT-040 site authored static motion preference is tenant scoped and separa
   accounts.push({slug,ctx,p,cssId,nativeId,modalId});
  }
  const visitorContext=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1366,height:900},reducedMotion:'no-preference'});
- await visitorContext.addInitScript(ids=>{const original=Element.prototype.animate;globalThis.nativeMotionCalls=0;Element.prototype.animate=function(...args){const result=original.apply(this,args);if(ids.includes(this.getAttribute('data-node-id'))){globalThis.nativeMotionCalls++;result.pause()}return result;};},accounts.map(f=>f.nativeId));
+ await visitorContext.addInitScript(ids=>{Object.defineProperty(navigator,'hardwareConcurrency',{value:8,configurable:true});const original=Element.prototype.animate;globalThis.nativeMotionCalls=0;Element.prototype.animate=function(...args){const result=original.apply(this,args);if(ids.includes(this.getAttribute('data-node-id'))){globalThis.nativeMotionCalls++;result.pause()}return result;};},accounts.map(f=>f.nativeId));
  const visitor=await visitorContext.newPage();visitor.setDefaultTimeout(15000);
- const publicState=async(f,expected)=>{
-  assert.equal((await visitor.goto(origin+'/'+f.slug)).status(),200);
-  const css=visitor.locator('.visual-editor-node[data-node-id="'+f.cssId+'"]'),native=visitor.locator('.visual-editor-node[data-node-id="'+f.nativeId+'"]');await native.waitFor();
-  assert.equal(await visitor.locator('#content-canvas').getAttribute('data-creator-motion-policy'),expected);
+ const publicState=async(f,expected,page=visitor)=>{
+  assert.equal((await page.goto(origin+'/'+f.slug)).status(),200);
+  const css=page.locator('.visual-editor-node[data-node-id="'+f.cssId+'"]'),native=page.locator('.visual-editor-node[data-node-id="'+f.nativeId+'"]');await native.waitFor();
+  assert.equal(await page.locator('#content-canvas').getAttribute('data-creator-motion-policy'),expected);
   if(expected==='static'){
    assert.equal(await css.evaluate(el=>getComputedStyle(el).animationName),'none');
-   assert.equal(await visitor.evaluate(()=>globalThis.nativeMotionCalls),0);
+   assert.equal(await page.evaluate(()=>globalThis.nativeMotionCalls),0);
    assert.equal(await native.evaluate(el=>el.getAnimations().length),0);
-   const m=visitor.locator('.visual-editor-node[data-node-id="'+f.modalId+'"]'),trigger=m.locator('[data-creator-modal-open]'),dialog=m.locator('dialog');await trigger.click();
+   const m=page.locator('.visual-editor-node[data-node-id="'+f.modalId+'"]'),trigger=m.locator('[data-creator-modal-open]'),dialog=m.locator('dialog');await trigger.click();
    assert.equal(await dialog.evaluate(el=>el.open&&el.matches(':modal')&&!el.inert),true);
    assert.equal(await dialog.evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
-   await visitor.keyboard.press('Escape');assert.equal(await dialog.evaluate(el=>el.open),false);assert.equal(await trigger.evaluate(el=>document.activeElement===el),true);
+   await page.keyboard.press('Escape');assert.equal(await dialog.evaluate(el=>el.open),false);assert.equal(await trigger.evaluate(el=>document.activeElement===el),true);
 
-  }else if(await visitor.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)){
-   assert.equal(await css.evaluate(el=>getComputedStyle(el).animationName),'none');assert.equal(await visitor.evaluate(()=>globalThis.nativeMotionCalls),0);
+  }else if(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)){
+   assert.equal(await css.evaluate(el=>getComputedStyle(el).animationName),'none');assert.equal(await page.evaluate(()=>globalThis.nativeMotionCalls),0);
   }else{
-   await visitor.waitForFunction(()=>globalThis.nativeMotionCalls>0);
+   await page.waitForFunction(()=>globalThis.nativeMotionCalls>0);
    assert.equal(await css.evaluate(el=>getComputedStyle(el).animationName),'sanci-entry-left');
    if(expected==='subtle'){
     const first=await native.evaluate(el=>el.getAnimations()[0].effect.getKeyframes()[0]);assert.match(first.transform,/translate\(0px, 6px\)/);assert.ok(Math.abs(Number(first.opacity)-.7)<1e-5);
@@ -115,5 +115,18 @@ test('EDT-040 site authored static motion preference is tenant scoped and separa
  await p.locator('#publish').click();await dialog.waitFor();await dialog.getByRole('button',{name:'Stílusok közzététele',exact:true}).click();await p.locator('#status').getByText('A közös webhelystílusok publikálva.',{exact:true}).waitFor();
  await publicState(accounts[0],'subtle');await publicState(accounts[1],'system');
  await visitor.emulateMedia({reducedMotion:'reduce'});await publicState(accounts[1],'system');await publicState(accounts[0],'subtle');
+ const limited=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1366,height:900},reducedMotion:'no-preference'});
+ await limited.addInitScript(ids=>{Object.defineProperty(navigator,'hardwareConcurrency',{value:2,configurable:true});const original=Element.prototype.animate;globalThis.nativeMotionCalls=0;Element.prototype.animate=function(...args){const result=original.apply(this,args);if(ids.includes(this.getAttribute('data-node-id'))){globalThis.nativeMotionCalls++;result.pause()}return result;};},accounts.map(f=>f.nativeId));
+ const low=await limited.newPage();low.setDefaultTimeout(15000);
+ await p.getByLabel('Webhely animációi',{exact:true}).selectOption('adaptive');
+ await p.locator('#save').click();await p.locator('#status').getByText('Piszkozat mentve. Az élő oldalak változatlanok.',{exact:true}).waitFor();
+ await publicState(accounts[0],'subtle',low);
+ await p.locator('#publish').click();await dialog.waitFor();await dialog.getByRole('button',{name:'Stílusok közzététele',exact:true}).click();await p.locator('#status').getByText('A közös webhelystílusok publikálva.',{exact:true}).waitFor();
+ await low.setViewportSize({width:390,height:844});await publicState(accounts[0],'static',low);
+ assert.equal(await low.evaluate(()=>JSON.parse(document.getElementById('creator-snapshot').textContent).tokens.motion.policy),'adaptive','visitor fallback never changes authored snapshot');
+ await publicState(accounts[1],'system',low);
+ await visitor.emulateMedia({reducedMotion:'no-preference'});await publicState(accounts[0],'system');await publicState(accounts[1],'system');
+ await p.reload();assert.equal(await p.getByLabel('Webhely animációi',{exact:true}).inputValue(),'adaptive','visitor cannot persist its resolved policy');
+ await low.close();await limited.close();
 
 });

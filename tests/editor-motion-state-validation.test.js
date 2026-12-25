@@ -255,3 +255,17 @@ test('container-responsive rules respect native layout admission and exact Save/
  const doc=structuredClone(state.document);edit(doc.pages[pageId].nodes[nodeId]);assert.notEqual(validateDraftStructure(doc,pageId),null);assert.notEqual(validatePublishDocument(doc,pageId),null);
  }
 });
+
+test('Sticky release motion passes typed Save and Publish only on Sticky elements; unsafe scroll range rejects atomically',()=>{
+ const state=createEditorState();
+ execute(state,{type:'element.add',payload:{type:'sticky',authored:true}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;
+ const timeline={...defaultMotionKeyframes(),trigger:'sticky-release',scrollRange:{start:90,end:0}};
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'desktop',value:timeline}});
+ const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId];edit(node,node.metadata.motionKeyframes.desktop);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before)};
+ check(()=>{},null);
+ check(node=>node.type='container','INVALID_MOTION_KEYFRAMES');
+ check((_,v)=>v.scrollRange.end=95,'INVALID_MOTION_KEYFRAMES');
+ check((_,v)=>v.delay=100,'INVALID_MOTION_KEYFRAMES');
+ check((_,v)=>v.frames[0].opacity=0,'INVALID_MOTION_KEYFRAMES');
+});

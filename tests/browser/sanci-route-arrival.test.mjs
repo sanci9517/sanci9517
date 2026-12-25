@@ -117,7 +117,10 @@ test('EDT-040 canonical SANCI authored header arrival runs only after successful
  await visitor.reload();await ready();await go('/');assert.equal((await evidence())[0].frames[0].opacity,.8);
  tokens.motion.policy='static';r=await ctx.request.put(origin+'/api/admin/presentation',{headers,data:{expectedRevision:1,tokens,publish:true}});assert.equal(r.status(),200,await r.text());
  await visitor.reload();await ready();await go('/rolam/');assert.deepEqual(await evidence(),[]);
- tokens.motion.policy='system';r=await ctx.request.put(origin+'/api/admin/presentation',{headers,data:{expectedRevision:2,tokens,publish:true}});assert.equal(r.status(),200,await r.text());
+ tokens.motion.policy='adaptive';r=await ctx.request.put(origin+'/api/admin/presentation',{headers,data:{expectedRevision:2,tokens,publish:true}});assert.equal(r.status(),200,await r.text());
+ await visitor.addInitScript(()=>Object.defineProperty(navigator,'hardwareConcurrency',{value:2,configurable:true}));
+ await visitor.reload();await ready();assert.equal(await visitor.locator('#content-canvas').getAttribute('data-creator-motion-policy'),'static');assert.equal(await header.getAttribute('data-creator-motion-policy'),'static');await go('/');assert.deepEqual(await evidence(),[],'adaptive low processor availability suppresses even the native route arrival');
+ tokens.motion.policy='system';r=await ctx.request.put(origin+'/api/admin/presentation',{headers,data:{expectedRevision:3,tokens,publish:true}});assert.equal(r.status(),200,await r.text());
  row=await DB.prepare('SELECT content_json FROM pages WHERE id=?').bind(about).first();const aboutRoot=JSON.parse(row.content_json).pages[about].rootId;await editor.locator('#pageSelect').selectOption(about);await selectEffect('none',aboutRoot);await save(false);
  row=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=?').bind(about).first();assert.equal(JSON.parse(row.content_json).pages[about].metadata.viewTransition,'none');assert.equal(JSON.parse(row.published_content_json).pages[about].metadata.viewTransition,'nav-fade');
  await visitor.goto(origin+'/');await ready();await go('/rolam/');assert.equal((await evidence()).length,1);

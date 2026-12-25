@@ -248,6 +248,7 @@ test('overlay inherits only its own published typed Brand Kit motion policy in t
  let res=await get(a.token);assert.equal(res.status,200);let body=await res.json();assert.equal(body.motionPolicy,'subtle');assert.deepEqual(body.events,[ownEvent]);assert.deepEqual(body.settings,DEFAULT_CHATBOT_OVERLAY_SETTINGS);assert.doesNotMatch(JSON.stringify(body),/do-not-project|private-site-name|site-alpha|site-other/);
  res=await get(b.token,other);body=await res.json();assert.equal(body.motionPolicy,'system');assert.deepEqual(body.events,[otherEvent]);
  put(SITE,document(SITE,'static'));assert.equal((await(await get(a.token)).json()).motionPolicy,'static');
+ put(SITE,document(SITE,'adaptive'));assert.equal((await(await get(a.token)).json()).motionPolicy,'adaptive');
  put(SITE,document(SITE,null));assert.equal((await(await get(a.token)).json()).motionPolicy,'system','draft choice is not public');
  put(SITE,document(other,'subtle'));assert.equal((await(await get(a.token)).json()).motionPolicy,'static','mismatched stored owner fails safe');
  put(SITE,document(SITE,'unsafe-value'));assert.equal((await(await get(a.token)).json()).motionPolicy,'static','invalid value fails safe');
@@ -260,5 +261,5 @@ test('overlay inherits only its own published typed Brand Kit motion policy in t
 
 test('OBS browser source uses the current module and stylesheet cache version and shared site policy',()=>{
  const html=readFileSync(new URL('../public/chatbot-overlay.html',import.meta.url),'utf8'),js=readFileSync(new URL('../public/chatbot-overlay.js',import.meta.url),'utf8');
- assert.match(html,/chatbot-overlay\.css\?v=4/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=4"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v1/);
+ assert.match(html,/chatbot-overlay\.css\?v=4/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=5"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v2/);
 });

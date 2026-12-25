@@ -53,6 +53,8 @@ test('fixed routes use the shared authored shell without page loading, duplicate
  assert.equal(await requests.filter(path=>path.startsWith('/api/public/pages')).length,pageRequestsBefore*2,'same existing provider behavior, no second page loader');
  assert.ok(requests.some(path=>path==='/api/public/presentation'));
  motionPolicy='static';await visitor.emulateMedia({reducedMotion:'no-preference'});await visitor.reload();await header.waitFor();await footer.waitFor();assert.equal(await header.getAttribute('data-creator-motion-policy'),'static');assert.equal(await footer.getAttribute('data-creator-motion-policy'),'static');assert.equal(await visitor.locator('main#main').innerHTML(),originalMain);
+ motionPolicy='adaptive';await visitor.addInitScript(()=>Object.defineProperty(navigator,'hardwareConcurrency',{value:2,configurable:true}));
+ await visitor.reload();await header.waitFor();await footer.waitFor();await visitor.waitForLoadState('networkidle');assert.equal(await header.getAttribute('data-creator-motion-policy'),'static');assert.equal(await footer.getAttribute('data-creator-motion-policy'),'static');assert.equal(await visitor.locator('main#main').innerHTML(),originalMain);
  await visitor.setViewportSize({width:390,height:900});await header.locator('summary').waitFor();await header.locator('summary').click();
  assert.equal(await header.locator('details').evaluate(element=>element.open),true);assert.equal(await header.getByRole('link',{name:'Egyedi kapcsolat'}).isVisible(),true);
  const menu=await header.locator('.sanci-shell-menu-content').boundingBox();assert.ok(menu&&menu.x>=-1&&menu.x+menu.width<=391,JSON.stringify(menu));

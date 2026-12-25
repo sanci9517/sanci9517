@@ -1,5 +1,5 @@
 export type MotionDevice = 'desktop'|'tablet'|'mobile';
-export type MotionTrigger = 'on-load'|'in-view'|'in-view-replay'|'scroll-progress'|'on-click';
+export type MotionTrigger = 'on-load'|'in-view'|'in-view-replay'|'scroll-progress'|'sticky-release'|'on-click';
 export type MotionScrollRange = {start:number;end:number};
 export type MotionEasing = 'linear'|'ease'|'ease-in'|'ease-out'|'ease-in-out'|'cubic-bezier(0.22,1,0.36,1)'|'custom'|'spring-soft'|'spring-firm'|'spring-snap';
 export type MotionTrackKey = 'opacity'|'x'|'y'|'scale'|'rotate';
@@ -9,7 +9,7 @@ export type MotionSegment = {easing:Exclude<MotionEasing,'custom'>;curve?:never}
 export type MotionDirection = 'normal'|'reverse'|'alternate'|'alternate-reverse';
 export type MotionPlayback = {iterations:number;direction:MotionDirection};
 export type MotionTimeline = {duration:number;delay:number;frames:MotionFrame[]} & MotionSegment &
-  ({trigger:'on-load'|'in-view'|'in-view-replay';scrollRange?:never;playback?:MotionPlayback}|{trigger:'scroll-progress';scrollRange:MotionScrollRange;playback?:never}|{trigger:'on-click';delay:0;scrollRange?:never;playback?:never});
+  ({trigger:'on-load'|'in-view'|'in-view-replay';scrollRange?:never;playback?:MotionPlayback}|{trigger:'scroll-progress'|'sticky-release';scrollRange:MotionScrollRange;playback?:never}|{trigger:'on-click';delay:0;scrollRange?:never;playback?:never});
 export type MotionKeyframeScopes = {version:1; desktop?:MotionTimeline|null; tablet?:MotionTimeline|null; mobile?:MotionTimeline|null};
 export const MOTION_KEYFRAME_LIMITS:Readonly<{minFrames:number;maxFrames:number;maxNodes:number;minDuration:number;maxDuration:number;maxDelay:number}>;
 export const MOTION_KEYFRAME_EASINGS:readonly MotionEasing[];
@@ -49,7 +49,7 @@ export function motionTimelineMarkers(timeline:MotionTimeline):Array<{offset:num
 export function motionTimelineEasing(timeline:MotionTimeline):string;
 export function playMotionKeyframes(element:unknown,timeline:MotionTimeline):NativeMotionAnimation|null;
 export function motionScrollProgress(top:unknown,viewportHeight:unknown,range:unknown):number|null;
-export function measureMotionScrollAnchor(element:unknown,doc:unknown,win:unknown,cache?:{styles:Map<unknown,unknown>;rects:Map<unknown,unknown>}):{top:number;viewportHeight:number}|null;
+export function measureMotionScrollAnchor(element:unknown,doc:unknown,win:unknown,cache?:{styles:Map<unknown,unknown>;rects:Map<unknown,unknown>},stickyRelease?:boolean):{top:number;viewportHeight:number}|null;
 export function mountPublishedMotionKeyframes(root:unknown,page:unknown,device?:MotionDevice):()=>void;
 
 export type MotionFrameEditOperation = 'insert-largest'|'insert-after'|'duplicate-after'|'earlier'|'later'|'remove';
@@ -62,3 +62,6 @@ export function motionFrameBatchOffsetBounds(timeline:unknown,indices:readonly n
 export function editMotionFrameBatch(timeline:MotionTimeline,indices:readonly number[],operation:MotionFrameBatchOperation,value?:number):{timeline:MotionTimeline;indices:number[]}|null;
 export function seekMotionKeyframeAnimation(animation:unknown,timeline:MotionTimeline,percent:number):boolean;
 export function motionKeyframeProgress(animation:unknown,timeline:MotionTimeline):number;
+
+export function isStickyMotionNode(node:unknown):boolean;
+export function isScrollMotionTrigger(trigger:unknown):boolean;

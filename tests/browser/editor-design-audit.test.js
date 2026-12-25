@@ -65,6 +65,12 @@ test('real Chromium design-check panel announces counts, filters, keyboard jumps
   await page.evaluate(()=>{window.model={...window.model,id:'other-page'}});
   await page.getByRole('button',{name:'Ugrás az elemhez: Hivatkozás'}).click();
   assert.match(await status.textContent(),/nem érhető el/);assert.equal((await page.evaluate(()=>window.jumps)).length,1);
+  const motionParent=createNode('section',{name:'Animált szakasz',parentId:model.rootId,style:{animationName:'sanci-entry-rise'}});
+  const motionChild=createNode('text',{name:'Animált gyermek',parentId:motionParent.id,props:{text:'Motion'},style:{animationName:'sanci-entry-scale'},responsive:{tablet:{animationName:'none'},mobile:{}}});
+  motionParent.children=[motionChild.id];
+  await page.evaluate(({original,root,parent,child})=>{window.model.id=original;window.model.nodes[parent.id]=parent;window.model.nodes[child.id]=child;window.model.nodes[root].children.push(parent.id);window.modelBefore=JSON.stringify(window.model);},{original:model.id,root:model.rootId,parent:motionParent,child:motionChild});
+  await page.getByRole('button',{name:'Újraellenőrzés'}).click();const motionRow=list.getByRole('listitem').filter({hasText:'Animált gyermek'});await motionRow.waitFor();assert.match(await motionRow.textContent(),/összeadódó mozgást/);assert.match(await motionRow.textContent(),/Asztali/);assert.doesNotMatch(await motionRow.textContent(),/Tablet|Mobil/);
+  const motionJump=motionRow.getByRole('button',{name:'Ugrás az elemhez: Animált gyermek'});await motionJump.focus();await page.keyboard.press('Enter');assert.deepEqual(await page.evaluate(()=>window.jumps),[[link.id,'missing-anchor'],[motionChild.id,'nested-motion-risk']]);assert.equal(await page.evaluate(()=>JSON.stringify(window.model)),await page.evaluate(()=>window.modelBefore));
   assert.deepEqual(unexpectedRequests,[]);assert.deepEqual(outsideRequests,[]);assert.deepEqual(errors,[]);
 });
 

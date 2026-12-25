@@ -122,3 +122,21 @@ test('actual scoped one-key storage preserves unrelated site settings, Brand Kit
  assert.equal((await(await live()).json()).data.tokens.colors.primary,'#112233');assert.equal((await(await live(false,'','other')).json()).data.tokens.motion.policy,'system');
  assert.equal(db.prepare("SELECT count(*) n FROM site_scoped_settings WHERE site_id='site-default'").get().n,1);
 });
+
+test('adaptive motion stays a bounded stored author preference, never a visitor device report',async t=>{
+ const {visitorMotionPolicy,visitorMotionTokens}=await import('../public/editor-v2/core/site-motion-policy.js');
+ const {admin,live}=await fixture(t);const tokens=defaultTokens();tokens.motion.policy='adaptive';
+ const low={navigator:{hardwareConcurrency:2},matchMedia:()=>({matches:false})};
+ const high={navigator:{hardwareConcurrency:8},matchMedia:()=>({matches:false})};
+ assert.equal(visitorMotionPolicy(tokens,low),'static');assert.equal(visitorMotionPolicy(tokens,high),'system');
+ assert.equal(visitorMotionPolicy(tokens,{navigator:{hardwareConcurrency:1.5}}),'system');
+ assert.equal(visitorMotionPolicy(tokens,{navigator:{hardwareConcurrency:8},matchMedia:()=>({matches:true})}),'static');
+ assert.equal(visitorMotionPolicy(tokens,undefined),'system');assert.equal(visitorMotionPolicy(tokens,{get navigator(){throw Error('unavailable')}}),'system');
+ assert.equal(visitorMotionTokens(tokens,low).motion.policy,'static');assert.equal(tokens.motion.policy,'adaptive');
+ assert.equal(visitorMotionPolicy({motion:{policy:'subtle'}},{get navigator(){throw Error('must not inspect')}}),'subtle');
+ assert.equal((await admin({expectedRevision:0,tokens,publish:false})).status,200);
+ assert.equal((await(await live()).json()).data.tokens.motion.policy,'system');
+ assert.equal((await admin({expectedRevision:1,tokens,publish:true})).status,200);
+ assert.equal((await(await live()).json()).data.tokens.motion.policy,'adaptive');
+ assert.equal((await(await live(false,'','other')).json()).data.tokens.motion.policy,'system');
+});

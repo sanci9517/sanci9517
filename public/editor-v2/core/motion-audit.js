@@ -1,0 +1,30 @@
+// Advisory, local Page Model review. Counts possible work, not measured FPS,
+// layout-shift scores, actual concurrency, or photosensitivity compliance.
+import {resolveMotionKeyframes} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=y';
+import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=y';
+import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=y';
+import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=y';
+import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=y';
+export const MOTION_AUDIT_BUDGET=Object.freeze({desktop:12,tablet:10,mobile:8,lottie:LOTTIE_RENDER_LIMIT});
+const transformNames=new Set(['sanci-entry-rise','sanci-entry-scale','sanci-entry-drop','sanci-entry-left','sanci-entry-right','sanci-entry-shrink','sanci-entry-tilt','sanci-entry-flip','sanci-entry-fold','sanci-entry-pulse','sanci-entry-bounce','sanci-entry-wiggle','sanci-entry-nudge']);
+function rapidOpacity(timeline){
+ const frames=timeline.frames;let changes=0;
+ for(let i=1;i<frames.length;i++)if(Math.abs(frames[i].opacity-frames[i-1].opacity)>=.65&&(frames[i].offset-frames[i-1].offset)*timeline.duration/100<=100)changes++;
+ return changes*(timeline.playback?.iterations||1)>=3;
+}
+export function motionAuditFacts(node,device,style){
+ const timeline=resolveMotionKeyframes(node,device).timeline;
+ const named=typeof style.animationName==='string'&&style.animationName!=='none'&&MOTION_STYLE_OPTIONS.animationName.includes(style.animationName)&&(!isTextRevealName(style.animationName)||isTextRevealNodeType(node.type))&&(!isSvgVectorName(style.animationName)||isSvgVectorNodeType(node.type));
+ const autoTimeline=Boolean(timeline&&timeline.trigger!=='on-click');
+ const outer=timeline?autoTimeline&&timeline.frames.some(f=>f.x!==0||f.y!==0||f.scale!==1||f.rotate!==0):named&&transformNames.has(style.animationName);
+ const p=isAuthoredContent(node)?contentProperties(node):null;
+ const vector=Boolean(p&&node.type==='lottie'&&!lottieIssue('lottie',p));
+ const video=Boolean(p&&node.type==='video'&&p.autoplay===true&&p.muted===true);
+ const carousel=Boolean(p&&node.type==='carousel'&&p.autoRotate===true&&Array.isArray(p.items)&&p.items.length>1);
+ const sponsor=Boolean(p&&node.type==='sponsor'&&['marquee','loop'].includes(p.sponsorLayout)&&Array.isArray(p.items)&&p.items.length>1);
+ const automatic=(timeline?autoTimeline:named)||vector&&p.playMode==='inView'||video||carousel||sponsor;
+ // A source-driven video with no authored frame reserve may reflow after
+ // metadata; this flags a possibility, not a measured CLS score.
+ const reserved=typeof style.height==='string'&&/^[1-9]\d*(?:\.\d+)?(?:px|rem|vh|dvh|svh)$/.test(style.height)||typeof style.aspectRatio==='string'&&/^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?$/.test(style.aspectRatio);
+ return {automatic:Boolean(automatic),outer:Boolean(outer),vector,rapid:Boolean(autoTimeline&&!['scroll-progress','sticky-release'].includes(timeline.trigger)&&rapidOpacity(timeline)),layoutRisk:video&&!reserved};
+}

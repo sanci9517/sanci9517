@@ -79,6 +79,17 @@ test('M4 real two verified hosts inherit only published Brand Kit motion in auth
  await emit(sites[1],'sub');await pages[1].waitForFunction(()=>document.querySelector('#message')?.textContent==='Feliratkozás!');
  assert.deepEqual(await pages[1].evaluate(()=>globalThis.overlayMotion),[[{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0px)'}]]);
  assert.equal(await pages[0].locator('html').getAttribute('data-creator-motion-policy'),'subtle');
+ tokens.motion.policy='adaptive';await savePresentation(env,sites[1],accounts[1].user,{expectedRevision:3,tokens,publish:true});
+ await pages[1].evaluate(()=>Object.defineProperty(navigator,'hardwareConcurrency',{value:2,configurable:true}));
+ await emit(sites[1],'follow');await pages[1].waitForFunction(()=>document.querySelector('#message')?.textContent==='Új követés!');
+ assert.equal(await pages[1].locator('html').getAttribute('data-creator-motion-policy'),'static');
+ assert.equal((await pages[1].evaluate(()=>globalThis.overlayMotion)).length,1);
+ const adaptive=await ctx.request.get(origins[1]+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+accounts[1].grant.token}});
+ assert.equal((await adaptive.json()).motionPolicy,'adaptive','local resolver never changes server policy');
+ await pages[1].evaluate(()=>Object.defineProperty(navigator,'hardwareConcurrency',{value:8,configurable:true}));
+ await emit(sites[1],'reward');await pages[1].waitForFunction(()=>document.querySelector('#message')?.textContent==='Jutalom beváltva!');
+ assert.equal(await pages[1].locator('html').getAttribute('data-creator-motion-policy'),'system');
+ assert.equal((await pages[1].evaluate(()=>globalThis.overlayMotion)).length,2);
  await pages[0].emulateMedia({reducedMotion:'reduce'});await emit(sites[0],'reward');await pages[0].waitForFunction(()=>document.querySelector('#message')?.textContent==='Jutalom beváltva!');
  assert.equal((await pages[0].evaluate(()=>globalThis.overlayMotion)).length,1);
  await DB.prepare("UPDATE chatbot_overlay_tokens SET revoked_at_ms=? WHERE site_id=? AND overlay_id='main'").bind(Date.now(),sites[1]).run();

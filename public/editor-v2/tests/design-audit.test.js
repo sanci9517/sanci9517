@@ -186,3 +186,26 @@ test("bound form readiness diagnostics identify the actionable layer without mut
  assert.equal(find(run({formStatus:"published",currentVersion:1,publishedVersion:1}),node,"form-not-published"),undefined);
  assert.deepEqual(page,before);
 });
+
+
+test('motion design diagnostics are responsive, bounded and do not claim measured performance',()=>{
+ const page=createPage();authored(page,'heading',{text:'Cím',level:'1'});
+ const parent=add(page,'section',{style:{animationName:'sanci-entry-rise'}});
+ const child=add(page,'text',{props:{text:'Nested'},style:{animationName:'sanci-entry-scale'},responsive:{tablet:{animationName:'none'},mobile:{}}},parent.id);
+ const rapid=add(page,'text',{props:{text:'Rapid'},metadata:{motionKeyframes:{version:1,desktop:{trigger:'on-load',duration:320,delay:0,easing:'linear',frames:[0,25,50,75,100].map((offset,i)=>({offset,opacity:i%2?0:1,x:0,y:0,scale:1,rotate:0}))}}}});
+ const video=authored(page,'video',{src:'https://example.test/a.webm',autoplay:true,muted:true},{style:{height:'auto'}});
+ const stable=authored(page,'video',{src:'https://example.test/b.webm',autoplay:true,muted:true},{style:{height:'280px'}});
+ for(let i=0;i<8;i++)add(page,'text',{props:{text:'Motion'},style:{animationName:'sanci-entry-fade'},visibility:{desktop:false,tablet:false,mobile:true}});
+ for(let i=0;i<5;i++)authored(page,'lottie',{assetId:'11111111-1111-4111-8111-111111111111',ariaLabel:'Vektor',playMode:'manual'},{visibility:{desktop:true,tablet:true,mobile:false}});
+ const before=JSON.stringify(page),report=auditPageDesign(page);
+ assert.deepEqual(find(report,child,'nested-motion-risk').devices,['desktop']);
+ assert.ok(find(report,rapid,'rapid-opacity-risk'));
+ assert.ok(find(report,video,'motion-layout-shift-risk'));assert.equal(find(report,stable,'motion-layout-shift-risk'),undefined);
+ const budget=report.issues.find(i=>i.code==='motion-work-budget');assert.deepEqual(budget.devices,['mobile']);assert.match(budget.message,/nem teljesítménymérés/);
+ const vectors=report.issues.find(i=>i.code==='lottie-render-budget');assert.deepEqual(vectors.devices,['desktop','tablet']);
+ assert.equal(JSON.stringify(page),before);
+ // Hidden descendants and a manual click-only keyframe never increase automatic work.
+ const hidden=add(page,'section',{visibility:{desktop:false,tablet:false,mobile:false}});
+ for(let i=0;i<20;i++)add(page,'text',{style:{animationName:'sanci-entry-rise'}},hidden.id);
+ assert.deepEqual(auditPageDesign(page).issues.find(i=>i.code==='motion-work-budget').devices,['mobile']);
+});

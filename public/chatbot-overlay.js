@@ -1,4 +1,4 @@
-import {siteMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './editor-v2/core/site-motion-policy.js?v=20261225-overlay-motion-v1';
+import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './editor-v2/core/site-motion-policy.js?v=20261225-overlay-motion-v2';
 "use strict";
 (() => {
   const token = location.hash.slice(1);
@@ -19,7 +19,7 @@ import {siteMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './editor-v
   let motionPolicy='system',appearanceAnimation=null;
   function cancelAppearance(){try{appearanceAnimation?.cancel()}catch{}appearanceAnimation=null}
   function updateMotion(raw){
-    const value=raw===undefined?'system':typeof raw==='string'&&Object.hasOwn(SITE_MOTION_POLICIES,raw)?siteMotionPolicy({motion:{policy:raw}}):'static';
+    const value=raw===undefined?'system':typeof raw==='string'&&Object.hasOwn(SITE_MOTION_POLICIES,raw)?visitorMotionPolicy({motion:{policy:raw}},window):'static';
     if(value!==motionPolicy)cancelAppearance();motionPolicy=value;document.documentElement.dataset.creatorMotionPolicy=value;
   }
   function showAppearance(){

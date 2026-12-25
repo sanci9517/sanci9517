@@ -985,8 +985,8 @@ test('native compatible SVG outline morph interpolates actual path geometry thro
 test('all four compatible native SVG glyphs morph continuously rather than jumping, and unsupported shapes remain static',async t=>{
  const f=await fixture(t),p=await f.browser.newPage();await p.goto(f.origin+'/editor-v2/index.html');await p.locator('.node').first().waitFor();
  const results=await p.evaluate(async()=>{
-  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=v');
-  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=v');
+  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=y');
+  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=y');
   const style={animationName:'sanci-entry-svg-morph',animationDuration:'800ms',animationTimingFunction:'linear'};
   return ['star','heart','check','play','calendar'].map(icon=>{
    const wrap=document.createElement('div');wrap.innerHTML=renderOutlineIcon(icon,'2');document.body.append(wrap);const surface=wrap.firstElementChild,path=surface.querySelector('path'),rest=getComputedStyle(path).d,plan=svgDrawPlan({type:'icon',props:{icon,iconVariant:'outline'}},style,null);
@@ -1026,4 +1026,25 @@ test('typed damped spring timing previews real native progress and persists glob
  await page.locator('#save').click();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));assert.equal(f.writes.at(-1).publish,false);const timeline=f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop;assert.equal(timeline.easing,'spring-firm');assert.deepEqual(timeline.frames.slice(0,-1).map(row=>row.segment.easing),['spring-soft','spring-snap']);assert.equal(f.published.nodes[f.headingId].metadata.motionKeyframes,undefined);
  await page.reload();panel=await selectInspector(page,heading,{layerId:f.headingId});assert.equal(await panel.locator(field('easing')).inputValue(),'spring-firm');assert.equal(await frame(0).locator(field('segmentEasing')).inputValue(),'spring-soft');
  await page.locator('#publish').click();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));assert.equal(f.writes.at(-1).publish,true);f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:1440,height:900}});await visitor.bringToFront();await visitor.goto(f.origin+'/p/keyframes');const publicNode=visitor.locator(`.creator-node[data-node-id="${f.headingId}"]`);await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${id}"]`)?.getAnimations().some(a=>a.constructor.name==='Animation'),f.headingId);assert.deepEqual(await publicNode.evaluate(read),actual);await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${id}"]`)?.getAnimations().length===0,f.headingId);assert.equal((await baseline(publicNode)).opacity,'0.5');
+});
+
+test('EDT-040 Sticky release trigger appears only on Sticky Inspector; authored range survives Save/reload and separate public snapshot',async t=>{
+ const f=await fixture(t);const state=createEditorState(f.draft),rootId=activePage(state).rootId;
+ execute(state,{type:'element.add',payload:{type:'section',authored:true,parentId:rootId,name:'Sticky parent'}});
+ const parentId=state.selection.primaryId;Object.assign(activePage(state).nodes[parentId].style,{display:'block',height:'1500px'});
+ execute(state,{type:'element.add',payload:{type:'sticky',authored:true,parentId,name:'Sticky target'}});
+ const stickyId=state.selection.primaryId;Object.assign(activePage(state).nodes[stickyId].style,{position:'sticky',top:'80px',height:'100px'});
+ Object.assign(f.draft,state.document);
+ const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',err=>errors.push(err.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');const sticky=editor.locator('.node[data-node-id="'+stickyId+'"]');let panel=await selectInspector(editor,sticky,{layerId:stickyId});
+ await panel.locator(selector('new')).click();await panel.locator(field('trigger')).selectOption('sticky-release');
+ assert.equal(await panel.locator(field('delay')).isDisabled(),true);assert.match(await panel.locator('[data-motion-scroll-help]').textContent(),/Sticky elem feloldását/);
+ await panel.locator(field('scrollStart')).fill('90');await panel.locator(field('scrollEnd')).fill('0');await panel.locator(selector('apply')).click();
+ await editor.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.dataset.motionKeyframes==='1',stickyId);
+ assert.equal(await sticky.evaluate(el=>el.getAnimations().length),0);
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ const timeline=f.draft.pages[f.pageId].nodes[stickyId].metadata.motionKeyframes.desktop;assert.equal(timeline.trigger,'sticky-release');assert.deepEqual(timeline.scrollRange,{start:90,end:0});assert.equal(f.published.nodes[stickyId],undefined);
+ await editor.reload();panel=await selectInspector(editor,sticky,{layerId:stickyId});assert.equal(await panel.locator(field('trigger')).inputValue(),'sticky-release');assert.equal(await panel.locator(field('scrollEnd')).inputValue(),'0');
+ const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]');panel=await selectInspector(editor,heading,{layerId:f.headingId});await panel.locator(selector('new')).click();assert.equal(await panel.locator(field('trigger')).locator('option[value="sticky-release"]').count(),0);
+ f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:1366,height:900},reducedMotion:'reduce'});visitor.on('pageerror',err=>errors.push(err.message));await visitor.goto(f.origin+'/p/keyframes');const live=visitor.locator('[data-node-id="'+stickyId+'"]');await live.waitFor();assert.equal(await live.getAttribute('data-motion-keyframes'),'1');assert.equal(await live.evaluate(el=>el.getAnimations().length),0);assert.deepEqual(errors,[]);
 });
