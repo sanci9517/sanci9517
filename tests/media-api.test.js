@@ -47,6 +47,7 @@ async function fixture(t) {
   db.exec(readFileSync(new URL("../scripts/pending/0076_media_rights_metadata.sql",import.meta.url),"utf8"));
   db.exec(readFileSync(new URL("../scripts/pending/0077_media_rights_lifecycle.sql",import.meta.url),"utf8"));
   db.exec(readFileSync(new URL("../scripts/pending/0078_media_asset_caption.sql",import.meta.url),"utf8"));
+  db.exec(readFileSync(new URL("../scripts/pending/0079_media_font_face_descriptors.sql",import.meta.url),"utf8"));
   db.exec("CREATE TABLE media_retention_requests(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,asset_id TEXT NOT NULL,object_key TEXT NOT NULL,state TEXT NOT NULL,requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,not_before TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,attempt_count INTEGER NOT NULL DEFAULT 0,last_error TEXT,UNIQUE(site_id,asset_id)); CREATE INDEX idx_media_retention_status_page ON media_retention_requests(site_id,requested_at DESC,id DESC);");
   for (const role of ["editor","viewer"]) {
     db.prepare("INSERT INTO users VALUES (?,?,?,?,1)").run(role,role+"@test.local",role,role);
@@ -109,6 +110,7 @@ async function fixture(t) {
     if(opts.retentionRequest)url.searchParams.set("retentionRequest","1");
     if(opts.retentionStatus)url.searchParams.set("retentionStatus","1");
     if(opts.organization)url.searchParams.set("organization","1");
+    if(opts.fontDescriptor)url.searchParams.set("fontDescriptor","1");
     if(opts.collectionId)url.searchParams.set("collectionId",opts.collectionId);
     if(opts.folderId!==undefined)url.searchParams.set("folderId",opts.folderId);
     if(opts.tagId)url.searchParams.set("tagId",opts.tagId);
@@ -148,12 +150,24 @@ test("WOFF2 font uploads are signature-checked private site assets",async t=>{
   assert.equal(asset.mimeType,"font/woff2");
   assert.equal(asset.name,"inter-latin.woff2");
   assert.equal(asset.sizeBytes,woff2.byteLength);
+  assert.equal(asset.fontWeight,"400");
+  assert.equal(asset.fontStyle,"normal");
   const row=f.db.prepare("SELECT id,site_id,object_key,mime_type,size_bytes FROM media WHERE id=?").get(asset.id);
   assert.equal(row.site_id,"site-default");
   assert.equal(row.mime_type,"font/woff2");
   assert.deepEqual(f.files.get(row.object_key),woff2);
   const listed=await f.call("GET","editor",null,{mime:"font/woff2"});
   assert.deepEqual((await listed.json()).data.assets.map(item=>item.id),[asset.id]);
+  const savedWeight=await f.call("PATCH","editor",{fontWeight:"300 700"},{id:asset.id});
+  assert.equal((await savedWeight.json()).data.fontWeight,"300 700");
+  const savedStyle=await f.call("PATCH","editor",{fontStyle:"italic"},{id:asset.id});
+  assert.equal((await savedStyle.json()).data.fontStyle,"italic");
+  assert.equal((await f.call("PATCH","editor",{fontWeight:"700 300"},{id:asset.id})).status,400);
+  assert.equal((await f.call("PATCH","editor",{fontWeight:"101 1001"},{id:asset.id})).status,400);
+  assert.equal((await f.call("PATCH","editor",{fontStyle:"oblique"},{id:asset.id})).status,400);
+  const descriptor=await f.call("GET","editor",null,{id:asset.id,fontDescriptor:true});
+  assert.deepEqual((await descriptor.json()).data,{id:asset.id,fontWeight:"300 700",fontStyle:"italic"});
+  assert.equal((await f.call("GET","viewer",null,{id:asset.id,fontDescriptor:true})).status,403);
   const privateAsset=await f.call("GET","editor",null,{id:asset.id});
   assert.equal(privateAsset.status,200);
   assert.equal(privateAsset.headers.get("Content-Type"),"font/woff2");
@@ -170,10 +184,15 @@ test("WOFF2 font uploads are signature-checked private site assets",async t=>{
     .run("font-page","site-default",null,1,JSON.stringify(published),"{}","Font page","font-page");
   assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}`),f.env,"site-default",asset.id)).status,200,
     "the exact font token on a published visible site node authorizes public font delivery");
+  const publicDescriptor=await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}?fontDescriptor=1`),f.env,"site-default",asset.id);
+  assert.equal(publicDescriptor.status,200);
+  assert.deepEqual((await publicDescriptor.json()).data,{id:asset.id,fontWeight:"300 700",fontStyle:"italic"});
   published.pages["font-page"].nodes["font-root"].visibility=false;
   f.db.prepare("UPDATE pages SET published_content_json=? WHERE id='font-page'").run(JSON.stringify(published));
   assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}`),f.env,"site-default",asset.id)).status,404,
     "a hidden node's font token cannot authorize public font delivery");
+  assert.equal((await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}?fontDescriptor=1`),f.env,"site-default",asset.id)).status,404,
+    "font descriptor metadata cannot outlive the published visible reference");
   assert.equal((await f.call("GET","editor",null,{id:asset.id,site:"other"})).status,403);
   f.db.prepare("INSERT INTO users VALUES (?,?,?,?,1)").run("other-editor","other@test.local","Other editor","editor");
   f.db.prepare("INSERT INTO site_memberships VALUES (?,?,?,'active')").run("other","other-editor","editor");

@@ -42,5 +42,7 @@ test('font Inspector picker accepts only site WOFF2 assets and saves a stable Pa
  await page.waitForFunction(()=>window.savedFont==='media:f1234567-89ab-4cde-8fab-0123456789ab');
  assert.equal(await field.locator('select').first().inputValue(),'media:f1234567-89ab-4cde-8fab-0123456789ab');
  assert.ok(requests.some(request=>request.path==='/api/admin/media'&&request.mime==='font/woff2'),'the picker asks the site-scoped API for exact WOFF2 only');
+ const faceRule=await page.evaluate(async()=>{const {mediaFontFaceRule,normalizeMediaFontFace}=await import('/editor-v2/core/font-registry.js?v=20261222-res013-font-registry-v4');return mediaFontFaceRule('f1234567-89ab-4cde-8fab-0123456789ab','/api/admin/media?id=f1234567-89ab-4cde-8fab-0123456789ab',normalizeMediaFontFace({fontWeight:'300 700',fontStyle:'italic'}))});
+ assert.match(faceRule,/font-style:italic;font-weight:300 700/,'the shared browser registry emits the saved exact font descriptors');
  assert.deepEqual(errors,[]);
 });

@@ -31,6 +31,7 @@ type MediaRow = {
   source_url?: string; license?: string; rights_holder?: string;
   caption?: string;
   rights_expires_on?: string; rights_consent_status?: string;
+  font_weight?: string; font_style?: string;
   folder_id?: string | null; tag_ids_json?: string; collection_ids_json?: string;
 };
 
@@ -152,6 +153,7 @@ function dto(row: MediaRow) {
     sizeBytes: row.size_bytes, altText: row.alt_text, caption: row.caption ?? "", sourceUrl: row.source_url ?? "",
     license: row.license ?? "", rightsHolder: row.rights_holder ?? "",
     rightsExpiresOn: row.rights_expires_on ?? "", rightsConsentStatus: row.rights_consent_status ?? "unknown",
+    fontWeight: row.font_weight ?? "400", fontStyle: row.font_style ?? "normal",
     createdAt: row.created_at,
     archivedAt: row.archived_at, folderId: row.folder_id ?? null,
     tagIds: parseIdArray(row.tag_ids_json), collectionIds: parseIdArray(row.collection_ids_json),
@@ -709,7 +711,7 @@ async function repairMissingMedia(request: Request, env: Env, siteId: string, ur
   if (ids.length !== 1 || !MEDIA_ASSET_ID.test(ids[0]) || [...url.searchParams.keys()].some(key => key !== "repair")) return error("INVALID_MEDIA_REPAIR",400);
   const id = ids[0].toLowerCase();
   const readRow = () => env.DB.prepare(
-    "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
+    "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,font_weight,font_style,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
   ).bind(id,siteId).first<MediaRow>();
   let original: MediaRow | null;
   try { original = await readRow(); } catch { return error("MEDIA_METADATA_FAILED",503); }
@@ -799,6 +801,14 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
   };
   if (!env.MEDIA) return error("MEDIA_STORAGE_UNAVAILABLE", 503);
   const url = new URL(request.url);
+  if (url.searchParams.has("fontDescriptor")) {
+    if (request.method !== "GET" || url.searchParams.getAll("fontDescriptor").length !== 1 || url.searchParams.get("fontDescriptor") !== "1") return error("INVALID_MEDIA_FONT_FACE",400);
+    const id=url.searchParams.get("id")||"";
+    if(!MEDIA_ASSET_ID.test(id)||[...url.searchParams.keys()].some(key=>key!=="id"&&key!=="fontDescriptor"))return error("MEDIA_NOT_FOUND",404);
+    const row=await env.DB.prepare("SELECT id,mime_type,font_weight,font_style,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1").bind(id.toLowerCase(),siteId).first<MediaRow>();
+    if(!row||row.mime_type!=="font/woff2"||row.archived_at)return error("MEDIA_NOT_FOUND",404);
+    return ok({id:row.id,fontWeight:row.font_weight??"400",fontStyle:row.font_style??"normal"});
+  }
   if (url.searchParams.has("repair")) return repairMissingMedia(request,env,siteId,url,writeFence,membershipDeniedAfterRace);
   if (url.searchParams.has("organization")) return mediaOrganization(request,env,siteId,url,writeFence,membershipDeniedAfterRace);
   const retentionFlag = url.searchParams.getAll("retentionRequest");
@@ -809,7 +819,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     if (request.headers.get("Origin") !== url.origin || request.headers.get("Sec-Fetch-Site") === "cross-site") return error("INVALID_ORIGIN",403);
     const id=url.searchParams.get("id") || "";
     if (!/^[0-9a-f-]{36}$/.test(id) || url.searchParams.has("name")) return error("INVALID_RETENTION_REQUEST",400);
-    const asset=await env.DB.prepare("SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1").bind(id,siteId).first<MediaRow>();
+    const asset=await env.DB.prepare("SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,font_weight,font_style,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1").bind(id,siteId).first<MediaRow>();
     if (!asset) return error("MEDIA_NOT_FOUND",404);
     const report=await mediaUsage(request,env,siteId,id,grant.id);
     if (!report.ok) return report.status===401||report.status===403?report:error("MEDIA_USAGE_INCOMPLETE",409);
@@ -851,7 +861,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     const id = url.searchParams.get("id") || "";
     if (!MEDIA_ASSET_ID.test(id)) return new Response(null,{status:404,headers:{"Cache-Control":"private, no-store","Vary":"Cookie","X-Content-Type-Options":"nosniff"}});
     const row = await env.DB.prepare(
-      "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,created_at,archived_at FROM media WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1"
+      "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,font_weight,font_style,created_at,archived_at FROM media WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1"
     ).bind(id,siteId).first<MediaRow>();
     if (!row || context && row.archived_at || !(MEDIA_MIMES as readonly string[]).includes(row.mime_type))
       return new Response(null,{status:404,headers:{"Cache-Control":"private, no-store","Vary":"Cookie","X-Content-Type-Options":"nosniff"}});
@@ -897,7 +907,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     const id=url.searchParams.get("id") || "";
     if (!/^[0-9a-f-]{36}$/.test(id)) return error("MEDIA_NOT_FOUND",404);
     const existing=await env.DB.prepare(
-      "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
+      "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,font_weight,font_style,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
     ).bind(id,siteId).first<MediaRow>();
     if(!existing) return error("MEDIA_NOT_FOUND",404);
     const report=await mediaUsage(request,env,siteId,id,grant.id);
@@ -1105,7 +1115,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     }
     if (!/^[0-9a-f-]{36}$/.test(id)) return error("MEDIA_NOT_FOUND", 404);
     const row = await env.DB.prepare(
-      "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
+      "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,font_weight,font_style,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
     ).bind(id, siteId).first<MediaRow>();
     if (!row || context && row.archived_at || !(MEDIA_MIMES as readonly string[]).includes(row.mime_type)) {
       return error("MEDIA_NOT_FOUND", 404);
@@ -1162,7 +1172,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       const archived=(body as {archived?:unknown}).archived;
       if (typeof archived !== 'boolean') return error('INVALID_MEDIA_METADATA',400);
       const existing=await env.DB.prepare(
-        'SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1'
+        'SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,font_weight,font_style,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1'
       ).bind(id,siteId).first<MediaRow>();
       if (!existing) return error('MEDIA_NOT_FOUND',404);
       if (Boolean(existing.archived_at)===archived) return ok({id,archived,changed:false});
@@ -1199,7 +1209,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     const field=Object.keys(body as object)[0],value=(body as Record<string,unknown>)[field];
     if(typeof value!=="string")return error('INVALID_MEDIA_METADATA',400);
     const text=value.trim(),invalid=/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
-    const columns={altText:{column:"alt_text",max:500,code:"INVALID_ALT_TEXT"},caption:{column:"caption",max:500,code:"INVALID_MEDIA_CAPTION"},license:{column:"license",max:120,code:"INVALID_MEDIA_LICENSE"},rightsHolder:{column:"rights_holder",max:160,code:"INVALID_MEDIA_RIGHTS_HOLDER"},rightsExpiresOn:{column:"rights_expires_on",max:10,code:"INVALID_MEDIA_RIGHTS_EXPIRES_ON"},rightsConsentStatus:{column:"rights_consent_status",max:16,code:"INVALID_MEDIA_RIGHTS_CONSENT_STATUS"}} as const;
+    const columns={altText:{column:"alt_text",max:500,code:"INVALID_ALT_TEXT"},caption:{column:"caption",max:500,code:"INVALID_MEDIA_CAPTION"},license:{column:"license",max:120,code:"INVALID_MEDIA_LICENSE"},rightsHolder:{column:"rights_holder",max:160,code:"INVALID_MEDIA_RIGHTS_HOLDER"},rightsExpiresOn:{column:"rights_expires_on",max:10,code:"INVALID_MEDIA_RIGHTS_EXPIRES_ON"},rightsConsentStatus:{column:"rights_consent_status",max:16,code:"INVALID_MEDIA_RIGHTS_CONSENT_STATUS"},fontWeight:{column:"font_weight",max:9,code:"INVALID_MEDIA_FONT_WEIGHT"},fontStyle:{column:"font_style",max:6,code:"INVALID_MEDIA_FONT_STYLE"}} as const;
     let column:string,maximum:number,code:string;
     if(field==="sourceUrl"){
       column="source_url";maximum=2048;code="INVALID_MEDIA_SOURCE_URL";
@@ -1213,6 +1223,9 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       if(Number.isNaN(parsed.valueOf())||parsed.toISOString().slice(0,10)!==text)return error(code,400);
     }
     if(field==="rightsConsentStatus"&&!['unknown','pending','granted','not_required','revoked'].includes(text))return error(code,400);
+    if(field==="fontWeight"&&(!/^(?:[1-9]\d{0,2}|1000)(?: (?:[1-9]\d{0,2}|1000))?$/.test(text)||text.includes(" ")&&Number(text.split(" ")[0])>=Number(text.split(" ")[1])))return error(code,400);
+    if(field==="fontStyle"&&!['normal','italic'].includes(text))return error(code,400);
+    if(field.startsWith("font")&&!await env.DB.prepare("SELECT id FROM media WHERE id=? AND site_id=? AND mime_type='font/woff2' AND archived_at IS NULL LIMIT 1").bind(id.toLowerCase(),siteId).first())return error("MEDIA_NOT_FOUND",404);
     const result=await env.DB.prepare(`UPDATE media SET ${column}=? WHERE id=? AND site_id=? AND ${writeFence.sql}`).bind(text,id,siteId,...writeFence.args).run();
     if(Number(result.meta?.changes??0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("MEDIA_NOT_FOUND",404);}
     return ok({id,[field]:text});
@@ -1260,7 +1273,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
   }
   const id = await fingerprintId(siteId, bytes);
   const matching = await env.DB.prepare(
-    "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
+    "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,font_weight,font_style,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
   ).bind(id,siteId).first<MediaRow>();
   if (matching) {
     const denied=await membershipDeniedAfterRace();
@@ -1301,7 +1314,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     let existing: MediaRow | null = null;
     try {
       existing = await env.DB.prepare(
-        "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
+        "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,font_weight,font_style,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
       ).bind(id,siteId).first<MediaRow>();
     } catch {
       // If the INSERT result and ownership lookup are both uncertain, deleting
@@ -1344,7 +1357,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
   const denied=await membershipDeniedAfterRace();
   if(denied)return denied;
   return Response.json({ ok: true, data: {
-    id, name: filename, mimeType: mime, sizeBytes: bytes.byteLength, altText: "", duplicate:false,
+    id, name: filename, mimeType: mime, sizeBytes: bytes.byteLength, altText: "", fontWeight:"400",fontStyle:"normal",duplicate:false,
     previewUrl: "/api/admin/media?id=" + encodeURIComponent(id)
   } }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }
@@ -1360,7 +1373,7 @@ export async function publishedMediaRoute(request: Request, env: Env, siteId: st
   const normalizedAssetId = assetId.replace(/\/+$/, "").toLowerCase();
   if (!MEDIA_ASSET_ID.test(normalizedAssetId) || !env.MEDIA) return error("MEDIA_NOT_FOUND", 404);
   const row = await env.DB.prepare(
-    "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
+    "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,source_url,license,rights_holder,caption,rights_expires_on,rights_consent_status,font_weight,font_style,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
   ).bind(normalizedAssetId, siteId).first<MediaRow>();
   if (!row || row.archived_at || !(PUBLIC_MEDIA_MIMES as readonly string[]).includes(row.mime_type)) return error("MEDIA_NOT_FOUND", 404);
   // The owner's approved SANCI wordmark is a canonical-site public shell asset.
@@ -1395,6 +1408,10 @@ export async function publishedMediaRoute(request: Request, env: Env, siteId: st
     }
   }
   if (!allowed) return error("MEDIA_NOT_FOUND", 404);
+  if (new URL(request.url).searchParams.get("fontDescriptor") === "1") {
+    if (new URL(request.url).searchParams.getAll("fontDescriptor").length !== 1 || row.mime_type !== "font/woff2") return error("MEDIA_NOT_FOUND",404);
+    return Response.json({ok:true,data:{id:row.id,fontWeight:row.font_weight??"400",fontStyle:row.font_style??"normal"}},{headers:{"Cache-Control":"public, max-age=300, s-maxage=300"}});
+  }
   let objectSize = row.size_bytes;
   let body: ReadableStream | null = null;
   if (request.method === "HEAD") {

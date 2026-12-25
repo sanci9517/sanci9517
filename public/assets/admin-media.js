@@ -247,6 +247,20 @@ async function refresh(query = "", append = false) {
         row.append(input, save); rights.append(row);
       }
       rights.append(rightsStatus);
+      if (asset.mimeType === "font/woff2") {
+        const fontFace = document.createElement("details"); fontFace.className = "media-font-face-metadata";
+        const fontFaceSummary = document.createElement("summary"); fontFaceSummary.textContent = "Betűkészlet-változat"; fontFace.append(fontFaceSummary);
+        const weight = document.createElement("input"); weight.type = "text"; weight.maxLength = 9; weight.value = asset.fontWeight || "400"; weight.placeholder = "400 vagy 100 900"; weight.setAttribute("aria-label", asset.name + " · betűvastagság-tartomány");
+        const weightSave = document.createElement("button"); weightSave.type = "button"; weightSave.textContent = "Betűvastagság mentése";
+        const style = document.createElement("select"); style.setAttribute("aria-label", asset.name + " · betűstílus");
+        for (const [value, label] of [["normal", "Normál"], ["italic", "Dőlt"]]) { const option = document.createElement("option"); option.value = value; option.textContent = label; style.append(option); }
+        style.value = asset.fontStyle || "normal";
+        const styleSave = document.createElement("button"); styleSave.type = "button"; styleSave.textContent = "Betűstílus mentése";
+        const fontFaceStatus = document.createElement("small"); fontFaceStatus.setAttribute("role", "status"); fontFaceStatus.setAttribute("aria-live", "polite");
+        weightSave.addEventListener("click", async () => { weightSave.disabled = true; try { const result = await api("/api/admin/media?id=" + encodeURIComponent(asset.id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fontWeight: weight.value }) }); asset.fontWeight = result.fontWeight ?? weight.value.trim(); weight.value = asset.fontWeight; fontFaceStatus.textContent = "Betűvastagság mentve."; fontFaceStatus.dataset.kind = "ok"; } catch (error) { fontFaceStatus.textContent = error instanceof Error ? error.message : "A betűmetaadat mentése sikertelen."; fontFaceStatus.dataset.kind = "error"; } finally { weightSave.disabled = false; } });
+        styleSave.addEventListener("click", async () => { styleSave.disabled = true; try { const result = await api("/api/admin/media?id=" + encodeURIComponent(asset.id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fontStyle: style.value }) }); asset.fontStyle = result.fontStyle ?? style.value; fontFaceStatus.textContent = "Betűstílus mentve."; fontFaceStatus.dataset.kind = "ok"; } catch (error) { fontFaceStatus.textContent = error instanceof Error ? error.message : "A betűmetaadat mentése sikertelen."; fontFaceStatus.dataset.kind = "error"; } finally { styleSave.disabled = false; } });
+        fontFace.append(weight, weightSave, style, styleSave, fontFaceStatus); details.append(fontFace);
+      }
       const rightsNotice = document.createElement("small"); rightsNotice.className = "media-rights-notice"; rightsNotice.textContent = "A rögzített állapot belső nyilvántartás, nem hitelesíti az engedélyt. A lejárt vagy visszavont jog új publikálást tilt, de nem módosítja automatikusan az élő oldalt.";
       rights.append(rightsNotice);
       updateMetadataWarnings();

@@ -18,6 +18,9 @@ export type MediaAsset = {
   duration: number | null;
   originalName: string;
   altText: string;
+  /** CSS face metadata for WOFF2 fonts; non-font assets use the safe 400/normal defaults. */
+  fontWeight: string;
+  fontStyle: "normal" | "italic";
   title: string;
   metadata: Record<string, unknown>;
   isOrphaned: boolean;

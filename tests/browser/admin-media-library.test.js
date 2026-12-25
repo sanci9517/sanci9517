@@ -22,7 +22,8 @@ test('Admin media search, accessibility and rights metadata editing work on desk
     if(url.pathname==='/api/admin/media'&&req.method==='GET'){
       queries.push(url.searchParams.get('q')||'');
       res.setHeader('content-type','application/json');
-      return res.end(JSON.stringify({ok:true,data:{assets:[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'creator portrait.png',mimeType:'image/png',sizeBytes:512,altText:'Régi leírás',caption:'',sourceUrl:'',license:'',rightsHolder:'',rightsExpiresOn:'',rightsConsentStatus:'unknown',previewUrl:'/image.png'}]}}));
+      const font=url.searchParams.get('q')==='font';
+      return res.end(JSON.stringify({ok:true,data:{assets:font?[{id:'841c2e65-e46e-4764-b234-123456789abc',name:'creator font.woff2',mimeType:'font/woff2',sizeBytes:512,fontWeight:'400',fontStyle:'normal'}]:[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'creator portrait.png',mimeType:'image/png',sizeBytes:512,altText:'Régi leírás',caption:'',sourceUrl:'',license:'',rightsHolder:'',rightsExpiresOn:'',rightsConsentStatus:'unknown',previewUrl:'/image.png'}]}}));
     }
     if(url.pathname==='/api/admin/media'&&req.method==='PATCH'){
       let body='';for await(const chunk of req)body+=chunk;patches.push({id:url.searchParams.get('id'),body:JSON.parse(body)});
@@ -91,6 +92,16 @@ test('Admin media search, accessibility and rights metadata editing work on desk
   assert.ok(await dialog.evaluate(e=>{const r=e.getBoundingClientRect();return Math.abs(r.left+r.width/2-document.documentElement.clientWidth/2)<=2;}));
   await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('button',{name:'Használati helyek'}).evaluate(e=>e===document.activeElement),true);
+  await page.getByRole('searchbox',{name:'Keresés a médiafájlok között'}).fill('font');
+  const fontTile=page.locator('#gallery .tile').filter({hasText:'creator font.woff2'});
+  await fontTile.waitFor();
+  await fontTile.getByText('Betűkészlet-változat',{exact:true}).click();
+  await fontTile.getByRole('textbox',{name:'creator font.woff2 · betűvastagság-tartomány'}).fill('300 700');
+  await fontTile.getByRole('button',{name:'Betűvastagság mentése'}).click();
+  await fontTile.getByText('Betűvastagság mentve.',{exact:true}).waitFor();
+  await fontTile.getByLabel('creator font.woff2 · betűstílus').selectOption('italic');
+  await fontTile.getByRole('button',{name:'Betűstílus mentése'}).click();
+  await fontTile.getByText('Betűstílus mentve.',{exact:true}).waitFor();
   assert.deepEqual(patches,[
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{altText:'Alkotó félalakos portré'}},
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{caption:'Játékos a közvetítői szobában'}},
@@ -100,9 +111,12 @@ test('Admin media search, accessibility and rights metadata editing work on desk
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsExpiresOn:'2099-12-31'}},
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsConsentStatus:'granted'}},
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsConsentStatus:'revoked'}},
-   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsExpiresOn:'2020-01-01'}}
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsExpiresOn:'2020-01-01'}},
+   {id:'841c2e65-e46e-4764-b234-123456789abc',body:{fontWeight:'300 700'}},
+   {id:'841c2e65-e46e-4764-b234-123456789abc',body:{fontStyle:'italic'}}
   ]);
   assert.ok(queries.includes('portrait'));
+  assert.ok(queries.includes('font'));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile library must not create horizontal scrolling');
   await page.setViewportSize({width:1366,height:900});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop library must not create horizontal scrolling');

@@ -233,5 +233,10 @@
     "name": "0078_media_asset_caption.sql",
     "path": "scripts/pending/0078_media_asset_caption.sql",
     "sha256": "c070e43a78c4e79bc552da24c14ad686652a499a24343a83d0dda064f7ae7d6a"
+  },
+  {
+    "name": "0079_media_font_face_descriptors.sql",
+    "path": "scripts/pending/0079_media_font_face_descriptors.sql",
+    "sha256": "2fc0f9bdd421c494f76b9e3f05be864e46cab74492aa1b4ce8792a50780d1c64"
   }
 ]

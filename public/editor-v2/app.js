@@ -20,7 +20,7 @@ import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecyc
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261223-d06-root-layout-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7';
-import {collectFontAssetIds} from './core/font-registry.js?v=20261222-res013-font-registry-v3';
+import {collectFontAssetIds,mediaFontFaceRule,normalizeMediaFontFace} from './core/font-registry.js?v=20261222-res013-font-registry-v4';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261222-res013-font-registry-v2';
@@ -2097,7 +2097,8 @@ function syncSelectionBreadcrumb(){
   return command('selection.set',{ids:[id],primaryId:id});
  }});
 }
-function syncEditorFontFaces(documentModel){let sheet=document.getElementById('editor-media-font-faces');if(!sheet){sheet=document.createElement('style');sheet.id='editor-media-font-faces';document.head.append(sheet)}const creatorScope=location.pathname.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];const api=creatorScope?creatorScope+'/media':'/api/admin/media';sheet.textContent=[...collectFontAssetIds(documentModel)].map(id=>`@font-face{font-family:"creator-font-${id}";src:url("${api}?id=${id}") format("woff2");font-style:normal;font-weight:100 900;font-display:swap}`).join('')}
+const editorFontDescriptors=new Map();
+function syncEditorFontFaces(documentModel){let sheet=document.getElementById('editor-media-font-faces');if(!sheet){sheet=document.createElement('style');sheet.id='editor-media-font-faces';document.head.append(sheet)}const creatorScope=location.pathname.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];const api=creatorScope?creatorScope+'/media':'/api/admin/media';const ids=[...collectFontAssetIds(documentModel)];const css=()=>ids.map(id=>mediaFontFaceRule(id,api+'?id='+id,normalizeMediaFontFace(editorFontDescriptors.get(id)))).join('');sheet.textContent=css();for(const id of ids){if(editorFontDescriptors.has(id))continue;editorFontDescriptors.set(id,{fontWeight:'400',fontStyle:'normal',loading:true});fetch(api+'?fontDescriptor=1&id='+encodeURIComponent(id),{credentials:'same-origin',headers:{Accept:'application/json'}}).then(response=>response.ok?response.json():null).then(payload=>{const face=payload?.data;if(face?.fontWeight&&['normal','italic'].includes(face.fontStyle))editorFontDescriptors.set(id,normalizeMediaFontFace(face));else editorFontDescriptors.delete(id);if([...collectFontAssetIds(page()||{})].includes(id))sheet.textContent=css()}).catch(()=>editorFontDescriptors.delete(id))}}
 // Ordinary authored pages use the same content-box fallback as their bound
 // public renderer. Keep the viewport/artboard full-size for editor controls;
 // only its content inset and the node's stylesheet fallback change. Existing

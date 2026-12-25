@@ -52,3 +52,13 @@ export function fontFamilyStack(family){
   return entry?.fallback||'system-ui, sans-serif';
 }
 export function getFontDefinition(family){return byFamily.get(family)||null;}
+export function normalizeMediaFontFace(value){
+  const rawWeight=value&&typeof value.fontWeight==='string'?value.fontWeight.trim():'';
+  const weights=/^(?:[1-9]\d{0,2}|1000)(?: (?:[1-9]\d{0,2}|1000))?$/.test(rawWeight)&&(!rawWeight.includes(' ')||Number(rawWeight.split(' ')[0])<Number(rawWeight.split(' ')[1]));
+  return Object.freeze({fontWeight:weights?rawWeight:'400',fontStyle:value?.fontStyle==='italic'?'italic':'normal'});
+}
+export function mediaFontFaceRule(id,url,descriptor){
+  if(!fontAssetToken(id)||typeof url!=='string'||!/^\/[a-z0-9/_?=&-]+$/i.test(url))return '';
+  const face=normalizeMediaFontFace(descriptor);
+  return `@font-face{font-family:"creator-font-${id.toLowerCase()}";src:url("${url}") format("woff2");font-style:${face.fontStyle};font-weight:${face.fontWeight};font-display:swap}`;
+}

@@ -573,6 +573,11 @@ TEST_GLOBS = {
 EXACT_SOURCES['INT-013'] += ['src/core/youtube-studio.mjs','src/core/youtube-studio.d.mts','src/routes/integrations/youtube-studio.ts','public/admin-youtube-studio.html','public/admin-youtube-studio.css','public/admin-youtube-studio.js']
 EXACT_TESTS['INT-013'] = list(dict.fromkeys(EXACT_TESTS['INT-013'] + ['tests/youtube-studio.test.mjs','tests/youtube-studio-expanded.test.mjs','tests/youtube-studio-images.test.mjs','tests/youtube-studio-layout.test.mjs','tests/youtube-studio-branding.test.mjs','tests/youtube-studio-comments.test.mjs','tests/youtube-studio-bulk.test.mjs','tests/youtube-studio-media.test.mjs','tests/youtube-studio-live-analytics.test.mjs','tests/youtube-studio-live-control.test.mjs','tests/youtube-studio-upload.test.mjs','tests/youtube-studio-reports.test.mjs','tests/youtube-studio-tenant-admission.test.mjs']))
 
+# 2026-12-25 WOFF2 descriptor slice: explicit registry and public-delivery sources;
+# these mappings remain source/test candidates, not feature acceptance.
+EXACT_SOURCES['RES-013'] = SOURCES['RES'] + ['src/core/domain/contracts.ts','public/editor-v2/core/font-registry.js','public/editor-v2/app.js','public/assets/page-renderer.js','scripts/pending/0079_media_font_face_descriptors.sql','scripts/d1/manual-migrations.json','scripts/web013-migration-safety-gate.mjs']
+EXACT_TESTS['RES-013'] = ['tests/media-api.test.js','tests/media-font-face-migration.test.js','tests/web013-live-activation-contract.test.js','tests/browser/editor-font-asset-picker.test.js','tests/browser/admin-media-library.test.js','tests/editor-public-asset-cache-bust.test.js']
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

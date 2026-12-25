@@ -242,7 +242,13 @@ const mediaCaptionApplied=manualManifest.some(e=>e.name===mediaCaptionCandidate.
 if(createHash("sha256").update(mediaCaptionSql).digest("hex")!==mediaCaptionCandidate.sha256||migrations.includes(mediaCaptionCandidate.name)||!mediaCaptionSql.includes("ALTER TABLE media ADD COLUMN caption")||/\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET)\b/i.test(mediaCaptionSql))throw new Error("0078 media caption must remain exact and additive");
 if(mediaCaptionApplied){expectedNames.push(mediaCaptionCandidate.name);expectedPaths.set(mediaCaptionCandidate.name,mediaCaptionCandidate.path);if(candidateManifest.some(e=>e.name===mediaCaptionCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===mediaCaptionCandidate.name))!==JSON.stringify(mediaCaptionCandidate))throw new Error("0078 verified manual migration registry mismatch");}
 else if(JSON.stringify(candidateManifest.find(e=>e.name===mediaCaptionCandidate.name))!==JSON.stringify(mediaCaptionCandidate))throw new Error("0078 must remain exact review-only until verified manual apply");
-const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[]),...(!mediaRightsApplied?[mediaRightsCandidate]:[]),...(!mediaRightsLifecycleApplied?[mediaRightsLifecycleCandidate]:[]),...(!mediaCaptionApplied?[mediaCaptionCandidate]:[])];
+const fontFaceCandidate={"name":"0079_media_font_face_descriptors.sql","path":"scripts/pending/0079_media_font_face_descriptors.sql","sha256":"2fc0f9bdd421c494f76b9e3f05be864e46cab74492aa1b4ce8792a50780d1c64"};
+const fontFaceSql=readFileSync(resolve(root,fontFaceCandidate.path),"utf8");
+const fontFaceApplied=manualManifest.some(e=>e.name===fontFaceCandidate.name);
+if(createHash("sha256").update(fontFaceSql).digest("hex")!==fontFaceCandidate.sha256||migrations.includes(fontFaceCandidate.name)||!fontFaceSql.includes("ALTER TABLE media ADD COLUMN font_weight")||!fontFaceSql.includes("ALTER TABLE media ADD COLUMN font_style")||/\b(?:DROP\s+(?:TABLE|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET)\b/i.test(fontFaceSql))throw new Error("0079 media font-face descriptors must remain exact and additive");
+if(fontFaceApplied){expectedNames.push(fontFaceCandidate.name);expectedPaths.set(fontFaceCandidate.name,fontFaceCandidate.path);if(candidateManifest.some(e=>e.name===fontFaceCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===fontFaceCandidate.name))!==JSON.stringify(fontFaceCandidate))throw new Error("0079 verified manual migration registry mismatch");}
+else if(JSON.stringify(candidateManifest.find(e=>e.name===fontFaceCandidate.name))!==JSON.stringify(fontFaceCandidate))throw new Error("0079 must remain exact review-only until verified manual apply");
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[]),...(!mediaRightsApplied?[mediaRightsCandidate]:[]),...(!mediaRightsLifecycleApplied?[mediaRightsLifecycleCandidate]:[]),...(!mediaCaptionApplied?[mediaCaptionCandidate]:[]),...(!fontFaceApplied?[fontFaceCandidate]:[])];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
@@ -274,7 +280,7 @@ for (const entry of manualManifest) {
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
 if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9]|007[0-8])[_-]/.test(name))) {
-  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0078 and other reviewed schema changes must never auto-replay from deploy:safe.");
+  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0079 and other reviewed schema changes must never auto-replay from deploy:safe.");
   process.exit(1);
 }
 if (readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {
@@ -377,7 +383,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
 if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073, 0075-0078 stay hash-pinned; 0071-0072 and 0074 are verified manual-only; review administration and explicit opt-in virtual-point commands enabled, native correlation gated. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073, 0075-0079 stay hash-pinned; 0071-0072 and 0074 are verified manual-only; review administration and explicit opt-in virtual-point commands enabled, native correlation gated. Retention stays manual-only.");
 // Chatbot schema is additive and manually installed; deploy:safe never replays it.
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");
