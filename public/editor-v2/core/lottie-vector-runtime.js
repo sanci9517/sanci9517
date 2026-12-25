@@ -1,6 +1,7 @@
+import {reserveMotionSlot} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z';
 import {parseLottieVector,LOTTIE_VECTOR_LIMITS} from './lottie-vector.js?v=20261225-vector-v1';
 import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=y';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=z';
 const ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const LOTTIE_RENDER_LIMIT=4;
 const PLAYER_PATH='/assets/vendor/lottie-light-5.13.0/lottie.min.js';
@@ -26,20 +27,22 @@ async function boundedData(response){
  const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
  return parseLottieVector(bytes);
 }
-export function mountLottieVectors(root,{editor=false,privateMedia=editor,scope=""}={}){
+export function mountLottieVectors(root,{editor=false,privateMedia=editor,scope="",device="desktop"}={}){
  if(!root?.isConnected)return ()=>{};
  const doc=root.ownerDocument,win=doc.defaultView,reduce=win.matchMedia?.('(prefers-reduced-motion: reduce)'),entries=[];
  let disposed=false,observer=null;
  let remembered=playbackByRoot.get(root);if(!remembered||remembered.scope!==scope){remembered={scope,keys:new Set()};playbackByRoot.set(root,remembered)}
  const markPlayed=entry=>{entry.played=true;if(!editor&&entry.key&&remembered.keys.size<64)remembered.keys.add(entry.key)};
  const runnable=entry=>!disposed&&root.isConnected&&entry.host.isConnected&&!doc.hidden&&!reduce?.matches&&!authorReducedMotion(root);
- const stop=entry=>{try{entry.player?.goToAndStop(0,true)}catch{}entry.running=false};
+ const releaseEntry=entry=>{entry.release?.();entry.release=null};
+ const stop=entry=>{try{entry.player?.goToAndStop(0,true)}catch{}entry.running=false;releaseEntry(entry)};
  const syncControl=entry=>{const blocked=reduce?.matches===true||authorReducedMotion(root);entry.button.disabled=blocked||(entry.loading&&!entry.ready);if(blocked)entry.button.setAttribute('aria-description','A mozgás kikapcsolva marad.');else entry.button.removeAttribute('aria-description')};
  const play=entry=>{
   if(!entry.player||!entry.ready||!runnable(entry))return false;
-  try{entry.player.setSpeed(siteMotionFactor(root));entry.player.goToAndPlay(0,true);entry.running=true;return true}catch{stop(entry);return false}
+  if(!editor&&!entry.release){const release=reserveMotionSlot(doc,device);if(!release){entry.status.textContent='Az animáció most nem indítható. Próbáld újra.';return false}entry.release=release}
+  try{entry.status.textContent='';entry.player.setSpeed(siteMotionFactor(root));entry.running=true;entry.player.goToAndPlay(0,true);return true}catch{stop(entry);return false}
  };
- const fail=entry=>{if(disposed||!entry.host.isConnected)return;try{entry.player?.destroy()}catch{}entry.player=null;entry.container.replaceChildren();entry.status.textContent='Az animáció nem érhető el.';entry.button.hidden=true;entry.host.dataset.lottieState='unavailable';};
+ const fail=entry=>{stop(entry);if(disposed||!entry.host.isConnected)return;try{entry.player?.destroy()}catch{}entry.player=null;entry.container.replaceChildren();entry.status.textContent='Az animáció nem érhető el.';entry.button.hidden=true;entry.host.dataset.lottieState='unavailable';};
  const load=async entry=>{
   if(disposed||entry.loading||entry.player||!entry.host.isConnected)return;entry.loading=true;entry.button.disabled=true;
   entry.host.dataset.lottieState='loading';
@@ -60,7 +63,7 @@ export function mountLottieVectors(root,{editor=false,privateMedia=editor,scope=
    instance.addEventListener('DOMLoaded',ready);
    instance.addEventListener('data_failed',()=>fail(entry));
    instance.addEventListener('error',()=>fail(entry));
-   instance.addEventListener('complete',()=>{entry.running=false});
+   instance.addEventListener('complete',()=>{entry.running=false;releaseEntry(entry)});
    if(instance.isLoaded)ready();
   }catch{fail(entry)}finally{entry.loading=false}
  };
@@ -70,7 +73,7 @@ export function mountLottieVectors(root,{editor=false,privateMedia=editor,scope=
   const id=host.dataset.lottieAssetId,container=host.querySelector('[data-lottie-frame]'),button=host.querySelector('[data-lottie-play]'),status=host.querySelector('[data-lottie-status]');
   if(!ASSET_ID.test(id||'')||!container||!button||!status)continue;
   const nodeId=host.closest('[data-node-id]')?.dataset.nodeId;const key=nodeId?nodeId+':'+id:'';
-  const entry={host,id,key,container,button,status,autoplay:host.dataset.lottieMode==='inView',visible:false,loading:false,played:!editor&&Boolean(key&&remembered.keys.has(key)),pendingPlay:false,running:false,ready:false,player:null,abort:new AbortController()};
+  const entry={host,id,key,container,button,status,autoplay:host.dataset.lottieMode==='inView',visible:false,loading:false,played:!editor&&Boolean(key&&remembered.keys.has(key)),pendingPlay:false,running:false,ready:false,player:null,release:null,abort:new AbortController()};
   const click=event=>{event.preventDefault();event.stopPropagation();if(!runnable(entry))return;entry.pendingPlay=true;if(entry.ready){entry.pendingPlay=false;if(play(entry))markPlayed(entry)}else void load(entry)};
   entry.click=click;syncControl(entry);button.addEventListener('click',click);entries.push(entry);observer?.observe(host);
  }
@@ -80,7 +83,7 @@ export function mountLottieVectors(root,{editor=false,privateMedia=editor,scope=
  const reduceChange=()=>{if(reduce.matches)stopAll();for(const entry of entries)syncControl(entry)};
  doc.addEventListener('visibilitychange',visibility);reduce?.addEventListener?.('change',reduceChange);
  const cleanup=()=>{if(disposed)return;disposed=true;observer?.disconnect();doc.removeEventListener('visibilitychange',visibility);reduce?.removeEventListener?.('change',reduceChange);win.removeEventListener('pagehide',cleanup);
-  for(const entry of entries){entry.abort.abort();entry.button.removeEventListener('click',entry.click);try{entry.player?.destroy()}catch{}entry.container.replaceChildren()}
+  for(const entry of entries){entry.abort.abort();entry.button.removeEventListener('click',entry.click);stop(entry);try{entry.player?.destroy()}catch{}entry.container.replaceChildren()}
  };
  win.addEventListener('pagehide',cleanup,{once:true});return cleanup;
 }

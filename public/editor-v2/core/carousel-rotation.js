@@ -1,4 +1,4 @@
-import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=y';
+import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=z';
 /* An opt-in rotation controller for the existing native scroll-snap carousel.
  * State belongs to the actual DOM instance, not a document/node ID; a fresh
  * authored snapshot never inherits another page's runtime state. No persisted

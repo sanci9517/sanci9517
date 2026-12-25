@@ -1,6 +1,7 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=y';
-import {isAllowlistedMotionStyle,isSvgVectorName,isSvgMorphName,isSvgPathMotionName} from './motion-style.js?v=20261205-motion-components-v1&yts=y';
-import {outlineIconPathCount,outlineIconMorphPair} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=y';
+import {reserveMotionSlot} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=z';
+import {isAllowlistedMotionStyle,isSvgVectorName,isSvgMorphName,isSvgPathMotionName} from './motion-style.js?v=20261205-motion-components-v1&yts=z';
+import {outlineIconPathCount,outlineIconMorphPair} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=z';
 
 // Only the code-owned built-in outline paths are eligible. Uploaded SVGs and
 // official marks remain inert images; no arbitrary markup is fetched/parsed.
@@ -59,11 +60,11 @@ export function playSvgLineDraw(surface,plan,{canRun=()=>true}={}){
 }
 export function mountPublishedSvgDraw(root,page,device,{resolveStyle,resolveTimeline}={}){
  const doc=root?.ownerDocument,win=doc?.defaultView;if(!doc||typeof resolveStyle!=='function'||typeof resolveTimeline!=='function')return ()=>{};
- const media=win?.matchMedia?.('(prefers-reduced-motion: reduce)'),active=new Map(),pending=new Map();let disposed=false,observer=null,nodes=0,paths=0;
+ const media=win?.matchMedia?.('(prefers-reduced-motion: reduce)'),active=new Map(),pending=new Map(),leases=new Map();let disposed=false,observer=null,nodes=0,paths=0;
  const runnable=()=>!disposed&&!doc.hidden&&!authorReducedMotion(root)&&!media?.matches;
- const stop=element=>{pending.delete(element);observer?.unobserve(element);active.get(element)?.cancel();active.delete(element);};
+ const stop=element=>{pending.delete(element);observer?.unobserve(element);active.get(element)?.cancel();active.delete(element);leases.get(element)?.();leases.delete(element);};
  const stopAll=()=>{for(const element of [...pending.keys(),...active.keys()])stop(element);};
- const start=(element,plan)=>{pending.delete(element);observer?.unobserve(element);if(!runnable()||!root.contains(element)||element.contains(doc.activeElement)||element.closest('[hidden]')||!element.getClientRects().length||win?.getComputedStyle?.(element).visibility==='hidden')return;const surface=element.querySelector('svg.creator-outline-icon');const animation=playSvgLineDraw(surface,plan,{canRun:runnable});if(!animation)return;active.set(element,animation);animation.finished.then(()=>{if(active.get(element)===animation)active.delete(element)});};
+ const start=(element,plan)=>{pending.delete(element);observer?.unobserve(element);if(!runnable()||!root.contains(element)||element.contains(doc.activeElement)||element.closest('[hidden]')||!element.getClientRects().length||win?.getComputedStyle?.(element).visibility==='hidden')return;const surface=element.querySelector('svg.creator-outline-icon');const release=reserveMotionSlot(doc,device);if(!release)return;let animation;try{animation=playSvgLineDraw(surface,plan,{canRun:runnable})}catch{release();return}if(!animation){release();return}leases.set(element,release);active.set(element,animation);animation.finished.then(()=>{if(active.get(element)===animation){active.delete(element);leases.delete(element);release()}});};
  try{if(typeof win?.IntersectionObserver==='function')observer=new win.IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting&&pending.has(entry.target))start(entry.target,pending.get(entry.target))});}catch{}
  for(const element of root.querySelectorAll('.visual-editor-node[data-node-id]')){
   const id=element.dataset.nodeId,node=Object.hasOwn(page?.nodes||{},id)?page.nodes[id]:null;if(!node||element.closest('[hidden]'))continue;let plan;try{plan=svgDrawPlan(node,resolveStyle(node,device),resolveTimeline(node,device));}catch{continue;}

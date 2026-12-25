@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {existsSync} from 'node:fs';
+import {chromium} from 'playwright';
+const publicDir=resolve(import.meta.dirname,'../../public');
+test('native published motion shares a bounded document lease across independent roots, clicks and scroll',async t=>{
+ const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}section>div{height:20px}#gap{height:1100px}#target{height:120px}#tail{height:900px}</style><section id="one"></section><section id="two"></section><section id="decorations"><div class="visual-editor-node" data-node-id="word">Word</div><div class="visual-editor-node" data-node-id="outline"></div></section><div id="gap"></div><section id="three"><div id="target" class="visual-editor-node" data-node-id="target">scroll target</div></section><div id="tail"></div><script type="module" src="/boot.js"></script>';
+ const bootstrap=`
+ import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z';
+ import {mountPublishedTextReveal} from '/editor-v2/core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=z';
+ import {mountPublishedSvgDraw} from '/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=z';
+ import {renderOutlineIcon} from '/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=z';
+ const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
+ const releases=[],normal=defaultMotionKeyframes(),metadata=timeline=>({motionKeyframes:{version:1,desktop:timeline}});
+ for(const id of ['one','two']){
+  const root=document.getElementById(id),nodes={};for(let i=0;i<6;i++){const key=id+i,el=document.createElement('div');el.className='visual-editor-node';el.dataset.nodeId=key;el.textContent=key;root.appendChild(el);nodes[key]={type:'heading',metadata:metadata(normal)}}
+  if(id==='two'){const el=document.createElement('button');el.className='visual-editor-node';el.dataset.nodeId='click';el.id='click';el.textContent='Click';el.addEventListener('click',()=>window.semanticClicks++);root.appendChild(el);nodes.click={type:'button',metadata:metadata(defaultClickMotionKeyframes())}}
+  releases.push(mountPublishedMotionKeyframes(root,{nodes},'mobile'));
+ }
+ const scroll={...normal,trigger:'scroll-progress',scrollRange:{start:90,end:20}};
+ releases.push(mountPublishedMotionKeyframes(document.getElementById('three'),{nodes:{target:{type:'heading',metadata:metadata(scroll)}}},'mobile'));
+ const decor=document.getElementById('decorations');decor.querySelector('[data-node-id=outline]').innerHTML=renderOutlineIcon('star','2');
+ const revealPage={nodes:{word:{type:'heading',props:{text:'Word'}},outline:{type:'icon',props:{icon:'star',iconVariant:'outline'}}}};
+ const opts={resolveStyle:node=>({animationName:node.type==='heading'?'sanci-entry-word-reveal':'sanci-entry-svg-draw',animationDuration:'500ms'}),resolveTimeline:()=>null};
+ window.mountDecor=()=>{const a=mountPublishedTextReveal(decor,revealPage,'mobile',opts),b=mountPublishedSvgDraw(decor,revealPage,'mobile',opts);window.unmountDecor=()=>{a();b()}};
+ window.mountDecor();
+ window.semanticClicks=0;window.release=i=>releases[i]();window.count=()=>document.getAnimations().length;window.limit=MOTION_RUNTIME_BUDGET.mobile;window.ready=true;
+ `;
+ const server=createServer(async(req,res)=>{const path=new URL(req.url,'http://127.0.0.1').pathname;if(path==='/')return res.writeHead(200,{'Content-Type':'text/html'}).end(fixture);if(path==='/boot.js')return res.writeHead(200,{'Content-Type':'text/javascript'}).end(bootstrap);
+ if(!path.startsWith('/editor-v2/core/'))return res.writeHead(404).end();try{res.writeHead(200,{'Content-Type':'text/javascript'}).end(await readFile(resolve(publicDir,'.'+path)))}catch{return res.writeHead(404).end()}});
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));let browser;t.after(async()=>{try{await browser?.close()}finally{server.closeAllConnections();await new Promise(done=>server.close(done))}});
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:720,height:600},reducedMotion:'no-preference'});page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.ready);
+ assert.equal(await page.evaluate(()=>window.limit),8);assert.equal(await page.evaluate(()=>window.count()),8);
+ assert.equal(await page.locator('[data-node-id=word] [data-creator-text-reveal]').count(),0);
+ assert.equal(await page.locator('[data-node-id=outline] path').evaluate(el=>el.getAnimations().length),0);
+ assert.equal(await page.locator('[data-node-id="two5"]').evaluate(el=>({motion:el.getAnimations().length,opacity:getComputedStyle(el).opacity,text:el.textContent})).then(x=>JSON.stringify(x)),JSON.stringify({motion:0,opacity:'1',text:'two5'}));
+ await page.locator('#click').click();assert.equal(await page.evaluate(()=>window.semanticClicks),1);assert.equal(await page.evaluate(()=>window.count()),8);assert.equal(await page.locator('#click').evaluate(el=>el.getAnimations().length),0);
+ await page.evaluate(()=>{const el=document.getElementById('target');window.scrollTo(0,el.getBoundingClientRect().top+scrollY-300)});
+ await page.waitForTimeout(100);assert.equal(await page.locator('#target').evaluate(el=>el.getAnimations().length),0);assert.equal(await page.evaluate(()=>window.count()),8);
+ await page.evaluate(()=>window.release(0));
+ await page.evaluate(()=>window.dispatchEvent(new Event('scroll')));
+ await page.waitForFunction(()=>document.getElementById('target').getAnimations().length===1);assert.equal(await page.evaluate(()=>window.count()),3);
+ await page.locator('#click').click();assert.equal(await page.evaluate(()=>window.semanticClicks),2);assert.equal(await page.locator('#click').evaluate(el=>el.getAnimations().length),1);assert.ok(await page.evaluate(()=>window.count())<=8);
+ await page.evaluate(()=>{window.unmountDecor();window.mountDecor()});
+ assert.equal(await page.locator('[data-node-id=word] [data-creator-text-reveal]').count(),1);
+ assert.equal(await page.locator('[data-node-id=outline] path').evaluate(el=>el.getAnimations().length),1);
+ assert.ok(await page.evaluate(()=>window.count())<=8);
+ assert.ok(await page.evaluate(()=>window.count())>=2);
+ await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>window.count()===0);
+ await page.evaluate(()=>{window.release(1);window.release(2);window.unmountDecor()});assert.deepEqual(errors,[]);
+});

@@ -65,3 +65,6 @@ export function motionKeyframeProgress(animation:unknown,timeline:MotionTimeline
 
 export function isStickyMotionNode(node:unknown):boolean;
 export function isScrollMotionTrigger(trigger:unknown):boolean;
+
+export const MOTION_RUNTIME_BUDGET:Readonly<{desktop:12;tablet:10;mobile:8}>;
+export function reserveMotionSlot(doc:unknown,device:string):(()=>void)|null;

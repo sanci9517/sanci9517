@@ -12,7 +12,7 @@ test('Lottie light self-hosted strict CSP plays validated original vector on exp
  const baseHtml='<!doctype html><meta charset="utf-8"><main id="root" data-creator-motion-policy="system"><div data-lottie-asset-id="'+id+'" data-lottie-mode="manual"><div data-lottie-frame style="width:160px;height:160px"></div><button data-lottie-play>Play</button><span data-lottie-status></span></div></main><script type="module" src="/test.js"></script>';
  const server=createServer(async(req,res)=>{const u=new URL(req.url,'http://127.0.0.1');requests.push(u.pathname);
   if(u.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'none'; font-src 'none'; object-src 'none'"});return res.end(baseHtml)}
-  if(u.pathname==='/test.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end("import {mountLottieVectors} from '/editor-v2/core/lottie-vector-runtime.js'; window.cleanup=mountLottieVectors(document.querySelector('main'));")}
+  if(u.pathname==='/test.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end("import {mountLottieVectors} from '/editor-v2/core/lottie-vector-runtime.js'; import {reserveMotionSlot} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z'; window.leases=Array.from({length:8},()=>reserveMotionSlot(document,'mobile')); window.cleanup=mountLottieVectors(document.querySelector('main'),{device:'mobile'});")}
   if(u.pathname==='/media/'+id){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify(originalVectorFixture()))}
   const file=resolve(publicDir,'.'+u.pathname);if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
   try{res.writeHead(200,{'Content-Type':extname(file)==='.js'?'text/javascript':'application/octet-stream'});return res.end(await readFile(file))}catch{return res.writeHead(404).end()}
@@ -21,11 +21,15 @@ test('Lottie light self-hosted strict CSP plays validated original vector on exp
  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});const origin='http://127.0.0.1:'+server.address().port;
  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'no-preference'});page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():((external.push(r.request().url())),r.abort()));
  await page.goto(origin);await page.locator('[data-lottie-state=ready]').waitFor();const groups=()=>page.locator('svg g').evaluateAll(nodes=>nodes.map(e=>e.getAttribute('transform')));
- const before=await groups();await page.getByRole('button',{name:'Play'}).click();await page.waitForFunction(initial=>JSON.stringify([...document.querySelectorAll('svg g')].map(e=>e.getAttribute('transform')))!==JSON.stringify(initial),before);
+ const before=await groups();await page.getByRole('button',{name:'Play'}).click();await page.waitForTimeout(120);
+ assert.deepEqual(await groups(),before,'saturation leaves the rendered vector static');
+ assert.match(await page.locator('[data-lottie-status]').textContent(),/Próbáld újra/);
+ await page.evaluate(()=>window.leases.pop()());
+ await page.getByRole('button',{name:'Play'}).click();await page.waitForFunction(initial=>JSON.stringify([...document.querySelectorAll('svg g')].map(e=>e.getAttribute('transform')))!==JSON.stringify(initial),before);
  await page.emulateMedia({reducedMotion:'reduce'});
  await page.waitForFunction(()=>window.lottie.getRegisteredAnimations().some(a=>a.isPaused&&a.currentFrame===0));
  assert.equal(await page.getByRole('button',{name:'Play'}).isDisabled(),true);
  const paused=await groups();await page.waitForTimeout(120);assert.deepEqual(await groups(),paused,'reduced motion stops native playback');
- await page.evaluate(()=>window.cleanup());assert.equal(await page.locator('svg').count(),0);
+ await page.evaluate(()=>{window.cleanup();window.leases.forEach(release=>release())});assert.equal(await page.locator('svg').count(),0);
  assert.equal(requests.filter(p=>p==='/media/'+id).length,1);assert.equal(requests.filter(p=>p.includes('lottie.min.js')).length,1);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
 });

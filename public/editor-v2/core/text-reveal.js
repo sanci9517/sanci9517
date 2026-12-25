@@ -1,7 +1,8 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=y';
+import {reserveMotionSlot} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=z';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=z';
 // Original finite text effects. The Page Model stores only a normal typed
 // animation preset; this runtime never changes content or authored geometry.
-import {isTextRevealName,isTextRevealNodeType,isAllowlistedMotionStyle} from './motion-style.js?v=20261205-motion-components-v1&yts=y';
+import {isTextRevealName,isTextRevealNodeType,isAllowlistedMotionStyle} from './motion-style.js?v=20261205-motion-components-v1&yts=z';
 export const TEXT_REVEAL_LIMITS=Object.freeze({maxTextLength:220,maxSegments:64,maxNodes:16,maxPageSegments:256});
 export function textRevealPlan(node,style,timeline){
   if(timeline||!isTextRevealNodeType(node?.type)||node.accessibility?.decorative===true||node.children?.length||
@@ -108,16 +109,17 @@ export function playTextReveal(surface,plan,{canRun=()=>true}={}){
 export function mountPublishedTextReveal(root,page,device,{resolveStyle,resolveTimeline}={}){
   const doc=root?.ownerDocument,win=doc?.defaultView;
   if(!doc||typeof resolveStyle!=='function'||typeof resolveTimeline!=='function')return ()=>{};
-  const media=win?.matchMedia?.('(prefers-reduced-motion: reduce)'),active=new Map(),pending=new Map();
+  const media=win?.matchMedia?.('(prefers-reduced-motion: reduce)'),active=new Map(),pending=new Map(),leases=new Map();
   let disposed=false,observer=null,nodes=0,segments=0;
   const runnable=()=>!disposed&&!doc.hidden&&!authorReducedMotion(root)&&!media?.matches;
-  const stop=element=>{pending.delete(element);observer?.unobserve(element);active.get(element)?.cancel();active.delete(element);};
+  const stop=element=>{pending.delete(element);observer?.unobserve(element);active.get(element)?.cancel();active.delete(element);leases.get(element)?.();leases.delete(element);};
   const stopAll=()=>{for(const element of [...pending.keys(),...active.keys()])stop(element);};
   const start=(element,plan)=>{
     pending.delete(element);observer?.unobserve(element);
     if(!runnable()||!root.contains(element)||element.contains(doc.activeElement))return;
-    const value=playTextReveal(element,plan,{canRun:runnable});if(!value)return;
-    active.set(element,value);value.finished.then(()=>{if(active.get(element)===value)active.delete(element);});
+    const release=reserveMotionSlot(doc,device);if(!release)return;
+    let value;try{value=playTextReveal(element,plan,{canRun:runnable})}catch{release();return}if(!value){release();return}
+    leases.set(element,release);active.set(element,value);value.finished.then(()=>{if(active.get(element)===value){active.delete(element);leases.delete(element);release()}});
   };
   try{if(typeof win?.IntersectionObserver==='function')observer=new win.IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting&&pending.has(entry.target))start(entry.target,pending.get(entry.target));});}catch{}
   for(const element of root.querySelectorAll('.visual-editor-node[data-node-id]')){

@@ -1,4 +1,4 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=y';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=z';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
 // this implementation deliberately has no dependency, retained fill or unbounded repeats.
@@ -17,6 +17,20 @@ const clone = value => structuredClone(value);
 const fail = message => { throw new Error(`Kulcskockás animáció: ${message}`); };
 export const MOTION_KEYFRAME_LIMITS = Object.freeze({ minFrames: 2, maxFrames: 8, maxNodes: 64,
   minDuration: 120, maxDuration: 2000, maxDelay: 1000 });
+// Native public effects share a document-wide lease across page and shell mounts.
+// Each admitted active/paused effect owns one slot, not each configured node.
+// Saturation leaves the unanimated steady state visible, without delaying input.
+export const MOTION_RUNTIME_BUDGET=Object.freeze({desktop:12,tablet:10,mobile:8});
+const documentMotionSlots=new WeakMap();
+export function reserveMotionSlot(doc,device){
+ if(!doc||typeof doc!=='object')return null;
+ let slots=documentMotionSlots.get(doc);
+ if(!slots){slots=new Set();documentMotionSlots.set(doc,slots)}
+ const limit=Object.hasOwn(MOTION_RUNTIME_BUDGET,device)?MOTION_RUNTIME_BUDGET[device]:MOTION_RUNTIME_BUDGET.mobile;
+ if(slots.size>=limit)return null;
+ const token=Symbol();slots.add(token);
+ return ()=>{slots.delete(token);if(!slots.size&&documentMotionSlots.get(doc)===slots)documentMotionSlots.delete(doc)};
+}
 export const MOTION_KEYFRAME_EASINGS = Object.freeze(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.22,1,0.36,1)', 'custom','spring-soft','spring-firm','spring-snap']);
 export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'in-view-replay', 'scroll-progress','sticky-release','on-click']);
 export const MOTION_CLICK_LIMITS=Object.freeze({maxDuration:800,maxOffset:16,minScale:.9,maxScale:1.1,maxRotate:5});
@@ -608,19 +622,20 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   const doc = root.ownerDocument;
   const win = doc.defaultView;
   const media = mediaQuery(root);
-  const active = new Map(), pending = new Map(), scrollEntries = new Map(), replayEntries = new Map(), clickEntries=new Map();
+  const active = new Map(), leases=new Map(), pending = new Map(), scrollEntries = new Map(), replayEntries = new Map(), clickEntries=new Map();
   let observer = null, resizeObserver = null, scrollFrame = null;
   let disposed = false, suspended = false;
+  const releaseEffect=animation=>{const release=leases.get(animation);leases.delete(animation);release?.()};
   const cancel = element => {
     pending.delete(element); if(!replayEntries.has(element))observer?.unobserve(element);
-    const animation = active.get(element); active.delete(element);
+    const animation = active.get(element); active.delete(element);releaseEffect(animation);
     try { animation?.cancel(); } catch { /* already stopped */ }
   };
   const cancelEntrance = () => {
     for (const element of [...pending.keys(), ...active.keys()]) cancel(element);
   };
   const cancelScroll = entry => {
-    const animation=entry.animation;entry.animation=null;
+    const animation=entry.animation;entry.animation=null;releaseEffect(animation);
     try{animation?.cancel();}catch{}
   };
   const clearScroll = () => {
@@ -632,15 +647,18 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   const start = (element, timeline,{allowFocus=false}={}) => {
     pending.delete(element); if(!replayEntries.has(element))observer?.unobserve(element);
     if (!runnable() || !root.contains(element) || (!allowFocus&&element.contains(doc.activeElement)) || !element.isConnected || element.closest('[hidden]') || active.has(element)) return false;
-    const animation = playMotionKeyframes(element, timeline);
-    if (!animation) return false;
-    active.set(element, animation);
+    const release=reserveMotionSlot(doc,device);if(!release)return false;
+    let animation;
+    try{animation=playMotionKeyframes(element,timeline)}catch{release();return false}
+    if(!animation){release();return false}
+    leases.set(animation,release);
+    active.set(element,animation);
     animation.finished.then(() => {
       if (active.get(element) !== animation) return;
-      active.delete(element);
+      active.delete(element);releaseEffect(animation);
       // Do not retain finished animations or their effect values.
       try { animation.cancel(); } catch { /* no retained effect */ }
-    }, () => { if (active.get(element) === animation) active.delete(element); });
+    }, () => { if (active.get(element) === animation) active.delete(element);releaseEffect(animation); });
     return true;
   };
   function sampleScroll(){
@@ -658,9 +676,11 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
       if(progress===null||progress>=1){cancelScroll(entry);continue;}
       try{
         if(!entry.animation){
-          const animation=playMotionKeyframes(element,entry.timeline);
-          if(!animation){entry.failed=true;continue;}
-          entry.animation=animation;animation.finished?.catch(()=>{});animation.pause();
+          const release=reserveMotionSlot(doc,device);if(!release)continue;
+          let animation;try{animation=playMotionKeyframes(element,entry.timeline)}catch{release();entry.failed=true;continue}
+          if(!animation){release();entry.failed=true;continue;}
+          leases.set(animation,release);
+          entry.animation=animation;animation.finished?.catch(()=>{if(entry.animation===animation){entry.animation=null;releaseEffect(animation)}});animation.pause();
         }
         entry.animation.currentTime=entry.timeline.duration*progress;
       }catch{cancelScroll(entry);entry.failed=true;}
