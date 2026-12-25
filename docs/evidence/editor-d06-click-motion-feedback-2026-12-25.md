@@ -16,3 +16,5 @@ The existing typed keyframe model now supports one `on-click` trigger only for a
 ## Release gate
 
 All preceding exact runtime releases must close independently; apply only the exact candidate diff on the then-current head, rerun canonical 396 traceability/plan/migration/typecheck/dryrun, compare local and remote Git tree, confirm exact CI, Cloudflare 100% rollout, live hashes and read-only D1 counts. No production test records, data or permission writes. D-06 and EDT-040 remain OPEN until remaining canonical motion groups and acceptance gates are satisfied.
+
+Combined #19–22 runtime rollout and exact hosted CI evidence: [native dialog / combined release](editor-d06-native-dialog-motion-2026-12-25.md#exact-combined-production-and-hosted-ci--2026-12-25). This scoped slice is not a standalone intermediate production deployment; D-06 remains OPEN/NOT CERTIFIED.

@@ -408,7 +408,8 @@
       "evidence": [
         "docs/evidence/editor-edt019-structured-content-and-forms-2026-12-19.md",
         "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
-        "docs/evidence/editor-d06-form-checked-2026-12-25.md"
+        "docs/evidence/editor-d06-form-checked-2026-12-25.md",
+        "docs/evidence/editor-d06-native-button-link-creation-2026-12-25.md"
       ]
     },
     {
@@ -570,7 +571,9 @@
         "docs/evidence/editor-d06-form-checked-2026-12-25.md",
         "docs/evidence/editor-d06-native-collapsed-2026-12-25.md",
         "docs/evidence/editor-d06-collection-media-error-2026-12-25.md",
-        "docs/evidence/editor-d06-schedule-native-states-2026-12-25.md"
+        "docs/evidence/editor-d06-schedule-native-states-2026-12-25.md",
+        "docs/evidence/editor-d06-native-button-link-creation-2026-12-25.md",
+        "docs/evidence/editor-d06-native-dialog-motion-2026-12-25.md"
       ]
     },
     {
@@ -580,7 +583,10 @@
         "docs/evidence/editor-d06-motion-tenant-lifecycle-2026-12-17.md",
         "docs/evidence/editor-edt039-042-production-test-slice-2026-12-19.md",
         "docs/evidence/editor-d06-shared-motion-row-retiming-2026-12-25.md",
-        "docs/evidence/editor-d06-text-reveal-2026-12-25.md"
+        "docs/evidence/editor-d06-text-reveal-2026-12-25.md",
+        "docs/evidence/editor-d06-line-reveal-2026-12-25.md",
+        "docs/evidence/editor-d06-click-motion-feedback-2026-12-25.md",
+        "docs/evidence/editor-d06-native-dialog-motion-2026-12-25.md"
       ]
     },
     {
