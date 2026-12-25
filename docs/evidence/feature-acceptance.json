@@ -651,7 +651,8 @@
         "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md",
         "docs/evidence/editor-d06-motion-design-budget-2026-12-25.md",
         "docs/evidence/editor-d06-sticky-release-2026-12-25.md",
-        "docs/evidence/editor-d06-adaptive-motion-2026-12-25.md"
+        "docs/evidence/editor-d06-adaptive-motion-2026-12-25.md",
+        "docs/evidence/editor-d06-native-motion-budget-2026-12-25.md"
       ]
     },
     {
@@ -2060,7 +2061,8 @@
       "id": "QA-005",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-motion-design-budget-2026-12-25.md"
+        "docs/evidence/editor-d06-motion-design-budget-2026-12-25.md",
+        "docs/evidence/editor-d06-native-motion-budget-2026-12-25.md"
       ]
     },
     {
