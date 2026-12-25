@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import worker from '../../src/index.ts';
 import {handle} from '../../src/routes/auth/creator-workspace.ts';
 
-test('EDT-039: actual two-Creator native disabled button, selected tab, media-error and checked option publication lifecycle',{timeout:300000},async t=>{
+test('EDT-039: actual two-Creator native disabled button, selected tab, media-error including collections and checked option publication lifecycle',{timeout:300000},async t=>{
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'',r2Buckets:['MEDIA'],d1Databases:{DB:'signup-local'}}));
  let browser;
  t.after(async()=>{if(browser)await browser.close();await mf.dispose();});
@@ -24,6 +24,7 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
  const origin='https://platform.test';
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
+ if(/^\/assets\/qa-good-qatest[ab]\.png$/.test(path))return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ1sAAAAASUVORK5CYII=','base64'),{headers:{'Content-Type':'image/png'}});
  if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms|schedule|pages|media|design)\.html$|admin-pages-catalog\.js$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
@@ -112,6 +113,17 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
   const source=p.locator('[data-content-key="src"] input,.legacy-media-inspector [data-inspector-key="props.src"] input').first();await source.fill('/assets/qa-missing-'+f.slug+'.png');await source.press('Tab');
   const alt=p.locator('[data-content-key="alt"] input,[data-content-key="alt"] textarea,.legacy-media-inspector [data-inspector-key="props.alt"] input').first();await alt.fill('QA image '+f.slug);await alt.press('Tab');
   await stateStyle(p,f.image,'media-error',f.buttonColor);const imageNode=p.locator('.node[data-node-id="'+f.image+'"]');await expectBg(imageNode,f.buttonRgb);
+  f.collections=[];
+  for(const [type,query,addLabel,regionLabel] of [['gallery','galéria','Képek hozzáadása','Képgaléria elnevezése'],['carousel','carousel','Lapozható képek hozzáadása','Galéria elnevezése']]){
+   const id=await add(p,type,query);f.collections.push({type,id});await select(p,id);await p.locator('#inspectorTabContent').click();
+   await p.getByLabel(regionLabel,{exact:true}).fill('Pictures '+f.slug);await p.getByLabel(regionLabel,{exact:true}).press('Tab');
+   const rep=p.locator('.content-repeater[data-content-key="items"]'),items=rep.locator(':scope > fieldset');
+   for(let i=0;i<3&&await items.count()<2;i++)await rep.getByRole('button',{name:addLabel,exact:true}).click();
+   for(let idx=0;idx<2;idx++){const item=items.nth(idx),src=item.getByLabel('Külső média címe',{exact:true}),alt=item.getByLabel('Képleírás',{exact:true});await src.fill('/assets/qa-'+(idx===0?'missing':'good')+'-'+f.slug+'.png');await src.press('Tab');await alt.fill('Picture '+idx+' '+f.slug);await alt.press('Tab');}
+   await stateStyle(p,id,'media-error',f.buttonColor);
+   const collectionNode=p.locator('.node[data-node-id="'+id+'"]'),figures=collectionNode.locator('.creator-'+type+' > figure');
+   await expectBg(figures.nth(1),f.buttonRgb);assert.equal(await figures.nth(1).getAttribute('data-creator-media-state'),null,'visual preview cannot manufacture failure');
+  }
   f.form=await add(p,'form','űrlap');await select(p,f.form);await p.locator('#inspectorTabContent').click();await p.getByLabel('Hozzárendelt űrlap',{exact:true}).selectOption(f.formId);await p.waitForFunction(name=>document.querySelector('.creator-form-appearance-preview h2')?.textContent===name,'Choices '+f.slug);
   await stateStyle(p,f.form,'checked',f.tabColor);const formNode=p.locator('.node[data-node-id="'+f.form+'"]');const consentPreview=formNode.locator('.creator-form-consent');await expectBg(consentPreview,f.tabRgb);assert.equal(await consentPreview.locator('input').isChecked(),true);assert.equal(await consentPreview.locator('input').isDisabled(),true);assert.equal(await consentPreview.locator('input').getAttribute('name'),null);
   await select(p,f.form);f.disclosure=await add(p,'accordion','Accordion');await select(p,f.disclosure);await p.locator('#inspectorTabContent').click();await p.getByLabel('Harmonikacsoport elnevezése',{exact:true}).fill('QA '+f.slug);await p.getByLabel('Harmonikacsoport elnevezése',{exact:true}).press('Tab');const disclosureRepeater=p.locator('.content-repeater[data-content-key="items"]'),disclosureTitles=disclosureRepeater.getByLabel('Rész címe',{exact:true});if(await disclosureTitles.count()===0)await disclosureRepeater.getByRole('button',{name:'Lenyitható részek hozzáadása',exact:true}).click();await disclosureTitles.first().fill('QA detail');await disclosureTitles.first().press('Tab');const disclosureText=disclosureRepeater.getByLabel('Szöveg',{exact:true}).first();await disclosureText.fill('QA answer');await disclosureText.press('Tab');const disclosureNode=p.locator('.node[data-node-id="'+f.disclosure+'"]');await disclosureNode.locator('details').first().waitFor();await stateStyle(p,f.disclosure,'collapsed',f.buttonColor);await expectBg(disclosureNode,f.buttonRgb);assert.equal(await disclosureNode.locator('details[open]').count(),0);
@@ -140,6 +152,23 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
  }
  assert.equal((await direct(b,'/creator/qatesta/document?pageId='+fixtures[0].pageId)).status,403);assert.equal((await direct(a,'/creator/qatestb/document?pageId='+fixtures[1].pageId)).status,403);assert.equal((await direct(b,'/creator/qatestb/forms?formId='+fixtures[0].formId)).status,404);assert.equal((await direct(a,'/creator/qatesta/forms?formId='+fixtures[1].formId)).status,404);
  for(const f of fixtures){await persist(f.p,f.slug,true);for(const width of [1366,768,390]){await pv.setViewportSize({width,height:900});assert.equal((await pv.goto(origin+'/'+f.slug)).status(),200);const disabled=pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]');await disabled.waitFor();assert.equal(await disabled.isDisabled(),true);assert.equal(await disabled.getAttribute('href'),null);await expectBg(disabled,f.buttonRgb);const group=pv.locator('.visual-editor-node[data-node-id="'+f.tabs+'"]');await expectBg(group.getByRole('tab',{selected:true}),f.tabRgb);const image=pv.locator('.visual-editor-node[data-node-id="'+f.image+'"]');await image.scrollIntoViewIfNeeded();await expectBg(image,f.buttonRgb);assert.equal(await image.getAttribute('data-creator-media-state'),'error');const other=fixtures.find(x=>x!==f);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+other.button+'"]').count(),0);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+other.image+'"]').count(),0);const disclosure=pv.locator('.visual-editor-node[data-node-id="'+f.disclosure+'"]');await expectBg(disclosure,f.buttonRgb);const summary=disclosure.locator('details summary').first();await summary.click();await expectBg(disclosure,f.tabRgb);await summary.click();await expectBg(disclosure,f.buttonRgb);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+other.disclosure+'"]').count(),0);}}
+ // No-code collection state was saved and published by both actual owners.
+ for(const f of fixtures){
+  const row=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(f.pageId,f.siteId).first();
+  const draftNodes=JSON.parse(row.content_json).pages[f.pageId].nodes;
+  for(const {id} of f.collections)assert.equal(draftNodes[id].states['media-error'].desktop.backgroundColor,f.buttonColor);
+  assert.equal(row.published_content_json.includes('data-creator-media-state'),false);
+  for(const width of [1366,768,390]){
+   await pv.setViewportSize({width,height:900});assert.equal((await pv.goto(origin+'/'+f.slug)).status(),200);
+   for(const {type,id} of f.collections){
+    const mount=pv.locator('.visual-editor-node[data-node-id="'+id+'"]'),items=mount.locator('.creator-'+type+' > figure'),bad=items.nth(0),good=items.nth(1);
+    await bad.locator('img').evaluate(img=>img.loading='eager');await good.locator('img').evaluate(img=>img.loading='eager');
+    await expectBg(bad,f.buttonRgb);assert.equal(await bad.getAttribute('data-creator-media-state'),'error');await good.locator('img').evaluate(img=>img.decode());
+    assert.equal(await good.getAttribute('data-creator-media-state'),null);assert.notEqual(await good.evaluate(el=>getComputedStyle(el).backgroundColor),f.buttonRgb);assert.equal(await mount.getAttribute('data-creator-media-state'),null);
+    const other=fixtures.find(x=>x!==f);for(const n of other.collections)assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+n.id+'"]').count(),0);
+   }
+  }
+ }
  for(const f of fixtures){const row=await DB.prepare('SELECT published_slug FROM pages WHERE id=? AND site_id=?').bind(f.pageId,f.siteId).first();assert.ok(row.published_slug);const other=fixtures.find(x=>x!==f);
   // The ordinary verified host stays usable, but never authorizes foreign
   // IDs or the platform default host. Registered slug routing is separate.
@@ -195,5 +224,5 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
 
  }
  const f=fixtures[0];await select(f.p,f.button);await f.p.locator('#inspectorTabContent').click();await f.p.getByRole('checkbox',{name:'Gomb letiltva',exact:true}).uncheck();await persist(f.p,f.slug,false);await pv.goto(origin+'/'+f.slug);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]').isDisabled(),true);await persist(f.p,f.slug,true);await pv.reload();const enabled=pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]');assert.equal(await enabled.evaluate(el=>el.tagName),'A');assert.equal(await enabled.getAttribute('href'),'/'+f.slug);await pv.goto(origin+'/'+fixtures[1].slug);assert.equal(await pv.locator('.visual-editor-node[data-node-id="'+fixtures[1].button+'"]').isDisabled(),true);
- console.log('EDT039 ACTUAL CREATOR PASS two separate accounts, Editor fields, media failure, collapsed disclosure with bound Form insertion/recovery and checked option verified-domain plus exact Creator path Forms read/submission/upload/discard, D1 Save/reload, private preview, public 3 viewports, cross-tenant negatives and reenable boundary');
+ console.log('EDT039 ACTUAL CREATOR PASS two separate accounts, Editor fields, standalone and collection media failure, collapsed disclosure with bound Form insertion/recovery and checked option verified-domain plus exact Creator path Forms read/submission/upload/discard, D1 Save/reload, private preview, public 3 viewports, cross-tenant negatives and reenable boundary');
 });

@@ -1,9 +1,9 @@
-import {youtubeFeedDefaults,youtubeFeedIssue} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=3';
+import {youtubeFeedDefaults,youtubeFeedIssue} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=4';
 import {liveDefaults,liveIssue} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
-import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
-import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=3';
+import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=4';
+import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=4';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=3';
+import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=4';
 
 // State styles reuse the Inspector's typed value contracts. Only these visual
 // properties are admitted: no layout/visibility/asset/HTML/URL changes. Keep
@@ -41,7 +41,8 @@ const youtubeState=(node,state)=>youtubeStatesFor(node).includes(state);
 // A mode switch may retain styles for the other mode, but never emits them
 // on the wrong widget or exposes them as editable in its current mode.
 const youtubeStateShape=(node,state)=>youtubeType(node)&&(YOUTUBE_FEED_STATES.includes(state)||YOUTUBE_COUNTER_STATES.includes(state));
-const mediaType=node=>['image','video','audio'].includes(node?.type);
+const collectionMediaType=node=>['gallery','carousel'].includes(node?.type)&&(node.metadata?.contentVersion===1||!!node.props?.contentModel);
+const mediaType=node=>['image','video','audio'].includes(node?.type)||collectionMediaType(node);
 const nativeMedia=node=>mediaType(node)&&node.accessibility?.decorative!==true&&node.props?.decorative!==true;
 const LIVE_EXTRA_STATES=Object.freeze(['unknown','live','not_listed','fresh','stale','unavailable']);
 function liveStatesFor(node){
@@ -217,12 +218,26 @@ function collapsedSelector(base,node,{preview=false}={}){
   // member exists. A nested group's own open/closed state is irrelevant.
   return `${base}:has(${members.map(member=>member+':not([open])').join(',')}):where(:not(:has(${members.map(member=>member+'[open]').join(',')})))`;
 }
+// Collection media styles belong to each native item, not the entire track,
+// controls, thumbnails or lightbox. Only exact renderer paths are eligible.
+function collectionMediaPaths(node){
+  const authored=node.metadata?.contentVersion===1;
+  if(authored)return {group:'.creator-'+node.type,wrapper:'.creator-content-host',item:'figure:not([data-creator-media-decorative="1"])',image:':scope > img, :scope > picture > img, :scope > button.creator-image-zoom > img, :scope > button.creator-image-zoom > picture > img'};
+  if(node.type==='gallery')return {group:'.visual-structured-gallery',wrapper:'.structured-preview',item:'button.visual-gallery-thumb',image:':scope > img'};
+  return {group:'.visual-structured-carousel',track:'.visual-carousel-track',wrapper:'.structured-preview',item:'article.visual-carousel-slide',image:':scope > img'};
+}
+function collectionItemSelectors(base,node,{preview=false}={}){
+  const {group,track,wrapper,item,image}=collectionMediaPaths(node);
+  const suffix=preview?':has('+image.split(', ').map(path=>path.replace(':scope','')+'[src]:not([src=""])').join(',')+')':'[data-creator-media-state="error"]';
+  const itemPath=`> :where(${group})${track?' > :where('+track+')':''} > ${item}${suffix}`;
+  return [`${base} ${itemPath}`,`${base} > :where(${wrapper}) ${itemPath}`].join(',');
+}
 function actualSelector(selector,node,state){
   const base=`${selector}:not([data-editor-state])`;
   if(liveState(node,state))return liveWidgetSelectors(base,node,state);
   if(youtubeState(node,state))return youtubeWidgetSelectors(base,node,state);
   if(state==='checked')return checkedFormSelectors(base);
-  if(state==='media-error')return `${base}[data-creator-media-state="error"]`;
+  if(state==='media-error')return collectionMediaType(node)?collectionItemSelectors(base,node):`${base}[data-creator-media-state="error"]`;
   if(state==='selected')return selectedTabSelectors(base,node);
   if(state==='disabled')return `${base}:is(button:disabled,[data-preview-native-disabled="1"])`;
   if(FORM_STATES.includes(state))return `${base}:has(> :where(.creator-public-form)[data-creator-form-state="${state}"])`;
@@ -247,7 +262,7 @@ export function buildStateStyles(page,device='desktop'){
       if(!visual&&!motion)continue;
       const selector=`.creator-state-enabled[data-node-id="${node.id}"]`;
       const previewBase=`${selector}[data-editor-state="${state}"]`;
-      const preview=liveState(node,state)?liveWidgetSelectors(previewBase,node):youtubeState(node,state)?youtubeWidgetSelectors(previewBase,node):state==='selected'?selectedTabSelectors(previewBase,node):state==='checked'?checkedFormSelectors(previewBase,{canvasOnly:true}):state==='collapsed'?collapsedSelector(previewBase,node,{preview:true}):previewBase;
+      const preview=liveState(node,state)?liveWidgetSelectors(previewBase,node):youtubeState(node,state)?youtubeWidgetSelectors(previewBase,node):state==='selected'?selectedTabSelectors(previewBase,node):state==='checked'?checkedFormSelectors(previewBase,{canvasOnly:true}):state==='collapsed'?collapsedSelector(previewBase,node,{preview:true}):state==='media-error'&&collectionMediaType(node)?collectionItemSelectors(previewBase,node,{preview:true}):previewBase;
       const actual=actualSelector(selector,node,state);
       // Actual mouse hover is capability-gated so tapping a touch screen cannot
       // stick a native hover style. Explicit Editor preview works on touch too.
@@ -326,10 +341,37 @@ function syncMediaState(observer,{clear=false}={}){
   if(!clear&&mediaFailed(media))host.dataset.creatorMediaState='error';
   else delete host.dataset.creatorMediaState;
 }
+const COLLECTION_MEDIA_OBSERVERS=new WeakMap();
+function collectionEntries(host,node){
+  const {group,track,wrapper,item,image}=collectionMediaPaths(node);
+  const groupHost=host.querySelector(':scope > '+wrapper+' > '+group)||host.querySelector(':scope > '+group);
+  const container=track?groupHost?.querySelector(':scope > '+track):groupHost;
+  if(!container)return [];
+  return [...container.querySelectorAll(':scope > '+item)].map(item=>({item,media:item.querySelector(image)}));
+}
+function syncCollectionMedia(observer,{clear=false}={}){
+  const {host,node,item,media}=observer;
+  if(!host.contains(item)||!collectionEntries(host,node).some(entry=>entry.item===item&&entry.media===media))return;
+  if(!clear&&mediaFailed(media))item.dataset.creatorMediaState='error';
+  else delete item.dataset.creatorMediaState;
+}
+function bindCollectionMedia(host,node){
+  for(const {item,media} of collectionEntries(host,node)){
+    if(!media){delete item.dataset.creatorMediaState;continue;}
+    let observer=COLLECTION_MEDIA_OBSERVERS.get(media);
+    if(!observer){
+      observer={host,node,item,media};COLLECTION_MEDIA_OBSERVERS.set(media,observer);
+      for(const event of ['error','load'])media.addEventListener(event,e=>{if(e.target===media)syncCollectionMedia(observer)});
+      media.addEventListener('abort',e=>{if(e.target===media)syncCollectionMedia(observer,{clear:true})});
+    }else Object.assign(observer,{host,node,item});
+    syncCollectionMedia(observer);
+  }
+}
 function bindMediaStates(root,page){
   for(const node of Object.values(page?.nodes||{})){
     if(!nativeMedia(node)||node.metadata?.stateVersion!==1||!node.states?.['media-error']||typeof node.id!=='string'||!/^[-\w]+$/.test(node.id))continue;
     const host=root.querySelector(`.creator-state-enabled[data-node-id="${node.id}"]`);if(!host)continue;
+    if(collectionMediaType(node)){bindCollectionMedia(host,node);continue;}
     const authored=node.metadata?.contentVersion===1,media=observedMedia(host,node.type,authored);if(!media){delete host.dataset.creatorMediaState;continue}
     let observer=MEDIA_OBSERVERS.get(media);
     if(!observer){

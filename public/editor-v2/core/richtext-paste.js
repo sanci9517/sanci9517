@@ -1,7 +1,7 @@
-import {normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=3';
-import {renderRichTextEditor,richTextToPlainText,richTextEditorToDocument,readRichTextInlineContainer} from './richtext-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=3';
+import {normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=4';
+import {renderRichTextEditor,richTextToPlainText,richTextEditorToDocument,readRichTextInlineContainer} from './richtext-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=4';
 import {textOffsetWithin} from './richtext-selection-offset.js';
-import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=3';
+import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=4';
 import {validateRichTextTables} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 const inlineDocument=children=>({schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children}]});

@@ -1,4 +1,4 @@
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=3';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=4';
 import {isFontFamily} from './font-registry.js?v=20261222-res013-font-registry-v3';
 import { textOffsetWithin, locateRichTextOffset } from './richtext-selection-offset.js';
 

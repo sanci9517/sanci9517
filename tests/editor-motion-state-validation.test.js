@@ -124,6 +124,15 @@ test('native media-error style validation accepts typed media only and rejects a
  check(()=>{},null);check(n=>n.states['media-error'].desktop.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');check(n=>n.states['media-error']={color:'#123456'},'INVALID_EDITOR_CONTENT');check(n=>n.type='text','INVALID_EDITOR_CONTENT');
 });
 
+test('collection media-error accepts typed authored and structured items, not untyped foreign nodes',()=>{
+ const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId,ids=[];
+ for(const type of ['gallery','carousel']){
+  execute(state,{type:'element.add',payload:{type,parentId,authored:true,props:{ariaLabel:'Pictures',items:[{src:'https://example.test/one.png',alt:'Picture'}]}}});
+  ids.push(state.selection.primaryId);execute(state,{type:'states.set',payload:{nodeId:ids.at(-1),state:'media-error',device:'desktop',patch:{backgroundColor:'#123456'}}});
+ }
+ const pageId=state.document.activePageId,check=(edit,expected)=>{const doc=structuredClone(state.document);edit(doc.pages[pageId].nodes);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,pageId),expected);assert.equal(validatePublishDocument(doc,pageId),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);check(n=>n[ids[0]].states['media-error'].desktop.backgroundColor='red;display:none','INVALID_EDITOR_CONTENT');check(n=>n[ids[1]].type='text','INVALID_EDITOR_CONTENT');check(n=>n[ids[1]].metadata.contentVersion=undefined,'INVALID_EDITOR_CONTENT');
+});
 test('collapsed styles are typed for native disclosures and rejected for foreign widget types or untrusted CSS',()=>{
  const state=createEditorState(),parentId=state.document.pages[state.document.activePageId].rootId,ids=[];
  for(const type of ['accordion','dropdown','modal']){

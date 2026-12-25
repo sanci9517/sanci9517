@@ -179,7 +179,7 @@ test('native authored media error is typed, responsive and scoped; no fake failu
   const invalid=structuredClone(page().nodes[id]);invalid.states['media-error'].desktop.width='0px';assert.throws(()=>validateStateStyles(invalid));
   const flat=structuredClone(page().nodes[id]);flat.states['media-error']={color:'#123456'};assert.throws(()=>validateStateStyles(flat));
  }
- assert.throws(()=>style(state,gallery,'media-error','desktop',{backgroundColor:'#123456'}));
+ assert.throws(()=>normalizeStatePatch({type:'gallery'},'media-error','desktop',{backgroundColor:'#123456'}));
  const css=buildStateStyles(page(),'mobile');assert.ok(css.includes(`data-node-id="${image}"]:not([data-editor-state])[data-creator-media-state="error"]`));assert.ok(css.includes(`data-node-id="${image}"][data-editor-state="media-error"]`));assert.match(css,/background-color:#654321!important/);assert.match(css,/@media \(prefers-reduced-motion: no-preference\).*scale:0.95!important/);assert.ok(!css.includes(`data-node-id="${gallery}"`));
  assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
  const snap=captureEditorBlock(state.document,image);assert.deepEqual(validateLibrarySnapshot(snap,state.document.siteId).clipboard.nodes[image].states,page().nodes[image].states);
@@ -235,4 +235,25 @@ test('collapsed disclosure is available only on native mounted groups and has ex
  assert.match(buildStateStyles({nodes:{[accordion]:legacy}},'desktop'),/visual-structured-accordion/);
  const decorative={...page().nodes[accordion],accessibility:{decorative:true}};assert.equal(buildStateStyles({nodes:{[accordion]:decorative}},'desktop'),'');
  execute(state,{type:'history.undo'});assert.equal(page().nodes[accordion].states.collapsed.tablet.backgroundColor,undefined);execute(state,{type:'history.redo'});assert.equal(page().nodes[accordion].states.collapsed.tablet.backgroundColor,'#884422');
+});
+
+
+test('gallery and carousel media failure styles target native items only and preview real image items',()=>{
+ const state=make(),page=()=>activePage(state),ids=['gallery','carousel'].map(type=>add(state,type,{ariaLabel:'Pictures',items:[{src:'https://example.test/a.png',alt:'First'},{src:'https://example.test/b.png',alt:'Second'}]}));
+ for(const id of ids){
+  const node=page().nodes[id];assert.ok(listNodeStates(node).includes('media-error'));
+  style(state,id,'media-error','desktop',{backgroundColor:'#123456',scale:'0.95'});
+  style(state,id,'media-error','tablet',{backgroundColor:'#654321'});
+  assert.equal(hasStateStyles(page().nodes[id],'media-error','mobile'),true);
+  const css=buildStateStyles({nodes:{[id]:page().nodes[id]}},'mobile');
+  assert.ok(css.includes('creator-'+node.type+') > figure:not([data-creator-media-decorative="1"])[data-creator-media-state="error"]'));
+  assert.ok(css.includes('figure:not([data-creator-media-decorative="1"]):has('));assert.ok(!css.includes('.creator-carousel-thumbnail'));assert.ok(!css.includes('.creator-lightbox'));
+  assert.ok(!css.includes(`data-node-id="${id}"]:not([data-editor-state])[data-creator-media-state="error"]`));
+  assert.match(css,/background-color:#654321!important/);
+  const bad=structuredClone(page().nodes[id]);bad.states['media-error'].desktop.width='0px';assert.throws(()=>validateStateStyles(bad));
+  const decorative={...page().nodes[id],accessibility:{decorative:true}};assert.equal(buildStateStyles({nodes:{[id]:decorative}},'mobile'),'');
+ }
+ const legacy={type:'carousel',id:'legacy',props:{contentModel:{version:1,items:[]}},metadata:{stateVersion:1},states:{'media-error':{desktop:{backgroundColor:'#123456'}}}};
+ assert.ok(listNodeStates(legacy).includes('media-error'));assert.ok(buildStateStyles({nodes:{legacy}}).includes('.visual-structured-carousel) > :where(.visual-carousel-track) > article.visual-carousel-slide[data-creator-media-state="error"]'));
+ assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
 });

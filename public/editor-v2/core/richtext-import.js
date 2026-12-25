@@ -1,6 +1,6 @@
-import { normalizeRichTextCssColor as normalizeColor } from './richtext-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=3';
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=3';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=3';
+import { normalizeRichTextCssColor as normalizeColor } from './richtext-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=4';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=4';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=4';
 import {fontAssetId} from './font-registry.js?v=20261222-res013-font-registry-v3';
 import { parseTableTsv } from './table-tsv.js?v=20261222-res013-font-registry-v2';
 import { readRichTextTableRows } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
