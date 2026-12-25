@@ -220,3 +220,13 @@ test('SVG line draw accepts only the native icon motion type at save and publica
  execute(state,{type:'element.add',payload:{type:'heading',parentId,authored:true}});const heading=state.document.pages[pageId].nodes[state.selection.primaryId];
  for(const name of ['sanci-entry-svg-draw','sanci-entry-svg-morph','sanci-entry-svg-arc','sanci-entry-svg-orbit']){heading.responsive.desktop.animationName=name;assert.notEqual(validateDraftStructure(state.document,pageId),null);assert.notEqual(validatePublishDocument(state.document,pageId),null);}
 });
+
+test('typed damped global and segment spring timing is accepted by save and publish, arbitrary easing is rejected',()=>{
+ const state=createEditorState();execute(state,{type:'element.add',payload:{type:'heading'}});const pageId=state.document.activePageId,id=state.selection.primaryId;
+ const timeline=defaultMotionKeyframes();timeline.easing='spring-soft';timeline.frames[0].segment={easing:'spring-snap'};
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId:id,device:'desktop',value:timeline}});
+ assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
+ for(const edit of [v=>v.easing='linear(0,5,1)',v=>v.frames[0].segment={easing:'spring-snap',curve:{x1:0,y1:0,x2:1,y2:1}},v=>v.frames[0].segment.easing='spring-custom']){
+  const forged=structuredClone(state.document);edit(forged.pages[pageId].nodes[id].metadata.motionKeyframes.desktop);assert.notEqual(validateDraftStructure(forged,pageId),null);assert.notEqual(validatePublishDocument(forged,pageId),null);
+ }
+});

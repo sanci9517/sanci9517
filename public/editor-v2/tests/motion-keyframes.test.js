@@ -909,3 +909,17 @@ test('portable named motion library has strict versioned envelope and explicit f
  const parsed=JSON.parse(data);for(const invalid of [{...parsed,version:2},{...parsed,ownerId:'tenant'}, {...parsed,items:[{...a[0],nodeId:'other'}]}])assert.throws(()=>importNamedMotionPresetLibrary(JSON.stringify(invalid)));
  assert.throws(()=>planNamedMotionPresetImport(a,a,()=> 'motion-b'),/létezik/);const next=planNamedMotionPresetImport(a,[{...a[0],label:'Imported'}],()=> 'motion-b');assert.deepEqual(next.map(x=>[x.id,x.label]),[['motion-a','Saját'],['motion-b','Imported']]);next[1].timeline.frames[0].x=5;assert.notEqual(next[0].timeline.frames[0].x,next[1].timeline.frames[0].x);
 });
+
+test('typed damped spring profiles have distinct finite native easing, exact marker inversion and portable segment support',async()=>{
+ const {motionTimelineEasing,motionTimelineMarkers,exportMotionTimelinePreset,importMotionTimelinePreset,motionAnimationFrames}=await import('../core/motion-keyframes.js');
+ const profiles=['spring-soft','spring-firm','spring-snap'];const times=[];
+ for(const easing of profiles){
+  const timeline={...defaultMotionKeyframes(),easing,frames:[defaultMotionKeyframes().frames[0],{...neutralMotionFrame(50),x:12},neutralMotionFrame(100)]};
+  assert.equal(validateMotionTimeline(timeline),true);assert.deepEqual(importMotionTimelinePreset(exportMotionTimelinePreset(timeline)),timeline);
+  const css=motionTimelineEasing(timeline),stops=css.slice(7,-1).split(',').map(Number);assert.equal(stops.length,25);assert.equal(stops[0],0);assert.equal(stops.at(-1),1);assert.ok(stops.every((x,i)=>Number.isFinite(x)&&x>=0&&x<=1&&(i===0||x>stops[i-1])));
+  const marker=motionTimelineMarkers(timeline)[1];times.push(marker.time);const at=marker.time/timeline.duration*24,index=Math.floor(at),progress=stops[index]+(stops[index+1]-stops[index])*(at-index);assert.ok(Math.abs(progress-.5)<1e-8);
+  const segmented=structuredClone(timeline);segmented.frames[0].segment={easing};assert.equal(validateMotionTimeline(segmented),true);assert.equal(motionTimelineEasing(segmented),'linear');assert.equal(motionAnimationFrames(segmented)[0].easing,css);
+ }
+ assert.ok(times[0]>times[1]&&times[1]>times[2]);
+ const invalid={...defaultMotionKeyframes(),easing:'linear(0,1.5,1)'};assert.throws(()=>validateMotionTimeline(invalid));
+});

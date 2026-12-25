@@ -1,4 +1,4 @@
-import {isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=k';
+import {isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=l';
 
 // A details element owns its native open state. Motion observes that state;
 // it never intercepts Summary, changes `open`, or creates hidden copies.

@@ -16,7 +16,7 @@ const clone = value => structuredClone(value);
 const fail = message => { throw new Error(`Kulcskockás animáció: ${message}`); };
 export const MOTION_KEYFRAME_LIMITS = Object.freeze({ minFrames: 2, maxFrames: 8, maxNodes: 64,
   minDuration: 120, maxDuration: 2000, maxDelay: 1000 });
-export const MOTION_KEYFRAME_EASINGS = Object.freeze(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.22,1,0.36,1)', 'custom']);
+export const MOTION_KEYFRAME_EASINGS = Object.freeze(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.22,1,0.36,1)', 'custom','spring-soft','spring-firm','spring-snap']);
 export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'in-view-replay', 'scroll-progress','on-click']);
 export const MOTION_CLICK_LIMITS=Object.freeze({maxDuration:800,maxOffset:16,minScale:.9,maxScale:1.1,maxRotate:5});
 export const isClickMotionNode=node=>['button','link'].includes(node?.type);
@@ -49,7 +49,17 @@ const playbackOf = timeline => own(timeline,'playback') ? timeline.playback : {i
 const activeDuration = timeline => timeline.duration*playbackOf(timeline).iterations;
 const reversedIteration = (direction,index) => direction==='reverse'||(direction==='alternate'&&index%2===1)||(direction==='alternate-reverse'&&index%2===0);
 const usesSegments = timeline => timeline.frames.some(frame=>own(frame,'segment'));
-const easingCss = setting => setting.easing==='custom' ? `cubic-bezier(${CURVE_KEYS.map(key=>setting.curve[key]).join(',')})` : setting.easing;
+// Critically damped, monotone unit-step spring responses. Normalize each
+// to the exact neutral endpoint; bound all interpolation to authored track
+// limits. The finite code-owned profiles never accept arbitrary CSS.
+const SPRING_RATES=Object.freeze({'spring-soft':4,'spring-firm':6,'spring-snap':9});
+const springResponse=(t,rate)=>1-(1+rate*t)*Math.exp(-rate*t);
+function springStops(easing){
+ if(!Object.hasOwn(SPRING_RATES,easing))return null;
+ const rate=SPRING_RATES[easing],end=springResponse(1,rate);
+ return Array.from({length:25},(_,index)=>index===0?0:index===24?1:Number((springResponse(index/24,rate)/end).toFixed(6)));
+}
+const easingCss = setting => setting.easing==='custom' ? `cubic-bezier(${CURVE_KEYS.map(key=>setting.curve[key]).join(',')})` : Object.hasOwn(SPRING_RATES,setting.easing)?`linear(${springStops(setting.easing).join(',')})`:setting.easing;
 
 const validScrollRange = range => exact(range, ['start','end']) && integer(range.start,0,100) && integer(range.end,0,100) && range.start-range.end>=MOTION_SCROLL_MIN_SPAN;
 const SCOPE_KEYS = ['version', ...DEVICES];
@@ -411,6 +421,14 @@ const PRESET_CURVES=Object.freeze({
 const curveAxis=(t,a,b)=>3*(1-t)*(1-t)*t*a+3*(1-t)*t*t*b+t*t*t;
 function markerProgress(timeline,offset){
   if(offset===0||offset===100||usesSegments(timeline)||timeline.easing==='linear')return offset/100;
+  const stops=springStops(timeline.easing);
+  if(stops){
+    // Invert the exact piecewise-linear native easing stops rather than
+    // using the unsampled analytic curve, so marker times match WAAPI.
+    const value=offset/100;
+    for(let i=1;i<stops.length;i++)if(value<=stops[i])return ((i-1)+(value-stops[i-1])/(stops[i]-stops[i-1]))/(stops.length-1);
+    return 1;
+  }
   const [x1,y1,x2,y2]=timeline.easing==='custom'?CURVE_KEYS.map(key=>timeline.curve[key]):PRESET_CURVES[timeline.easing];
   let low=0,high=1;
   for(let i=0;i<32;i++){

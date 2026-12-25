@@ -1,4 +1,4 @@
-import {canContain,getNode} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=k';
+import {canContain,getNode} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=l';
 
 function hasLockedAncestor(page,node){
   let ancestorId=node?.parentId;

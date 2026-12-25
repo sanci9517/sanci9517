@@ -1,7 +1,7 @@
 export type MotionDevice = 'desktop'|'tablet'|'mobile';
 export type MotionTrigger = 'on-load'|'in-view'|'in-view-replay'|'scroll-progress'|'on-click';
 export type MotionScrollRange = {start:number;end:number};
-export type MotionEasing = 'linear'|'ease'|'ease-in'|'ease-out'|'ease-in-out'|'cubic-bezier(0.22,1,0.36,1)'|'custom';
+export type MotionEasing = 'linear'|'ease'|'ease-in'|'ease-out'|'ease-in-out'|'cubic-bezier(0.22,1,0.36,1)'|'custom'|'spring-soft'|'spring-firm'|'spring-snap';
 export type MotionTrackKey = 'opacity'|'x'|'y'|'scale'|'rotate';
 export type MotionFrame = { offset:number; opacity:number; x:number; y:number; scale:number; rotate:number; segment?:MotionSegment };
 export type MotionCurve = {x1:number;y1:number;x2:number;y2:number};
