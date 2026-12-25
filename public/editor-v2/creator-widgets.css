@@ -100,3 +100,15 @@
  .creator-invitation-handwritten .creator-invitation-rail>div{min-width:0;max-width:100%}
  .creator-invitation-handwritten .creator-invitation-rail span{display:block;white-space:normal;overflow-wrap:anywhere;padding:0}
 }
+
+[data-creator-motion-policy="static"] .creator-sponsor-viewport{scroll-behavior:auto}
+[data-creator-motion-policy="static"] .creator-sponsor-strip[data-sponsor-loop-active]>.creator-sponsor-viewport{overflow-x:auto;mask-image:none}
+[data-creator-motion-policy="static"] .creator-sponsor-strip[data-sponsor-loop-active] .creator-sponsor-loop-rail{animation:none}
+[data-creator-motion-policy="static"] .creator-sponsor-repeat{display:none}
+[data-creator-motion-policy="static"] .creator-invitation-rail{animation:none}
+[data-creator-motion-policy="static"] :is(.creator-invitation-motion-controls,.creator-invitation-pause,.creator-invitation-manual-controls){display:none!important}
+[data-creator-motion-policy="static"] .creator-invitation-handwritten .creator-invitation-window{mask-image:none}
+[data-creator-motion-policy="static"] .creator-invitation-handwritten .creator-invitation-rail{width:auto;justify-content:center}
+[data-creator-motion-policy="static"] .creator-invitation-handwritten :is(.creator-invitation-rail>div:not(:first-child),.creator-invitation-rail span:not(:first-child),.creator-invitation-rail b){display:none}
+[data-creator-motion-policy="static"] .creator-invitation-handwritten .creator-invitation-rail>div{min-width:0;max-width:100%}
+[data-creator-motion-policy="static"] .creator-invitation-handwritten .creator-invitation-rail span{display:block;white-space:normal;overflow-wrap:anywhere;padding:0}

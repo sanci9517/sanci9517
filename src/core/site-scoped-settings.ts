@@ -41,7 +41,7 @@ export function scopedSettingsUpsert(
     INSERT INTO site_scoped_settings (site_id,key,value_json,updated_at)
     SELECT ?, ?, ?, CURRENT_TIMESTAMP WHERE ${writeFence.sql}
     ON CONFLICT(site_id,key) DO UPDATE SET
-      value_json=excluded.value_json,
+      value_json=json_set(site_scoped_settings.value_json,'$.siteName',json_extract(excluded.value_json,'$.siteName'),'$.tagline',json_extract(excluded.value_json,'$.tagline')),
       updated_at=CURRENT_TIMESTAMP
   `).bind(siteId, SITE_SETTINGS_KEY, JSON.stringify(settings), ...writeFence.args);
 }

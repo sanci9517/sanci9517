@@ -1,3 +1,4 @@
+import {SITE_MOTION_POLICIES,siteMotionPolicy} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
 /* Brand Kit owns these site-wide tokens; pages store references, not copies. */
 export const TOKEN_SPECS=Object.freeze({
   'colors.primary':{label:'Márkaszín',kind:'color',value:'#7047eb'},
@@ -12,7 +13,8 @@ export const TOKEN_SPECS=Object.freeze({
   'spacing.medium':{label:'Közepes térköz',kind:'length',value:'16px'},
   'spacing.large':{label:'Nagy térköz',kind:'length',value:'32px'},
   'radii.card':{label:'Kártya lekerekítése',kind:'length',value:'16px'},
-  'shadows.card':{label:'Kártya árnyéka',kind:'shadow',value:'0 8px 24px #0005'}
+  'shadows.card':{label:'Kártya árnyéka',kind:'shadow',value:'0 8px 24px #0005'},
+  'motion.policy':{label:'Webhely animációi',kind:'motion-policy',value:'system'}
 });
 const groups=['colors','typography','spacing','radii','shadows','borders','layout','responsive','motion','states','accessibility'];
 export function defaultTokens(){const tokens=Object.fromEntries(groups.map(group=>[group,{}]));for(const [id,spec] of Object.entries(TOKEN_SPECS)){const [group,key]=id.split('.');tokens[group][key]=spec.value}return tokens}
@@ -29,6 +31,7 @@ export function normalizeTokens(input){
       if(spec.kind==='font'&&!['system-ui','Arial','Georgia','Verdana','monospace','sans-serif','serif'].includes(raw))throw new Error('Nem támogatott betűcsalád.');
       if(spec.kind==='length'&&(!/^(?:0|\d+(?:\.\d+)?(?:px|rem|em))$/.test(raw)||parseFloat(raw)>200||(group==='typography'&&parseFloat(raw)<8&&raw.endsWith('px'))))throw new Error('Érvénytelen méret. Használj px, rem vagy em értéket.');
       if(spec.kind==='number'&&(!/^(?:\d+(?:\.\d+)?)$/.test(raw)||Number(raw)<.5||Number(raw)>3))throw new Error('A sormagasság .5 és 3 között lehet.');
+      if(spec.kind==='motion-policy'&&!Object.hasOwn(SITE_MOTION_POLICIES,raw))throw new Error('Érvénytelen animációs beállítás.');
       if(spec.kind==='shadow'&&!['none','0 2px 8px #0003','0 8px 24px #0005','0 16px 48px #0007'].includes(raw))throw new Error('Ismeretlen árnyék.');
       output[group][key]=raw;
     }
@@ -45,10 +48,11 @@ export function compatibleTokens(property){
     spec.kind==='font'?key==='fontFamily':
     spec.kind==='number'?key==='lineHeight':
     spec.kind==='shadow'?key==='boxShadow':
+    spec.kind==='motion-policy'?false:
     id.startsWith('spacing.')?['padding','margin','gap','rowGap','columnGap'].includes(key):
     id.startsWith('radii.')?['borderRadius','borderTopLeftRadius','borderTopRightRadius','borderBottomRightRadius','borderBottomLeftRadius'].includes(key):key==='fontSize'
   ).map(([id])=>id);
 }
 export function applyTokenVariables(element,tokens){
-  const normalized=normalizeTokens(tokens||defaultTokens());for(const id of Object.keys(TOKEN_SPECS))element.style.setProperty(tokenVariable(id),tokenValue(normalized,id));
+  const normalized=normalizeTokens(tokens||defaultTokens());element.setAttribute?.('data-creator-motion-policy',siteMotionPolicy(normalized));element.style.setProperty('--creator-motion-factor',siteMotionPolicy(normalized)==='subtle'?'0.5':'1');for(const id of Object.keys(TOKEN_SPECS))element.style.setProperty(tokenVariable(id),tokenValue(normalized,id));
 }

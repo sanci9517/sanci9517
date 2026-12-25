@@ -1,3 +1,4 @@
+import {defaultMotionKeyframes,motionAnimationFrames} from '../core/motion-keyframes.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {getElementInspectorContract} from '../core/capability-matrix.js?v=20261205-studio-tools-v1';
@@ -135,4 +136,11 @@ test('native SVG travel selects only bounded original curve IDs and local outlin
   assert.equal(svgDrawPlan({...icon,props:{...icon.props,iconAssetId:'asset'}},style,null),null);assert.equal(svgDrawPlan({...icon,type:'heading'},style,null),null);assert.equal(svgDrawPlan(icon,style,{frames:[]}),null);
  }
  assert.equal(svgDrawPlan(icon,{animationName:'M 0 0 C 10 5 5 20 0 0'},null),null);
+});
+
+test('site gentle intensity halves typed native amplitude without mutating timing or underlying baseline',()=>{
+ const timeline=defaultMotionKeyframes();timeline.frames[0].x=-16;timeline.frames[0].rotate=-4;timeline.frames[0].scale=.8;
+ const before=structuredClone(timeline),frames=motionAnimationFrames(timeline,{opacity:.8,transform:'matrix(1, 0, 0, 1, 2, 3)',intensity:.5});
+ assert.equal(frames[0].opacity,.8*.7);assert.equal(frames[0].transform,'matrix(1, 0, 0, 1, 2, 3) translate(-8px, 6px) rotate(-2deg) scale(0.9)');
+ assert.equal(frames.at(-1).transform,'matrix(1, 0, 0, 1, 2, 3) translate(0px, 0px) rotate(0deg) scale(1)');assert.deepEqual(timeline,before);
 });

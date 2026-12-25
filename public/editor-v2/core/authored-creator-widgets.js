@@ -1,3 +1,4 @@
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
 /* Authored, static creator content. Data belongs to the Page Model: these
  * widgets never invent provider statistics, membership status or payment state.
  * Their links open ordinary destinations; transactions and dynamic integrations
@@ -222,14 +223,14 @@ function activateSponsorStrip(strip,previous){
   const doc=strip.ownerDocument,view=doc.defaultView;
   if(!viewport||!track||!controls||!prev||!next||!view||(toggle&&!status))return null;
   const moving=strip.dataset.sponsorLayout==='marquee'&&Boolean(toggle),right=strip.dataset.sponsorDirection==='right';
-  const speed=sponsorSpeeds[enumValue(strip.dataset.sponsorSpeed,sponsorSpeedOptions,'normal')];
+  const speed=sponsorSpeeds[enumValue(strip.dataset.sponsorSpeed,sponsorSpeedOptions,'normal')]*siteMotionFactor(strip);
   const media=view.matchMedia?.('(prefers-reduced-motion: reduce)'),abort=new view.AbortController();
   const on=(target,event,handler,options={})=>target.addEventListener(event,handler,{...options,signal:abort.signal});
   const maximum=()=>Math.max(0,viewport.scrollWidth-viewport.clientWidth);
   let frame=0,lastTime=0,position=0,lastAssigned=0,direction=previous?.direction??(right?-1:1);
   let paused=Boolean(previous?.paused),hovered=false,inView=!view.IntersectionObserver,initialized=Boolean(previous),disposed=false;
   let savedPosition=previous?.position??0,maxScroll=0;
-  const canRun=()=>!disposed&&strip.isConnected&&moving&&!paused&&!hovered&&inView&&!media?.matches&&!doc.hidden&&maxScroll>1;
+  const canRun=()=>!disposed&&strip.isConnected&&moving&&!paused&&!hovered&&inView&&!authorReducedMotion(strip)&&!media?.matches&&!doc.hidden&&maxScroll>1;
   const stop=()=>{if(frame)view.cancelAnimationFrame(frame);frame=0;lastTime=0};
   const updateControls=()=>{
     const offset=viewport.scrollLeft,overflow=maxScroll>1;
@@ -239,7 +240,7 @@ function activateSponsorStrip(strip,previous){
     if(prev.getAttribute('aria-disabled')!==previousDisabled)prev.setAttribute('aria-disabled',previousDisabled);
     if(next.getAttribute('aria-disabled')!==nextDisabled)next.setAttribute('aria-disabled',nextDisabled);
     if(toggle){
-      const reduced=Boolean(media?.matches);
+      const reduced=Boolean(authorReducedMotion(strip)||media?.matches);
       if(toggle.hidden!==reduced)toggle.hidden=reduced;
       if(status.hidden===reduced)status.hidden=!reduced;
       const message=paused?'Automatikus görgetés indítása':'Automatikus görgetés szüneteltetése';
@@ -265,7 +266,7 @@ function activateSponsorStrip(strip,previous){
     maxScroll=maximum();
     if(!initialized&&maxScroll>1){
       initialized=true;
-      if(moving&&right&&!media?.matches&&!paused)viewport.scrollLeft=maxScroll;
+      if(moving&&right&&!authorReducedMotion(strip)&&!media?.matches&&!paused)viewport.scrollLeft=maxScroll;
     }
     updateControls();
     if(canRun()){if(!frame)frame=view.requestAnimationFrame(tick)}else stop();
@@ -275,9 +276,9 @@ function activateSponsorStrip(strip,previous){
     pause();
     const card=track.firstElementChild,cardWidth=card?.getBoundingClientRect().width??viewport.clientWidth;
     const gap=parseFloat(view.getComputedStyle(track).columnGap)||0;
-    viewport.scrollBy({left:dir*(cardWidth+gap),behavior:media?.matches?'auto':'smooth'});
+    viewport.scrollBy({left:dir*(cardWidth+gap),behavior:authorReducedMotion(strip)||media?.matches?'auto':'smooth'});
   };
-  const preferenceChanged=()=>{if(media?.matches)paused=true;sync()};
+  const preferenceChanged=()=>{if(authorReducedMotion(strip)||media?.matches)paused=true;sync()};
   const resize=view.ResizeObserver?new view.ResizeObserver(sync):null;
   const intersection=view.IntersectionObserver?new view.IntersectionObserver(entries=>{inView=entries.some(entry=>entry.isIntersecting);sync()}):null;
   function dispose(){
@@ -314,7 +315,7 @@ function activateSponsorLoop(strip,previous){
   if(!viewport||!rail||!track||!controls||!prev||!next||!toggle||!status||!view)return null;
   const media=view.matchMedia?.('(prefers-reduced-motion: reduce)'),abort=new view.AbortController();
   const on=(target,event,handler,options={})=>target.addEventListener(event,handler,{...options,signal:abort.signal});
-  const speed=sponsorSpeeds[enumValue(strip.dataset.sponsorSpeed,sponsorSpeedOptions,'normal')];
+  const speed=sponsorSpeeds[enumValue(strip.dataset.sponsorSpeed,sponsorSpeedOptions,'normal')]*siteMotionFactor(strip);
   let paused=Boolean(previous?.paused),hovered=false,inView=!view.IntersectionObserver,disposed=false;
   let overflow=0,period=0,copy=null,position=previous?.position??0,eligible=false,pointerAnchor=null;
   const isActive=()=>strip.hasAttribute('data-sponsor-loop-active');
@@ -323,8 +324,8 @@ function activateSponsorLoop(strip,previous){
     controls.hidden=overflow<=1;
     prev.setAttribute('aria-disabled',String(!active&&offset<1));
     next.setAttribute('aria-disabled',String(!active&&offset>overflow-1));
-    toggle.hidden=!eligible||Boolean(media?.matches);
-    status.hidden=!media?.matches;
+    toggle.hidden=!eligible||Boolean(authorReducedMotion(strip)||media?.matches);
+    status.hidden=!authorReducedMotion(strip)&&!media?.matches;
     const message=paused?'Automatikus görgetés indítása':'Automatikus görgetés szüneteltetése';
     if(toggle.textContent!==message)toggle.textContent=message;
     if(!active&&strip.isConnected)position=offset;
@@ -361,7 +362,7 @@ function activateSponsorLoop(strip,previous){
     // Refuse to manufacture extra groups for a short/empty sponsor list. The
     // real group must itself cover the viewport; at most 40 extra cards exist.
     eligible=track.children.length>=2&&innerWidth>0&&overflow>1;
-    if(!eligible||paused||media?.matches){disableLoop();updateControls();return}
+    if(!eligible||paused||authorReducedMotion(strip)||media?.matches){disableLoop();updateControls();return}
     period=width+gap;
     if(!copy)copy=createRepeat();
     if(!copy.isConnected)rail.append(copy);
@@ -377,9 +378,9 @@ function activateSponsorLoop(strip,previous){
     pause();
     const width=track.firstElementChild?.getBoundingClientRect().width??viewport.clientWidth;
     const gap=parseFloat(view.getComputedStyle(track).columnGap)||0;
-    viewport.scrollBy({left:dir*(width+gap),behavior:media?.matches?'auto':'smooth'});
+    viewport.scrollBy({left:dir*(width+gap),behavior:authorReducedMotion(strip)||media?.matches?'auto':'smooth'});
   };
-  const preferenceChanged=()=>{if(media?.matches)paused=true;sync()};
+  const preferenceChanged=()=>{if(authorReducedMotion(strip)||media?.matches)paused=true;sync()};
   const resize=view.ResizeObserver?new view.ResizeObserver(sync):null;
   const intersection=view.IntersectionObserver?new view.IntersectionObserver(entries=>{inView=entries.some(entry=>entry.isIntersecting);sync()}):null;
   function dispose(){

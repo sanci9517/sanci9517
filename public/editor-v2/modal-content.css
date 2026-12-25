@@ -47,7 +47,7 @@
       transition:opacity 180ms ease-out, translate 180ms ease-out,
         display 180ms allow-discrete, overlay 180ms allow-discrete;
     }
-    .creator-modal-dialog[data-creator-modal-motion-ready="1"][data-creator-modal-motion="rise"] { translate:0 8px; }
+    .creator-modal-dialog[data-creator-modal-motion-ready="1"][data-creator-modal-motion="rise"] { translate:0 calc(8px * var(--creator-motion-factor, 1)); }
     .creator-modal-dialog[data-creator-modal-motion-ready="1"][open] { opacity:1; translate:0 0; }
     .creator-modal-dialog[data-creator-modal-motion-ready="1"]:not([open]),
     .creator-modal-dialog[data-creator-modal-motion-ready="1"]:not([open])::backdrop { pointer-events:none; }
@@ -57,8 +57,10 @@
     .creator-modal-dialog[data-creator-modal-motion-ready="1"][open]::backdrop { opacity:1; }
     @starting-style {
       .creator-modal-dialog[data-creator-modal-motion-ready="1"][open] { opacity:0; }
-      .creator-modal-dialog[data-creator-modal-motion-ready="1"][data-creator-modal-motion="rise"][open] { translate:0 8px; }
+      .creator-modal-dialog[data-creator-modal-motion-ready="1"][data-creator-modal-motion="rise"][open] { translate:0 calc(8px * var(--creator-motion-factor, 1)); }
       .creator-modal-dialog[data-creator-modal-motion-ready="1"][open]::backdrop { opacity:0; }
     }
   }
 }
+
+[data-creator-motion-policy="static"] .creator-modal-dialog[data-creator-modal-motion-ready="1"],[data-creator-motion-policy="static"] .creator-modal-dialog[data-creator-modal-motion-ready="1"]::backdrop{transition:none!important}

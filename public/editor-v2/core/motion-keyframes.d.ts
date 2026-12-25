@@ -43,7 +43,7 @@ export function resolveMotionKeyframes(node:unknown,device?:MotionDevice):{timel
 export function patchMotionKeyframes(node:unknown,device:MotionDevice,value:MotionTimeline|null|undefined):Record<string,unknown>;
 export type NativeMotionFrame = {offset:number;opacity?:number;transform?:string;easing?:string};
 export type NativeMotionAnimation = {playState:string;currentTime:number|null;finished:Promise<unknown>;play():void;pause():void;cancel():void};
-export function motionAnimationFrames(timeline:MotionTimeline,baseline?:{opacity?:number;transform?:string}):NativeMotionFrame[];
+export function motionAnimationFrames(timeline:MotionTimeline,baseline?:{opacity?:number;transform?:string;intensity?:0.5|1}):NativeMotionFrame[];
 export function motionActiveDuration(timeline:MotionTimeline):number;
 export function motionTimelineMarkers(timeline:MotionTimeline):Array<{offset:number;time:number;iteration?:number}>;
 export function motionTimelineEasing(timeline:MotionTimeline):string;

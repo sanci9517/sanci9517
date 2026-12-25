@@ -7,5 +7,5 @@ export function listStateProperties(node:any):any[];
 export function normalizeStatePatch(node:any,state:InteractionStyleState,device:string,patch:Record<string,unknown>):Record<string,unknown>;
 export function validateStateStyles(node:any):void;
 export function hasStateStyles(node:any,state:InteractionStyleState,device?:string):boolean;
-export function buildStateStyles(page:any,device?:string):string;
+export function buildStateStyles(page:any,device?:string,options?:{authorStatic?:boolean;intensity?:0.5|1}):string;
 export function applyStateStyles(root:unknown,page:any,device:string):void;

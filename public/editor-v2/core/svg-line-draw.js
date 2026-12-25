@@ -1,5 +1,6 @@
-import {isAllowlistedMotionStyle,isSvgVectorName,isSvgMorphName,isSvgPathMotionName} from './motion-style.js?v=20261205-motion-components-v1&yts=s';
-import {outlineIconPathCount,outlineIconMorphPair} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=s';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
+import {isAllowlistedMotionStyle,isSvgVectorName,isSvgMorphName,isSvgPathMotionName} from './motion-style.js?v=20261205-motion-components-v1&yts=u';
+import {outlineIconPathCount,outlineIconMorphPair} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=u';
 
 // Only the code-owned built-in outline paths are eligible. Uploaded SVGs and
 // official marks remain inert images; no arbitrary markup is fetched/parsed.
@@ -9,6 +10,7 @@ const TRAVEL_PATHS=Object.freeze({
  'sanci-entry-svg-orbit':'M 0 0 C 13 -15 25 -2 0 0 C -25 2 -13 15 0 0'
 });
 function travelFrames(surface,name){
+ const intensity=siteMotionFactor(surface);
  if(!Object.hasOwn(TRAVEL_PATHS,name))return null;
  const shape=surface.ownerDocument.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d',TRAVEL_PATHS[name]);
  if(typeof shape.getTotalLength!=='function'||typeof shape.getPointAtLength!=='function')return null;
@@ -16,7 +18,7 @@ function travelFrames(surface,name){
  const frames=[];
  // Arc-length sampled from the actual original SVG curve, not a straight
  // translate or user-supplied path. Bounded and neutral at the destination.
- for(let i=0;i<=24;i++){const point=shape.getPointAtLength(length*i/24);if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||Math.abs(point.x)>32||Math.abs(point.y)>32)return null;frames.push({offset:i/24,transform:`translate(${point.x.toFixed(3)}px,${point.y.toFixed(3)}px)`});}
+ for(let i=0;i<=24;i++){const point=shape.getPointAtLength(length*i/24);if(!Number.isFinite(point.x)||!Number.isFinite(point.y)||Math.abs(point.x)>32||Math.abs(point.y)>32)return null;frames.push({offset:i/24,transform:`translate(${(point.x*intensity).toFixed(3)}px,${(point.y*intensity).toFixed(3)}px)`});}
  frames[24].transform='translate(0px,0px)';return frames;
 }
 export function svgDrawPlan(node,style,timeline){
@@ -58,7 +60,7 @@ export function playSvgLineDraw(surface,plan,{canRun=()=>true}={}){
 export function mountPublishedSvgDraw(root,page,device,{resolveStyle,resolveTimeline}={}){
  const doc=root?.ownerDocument,win=doc?.defaultView;if(!doc||typeof resolveStyle!=='function'||typeof resolveTimeline!=='function')return ()=>{};
  const media=win?.matchMedia?.('(prefers-reduced-motion: reduce)'),active=new Map(),pending=new Map();let disposed=false,observer=null,nodes=0,paths=0;
- const runnable=()=>!disposed&&!doc.hidden&&!media?.matches;
+ const runnable=()=>!disposed&&!doc.hidden&&!authorReducedMotion(root)&&!media?.matches;
  const stop=element=>{pending.delete(element);observer?.unobserve(element);active.get(element)?.cancel();active.delete(element);};
  const stopAll=()=>{for(const element of [...pending.keys(),...active.keys()])stop(element);};
  const start=(element,plan)=>{pending.delete(element);observer?.unobserve(element);if(!runnable()||!root.contains(element)||element.contains(doc.activeElement)||element.closest('[hidden]')||!element.getClientRects().length||win?.getComputedStyle?.(element).visibility==='hidden')return;const surface=element.querySelector('svg.creator-outline-icon');const animation=playSvgLineDraw(surface,plan,{canRun:runnable});if(!animation)return;active.set(element,animation);animation.finished.then(()=>{if(active.get(element)===animation)active.delete(element)});};

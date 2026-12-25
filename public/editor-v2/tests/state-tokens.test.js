@@ -127,3 +127,26 @@ test('state effects reject injected values and keep a valid wider visual overrid
   const persisted=activePage(state).nodes[state.selection.primaryId];persisted.metadata.stateVersion=1;persisted.states=malformed.states;
   assert.throws(()=>assertValidEditorDocument(state.document),'invalid authored state still blocks Save/Publish');
 });
+
+test('site motion policy uses an explicit typed choice and cannot become an unrelated CSS token',()=>{
+ const tokens=defaultTokens();assert.equal(tokens.motion.policy,'system');tokens.motion.policy='static';
+ assert.equal(normalizeTokens(tokens).motion.policy,'static');
+ assert.ok(!compatibleTokens({key:'fontSize'}).includes('motion.policy'));
+ for(const invalid of ['none','normal','url(x)','static;display:none',false,2]){const value=structuredClone(tokens);value.motion.policy=invalid;assert.throws(()=>normalizeTokens(value));}
+});
+
+test('author static motion suppresses only state transforms while keeping colors and focus styling',()=>{
+ const state=createEditorState();execute(state,{type:'element.add',payload:{type:'button'}});const nodeId=state.selection.primaryId;
+ execute(state,{type:'states.set',payload:{nodeId,state:'hover',device:'desktop',patch:{backgroundColor:'#123456',scale:'1.1'}}});
+ const page=activePage(state);
+ const normal=buildStateStyles(page,'desktop'),staticCss=buildStateStyles(page,'desktop',{authorStatic:true});
+ assert.match(normal,/scale:1.1!important/);assert.match(staticCss,/background-color:#123456!important/);assert.doesNotMatch(staticCss,/scale:/);
+});
+
+test('site gentle preference scales typed native state motion, keeps color, and is a strict token choice',()=>{
+ const tokens=defaultTokens();tokens.motion.policy='subtle';assert.equal(normalizeTokens(tokens).motion.policy,'subtle');
+ const state=createEditorState();execute(state,{type:'element.add',payload:{type:'button'}});const nodeId=state.selection.primaryId;
+ execute(state,{type:'states.set',payload:{nodeId,state:'hover',device:'desktop',patch:{backgroundColor:'#123456',scale:'1.1',rotate:'8deg',translate:'8px 0px'}}});
+ const css=buildStateStyles(activePage(state),'desktop',{intensity:.5});
+ assert.match(css,/scale:1.05!important/);assert.match(css,/rotate:4deg!important/);assert.match(css,/translate:4px 0px!important/);assert.match(css,/background-color:#123456!important/);
+});

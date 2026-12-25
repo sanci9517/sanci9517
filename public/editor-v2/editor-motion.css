@@ -5,58 +5,58 @@
   from { opacity: 0; }
 }
 @keyframes sanci-entry-rise {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(calc(10px * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-scale {
-  from { opacity: 0; transform: scale(.98); }
+  from { opacity: 0; transform: scale(calc(1 - .02 * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-drop {
-  from { opacity: 0; transform: translateY(-12px); }
+  from { opacity: 0; transform: translateY(calc(-12px * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-left {
-  from { opacity: 0; transform: translateX(-16px); }
+  from { opacity: 0; transform: translateX(calc(-16px * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-right {
-  from { opacity: 0; transform: translateX(16px); }
+  from { opacity: 0; transform: translateX(calc(16px * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-shrink {
-  from { opacity: 0; transform: scale(1.04); }
+  from { opacity: 0; transform: scale(calc(1 + .04 * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-tilt {
-  from { opacity: 0; transform: rotate(-4deg) scale(.99); }
+  from { opacity: 0; transform: rotate(calc(-4deg * var(--creator-motion-factor, 1))) scale(calc(1 - .01 * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-focus {
-  from { opacity: 0; filter: blur(2px); }
+  from { opacity: 0; filter: blur(calc(2px * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-flip {
-  from { opacity: 0; transform: perspective(800px) rotateY(-12deg); }
+  from { opacity: 0; transform: perspective(800px) rotateY(calc(-12deg * var(--creator-motion-factor, 1))); }
 }
 /* Bounded native mask and horizontal fold; never retain a clipping mask
    after completion, so author shadows/outline and underlying styles return. */
 @keyframes sanci-entry-mask {
-  from { clip-path: inset(0 100% 0 0); }
+  from { clip-path: inset(0 calc(100% * var(--creator-motion-factor, 1)) 0 0); }
   to { clip-path: inset(0); }
 }
 @keyframes sanci-entry-fold {
-  from { opacity: 0; transform: perspective(800px) rotateX(-15deg) scaleY(.96); }
+  from { opacity: 0; transform: perspective(800px) rotateX(calc(-15deg * var(--creator-motion-factor, 1))) scaleY(calc(1 - .04 * var(--creator-motion-factor, 1))); }
 }
 /* A short attention effect changes only the visual transform at interior
    offsets; both endpoints are the authored base, not full opacity/scale. */
 @keyframes sanci-entry-pulse {
-  50% { transform: scale(1.035); }
+  50% { transform: scale(calc(1 + .035 * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-bounce {
-  38% { transform: translateY(-7px); }
-  68% { transform: translateY(2px); }
+  38% { transform: translateY(calc(-7px * var(--creator-motion-factor, 1))); }
+  68% { transform: translateY(calc(2px * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-wiggle {
-  30% { transform: rotate(-2deg); }
-  60% { transform: rotate(2deg); }
-  80% { transform: rotate(-1deg); }
+  30% { transform: rotate(calc(-2deg * var(--creator-motion-factor, 1))); }
+  60% { transform: rotate(calc(2deg * var(--creator-motion-factor, 1))); }
+  80% { transform: rotate(calc(-1deg * var(--creator-motion-factor, 1))); }
 }
 @keyframes sanci-entry-nudge {
-  40% { transform: translateX(5px); }
-  70% { transform: translateX(-2px); }
+  40% { transform: translateX(calc(5px * var(--creator-motion-factor, 1))); }
+  70% { transform: translateX(calc(-2px * var(--creator-motion-factor, 1))); }
 }
 .visual-editor-node[style*="sanci-entry-"],
 .node[style*="sanci-entry-"] {

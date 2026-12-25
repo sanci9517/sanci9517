@@ -1,3 +1,4 @@
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
 // this implementation deliberately has no dependency, retained fill or unbounded repeats.
@@ -386,6 +387,7 @@ export function patchMotionKeyframes(node, device, value) {
 
 export function motionAnimationFrames(timeline, baseline = {}) {
   validateMotionTimeline(timeline);
+  const intensity=baseline.intensity===0.5?0.5:1;
   const hasOpacity = timeline.frames.some(frame => frame.opacity !== 1);
   const hasTransform = timeline.frames.some(frame => frame.x !== 0 || frame.y !== 0 || frame.scale !== 1 || frame.rotate !== 0);
   const baseOpacity = number(baseline.opacity, 0, 1) ? baseline.opacity : 1;
@@ -400,8 +402,8 @@ export function motionAnimationFrames(timeline, baseline = {}) {
     // exist. With an explicit outgoing curve, the WAAPI effect clock is linear
     // and each segment receives exactly one (override or default) easing.
     if(perSegment&&index<timeline.frames.length-1)out.easing=easingCss(own(frame,'segment')?frame.segment:timeline);
-    if (hasOpacity) out.opacity = baseOpacity * frame.opacity;
-    if (hasTransform) out.transform = `${baseTransform}translate(${frame.x}px, ${frame.y}px) rotate(${frame.rotate}deg) scale(${frame.scale})`;
+    if (hasOpacity) out.opacity = baseOpacity * (intensity===1?frame.opacity:1+(frame.opacity-1)*intensity);
+    if (hasTransform) out.transform = `${baseTransform}translate(${frame.x*intensity}px, ${frame.y*intensity}px) rotate(${frame.rotate*intensity}deg) scale(${intensity===1?frame.scale:1+(frame.scale-1)*intensity})`;
     return out;
   });
 }
@@ -457,11 +459,11 @@ export function motionTimelineMarkers(timeline){
 }
 const mediaQuery = element => element?.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
 export function playMotionKeyframes(element, timeline) {
-  if (!element?.isConnected || typeof element.animate !== 'function' || mediaQuery(element)?.matches) return null;
+  if (!element?.isConnected || typeof element.animate !== 'function' || authorReducedMotion(element)||mediaQuery(element)?.matches) return null;
   try {
     const style = element.ownerDocument.defaultView.getComputedStyle(element);
     if (style.display === 'none' || style.visibility === 'hidden') return null;
-    const frames = motionAnimationFrames(timeline, { opacity: Number(style.opacity), transform: style.transform });
+    const frames = motionAnimationFrames(timeline, { opacity: Number(style.opacity), transform: style.transform,intensity:siteMotionFactor(element) });
     if (frames.every(frame => !own(frame, 'opacity') && !own(frame, 'transform'))) return null;
     const animation = element.animate(frames, { duration: timeline.duration, delay: timeline.delay,
       easing: motionTimelineEasing(timeline), ...playbackOf(timeline), fill: 'none' });
@@ -598,7 +600,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     for(const entry of scrollEntries.values())cancelScroll(entry);
   };
   const stopAll = () => {cancelEntrance();clearScroll();};
-  const runnable = () => !disposed&&!suspended&&!media?.matches&&!doc.hidden&&root.isConnected;
+  const runnable = () => !disposed&&!suspended&&!authorReducedMotion(root)&&!media?.matches&&!doc.hidden&&root.isConnected;
   const start = (element, timeline,{allowFocus=false}={}) => {
     pending.delete(element); if(!replayEntries.has(element))observer?.unobserve(element);
     if (!runnable() || !root.contains(element) || (!allowFocus&&element.contains(doc.activeElement)) || !element.isConnected || element.closest('[hidden]') || active.has(element)) return false;

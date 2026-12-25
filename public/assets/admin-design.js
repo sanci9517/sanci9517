@@ -1,10 +1,11 @@
-import {TOKEN_SPECS,defaultTokens,normalizeTokens,tokenValue,applyTokenVariables} from '../editor-v2/core/design-tokens.js';
+import {SITE_MOTION_POLICIES} from '../editor-v2/core/site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
+import {TOKEN_SPECS,defaultTokens,normalizeTokens,tokenValue,applyTokenVariables} from '../editor-v2/core/design-tokens.js?v=20261222-res013-font-registry-v2&yts=u';
 const $=selector=>document.querySelector(selector);
 const creatorScope=$('main')?.dataset.creatorScope;
 const sessionEndpoint=creatorScope?creatorScope+'/session':'/api/auth/session';
 const presentationEndpoint=creatorScope?creatorScope+'/presentation':'/api/admin/presentation';
 let documentState=null,tokens=defaultTokens(),dirty=false,undo=[],invalid=new Set(),busy=false,actorId=null,activeGroup='colors',pendingAction=null;
-const groupNames={colors:'Színek',typography:'Tipográfia',spacing:'Térközök',radii:'Lekerekítés',shadows:'Árnyékok'};
+const groupNames={colors:'Színek',typography:'Tipográfia',spacing:'Térközök',radii:'Lekerekítés',shadows:'Árnyékok',motion:'Animációk'};
 const status=message=>{$('#status').textContent=message;if($('#brand-action-dialog').open)$('#brand-action-status').textContent=message};
 async function currentActor(){
  const response=await fetch(sessionEndpoint,{cache:'no-store',credentials:'same-origin'}),body=await response.json();
@@ -51,11 +52,11 @@ function controls(){
     for(const [id,spec] of Object.entries(TOKEN_SPECS).filter(([id])=>id.startsWith(group+'.'))){
       const row=document.createElement('div');row.className='token-field';const label=document.createElement('label');label.textContent=spec.label;label.htmlFor=id;const inputs=document.createElement('div');inputs.className='token-inputs';
       let input;
-      if(['font','shadow'].includes(spec.kind)){input=document.createElement('select');const values=spec.kind==='font'?['system-ui','Arial','Georgia','Verdana','monospace','sans-serif','serif']:['none','0 2px 8px #0003','0 8px 24px #0005','0 16px 48px #0007'];for(const value of values){const option=document.createElement('option');option.value=value;option.textContent=value;input.append(option)}}
+      if(['font','shadow','motion-policy'].includes(spec.kind)){input=document.createElement('select');const values=spec.kind==='motion-policy'?Object.keys(SITE_MOTION_POLICIES):spec.kind==='font'?['system-ui','Arial','Georgia','Verdana','monospace','sans-serif','serif']:['none','0 2px 8px #0003','0 8px 24px #0005','0 16px 48px #0007'];for(const value of values){const option=document.createElement('option');option.value=value;option.textContent=spec.kind==='motion-policy'?SITE_MOTION_POLICIES[value]:value;input.append(option)}}
       else {input=document.createElement('input');input.type='text';input.maxLength=80}
-      input.id=id;input.value=tokenValue(tokens,id);input.addEventListener(spec.kind==='font'||spec.kind==='shadow'?'change':'input',()=>change(id,input.value,input));
+      input.id=id;input.value=tokenValue(tokens,id);input.addEventListener(['font','shadow','motion-policy'].includes(spec.kind)?'change':'input',()=>change(id,input.value,input));
       if(spec.kind==='color'){const picker=document.createElement('input');picker.type='color';picker.value=/^#[\da-f]{6}$/i.test(input.value)?input.value:'#7047eb';picker.setAttribute('aria-label',spec.label+' színválasztó');picker.oninput=()=>{input.value=picker.value;change(id,input.value,input)};inputs.append(picker)}
-      inputs.append(input);const help=document.createElement('small');help.textContent=spec.kind==='length'?'Példa: 16px vagy 1rem. Csak az ehhez a közös értékhez kapcsolt mezők változnak.':'Az Editorban a mező Közös stílus választójával kapcsolhatod hozzá az elemeket.';row.append(label,inputs,help);section.append(row);
+      inputs.append(input);const help=document.createElement('small');help.textContent=spec.kind==='motion-policy'?'Külön mentés és publikálás szükséges. A finom mód felezi a natív elmozdulásokat, a csökkentett mozgás mindig elsőbbséget élvez.':spec.kind==='length'?'Példa: 16px vagy 1rem. Csak az ehhez a közös értékhez kapcsolt mezők változnak.':'Az Editorban a mező Közös stílus választójával kapcsolhatod hozzá az elemeket.';row.append(label,inputs,help);section.append(row);
     }
     host.append(section);
   }

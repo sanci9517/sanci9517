@@ -1,10 +1,11 @@
-import {youtubeFeedDefaults,youtubeFeedIssue} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=s';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
+import {youtubeFeedDefaults,youtubeFeedIssue} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=u';
 import {liveDefaults,liveIssue} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
-import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=s';
-import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=s';
+import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=u';
+import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=u';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import {normalizeScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=s';
+import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=u';
 
 // State styles reuse the Inspector's typed value contracts. Only these visual
 // properties are admitted: no layout/visibility/asset/HTML/URL changes. Keep
@@ -141,13 +142,20 @@ function resolveStateValue(responsive,property,device){
   }
   return '';
 }
-function stateDeclarations(node,state,device){
+function stateDeclarations(node,state,device,intensity=1){
   let visual='',motion='';
   const responsive=node.states?.[state];
   for(const property of listStateProperties(node)){
     const normalized=resolveStateValue(responsive,property,device);if(normalized==='')continue;
     const key=property.key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase());
-    const declaration=`${key}:${normalized}!important;`;
+    let value=normalized;
+    if(intensity===0.5){
+      const half=(raw,unit)=>{const match=new RegExp('^([+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+))('+unit+')$').exec(raw);return match?String(Number(match[1])*.5)+match[2]:raw;};
+      if(property.key==='scale'&&/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(String(value)))value=String(1+(Number(value)-1)*.5);
+      if(property.key==='rotate')value=half(String(value),'deg');
+      if(property.key==='translate')value=String(value).split(/\s+/).map(item=>half(item,'px|%')).join(' ');
+    }
+    const declaration=`${key}:${value}!important;`;
     if(MOTION_KEYS.has(property.key))motion+=declaration;
     else visual+=declaration;
   }
@@ -260,14 +268,14 @@ function actualSelector(selector,node,state){
   }
   return `${base}:${state}`;
 }
-export function buildStateStyles(page,device='desktop'){
+export function buildStateStyles(page,device='desktop',{authorStatic=false,intensity=1}={}){
   let css='';
   if(!DEVICES.includes(device))return css;
   for(const node of Object.values(page?.nodes||{})){
     if(node?.metadata?.stateVersion!==1||typeof node.id!=='string'||!/^[-\w]+$/.test(node.id))continue;
     for(const state of STATE_IDS){
       if(!listNodeStates(node).includes(state))continue;
-      const {visual,motion}=stateDeclarations(node,state,device);
+      const {visual,motion:authoredMotion}=stateDeclarations(node,state,device,intensity),motion=authorStatic?'':authoredMotion;
       if(!visual&&!motion)continue;
       const selector=`.creator-state-enabled[data-node-id="${node.id}"]`;
       const previewBase=`${selector}[data-editor-state="${state}"]`;
@@ -395,5 +403,5 @@ function bindMediaStates(root,page){
   }
 }
 export function applyStateStyles(root,page,device){
-  let sheet=root.querySelector(':scope > style[data-creator-states]');if(!sheet){sheet=document.createElement('style');sheet.dataset.creatorStates='1';root.append(sheet)}sheet.textContent=buildStateStyles(page,device);bindMediaStates(root,page);
+  let sheet=root.querySelector(':scope > style[data-creator-states]');if(!sheet){sheet=document.createElement('style');sheet.dataset.creatorStates='1';root.append(sheet)}sheet.textContent=buildStateStyles(page,device,{authorStatic:authorReducedMotion(root),intensity:siteMotionFactor(root)});bindMediaStates(root,page);
 }

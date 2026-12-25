@@ -1,5 +1,6 @@
-import {DIVIDER_SHAPES,dividerShapeHtml} from './decorative-elements.js?v=20261222-res013-font-registry-v2&yts=s';
-import {serviceFormHasChildren,SERVICE_FORM_CHILD_MESSAGE} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=s';
+import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
+import {DIVIDER_SHAPES,dividerShapeHtml} from './decorative-elements.js?v=20261222-res013-font-registry-v2&yts=u';
+import {serviceFormHasChildren,SERVICE_FORM_CHILD_MESSAGE} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=u';
 import {OFFICIAL_MARK_OPTIONS,officialPlatformMark} from './official-platform-marks.js?v=20261222-brand-marks-v1';
 import {normalizeCustomAspectRatio,customAspectRatioForDevice} from './media-aspect-ratio.js?v=20261221-editor-image-aspect-ratio-v1';
 import {ICON_CHOICES,iconById} from './icon-options.js?v=20261222-editor-icon-catalog-v1';
@@ -7,18 +8,18 @@ import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from './authored-twitch-chat.js?v=20261205-public-parity-v1&twitch-consent=v1&twitch-adaptive=v7';
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1&visitor-mode=v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1&visitor-mode=v1';
-import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=s';
+import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=u';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
 import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261222-res013-font-registry-v2&checked-choice=v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
-import {renderOutlineIcon,OUTLINE_ICON_WEIGHTS} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=s';
-import {activateDisclosurePanelMotion} from './disclosure-panel-motion.js?v=20261225-native-panel-v1&yts=s';
-import {PANEL_MOTION_LABELS,isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=s';
-import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1&yts=s';
+import {renderOutlineIcon,OUTLINE_ICON_WEIGHTS} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=u';
+import {activateDisclosurePanelMotion} from './disclosure-panel-motion.js?v=20261225-native-panel-v1&yts=u';
+import {PANEL_MOTION_LABELS,isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=u';
+import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1&yts=u';
 import { providerFields,providerDefaults,providerIssue,providerHtml,providerPosterAssetId } from './authored-provider-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261221-handwritten-invitation-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=s';
+import { validatedLinkHref } from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=u';
 import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, DISCLOSURE_GROUP_ACTIONS, applyDisclosureGroupAction, readClickSequence, createPageSequenceRunner, PAGE_VISIBILITY_ACTIONS, applyPageVisibility, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261222-res013-font-registry-v2';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus, ORDERED_LIST_MARKERS, UNORDERED_LIST_MARKERS, normalizeListStart, listPresentation, DISCLOSURE_INITIAL_MODES, initialDisclosureIndexes, initialTabIndex } from './element-content.js?v=20261222-res013-font-registry-v2';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
@@ -748,7 +749,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     if(!buttons.includes(tab))return;
     const panels=[...group.querySelectorAll('[role="tabpanel"]')].filter(item=>item.closest('.creator-tabs')===group);
     const changed=tab.getAttribute('aria-selected')!=='true',motion=group.dataset?.creatorTabMotion;
-    const animate=changed&&writeUrl&&!editorCanvas&&isPanelMotionName(motion)&&motion!=='none'&&view?.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+    const animate=changed&&writeUrl&&!editorCanvas&&isPanelMotionName(motion)&&motion!=='none'&&!authorReducedMotion(root)&&view?.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
     for(const button of buttons){
       const selected=button===tab;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
       const panel=panels.find(item=>item.id===button.getAttribute('aria-controls'));if(!panel)continue;
@@ -805,7 +806,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     }
     lastAnchorHash=view.location.hash;anchorApplied=true;
     focusPageAnchor(target);
-    const behavior=smooth&&!view.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'smooth':'instant';
+    const behavior=smooth&&!authorReducedMotion(root)&&!view.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'smooth':'instant';
     try{target.scrollIntoView({behavior,block:'start',inline:'nearest'})}catch{target.scrollIntoView()}
     return true;
   };
@@ -853,7 +854,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       return jumpToPageAnchor(target,{writeUrl,smooth:true});
     }
     if(action==='scroll-to'){
-      const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
+      const behavior=authorReducedMotion(root)||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
       try{target.scrollIntoView({behavior,block:'start'})}catch{target.scrollIntoView()}
       return true;
     }
@@ -945,7 +946,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     const rtl=view?.getComputedStyle?.(track)?.direction==='rtl';
     let desired=Number.isInteger(key)?key:key==='Home'?0:key==='End'?figures.length-1:current+(key==='ArrowRight'?(rtl?-1:1):(rtl?1:-1));
     desired=wrap?(desired+figures.length)%figures.length:Math.max(0,Math.min(figures.length-1,desired));
-    const behavior=instant||view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
+    const behavior=instant||authorReducedMotion(track)||view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
     const trackRect=track.getBoundingClientRect(),slideRect=figures[desired].getBoundingClientRect();
     // Bounding rectangles are screen pixels, while scrollLeft is unscaled CSS
     // pixels. Undo the Editor canvas zoom before requesting a slide position.

@@ -1,6 +1,7 @@
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
 // Original finite text effects. The Page Model stores only a normal typed
 // animation preset; this runtime never changes content or authored geometry.
-import {isTextRevealName,isTextRevealNodeType,isAllowlistedMotionStyle} from './motion-style.js?v=20261205-motion-components-v1&yts=s';
+import {isTextRevealName,isTextRevealNodeType,isAllowlistedMotionStyle} from './motion-style.js?v=20261205-motion-components-v1&yts=u';
 export const TEXT_REVEAL_LIMITS=Object.freeze({maxTextLength:220,maxSegments:64,maxNodes:16,maxPageSegments:256});
 export function textRevealPlan(node,style,timeline){
   if(timeline||!isTextRevealNodeType(node?.type)||node.accessibility?.decorative===true||node.children?.length||
@@ -87,7 +88,7 @@ export function playTextReveal(surface,plan,{canRun=()=>true}={}){
     const groups=lines?.count??plan.count,active=groups===1?plan.duration:Math.max(1,Math.round(plan.duration*.6)),stagger=groups===1?0:(plan.duration-active)/(groups-1);
     for(const [index,span] of targets.entries()){
       if(!canRun()){restore();return null;}
-      const animation=span.animate([{opacity:0},{opacity:1}],{duration:active,delay:plan.delay+Math.round((lines?.groups[index]??index)*stagger),easing:plan.easing,fill:'backwards',iterations:1});
+      const animation=span.animate([{opacity:1-siteMotionFactor(surface)},{opacity:1}],{duration:active,delay:plan.delay+Math.round((lines?.groups[index]??index)*stagger),easing:plan.easing,fill:'backwards',iterations:1});
       if(!animation){restore();return null;}animation.finished?.catch(()=>{});animations.push(animation);
     }
   }catch{restore();return null;}
@@ -109,7 +110,7 @@ export function mountPublishedTextReveal(root,page,device,{resolveStyle,resolveT
   if(!doc||typeof resolveStyle!=='function'||typeof resolveTimeline!=='function')return ()=>{};
   const media=win?.matchMedia?.('(prefers-reduced-motion: reduce)'),active=new Map(),pending=new Map();
   let disposed=false,observer=null,nodes=0,segments=0;
-  const runnable=()=>!disposed&&!doc.hidden&&!media?.matches;
+  const runnable=()=>!disposed&&!doc.hidden&&!authorReducedMotion(root)&&!media?.matches;
   const stop=element=>{pending.delete(element);observer?.unobserve(element);active.get(element)?.cancel();active.delete(element);};
   const stopAll=()=>{for(const element of [...pending.keys(),...active.keys()])stop(element);};
   const start=(element,plan)=>{

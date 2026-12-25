@@ -1,4 +1,5 @@
-import {isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=s';
+import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
+import {isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=u';
 
 // A details element owns its native open state. Motion observes that state;
 // it never intercepts Summary, changes `open`, or creates hidden copies.
@@ -18,7 +19,7 @@ export function activateDisclosurePanelMotion(root){
     const current=detail.open,changed=current!==previous;previous=current;
     if(!current||changed)clear();
     // Initial parser/open events have the same baseline; no load animation.
-    if(current&&changed&&detail.isConnected&&root.contains(detail)&&!view.matchMedia('(prefers-reduced-motion: reduce)').matches&&!panel.contains(root.ownerDocument.activeElement))panel.dataset.creatorDisclosureMotionActive=motion;
+    if(current&&changed&&detail.isConnected&&root.contains(detail)&&!authorReducedMotion(root)&&!view.matchMedia('(prefers-reduced-motion: reduce)').matches&&!panel.contains(root.ownerDocument.activeElement))panel.dataset.creatorDisclosureMotionActive=motion;
    };
    // Observe the actual native attribute before the next paint when possible;
    // the native toggle event is the compatibility fallback.

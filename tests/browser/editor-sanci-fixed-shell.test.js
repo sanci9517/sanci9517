@@ -14,11 +14,11 @@ test('fixed routes use the shared authored shell without page loading, duplicate
  const doc=instantiateSanciSiteShell({id:'public-shell',slug:SANCI_SITE_SHELL_SLUG}),model=doc.pages[doc.activePageId];
  const label=Object.values(model.nodes).find(node=>node.metadata?.sanciShellMenuLabel);label.props.text='Szerkesztett menü <biztonságos>';
  const link=Object.values(model.nodes).find(node=>node.type==='link'&&node.props.href==='/kapcsolat/');link.props.text='Egyedi kapcsolat';
- let mode='off';const requests=[];
+ let mode='off',motionPolicy='system';const requests=[];
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1');
   if(url.pathname.startsWith('/api/')){
-   requests.push(url.pathname+url.search);res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:url.pathname==='/api/public/presentation'?{tokens:{}}:url.pathname==='/api/public/schedule'?{items:[]}: {}}));
+   requests.push(url.pathname+url.search);res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:url.pathname==='/api/public/presentation'?{tokens:{motion:{policy:motionPolicy}}}:url.pathname==='/api/public/schedule'?{items:[]}: {}}));
   }
   const route=sanciRouteForPath(url.pathname);
   if(route){
@@ -52,6 +52,7 @@ test('fixed routes use the shared authored shell without page loading, duplicate
  assert.equal(await visitor.locator('[data-native-sanci-shell-region]').count(),2);assert.equal(await footer.getByRole('link',{name:'Kapcsolat'}).isVisible(),true);
  assert.equal(await requests.filter(path=>path.startsWith('/api/public/pages')).length,pageRequestsBefore*2,'same existing provider behavior, no second page loader');
  assert.ok(requests.some(path=>path==='/api/public/presentation'));
+ motionPolicy='static';await visitor.emulateMedia({reducedMotion:'no-preference'});await visitor.reload();await header.waitFor();await footer.waitFor();assert.equal(await header.getAttribute('data-creator-motion-policy'),'static');assert.equal(await footer.getAttribute('data-creator-motion-policy'),'static');assert.equal(await visitor.locator('main#main').innerHTML(),originalMain);
  await visitor.setViewportSize({width:390,height:900});await header.locator('summary').waitFor();await header.locator('summary').click();
  assert.equal(await header.locator('details').evaluate(element=>element.open),true);assert.equal(await header.getByRole('link',{name:'Egyedi kapcsolat'}).isVisible(),true);
  const menu=await header.locator('.sanci-shell-menu-content').boundingBox();assert.ok(menu&&menu.x>=-1&&menu.x+menu.width<=391,JSON.stringify(menu));

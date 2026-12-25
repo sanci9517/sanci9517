@@ -304,3 +304,10 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 @container creator-layout (inline-size < 480px){[data-creator-container-rule="480-stack"]{display:flex!important;flex-direction:column!important}[data-creator-container-rule="480-grid2"]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @container creator-layout (inline-size < 640px){[data-creator-container-rule="640-stack"]{display:flex!important;flex-direction:column!important}[data-creator-container-rule="640-grid2"]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @container creator-layout (inline-size < 800px){[data-creator-container-rule="800-stack"]{display:flex!important;flex-direction:column!important}[data-creator-container-rule="800-grid2"]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* Author opt-in static site: wrapper motion only, not focus/action state. */
+[data-creator-motion-policy="static"] :is(.creator-node,.visual-editor-node,.page-canvas .node){animation:none!important;transition:none!important}
+[data-creator-motion-policy="static"] .creator-carousel{scroll-behavior:auto!important}
+[data-creator-motion-policy="static"] :is([data-creator-tab-motion-active],[data-creator-disclosure-motion-active],.creator-invitation-rail){animation:none!important;transition:none!important}
+
+:is(.visual-editor-canvas,.page-canvas)[data-creator-motion-policy="static"]{animation:none!important;transition:none!important}

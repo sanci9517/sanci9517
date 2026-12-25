@@ -581,6 +581,14 @@ add_editor_scope(['EDT-044','EDT-010','WEB-013'],
 add_editor_scope(['EDT-035','EDT-036','EDT-042','WEB-011'],
     ['public/editor-v2/app.js','public/editor-v2/index.html','src/routes/auth/creator-editor.ts','src/routes/auth/creator-workspace.ts','src/core/draft-preview.ts'],
     ['tests/browser/creator-workspace.test.mjs','tests/browser/editor-draft-preview-binding.test.js','tests/editor-public-asset-cache-bust.test.js'])
+# D-06 current site-motion policy, canonical hydration-safe header arrival,
+# and the actual scoped site-settings single-row storage contract.
+add_editor_scope(['EDT-039','EDT-040'],
+    ['public/editor-v2/core/site-motion-policy.js','public/editor-v2/core/site-motion-policy.d.ts','public/editor-v2/core/design-tokens.js','public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/motion-style.js','public/assets/sanci-route-arrival.js','public/assets/page-renderer.js','src/routes/auth/creator-editor.ts','src/core/site-presentation.ts'],
+    ['public/editor-v2/tests/motion-keyframes.test.js','tests/editor-motion-state-validation.test.js','tests/browser/creator-site-motion-policy.test.mjs','tests/browser/sanci-route-arrival.test.mjs','tests/browser/editor-sanci-route-shell.test.js','tests/browser/editor-sanci-fixed-shell.test.js'])
+add_editor_scope(['DSN-001','DSN-002','DSN-004','SET-001','SET-002'],
+    ['public/editor-v2/core/design-tokens.js','public/editor-v2/core/site-motion-policy.js','public/assets/admin-design.js','src/core/site-presentation.ts','src/routes/admin/presentation.ts','src/core/site-scoped-settings.ts'],
+    ['tests/site-presentation.test.js','tests/web013-site-scoped-settings.test.js','tests/browser/creator-site-motion-policy.test.mjs','tests/browser/sanci-route-arrival.test.mjs'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

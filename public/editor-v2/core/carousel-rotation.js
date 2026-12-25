@@ -1,3 +1,4 @@
+import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=u';
 /* An opt-in rotation controller for the existing native scroll-snap carousel.
  * State belongs to the actual DOM instance, not a document/node ID; a fresh
  * authored snapshot never inherits another page's runtime state. No persisted
@@ -50,7 +51,7 @@ export function createCarouselRotationController(root,{figures,position,scrollTo
   if(!view||typeof view.setTimeout!=='function')return {refresh(){},stop(){}};
   const media=view.matchMedia?.('(prefers-reduced-motion: reduce)');
   const states=new WeakMap();let mounted=new Set();
-  const isReduced=()=>Boolean(media?.matches);
+  const isReduced=()=>authorReducedMotion(root)||Boolean(media?.matches);
   const attached=state=>state.track.isConnected&&root.contains(state.track)&&api.buttonFor(state.track)===state.button&&
     state.track.dataset.carouselRotate===state.seconds&&figures(state.track).length>1;
   const paint=state=>{
