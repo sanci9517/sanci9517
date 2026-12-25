@@ -1,6 +1,6 @@
 # D-06 / EDT-018/019/024 — native SVG section dividers
 
-Status: SOURCE CANDIDATE / OPEN / NOT CERTIFIED (not released).
+Status: scoped production release verified; EDT-018/019 PARTIAL / D-06 OPEN / NOT CERTIFIED.
 
 Five original native SVG section shapes wave/curve/slope/zigzag/ridge plus line, authorable height 8–160 px, typed hex fill color and vertical flip. Existing native palette creates versioned Divider-v1; the same controls are implemented there with preserved legacy thickness/color/lineStyle, plain line and versionless historic nodes unchanged. Modern authored divider uses typed content fields including strictly validated color and integer height. One semantic separator and decorative non-focusable SVG, statically bounded code-owned geometry, no arbitrary path/CSS/markup/network or paid asset. Shared Canvas/public markup, Save/Publish and portable component rules; malformed new fields are rejected on draft and publication, no automatic migration.
 
@@ -8,3 +8,6 @@ The earlier local candidate was lost before push; rebuilt implementation is veri
 
 ## Exact fresh #33–34 candidate gate — 2026-12-25 21:38 CET
 Rebased on prior production evidence closure dfc7c19dd008a26edc4d9d017eb7e165c3bfaedf, 88 changed runtime/test files byte-identical to reconstructed tested candidate. Final exact isolated real Worker/D1/R2 and loopback TLS suite 4/4 PASS295.04s (native187.47s; Twitch30.11s; YouTube38.97s; actual two-tenant header transition28.74s). Each separate Creator authored and persisted its own palette section divider, public SVG geometry/color/height/flip across three viewport widths. Test-only freeze of two native path animation clocks preserves genuine finite in-view trigger measurements while busy runner verifies interpolation and reduced-motion cancellation; no product behavior changes. Full Editor827/827, publish guard67/67, WEB013 165/165, cache27, plan22/22 (63986 bytes), mapping396/396, migration/typecheck/pinned Wrangler dryrun/diff PASS. Production SELECT preflight pages45/published40/media47/font1/migration marker1/submissions0/preferences2/named0, rows_read189 rows_written0 changes0. No production writes or paid resources. Exact GitHub CI and live postflight required before scoped closure; D06 stays OPEN.
+
+## Exact production closure — 2026-12-25 21:56 CET
+The combined runtime, six CI/latest17, live asset hashes and unchanged D1 evidence are recorded in [the exact header transition / divider release](editor-d06-page-view-transition-2026-12-25.md#exact-production-closure--2026-12-25-2156-cet). Shared scoped release verified; no global feature certification.

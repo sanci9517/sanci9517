@@ -403,7 +403,8 @@
         "docs/evidence/editor-d06-outline-icon-2026-12-25.md",
         "docs/evidence/editor-d06-svg-line-draw-2026-12-25.md",
         "docs/evidence/editor-d06-svg-morph-2026-12-25.md",
-        "docs/evidence/editor-d06-svg-path-travel-2026-12-25.md"
+        "docs/evidence/editor-d06-svg-path-travel-2026-12-25.md",
+        "docs/evidence/editor-d06-svg-shape-divider-2026-12-25.md"
       ]
     },
     {
@@ -414,7 +415,8 @@
         "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
         "docs/evidence/editor-d06-form-checked-2026-12-25.md",
         "docs/evidence/editor-d06-native-button-link-creation-2026-12-25.md",
-        "docs/evidence/editor-d06-outline-icon-2026-12-25.md"
+        "docs/evidence/editor-d06-outline-icon-2026-12-25.md",
+        "docs/evidence/editor-d06-svg-shape-divider-2026-12-25.md"
       ]
     },
     {
@@ -459,7 +461,8 @@
       "id": "EDT-024",
       "status": "VERIFIED",
       "evidence": [
-        "docs/evidence/editor-edt024-responsive-override-reset-2026-12-19.md"
+        "docs/evidence/editor-edt024-responsive-override-reset-2026-12-19.md",
+        "docs/evidence/editor-d06-svg-shape-divider-2026-12-25.md"
       ],
       "verification": {
         "source_sha": "3fcd572650953ab7ec5a815578b172b987fe7237",
@@ -601,7 +604,8 @@
         "docs/evidence/editor-d06-svg-line-draw-2026-12-25.md",
         "docs/evidence/editor-d06-svg-morph-2026-12-25.md",
         "docs/evidence/editor-d06-svg-path-travel-2026-12-25.md",
-        "docs/evidence/editor-d06-spring-timing-2026-12-25.md"
+        "docs/evidence/editor-d06-spring-timing-2026-12-25.md",
+        "docs/evidence/editor-d06-page-view-transition-2026-12-25.md"
       ]
     },
     {
