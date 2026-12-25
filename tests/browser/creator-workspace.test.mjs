@@ -1702,7 +1702,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  try{
   const path='/creator/alpha/preview?pageId='+encodeURIComponent(initial.id);
   const previewResponse=await page.goto(origin+path);
-  assert.match(previewResponse.headers()['content-security-policy'],/connect-src https:\/\/platform\.test\/creator\/alpha\/editor-schedule;/);
+  assert.match(previewResponse.headers()['content-security-policy'],/connect-src https:\/\/platform\.test\/creator\/alpha\/editor-schedule https:\/\/platform\.test\/creator\/alpha\/media;/);
   const calendar=page.locator('.visual-schedule');
   await calendar.getByText('Alpha módosított adás',{exact:true}).waitFor();
   assert.equal(await calendar.locator('img').getAttribute('src'),'/creator/alpha/media?id='+asset.id);

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261225133033-b4bdd7a4",
+  "task": "RES-013",
+  "trigger": "manual",
+  "started_at": "2026-12-25T13:30:33.007Z",
+  "finished_at": "2026-12-25T13:33:04.563Z",
+  "wall_seconds": 152,
+  "paused_seconds": 0,
+  "measured_seconds": 152,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Creator two-tenant font lifecycle PASS; runtime guard and preview CSP fixed; hosted release pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-res013-creator-font-lifecycle-2026-12-25.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "d7c379dfd474a2b7dc31b4458f3c3bb96b8df90e",
+  "finished_revision": "d7c379dfd474a2b7dc31b4458f3c3bb96b8df90e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

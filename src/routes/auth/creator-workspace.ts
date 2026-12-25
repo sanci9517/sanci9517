@@ -729,7 +729,9 @@ export function creatorEntryReady(url:URL,env:Env,hostSite:string){
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/editor-schedule','/published-schedule','/published-youtube-feed','/media','/preview','/page-management','/editor-templates','/editor-components','/forms','/navigation','/editor-preferences'].some(path=>url.pathname.endsWith(path)))||
+ // Only the precise read-only descriptor query is allowed on the public font route.
+ const publicFontDescriptor=request.method==='GET'&&/^\/creator\/[a-z0-9-]+\/published-media\/[0-9a-f-]{36}$/.test(url.pathname)&&url.searchParams.size===1&&url.searchParams.get('fontDescriptor')==='1';
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!publicFontDescriptor&&!['/document','/editor','/editor-schedule','/published-schedule','/published-youtube-feed','/media','/preview','/page-management','/editor-templates','/editor-components','/forms','/navigation','/editor-preferences'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
@@ -769,7 +771,8 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
     const organization=request.method==='GET'&&keys.length===1&&keys[0]==='organization'&&url.searchParams.get('organization')==='1';
     const usageId=url.searchParams.get('usage');
     const usage=request.method==='GET'&&keys.length===1&&keys[0]==='usage'&&typeof usageId==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(usageId);
-    const read=listed||asset||organization||usage;
+    const fontDescriptor=request.method==='GET'&&keys.length===2&&new Set(keys).size===2&&keys.every(k=>k==='id'||k==='fontDescriptor')&&isId&&url.searchParams.get('fontDescriptor')==='1';
+    const read=listed||asset||organization||usage||fontDescriptor;
     const sameOrigin=request.headers.get('Origin')===url.origin&&sameOriginAuthMutation(request);
     const upload=request.method==='POST'&&keys.length===1&&keys[0]==='name'&&!!url.searchParams.get('name')&&sameOrigin;
     const orgWrite=['POST','PATCH'].includes(request.method)&&keys.length===1&&url.searchParams.get('organization')==='1';
@@ -779,7 +782,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
      if(!sameOrigin||!(orgWrite||orgDelete||assetPatch))return denied();
      if(!orgDelete){
       const body=await readAuthJson(request.clone(),8192);if(!body)return error('INVALID_JSON',400);
-      if(assetPatch&&(Object.keys(body).length!==1||!['altText','caption','sourceUrl','license','rightsHolder','rightsExpiresOn','rightsConsentStatus','folderId','tagIds','collectionIds','archived'].includes(Object.keys(body)[0])))return denied();
+      if(assetPatch&&(Object.keys(body).length!==1||!['altText','caption','sourceUrl','license','rightsHolder','rightsExpiresOn','rightsConsentStatus','fontWeight','fontStyle','folderId','tagIds','collectionIds','archived'].includes(Object.keys(body)[0])))return denied();
      }
     }
    }else if(editor[2]==='/navigation'){
