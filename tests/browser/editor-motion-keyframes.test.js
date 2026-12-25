@@ -7,10 +7,10 @@ import { chromium } from 'playwright';
 import { createDocument } from '../../public/editor-v2/core/schema.js';
 import { createEditorState, activePage } from '../../public/editor-v2/core/state.js';
 import { execute } from '../../public/editor-v2/core/commands.js';
-import { defaultMotionKeyframes, patchMotionKeyframes } from '../../public/editor-v2/core/motion-keyframes.js';
+import { defaultMotionKeyframes, patchMotionKeyframes, neutralMotionFrame } from '../../public/editor-v2/core/motion-keyframes.js';
 
 const launch = () => chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || (process.env.CI ? undefined : '/usr/bin/chromium'), args: ['--no-sandbox'] });
-async function fixture(t, {multi = false,shared=false} = {}) {
+async function fixture(t, {multi = false,shared=false,retime=false} = {}) {
   const state = createEditorState(createDocument());
   const pageId = state.document.activePageId;
   execute(state, { type: 'element.add', payload: { type: 'heading', parentId: activePage(state).rootId, name: 'Keyframe heading' } });
@@ -20,12 +20,12 @@ async function fixture(t, {multi = false,shared=false} = {}) {
   Object.assign(heading.responsive.desktop, { opacity: '0.5', scale: '1.05', rotate: '4deg', animationName: 'sanci-entry-left' });
   let targetId=null;
   if(multi){
-    const timeline=defaultMotionKeyframes();timeline.frames[0].x=16;timeline.delay=150;if(shared)timeline.duration=1800;
+    const timeline=defaultMotionKeyframes();timeline.frames[0].x=16;timeline.delay=150;if(shared)timeline.duration=1800;if(retime)timeline.frames.splice(1,0,{...neutralMotionFrame(35),x:8});
     execute(state,{type:'motion.keyframes.set',payload:{nodeId:headingId,device:'desktop',value:timeline}});
     execute(state,{type:'element.add',payload:{type:'text',parentId:activePage(state).rootId,name:'Timeline target'}});
     targetId=state.selection.primaryId;
     execute(state,{type:'content.properties.set',payload:{nodeId:targetId,patch:{text:'Target content'}}});
-    if(shared){const target=defaultMotionKeyframes();target.duration=2000;target.delay=0;target.easing='linear';target.frames[0].x=-18;execute(state,{type:'motion.keyframes.set',payload:{nodeId:targetId,device:'desktop',value:target}});}
+    if(shared){const target=defaultMotionKeyframes();target.duration=2000;target.delay=0;target.easing='linear';target.frames[0].x=-18;if(retime)target.frames.splice(1,0,{...neutralMotionFrame(40),x:-9});execute(state,{type:'motion.keyframes.set',payload:{nodeId:targetId,device:'desktop',value:target}});}
   }
   const draft = structuredClone(state.document);
   let published = structuredClone(activePage(state));
@@ -796,4 +796,42 @@ test('EDT-040 M1/M2 real factory gallery searches, previews only a miniature, th
   assert.deepEqual(await rendered.evaluate(el=>{const effect=el.getAnimations().find(a=>a.constructor.name==='Animation').effect,timing=effect.getTiming();return {iterations:timing.iterations,duration:timing.duration,offsets:effect.getKeyframes().map(k=>k.offset)};}),{iterations:2,duration:850,offsets:[0,.5,1]});
   await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().length===0,f.targetId);
   assert.match(await rendered.textContent(),/Target content/);assert.deepEqual(errors,[]);
+});
+
+
+test('EDT-040 shared row marker authoring stages independent offsets, atomically applies mobile override, undoes and publishes',async t=>{
+ const f=await fixture(t,{multi:true,shared:true,retime:true});
+ const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',err=>errors.push(err.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');await openLayers(editor);
+ const source=editor.locator(`#layersTree .layer-row[data-node-id="${f.headingId}"]`),target=editor.locator(`#layersTree .layer-row[data-node-id="${f.targetId}"]`);
+ const choose=async()=>{await target.click();await source.click({modifiers:['Control']});if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();};
+ await choose();await editor.locator('.canvas-devices [data-device="mobile"]').click();
+ const panel=editor.locator('[data-shared-motion-timeline]');await panel.waitFor();
+ const a=panel.locator(`[data-shared-motion-track="${f.headingId}"]`),b=panel.locator(`[data-shared-motion-track="${f.targetId}"]`),slider=a.locator('[data-shared-motion-retime-slider="1"]'),number=b.locator('[data-shared-motion-retime-number="1"]'),apply=panel.locator('[data-shared-motion-retime-action="apply"]'),cancel=panel.locator('[data-shared-motion-retime-action="cancel"]'),play=panel.locator('[data-shared-motion-action="play"]');
+ assert.equal(await slider.inputValue(),'35');assert.equal(await number.inputValue(),'40');assert.equal(await slider.isEnabled(),true);assert.equal(await apply.isDisabled(),true);
+ await slider.focus();await slider.press('ArrowRight');assert.equal(await slider.inputValue(),'36');assert.equal(await slider.evaluate(el=>document.activeElement===el),true);
+ await number.fill('65');await number.press('Tab');assert.equal(await number.inputValue(),'65');assert.equal(await play.isDisabled(),true);assert.equal(await apply.isEnabled(),true);assert.equal(f.writes.length,0);
+ await cancel.click();assert.equal(await slider.inputValue(),'35');assert.equal(await number.inputValue(),'40');
+ await slider.focus();await slider.press('End');assert.equal(await slider.inputValue(),'99');await number.fill('100');await number.press('Tab');assert.equal(await number.inputValue(),'40','endpoint cannot be changed');
+ await number.fill('60');await number.press('Tab');assert.equal(await apply.isEnabled(),true);assert.equal(f.writes.length,0);
+ await apply.click();await panel.waitFor();assert.equal(await slider.inputValue(),'99');assert.equal(await number.inputValue(),'60');assert.equal(await play.isEnabled(),true);
+ assert.equal(await editor.locator('.node[data-node-id="'+f.headingId+'"]').evaluate(el=>el.getAnimations().length),0);
+ await editor.locator('#undo').click();await panel.waitFor();assert.equal(await slider.inputValue(),'35');assert.equal(await number.inputValue(),'40','one undo restores both rows');
+ await editor.locator('#redo').click();await panel.waitFor();assert.equal(await slider.inputValue(),'99');assert.equal(await number.inputValue(),'60');
+ // Stage another edit then switch selection; it must not enter the model.
+ await slider.press('ArrowLeft');assert.equal(await slider.inputValue(),'98');await source.click();await panel.waitFor({state:'detached'});
+ await choose();await panel.waitFor();assert.equal(await slider.inputValue(),'99');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ const saved=f.draft.pages[f.pageId].nodes;
+ assert.deepEqual([saved[f.headingId].metadata.motionKeyframes.desktop.frames[1].offset,saved[f.targetId].metadata.motionKeyframes.desktop.frames[1].offset],[35,40]);
+ assert.deepEqual([saved[f.headingId].metadata.motionKeyframes.mobile.frames[1].offset,saved[f.targetId].metadata.motionKeyframes.mobile.frames[1].offset],[99,60]);
+ assert.deepEqual([saved[f.headingId].metadata.motionKeyframes.mobile.frames[1].x,saved[f.targetId].metadata.motionKeyframes.mobile.frames[1].x],[8,-9]);
+ assert.equal(f.published.nodes[f.headingId].metadata.motionKeyframes.mobile,undefined);
+ await editor.reload();await openLayers(editor);await editor.locator('.canvas-devices [data-device="mobile"]').click();await choose();await panel.waitFor();assert.equal(await slider.inputValue(),'99');assert.equal(await number.inputValue(),'60');
+ f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:390,height:900},reducedMotion:'no-preference'});await visitor.goto(f.origin+'/p/keyframes');
+ const publicA=visitor.locator('[data-node-id="'+f.headingId+'"]'),publicB=visitor.locator('[data-node-id="'+f.targetId+'"]');
+ await publicA.waitFor({state:'attached'});await visitor.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.constructor.name==='Animation'),f.headingId);
+ assert.deepEqual(await publicA.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').effect.getKeyframes().map(k=>k.offset)),[0,.99,1]);
+ assert.deepEqual(await publicB.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').effect.getKeyframes().map(k=>k.offset)),[0,.6,1]);
+ await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length===0,f.headingId);assert.deepEqual(errors,[]);
 });

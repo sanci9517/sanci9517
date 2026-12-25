@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS} from '../core/shared-motion-timeline.js';
-import {defaultMotionKeyframes,neutralMotionFrame,patchMotionKeyframes} from '../core/motion-keyframes.js';
+import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS,planSharedMotionRetiming} from '../core/shared-motion-timeline.js';
+import {defaultMotionKeyframes,neutralMotionFrame,patchMotionKeyframes,retimeMotionFrame} from '../core/motion-keyframes.js';
 const timeline=(duration,delay)=>({...defaultMotionKeyframes(),duration,delay,easing:'linear',frames:[{...neutralMotionFrame(0),x:12,opacity:.5},{...neutralMotionFrame(35),x:8,opacity:.8},neutralMotionFrame(100)]});
 const node=(id,parentId,value=null,children=[])=>({id,name:'Name '+id,type:'text',parentId,children,metadata:value?patchMotionKeyframes({id,type:'text'},'desktop',value):{}});
 function fixture(){
@@ -30,6 +30,23 @@ test('shared motion timeline rejects missing/hidden/unconfigured or corrupt targ
  const invalid=fixture();invalid.nodes.group.children=[];assert.ok(derive(invalid).reason);
  const cycle=fixture();cycle.nodes.group.parentId='b';cycle.nodes.b.children=['group'];assert.ok(derive(cycle).reason);
 });
+test('shared row retiming emits only atomic scoped offset commands and rejects changed or locked rows',()=>{
+ const page=fixture(),before=structuredClone(page),model=derive(page,['a','b'],'mobile'),context={page,selection:{ids:['b','a']},device:'mobile'};
+ const staged=new Map(model.rows.map(row=>[row.id,retimeMotionFrame(row.timeline,1,row.id==='a'?45:65)]));
+ const result=planSharedMotionRetiming(model,context,staged,{canEditNode:()=>true});
+ assert.equal(result.reason,'');assert.deepEqual(result.actions.map(a=>[a.type,a.payload.nodeId,a.payload.device,a.payload.value.frames[1].offset]),[['motion.keyframes.set','a','mobile',45],['motion.keyframes.set','b','mobile',65]]);
+ assert.deepEqual(page,before);assert.equal(model.rows[0].timeline.frames[1].offset,35);
+ assert.ok(planSharedMotionRetiming(model,context,staged,{canEditNode:id=>id==='a'}).reason);
+ assert.ok(planSharedMotionRetiming(model,{...context,device:'tablet'},staged,{canEditNode:()=>true}).reason);
+ assert.ok(planSharedMotionRetiming(model,{...context,selection:{ids:['a','c']}},staged,{canEditNode:()=>true}).reason);
+ const changed=fixture();changed.nodes.a.metadata.motionKeyframes.desktop.frames[1].offset=40;
+ assert.ok(planSharedMotionRetiming(model,{...context,page:changed},staged,{canEditNode:()=>true}).reason);
+ for(const edit of [v=>v.duration=500,v=>v.frames[1].x=5,v=>v.frames[1].offset=100,v=>v.frames[0].offset=1]){
+  const bad=new Map(staged),value=structuredClone(bad.get('b'));edit(value);bad.set('b',value);const plan=planSharedMotionRetiming(model,context,bad,{canEditNode:()=>true});assert.ok(plan.reason);assert.deepEqual(plan.actions,[]);
+ }
+ assert.deepEqual(page,before);
+});
+
 function clockHarness({failedId=null}={}){
  let time=0,serial=0,allowed=true,current=true;
  const scheduled=new Map(),outputs=[],animations=[],elements=new Map(['a','b','c'].map(id=>[id,{id,isConnected:true}]));
@@ -101,7 +118,8 @@ test('shared timeline actual UI controller exposes bounded zoom, accessible mark
  let rafId=0;const frames=new Map(),origRaf=globalThis.requestAnimationFrame,origCancel=globalThis.cancelAnimationFrame;
  globalThis.requestAnimationFrame=cb=>{frames.set(++rafId,cb);return rafId};globalThis.cancelAnimationFrame=id=>frames.delete(id);
  t.after(()=>{if(origRaf===undefined)delete globalThis.requestAnimationFrame;else globalThis.requestAnimationFrame=origRaf;if(origCancel===undefined)delete globalThis.cancelAnimationFrame;else globalThis.cancelAnimationFrame=origCancel;});
- let current=fixture(),reduced=false,before=0;const panel=createSharedMotionTimeline({document,getContext:()=>({page:current,selection:{ids:['b','a']},device:'desktop'}),getElement:id=>elements.get(id),prefersReducedMotion:()=>reduced,onBeforePreview:()=>before++});
+ let current=fixture(),reduced=false,before=0,locked=false,key='tenant-a';const applied=[];
+ const panel=createSharedMotionTimeline({document,getContext:()=>({page:current,selection:{ids:['b','a']},device:'desktop',scopeKey:key}),getElement:id=>elements.get(id),prefersReducedMotion:()=>reduced,onBeforePreview:()=>before++,canEditNode:id=>!locked||id==='a',onApplyRetiming(actions){applied.push(actions);current=structuredClone(current);for(const action of actions){const {nodeId,device,value}=action.payload;current.nodes[nodeId].metadata=patchMotionKeyframes(current.nodes[nodeId],device,value);}return true}});
  body.append(panel.element);await new Promise(r=>queueMicrotask(r));
  const walk=(el,fn,out=[])=>{if(fn(el))out.push(el);for(const child of el.children)walk(child,fn,out);return out;},one=(key,value)=>walk(panel.element,el=>el.dataset[key]===value)[0];
  const play=one('sharedMotionAction','play'),pause=one('sharedMotionAction','pause'),stop=one('sharedMotionAction','stop'),seek=one('sharedMotionSeek','1'),zoom=one('sharedMotionZoom','1'),marker=one('sharedMotionMarker','1'),tracks=one('sharedMotionTracks','1');
@@ -114,6 +132,18 @@ test('shared timeline actual UI controller exposes bounded zoom, accessible mark
  play.fire('click');assert.equal(frames.size,1);document.hidden=true;document.fire('visibilitychange');assert.equal(play.disabled,true);assert.equal(frames.size,0);document.hidden=false;document.fire('visibilitychange');assert.equal(play.disabled,false);
  reduced=true;panel.refresh();assert.equal(play.disabled,true);assert.equal(seek.disabled,true);reduced=false;panel.refresh();
  seek.value='300';seek.fire('input');assert.equal(seek.value,'300');current=fixture();pause.fire('click');assert.ok(animations.slice(-2).every(a=>a.cancelled===1),'same logical IDs on a different page object cannot continue');
+ panel.refresh();
+ const apply=one('sharedMotionRetimeAction','apply'),cancel=one('sharedMotionRetimeAction','cancel');
+ const field=(id,type)=>walk(walk(panel.element,e=>e.dataset.sharedMotionTrack===id)[0],e=>e.dataset[type]==='1')[0];
+ let first=field('a','sharedMotionRetimeSlider'),second=field('b','sharedMotionRetimeNumber');
+ assert.equal(first.disabled,false);assert.equal(first.min,'1');assert.equal(first.max,'99');
+ first.value='45';first.fire('input');second.value='65';second.fire('change');
+ assert.equal(play.disabled,true);assert.equal(apply.disabled,false);assert.equal(current.nodes.a.metadata.motionKeyframes.desktop.frames[1].offset,35);
+ cancel.fire('click');assert.equal(first.value,'35');assert.equal(second.value,'35');assert.deepEqual(applied,[]);
+ first.value='45';first.fire('input');second.value='65';second.fire('change');locked=true;apply.fire('click');assert.deepEqual(applied,[]);
+ locked=false;apply.fire('click');assert.equal(applied.length,1);assert.deepEqual(applied[0].map(a=>[a.payload.nodeId,a.payload.value.frames[1].offset]),[['a',45],['b',65]]);
+ assert.equal(current.nodes.a.metadata.motionKeyframes.desktop.frames[1].offset,45);assert.equal(current.nodes.b.metadata.motionKeyframes.desktop.frames[1].offset,65);assert.equal(play.disabled,false);
+ first=field('a','sharedMotionRetimeSlider');first.value='50';first.fire('input');key='tenant-b';apply.fire('click');assert.equal(applied.length,1,'same logical IDs on another account cannot apply stale row');
  panel.dispose();assert.equal(document.listeners.has('visibilitychange'),false);assert.equal(view.listeners.has('pagehide'),false);assert.equal(frames.size,0);
 });
 

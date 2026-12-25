@@ -41,6 +41,30 @@ export function deriveSharedMotionTimeline({page,selection,device,isVisible=()=>
   rows.sort((a,b)=>comparePaths(a.path,b.path));
   return {pageId:page.id,device,rows,duration:Math.max(...rows.map(row=>row.end)),reason:''};
 }
+// Produce a single atomic batch from local row retiming only. The applied
+// timeline identity, source scope, topology, all track values, playback and
+// segment curves must still match. No cross-row or stale snapshot mutation.
+export function planSharedMotionRetiming(model,current,staged,{canEditNode=()=>false}={}){
+  const fail=reason=>({actions:[],reason});
+  if(!(staged instanceof Map)||!staged.size||staged.size>MOTION_KEYFRAME_LIMITS.maxNodes||!model||model.reason)return fail('Nincs alkalmazható módosítás.');
+  const actual=deriveSharedMotionTimeline(current);
+  if(actual.reason||actual.pageId!==model.pageId||actual.device!==model.device||actual.rows.length!==model.rows.length||
+      actual.rows.some((row,index)=>row.id!==model.rows[index].id||row.source!==model.rows[index].source||JSON.stringify(row.timeline)!==JSON.stringify(model.rows[index].timeline)))return fail('A közös idővonal időközben megváltozott.');
+  const actions=[];
+  for(const [id,value] of staged){
+    const row=actual.rows.find(row=>row.id===id);
+    if(!row||!canEditNode(id))return fail('A kijelölt réteg már nem szerkeszthető.');
+    try{
+      validateMotionTimeline(value);
+      if(value.frames.length!==row.timeline.frames.length)return fail('A kulcskockák száma megváltozott.');
+      const allowed=structuredClone(row.timeline);
+      for(let index=1;index<allowed.frames.length-1;index++)allowed.frames[index].offset=value.frames[index].offset;
+      if(JSON.stringify(allowed)!==JSON.stringify(value))return fail('Csak a köztes kulcskockák pozíciója módosítható.');
+      if(JSON.stringify(row.timeline)!==JSON.stringify(value))actions.push({type:'motion.keyframes.set',payload:{nodeId:id,device:actual.device,value:structuredClone(value)}});
+    }catch{return fail('Érvénytelen idővonal-módosítás.');}
+  }
+  return actions.length?{actions,reason:''}:fail('Nincs alkalmazható módosítás.');
+}
 const clampTime=(value,duration)=>Number.isFinite(value)?Math.max(0,Math.min(duration,value)):0;
 function validModel(model){
   try{

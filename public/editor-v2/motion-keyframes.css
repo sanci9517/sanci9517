@@ -77,3 +77,8 @@
 .motion-factory-content .motion-keyframes-field :is(input,select){min-height:44px}
 .motion-factory-stage{display:grid;place-items:center;min-height:100px;padding:8px;overflow:hidden;border-radius:6px;border:1px dashed currentColor}
 .motion-factory-sample{display:inline-grid;place-items:center;width:76px;height:40px;border-radius:7px;background:var(--panel2,Canvas);color:inherit;border:2px solid currentColor;font-size:11px;font-weight:700;letter-spacing:.08em}
+.shared-motion-retime-fields{display:grid;gap:6px;max-width:100%;min-width:0}
+.shared-motion-retime-field{display:flex;align-items:end;flex-wrap:wrap;gap:6px;max-width:100%;min-width:0}
+.shared-motion-retime-field label{width:min(190px,100%);min-width:0;overflow-wrap:anywhere}
+.shared-motion-retime-field input[type=number]{box-sizing:border-box;width:76px;max-width:100%;min-height:44px;font:inherit}
+.shared-motion-actions[hidden]{display:none!important}
