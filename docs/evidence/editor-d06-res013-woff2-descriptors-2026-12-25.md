@@ -26,4 +26,11 @@ A custom WOFF2 file remains a private, site-owned media asset. Its metadata now 
 - `git diff --check` — PASS.
 - `WRANGLER_SEND_METRICS=false npx wrangler deploy --dry-run` — PASS, 578 public files, 3.49 MiB total / 761 KiB gzip.
 
-The runtime change is still awaiting exact-SHA CI and production Worker rollout verification. No production deployment is claimed by this evidence. The font's real uploaded-file save/reload and published-page rendering still need the planned later acceptance pass; Save and Publish remain separate. This slice is partial and does not close RES-013, 77.44.7.D, or D-06.
+## Release and remaining acceptance
+
+- Runtime commit `2f7448b443a321d1caf26738449d7f91d89739b7` is pushed to `v2/foundation`.
+- Production deployment `7edab8d7-9050-41af-9b64-8f99c7e4322f` serves Worker version `d5f2165c-7337-4297-bb62-c4ca80b93a5d` at 100% traffic. `/api/health` returned HTTP 200.
+- Exact-SHA production source smoke run `51785564827` passed after retrying while the deployment propagated; the three changed public assets (`public/assets/page-renderer.js`, `public/editor-v2/app.js`, `public/editor-v2/core/font-registry.js`) matched the commit SHA-256 values.
+- The first Editor Core run `51785564822` failed only its offline D1 ledger/bootstrap step because the reconciliation evidence still ended at migration 0078. Fresh read-only 0079 postflight evidence is now recorded, and the ledger tests pass locally (11/11); hosted rerun is still required. Twitch CI run `51785564826` is still in progress.
+
+This remains a partial implementation, not complete RES-013 or D-06 acceptance. The real uploaded-font save/reload and published-page rendering are not claimed by this evidence; Save and Publish remain separate. The D-06 / `77.44.7.D` cursor stays OPEN / NOT CERTIFIED.

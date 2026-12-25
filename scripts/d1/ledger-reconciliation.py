@@ -6,7 +6,7 @@ if not __debug__:
     raise RuntimeError('Do not run safety checks with Python -O')
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / 'scripts/d1/manual-migrations.json'
-EVIDENCE = ROOT / 'docs/evidence/d1-ledger-postflight-2026-12-16-0078.json'
+EVIDENCE = ROOT / 'docs/evidence/d1-ledger-postflight-2026-12-25-0079.json'
 RELEVANT = {'pages','editor_revisions','page_slug_redirects','site_domains','site_memberships','site_scoped_settings','media','media_folders','media_tags','media_collections','media_asset_tags','media_collection_assets','forms','form_revisions','form_submissions','form_submission_rate_limits','form_submission_uploads'}
 PRE_0029_RELEVANT = {'pages','editor_revisions','page_slug_redirects','site_domains','site_memberships','site_scoped_settings','media'}
 PRE_0029_MANUAL_NAMES = {

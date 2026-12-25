@@ -206,7 +206,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 - **EDT-006/008/009:** unexpected `lostpointercapture` cancels Canvas drag/resize previews, restores geometry, preserves selection and performs no Save/Publish write. Chromium 3/3, Editor 798/798, exact-SHA CI and production source smoke PASS. [Release evidence](evidence/editor-d06-canvas-pointer-capture-loss-2026-12-24.json). Targeted slice only; D-06 and full Editor remain OPEN / NOT CERTIFIED.
 - **EDT-037:** announcement 4/4; CI 12/12; Worker 100%. [Evidence](evidence/editor-edt037-canvas-selection-announcement-2026-12-18.md).
 - **EDT-008/009:** scoped move/resize browser E2E 5/5 PASS; full acceptance OPEN. [Evidence](evidence/editor-d06-canvas-geometry-2026-12-19.md).
-- **D-06:** media/24 icons/font fallback partial. [Media](evidence/editor-d06-responsive-srcset-2026-12-22.md), [icons](evidence/d06-icons-2026-12-22.md), [RES-013](evidence/editor-d06-res013-font-registry-2026-12-22.md).
+- **D-06 / RES-013:** WOFF2 weight/style, guarded 0079, Worker 100%/exact-source smoke PASS; Editor CI repair pending. OPEN. [Evidence](evidence/editor-d06-res013-woff2-descriptors-2026-12-25.md).
 - **EDT-014:** 8 shards, 73 types. [Evidence](evidence/editor-d06-edt014-visibility-2026-12-19.md).
 - **EDT-015:** több szavas alias-keresés; browser 10/10, Editor 763/763, cache 19/19, typecheck és migration gate PASS. [Evidence](evidence/editor-d06-edt015-component-library-search-2026-12-21.md). Partial; D-06 OPEN.
 - **EDT-010/011 drag/drop:** a dock nem foglalja el a rétegfa natív drag/drop eseményeit; Chromium Save/reload/Publish regresszió és pontos [CI/éles bizonyíték](evidence/editor-d06-native-layer-drag-2026-12-20.md). Részbatch; D-06 OPEN.
