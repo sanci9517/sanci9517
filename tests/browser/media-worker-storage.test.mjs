@@ -1250,3 +1250,48 @@ test('RES-013 real WOFF2 upload, Inspector Save-reload and anonymous Publish',{t
  assert.deepEqual(errors,[]);
  console.log('RES013-REAL-WOFF2 PASS upload descriptor private draft reload publication anonymous font loaded');
 });
+
+// A corrupt/stale historical font token must use the safe fallback without
+// emitting an active @font-face or requesting the inaccessible font binary.
+test('RES-013 denied font descriptors keep the fallback and suppress binary requests',{timeout:150000},async t=>{
+ const {DB,MEDIA,context,base,calls,errors}=await mediaWorkspace(t);
+ const id=crypto.randomUUID(),key='sites/site-secondary/media/'+id+'.woff2';
+ const font=readFileSync(resolve(root,'public/assets/sanci-v3/type/bricolage-latin.woff2'));
+ await MEDIA.put(key,font,{httpMetadata:{contentType:'font/woff2'}});
+ await DB.prepare('INSERT INTO media(id,site_id,object_key,original_name,mime_type,size_bytes,alt_text) VALUES(?,?,?,?,?,?,?)').bind(id,'site-secondary',key,'foreign-font.woff2','font/woff2',font.length,'Foreign font').run();
+ const pageId=crypto.randomUUID(),slug='font-fallback-'+crypto.randomUUID().replaceAll('-','');
+ const model=createPage({id:pageId,name:'Font fallback',slug});
+ const node=createNode(NODE_TYPES.HEADING,{name:'Fallback sample',parentId:model.rootId,props:{text:'Safe fallback visible',level:2},style:{fontFamily:'media:'+id,fontSize:'32px'}});
+ model.nodes[node.id]=node;model.nodes[model.rootId].children.push(node.id);
+ const doc=createDocument(model,{modern:true});doc.siteId='site-default';doc.revision=1;doc.pages[pageId].revision=1;
+ const raw=JSON.stringify(doc),revisionId=crypto.randomUUID();
+ // Seed a historical snapshot in this isolated DB only; normal Publish
+ // explicitly rejects the same foreign-site token.
+ await DB.prepare('INSERT INTO pages(id,slug,title,description,content_json,published_content_json,is_published,site_id,sort_order,published_slug,published_title,published_description,published_revision_id,published_at) VALUES(?,?,?,?,?,?,1,?,0,?,?,?,?,CURRENT_TIMESTAMP)').bind(pageId,slug,'Font fallback','',raw,raw,'site-default',slug,'Font fallback','',null).run();
+ await DB.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,?,?)').bind(revisionId,pageId,1,raw).run();
+ await DB.prepare('UPDATE pages SET published_revision_id=? WHERE id=?').bind(revisionId,pageId).run();
+ const editor=await context.newPage(),viewer=await context.browser().newContext();
+ t.after(()=>viewer.close());
+ const publicPage=await viewer.newPage();
+ for(const p of [editor,publicPage]){p.setDefaultTimeout(25000);p.on('pageerror',e=>errors.push(e.message));}
+ const routes=[
+  {p:editor,path:'/admin/editor?pageId='+pageId,sheet:'#editor-media-font-faces',selector:'.node[data-node-id="'+node.id+'"]',descriptor:'/api/admin/media'},
+  {p:publicPage,path:'/p/'+slug,sheet:'#published-media-font-faces',selector:'.visual-editor-node[data-node-id="'+node.id+'"]',descriptor:'/media/'+id}
+ ];
+ for(const {p,path,sheet,selector,descriptor} of routes){
+  const before=calls.length;
+  const [response]=await Promise.all([
+   p.waitForResponse(r=>new URL(r.url()).pathname===descriptor&&new URL(r.url()).searchParams.get('fontDescriptor')==='1'),
+   p.goto(base+path)
+  ]);
+  assert.equal(response.status(),404);
+  const target=p.locator(selector);await target.waitFor();
+  await target.evaluate(async el=>{getComputedStyle(el).fontFamily;await document.fonts.ready});
+  assert.match(await target.evaluate(el=>getComputedStyle(el).fontFamily),/system-ui/);
+  assert.doesNotMatch(await p.locator(sheet).textContent(),new RegExp('creator-font-'+id),'denied descriptor cannot create an active face');
+  assert.equal(await p.evaluate(family=>[...document.fonts].filter(f=>f.family.includes(family)).length,id),0);
+  assert.ok(!calls.slice(before).some(c=>{const query=new URLSearchParams(c.query);return c.path===descriptor&&(descriptor.startsWith('/media/')||query.get('id')===id)&&!query.has('fontDescriptor')}),'do not request the denied WOFF2 binary');
+ }
+ assert.deepEqual(errors,[]);
+ console.log('RES013-FALLBACK PASS private/public denial without binary request');
+});

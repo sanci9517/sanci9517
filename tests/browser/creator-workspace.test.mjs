@@ -1314,7 +1314,17 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await heading.first().waitFor();
  const seoPage=JSON.parse((await DB.prepare('SELECT content_json FROM pages WHERE id=?').bind(copy).first()).content_json).pages[copy];
  const publishedSeoBeforeSave=(await DB.prepare('SELECT published_content_json FROM pages WHERE id=?').bind(copy).first()).published_content_json;
- await page.locator(`.node[data-node-id="${seoPage.rootId}"]`).click();
+ // The root canvas rectangle may be covered by authored children. Select
+ // the page root through its explicit Layer row instead of clicking a child.
+ const selectSeoRoot=async (target,rootId)=>{
+  const left=target.locator('#leftDock');
+  if(await left.evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await target.locator('#editorMenu').click();
+  await target.locator('.tool-rail [data-tab="layers"]').click();
+  const row=target.locator(`#layersTree .layer-row[data-node-id="${rootId}"]`);
+  await row.click();
+  await target.locator(`.node.selected[data-node-id="${rootId}"]`).waitFor();
+ };
+ await selectSeoRoot(page,seoPage.rootId);
  const activateInspector=async target=>{
   const dock=target.locator('#rightDock'),state=()=>dock.evaluate(el=>({closed:el.classList.contains('closed'),hidden:el.getAttribute('aria-hidden')==='true',canvasFocus:el.closest('.workspace')?.classList.contains('canvas-focus')}));
   let current=await state();
@@ -1338,7 +1348,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.context().addCookies([{name:'__Host-creator',value:other.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
  await page.goto(origin+'/creator/bravo/editor?pageId='+bravoPage.id);
  const bravoRoot=JSON.parse(bravoPage.content_json).pages[bravoPage.id].rootId;
- await page.locator(`.node[data-node-id="${bravoRoot}"]`).click();
+ await selectSeoRoot(page,bravoRoot);
  await activateInspector(page);
  await page.locator('#inspectorTabAdvanced').click();
  assert.equal(await page.getByLabel('Megosztási cím').inputValue(),'','Another tenant must not inherit Alpha SEO metadata');

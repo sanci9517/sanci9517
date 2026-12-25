@@ -2098,7 +2098,30 @@ function syncSelectionBreadcrumb(){
  }});
 }
 const editorFontDescriptors=new Map();
-function syncEditorFontFaces(documentModel){let sheet=document.getElementById('editor-media-font-faces');if(!sheet){sheet=document.createElement('style');sheet.id='editor-media-font-faces';document.head.append(sheet)}const creatorScope=location.pathname.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];const api=creatorScope?creatorScope+'/media':'/api/admin/media';const ids=[...collectFontAssetIds(documentModel)];const css=()=>ids.map(id=>mediaFontFaceRule(id,api+'?id='+id,normalizeMediaFontFace(editorFontDescriptors.get(id)))).join('');sheet.textContent=css();for(const id of ids){if(editorFontDescriptors.has(id))continue;editorFontDescriptors.set(id,{fontWeight:'400',fontStyle:'normal',loading:true});fetch(api+'?fontDescriptor=1&id='+encodeURIComponent(id),{credentials:'same-origin',headers:{Accept:'application/json'}}).then(response=>response.ok?response.json():null).then(payload=>{const face=payload?.data;if(face?.fontWeight&&['normal','italic'].includes(face.fontStyle))editorFontDescriptors.set(id,normalizeMediaFontFace(face));else editorFontDescriptors.delete(id);if([...collectFontAssetIds(page()||{})].includes(id))sheet.textContent=css()}).catch(()=>editorFontDescriptors.delete(id))}}
+let editorFontDescriptorScope='',renderEditorFontFaces=()=>{};
+function syncEditorFontFaces(documentModel){
+ let sheet=document.getElementById('editor-media-font-faces');if(!sheet){sheet=document.createElement('style');sheet.id='editor-media-font-faces';document.head.append(sheet)}
+ const creatorScope=location.pathname.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];
+ const api=creatorScope?creatorScope+'/media':'/api/admin/media';
+ const scope=api+'|'+(state?.document?.siteId||'')+'|'+(loadedEditorScopes.get(state)?.ownerUserId||'');
+ if(scope!==editorFontDescriptorScope){editorFontDescriptors.clear();editorFontDescriptorScope=scope}
+ const ids=[...collectFontAssetIds(documentModel)];
+ // Do not install a speculative face for an unknown/denied descriptor. The
+ // shared family stack keeps the text visible while the authorized face loads.
+ renderEditorFontFaces=()=>{const css=ids.map(id=>{const entry=editorFontDescriptors.get(id);return entry?.face?mediaFontFaceRule(id,api+'?id='+id,entry.face):''}).join('');if(sheet.textContent!==css)sheet.textContent=css};
+ renderEditorFontFaces();
+ for(const id of ids){
+  if(editorFontDescriptors.has(id))continue;
+  const pending={};editorFontDescriptors.set(id,pending);
+  fetch(api+'?fontDescriptor=1&id='+encodeURIComponent(id),{credentials:'same-origin',headers:{Accept:'application/json'}})
+   .then(response=>response.ok?response.json():null).then(payload=>{
+    if(editorFontDescriptors.get(id)!==pending)return;
+    const face=payload?.data;
+    if(face?.id===id&&face.fontWeight&&['normal','italic'].includes(face.fontStyle))pending.face=normalizeMediaFontFace(face);
+    renderEditorFontFaces();
+   }).catch(()=>{if(editorFontDescriptors.get(id)===pending)renderEditorFontFaces()});
+ }
+}
 // Ordinary authored pages use the same content-box fallback as their bound
 // public renderer. Keep the viewport/artboard full-size for editor controls;
 // only its content inset and the node's stylesheet fallback change. Existing

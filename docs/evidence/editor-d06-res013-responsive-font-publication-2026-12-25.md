@@ -15,3 +15,7 @@ An actual Chromium session using the real local Worker, Miniflare D1 and R2 uplo
 - No new service, paid resource or quota expansion.
 
 The real test uses synthetic local data with a checked-in font, not live creator accounts. Production rollout and exact-SHA hosted CI for this change are not yet claimed. RES-013 partial, D-06 and 77.44.7.D remain OPEN / NOT CERTIFIED.
+
+## Release verified
+
+Commit `d7c379dfd474a2b7dc31b4458f3c3bb96b8df90e` was delivered by fast-forward, Cloudflare build `5b45d2b4-c3e9-4863-a2cf-8e20eeeccf71` SUCCESS. Deployment `7d107b93-4482-4bd5-97ae-1e33a92638c5`, version `012e4ab5-f1a5-40d1-87a7-0db5bf3719a2` at 100%, health 200, D1 read-only postflight 45 pages/40 published/47 media/1 font/0079 marker 1, rows_written=0. All six exact-SHA workflows PASS: Editor Core 51792188166, Canonical audit 51792188099, F0 51792188120, source smoke 51792188183, Twitch 51792188130, Plan 51792188171. This deployment was subsequently superseded by the verified Creator font lifecycle release; the source fix is retained.

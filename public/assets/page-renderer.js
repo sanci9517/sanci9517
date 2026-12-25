@@ -333,7 +333,31 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  let scheduleActiveNodes=new Map();
  const scheduleWeekPending=new Map();
  const publicFontDescriptors=new Map();
- function syncPublicFontFaces(documentModel,preview){let sheet=document.getElementById('published-media-font-faces');if(!sheet){sheet=document.createElement('style');sheet.id='published-media-font-faces';document.head.append(sheet)}const creatorScope=preview?creatorPreviewScope:creatorPublicScope;const ids=[...collectFontAssetIds(documentModel)];const signature=ids.join(',');sheet.dataset.fontAssetIds=signature;const paths=new Map(ids.map(id=>{const url=creatorScope?(preview?creatorScope+'/media?id='+id:creatorScope+'/published-media/'+id):preview?'/api/admin/media?id='+id:'/media/'+id;const descriptorUrl=creatorScope?(preview?creatorScope+'/media?fontDescriptor=1&id='+id:creatorScope+'/published-media/'+id+'?fontDescriptor=1'):preview?'/api/admin/media?fontDescriptor=1&id='+id:'/media/'+id+'?fontDescriptor=1';return[id,{url,descriptorUrl}]}));const css=()=>ids.map(id=>mediaFontFaceRule(id,paths.get(id).url,normalizeMediaFontFace(publicFontDescriptors.get(id)))).join('');sheet.textContent=css();for(const id of ids){if(publicFontDescriptors.has(id))continue;publicFontDescriptors.set(id,{fontWeight:'400',fontStyle:'normal',loading:true});fetch(paths.get(id).descriptorUrl,{credentials:'same-origin',headers:{Accept:'application/json'}}).then(response=>response.ok?response.json():null).then(payload=>{const face=payload?.data;if(face?.fontWeight&&['normal','italic'].includes(face.fontStyle))publicFontDescriptors.set(id,{fontWeight:face.fontWeight,fontStyle:face.fontStyle});else publicFontDescriptors.delete(id);if(sheet.dataset.fontAssetIds===signature)sheet.textContent=css()}).catch(()=>publicFontDescriptors.delete(id))}}
+ let publicFontDescriptorScope='',renderPublicFontFaces=()=>{};
+ function syncPublicFontFaces(documentModel,preview){
+  let sheet=document.getElementById('published-media-font-faces');if(!sheet){sheet=document.createElement('style');sheet.id='published-media-font-faces';document.head.append(sheet)}
+  const creatorScope=preview?creatorPreviewScope:creatorPublicScope;
+  const scope=(creatorScope||'default')+'|'+(preview?'draft':'published');
+  if(scope!==publicFontDescriptorScope){publicFontDescriptors.clear();publicFontDescriptorScope=scope}
+  const ids=[...collectFontAssetIds(documentModel)];
+  sheet.dataset.fontAssetIds=ids.join(',');
+  const paths=new Map(ids.map(id=>{const url=creatorScope?(preview?creatorScope+'/media?id='+id:creatorScope+'/published-media/'+id):preview?'/api/admin/media?id='+id:'/media/'+id;const descriptorUrl=creatorScope?(preview?creatorScope+'/media?fontDescriptor=1&id='+id:creatorScope+'/published-media/'+id+'?fontDescriptor=1'):preview?'/api/admin/media?fontDescriptor=1&id='+id:'/media/'+id+'?fontDescriptor=1';return[id,{url,descriptorUrl}]}));
+  // A denied or unavailable descriptor never creates a speculative binary
+  // request. The authored fallback stack remains usable without the WOFF2.
+  renderPublicFontFaces=()=>{const css=ids.map(id=>{const entry=publicFontDescriptors.get(id);return entry?.face?mediaFontFaceRule(id,paths.get(id).url,entry.face):''}).join('');if(sheet.textContent!==css)sheet.textContent=css};
+  renderPublicFontFaces();
+  for(const id of ids){
+   if(publicFontDescriptors.has(id))continue;
+   const pending={};publicFontDescriptors.set(id,pending);
+   fetch(paths.get(id).descriptorUrl,{credentials:'same-origin',headers:{Accept:'application/json'}})
+    .then(response=>response.ok?response.json():null).then(payload=>{
+     if(publicFontDescriptors.get(id)!==pending)return;
+     const face=payload?.data;
+     if(face?.id===id&&face.fontWeight&&['normal','italic'].includes(face.fontStyle))pending.face=normalizeMediaFontFace(face);
+     renderPublicFontFaces();
+    }).catch(()=>{if(publicFontDescriptors.get(id)===pending)renderPublicFontFaces()});
+  }
+ }
  let pageLoadToken=0;
  let cleanupMotionKeyframes=()=>{};
  const scheduleConfig=value=>normalizeScheduleConfig(value??{});

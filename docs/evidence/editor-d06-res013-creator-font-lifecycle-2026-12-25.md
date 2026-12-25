@@ -18,3 +18,9 @@ The new `tests/browser/creator-font-lifecycle.test.mjs` now participates in `tes
 - Production D1 SELECT preflight: pages 45, published 40, media 47, font 1, migration 0079 marker 1, rows_written=0, changes=0. No production data writes or new paid resources.
 
 The broad historical Creator workspace browser suite is running; hosted CI and new Worker rollout not yet claimed. This is an automated isolated lifecycle result, not a live real-account manual acceptance. RES-013, D-06 and 77.44.7.D remain OPEN / NOT CERTIFIED.
+
+## Release and broader regression verification
+
+Commit `b80501669707ffde51d94013865066d4ca0b51a7` delivered by fast-forward. Build `7467c9b4-cfe1-4647-912f-6d7f0bbba324` SUCCESS, deployment `38a8363f-330f-4ee7-b1b6-5053d559e9d2`, version `c88bc58c-655e-4950-b9df-ffb23cef6691` 100%; health 200 and same D1 postflight totals, rows_written=0. All six exact-SHA workflows PASS: 51793071375 Plan, 51793071312 Active Audit, 51793071300 F0, 51793071298 source smoke, 51793071325 Twitch, 51793071339 Editor.
+
+The separate broad real Creator workspace browser test originally failed on a visibility wait for the Open Graph title field: clicking the page root's Canvas rectangle can hit a covering child. The targeted test-only repair selects the root by its explicit Layer row and asserts the selected Canvas node before opening Advanced. With this fix the entire broad registration/isolation/revocation/rollback browser test completed **1/1 PASS** (202.3 seconds), including the existing SEO/preview flow. This is a test targeting repair, not proof of a new runtime SEO feature. No real Creator credentials, production data writes or new paid resources.
