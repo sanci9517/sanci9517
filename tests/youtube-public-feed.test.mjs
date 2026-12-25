@@ -35,3 +35,39 @@ test('published page and active connection gate; colliding page ids and two tena
  const forbidden=await publicYoutubeFeed(new Request('https://creator.example/api/public/youtube-feed?page=same&channel='+other,{headers:{'X-YouTube-Public-Feed':'1'}}),env,'a',reader);assert.equal(forbidden.status,403);
  const pending=publicYoutubeFeed(request(),env,'a',async()=>{delete rows.a.same;return {state:'ready',channelId:channel,items:[],observedAt:new Date(time).toISOString()}});assert.equal((await (await pending).json()).data.state,'unavailable');
 });
+
+test('registered Creator path feed rechecks exact platform host, slug and registration after provider I/O',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');const store=new DatabaseSync(':memory:');
+ try{
+  store.exec(`CREATE TABLE sites(id TEXT PRIMARY KEY,slug TEXT,status TEXT);
+    CREATE TABLE pages(id TEXT,site_id TEXT,is_published INT,archived_at TEXT,published_content_json TEXT);
+    CREATE TABLE social_provider_connections(id TEXT,site_id TEXT,account_id TEXT,provider TEXT,status TEXT);
+    CREATE TABLE audit_log(entity_id TEXT,action TEXT);CREATE TABLE site_domains(hostname TEXT,site_id TEXT,status TEXT,verified_at TEXT);
+    INSERT INTO sites VALUES('site-default','platform','active'),('creator_a','alpha','active'),('creator_b','beta','active');
+    INSERT INTO audit_log VALUES('creator_a','creator.register'),('creator_b','creator.register');
+    INSERT INTO site_domains VALUES('platform.test','site-default','verified','2026-01-01');`);
+  for(const [site,ch] of [['creator_a',channel],['creator_b',other]]){
+   store.prepare("INSERT INTO pages VALUES('same',?,1,NULL,?)").run(site,doc(site));store.prepare("INSERT INTO social_provider_connections VALUES(?,?,?,'youtube','connected')").run('grant-'+site,site,ch);
+  }
+  const env={SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:'https://platform.test',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
+   DB:{prepare(sql){return {bind(...args){return {all:async()=>({results:store.prepare(sql).all(...args)})}}}}}};
+  const req=(slug='alpha')=>new Request('https://platform.test/creator/'+slug+'/published-youtube-feed?page=same',{headers:{'X-YouTube-Public-Feed':'1'}});
+  let calls=0;const reader=async(site,grant,ch)=>{calls++;return {state:'ready',channelId:ch,observedAt:new Date(time).toISOString(),items:[]}};
+  const get=async(site='creator_a',slug='alpha',read=reader)=>(await (await publicYoutubeFeed(req(slug),env,site,read,{creatorSlug:slug})).json()).data;
+  assert.equal((await get()).channelId,channel);assert.equal((await get('creator_b','beta')).channelId,other);
+  assert.equal((await get('creator_b','alpha')).state,'unavailable');assert.equal(calls,2);
+  assert.equal((await (await publicYoutubeFeed(req(),env,'creator_a',reader)).json()).data.state,'unavailable','path cannot fall back to ordinary host');
+  const counterOnly=JSON.parse(doc('creator_a'));counterOnly.pages.same.nodes.feed.props={displayMode:'subscribers'};
+  store.prepare("UPDATE pages SET published_content_json=? WHERE site_id='creator_a'").run(JSON.stringify(counterOnly));assert.equal((await get()).state,'unavailable');assert.equal(calls,2);
+  store.prepare("UPDATE pages SET published_content_json=? WHERE site_id='creator_a'").run(doc('creator_a'));
+  const cases=[
+   ["UPDATE sites SET slug='moved' WHERE id='creator_a'","UPDATE sites SET slug='alpha' WHERE id='creator_a'"],
+   ["UPDATE site_domains SET status='pending'","UPDATE site_domains SET status='verified'"],
+   ["UPDATE sites SET status='archived' WHERE id='site-default'","UPDATE sites SET status='active' WHERE id='site-default'"],
+   ["DELETE FROM audit_log WHERE entity_id='creator_a'","INSERT INTO audit_log VALUES('creator_a','creator.register')"]
+  ];
+  for(const [revoke,restore] of cases){
+   const result=await get('creator_a','alpha',async(...args)=>{const ready=await reader(...args);store.exec(revoke);return ready;});assert.equal(result.state,'unavailable');assert.equal(result.channelId,null);store.exec(restore);
+  }
+ }finally{store.close()}
+});

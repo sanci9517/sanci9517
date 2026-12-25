@@ -742,7 +742,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   if(publicYoutube&&handle(publicYoutube[1])){
    const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicYoutube[1]).first<{id:string}>();
    if(!site)return unavailable();
-   return publicYoutubeFeed(request,env,site.id);
+   return publicYoutubeFeed(request,env,site.id,undefined,{creatorSlug:publicYoutube[1]});
   }
   const publicLive=path.match(/^\/creator\/([a-z0-9-]+)\/published-live$/);
   if(publicLive&&handle(publicLive[1])){

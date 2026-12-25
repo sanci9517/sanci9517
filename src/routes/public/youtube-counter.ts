@@ -46,11 +46,11 @@ export async function publicYoutubeCounter(request:Request,env:Env,siteId:string
  const none=()=>ok(unavailableYoutubeCounter());
  if(!allowedYoutubeCounter(env,siteId))return none();
  const host=requestHostSiteBinding(request,env),resolved=resolvedRequestSite(request,env),workspace=url.pathname.match(/^\/creator\/([a-z0-9-]+)\/published-youtube-feed$/);if(!host||resolved&&resolved.siteId!==host.siteId)return none();
- if(workspace?(host.siteId!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'):(url.pathname!=='/api/public/youtube-feed'||host.siteId!==siteId))return none();
+ if(workspace?(host.siteId!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled'):(url.pathname!=='/api/public/youtube-feed'||host.siteId!==siteId))return none();
  const hostSql=host.requiresVerifiedDomain?" AND EXISTS(SELECT 1 FROM site_domains WHERE hostname=? AND site_id=? AND status='verified' AND verified_at IS NOT NULL)":'';
- const tenantSql=workspace?" AND s.slug=? AND s.id GLOB 'creator_*' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=s.id AND action='creator.register')":'';
+ const tenantSql=workspace?" AND s.slug=? AND s.id GLOB 'creator_*' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=s.id AND action='creator.register') AND EXISTS(SELECT 1 FROM sites WHERE id=? AND status='active')":'';
  try{
-  const {results}=await env.DB.prepare(query+hostSql+tenantSql+' LIMIT 2').bind(youtubeCounterSettingsKey(siteId),siteId,id,...(host.requiresVerifiedDomain?[host.hostname,host.siteId]:[]),...(workspace?[workspace[1]]:[])).all<Row>();if(results.length!==1)return none();const row=results[0];
+  const {results}=await env.DB.prepare(query+hostSql+tenantSql+' LIMIT 2').bind(youtubeCounterSettingsKey(siteId),siteId,id,...(host.requiresVerifiedDomain?[host.hostname,host.siteId]:[]),...(workspace?[workspace[1],DEFAULT_SITE_ID]:[])).all<Row>();if(results.length!==1)return none();const row=results[0];
   if(row.id!==id||typeof row.published_content_json!=='string'||row.published_content_json.length>180000||typeof row.value_json!=='string'||row.value_json.length>2048)return none();
   const raw=JSON.parse(row.published_content_json);if(raw?.type!=='sanci-page-document'||raw.schemaVersion!==1||raw.siteId&&raw.siteId!==siteId)return none();
   const page=normalizeEditorDocument(raw,id)?.pages[id];

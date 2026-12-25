@@ -17,7 +17,7 @@ function add(state,type,props={},extra={}){execute(state,{type:'element.add',pay
 function style(state,nodeId,mode,device,patch){execute(state,{type:'states.set',payload:{nodeId,state:mode,device,patch}})}
 
 test('new state choices follow native element semantics, not an arbitrary focusable wrapper',()=>{
-  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error','selected','disabled','checked','unknown','live','not_listed','fresh','stale','unavailable','media-error']);
+  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error','selected','disabled','checked','unknown','live','not_listed','fresh','stale','unavailable','media-error','ready','empty']);
   for(const type of ['root','text','heading','form','tabs','carousel','card','section','checkbox','radio','input','modal','dropdown'])assert.deepEqual(listNodeStates({type}),baseline,type);
   assert.deepEqual(listNodeStates({type:'image'}),[...baseline,'media-error']);
   assert.deepEqual(listNodeStates(authored('button')), [...baseline,'active','disabled']);
@@ -198,4 +198,22 @@ test('native checked form labels have typed responsive styles scoped to bound fo
  assert.doesNotThrow(()=>assertValidEditorDocument(state.document));const snap=captureEditorBlock(state.document,form);assert.deepEqual(validateLibrarySnapshot(snap,state.document.siteId).clipboard.nodes[form].states,node().states);
  execute(state,{type:'history.undo'});assert.equal(node().states.checked.tablet.backgroundColor,undefined);execute(state,{type:'history.redo'});assert.equal(node().states.checked.tablet.backgroundColor,'#654321');
  execute(state,{type:'element.update',payload:{nodeId:form,patch:{props:{...node().props,formId:''}}}});assert.equal(hasStateStyles(node(),'checked'),false);assert.equal(buildStateStyles({nodes:{[form]:node()}},'desktop'),'');assert.doesNotThrow(()=>validateStateStyles(node()));
+});
+
+test('YouTube state appearances are native widget-specific, mode-safe and responsive',()=>{
+ const state=make(),feed=add(state,'youtubefeed'),counter=add(state,'youtubefeed',{displayMode:'subscribers'});
+ const page=()=>activePage(state);
+ assert.deepEqual(listNodeStates(page().nodes[feed]),[...baseline,'loading','ready','empty','unavailable']);
+ assert.deepEqual(listNodeStates(page().nodes[counter]),[...baseline,'loading','fresh','stale','unavailable']);
+ assert.deepEqual(listNodeStates({type:'youtubefeed',props:{displayMode:'videos'}}),baseline);
+ assert.throws(()=>normalizeStatePatch(page().nodes[feed],'fresh','desktop',{backgroundColor:'#225588'}));
+ style(state,feed,'empty','desktop',{backgroundColor:'#225588'});style(state,feed,'ready','mobile',{backgroundColor:'#885522'});
+ style(state,counter,'stale','desktop',{backgroundColor:'#558822'});style(state,counter,'loading','tablet',{backgroundColor:'#996633'});
+ const css=buildStateStyles(page(),'mobile');assert.ok(css.includes(`.creator-youtube-feed[data-creator-youtube-feed][data-youtube-feed-node="${feed}"][data-youtube-state="empty"]`));assert.ok(css.includes(`.creator-youtube-counter[data-creator-youtube-counter][data-youtube-counter-node="${counter}"][data-youtube-counter-state="stale"]`));assert.match(css,/background-color:#225588!important/);assert.match(css,/background-color:#996633!important/);
+ assert.equal(hasStateStyles(page().nodes[feed],'empty','mobile'),true);assert.equal(hasStateStyles(page().nodes[counter],'empty','desktop'),false);
+ const switched=structuredClone(page().nodes[feed]);switched.props.displayMode='subscribers';
+ assert.doesNotThrow(()=>validateStateStyles(switched));assert.equal(hasStateStyles(switched,'empty','desktop'),false);assert.equal(buildStateStyles({nodes:{[feed]:switched}},'desktop'),'');
+ const invalid=structuredClone(page().nodes[feed]);invalid.states.empty.desktop.backgroundColor='red;display:none';assert.throws(()=>validateStateStyles(invalid));
+ const foreign={...page().nodes[feed],type:'text'};assert.throws(()=>validateStateStyles(foreign));assert.equal(buildStateStyles({nodes:{[feed]:foreign}},'desktop'),'');
+ execute(state,{type:'history.undo'});assert.equal(hasStateStyles(page().nodes[counter],'loading','tablet'),false);execute(state,{type:'history.redo'});assert.equal(hasStateStyles(page().nodes[counter],'loading','tablet'),true);
 });
