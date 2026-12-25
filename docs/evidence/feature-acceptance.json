@@ -646,7 +646,8 @@
         "docs/evidence/editor-d06-page-view-transition-2026-12-25.md",
         "docs/evidence/editor-d06-site-motion-policy-2026-12-25.md",
         "docs/evidence/editor-d06-gentle-motion-intensity-2026-12-25.md",
-        "docs/evidence/editor-d06-sanci-hydrated-header-arrival-2026-12-25.md"
+        "docs/evidence/editor-d06-sanci-hydrated-header-arrival-2026-12-25.md",
+        "docs/evidence/editor-d06-obs-site-motion-reuse-2026-12-25.md"
       ]
     },
     {
@@ -1066,8 +1067,10 @@
     },
     {
       "id": "OBS-005",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-obs-site-motion-reuse-2026-12-25.md"
+      ]
     },
     {
       "id": "OBS-006",
