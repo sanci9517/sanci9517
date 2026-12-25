@@ -269,6 +269,38 @@ test('node clipboard keyboard flow duplicates nested nodes into the draft; Save 
   assert.equal(posts.length,postsBeforeMobile,'mobile copy/paste adds no server write before an explicit Save');
   await mobile.locator('#mobileUndo').click();
   assert.equal(await mobileClones.count(),5,'one mobile Undo removes both pasted roots and keeps the original and desktop copies');
+
+  // The touch multi-select path above does not exercise keyboard clipboard
+  // shortcuts inside the 320px mobile shell. Open the real Layers drawer and
+  // run copy/paste from a keyboard-focused row at the narrowest supported
+  // viewport; this must stay an undoable local draft operation.
+  const narrowMobile=await browser.newPage({viewport:{width:320,height:850},isMobile:true,hasTouch:true});
+  narrowMobile.setDefaultTimeout(10000);
+  await narrowMobile.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
+  await narrowMobile.locator('#editorMenu').tap();
+  await narrowMobile.waitForFunction(()=>!document.querySelector('#leftDock')?.classList.contains('closed'));
+  await narrowMobile.locator('#leftTabLayers').tap();
+  const narrowRow=narrowMobile.locator(`#layersTree .layer-row[data-node-id="${first.id}"]`);
+  await narrowRow.waitFor({state:'visible'});
+  await narrowRow.click();
+  await narrowRow.focus();
+  assert.equal(await narrowRow.evaluate(row=>document.activeElement===row),true,'the mobile Layers row is the keyboard focus target before copy');
+  const beforeNarrowPaste=posts.length;
+  await narrowMobile.keyboard.press('Control+c');
+  await narrowMobile.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('1 elem másolva ezen a webhelyen'));
+  const firstRowIdsBeforePaste=await narrowMobile.locator('#layersTree .layer-row strong').filter({hasText:'Első kijelölhető'}).evaluateAll(rows=>rows.map(row=>row.closest('.layer-row').dataset.nodeId));
+  await narrowMobile.keyboard.press('Control+v');
+  await narrowMobile.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('1 elem beillesztve'));
+  const narrowCopy=narrowMobile.locator('#layersTree .layer-row strong').filter({hasText:'Első kijelölhető'});
+  const firstRowIdsAfterPaste=await narrowCopy.evaluateAll(rows=>rows.map(row=>row.closest('.layer-row').dataset.nodeId));
+  assert.equal(firstRowIdsAfterPaste.length,firstRowIdsBeforePaste.length+1,'mobile keyboard paste adds one layer to the real Layers tree');
+  const narrowCloneId=firstRowIdsAfterPaste.find(id=>!firstRowIdsBeforePaste.includes(id));
+  assert.ok(narrowCloneId,'mobile keyboard paste assigns the new layer a distinct node ID');
+  assert.equal(posts.length,beforeNarrowPaste,'mobile keyboard copy/paste sends no Save or Publish request');
+  await narrowMobile.keyboard.press('Control+z');
+  await narrowMobile.locator(`#layersTree .layer-row[data-node-id="${narrowCloneId}"]`).waitFor({state:'detached'});
+  assert.equal(await narrowCopy.count(),firstRowIdsBeforePaste.length,'one mobile keyboard Undo removes the copied layer');
+  assert.equal(posts.length,beforeNarrowPaste,'mobile keyboard Undo remains local');
   assert.deepEqual(errors,[]);
 });
 
