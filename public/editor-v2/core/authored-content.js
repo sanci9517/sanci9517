@@ -8,7 +8,7 @@ import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from
 import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
 import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
-import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261222-res013-font-registry-v2';
+import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261222-res013-font-registry-v2&checked-choice=v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
 import { providerFields,providerDefaults,providerIssue,providerHtml,providerPosterAssetId } from './authored-provider-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
@@ -372,7 +372,7 @@ export function contentAttributes(node,{pageNodes=null}={}){
   if(pageNodes&&!disabled)Object.assign(attributes,pageInteractionAttributes(node,pageNodes));
   return attributes;
 }
-export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=false,preview=false,privateDraftMedia=false,reducedMotion=false,pageId='',formPreviewDefinition=null,formPreviewStatus=''}={}){
+export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=false,preview=false,privateDraftMedia=false,reducedMotion=false,pageId='',formPreviewDefinition=null,formPreviewStatus='',formCheckedPreview=false}={}){
   const p=contentProperties(node),text=esc(p.text??p.content??node.name??''),id='creator-'+safeContentDomId(node.id);
   // A bound, authenticated preview may resolve canonical media IDs privately.
   // Preview rendering is otherwise still visitor mode (including raw URL policy).
@@ -401,7 +401,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     const appearance=formAppearanceAttributes(p.formAppearance,{device});
     const attributes=appearance?' '+appearance:'';
     if(editor||!/^([0-9a-f-]{36})$/i.test(String(p.formId||''))||!/^([0-9a-f-]{36})$/i.test(String(pageId||'')))
-      return `<div class="creator-form-preview"${attributes} role="group" aria-label="${esc(label)}"><strong>${esc(label)}</strong>${editor?`<p>${esc(formPreviewStatus||(p.formId?'A hozzárendelt űrlap előnézetének betöltése…':'Válassz vagy hozz létre űrlapot a Tartalom panelen.'))}</p>${formAppearancePreviewMarkup(formPreviewDefinition)}`:'<p>A beküldési űrlap a publikált verziót használja.</p>'}</div>`;
+      return `<div class="creator-form-preview"${attributes} role="group" aria-label="${esc(label)}"><strong>${esc(label)}</strong>${editor?`<p>${esc(formPreviewStatus||(p.formId?'A hozzárendelt űrlap előnézetének betöltése…':'Válassz vagy hozz létre űrlapot a Tartalom panelen.'))}</p>${formAppearancePreviewMarkup(formPreviewDefinition,{checkedPreview:formCheckedPreview===true})}`:'<p>A beküldési űrlap a publikált verziót használja.</p>'}</div>`;
     return `<div class="creator-public-form"${attributes} data-public-form-id="${esc(p.formId)}" data-public-page-id="${esc(pageId)}" role="region" aria-label="${esc(label)}"><p role="status" aria-live="polite">Űrlap betöltése…</p></div>`;
   }
   if(node.type==='quote'){const citation=displayText(p.citation);return `<div>${text}</div>${citation?`<cite>${esc(citation)}</cite>`:''}`}

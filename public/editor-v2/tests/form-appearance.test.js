@@ -91,3 +91,12 @@ test('v14 visual preview respects explicit negative choice predicates without tr
  definition.fields[0].defaultValue='B';definition.fields[1].defaultValue=[];definition.schemaVersion=13;
  assert.doesNotMatch(formAppearancePreviewMarkup(definition),/Eltérő téma|Kizárt választás/);
 });
+
+
+test('explicit checked sample is inert and never changes the form draft or default consent',()=>{
+ const definition={name:'Sample',fields:[{id:'choice',type:'radio',label:'Choice',options:['A','B'],defaultValue:'B'}],consent:{text:'Consent'}};const before=structuredClone(definition);
+ const baseline=formAppearancePreviewMarkup(definition),sample=formAppearancePreviewMarkup(definition,{checkedPreview:true});
+ assert.match(baseline,/creator-form-consent"><input type="checkbox" disabled tabindex="-1"><span>Consent/);
+ assert.match(sample,/creator-form-consent"><input type="checkbox" disabled tabindex="-1" checked><span>Consent/);assert.match(sample,/csak vizuális minta, nem valódi elfogadás/);
+ assert.match(sample,/<section inert aria-hidden="true"/);assert.doesNotMatch(sample,/<form\b|<input[^>]+name=/);assert.deepEqual(definition,before);assert.equal(formAppearancePreviewMarkup(definition),baseline);
+});

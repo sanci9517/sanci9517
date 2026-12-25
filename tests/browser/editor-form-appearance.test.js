@@ -107,13 +107,24 @@ test('Form visual controls use the Page Model command stack; draft Save is isola
  await editor.locator('#undo').click();
  assert.equal(await canvas.locator('.creator-form-preview').getAttribute('data-form-appearance'),'1');
  assert.equal(await appearance.getByLabel('Mező lekerekítése (px)',{exact:true}).inputValue(),'17');
+ // Author a truly native checked-choice appearance. The only simulated
+ // consent is an unnamed inert Canvas sample; no Forms definition changes.
+ const stateGroup=editor.locator('.inspector-group-title').filter({hasText:/^Interaktív állapotok(?:\s*\d+)?$/}).locator('..'),statePicker=stateGroup.getByLabel('Állapot előnézete',{exact:true}),stateTitle=stateGroup.locator(':scope > .inspector-group-title');
+ const showState=async()=>{await canvas.evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabAdvanced').click();if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();await statePicker.selectOption('checked')};
+ const setStateColor=async value=>{const input=stateGroup.locator('[data-state-property="backgroundColor"] input[type=text]');await input.fill(value);await input.press('Tab')};
+ const bg=locator=>locator.evaluate(el=>getComputedStyle(el).backgroundColor),consentPreview=preview.locator('label.creator-form-consent');
+ await showState();await setStateColor('#225588');assert.equal(await consentPreview.locator('input').isChecked(),true);assert.equal(await consentPreview.locator('input').isDisabled(),true);assert.equal(await consentPreview.locator('input').getAttribute('name'),null);assert.equal(await bg(consentPreview),'rgb(34, 85, 136)');
+ assert.equal(await bg(preview.locator('label.creator-form-radio-option').filter({hasText:'E-mail'})),'rgb(34, 85, 136)');assert.notEqual(await bg(preview.locator('label.creator-form-radio-option').filter({hasText:'Telefon'})),'rgb(34, 85, 136)');
+ await statePicker.selectOption('none');assert.equal(await consentPreview.locator('input').isChecked(),false);assert.notEqual(await bg(consentPreview),'rgb(34, 85, 136)');assert.equal(await bg(preview.locator('label.creator-form-radio-option').filter({hasText:'E-mail'})),'rgb(34, 85, 136)','native default state styles in inert Canvas');
+ await editor.locator('.canvas-device-btn[data-device="tablet"]').click();await showState();await setStateColor('#884422');assert.equal(await bg(consentPreview),'rgb(136, 68, 34)');await editor.locator('#undo').click();assert.equal(await bg(consentPreview),'rgb(34, 85, 136)');await editor.locator('#redo').click();assert.equal(await bg(consentPreview),'rgb(136, 68, 34)');await statePicker.selectOption('none');
+ await editor.locator('.canvas-device-btn[data-device="desktop"]').click();await inspect();
  assert.equal(pageActions.length,0);assert.equal(formActions.length,0);assert.equal(submissions.length,0);
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
  assert.equal(pageActions.length,1);assert.equal(pageActions[0].publish,false);
  const saved=draft.pages[pageId].nodes[nodeId].props;
- assert.equal(saved.formId,formId);assert.equal(saved.ariaLabel,'Kapcsolat');assert.equal(saved.formAppearance.version,1);assert.deepEqual(saved.formAppearance.columns,{desktop:2,tablet:1,mobile:2});assert.equal(saved.formAppearance.radius,17);assert.equal(saved.formAppearance.panelColor,'#f4f4f4');
- await viewer.reload();await publicForm.waitFor();assert.equal(await publicMount.getAttribute('data-form-appearance'),null,'page Save does not affect published form');
- await editor.reload();await inspect();assert.equal(await appearance.getByLabel('Mező lekerekítése (px)',{exact:true}).inputValue(),'17');
+ assert.equal(saved.formId,formId);assert.equal(saved.ariaLabel,'Kapcsolat');assert.equal(saved.formAppearance.version,1);assert.deepEqual(saved.formAppearance.columns,{desktop:2,tablet:1,mobile:2});assert.equal(saved.formAppearance.radius,17);assert.equal(saved.formAppearance.panelColor,'#f4f4f4');assert.equal(draft.pages[pageId].nodes[nodeId].states.checked.tablet.backgroundColor,'#884422');assert.equal(JSON.stringify(draft).includes('formCheckedPreview'),false);assert.equal(JSON.stringify(draft).includes('data-editor-state'),false);
+ await viewer.reload();await publicForm.waitFor();assert.equal(await publicMount.getAttribute('data-form-appearance'),null,'page Save does not affect published form');assert.notEqual(await bg(publicForm.locator('label.creator-form-radio-option').filter({hasText:'E-mail'})),'rgb(34, 85, 136)');
+ await editor.reload();await inspect();assert.equal(await appearance.getByLabel('Mező lekerekítése (px)',{exact:true}).inputValue(),'17');await showState();assert.equal(await bg(consentPreview),'rgb(34, 85, 136)');await statePicker.selectOption('none');await inspect();
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('ublikál'));
  assert.equal(pageActions.length,2);assert.equal(pageActions[1].publish,true);assert.equal(formActions.length,0,'page appearance Save/Publish never publishes or rewrites Form definitions');
  for(const [device,width,configured] of [['desktop',1366,2],['tablet',768,1],['mobile',390,2]]){
@@ -128,6 +139,13 @@ test('Form visual controls use the Page Model command stack; draft Save is isola
   const narrow=await publicForm.evaluate(el=>({width:el.getBoundingClientRect().width,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,controls:[...el.querySelectorAll('.creator-form-field>input:not([type="range"]),.creator-form-field>select,.creator-form-field>textarea')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.getBoundingClientRect().height)}));
   assert.ok(narrow.scrollWidth<=narrow.clientWidth+1,`${device}: no form horizontal overflow`);assert.ok(narrow.controls.every(height=>height>=44),`${device}: touch controls >=44px`);
   assert.equal(await publicForm.locator('[name="partner"]').isVisible(),false,'appearance must not resurrect condition-hidden fields');
+  const color=device==='desktop'?'rgb(34, 85, 136)':'rgb(136, 68, 34)',radioOn=publicForm.locator('label.creator-form-radio-option').filter({hasText:'E-mail'}),radioOff=publicForm.locator('label.creator-form-radio-option').filter({hasText:'Telefon'}),checkbox=publicForm.locator('label.creator-form-checkbox'),option=publicForm.locator('label.creator-form-checkbox-option').first(),consent=publicForm.locator('label.creator-form-consent');
+  assert.equal(await bg(radioOn),color);assert.notEqual(await bg(radioOff),color);assert.notEqual(await bg(consent),color);assert.equal(await consent.locator('input').isChecked(),false,'appearance preview cannot accept consent');
+  await radioOff.locator('input').check();assert.equal(await bg(radioOff),color);assert.notEqual(await bg(radioOn),color);await radioOn.locator('input').check();
+  await checkbox.locator('input').focus();await viewer.keyboard.press('Space');assert.equal(await bg(checkbox),color);await viewer.keyboard.press('Space');assert.notEqual(await bg(checkbox),color);
+  await option.locator('input').check();assert.equal(await bg(option),color);await option.locator('input').uncheck();assert.notEqual(await bg(option),color);
+  await consent.locator('input').check();assert.equal(await bg(consent),color);await consent.locator('input').uncheck();assert.notEqual(await bg(consent),color);assert.equal(submissions.length,0);
+
  }
  await publicForm.getByLabel('Téma',{exact:true}).selectOption('Együttműködés');assert.equal(await publicForm.getByLabel('Partner neve',{exact:true}).isVisible(),true);
  await publicForm.getByLabel('Partner neve',{exact:true}).fill('Média');

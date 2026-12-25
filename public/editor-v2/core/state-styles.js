@@ -1,6 +1,6 @@
 import {liveDefaults,liveIssue} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
-import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1';
-import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1';
+import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 
@@ -37,10 +37,10 @@ function liveStatesFor(node){
 }
 const nativeLive=node=>liveStatesFor(node).length>0&&node.accessibility?.decorative!==true&&!liveIssue(node.type,{...liveDefaults(node.type),...node.props});
 const liveState=(node,state)=>liveStatesFor(node).includes(state);
-export const STATE_IDS=Object.freeze(['expanded','hover','active','focus-visible',...FORM_STATES,'selected','disabled',...LIVE_EXTRA_STATES,...MEDIA_STATES]);
+export const STATE_IDS=Object.freeze(['expanded','hover','active','focus-visible',...FORM_STATES,'selected','disabled','checked',...LIVE_EXTRA_STATES,...MEDIA_STATES]);
 const DEVICES=['desktop','tablet','mobile'];
 const LEGACY_STATES=['hover','focus-visible'];
-const NEW_STATES=['expanded','active',...FORM_STATES,'selected','disabled',...LIVE_EXTRA_STATES,...MEDIA_STATES];
+const NEW_STATES=['expanded','active',...FORM_STATES,'selected','disabled','checked',...LIVE_EXTRA_STATES,...MEDIA_STATES];
 const disabledType=node=>node?.type==='button'&&node?.metadata?.contentVersion===1;
 const nativeDisabled=node=>disabledType(node)&&node.accessibility?.decorative!==true;
 const selectedType=node=>node?.type==='tabs';
@@ -64,9 +64,9 @@ const isNativeForm=node=>formType(node)&&node.accessibility?.decorative!==true&&
 /** Expose only states backed by the element's actual public semantics. */
 export function listNodeStates(node){
   // Preserve the established hover/focus UI order independently of cascade.
-  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded']:[]),...(isNativeForm(node)?FORM_STATES:[]),...(nativeSelected(node)?['selected']:[]),...(nativeDisabled(node)?['disabled']:[]),...(nativeLive(node)?liveStatesFor(node):[]),...(nativeMedia(node)?MEDIA_STATES:[])];
+  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded']:[]),...(isNativeForm(node)?[...FORM_STATES,'checked']:[]),...(nativeSelected(node)?['selected']:[]),...(nativeDisabled(node)?['disabled']:[]),...(nativeLive(node)?liveStatesFor(node):[]),...(nativeMedia(node)?MEDIA_STATES:[])];
 }
-const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(state==='expanded'&&expandedType(node))||(FORM_STATES.includes(state)&&formType(node))||(state==='selected'&&selectedType(node))||(state==='disabled'&&disabledType(node))||liveState(node,state)||(MEDIA_STATES.includes(state)&&mediaType(node));
+const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(state==='expanded'&&expandedType(node))||((FORM_STATES.includes(state)||state==='checked')&&formType(node))||(state==='selected'&&selectedType(node))||(state==='disabled'&&disabledType(node))||liveState(node,state)||(MEDIA_STATES.includes(state)&&mediaType(node));
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
 const MOTION_KEYS=new Set(['rotate','scale','transformOrigin','translate']);
 
@@ -146,6 +146,21 @@ function selectedTabSelectors(base,node){
   const leaf=' > [role=tablist] > [role=tab][aria-selected="true"]';
   return `${base} > :where(${group})${leaf},${base} > :where(${host}) > :where(${group})${leaf}`;
 }
+// A checked appearance belongs to each native choice label, not to the
+// entire form. Exact immediate form/mount and field paths prevent a second or
+// nested form from inheriting the authored state. Canvas uses an inert
+// unnamed visual mirror, whose default/explicit checked property is native.
+function checkedFormSelectors(base,{canvasOnly=false}={}){
+  const layers=[`${base} > :where(.creator-content-host) > :where(.creator-form-preview) > :where(.creator-form-appearance-preview)`];
+  if(!canvasOnly)layers.unshift(`${base} > :where(.creator-public-form) > :where(form.creator-form)`);
+  const checked=':has(> input:is([type="checkbox"],[type="radio"]):checked)';
+  return layers.flatMap(form=>[
+    `${form} > :where(.creator-form-field) > label.creator-form-checkbox${checked}`,
+    `${form} > :where(.creator-form-radio-group) > label.creator-form-radio-option${checked}`,
+    `${form} > :where(.creator-form-checkbox-group) > label.creator-form-checkbox-option${checked}`,
+    `${form} > :where(.creator-form-consent-wrap) > label.creator-form-consent${checked}`
+  ]).join(',');
+}
 function liveWidgetSelectors(base,node,state=null){
   // Match exactly the immediate bound widget of this Page Model node. The
   // protected Canvas host is the only alternate wrapper; no nested widget or
@@ -156,6 +171,7 @@ function liveWidgetSelectors(base,node,state=null){
 function actualSelector(selector,node,state){
   const base=`${selector}:not([data-editor-state])`;
   if(liveState(node,state))return liveWidgetSelectors(base,node,state);
+  if(state==='checked')return checkedFormSelectors(base);
   if(state==='media-error')return `${base}[data-creator-media-state="error"]`;
   if(state==='selected')return selectedTabSelectors(base,node);
   if(state==='disabled')return `${base}:is(button:disabled,[data-preview-native-disabled="1"])`;
@@ -180,7 +196,7 @@ export function buildStateStyles(page,device='desktop'){
       if(!visual&&!motion)continue;
       const selector=`.creator-state-enabled[data-node-id="${node.id}"]`;
       const previewBase=`${selector}[data-editor-state="${state}"]`;
-      const preview=liveState(node,state)?liveWidgetSelectors(previewBase,node):state==='selected'?selectedTabSelectors(previewBase,node):previewBase;
+      const preview=liveState(node,state)?liveWidgetSelectors(previewBase,node):state==='selected'?selectedTabSelectors(previewBase,node):state==='checked'?checkedFormSelectors(previewBase,{canvasOnly:true}):previewBase;
       const actual=actualSelector(selector,node,state);
       // Actual mouse hover is capability-gated so tapping a touch screen cannot
       // stick a native hover style. Explicit Editor preview works on touch too.
@@ -195,9 +211,9 @@ export function buildStateStyles(page,device='desktop'){
         // validated observation marker, including its stale/expiry transitions.
         if(visual)css+=`${preview},${actual}{${visual}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview},${actual}{${motion}}}`;
-      }else if(state==='selected'){
-        // Style the actual selected tab, not the group or an unrelated nested
-        // tab. Selection is owned by the existing keyboard/click runtime.
+      }else if(state==='checked'||state==='selected'){
+        // Match the native choice label or active tab only. The existing
+        // browser keyboard/selection runtime remains the sole state owner.
         if(visual)css+=`${preview},${actual}{${visual}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview},${actual}{${motion}}}`;
       }else if(state==='disabled'){

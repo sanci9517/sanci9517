@@ -28,7 +28,7 @@ test('native Form state styles pass typed Save and Publish validation, unrelated
  const state=createEditorState();
  execute(state,{type:'element.add',payload:{type:'form',authored:true,props:{formId:'11111111-1111-4111-8111-111111111111',formBindingVersion:1,ariaLabel:'Kapcsolat'}}});
  const id=state.document.activePageId,nodeId=state.selection.primaryId;
- for(const lifecycle of ['loading','submitting','success','error'])execute(state,{type:'states.set',payload:{nodeId,state:lifecycle,device:'desktop',patch:{backgroundColor:'#123456',scale:'0.95'}}});
+ for(const lifecycle of ['loading','submitting','success','error','checked'])execute(state,{type:'states.set',payload:{nodeId,state:lifecycle,device:'desktop',patch:{backgroundColor:'#123456',scale:'0.95'}}});
  const check=(edit,expected)=>{
   const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId];edit(node);
   const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);
@@ -37,6 +37,8 @@ test('native Form state styles pass typed Save and Publish validation, unrelated
  check(node=>node.states.success.desktop.color='red;display:none','INVALID_EDITOR_CONTENT');
  check(node=>node.states.error.desktop.width='0px','INVALID_EDITOR_CONTENT');
  check(node=>node.states.loading={color:'#fff'},'INVALID_EDITOR_CONTENT');
+ check(node=>node.states.checked.desktop.width='0px','INVALID_EDITOR_CONTENT');
+ check(node=>node.states.checked={color:'#fff'},'INVALID_EDITOR_CONTENT');
  check(node=>node.type='text','INVALID_EDITOR_CONTENT');
 });
 

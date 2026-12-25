@@ -109,7 +109,7 @@ function fieldMarkup(field){
 // This is an inert visual mirror of an authenticated Forms draft; it does not
 // fetch anything itself, bind input names, execute conditions or emit a form.
 // When no definition is available, the preview is explicitly a generic sample.
-export function formAppearancePreviewMarkup(definition){
+export function formAppearancePreviewMarkup(definition,{checkedPreview=false}={}){
  const actual=record(definition)&&Array.isArray(definition.fields)&&record(definition.consent);
  const source=actual?definition:SAMPLE;
  const fields=source.fields.slice(0,24),shown=[],conditionDefinition={...source,fields};
@@ -120,5 +120,5 @@ export function formAppearancePreviewMarkup(definition){
  const conditional=fields.some(hasFormCondition);
  const submitLabel=typeof source.submitLabel==='string'&&source.submitLabel.trim()&&source.submitLabel.length<=120?source.submitLabel.trim():'Küldés';
  const note=actual?'Űrlappiszkozat · vizuális előnézet, beküldés nélkül.':'Minta-mezők · csak vizuális előnézet, nem a hozzárendelt űrlap.';
- return `<p class="creator-form-appearance-note">${note}${conditional?' A feltételes mezők az alapértékek szerinti kezdeti állapotban láthatók.':''}</p><section inert aria-hidden="true" class="creator-form creator-form-appearance-preview"><h2>${boundedPreviewText(source.name)}</h2>${shown.join('')}<div class="creator-form-consent-wrap"><label class="creator-form-consent"><input type="checkbox" disabled tabindex="-1"><span>${boundedPreviewText(source.consent.text)}</span></label>${source.consent.privacyUrl?'<span class="creator-form-appearance-privacy">Adatkezelési tájékoztató</span>':''}</div><button type="button" disabled tabindex="-1">${boundedPreviewText(submitLabel)}</button><p class="creator-form-status"></p></section>`;
+ return `<p class="creator-form-appearance-note">${note}${conditional?' A feltételes mezők az alapértékek szerinti kezdeti állapotban láthatók.':''}${checkedPreview?' A bejelölt hozzájárulás csak vizuális minta, nem valódi elfogadás.':''}</p><section inert aria-hidden="true" class="creator-form creator-form-appearance-preview"><h2>${boundedPreviewText(source.name)}</h2>${shown.join('')}<div class="creator-form-consent-wrap"><label class="creator-form-consent"><input type="checkbox" disabled tabindex="-1"${checkedPreview?' checked':''}><span>${boundedPreviewText(source.consent.text)}</span></label>${source.consent.privacyUrl?'<span class="creator-form-appearance-privacy">Adatkezelési tájékoztató</span>':''}</div><button type="button" disabled tabindex="-1">${boundedPreviewText(submitLabel)}</button><p class="creator-form-status"></p></section>`;
 }

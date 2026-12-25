@@ -1,4 +1,4 @@
-import {DEFAULT_FORM_APPEARANCE,FORM_APPEARANCE_PRESETS,normalizeFormAppearance} from '../core/form-appearance.js?v=20261222-res013-font-registry-v2';
+import {DEFAULT_FORM_APPEARANCE,FORM_APPEARANCE_PRESETS,normalizeFormAppearance} from '../core/form-appearance.js?v=20261222-res013-font-registry-v2&checked-choice=v1';
 
 // Page Model control, deliberately independent of the Forms definition editor.
 export function renderFormAppearanceInspector(node,{onChange=()=>{},locked=false}={}){

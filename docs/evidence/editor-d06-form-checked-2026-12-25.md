@@ -1,0 +1,22 @@
+# D-06 / EDT-019, EDT-039, WEB-020 — native checked-choice appearance (2026-12-25)
+
+Baseline `44da954c77f31f1416274a3fc7cd2c7e933f76ae`, latest closed runtime `d920ce5d3d78a1c460ba57fd73ef7e9412aaead7`. Canonical 38.3.D/38.10 requires a checked native state. Before this batch bound Forms offered lifecycle/hover/focus styles but not styling of actual selected options.
+
+## Implementation
+
+- **Bejelölt választás** reuses typed visual state properties and responsive inheritance, reset, undo/redo, validation and component snapshot lifecycle. Only a valid bound authored Form offers the new state; arbitrary nodes, unbound forms, invalid state properties/shape and CSS injection cannot activate it. Previously stored checked design may remain dormant when a binding is removed.
+- Checked styling targets only the immediate native checkbox, checkbox-group option, radio option and consent **label** possessing a direct `input:checked`. The actual browser owns checking, keyboard navigation, defaults, required consent, reset, conditions and submission; no runtime JS state, network request or action is introduced. Native input semantics/focus remain; no styling of another form, hidden field resurrection, or modification of form definitions. Visual transform properties honor reduced motion.
+- Canvas uses the existing inert unnamed preview form. Native draft default choices receive the correct style. Explicit Checked-state preview adds a checked consent **sample** that is disabled, unnamed, inert and labeled as simulated; it never changes actual consent, draft defaults, a public control, or any persisted value. Switching out restores the unselected sample. Preview/Save/Publish remain separate. The additive `checked-choice=v1` generation covers all reverse dependencies and both entrypoints, preserving prior tokens and registry identity.
+
+## Scope and known remaining gap
+
+The existing host-scoped public Forms renderer is the supported path for this styling. The independent Creator slug-path public snapshot currently uses `/api/public/forms` without a registered-Creator path endpoint; on the platform host that route resolves the host's default site. Treat this as a separate unresolved integration gap, not as evidence of a complete Creator slug-path Forms release. Implement and verify the full site-scoped public GET / submission / upload lifecycle with its own publication/tenant/origin/idempotency and consent fences before claiming Creator slug-path Forms acceptance. No production authorization or DNS settings changed here.
+
+Full D-06/Editor and WEB-020 remain OPEN / NOT CERTIFIED. No production data writes, real-user submission or new paid resources. Exact release and hosted CI evidence pending.
+
+## Local verification and release preflight
+
+- Typed state and form appearance unit 16/16 PASS, actual backend Save/Publish validators 8/8 PASS; full Editor 804/804 plus template/preferences/subreaper auxiliary PASS. Real native browser combined 3/3 PASS, including actual checkbox keyboard toggle, radio default and alternate, checkbox group, consent sample vs real consent, responsive desktop/tablet/mobile, Save/reload/Publish and unchanged public appearance before Publish. Additional existing public Forms lifecycle 5/5 PASS, covering multiple instances, defaults/reset and conditional fields/checkbox groups; none of those selection tests manufactures consent.
+- Actual two synthetic Creator accounts with isolated Worker/Miniflare D1/R2 and Chromium 1/1 PASS, including native palette/Inspector, existing form draft & publication, separate page Save/Publish, D1 readback and native default after reload; synthetic verified custom domains (only fixture env bindings) exercise real host-scoped public Forms at 1366/768/390 plus foreign account and foreign/default-host denial and SELECT-only verification of zero submission records. Previous fixture run had a stale detached DOM handle while the asynchronous draft preview remounted; the final test reacquires the current locator on every poll and still asserts the exact authored color. No runtime workaround or weakened assertion.
+- Cache contract 21/21, TypeScript, migration safety gate, plan contract 22/22, feature source traceability 396/396, pinned Wrangler dry-run and git diff check PASS.
+- Production D1 SELECT preflight pages45/published40/media47/font1/0079 marker1, rows_read185, rows_written0, changes0 and changed_db false. Exact hosted CI and runtime production proof pending.

@@ -17,7 +17,7 @@ function add(state,type,props={},extra={}){execute(state,{type:'element.add',pay
 function style(state,nodeId,mode,device,patch){execute(state,{type:'states.set',payload:{nodeId,state:mode,device,patch}})}
 
 test('new state choices follow native element semantics, not an arbitrary focusable wrapper',()=>{
-  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error','selected','disabled','unknown','live','not_listed','fresh','stale','unavailable','media-error']);
+  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error','selected','disabled','checked','unknown','live','not_listed','fresh','stale','unavailable','media-error']);
   for(const type of ['root','text','heading','form','tabs','carousel','card','section','checkbox','radio','input','modal','dropdown'])assert.deepEqual(listNodeStates({type}),baseline,type);
   assert.deepEqual(listNodeStates({type:'image'}),[...baseline,'media-error']);
   assert.deepEqual(listNodeStates(authored('button')), [...baseline,'active','disabled']);
@@ -88,7 +88,7 @@ const boundFormProps={formId:'11111111-1111-4111-8111-111111111111',formBindingV
 test('bound Form-only lifecycle styles are typed, responsive, explicit in preview and fail closed for inactive bindings',()=>{
   const state=make(),form=add(state,'form',boundFormProps),second=add(state,'form',boundFormProps),text=add(state,'text');
   const page=()=>activePage(state),node=()=>page().nodes[form];
-  assert.deepEqual(listNodeStates(node()),[...baseline,...formLifecycle]);
+  assert.deepEqual(listNodeStates(node()),[...baseline,...formLifecycle,'checked']);
   for(const candidate of [authored('form'),authored('form',{...boundFormProps,formId:'-'.repeat(36)}),authored('form',{...boundFormProps,formBindingVersion:2}),{...authored('form',boundFormProps),accessibility:{decorative:true}},authored('text',boundFormProps)]){
     assert.deepEqual(listNodeStates(candidate),baseline);assert.throws(()=>normalizeStatePatch(candidate,'success','desktop',{color:'#123456'}));
   }
@@ -185,4 +185,17 @@ test('native authored media error is typed, responsive and scoped; no fake failu
  const snap=captureEditorBlock(state.document,image);assert.deepEqual(validateLibrarySnapshot(snap,state.document.siteId).clipboard.nodes[image].states,page().nodes[image].states);
  const decorative={...page().nodes[image],accessibility:{decorative:true}};assert.equal(hasStateStyles(decorative,'media-error'),false);assert.equal(buildStateStyles({nodes:{[image]:decorative}},'desktop'),'');
  execute(state,{type:'history.undo'});assert.equal(page().nodes[audio].states['media-error'].tablet.backgroundColor,undefined);execute(state,{type:'history.redo'});assert.equal(page().nodes[audio].states['media-error'].tablet.backgroundColor,'#654321');
+});
+
+
+test('native checked form labels have typed responsive styles scoped to bound forms only',()=>{
+ const state=make(),form=add(state,'form',boundFormProps),second=add(state,'form',boundFormProps),text=add(state,'text'),page=()=>activePage(state),node=()=>page().nodes[form];
+ style(state,form,'checked','desktop',{backgroundColor:'#123456',scale:'0.95'});style(state,form,'checked','tablet',{backgroundColor:'#654321'});
+ assert.equal(hasStateStyles(node(),'checked','mobile'),true);assert.throws(()=>style(state,text,'checked','desktop',{backgroundColor:'#123456'}));assert.throws(()=>normalizeStatePatch(authored('form'),'checked','desktop',{backgroundColor:'#123456'}));
+ const css=buildStateStyles(page(),'mobile');for(const selector of ['creator-form-checkbox','creator-form-radio-option','creator-form-checkbox-option','creator-form-consent'])assert.ok(css.includes(`label.${selector}:has(> input:is([type="checkbox"],[type="radio"]):checked)`));
+ assert.ok(css.includes(`data-node-id="${form}"]:not([data-editor-state]) > :where(.creator-public-form) > :where(form.creator-form)`));assert.ok(css.includes(`data-node-id="${form}"][data-editor-state="checked"] > :where(.creator-content-host) > :where(.creator-form-preview) > :where(.creator-form-appearance-preview)`));assert.ok(!css.includes(`data-node-id="${second}"`));assert.match(css,/background-color:#654321!important/);assert.match(css,/@media \(prefers-reduced-motion: no-preference\).*scale:0.95!important/);
+ for(const malformed of [{desktop:{width:'0px'}},{color:'#fff'},{desktop:{color:'red;display:none'}}]){const n=structuredClone(node());n.states.checked=malformed;assert.throws(()=>validateStateStyles(n));assert.equal(buildStateStyles({nodes:{[form]:n}},'desktop'),'');}
+ assert.doesNotThrow(()=>assertValidEditorDocument(state.document));const snap=captureEditorBlock(state.document,form);assert.deepEqual(validateLibrarySnapshot(snap,state.document.siteId).clipboard.nodes[form].states,node().states);
+ execute(state,{type:'history.undo'});assert.equal(node().states.checked.tablet.backgroundColor,undefined);execute(state,{type:'history.redo'});assert.equal(node().states.checked.tablet.backgroundColor,'#654321');
+ execute(state,{type:'element.update',payload:{nodeId:form,patch:{props:{...node().props,formId:''}}}});assert.equal(hasStateStyles(node(),'checked'),false);assert.equal(buildStateStyles({nodes:{[form]:node()}},'desktop'),'');assert.doesNotThrow(()=>validateStateStyles(node()));
 });

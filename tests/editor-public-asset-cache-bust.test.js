@@ -369,9 +369,9 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
  const authoredContentVersion='20261224-d06-icon-media-v1';
- assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1');
- for(const source of [templates,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1');
- assert.equal(cacheKeyFor(renderer,'authored-content.js'),authoredContentVersion+'&private-draft-media=v2&native-states=v1&live-state=v1');
+ assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1');
+ for(const source of [templates,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1');
+ assert.equal(cacheKeyFor(renderer,'authored-content.js'),authoredContentVersion+'&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1');
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
  assert.ok(worker.includes('page-renderer.js?v=20261225-d06-live-state-v1'));assert.match(worker,/page-renderer\.js\?v=[^"']+&twitch-adaptive=v7/);
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
@@ -418,6 +418,13 @@ test('editor lifecycle, counter and structured-text release is transitive across
  for(const {from,to} of links)if(mediaErrorClosure.has(to)){
   const source=await readFile(from,'utf8');const refs=[...source.matchAll(/([./][^\s"'<>]*?\.js)\?v=([^\s"'<>;]+)/g)].filter(m=>(m[1].startsWith('/')?resolve(publicRoot,m[1].slice(1)):resolve(dirname(from),m[1]))===to);
   assert.ok(refs.length&&refs.every(m=>m[2].includes('&media-error=v1')),relative(publicRoot,from)+' -> '+relative(publicRoot,to)+' native-media error cache');
+ }
+ const checkedChoiceClosure=new Set(['core/state-styles.js','core/form-appearance.js','core/authored-content.js','app.js'].map(x=>resolve(root,x)));
+ checkedChoiceClosure.add(resolve(publicRoot,'assets/page-renderer.js'));
+ for(let previous=-1;previous!==checkedChoiceClosure.size;){previous=checkedChoiceClosure.size;for(const {from,to} of links)if(checkedChoiceClosure.has(to))checkedChoiceClosure.add(from);}
+ for(const {from,to} of links)if(checkedChoiceClosure.has(to)){
+  const source=await readFile(from,'utf8');const refs=[...source.matchAll(/([./][^\s"'<>]*?\.js)\?v=([^\s"'<>;]+)/g)].filter(m=>(m[1].startsWith('/')?resolve(publicRoot,m[1].slice(1)):resolve(dirname(from),m[1]))===to);
+  assert.ok(refs.length&&refs.every(m=>m[2].includes('&checked-choice=v1')),relative(publicRoot,from)+' -> '+relative(publicRoot,to)+' native checked choice cache');
  }
  const scheduleClosure=new Set(['core/schedule-schema.js','core/schedule-week.js','app.js'].map(path=>resolve(root,path)));
  scheduleClosure.add(resolve(publicRoot,'assets/page-renderer.js'));

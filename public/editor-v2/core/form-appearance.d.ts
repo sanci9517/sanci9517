@@ -7,4 +7,4 @@ export const DEFAULT_FORM_APPEARANCE:Readonly<FormAppearance>;
 export const FORM_APPEARANCE_PRESETS:Readonly<Record<'dark'|'light'|'contrast',Readonly<FormAppearance>>>;
 export function normalizeFormAppearance(value:unknown):FormAppearance|null;
 export function formAppearanceAttributes(value:unknown,options?:{device?:'desktop'|'tablet'|'mobile'}):string;
-export function formAppearancePreviewMarkup(definition?:unknown):string;
+export function formAppearancePreviewMarkup(definition?:unknown,options?:{checkedPreview?:boolean}):string;
