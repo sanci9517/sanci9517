@@ -9,3 +9,5 @@ The existing tab selection engine gains an optional typed no-code `tabPanelMotio
 - Actual Chromium no-code new tabs + native button Page Action, explicit Save and separate Publish, same selection not animated, keyboard selection/focus, real CSS start event, hidden inactive panel, reduced motion and history restoration static: 1/1 PASS6.37s.
 - Actual isolated Worker/D1/R2 two-Creator first combined fixture PASS173.89s, distinct tenant fade/rise, actual native button state, published source, reduced-motion and real CSS animation events. Final exact combined 3/3 PASS261.20s (native173.89s, Twitch34.73s, YouTube44.06s).
 - Exact production CI/live gate pending. D-06 remains OPEN/NOT CERTIFIED.
+
+Combined #23–25 runtime rollout and hosted CI evidence: [mask/fold combined release](editor-d06-mask-fold-motion-2026-12-25.md#exact-combined-production-and-hosted-ci--2026-12-25). This scoped slice is not a standalone intermediate production deployment; D-06 remains OPEN/NOT CERTIFIED.

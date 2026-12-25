@@ -586,7 +586,10 @@
         "docs/evidence/editor-d06-text-reveal-2026-12-25.md",
         "docs/evidence/editor-d06-line-reveal-2026-12-25.md",
         "docs/evidence/editor-d06-click-motion-feedback-2026-12-25.md",
-        "docs/evidence/editor-d06-native-dialog-motion-2026-12-25.md"
+        "docs/evidence/editor-d06-native-dialog-motion-2026-12-25.md",
+        "docs/evidence/editor-d06-tab-panel-motion-2026-12-25.md",
+        "docs/evidence/editor-d06-disclosure-panel-motion-2026-12-25.md",
+        "docs/evidence/editor-d06-mask-fold-motion-2026-12-25.md"
       ]
     },
     {
