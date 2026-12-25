@@ -1,6 +1,6 @@
 import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 import {parseInspectorGradient,formatInspectorGradient} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
-import {GRADIENTS} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=p';
+import {GRADIENTS} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=s';
 import {parseTokenReference} from './design-tokens.js';
 
 export const MEDIA_ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

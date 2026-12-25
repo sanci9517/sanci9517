@@ -178,6 +178,13 @@ test('container-responsive layouts measure nearest named wrapper at one shared v
  }
  assert.equal((await measure(canvas(fixture[0].inner))).display,'flex');assert.equal((await measure(canvas(fixture[0].inner))).direction,'column');
  assert.equal((await measure(canvas(fixture[1].inner))).display,'grid');assert.equal((await measure(canvas(fixture[1].inner))).columns.split(' ').length,3);assert.equal((await measure(canvas(fixture[2].inner))).columns.split(' ').length,3,'no measuring ancestor: normal layout remains');
+ await select(fixture[0].inner);
+ const helpButton=editor.getByRole('button',{name:'Szülő konténer szélességhatára magyarázata',exact:true});
+ const helpId=await helpButton.getAttribute('aria-controls');assert.ok(helpId);
+ const help=editor.locator('#'+helpId);assert.equal(await help.isVisible(),false);assert.equal(await helpButton.getAttribute('aria-expanded'),'false');
+ await helpButton.focus();await helpButton.press('Enter');assert.equal(await help.isVisible(),true);assert.match(await help.textContent(),/belső szélessége/);
+ await helpButton.press('Space');assert.equal(await help.isVisible(),false);assert.equal(await helpButton.getAttribute('aria-expanded'),'false');
+ assert.equal(posts.length,0,'help disclosure does not save or publish');
  await select(fixture[0].inner);await control('Elrendezés keskeny konténerben').selectOption('grid2');
  assert.equal((await measure(canvas(fixture[0].inner))).columns.split(' ').length,2);
  await editor.locator('#undo').click();assert.equal((await measure(canvas(fixture[0].inner))).display,'flex');await editor.locator('#redo').click();assert.equal((await measure(canvas(fixture[0].inner))).columns.split(' ').length,2);

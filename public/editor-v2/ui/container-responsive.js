@@ -1,8 +1,27 @@
-import {normalizeContainerResponsive,DEFAULT_CONTAINER_RESPONSIVE,CONTAINER_RESPONSIVE_MODES,CONTAINER_RESPONSIVE_THRESHOLDS} from '../core/container-responsive.js?v=20261222-res013-font-registry-v2&yts=p';
+import {normalizeContainerResponsive,DEFAULT_CONTAINER_RESPONSIVE,CONTAINER_RESPONSIVE_MODES,CONTAINER_RESPONSIVE_THRESHOLDS} from '../core/container-responsive.js?v=20261222-res013-font-registry-v2&yts=s';
+const FIELD_HELP={
+ measure:'Bekapcsolva ez a konténer lesz a gyermekei legközelebbi mérőszülője. A belső szélességet figyeli; a konténernek adj megfelelő szélességet.',
+ threshold:'Ha a legközelebbi mérőszülő belső szélessége eléri vagy alulmúlja ezt a határt, az alábbi keskeny elrendezés lép életbe. Mérőszülő nélkül a normál eszköznézet marad.',
+ mode:'Keskeny mérőszülőnél válassz egymás alatti vagy kétoszlopos elrendezést. A Nincs érték az eredeti elrendezést tartja meg; a mérethatár felett is az eredeti marad.'
+};
+let fieldSequence=0;
+function containerField(root,key,label,control,disabled,command){
+ const row=document.createElement('div');row.className='field typed-inspector-field';
+ const heading=document.createElement('div');heading.className='property-heading';
+ const caption=document.createElement('label');caption.textContent=label;
+ const id='container-rule-'+key+'-'+(++fieldSequence);control.id=id;caption.htmlFor=id;
+ control.disabled=disabled;control.setAttribute('aria-label',label);
+ control.dataset.inspectorCommand=command;control.dataset.inspectorKey='metadata.containerResponsive.'+key;
+ const info=document.createElement('button');info.type='button';info.className='property-info-toggle';info.textContent='i';
+ info.setAttribute('aria-label',label+' magyarázata');info.setAttribute('aria-expanded','false');info.setAttribute('aria-controls',id+'-help');
+ const help=document.createElement('small');help.className='property-help';help.id=id+'-help';help.hidden=true;help.textContent=FIELD_HELP[key];
+ info.onclick=()=>{help.hidden=!help.hidden;info.setAttribute('aria-expanded',String(!help.hidden));};
+ heading.append(caption,info);row.append(heading,help,control);root.append(row);return control;
+}
 export function renderContainerResponsiveInspector(node,onChange,disabled=false,{onCopy,onPaste,pasteDisabled=true,copyDisabled=false}={}){
  let cfg;try{cfg=normalizeContainerResponsive(node.metadata?.containerResponsive,node)}catch{cfg=normalizeContainerResponsive(undefined,node)}
  const root=document.createElement('section');root.className='inspector-group container-responsive-inspector';const head=document.createElement('h3');head.textContent='Konténerszélesség';root.append(head);
- const field=(key,label,control)=>{const row=document.createElement('label');row.className='field typed-inspector-field';const caption=document.createElement('span');caption.textContent=label;control.disabled=disabled;control.setAttribute('aria-label',label);control.dataset.inspectorCommand='container.responsive.set';control.dataset.inspectorKey='metadata.containerResponsive.'+key;row.append(caption,control);root.append(row);return control};
+ const field=(key,label,control)=>containerField(root,key,label,control,disabled,'container.responsive.set');
  const set=(key,value)=>onChange({...cfg,[key]:value});
  const measure=field('measure','A gyermekek ezt a konténert mérjék',document.createElement('input'));measure.type='checkbox';measure.checked=cfg.measure;measure.onchange=()=>set('measure',measure.checked);
  const threshold=field('threshold','Szülő konténer szélességhatára',document.createElement('select'));
@@ -26,9 +45,9 @@ export function renderMultiContainerResponsiveInspector(nodes,onPatch,{disabled=
  const root=document.createElement('section');root.className='inspector-group container-responsive-inspector';const head=document.createElement('h3');head.textContent='Kijelölt konténerek szabályai';root.append(head);
  const values=nodes.map(node=>normalizeContainerResponsive(node.metadata?.containerResponsive,node));
  const same=key=>values.every(value=>value[key]===values[0][key]);
- const field=(label,control)=>{const row=document.createElement('label');row.className='field typed-inspector-field';const caption=document.createElement('span');caption.textContent=label;control.disabled=disabled;control.setAttribute('aria-label',label);control.dataset.inspectorCommand='container.responsive.batch';row.append(caption,control);root.append(row);return control};
- const measure=field('Közös mérő konténer',document.createElement('input'));measure.type='checkbox';measure.indeterminate=!same('measure');measure.checked=same('measure')&&values[0].measure;measure.onchange=()=>onPatch({measure:measure.checked});
- const select=(key,label,options,convert)=>{const control=field(label,document.createElement('select'));if(!same(key)){const mixed=document.createElement('option');mixed.value='';mixed.textContent='Vegyes — változatlan';mixed.disabled=true;control.append(mixed)}
+ const field=(key,label,control)=>containerField(root,key,label,control,disabled,'container.responsive.batch');
+ const measure=field('measure','Közös mérő konténer',document.createElement('input'));measure.type='checkbox';measure.indeterminate=!same('measure');measure.checked=same('measure')&&values[0].measure;measure.onchange=()=>onPatch({measure:measure.checked});
+ const select=(key,label,options,convert)=>{const control=field(key,label,document.createElement('select'));if(!same(key)){const mixed=document.createElement('option');mixed.value='';mixed.textContent='Vegyes — változatlan';mixed.disabled=true;control.append(mixed)}
   for(const [value,text] of options){const option=document.createElement('option');option.value=String(value);option.textContent=text;control.append(option)}
   control.value=same(key)?String(values[0][key]):'';control.onchange=()=>onPatch({[key]:convert(control.value)});};
  select('threshold','Közös konténer-szélességhatár',CONTAINER_RESPONSIVE_THRESHOLDS.map(v=>[v,v+' px']),Number);
