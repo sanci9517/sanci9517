@@ -399,7 +399,8 @@
         "docs/evidence/editor-edt018-current-two-tenant-media-lifecycle-2026-12-19.md",
         "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md",
         "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
-        "docs/evidence/editor-d06-media-error-2026-12-25.md"
+        "docs/evidence/editor-d06-media-error-2026-12-25.md",
+        "docs/evidence/editor-d06-outline-icon-2026-12-25.md"
       ]
     },
     {
@@ -409,7 +410,8 @@
         "docs/evidence/editor-edt019-structured-content-and-forms-2026-12-19.md",
         "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
         "docs/evidence/editor-d06-form-checked-2026-12-25.md",
-        "docs/evidence/editor-d06-native-button-link-creation-2026-12-25.md"
+        "docs/evidence/editor-d06-native-button-link-creation-2026-12-25.md",
+        "docs/evidence/editor-d06-outline-icon-2026-12-25.md"
       ]
     },
     {
@@ -589,7 +591,10 @@
         "docs/evidence/editor-d06-native-dialog-motion-2026-12-25.md",
         "docs/evidence/editor-d06-tab-panel-motion-2026-12-25.md",
         "docs/evidence/editor-d06-disclosure-panel-motion-2026-12-25.md",
-        "docs/evidence/editor-d06-mask-fold-motion-2026-12-25.md"
+        "docs/evidence/editor-d06-mask-fold-motion-2026-12-25.md",
+        "docs/evidence/editor-d06-named-motion-presets-2026-12-25.md",
+        "docs/evidence/editor-d06-named-motion-library-portable-2026-12-25.md",
+        "docs/evidence/editor-d06-outline-icon-2026-12-25.md"
       ]
     },
     {
