@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261225045432-4baab86a",
+  "task": "77.44.7.D-canonical-d06-progress-entry",
+  "trigger": "scheduled",
+  "started_at": "2026-12-25T04:54:32.136Z",
+  "finished_at": "2026-12-25T04:55:10.007Z",
+  "wall_seconds": 38,
+  "paused_seconds": 0,
+  "measured_seconds": 38,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Updated the short canonical execution state with the verified 12/25 Canvas regression batch and retained OPEN/NOT CERTIFIED status.",
+  "evidence": [
+    "53d3b02b18410ba8235f4dc294da28d715787c40",
+    "docs/evidence/editor-d06-canvas-keyboard-viewport-regression-2026-12-25.json",
+    "docs/evidence/editor-d06-320px-workspace-focus-2026-12-25.json",
+    "docs/evidence/editor-d06-zoom-equivalent-reflow-2026-12-25.json"
+  ],
+  "checks": "plan contract 22/22; active-point audit 77.44.7.D; traceability 396; diff check PASS.",
+  "started_revision": "c07e3febcb16267c30a18658555f3e6f2be21415",
+  "finished_revision": "c07e3febcb16267c30a18658555f3e6f2be21415",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

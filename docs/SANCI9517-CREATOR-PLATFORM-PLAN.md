@@ -1,4 +1,4 @@
-## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-24
+## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-25
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
@@ -8,6 +8,7 @@
 **D-06 browser slices:** two-tenant SVG lifecycle 1/1; preview 9/9, X-ray 2/2, clipboard 3/3, new Creator page 1/1. [Evidence](evidence/editor-d06-create-draft-automated-2026-12-24.md).
 **12/24 kézi lista:** a tulajdonos minden sort PASS-nak jelentett; a lista korábbi source-verziót nevez meg, Aszi éles adminbelépése UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
 **2026-12-24 — EDT-006 mobile hardware Escape:** 390 px és 320 px mobil nézetben a nyitott rétegdokk bezárása után a Canvas-fókusz Escape-re törli a kijelölést; érintős hosszan nyomásnál Escape az eredeti kijelölést állítja vissza. Browser 2/2 + 1/1 PASS. Teszt és crosswalk frissítés; runtime/deploy nem változott. [Evidence](evidence/editor-d06-mobile-selection-escape-2026-12-24.json). D-06 OPEN.
+**2026-12-25 — EDT-006/008/009/010 responsive Canvas regressziók:** keyboard move/resize Chromium 6/6 PASS 320/390/1366 px-en, 50%-os Editor-nagyításnál pontos billentyűzetes mozgatással és Undo/Redo-val; integrált multi-drag/alignment/resize/marquee csomag 12/12 PASS. 320 px mobil Editor shell focus/keyboard 1/1 PASS, vízszintes oldalgörgetés nélkül. 683 CSS px-es, 1366 px felezett reflow-viewporton az alap munkaterület és Inspector is overflow nélkül működött. Headless Chromium natív böngészőnagyítása nem volt elérhető; ez a 683 px-es ellenőrzés nem minősül valódi 200%-os zoom acceptance-nek. Csak teszt és evidence változott, runtime/kiadás nem. [Canvas csomag](evidence/editor-d06-canvas-keyboard-viewport-regression-2026-12-25.json), [320 px shell](evidence/editor-d06-320px-workspace-focus-2026-12-25.json), [zoom-egyenértékű reflow korlátja](evidence/editor-d06-zoom-equivalent-reflow-2026-12-25.json). Worker `374a65f5` változatlanul 100%-on, health HTTP 200. D-06 továbbra OPEN / NOT CERTIFIED.
 **2026-12-23 — Turnstile 600010:** [diagnosztika](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
 
 **2026-12-23 — D-06 látogatói állapot:** [owner acceptance](evidence/editor-d06-owner-acceptance-2026-12-23.md). D-06 OPEN.
