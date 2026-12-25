@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-automated-slice-evidence-not-acceptance",
+  "task": "77.44.7.D",
+  "feature": "EDT-006 / accessible Canvas movement at low zoom",
+  "status": "AUTOMATED_SLICE_PASS_ACCEPTANCE_OPEN",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_commit": "d6c959b7111d0f43f1cc4f8b69254795e8d48d9f",
+  "change_scope": "Browser regression coverage and generated source fingerprint only; no runtime source, schema, production data or authored content changed.",
+  "verified_behavior": [
+    "At 50% Canvas zoom, ArrowRight moves the selected node by exactly one CSS pixel and Shift+ArrowDown by ten CSS pixels.",
+    "Keyboard movement retains focus on the accessible move handle.",
+    "The low-zoom movement is undoable and redoable in the local draft without Save or Publish requests.",
+    "Existing 50% pointer-drag, pointer-cancel, mobile touch, resize, and draft/public isolation assertions in the same test continue to pass."
+  ],
+  "verification": {
+    "targeted_chromium": "PASS — CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-canvas-keyboard-move.test.js; 4/4.",
+    "plan_contract": "PASS — python3 tests/plan-contract.test.py; 22/22.",
+    "feature_traceability": "PASS — python3 scripts/build-feature-traceability.py --check; 396 source mappings; acceptance remains NOT CERTIFIED.",
+    "diff_check": "PASS — git diff --check.",
+    "full_editor_suite": "Not rerun for this test-harness-only delta; the preceding full Editor Core result recorded 798/798."
+  },
+  "release": {
+    "runtime_changed": false,
+    "worker_deployed": false,
+    "production_data_changed": false,
+    "production_content_published": false,
+    "github_ci": "Not run for this test-harness-only commit; committed with [skip ci] after the focused Chromium regression and plan checks.",
+    "production_worker_status": "Unchanged by this test-only slice; no new live health or asset verification is claimed."
+  },
+  "scope_limits": [
+    "This proves only automated low-zoom Canvas keyboard movement and local history behavior.",
+    "No new manual acceptance was performed; EDT-006, D-06, 77.44.7.D and the complete Visual Editor remain OPEN / NOT CERTIFIED.",
+    "Aszi's production Admin login remains separately unverified."
+  ],
+  "cost": "No new service, paid plan, migration, D1 write, R2 operation or production release."
+}

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261225014209-268e9a31",
+  "task": "77.44.7.D-editor-next-automated-gap",
+  "trigger": "scheduled",
+  "started_at": "2026-12-25T01:42:09.690Z",
+  "finished_at": "2026-12-25T01:49:25.493Z",
+  "wall_seconds": 436,
+  "paused_seconds": 0,
+  "measured_seconds": 436,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Added low-zoom Canvas keyboard movement and local undo/redo regression coverage; focused browser and canonical checks passed.",
+  "evidence": [
+    "d6c959b7111d0f43f1cc4f8b69254795e8d48d9f",
+    "docs/evidence/editor-d06-low-zoom-keyboard-2026-12-25.json"
+  ],
+  "checks": "Chromium 4/4; plan contract 22/22; traceability 396; diff check PASS; no runtime deploy.",
+  "started_revision": "0fda3bdca8c7f0210a7820b6c3cedd6ce627ab0a",
+  "finished_revision": "d6c959b7111d0f43f1cc4f8b69254795e8d48d9f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
