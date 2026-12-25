@@ -295,3 +295,5 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
   .creator-accordion > details[open] > div:not(:focus-within)[data-creator-disclosure-motion-active="fade"] { animation:creator-tab-panel-fade 180ms ease-out; }
   .creator-accordion > details[open] > div:not(:focus-within)[data-creator-disclosure-motion-active="rise"] { animation:creator-tab-panel-rise 180ms ease-out; }
 }
+
+.creator-outline-icon { display:inline-block; width:1em; height:1em; vertical-align:middle; overflow:visible; }

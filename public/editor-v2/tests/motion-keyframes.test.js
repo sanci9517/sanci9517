@@ -894,3 +894,18 @@ test('EDT-040 on-click animation only applies safe finite visible feedback to bu
   const bad=structuredClone(value);edit(bad);assert.throws(()=>validateMotionTimeline(bad));
  }
 });
+
+test('private named timeline presets are bounded data-only detached values',async()=>{
+ const {isValidNamedMotionPresets,normalizeNamedMotionPresets}=await import('../core/named-motion-presets.js');
+ const timeline=defaultMotionKeyframes(),list=[{id:'motion-a',label:'Saját',timeline}];assert.equal(isValidNamedMotionPresets(list),true);const copy=normalizeNamedMotionPresets(list);copy[0].timeline.frames[0].x=5;assert.notEqual(copy[0].timeline.frames[0].x,list[0].timeline.frames[0].x);
+ for(const invalid of [[{...list[0],nodeId:'other'}],[{...list[0],label:'bad\nname'}],[{...list[0],timeline:{...timeline,script:'evil'}}],[list[0],{...list[0],id:'motion-b',label:'SAJÁT'}]])assert.equal(isValidNamedMotionPresets(invalid),false);
+ assert.deepEqual(normalizeNamedMotionPresets({unsafe:true}),[]);
+});
+
+
+test('portable named motion library has strict versioned envelope and explicit fresh-id merge',async()=>{
+ const {exportNamedMotionPresetLibrary,importNamedMotionPresetLibrary,planNamedMotionPresetImport}=await import('../core/named-motion-presets.js');
+ const a=[{id:'motion-a',label:'Saját',timeline:defaultMotionKeyframes()}],data=exportNamedMotionPresetLibrary(a);assert.deepEqual(importNamedMotionPresetLibrary(data),a);
+ const parsed=JSON.parse(data);for(const invalid of [{...parsed,version:2},{...parsed,ownerId:'tenant'}, {...parsed,items:[{...a[0],nodeId:'other'}]}])assert.throws(()=>importNamedMotionPresetLibrary(JSON.stringify(invalid)));
+ assert.throws(()=>planNamedMotionPresetImport(a,a,()=> 'motion-b'),/létezik/);const next=planNamedMotionPresetImport(a,[{...a[0],label:'Imported'}],()=> 'motion-b');assert.deepEqual(next.map(x=>[x.id,x.label]),[['motion-a','Saját'],['motion-b','Imported']]);next[1].timeline.frames[0].x=5;assert.notEqual(next[0].timeline.frames[0].x,next[1].timeline.frames[0].x);
+});

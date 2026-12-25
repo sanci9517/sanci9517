@@ -10,7 +10,7 @@ import { execute } from '../../public/editor-v2/core/commands.js';
 import { defaultMotionKeyframes, patchMotionKeyframes, neutralMotionFrame } from '../../public/editor-v2/core/motion-keyframes.js';
 
 const launch = () => chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || (process.env.CI ? undefined : '/usr/bin/chromium'), args: ['--no-sandbox'] });
-async function fixture(t, {multi = false,shared=false,retime=false} = {}) {
+async function fixture(t, {multi = false,shared=false,retime=false,named=false} = {}) {
   const state = createEditorState(createDocument());
   const pageId = state.document.activePageId;
   execute(state, { type: 'element.add', payload: { type: 'heading', parentId: activePage(state).rootId, name: 'Keyframe heading' } });
@@ -30,10 +30,20 @@ async function fixture(t, {multi = false,shared=false,retime=false} = {}) {
   const draft = structuredClone(state.document);
   let published = structuredClone(activePage(state));
   let revision = 1;const writes=[];
+  let owner='motion-user-a';const accountPresets=new Map(),preferenceWrites=[];const account=()=>{if(!accountPresets.has(owner))accountPresets.set(owner,{list:[],revision:0});return accountPresets.get(owner)};
+
   const root = resolve(import.meta.dirname, '../../public');
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const json = data => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(data)); };
+    if(named&&url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:owner,role:'admin',email:owner+'@example.test'}}});
+    if(named&&url.pathname==='/api/admin/editor/preferences'){
+      const payload=()=>({version:1,ownerUserId:owner,paletteFavoriteTypes:[],templateFavoriteIds:[],recentTemplateIds:[],customDevicePresets:[],workspace:null,layerTreeByPage:{},canvasAlignment:null,namedMotionPresets:account().list,revisions:{paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,canvasAlignment:0,customDevicePresets:0,namedMotionPresets:account().revision}});
+      if(req.method==='GET')return json({ok:true,data:payload()});let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);if(!Object.hasOwn(request,'namedMotionPresets'))return json({ok:true,data:payload()});preferenceWrites.push(request);
+      if(request.ownerUserId!==owner){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_OWNER_CHANGED'}})}
+      if(request.baseRevisions?.namedMotionPresets!==account().revision){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_CONFLICT'},data:payload()})}
+      account().list=structuredClone(request.namedMotionPresets);account().revision++;return json({ok:true,data:payload()});
+    }
     if (url.pathname === '/api/admin/editor') {
       if (req.method === 'GET') return json({ ok: true, data: { page: { id: pageId, document: draft, publishedRevisionId: 'published' }, revisions: [{ id: `revision-${revision}`, version: revision }] } });
       let body = ''; for await (const chunk of req) body += chunk;
@@ -55,7 +65,7 @@ async function fixture(t, {multi = false,shared=false,retime=false} = {}) {
   t.after(async () => { server.closeAllConnections(); if (browser) await browser.close(); await new Promise(done => server.close(done)); });
   browser = await launch();
   const origin = `http://127.0.0.1:${server.address().port}`;
-  return { browser, origin, draft, pageId, headingId, targetId,writes, get published() { return published; }, publishFixture() { published = structuredClone(draft.pages[pageId]); } };
+  return { browser, origin, draft, pageId, headingId, targetId,writes,preferenceWrites,accountPresets,switchOwner(value){owner=value;},bumpPreference(){account().revision++;},get published() { return published; }, publishFixture() { published = structuredClone(draft.pages[pageId]); } };
 }
 const selector = action => `[data-motion-keyframes-action="${action}"]`;
 const field = key => `[data-motion-keyframe-field="${key}"]`;
@@ -925,4 +935,32 @@ test('EDT-040 click trigger uses trusted native mouse and Enter activation witho
  await tabs.getByRole('tab',{name:'First',exact:true}).click();await live.focus();await live.press('Enter');await guest.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length>0,buttonId);assert.equal(await tabs.getByRole('tab',{name:'Second',exact:true}).getAttribute('aria-selected'),'true');
  await guest.emulateMedia({reducedMotion:'reduce'});await guest.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length===0,buttonId);
  await tabs.getByRole('tab',{name:'First',exact:true}).click();await live.click();assert.equal(await live.evaluate(el=>el.getAnimations().length),0);assert.equal(await tabs.getByRole('tab',{name:'Second',exact:true}).getAttribute('aria-selected'),'true');assert.deepEqual(errors,[]);
+});
+
+
+test('EDT-040 private account motion presets save and load detached, CAS and account changes fail closed',async t=>{
+ const f=await fixture(t,{multi:true,named:true}),page=await f.browser.newPage({viewport:{width:1440,height:900}});page.setDefaultTimeout(15000);
+ await page.goto(f.origin+'/editor-v2/index.html');await page.waitForFunction(()=>document.querySelector('#elementPaletteStatus')?.textContent?.includes('Személyes kedvencek'));
+ const heading=page.locator(`.node[data-node-id="${f.headingId}"]`),panel=await selectInspector(page,heading);
+ const library=panel.locator('details[data-named-motion-presets]');await library.locator(':scope > summary').click();await page.waitForFunction(()=>!document.querySelector('[data-named-motion-action="save"]')?.disabled);
+ await panel.locator(field('duration')).fill('420');await library.getByLabel('Új animációminta neve',{exact:true}).fill('Privát minta');await library.locator('[data-named-motion-action="save"]').click();await page.waitForFunction(()=>document.querySelector('[data-named-motion-status]')?.textContent?.includes('elmentve a fiókodhoz'));
+ assert.equal(f.preferenceWrites.length,1);assert.equal(f.preferenceWrites[0].ownerUserId,'motion-user-a');assert.equal(f.accountPresets.get('motion-user-a').list[0].timeline.duration,420);assert.equal(f.writes.length,0);assert.equal(f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop.duration,600);
+ await library.getByLabel('Új animációminta neve',{exact:true}).fill('Átnevezett minta');await library.locator('[data-named-motion-action="rename"]').click();await page.waitForFunction(()=>document.querySelector('[data-named-motion-choice] option')?.textContent==='Átnevezett minta');assert.equal(f.accountPresets.get('motion-user-a').list[0].timeline.duration,420);
+ await panel.locator(field('duration')).fill('500');await library.locator('[data-named-motion-action="replace"]').click();await page.waitForFunction(()=>!document.querySelector('[data-named-motion-action="replace"]')?.disabled&&document.querySelector('[data-named-motion-status]')?.textContent?.includes('elmentve'));assert.equal(f.accountPresets.get('motion-user-a').list[0].timeline.duration,500);
+ await panel.locator(field('duration')).fill('600');await library.locator('[data-named-motion-action="load"]').click();await page.waitForFunction(()=>document.querySelector('[data-named-motion-status]')?.textContent?.includes('még nincs alkalmazva'));assert.equal(await panel.locator(field('duration')).inputValue(),'500');assert.equal(f.writes.length,0);
+ const transfer=library.locator('details').last();await transfer.locator('summary').click();await library.locator('[data-named-motion-action="export-all"]').click();await page.waitForFunction(()=>document.querySelector('[data-named-motion-status]')?.textContent?.includes('exportálva'));const json=library.getByLabel('Saját minták JSON',{exact:true});const portable=JSON.parse(await json.inputValue());assert.equal(portable.kind,'sanci-editor-named-motion-presets');assert.equal(portable.items[0].label,'Átnevezett minta');assert.equal(f.preferenceWrites.length,3);
+ await library.locator('[data-named-motion-action="import-preview"]').click();assert.equal(await library.locator('[data-named-motion-action="import-apply"]').isDisabled(),true);assert.equal(f.preferenceWrites.length,3,'duplicate-name preview never writes');
+ portable.items[0].label='Másik minta';await json.fill(JSON.stringify(portable));await library.locator('[data-named-motion-action="import-preview"]').click();assert.equal(await library.locator('[data-named-motion-action="import-apply"]').isDisabled(),false);assert.equal(f.preferenceWrites.length,3,'valid preview remains local');await library.locator('[data-named-motion-action="import-apply"]').click();await page.waitForFunction(()=>document.querySelectorAll('[data-named-motion-choice] option').length===2);assert.equal(f.preferenceWrites.length,4);assert.notEqual(f.accountPresets.get('motion-user-a').list[0].id,f.accountPresets.get('motion-user-a').list[1].id);assert.deepEqual(f.accountPresets.get('motion-user-a').list.map(x=>x.timeline.duration),[500,500]);assert.equal(f.writes.length,0);
+ // The old revision cannot erase another device's preset list.
+ f.bumpPreference();await library.getByLabel('Új animációminta neve',{exact:true}).fill('Ütköző');await library.locator('[data-named-motion-action="save"]').click();await page.waitForFunction(()=>document.querySelector('[data-named-motion-status]')?.textContent?.includes('időközben változtak'));assert.equal(f.accountPresets.get('motion-user-a').list.length,2);
+ await library.locator('[data-named-motion-action="refresh"]').click();await page.waitForFunction(()=>!document.querySelector('[data-named-motion-action="load"]')?.disabled);
+ f.switchOwner('motion-user-b');await library.locator('[data-named-motion-action="load"]').click();await page.locator('#revisionConflict').waitFor({state:'visible'});assert.match(await page.locator('#revisionConflictTitle').textContent(),/Fiók megváltozott/);assert.equal(f.preferenceWrites.length,5);assert.equal(f.writes.length,0);assert.equal(f.accountPresets.get('motion-user-a').list.length,2);assert.equal(f.accountPresets.get('motion-user-b')?.list?.length??0,0);
+});
+
+test('native outline icon no-code variants are typed and saved before separate Publish',async t=>{
+ const f=await fixture(t),editor=await f.browser.newPage({viewport:{width:1366,height:900}}),live=await f.browser.newPage();editor.setDefaultTimeout(15000);live.setDefaultTimeout(15000);
+ await editor.goto(f.origin+'/editor-v2/index.html');await editor.locator('.node').first().waitFor();if(await editor.locator('#leftDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await editor.locator('#editorMenu').click();await editor.locator('.tool-rail [data-tab="elements"]').click();await editor.locator('#elementSearch').fill('ikon');await editor.locator('#elementList [data-palette-add-type="icon"]').first().click();const node=editor.locator('.node[data-content-type="icon"]');await node.waitFor({state:'attached'});const id=await node.getAttribute('data-node-id');await node.evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();
+ const variant=editor.getByRole('combobox',{name:'Ikon stílusa',exact:true});assert.equal(await variant.inputValue(),'glyph');await editor.getByRole('combobox',{name:'Ikon',exact:true}).selectOption('heart');await variant.selectOption('outline');await editor.getByRole('combobox',{name:'Ikon kontúrjának vastagsága',exact:true}).selectOption('1.5');await editor.getByLabel('Ikon leírása',{exact:true}).fill('Kedvenc');await editor.getByLabel('Ikon leírása',{exact:true}).press('Tab');assert.equal(await node.locator('svg.creator-outline-icon').getAttribute('stroke-width'),'1.5');assert.equal(await node.getAttribute('aria-label'),'Kedvenc');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));assert.equal(f.writes.at(-1).publish,false);assert.equal(f.draft.pages[f.pageId].nodes[id].props.iconVariant,'outline');assert.equal(f.published.nodes[id],undefined);
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));assert.equal(f.writes.at(-1).publish,true);f.publishFixture();await live.goto(f.origin+'/p/keyframes');const publicIcon=live.locator(`[data-page-node-id="${id}"]`);await publicIcon.waitFor();assert.equal(await publicIcon.locator('svg.creator-outline-icon').getAttribute('stroke-width'),'1.5');assert.equal(await publicIcon.getAttribute('aria-label'),'Kedvenc');assert.equal(await publicIcon.locator('svg').getAttribute('aria-hidden'),'true');
 });

@@ -18,7 +18,7 @@ import {
 const D_CONTENT_FIELDS = Object.freeze({
   button: ['text', 'href', 'target', 'ariaLabel', 'glyph', 'disabled'],
   link: ['text', 'href', 'target', 'ariaLabel', 'glyph', 'linkStretched', 'twitchSiteConsentChannel'],
-  icon: ['icon', 'ariaLabel'],
+  icon: ['icon', 'iconVariant', 'iconStrokeWidth', 'ariaLabel'],
   image: ['src', 'assetId', 'tabletAssetId', 'mobileAssetId', 'responsiveAssets', 'sizes', 'alt', 'decorative', 'caption', 'fit', 'ratio', 'ratioCustom', 'ratioTabletCustom', 'ratioMobileCustom', 'focalX', 'focalY', 'loading'],
   video: ['src', 'assetId', 'poster', 'posterAssetId', 'captionsAssetId', 'captionsLanguage', 'controls', 'muted', 'loop', 'autoplay'],
   audio: ['src', 'assetId', 'captionsAssetId', 'captionsLanguage', 'controls', 'loop'],

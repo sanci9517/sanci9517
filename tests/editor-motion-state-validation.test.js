@@ -204,3 +204,11 @@ test('native disclosure motion validates only finite typed options for accordion
  assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
  for(const id of ids){const forged=structuredClone(state.document);forged.pages[pageId].nodes[id].props.disclosurePanelMotion='arbitrary-css';assert.notEqual(validatePublishDocument(forged,pageId),null);}
 });
+
+
+test('native outline icon appearance is typed and arbitrary SVG/CSS inputs cannot publish',()=>{
+ const state=createEditorState(),pageId=state.document.activePageId,parentId=state.document.pages[pageId].rootId;
+ execute(state,{type:'element.add',payload:{type:'icon',parentId,authored:true,props:{icon:'heart',ariaLabel:'Heart',iconVariant:'outline',iconStrokeWidth:'1.5'}}});const id=state.selection.primaryId;
+ assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
+ for(const [key,value] of [['iconVariant','<svg onload=evil>'],['iconStrokeWidth','1;display:none']]){const bad=structuredClone(state.document);bad.pages[pageId].nodes[id].props[key]=value;assert.notEqual(validatePublishDocument(bad,pageId),null);}
+});

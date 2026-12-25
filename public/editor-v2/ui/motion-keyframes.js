@@ -1,5 +1,6 @@
+import {renderNamedMotionPresetLibrary} from './named-motion-presets.js?v=20261222-res013-font-registry-v2&yts=h';
 import { defaultMotionKeyframes, defaultClickMotionKeyframes, isClickMotionNode, MOTION_CLICK_LIMITS, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS,
-  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=e';
+  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=h';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -184,7 +185,7 @@ const SOURCE_LABEL = (resolved, device) => resolved.source ?
 // Draft values are local to this panel until the explicit Apply button runs a
 // single undoable Page Model command (never direct model mutations). Timing
 // preview is the existing selected-node Motion preview after applying.
-export function renderMotionKeyframesInspector(node, device, { onSet, locked = false } = {}) {
+export function renderMotionKeyframesInspector(node, device, { onSet, locked = false, namedPresetsApi, namedPresetsOwner, onNamedOwnerChanged, isCurrent } = {}) {
   const panel = create('section', '', 'motion-keyframes-inspector');
   panel.dataset.motionKeyframesInspector = '1';
   const heading = create('h3', 'Egyéni kulcskockák');
@@ -251,6 +252,9 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
   const gallery=createMotionFactoryGallery({panel,disabled,onLoad:timeline=>{
     if(disabled||panel.isConnected===false)return;cancelMarkerDrag();draft=timeline;selectedFrameIndices.clear();draw();report('Gyári minta betöltve; még nincs alkalmazva.');
   }});
+  if(typeof namedPresetsApi==='function')panel.append(renderNamedMotionPresetLibrary({api:namedPresetsApi,expectedOwner:namedPresetsOwner,onOwnerChanged:onNamedOwnerChanged,isCurrent,disabled,readDraft:()=>readTransferDraft?.(),onLoad:timeline=>{
+    if(disabled||panel.isConnected===false||isCurrent?.()!==true)throw new Error('A kijelölés megváltozott.');if(timeline.trigger==='on-click'&&!isClickMotionNode(node))throw new Error('Kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');cancelMarkerDrag();draft=timeline;selectedFrameIndices.clear();draw();report('Saját minta betöltve; még nincs alkalmazva.');
+  }}));
   panel.append(gallery,transfer,body,status);
 
   const commit = value => {

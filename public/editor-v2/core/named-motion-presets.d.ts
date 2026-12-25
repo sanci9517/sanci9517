@@ -1,0 +1,10 @@
+import type {MotionTimeline} from './motion-keyframes.js';
+export type NamedMotionPreset={id:string;label:string;timeline:MotionTimeline};
+export const NAMED_MOTION_PRESET_LIMITS:Readonly<{count:number;labelLength:number;bytes:number}>;
+export function isValidNamedMotionPresets(value:unknown):value is NamedMotionPreset[];
+export function normalizeNamedMotionPresets(value:unknown):NamedMotionPreset[];
+export const NAMED_MOTION_PRESET_TRANSFER_KIND:'sanci-editor-named-motion-presets';
+export const NAMED_MOTION_PRESET_TRANSFER_MAX_BYTES:6500;
+export function exportNamedMotionPresetLibrary(items:unknown):string;
+export function importNamedMotionPresetLibrary(text:unknown):NamedMotionPreset[];
+export function planNamedMotionPresetImport(existing:unknown,imported:unknown,makeId:()=>string):NamedMotionPreset[];

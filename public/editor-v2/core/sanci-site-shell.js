@@ -3,9 +3,9 @@
  * The caller must pass a published, unarchived, site-scoped API snapshot for
  * global use; a Page Model's legacy status field is not publication evidence.
  */
-import {createPage,createDocument,createNode,isLeafType,getNode,validatePage,SCHEMA_VERSION} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=e';
-import {assertValidEditorDocument,validateHierarchy} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=e';
-import {CONTENT_FIELDS,isAuthoredContent,normalizeElementContent,validatePageForPublication,validateElementContent} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=e';
+import {createPage,createDocument,createNode,isLeafType,getNode,validatePage,SCHEMA_VERSION} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=h';
+import {assertValidEditorDocument,validateHierarchy} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=h';
+import {CONTENT_FIELDS,isAuthoredContent,normalizeElementContent,validatePageForPublication,validateElementContent} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=h';
 import {isVisibleOnDevice,VISIBILITY_DEVICES} from './visibility.js';
 import {SANCI_SITE_ID,SANCI_SITE_SHELL_SLUG,isSanciSiteShell,sanciRouteForPath} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
 

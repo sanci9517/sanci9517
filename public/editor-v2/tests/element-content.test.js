@@ -1365,3 +1365,12 @@ test('standalone Image: authored and legacy renderers share safe responsive rati
  assert.equal(legacyImagePresentation(clean).ratio,'1 / 1');
  assert.equal(legacyImagePresentation({}).ratio,'auto');
 });
+
+test('native outline variant is available for every canonical icon, preserves semantic wrapper and safe custom assets',()=>{
+ for(const icon of ICON_CHOICES){const node={id:'outline-'+icon.id,type:'icon',metadata:{contentVersion:1},props:{icon:icon.id,ariaLabel:icon.label,iconVariant:'outline',iconStrokeWidth:'1.5'}};const html=authoredNodeHtml(node);assert.match(html,/<svg class="creator-outline-icon"[^>]+stroke="currentColor" stroke-width="1\.5"[^>]+aria-hidden="true"/);assert.match(html,/<path pathLength="1" d=/);assert.doesNotMatch(html,/<script|href=|onerror=|onclick=/);assert.equal(contentAttributes(node)['aria-label'],icon.label);assert.doesNotThrow(()=>validateElementContent(node));}
+ const base={id:'outline',type:'icon',metadata:{contentVersion:1},props:{icon:'star',iconVariant:'outline',iconStrokeWidth:'3'}};
+ assert.match(authoredNodeHtml({...base,props:{...base.props,iconAssetId:'11111111-1111-4111-8111-111111111111'}}),/<img class="visual-custom-icon"/);
+ assert.throws(()=>validateElementContent({...base,props:{...base.props,iconStrokeWidth:'3" onclick="evil'}}));
+ assert.match(authoredNodeHtml({...base,props:{...base.props,iconStrokeWidth:'3" onclick="evil'}}),/stroke-width="2"/);
+ assert.doesNotMatch(authoredNodeHtml({...base,props:{...base.props,iconStrokeWidth:'3" onclick="evil'}}),/onclick/);
+});

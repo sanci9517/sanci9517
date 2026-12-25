@@ -1,0 +1,15 @@
+# D-06 / EDT-018/019 — native built-in outline icon variants
+
+Status: SOURCE CANDIDATE / OPEN / NOT CERTIFIED (not released).
+
+The existing 24 generic built-in icons now share an optional native original outline SVG projection with a typed stroke weight control (1/1.5/2/2.5/3). All geometry is fixed code-owned paths, normalized pathLength, stroke currentColor, no arbitrary SVG payload, external asset, font, or official platform mark substitution. Default legacy glyphs remain identical and an existing authorized custom SVG image always takes precedence unchanged. Semantic wrapper keeps its existing accessible name or decorative aria-hidden state; inner SVG is aria-hidden and nonfocusable, no duplicate reading. The Content Inspector applies only authored variant/weight data, separate Save and Publish, responsive existing size/color. No production data writes/provider calls/migration/new costs. This is safe fixed native outline geometry, not a claim that arbitrary SVG morph/line animation is implemented.
+
+## Local verification
+- Full Editor821/821 plus auxiliary account tests, all 24 native outline projections have code-owned safe paths, valid stroke weight, meaningful wrapper, existing custom assets and old glyph unchanged; invalid typed values denied and markup safely falls back. Backend64/64 after explicit valid/forged icon appearance test, fixed-shell3/3, cache26/26 yts=h graph67/222, typecheck, pinned Wrangler dryrun/diff PASS.
+- Real Chromium no-code palette icon, outline and 1.5 weight, actual Canvas SVG and semantic label, separate Save then published renderer uses same stroke and accessible wrapper: 1/1 PASS4.17s.
+- Final cumulative actual isolated Worker two-Creator combined3/3 PASS259.40s (native183.14s, Twitch27.94s, YouTube38.75s): distinct built-in outline icon and stroke, ordinary no-code Inspector, actual own published SVG and aria label, plus actual account named preset create/rename/replace/export/import and stale-safe lifecycle; no provider data. D-06 remains OPEN/NOT CERTIFIED.
+
+## Combined release gates (#26–28)
+- One cumulative named-library and native outline icon release after exact prior runtime/correction docs closure `b9fe10fa34fa13837727930e55beca3efbe39805`, 79 runtime/test files byte-identical across fresh rebase. Separate evidence for named presets and portable library retained.
+- Local cumulative Editor821/821 plus auxiliary account tests29/29, actual named library browser1/1 and icon browser1/1, backend64/64, cache26/26, final exact combined actual Creator3/3. Prior named library and portable library independent actual combined3/3 each. Plan22/22 (63951 bytes), mapping396/396, migration safety, typecheck, pinned Wrangler dryrun/diff PASS; full `npm run test:web013`165/165 including exact fixed-shell parity test and `npm run test:admin-access`3/3 PASS on fresh rebase.
+- Production preflight SELECT pages45/published40/media47/font1/0079marker1/submissions0/preferences2/named_rows0, rows_read189 rows_written0 changes0. No production preference writes; old accounts read safe empty default for the new field. Exact hosted CI/live rollout pending.
