@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-automated-regression-batch-not-acceptance",
+  "task": "77.44.7.D",
+  "feature": "EDT-006/008/009/010 — Canvas keyboard, multi-selection, geometry, resize and guides",
+  "status": "REGRESSION_BATCH_PASS_ACCEPTANCE_OPEN",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "source_commit": "b8d84ab719ce744bffc7f65a44bc8ed3b3ab9b0e",
+  "change_scope": "Local regression verification only; no source, database, production content, or runtime change in this batch.",
+  "verification": {
+    "command": "CHROMIUM_PATH=/usr/bin/chromium python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-canvas-keyboard-move.test.js tests/browser/editor-canvas-multi-drag.test.js tests/browser/editor-canvas-alignment.test.js tests/browser/editor-canvas-resize-geometry.test.js tests/browser/editor-canvas-marquee.test.js",
+    "canvas_keyboard_move_resize": "PASS — 6/6, including 320px, 390px and 1366px; 50% zoom movement and explicit local Undo/Redo.",
+    "multi_drag": "PASS — 2/2.",
+    "alignment_snapping_viewport": "PASS — 1/1.",
+    "resize_geometry": "PASS — 1/1.",
+    "marquee_selection": "PASS — 2/2, including account/site change cancellation.",
+    "total": "PASS — 12/12.",
+    "runner_cleanup": "The repository subreaper completed and reaped orphaned browser descendants between files."
+  },
+  "release": {
+    "runtime_changed": false,
+    "worker_deployed": false,
+    "production_data_changed": false,
+    "production_content_published": false,
+    "ci": "No new CI run; exact-SHA local Chromium regression batch only.",
+    "production_worker": "Unchanged; no live health or asset-hash assertion is claimed by this test batch."
+  },
+  "scope_limits": [
+    "The viewport tests are automated Chromium emulation, not physical desktop or Android acceptance.",
+    "This batch does not certify the EDT criteria as a whole, the current D-06 cursor, or the complete Visual Editor; all remain OPEN / NOT CERTIFIED.",
+    "Aszi's production Admin login remains separately UNVERIFIED."
+  ],
+  "cost": "No new service, paid plan, migration, D1 write, R2 operation or release."
+}

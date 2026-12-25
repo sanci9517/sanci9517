@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261225024956-d9a4c30a",
+  "task": "77.44.7.D-editor-canvas-regression-batch",
+  "trigger": "scheduled",
+  "started_at": "2026-12-25T02:49:56.140Z",
+  "finished_at": "2026-12-25T02:52:13.876Z",
+  "wall_seconds": 138,
+  "paused_seconds": 0,
+  "measured_seconds": 138,
+  "status": "pass",
+  "kind": "test",
+  "summary": "Ran the consolidated Canvas keyboard, multi-drag, alignment, resize and marquee Chromium regressions on the current test-only source; all 12 passed.",
+  "evidence": [
+    "b8d84ab719ce744bffc7f65a44bc8ed3b3ab9b0e",
+    "docs/evidence/editor-d06-canvas-keyboard-viewport-regression-2026-12-25.json"
+  ],
+  "checks": "Canvas Chromium 12/12; no runtime deploy.",
+  "started_revision": "b8d84ab719ce744bffc7f65a44bc8ed3b3ab9b0e",
+  "finished_revision": "b8d84ab719ce744bffc7f65a44bc8ed3b3ab9b0e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
