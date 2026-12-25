@@ -9,8 +9,10 @@ import {normalizeInspectorValue} from '../public/editor-v2/core/property-values.
 import {isLayoutPropertyRelevant,layoutMode,LAYOUT_TYPES,LAYOUT_PRESETS} from '../public/editor-v2/core/layout-presets.js';
 import {resolveNodeStyle} from '../public/editor-v2/core/canvas-engine.js';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from '../public/editor-v2/core/typography-presets.js';
+import {CONTAINER_RESPONSIVE_TYPES,CONTAINER_RESPONSIVE_MODES,CONTAINER_RESPONSIVE_THRESHOLDS,DEFAULT_CONTAINER_RESPONSIVE,normalizeContainerResponsive} from '../public/editor-v2/core/container-responsive.js';
+const containerUi=readFileSync(new URL('../public/editor-v2/ui/container-responsive.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/export function /g,'function ');
 const app=readFileSync(new URL('../public/editor-v2/app.js',import.meta.url),'utf8');
-function fixture(locked=false,{type='text',parentDisplay=null,childLocked=false,approve=true,display=null,overrides=null}={}){
+function fixture(locked=false,{type='text',parentDisplay=null,childLocked=false,approve=true,display=null,overrides=null,containerRules=null}={}){
  const batches=[];let renders=0;
  const element=()=>({children:[],dataset:{},attributes:{},append(...xs){this.children.push(...xs)},setAttribute(k,v){this.attributes[k]=v}});
  const model=createPage({id:'page'}),a=createNode(type,{id:'a',parentId:model.rootId,locked}),b=createNode(type,{id:'b',parentId:model.rootId,locked:false});
@@ -18,10 +20,11 @@ function fixture(locked=false,{type='text',parentDisplay=null,childLocked=false,
  if(parentDisplay)model.nodes[model.rootId].style={...model.nodes[model.rootId].style,display:parentDisplay};
  if(display){for(const node of [a,b]){node.style={...node.style,display};const child=createNode('text',{id:node.id+'-child',parentId:node.id,locked:childLocked&&node.id==='b'});model.nodes[child.id]=child;node.children=[child.id]}}
  if(overrides){a.responsive=structuredClone(overrides[0]);b.responsive=structuredClone(overrides[1]);}
+ if(containerRules){a.metadata.containerResponsive=containerRules[0];b.metadata.containerResponsive=containerRules[1];}
  let site='site',activePage=model;
  const propertyInput=(property,label,current,onChange,options)=>{const control=element();control.className='typed-inspector-field';control.property=property;control.current=current;control.options=options;control.setAttribute('aria-label',label);control.apply=value=>onChange(normalizeInspectorValue(property,value));return control};
- const context={propertyInput,planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>activePage,TYPOGRAPHY_PRESETS,typographyPresetPatch,resolveNodeStyle:(node,device)=>display||parentDisplay?resolveNodeStyle(node,device):{},LAYOUT_TYPES,LAYOUT_PRESETS,layoutMode,getChildren:(page,id)=>(page.nodes[id].children||[]).map(child=>page.nodes[child]),confirm:()=>approve,showError:error=>{throw error},copiedStyleSnapshot:null,editorSiteScope:()=>site,prepareSelectionChange:()=>true,flushLayerRename:()=>true,flushRichTextDraft:()=>true,queueLocalCrashSnapshot:()=>{},getProperty,listProperties,normalizeInspectorValue,isLayoutPropertyRelevant,validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
- runInNewContext(app.match(/^const layerBulkActions=.*;$/m)[0]+';'+app.slice(app.indexOf('function renderMultiInspector('),app.indexOf('function renderExistingContentInspector('))+';this.make=renderMultiInspector',context);
+ const context={CONTAINER_RESPONSIVE_TYPES,CONTAINER_RESPONSIVE_MODES,CONTAINER_RESPONSIVE_THRESHOLDS,DEFAULT_CONTAINER_RESPONSIVE,normalizeContainerResponsive,canPasteContainerRule:()=>false,copiedContainerPatch:()=>({}),command:(type,payload)=>batches.push([{type,payload}]),propertyInput,planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>activePage,TYPOGRAPHY_PRESETS,typographyPresetPatch,resolveNodeStyle:(node,device)=>display||parentDisplay?resolveNodeStyle(node,device):{},LAYOUT_TYPES,LAYOUT_PRESETS,layoutMode,getChildren:(page,id)=>(page.nodes[id].children||[]).map(child=>page.nodes[child]),confirm:()=>approve,showError:error=>{throw error},copiedStyleSnapshot:null,editorSiteScope:()=>site,prepareSelectionChange:()=>true,flushLayerRename:()=>true,flushRichTextDraft:()=>true,queueLocalCrashSnapshot:()=>{},getProperty,listProperties,normalizeInspectorValue,isLayoutPropertyRelevant,validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
+ runInNewContext(containerUi+';'+app.match(/^const layerBulkActions=.*;$/m)[0]+';'+app.slice(app.indexOf('function renderMultiInspector('),app.indexOf('function renderExistingContentInspector('))+';this.make=renderMultiInspector',context);
  const panel=context.make([a,b]);
  const field=key=>{const row=panel.children.find(el=>el.dataset?.propertyId===key);return {row,input:row.children.find(el=>el.type==='number'),error:row.children.find(el=>el.className==='property-validation')}};
  return {field,batches,panel,model,context,setSite:value=>{site=value},setPage:value=>{activePage=value},get renders(){return renders}};
@@ -235,3 +238,10 @@ test('all eligible registered responsive fields are represented once for shared 
   }
  }
 });
+
+ test('shared container rule fixture exercises the real mixed selector and one typed field patch',()=>{
+ const base={version:1,measure:false,threshold:480,mode:'stack'},f=fixture(false,{type:'container',containerRules:[base,{...base,mode:'grid2'}]});
+ const section=f.panel.children.find(el=>el.className==='inspector-group container-responsive-inspector');assert.ok(section);
+ const inputs=section.children.flatMap(row=>row.children||[]);const mode=inputs.find(el=>el.attributes?.['aria-label']==='Közös elrendezés keskeny konténerben');const threshold=inputs.find(el=>el.attributes?.['aria-label']==='Közös konténer-szélességhatár');
+ assert.equal(mode.value,'');assert.equal(threshold.value,'480');threshold.value='640';threshold.onchange();assert.deepEqual(JSON.parse(JSON.stringify(f.batches[0])),[{type:'container.responsive.batch',payload:{nodeIds:['a','b'],patch:{threshold:640}}}]);
+ });
