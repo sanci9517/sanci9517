@@ -125,3 +125,85 @@ test('fluid typography and layout are edited with typed controls and computed at
   assert.ok((await publicNode.evaluate(el=>el.style.fontSize)).includes('vw'),'published style retains native viewport terms');
   assert.deepEqual(posts.map(post=>Boolean(post.publish)),[false,true]);assert.deepEqual(errors,[]);
 });
+
+test('container-responsive layouts measure nearest named wrapper at one shared viewport and separately publish',async t=>{
+ const model=createEditorState(createDocument()),p=activePage(model),pageId=p.id;
+ model.document.siteId='fluid-site';
+ const fixture=[];
+ for(const width of [320,700,320]){
+  execute(model,{type:'element.add',payload:{type:'container',parentId:p.rootId,authored:true}});const outer=model.selection.primaryId;
+  execute(model,{type:'responsive.set',payload:{nodeId:outer,device:'desktop',patch:{width:width+'px',maxWidth:'100%',display:'block'}}});
+  execute(model,{type:'element.add',payload:{type:'grid',parentId:outer,authored:true}});const inner=model.selection.primaryId;
+  execute(model,{type:'responsive.set',payload:{nodeId:inner,device:'desktop',patch:{display:'grid',gridTemplateColumns:'repeat(3, minmax(0, 1fr))',width:'100%'}}});
+  for(let i=0;i<3;i++){execute(model,{type:'element.add',payload:{type:'text',parentId:inner,authored:true}});execute(model,{type:'element.content.set',payload:{nodeId:model.selection.primaryId,content:'Elem '+i}});}
+  fixture.push({outer,inner,width});
+ }
+  let draft=structuredClone(model.document),published=structuredClone(draft),version=1;
+  const posts=[],errors=[];
+  const server=createServer(async(req,res)=>{
+    const u=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(u.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'effects-user',role:'editor'}}});
+    if(u.pathname==='/api/admin/pages')return json({ok:true,data:u.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Effects',content:draft,revision:version,isPublished:true}]});
+    if(u.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{ownerUserId:'effects-user',page:{id:pageId,version,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);assert.equal(request.expectedVersion,version);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{ownerUserId:'effects-user',pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(u.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Effects',description:'',content:published.pages[pageId]}});
+    if(u.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(u.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(u.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Effects fixture'}});
+    const file=resolve(publicDir,'.'+(u.pathname==='/p/test'?'/visual-page.html':u.pathname));
+    if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
+  const editor=await browser.newPage({viewport:{width:1366,height:900}}),viewer=await browser.newPage({viewport:{width:1366,height:900}});
+  editor.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push(error.message));viewer.on('pageerror',error=>errors.push(error.message));
+  const base='http://127.0.0.1:'+server.address().port;
+  await editor.goto(base+'/editor-v2/index.html');await viewer.goto(base+'/p/test');
+
+ const canvas=id=>editor.locator('.node[data-node-id="'+id+'"]'),view=id=>viewer.locator('.visual-editor-node[data-node-id="'+id+'"]');
+ const measure=el=>el.evaluate(n=>({width:n.getBoundingClientRect().width,display:getComputedStyle(n).display,direction:getComputedStyle(n).flexDirection,columns:getComputedStyle(n).gridTemplateColumns}));
+ const select=async(id)=>{await canvas(id).evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('.inspector-tabs button').first().click();};
+ const control=label=>editor.getByLabel(label,{exact:true});
+ for(const f of fixture){
+  await select(f.outer);if(f!==fixture[2])await control('A gyermekek ezt a konténert mérjék').check();
+  await select(f.inner);await control('Szülő konténer szélességhatára').selectOption('480');await control('Elrendezés keskeny konténerben').selectOption('stack');
+ }
+ assert.equal((await measure(canvas(fixture[0].inner))).display,'flex');assert.equal((await measure(canvas(fixture[0].inner))).direction,'column');
+ assert.equal((await measure(canvas(fixture[1].inner))).display,'grid');assert.equal((await measure(canvas(fixture[1].inner))).columns.split(' ').length,3);assert.equal((await measure(canvas(fixture[2].inner))).columns.split(' ').length,3,'no measuring ancestor: normal layout remains');
+ await select(fixture[0].inner);await control('Elrendezés keskeny konténerben').selectOption('grid2');
+ assert.equal((await measure(canvas(fixture[0].inner))).columns.split(' ').length,2);
+ await editor.locator('#undo').click();assert.equal((await measure(canvas(fixture[0].inner))).display,'flex');await editor.locator('#redo').click();assert.equal((await measure(canvas(fixture[0].inner))).columns.split(' ').length,2);
+ await editor.getByRole('button',{name:'Konténerszabály visszaállítása'}).click();assert.equal((await measure(canvas(fixture[0].inner))).columns.split(' ').length,3);await editor.locator('#undo').click();assert.equal((await measure(canvas(fixture[0].inner))).columns.split(' ').length,2);
+
+ await select(fixture[0].inner);await editor.getByRole('button',{name:'Konténerszabály másolása',exact:true}).click();
+ await select(fixture[1].inner);await editor.getByRole('button',{name:'Konténerszabály beillesztése',exact:true}).click();
+ assert.equal(await canvas(fixture[1].inner).getAttribute('data-creator-container-rule'),'480-grid2');
+ await editor.locator('#undo').click();assert.equal(await canvas(fixture[1].inner).getAttribute('data-creator-container-rule'),'480-stack');
+ await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+ await editor.locator('.layer-row[data-node-id="'+fixture[0].inner+'"]').click();await editor.locator('.layer-row[data-node-id="'+fixture[1].inner+'"]').click({modifiers:['Control']});
+ const batch=editor.locator('.multi-inspector .container-responsive-inspector');await batch.waitFor();
+ assert.equal(await batch.getByLabel('Közös elrendezés keskeny konténerben',{exact:true}).inputValue(),'');
+ await batch.getByLabel('Közös konténer-szélességhatár',{exact:true}).selectOption('640');
+ assert.equal(await canvas(fixture[0].inner).getAttribute('data-creator-container-rule'),'640-grid2');assert.equal(await canvas(fixture[1].inner).getAttribute('data-creator-container-rule'),'640-stack');
+ await editor.locator('#undo').click();assert.equal(await canvas(fixture[0].inner).getAttribute('data-creator-container-rule'),'480-grid2');assert.equal(await canvas(fixture[1].inner).getAttribute('data-creator-container-rule'),'480-stack');
+ await batch.getByRole('button',{name:'Konténerszabály beillesztése',exact:true}).click();assert.equal(await canvas(fixture[1].inner).getAttribute('data-creator-container-rule'),'480-grid2');
+ await editor.locator('#undo').click();assert.equal(await canvas(fixture[1].inner).getAttribute('data-creator-container-rule'),'480-stack');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+ assert.equal(posts.at(-1).publish,false);assert.equal(draft.pages[pageId].nodes[fixture[0].inner].metadata.containerResponsive.mode,'grid2');
+ await viewer.reload();assert.equal((await measure(view(fixture[0].inner))).columns.split(' ').length,3);
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
+ assert.equal(posts.at(-1).publish,true);
+ for(const width of [1366,768,390]){await viewer.setViewportSize({width,height:900});await viewer.reload();
+  const narrow=await measure(view(fixture[0].inner)),wide=await measure(view(fixture[1].inner));
+  assert.equal(narrow.columns.split(' ').length,2);if(width>=768)assert.equal(wide.display,'grid');else assert.equal(wide.display,'flex');assert.equal((await measure(view(fixture[2].inner))).display,'grid','unmeasured container always uses viewport layout');
+ }
+ assert.deepEqual(errors,[]);
+});

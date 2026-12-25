@@ -244,3 +244,14 @@ test('page transitions and native divider shapes reject foreign markup and inval
    const doc=structuredClone(state.document);forge(doc.pages[pageId]);assert.notEqual(validateDraftStructure(doc,pageId),null,"draft "+forge);assert.notEqual(validatePublishDocument(doc,pageId),null,"publish "+forge);
  }
 });
+
+test('container-responsive rules respect native layout admission and exact Save/Publish validation',()=>{
+ const state=createEditorState();const pageId=state.document.activePageId;
+ execute(state,{type:'element.add',payload:{type:'grid'}});const nodeId=state.selection.primaryId;
+ const value={version:1,measure:true,threshold:480,mode:'stack'};
+ execute(state,{type:'container.responsive.set',payload:{nodeId,value}});
+ assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
+ for(const edit of [n=>n.metadata.containerResponsive.threshold=481,n=>n.metadata.containerResponsive.mode='unsafe',n=>n.metadata.containerResponsive.extra={css:'display:none'},n=>n.type='image']){
+ const doc=structuredClone(state.document);edit(doc.pages[pageId].nodes[nodeId]);assert.notEqual(validateDraftStructure(doc,pageId),null);assert.notEqual(validatePublishDocument(doc,pageId),null);
+ }
+});

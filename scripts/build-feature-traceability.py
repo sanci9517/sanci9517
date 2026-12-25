@@ -379,6 +379,10 @@ add_editor_scope(['EDT-037','EDT-042'],
 add_editor_scope(['EDT-018','EDT-040'],
     ['public/editor-v2/core/outline-icon.js','public/editor-v2/core/svg-line-draw.js','public/editor-v2/core/motion-style.js','public/editor-v2/editor-motion.css'],
     ['public/editor-v2/tests/motion.test.js','tests/browser/editor-motion-keyframes.test.js','tests/editor-motion-state-validation.test.js','tests/browser/creator-native-interaction-states.test.mjs'])
+# Native named inline-size container queries and scoped atomic rule clipboard.
+add_editor_scope(['EDT-020','EDT-021','EDT-023','EDT-024'],
+    ['public/editor-v2/core/container-responsive.js','public/editor-v2/ui/container-responsive.js','public/editor-v2/core/schema.js','public/editor-v2/core/commands.js','public/editor-v2/core/component-instances.js','public/editor-v2/app.js','public/assets/page-renderer.js','public/editor-v2/element-content.css','src/core/editor-validation.ts','src/routes/public/pages.ts','src/routes/public/sanci-brand.ts'],
+    ['public/editor-v2/tests/fluid-design.test.js','public/editor-v2/tests/command-history-regression.test.js','public/editor-v2/tests/editor-templates.test.js','tests/browser/editor-fluid-design.test.js','tests/browser/creator-container-responsive.test.mjs','tests/editor-motion-state-validation.test.js'])
 # Native public header transitions, original typed shape dividers.
 add_editor_scope(['EDT-040'],
     ['public/editor-v2/core/page-view-transition.js','public/editor-v2/ui/page-seo-inspector.js','public/assets/page-view-transition.js','src/core/page-view-transition.ts','src/routes/auth/creator-editor.ts','src/routes/public/pages.ts'],

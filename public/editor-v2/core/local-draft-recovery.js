@@ -2,7 +2,7 @@
  * separates storage from the project model; its LocalStorage adapter was
  * reviewed as a lifecycle reference, not copied. This journal adds exact
  * authenticated scope, immutable per-write keys, strict validation and TTL. */
-import {assertValidEditorDocument} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=n';
+import {assertValidEditorDocument} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=p';
 import {validPageLifecycleToken} from './page-lifecycle-token.js?v=20261222-res013-font-registry-v2';
 export const LOCAL_DRAFT_PREFIX='sanci9517:editor-local-draft:v1:';
 export const LOCAL_DRAFT_TTL_MS=24*60*60*1000;

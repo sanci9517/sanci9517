@@ -1,5 +1,6 @@
-import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-res013-font-registry-v2&yts=n';
-import {isServiceFormNode} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=n';
+import {normalizeContainerResponsive} from './container-responsive.js?v=20261222-res013-font-registry-v2&yts=p';
+import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-res013-font-registry-v2&yts=p';
+import {isServiceFormNode} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=p';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
 import { normalizePageInteractions } from './page-interactions.js?v=20261222-res013-font-registry-v2';
 import {FONT_FAMILIES,isFontFamily} from './font-registry.js?v=20261222-res013-font-registry-v3';
@@ -433,6 +434,7 @@ export function validatePage(page) {
 
     if (!node.id || node.id !== id) errors.push(`node id mismatch: ${id}`);
     if (!node.type) errors.push(`node type missing: ${id}`);
+    try{normalizeContainerResponsive(node.metadata?.containerResponsive,node)}catch{errors.push('invalid container responsive rule: '+id)}
     if (node.type === NODE_TYPES.SCHEDULE) {
       try {
         normalizeScheduleConfig(node.props?.schedule);

@@ -1,4 +1,4 @@
-import {PAGE_VIEW_TRANSITIONS,normalizePageViewTransition} from '../core/page-view-transition.js?v=20261222-res013-font-registry-v2&yts=n';
+import {PAGE_VIEW_TRANSITIONS,normalizePageViewTransition} from '../core/page-view-transition.js?v=20261222-res013-font-registry-v2&yts=p';
 import {normalizeOpenGraphMetadata,SEO_METADATA_LIMITS} from '../core/seo-metadata.js';
 
 const el=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node};

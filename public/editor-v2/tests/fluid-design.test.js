@@ -97,3 +97,18 @@ test('logical intrinsic dimensions register, validate, and reject unsupported ke
  }
  assert.throws(()=>registerProperty({id:'test.logical.invalid',key:'inlineSize',group:'size',label:'Invalid',type:'dimension',responsive:true,command:'responsive.set',units:['px'],intrinsicKeywords:['none']}),/belső méret/);
 });
+
+import {normalizeContainerResponsive,containerResponsiveAttributes} from '../core/container-responsive.js';
+
+test('container responsive rules are bounded, typed and only eligible on native layout nodes',()=>{
+ const node={type:'grid',metadata:{containerResponsive:{version:1,measure:true,threshold:480,mode:'grid2'}}};
+ assert.deepEqual(containerResponsiveAttributes(node),{'data-creator-container-measure':'1','data-creator-container-rule':'480-grid2'});
+ assert.deepEqual(containerResponsiveAttributes({type:'text'}),{});
+ for(const value of [
+  {...node.metadata.containerResponsive,threshold:481},
+  {...node.metadata.containerResponsive,measure:1},
+  {...node.metadata.containerResponsive,mode:'display:none'},
+  {...node.metadata.containerResponsive,rawCss:'x'},
+ ]){assert.throws(()=>normalizeContainerResponsive(value,node));assert.deepEqual(containerResponsiveAttributes({...node,metadata:{containerResponsive:value}}),{});}
+ assert.throws(()=>normalizeContainerResponsive(node.metadata.containerResponsive,{type:'image'}));
+});

@@ -154,7 +154,7 @@ jobs:
 
       - name: Test native and provider interaction states with isolated Creator accounts
         if: matrix.shard == 11
-        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/creator-native-interaction-states.test.mjs tests/browser/creator-native-live-states.test.mjs tests/browser/creator-native-youtube-states.test.mjs tests/browser/creator-page-view-transition.test.mjs
+        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/creator-native-interaction-states.test.mjs tests/browser/creator-native-live-states.test.mjs tests/browser/creator-native-youtube-states.test.mjs tests/browser/creator-page-view-transition.test.mjs tests/browser/creator-container-responsive.test.mjs
 
       - name: Test real Worker media upload with isolated D1 and R2
         if: matrix.shard == 12

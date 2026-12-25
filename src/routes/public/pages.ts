@@ -24,7 +24,7 @@ const NODE_PUBLIC_KEYS=['id','type','name','parentId','children','props','style'
 // presentation contract. Dropping these markers made Creator draft previews
 // and published projections fall back to legacy markup for Cards, embeds,
 // social links, countdowns, snippets and SANCI editorial blocks.
-const NODE_METADATA_PUBLIC_KEYS=['contentVersion','a11yVersion','stateVersion','rootStyleVersion','editorRootVersion','layoutVersion','layoutPresetId','motionKeyframes','decorativeVersion','spacerVersion','cardContentVersion','codeSnippetVersion','countdownVersion','embedContentVersion','socialLinksVersion','heroOverlayVersion','sanciEditorialVersion','sanciShellRegion','sanciShellMenu','sanciShellMenuLabel'] as const;
+const NODE_METADATA_PUBLIC_KEYS=['contentVersion','a11yVersion','stateVersion','rootStyleVersion','editorRootVersion','layoutVersion','layoutPresetId','motionKeyframes','containerResponsive','decorativeVersion','spacerVersion','cardContentVersion','codeSnippetVersion','countdownVersion','embedContentVersion','socialLinksVersion','heroOverlayVersion','sanciEditorialVersion','sanciShellRegion','sanciShellMenu','sanciShellMenuLabel'] as const;
 function pickPublicFields(value:unknown,keys:readonly string[]):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value))return {};
  const record=value as Record<string,unknown>;

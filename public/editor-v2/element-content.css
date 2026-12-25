@@ -297,3 +297,10 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 }
 
 .creator-outline-icon { display:inline-block; width:1em; height:1em; vertical-align:middle; overflow:visible; }
+
+/* Explicit named inline-size containment. Nearest measuring ancestor wins; browser no-support fallback keeps viewport layout. */
+[data-creator-container-measure="1"]{container-name:creator-layout;container-type:inline-size;min-inline-size:0}
+@container creator-layout (inline-size < 360px){[data-creator-container-rule="360-stack"]{display:flex!important;flex-direction:column!important}[data-creator-container-rule="360-grid2"]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@container creator-layout (inline-size < 480px){[data-creator-container-rule="480-stack"]{display:flex!important;flex-direction:column!important}[data-creator-container-rule="480-grid2"]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@container creator-layout (inline-size < 640px){[data-creator-container-rule="640-stack"]{display:flex!important;flex-direction:column!important}[data-creator-container-rule="640-grid2"]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@container creator-layout (inline-size < 800px){[data-creator-container-rule="800-stack"]{display:flex!important;flex-direction:column!important}[data-creator-container-rule="800-grid2"]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}}

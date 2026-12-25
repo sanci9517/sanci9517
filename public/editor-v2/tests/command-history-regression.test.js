@@ -177,3 +177,21 @@ test('page transition is a typed page command with Undo/Redo and no invalid stat
  undo(state);assert.equal(activePage(state).metadata.viewTransition,undefined);redo(state);assert.equal(activePage(state).metadata.viewTransition,'nav-fade');
  assert.throws(()=>execute(state,{type:'page.view-transition.set',payload:{value:'custom-css'}}));assert.equal(activePage(state).metadata.viewTransition,'nav-fade');
 });
+
+test('container responsive mixed batch edits are atomic, preserve unrelated values, lock fence and one Undo',()=>{
+ const state=createEditorState(),root=activePage(state).rootId;
+ execute(state,{type:'element.add',payload:{type:'grid',parentId:root}});const a=state.selection.primaryId;
+ execute(state,{type:'element.add',payload:{type:'container',parentId:root}});const b=state.selection.primaryId;
+ execute(state,{type:'container.responsive.set',payload:{nodeId:a,value:{version:1,measure:true,threshold:480,mode:'grid2'}}});
+ execute(state,{type:'container.responsive.set',payload:{nodeId:b,value:{version:1,measure:false,threshold:800,mode:'stack'}}});
+ const before=structuredClone(state.document);
+ execute(state,{type:'container.responsive.batch',payload:{nodeIds:[a,b],patch:{threshold:640}}});
+ assert.deepEqual(activePage(state).nodes[a].metadata.containerResponsive,{version:1,measure:true,threshold:640,mode:'grid2'});
+ assert.deepEqual(activePage(state).nodes[b].metadata.containerResponsive,{version:1,measure:false,threshold:640,mode:'stack'});
+ undo(state);assert.deepEqual(state.document,before);redo(state);
+ const successful=structuredClone(state.document);for(const payload of [{nodeIds:[a,b],patch:{mode:'unsafe'}},{nodeIds:[a,a],patch:{mode:'none'}},{nodeIds:[a,'missing'],patch:{mode:'none'}}]){
+ assert.throws(()=>execute(state,{type:'container.responsive.batch',payload}));assert.deepEqual(state.document,successful);
+ }
+ execute(state,{type:'element.lock.set',payload:{nodeId:b,locked:true}});const locked=structuredClone(state.document);
+ assert.throws(()=>execute(state,{type:'container.responsive.batch',payload:{nodeIds:[a,b],patch:{mode:'none'}}}));assert.deepEqual(state.document,locked);
+});
