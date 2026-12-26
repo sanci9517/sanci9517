@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226093543-66c27186",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-26T09:35:43.122Z",
+  "finished_at": "2026-12-26T09:41:21.361Z",
+  "wall_seconds": 338,
+  "paused_seconds": 0,
+  "measured_seconds": 338,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Rive és WOFF2 későbbi exact-SHA bizonyítékait és nyitott kézi elfogadási kapuját egyeztettem",
+  "evidence": [
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md; docs/evidence/editor-d06-res013-woff2-descriptors-2026-12-25.md; plan-contract 22/22; traceability 396/396"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "91d4ddf52c58cc86603dad669d51723628a3aeb8",
+  "finished_revision": "91d4ddf52c58cc86603dad669d51723628a3aeb8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

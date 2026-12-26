@@ -34,3 +34,7 @@ A custom WOFF2 file remains a private, site-owned media asset. Its metadata now 
 - The first Editor Core run `51785564822` failed only its offline D1 ledger/bootstrap step because the reconciliation evidence still ended at migration 0078. Fresh read-only 0079 postflight evidence is now recorded, and the ledger tests pass locally (11/11); hosted rerun is still required. Twitch CI run `51785564826` is still in progress.
 
 This remains a partial implementation, not complete RES-013 or D-06 acceptance. The real uploaded-font save/reload and published-page rendering are not claimed by this evidence; Save and Publish remain separate. The D-06 / `77.44.7.D` cursor stays OPEN / NOT CERTIFIED.
+
+## Later exact-SHA CI and runtime follow-up — 2026-12-26
+
+The previously pending Editor Core rerun completed on `dcb5728e5e79ad45282092f17670f650e1008dec`: run `51925533837`, all **17/17 jobs PASS**. Canonical Plan `51925533848`, Active Point Audit `51925533810`, F0 `51925533841`, and Twitch `51925533846` also passed. A later descendant runtime commit `6b4f4b0f5d3bf8f85b45428a3f173a89ed199122` is deployed at 100% as Worker version `4ac0934f-c243-4e09-bde2-33c3781beabe`; its exact-source smoke `51922949087` passed health and changed-asset SHA checks. This resolves the hosted CI-pending note above, but does not close RES-013, D-06, or its real-file user acceptance.
