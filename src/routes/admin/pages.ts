@@ -1,3 +1,4 @@
+import {remapPageMotionChains} from '../../../public/editor-v2/core/motion-keyframes.js';
 import {firstServiceFormWithChildren,SERVICE_FORM_CHILD_MESSAGE} from '../../../public/editor-v2/core/service-form-hierarchy.js';
 import {sanciPageRoute,isSanciSiteShell,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from '../../../public/editor-v2/core/sanci-brand-routes.js';
 import { error, ok, json } from "../../core/response";
@@ -56,6 +57,7 @@ function duplicateDocument(source:PageRow,id:string,title:string,slug:string,des
   nodes[nextId]=copy;
  }
  const nextPage={...structuredClone(page),id,name:title,slug,status:'draft',rootId:nodeIds.get(page.rootId),nodes,revision:1,metadata:{...(page.metadata||{}),title,description,canonical:''}};
+ const chains=remapPageMotionChains(page,nodeIds);if(chains)nextPage.metadata.motionChains=chains;
  const nextDocument={...scopedDocument,activePageId:id,revision:1,pages:{[id]:nextPage}};
  return validateDraftStructure(nextDocument,id)?null:nextDocument;
 }

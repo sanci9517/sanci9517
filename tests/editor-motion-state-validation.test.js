@@ -269,3 +269,22 @@ test('Sticky release motion passes typed Save and Publish only on Sticky element
  check((_,v)=>v.delay=100,'INVALID_MOTION_KEYFRAMES');
  check((_,v)=>v.frames[0].opacity=0,'INVALID_MOTION_KEYFRAMES');
 });
+
+test('page-local causal chains reject missing foreign references, duplicate or unsafe triggers at draft and publish and preserve locked command boundaries',async()=>{
+ const state=createEditorState();const pageId=state.document.activePageId,ids=[];
+ for(let i=0;i<2;i++){execute(state,{type:'element.add',payload:{type:'heading',parentId:state.document.pages[pageId].rootId}});const nodeId=state.selection.primaryId;ids.push(nodeId);execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'desktop',value:defaultMotionKeyframes()}});}
+ execute(state,{type:'page.motion-chain.set',payload:{device:'mobile',ids}});
+ assert.equal(validateDraftStructure(state.document,pageId),null);assert.equal(validatePublishDocument(state.document,pageId),null);
+ for(const edit of [p=>p.metadata.motionChains.mobile[1]='foreign-node',p=>p.metadata.motionChains.mobile[1]=ids[0],p=>p.metadata.motionChains.mobile.push(p.rootId),p=>p.metadata.motionChains.mobile.push('javascript:'),p=>p.metadata.motionChains.extra=['x','y'],p=>p.metadata.motionChains.version=2,p=>p.nodes[ids[1]].metadata.motionKeyframes.desktop.trigger='in-view']){
+  const doc=structuredClone(state.document);edit(doc.pages[pageId]);assert.equal(validateDraftStructure(doc,pageId),'INVALID_MOTION_KEYFRAMES');assert.equal(validatePublishDocument(doc,pageId),'INVALID_MOTION_KEYFRAMES');
+ }
+ const before=structuredClone(state.document);assert.throws(()=>execute(state,{type:'element.delete',payload:{nodeId:ids[1]}}),/eseménylánc/i);assert.deepEqual(state.document,before);
+ assert.throws(()=>execute(state,{type:'motion.keyframes.set',payload:{nodeId:ids[1],device:'mobile',value:null}}),/eseménylánc/i);
+ execute(state,{type:'element.lock.set',payload:{nodeId:ids[1],locked:true}});
+ assert.throws(()=>execute(state,{type:'page.motion-chain.set',payload:{device:'mobile',ids:null}}),/locked/i);
+ execute(state,{type:'element.lock.set',payload:{nodeId:ids[1],locked:false}});
+ execute(state,{type:'page.motion-chain.set',payload:{device:'mobile',ids:null}});
+ assert.equal(state.document.pages[pageId].metadata.motionChains,undefined);
+ execute(state,{type:'element.delete',payload:{nodeId:ids[1]}});
+ assert.equal(validateDraftStructure(state.document,pageId),null);
+});

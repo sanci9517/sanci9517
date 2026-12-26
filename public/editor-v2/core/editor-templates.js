@@ -1,12 +1,13 @@
+import {remapPageMotionChains} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=D';
 import {sanciRouteForTemplate,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {SANCI_SITE_SHELL_TEMPLATE,instantiateSanciSiteShell} from './sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=C';
-import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=C';
-import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=C';
-import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=C';
+import {SANCI_SITE_SHELL_TEMPLATE,instantiateSanciSiteShell} from './sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=D';
+import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=D';
+import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=D';
+import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=D';
 
-import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=C';
-import { instantiateEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=C';
-import { isLinkedComponentInstance } from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=C';
+import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=D';
+import { instantiateEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=D';
+import { isLinkedComponentInstance } from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=D';
 
 // Shared starter examples must not claim the canonical creator's identity.
 const scopedTemplateText = (text,siteId) => siteId===SANCI_TEMPLATE_SITE || text!=='SANCI9517 · STREAMER & CREATOR' ? text : 'SAJÁT MÁRKA · STREAMER & CREATOR';
@@ -186,6 +187,7 @@ function instantiateIndependentDraft(source,{id,title,slug,siteId,description,te
     settings: { ...structuredClone(original.settings || {}), ...(templateId?{templateId}:{}) },
     metadata: { ...structuredClone(original.metadata || {}), title: cleanTitle,
       description: typeof description === 'string' ? description : '', canonical: '' } };
+  const chains=remapPageMotionChains(original,nodeIds);if(chains)page.metadata.motionChains=chains;
   delete page.metadata.sanciPublicRoute;
   delete page.metadata.sanciSiteShell;
   const document = { ...structuredClone(source), siteId, activePageId: pageId, revision: 1, pages: { [pageId]: page } };

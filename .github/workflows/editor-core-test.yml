@@ -166,6 +166,8 @@ jobs:
         run: |
           MOTION_TEST_BROWSER=firefox node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js
           MOTION_TEST_BROWSER=webkit node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js
+          MOTION_TEST_BROWSER=firefox node --test --test-name-pattern="causal native chain" tests/browser/editor-native-motion-budget.test.js
+          MOTION_TEST_BROWSER=webkit node --test --test-name-pattern="causal native chain" tests/browser/editor-native-motion-budget.test.js
 
       - name: Test real Worker media upload with isolated D1 and R2
         if: matrix.shard == 12

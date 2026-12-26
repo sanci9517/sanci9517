@@ -999,3 +999,16 @@ test('unpublish changes only page epoch, never content revision; stale publish a
  assert.equal(JSON.parse(row.content_json).pages[id].nodes.root.props.text,candidates[loser]);
  assert.deepEqual(f.db.prepare('SELECT * FROM pages WHERE id=?').get('b'),after);
  });
+
+test('tenant page duplication remaps causal chain members to the copy and cannot publish or transfer source references',async t=>{
+ const f=await fixture(t),{defaultMotionKeyframes}=await import('../public/editor-v2/core/motion-keyframes.js');
+ const document=f.document('b'),page=document.pages.b;document.siteId='other';page.nodes.root.children=['first','second'];
+ for(const id of page.nodes.root.children)page.nodes[id]={id,type:'heading',name:id,parentId:'root',children:[],props:{text:id},metadata:{motionKeyframes:{version:1,desktop:defaultMotionKeyframes()}}};
+ page.metadata={motionChains:{version:1,mobile:['first','second']}};
+ const text=JSON.stringify(document);f.db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(text,'b');
+ const r=await f.pages('editor','other','POST',{sourcePageId:'b',slug:'chain-copy',title:'Copy'});
+ assert.equal(r.status,200,await r.clone().text());const copyId=(await r.json()).data.id;
+ const row=f.db.prepare('SELECT site_id,is_published,content_json,published_content_json FROM pages WHERE id=?').get(copyId),copy=JSON.parse(row.content_json).pages[copyId],ids=copy.metadata.motionChains.mobile;
+ assert.equal(row.site_id,'other');assert.equal(row.is_published,0);assert.equal(row.published_content_json,null);
+ assert.deepEqual(ids.map(id=>copy.nodes[id].name),['first','second']);assert.ok(ids.every(id=>!Object.hasOwn(page.nodes,id)));assert.equal(f.db.prepare('SELECT content_json FROM pages WHERE id=?').get('b').content_json,text);
+});

@@ -1,5 +1,5 @@
-import {SITE_MOTION_POLICIES} from '../editor-v2/core/site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=C';
-import {TOKEN_SPECS,defaultTokens,normalizeTokens,tokenValue,applyTokenVariables} from '../editor-v2/core/design-tokens.js?v=20261222-res013-font-registry-v2&yts=C';
+import {SITE_MOTION_POLICIES} from '../editor-v2/core/site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=D';
+import {TOKEN_SPECS,defaultTokens,normalizeTokens,tokenValue,applyTokenVariables} from '../editor-v2/core/design-tokens.js?v=20261222-res013-font-registry-v2&yts=D';
 const $=selector=>document.querySelector(selector);
 const creatorScope=$('main')?.dataset.creatorScope;
 const sessionEndpoint=creatorScope?creatorScope+'/session':'/api/auth/session';

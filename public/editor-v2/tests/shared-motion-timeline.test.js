@@ -194,3 +194,31 @@ test('finite on-load sequence plans exact effective durations, row order and gap
  const all=derive(page,['a','b','c'],'mobile');assert.match(planSharedMotionSequence(all,{page,selection:{ids:['a','b','c']},device:'mobile'},200,{canEditNode:()=>true}).reason,/1000 ms/);
  const mixed=fixture();mixed.nodes.b.metadata.motionKeyframes.desktop.trigger='in-view';const mixedModel=derive(mixed);assert.match(planSharedMotionSequence(mixedModel,{page:mixed,selection:{ids:['a','b']},device:'desktop'},0,{canEditNode:()=>true}).reason,/triggere/);
 });
+
+test('causal chain planning is explicit device scoped, rejects unsafe references and remaps page copies without changing timelines',async()=>{
+ const {planSharedMotionChain}=await import('../core/shared-motion-timeline.js');
+ const {patchPageMotionChain,resolvePageMotionChain,remapPageMotionChains,validatePageMotionKeyframes}=await import('../core/motion-keyframes.js');
+ const page=fixture(),model=derive(page,['b','a'],'mobile'),context={page,selection:{ids:['b','a']},device:'mobile'};
+ const proposal=planSharedMotionChain(model,context,{canEditNode:()=>true});assert.deepEqual(proposal.ids,['a','b']);
+ assert.equal(planSharedMotionChain(model,context,{canEditNode:id=>id==='a'}).reason.length>0,true);
+ page.metadata=patchPageMotionChain(page,'mobile',proposal.ids);validatePageMotionKeyframes(page);
+ assert.deepEqual(resolvePageMotionChain(page,'desktop'),{ids:[],valid:true});assert.deepEqual(resolvePageMotionChain(page,'mobile'),{ids:['a','b'],valid:true});
+ assert.equal(planSharedMotionChain(model,context,{canEditNode:()=>true}).already,true);
+ assert.deepEqual(remapPageMotionChains(page,new Map([['a','a2'],['b','b2']])),{version:1,mobile:['a2','b2']});
+ assert.throws(()=>remapPageMotionChains(page,new Map([['a','a2']])),/másolható/);
+ for(const ids of [['a','a'],['a','missing'],['a','root'],['a'],['a','group'],['a','b','c','a']])assert.throws(()=>patchPageMotionChain(page,'mobile',ids));
+ const broken=structuredClone(page);delete broken.nodes.b;assert.throws(()=>validatePageMotionKeyframes(broken));assert.equal(resolvePageMotionChain(broken,'mobile').valid,false);
+ const mixed=structuredClone(page);mixed.nodes.b.metadata.motionKeyframes.desktop.trigger='in-view';assert.throws(()=>validatePageMotionKeyframes(mixed));
+ assert.deepEqual(patchPageMotionChain(page,'mobile',null),{});
+ const before=structuredClone(page.nodes);patchPageMotionChain(page,'desktop',['a','b']);assert.deepEqual(page.nodes,before);
+});
+
+test('manual causal preview plays sequentially on actual fulfillment and never advances when cancelled or stale',async()=>{
+ const {createMotionChainPreview}=await import('../core/shared-motion-timeline.js');const page=fixture(),rows=derive(page).rows;
+ let allowed=true;const elements=new Map(rows.map(row=>[row.id,{isConnected:true,id:row.id}])),starts=[],ends=[];
+ const playTrack=(el)=>{let resolve,reject;const finished=new Promise((yes,no)=>{resolve=yes;reject=no;});starts.push(el.id);ends.push({resolve,reject});return {finished,cancel(){reject(new Error('cancel'));}}};
+ const preview=createMotionChainPreview({canRun:()=>allowed,playTrack});
+ assert.equal(preview.start(rows,id=>elements.get(id)),true);assert.deepEqual(starts,['a']);ends[0].resolve();await Promise.resolve();assert.deepEqual(starts,['a','b']);ends[1].resolve();await Promise.resolve();assert.equal(preview.active,false);
+ preview.start(rows,id=>elements.get(id));preview.stop();await Promise.resolve();assert.deepEqual(starts,['a','b','a']);
+ preview.start(rows,id=>elements.get(id));allowed=false;ends[3].resolve();await Promise.resolve();assert.equal(preview.active,false);assert.deepEqual(starts,['a','b','a','a']);
+});

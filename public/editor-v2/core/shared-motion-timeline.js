@@ -1,6 +1,6 @@
 // EDT-040: a finite editor-only multi-node timeline. No model or persistence
 // writes; existing validated responsive keyframes and native WAAPI are reused.
-import {MOTION_KEYFRAME_LIMITS,MOTION_KEYFRAME_TRACKS,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=C';
+import {MOTION_KEYFRAME_LIMITS,MOTION_KEYFRAME_TRACKS,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers,patchPageMotionChain,resolvePageMotionChain,MOTION_CHAIN_LIMITS} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=D';
 
 export const SHARED_MOTION_ZOOMS=Object.freeze([1,2,4,8]);
 const MAX_TOTAL=MOTION_KEYFRAME_LIMITS.maxDelay+MOTION_KEYFRAME_LIMITS.maxDuration;
@@ -88,6 +88,44 @@ export function planSharedMotionSequence(model,current,gap,{canEditNode=()=>fals
   nextStart=end+gap;
  }
  return {actions,rows,reason:''};
+}
+// Page-level causal proposal. It changes no timeline or delay and never
+// embeds references in copied presets. The selected layer order is explicit.
+export function planSharedMotionChain(model,current,{canEditNode=()=>false}={}){
+ const fail=reason=>({ids:[],rows:[],reason});
+ if(!model||model.reason)return fail('Válassz érvényes sávokat.');
+ const actual=deriveSharedMotionTimeline(current);
+ if(actual.reason||actual.pageId!==model.pageId||actual.device!==model.device||actual.rows.length!==model.rows.length||
+ actual.rows.some((row,index)=>row.id!==model.rows[index].id||row.source!==model.rows[index].source||JSON.stringify(row.timeline)!==JSON.stringify(model.rows[index].timeline)))return fail('A közös idővonal időközben megváltozott.');
+ if(actual.rows.length>MOTION_CHAIN_LIMITS.maxNodes||actual.rows.some(row=>!canEditNode(row.id)))return fail('Válassz 2–8 szerkeszthető sávot.');
+ const ids=actual.rows.map(row=>row.id),previous=resolvePageMotionChain(current.page,actual.device);
+ if(!previous.valid)return fail('Az oldal eseménylánca sérült.');
+ if(previous.ids.length&&JSON.stringify(previous.ids)!==JSON.stringify(ids))return fail('Előbb töröld a nézet meglévő eseményláncát az oldal gyökerén, a Haladó fülön.');
+ try{patchPageMotionChain(current.page,actual.device,ids);}catch(error){return fail(error.message);}
+ return {ids,rows:actual.rows,already:JSON.stringify(previous.ids)===JSON.stringify(ids),reason:''};
+}
+export function createMotionChainPreview({canRun=()=>true,playTrack=playMotionKeyframes,onChange=()=>{}}={}){
+ let session=null;
+ function stop(message=''){const old=session;session=null;try{old?.animation?.cancel();}catch{}onChange(message);}
+ function start(rows,getElement){
+  stop();
+  if(!Array.isArray(rows)||rows.length<2||rows.length>MOTION_CHAIN_LIMITS.maxNodes||!canRun())return false;
+  const entries=rows.map(row=>({row,element:getElement(row.id)}));
+  if(entries.some(entry=>!entry.element?.isConnected)||new Set(entries.map(entry=>entry.element)).size!==entries.length)return false;
+  const current={entries,animation:null};session=current;
+  function advance(index){
+   if(session!==current)return;
+   if(!canRun()||entries.some(entry=>!entry.element.isConnected)){stop('A lánc előnézete leállt.');return;}
+   if(index===entries.length){stop('Az eseménylánc előnézete befejeződött.');return;}
+   const {row,element}=entries[index];let animation;
+   try{animation=playTrack(element,row.timeline);}catch{stop('Az effekt nem indítható.');return;}
+   if(!animation){stop('Az effekt nem indítható.');return;}
+   current.animation=animation;onChange((index+1)+'. sáv: '+row.label);
+   animation.finished.then(()=>{if(session!==current||current.animation!==animation)return;current.animation=null;try{animation.cancel();}catch{}advance(index+1);},()=>{if(session===current&&current.animation===animation)stop('A lánc előnézete megszakadt.');});
+  }
+  advance(0);return session===current;
+ }
+ return {start,stop,get active(){return Boolean(session)}};
 }
 const clampTime=(value,duration)=>Number.isFinite(value)?Math.max(0,Math.min(duration,value)):0;
 function validModel(model){

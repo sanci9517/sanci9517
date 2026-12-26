@@ -985,8 +985,8 @@ test('native compatible SVG outline morph interpolates actual path geometry thro
 test('all four compatible native SVG glyphs morph continuously rather than jumping, and unsupported shapes remain static',async t=>{
  const f=await fixture(t),p=await f.browser.newPage();await p.goto(f.origin+'/editor-v2/index.html');await p.locator('.node').first().waitFor();
  const results=await p.evaluate(async()=>{
-  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=C');
-  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=C');
+  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=D');
+  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=D');
   const style={animationName:'sanci-entry-svg-morph',animationDuration:'800ms',animationTimingFunction:'linear'};
   return ['star','heart','check','play','calendar'].map(icon=>{
    const wrap=document.createElement('div');wrap.innerHTML=renderOutlineIcon(icon,'2');document.body.append(wrap);const surface=wrap.firstElementChild,path=surface.querySelector('path'),rest=getComputedStyle(path).d,plan=svgDrawPlan({type:'icon',props:{icon,iconVariant:'outline'}},style,null);
@@ -1112,4 +1112,36 @@ test('EDT-040 shared load sequence proposal applies finite delays atomically wit
  const live=visitor.locator('[data-node-id="'+f.targetId+'"]');await visitor.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.constructor.name==='Animation'),f.targetId);
  assert.equal(await live.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').effect.getTiming().delay),630);
  await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length===0,f.targetId);assert.deepEqual(errors,[]);
+});
+
+test('EDT-040 no-code causal event chain uses native finish, scope, undo, save, publication and cancellation without changing individual timing',async t=>{
+ const f=await fixture(t,{multi:true,shared:true,sequence:true});const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',err=>errors.push(err.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');await openLayers(editor);
+ const source=editor.locator('#layersTree .layer-row[data-node-id="'+f.headingId+'"]'),target=editor.locator('#layersTree .layer-row[data-node-id="'+f.targetId+'"]');
+ const choose=async()=>{await target.click();await source.click({modifiers:['Control']});if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();};
+ await choose();await editor.locator('.canvas-devices [data-device="mobile"]').click();
+ const panel=editor.locator('[data-shared-motion-timeline]');await panel.waitFor();const action=key=>panel.locator('[data-shared-motion-chain-action="'+key+'"]');
+ await action('propose').click();assert.deepEqual(await panel.locator('[data-shared-motion-chain-rows] li').allTextContents(),['Keyframe heading','Timeline target']);assert.equal(f.writes.length,0);
+ await action('play').click();await editor.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.constructor.name==='Animation'),f.headingId);
+ assert.equal(await editor.locator('.node[data-node-id="'+f.targetId+'"]').evaluate(el=>el.getAnimations().filter(a=>a.constructor.name==='Animation').length),0);
+ await editor.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.constructor.name==='Animation'),f.targetId);
+ await action('stop').click();await action('apply').click();await panel.waitFor();
+ await editor.locator('#undo').click();await panel.waitFor();await action('propose').click();assert.match(await panel.locator('[data-shared-motion-chain-status]').textContent(),/még nincs/);
+ await editor.locator('#redo').click();await panel.waitFor();await action('propose').click();assert.equal(await action('apply').isDisabled(),true);
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ const saved=f.draft.pages[f.pageId];assert.deepEqual(saved.metadata.motionChains,{version:1,mobile:[f.headingId,f.targetId]});assert.equal(saved.nodes[f.targetId].metadata.motionKeyframes.desktop.delay,0);assert.equal(saved.nodes[f.targetId].metadata.motionKeyframes.mobile,undefined);assert.equal(f.published.metadata.motionChains,undefined);
+ await editor.reload();await openLayers(editor);await editor.locator('.canvas-devices [data-device="mobile"]').click();await choose();await action('propose').click();assert.match(await panel.locator('[data-shared-motion-chain-status]').textContent(),/már alkalmazva/);
+ f.publishFixture();
+ // The root Advanced inspector exposes explicit recovery before an invalidating edit.
+ const rootRow=editor.locator('#layersTree .layer-row[data-node-id="'+saved.rootId+'"]');await rootRow.click();await editor.locator('#inspectorTabAdvanced').click();
+ const clear=editor.locator('[data-motion-chain-clear="mobile"]');await clear.waitFor();await clear.click();assert.equal(await clear.count(),0);await editor.locator('#undo').click();await clear.waitFor();
+ const visitor=await f.browser.newPage({viewport:{width:390,height:900},reducedMotion:'no-preference'});visitor.on('pageerror',err=>errors.push(err.message));
+ await visitor.addInitScript(({a,b})=>{window.chainLog=[];const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);if([a,b].includes(this.dataset.nodeId)){window.chainLog.push({id:this.dataset.nodeId,event:'start'});result.finished.then(()=>window.chainLog.push({id:this.dataset.nodeId,event:'finish'}),()=>window.chainLog.push({id:this.dataset.nodeId,event:'cancel'}));}return result;};},{a:f.headingId,b:f.targetId});
+ await visitor.goto(f.origin+'/p/keyframes');await visitor.waitForFunction(()=>window.chainLog.length===1);assert.deepEqual(await visitor.evaluate(()=>window.chainLog),[{id:f.headingId,event:'start'}]);
+ await visitor.waitForFunction(id=>window.chainLog.some(x=>x.id===id&&x.event==='start'),f.targetId);assert.deepEqual((await visitor.evaluate(()=>window.chainLog)).slice(0,3),[{id:f.headingId,event:'start'},{id:f.headingId,event:'finish'},{id:f.targetId,event:'start'}]);
+ await visitor.reload();await visitor.waitForFunction(()=>window.chainLog.length===1);await visitor.locator('[data-node-id="'+f.headingId+'"]').evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').cancel());await visitor.waitForTimeout(800);
+ assert.equal(await visitor.evaluate(id=>window.chainLog.some(x=>x.id===id),f.targetId),false);
+ await visitor.reload();await visitor.waitForFunction(()=>window.chainLog.length===1);await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForTimeout(800);
+ assert.equal(await visitor.evaluate(id=>window.chainLog.some(x=>x.id===id),f.targetId),false);
+ assert.deepEqual(errors,[]);
 });

@@ -1,4 +1,4 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=C';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=D';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
 // this implementation deliberately has no dependency, retained fill or unbounded repeats.
@@ -368,6 +368,56 @@ export function validateMotionKeyframes(node) {
   if(!isStickyMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='sticky-release'))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');
   if(!isClickMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-click'))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
 }
+// A single finite, explicit page-local causal chain per device. Keep IDs
+// outside transferable node timelines/presets; complete page copies remap them.
+export const MOTION_CHAIN_LIMITS=Object.freeze({maxNodes:8,maxTotal:8000});
+const chainEffect=timeline=>MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
+function validateChainMembers(page,device,ids){
+  if(!Array.isArray(ids)||ids.length<2||ids.length>MOTION_CHAIN_LIMITS.maxNodes||
+    Reflect.ownKeys(ids).length!==ids.length+1||Array.from({length:ids.length},(_,i)=>String(i)).some(k=>!own(Object.getOwnPropertyDescriptor(ids,k)||{},'value'))||
+    new Set(ids).size!==ids.length||page.metadata?.sanciSiteShell===true)fail('Az eseménylánc 2–8 különböző oldalelemhez tartozhat; közös fejléc/lábléc nem láncolható.');
+  let total=0;
+  ids.forEach((id,index)=>{
+    const node=typeof id==='string'&&id.length>0&&id.length<=200&&own(page.nodes||{},id)?page.nodes[id]:null;
+    const timeline=node?.id===id?resolveMotionKeyframes(node,device).timeline:null;
+    if(!timeline||!chainEffect(timeline)||!(timeline.trigger==='on-load'||index===0&&timeline.trigger==='in-view'))
+      fail('Az eseménylánc érvénytelen réteget vagy indítást tartalmaz. Először töröld az oldal eseményláncát.');
+    total+=timeline.delay+activeDuration(timeline);
+  });
+  if(total>MOTION_CHAIN_LIMITS.maxTotal)fail('Az eseménylánc legfeljebb 8000 ms lehet.');
+}
+export function validatePageMotionChains(page){
+  const metadata=page?.metadata;
+  if(!metadata||!own(metadata,'motionChains'))return;
+  const descriptor=Object.getOwnPropertyDescriptor(metadata,'motionChains'),config=descriptor?.value;
+  if(!record(config)||!own(config,'version')||Object.getOwnPropertyDescriptor(config,'version')?.value!==1||!DEVICES.some(device=>own(config,device))||
+    Reflect.ownKeys(config).some(key=>!SCOPE_KEYS.includes(key)||!own(Object.getOwnPropertyDescriptor(config,key)||{},'value')))
+    fail('érvénytelen eseménylánc-verzió vagy eszköz.');
+  for(const device of DEVICES)if(own(config,device))validateChainMembers(page,device,config[device]);
+}
+export function resolvePageMotionChain(page,device='desktop'){
+  if(!DEVICES.includes(device))return {ids:[],valid:false};
+  try{validatePageMotionChains(page);return {ids:clone(page?.metadata?.motionChains?.[device]||[]),valid:true};}
+  catch{return {ids:[],valid:false};}
+}
+export function patchPageMotionChain(page,device,ids){
+  if(!DEVICES.includes(device))fail('ismeretlen eszköz.');
+  const metadata={...(page?.metadata||{})},config=clone(metadata.motionChains||{version:1});
+  if(ids===null)delete config[device];else config[device]=clone(ids);
+  if(DEVICES.some(key=>own(config,key)))metadata.motionChains=config;else delete metadata.motionChains;
+  validatePageMotionChains({...page,metadata});
+  return metadata;
+}
+export function remapPageMotionChains(page,idMap){
+  validatePageMotionChains(page);
+  if(!page?.metadata?.motionChains)return undefined;
+  const config={version:1};
+  for(const device of DEVICES)if(own(page.metadata.motionChains,device)){
+    config[device]=page.metadata.motionChains[device].map(id=>idMap.get(id));
+    if(config[device].some(id=>typeof id!=='string'||!id))fail('az eseménylánc eleme nem másolható.');
+  }
+  return config;
+}
 export function validatePageMotionKeyframes(page) {
   let active = 0;
   for (const node of Object.values(page?.nodes || {})) {
@@ -376,6 +426,7 @@ export function validatePageMotionKeyframes(page) {
     if (scopes && DEVICES.some(device => own(scopes, device) && scopes[device] != null)) active++;
     if (active > MOTION_KEYFRAME_LIMITS.maxNodes) fail(`oldalanként legfeljebb ${MOTION_KEYFRAME_LIMITS.maxNodes} animált elem engedélyezett.`);
   }
+  validatePageMotionChains(page);
 }
 
 // Public/read paths fail closed to a static element when persisted legacy data
@@ -633,6 +684,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   const win = doc.defaultView;
   const media = mediaQuery(root);
   const active = new Map(), leases=new Map(), pending = new Map(), scrollEntries = new Map(), replayEntries = new Map(), clickEntries=new Map();
+  const chain=resolvePageMotionChain(page,device),chainIds=new Set(chain.ids),chainEntries=new Map();
   let observer = null, resizeObserver = null, scrollFrame = null;
   let disposed = false, suspended = false;
   const releaseEffect=animation=>{const release=leases.get(animation);leases.delete(animation);release?.()};
@@ -654,9 +706,13 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   };
   const stopAll = () => {cancelEntrance();clearScroll();};
   const runnable = () => !disposed&&!suspended&&!authorReducedMotion(root)&&!media?.matches&&!doc.hidden&&root.isConnected;
+  const chainVisible=element=>{
+    if(element.closest('[hidden],[aria-hidden="true"]')||element.getClientRects?.().length===0)return false;
+    try{const css=win?.getComputedStyle?.(element);return !css||!['hidden','collapse'].includes(css.visibility)&&css.display!=='none';}catch{return false;}
+  };
   const start = (element, timeline,{allowFocus=false}={}) => {
     pending.delete(element); if(!replayEntries.has(element))observer?.unobserve(element);
-    if (!runnable() || !root.contains(element) || (!allowFocus&&element.contains(doc.activeElement)) || !element.isConnected || element.closest('[hidden]') || active.has(element)) return false;
+    if (!runnable() || !root.contains(element) || (!allowFocus&&element.contains(doc.activeElement)) || !element.isConnected || element.closest('[hidden]') || (chainIds.has(element.dataset.nodeId)&&!chainVisible(element)) || active.has(element)) return false;
     const release=reserveMotionSlot(doc,device);if(!release)return false;
     let animation;
     try{animation=playMotionKeyframes(element,timeline)}catch{release();return false}
@@ -668,6 +724,13 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
       active.delete(element);releaseEffect(animation);
       // Do not retain finished animations or their effect values.
       try { animation.cancel(); } catch { /* no retained effect */ }
+      // Only a fulfilled natural native finish releases the next lane.
+      // No timer, cancel continuation, saturation retry or synthesized event.
+      const index=chain.ids.indexOf(element.dataset.nodeId);
+      if(index>=0&&runnable()&&root.contains(element)&&element.isConnected&&chainVisible(element)&&!element.contains(doc.activeElement)&&chainEntries.get(chain.ids[index])?.element===element&&index+1<chain.ids.length){
+        const next=chainEntries.get(chain.ids[index+1]);
+        if(next&&chainEntries.size===chain.ids.length)start(next.element,next.timeline);
+      }
     }, () => { if (active.get(element) === animation) active.delete(element);releaseEffect(animation); });
     return true;
   };
@@ -754,6 +817,13 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     // Marker may also be emitted at initial HTML render, preventing the
     // legacy CSS preset and custom animation from playing simultaneously.
     element.dataset.motionKeyframes = '1';
+    // Malformed legacy chain data must not start unintended independent effects.
+    if(!chain.valid)continue;
+    if(chainIds.has(id)){
+      if(chainEntries.has(id))chainEntries.set(id,null);
+      else chainEntries.set(id,{element,timeline});
+      continue;
+    }
     if(timeline.trigger==='on-click'){
       if(isClickMotionNode(node)&&node.accessibility?.decorative!==true&&element.matches('button,a[href]')&&
         MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral)))clickEntries.set(element,timeline);
@@ -770,6 +840,12 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
       if (timeline.trigger === 'in-view' && observer) { pending.set(element, timeline); observer.observe(element); }
       else start(element, timeline);
     }
+  }
+  if(chain.ids.length&&chainEntries.size===chain.ids.length&&chain.ids.every(id=>chainEntries.get(id))&&runnable()){
+    const first=chainEntries.get(chain.ids[0]);
+    if(first.timeline.trigger==='in-view'){
+      if(observer){pending.set(first.element,first.timeline);observer.observe(first.element);}
+    }else start(first.element,first.timeline);
   }
   // Exactly one scroll/resize frame lane per mounted page/shell, no timers.
   // Capturing scroll also handles nested native scroll containers.

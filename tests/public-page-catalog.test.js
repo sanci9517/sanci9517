@@ -51,3 +51,14 @@ test('catalog refuses draft-preview, single-page and non-GET variants before acc
  assert.equal((await publicPagesRoute(new Request(endpoint,{method:'POST'}),env,'site-default')).status,405);
  assert.deepEqual(calls,[]);
 });
+
+test('public snapshot projects only validated local causal chain references and redacts malformed historical metadata',async()=>{
+ const {mapPage}=await import('../src/routes/public/pages.ts'),{createPage,createDocument,createNode}=await import('../public/editor-v2/core/schema.js'),{defaultMotionKeyframes,patchMotionKeyframes,patchPageMotionChain}=await import('../public/editor-v2/core/motion-keyframes.js');
+ const p=createPage({id:'chain',name:'Chain',slug:'chain'}),root=p.nodes[p.rootId],ids=[];
+ for(const text of ['A','B']){const n=createNode('heading',{name:text,parentId:root.id,props:{text,level:2},metadata:{contentVersion:1}});n.metadata=patchMotionKeyframes(n,'desktop',defaultMotionKeyframes());root.children.push(n.id);p.nodes[n.id]=n;ids.push(n.id);}
+ p.metadata=patchPageMotionChain(p,'mobile',ids);const d=createDocument(p),row={id:p.id,slug:p.slug,title:p.name,description:'',published_slug:p.slug,published_title:p.name,published_description:'',published_content_json:JSON.stringify(d),content_json:'{}'};
+ assert.deepEqual(mapPage(row).content.metadata.motionChains,{version:1,mobile:ids});
+ for(const change of [m=>m.motionChains.mobile[1]='private-account-token',m=>m.motionChains.secret='private-account-token']){
+  const bad=structuredClone(d);change(bad.pages[p.id].metadata);const output=mapPage({...row,published_content_json:JSON.stringify(bad)});assert.deepEqual(output.content.metadata.motionChains,{version:0});assert.doesNotMatch(JSON.stringify(output),/private-account-token/);
+ }
+});

@@ -323,3 +323,16 @@ test('portable page template exports detach a same-site pinned component but nev
   wrapper.component.siteId='site-b';assert.throws(()=>createSavedTemplateTransfer(source,'site-a'),/kapcsolt elem/);
  }
 });
+
+test('causal page chains remap complete-page copies and portable templates to fresh local node IDs, never source references',async()=>{
+ const {defaultMotionKeyframes,patchMotionKeyframes,patchPageMotionChain}=await import('../core/motion-keyframes.js');
+ const {instantiateConflictDraftCopy}=await import('../core/editor-templates.js');
+ const page=createPage({id:'chain-source',name:'Forrás',slug:'forras'}),root=page.nodes[page.rootId],ids=[];
+ for(const text of ['Első','Második']){const n=createNode('heading',{name:text,parentId:root.id,props:{text,level:2},metadata:{contentVersion:1}});n.metadata=patchMotionKeyframes(n,'desktop',defaultMotionKeyframes());root.children.push(n.id);page.nodes[n.id]=n;ids.push(n.id);}
+ page.metadata=patchPageMotionChain(page,'mobile',ids);const document=createDocument(page,{modern:true});document.siteId='site-a';
+ const before=JSON.stringify(document),source={siteId:'site-a',schemaVersion:1,name:'Lánc',description:'Teszt',category:'page',document};
+ const transfer=createSavedTemplateTransfer(source,'site-a','portable'),imported=validateSavedTemplateTransfer(transfer,'site-b');
+ const copy=instantiateConflictDraftCopy(document,{siteId:'site-a',id:'copied',title:'Másolat',slug:'masolat'});
+ for(const d of [transfer.document,imported.document,copy]){const p=d.pages[d.activePageId],chain=p.metadata.motionChains.mobile;assert.equal(chain.length,2);assert.deepEqual(chain.map(id=>p.nodes[id].name),['Első','Második']);assert.ok(chain.every(id=>!ids.includes(id)));assertValidEditorDocument(d);}
+ assert.equal(JSON.stringify(document),before);
+});

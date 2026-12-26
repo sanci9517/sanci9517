@@ -68,13 +68,13 @@ export async function publishedSanciShell(env:Env,siteId:string):Promise<boolean
 
 const MAX_SANCI_FIXED_PAGE_BYTES=65536;
 const STATIC_SHELL_ASSETS=[
- '<link rel="stylesheet" href="/editor-v2/element-content.css?v=20261208-editor-d-function-v3&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1&next-type=v1&yts=C">',
- '<link rel="stylesheet" href="/editor-v2/motion-keyframes.css?v=20261208-editor-d-function-v3&yts=C">',
+ '<link rel="stylesheet" href="/editor-v2/element-content.css?v=20261208-editor-d-function-v3&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1&next-type=v1&yts=D">',
+ '<link rel="stylesheet" href="/editor-v2/motion-keyframes.css?v=20261208-editor-d-function-v3&yts=D">',
  '<link rel="stylesheet" href="/assets/sanci-native-route.css?v=20261205-route-shell-v1">',
  '<link rel="stylesheet" href="/editor-v2/sanci-site-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/sanci-static-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/schedule-compact.css?v=20261215-mobile-week-v1&creator-layout=v1">',
- '<script type="module" src="/assets/page-renderer.js?v=20261225-d06-live-state-v1&private-draft-media=v2&visitor-compare=v1&responsive-assets=v1&media-captions=v2&youtube-feed=v2&visitor-mode=v1&hydration=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&media-error=v1&checked-choice=v1&creator-forms=v1&yts=C"></script>'
+ '<script type="module" src="/assets/page-renderer.js?v=20261225-d06-live-state-v1&private-draft-media=v2&visitor-compare=v1&responsive-assets=v1&media-captions=v2&youtube-feed=v2&visitor-mode=v1&hydration=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&media-error=v1&checked-choice=v1&creator-forms=v1&yts=D"></script>'
 ].join('');
 /** Attach only inert published Page Model data to the repository-owned fixed
  * asset. Original main content, scripts and fallback chrome remain byte-for-

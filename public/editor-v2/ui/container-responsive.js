@@ -1,4 +1,4 @@
-import {normalizeContainerResponsive,DEFAULT_CONTAINER_RESPONSIVE,CONTAINER_RESPONSIVE_MODES,CONTAINER_RESPONSIVE_THRESHOLDS} from '../core/container-responsive.js?v=20261222-res013-font-registry-v2&yts=C';
+import {normalizeContainerResponsive,DEFAULT_CONTAINER_RESPONSIVE,CONTAINER_RESPONSIVE_MODES,CONTAINER_RESPONSIVE_THRESHOLDS} from '../core/container-responsive.js?v=20261222-res013-font-registry-v2&yts=D';
 const FIELD_HELP={
  measure:'Bekapcsolva ez a konténer lesz a gyermekei legközelebbi mérőszülője. A belső szélességet figyeli; a konténernek adj megfelelő szélességet.',
  threshold:'Ha a legközelebbi mérőszülő belső szélessége eléri vagy alulmúlja ezt a határt, az alábbi keskeny elrendezés lép életbe. Mérőszülő nélkül a normál eszköznézet marad.',

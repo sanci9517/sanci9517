@@ -4,15 +4,17 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {existsSync} from 'node:fs';
-import {chromium} from 'playwright';
+import {chromium,firefox,webkit} from 'playwright';
+const selected=process.env.MOTION_TEST_BROWSER||'chromium',engines={chromium,firefox,webkit};
+assert.ok(Object.hasOwn(engines,selected),'unsupported motion test engine');
 const publicDir=resolve(import.meta.dirname,'../../public');
 test('native published motion shares a bounded document lease across independent roots, clicks and scroll',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}section>div{height:20px}#gap{height:1100px}#target{height:120px}#tail{height:900px}</style><section id="one"></section><section id="two"></section><section id="decorations"><div class="visual-editor-node" data-node-id="word">Word</div><div class="visual-editor-node" data-node-id="outline"></div></section><div id="gap"></div><section id="three"><div id="target" class="visual-editor-node" data-node-id="target">scroll target</div></section><div id="tail"></div><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=C';
- import {mountPublishedTextReveal} from '/editor-v2/core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=C';
- import {mountPublishedSvgDraw} from '/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=C';
- import {renderOutlineIcon} from '/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=C';
+ import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=D';
+ import {mountPublishedTextReveal} from '/editor-v2/core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=D';
+ import {mountPublishedSvgDraw} from '/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=D';
+ import {renderOutlineIcon} from '/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=D';
  const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
  const releases=[],normal=defaultMotionKeyframes(),metadata=timeline=>({motionKeyframes:{version:1,desktop:timeline}});
  for(const id of ['one','two']){
@@ -32,7 +34,7 @@ test('native published motion shares a bounded document lease across independent
  const server=createServer(async(req,res)=>{const path=new URL(req.url,'http://127.0.0.1').pathname;if(path==='/')return res.writeHead(200,{'Content-Type':'text/html'}).end(fixture);if(path==='/boot.js')return res.writeHead(200,{'Content-Type':'text/javascript'}).end(bootstrap);
  if(!path.startsWith('/editor-v2/core/'))return res.writeHead(404).end();try{res.writeHead(200,{'Content-Type':'text/javascript'}).end(await readFile(resolve(publicDir,'.'+path)))}catch{return res.writeHead(404).end()}});
  await new Promise(done=>server.listen(0,'127.0.0.1',done));let browser;t.after(async()=>{try{await browser?.close()}finally{server.closeAllConnections();await new Promise(done=>server.close(done))}});
- browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ browser=await engines[selected].launch(selected==='chromium'?{executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']}:{headless:true});
  const page=await browser.newPage({viewport:{width:720,height:600},reducedMotion:'no-preference'});page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.ready);
  assert.equal(await page.evaluate(()=>window.limit),8);assert.equal(await page.evaluate(()=>window.count()),8);
@@ -53,4 +55,34 @@ test('native published motion shares a bounded document lease across independent
  assert.ok(await page.evaluate(()=>window.count())>=2);
  await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>window.count()===0);
  await page.evaluate(()=>{window.release(1);window.release(2);window.unmountDecor()});assert.deepEqual(errors,[]);
+});
+
+test('causal native chain requires admitted natural completion and never queues a saturated, hidden, detached or malformed successor',async t=>{
+ const fixture='<!doctype html><meta charset="utf-8"><style>section>div{height:25px}#gap{height:1200px}</style><section id="fill"></section><div id="gap"></div><section id="chain"></section><script type="module" src="/boot.js"></script>';
+ const bootstrap=`
+ import {mountPublishedMotionKeyframes,defaultMotionKeyframes} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=D';
+ const fill=document.getElementById('fill'),chain=document.getElementById('chain'),native=Element.prototype.animate;
+ window.log=[];Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();window.log.push(this.dataset.nodeId);return result};
+ const node=(id,trigger='on-load')=>({id,type:'heading',metadata:{motionKeyframes:{version:1,desktop:{...defaultMotionKeyframes(),trigger}}}});
+ function elements(root,ids){root.replaceChildren();for(const id of ids){const el=document.createElement('div');el.className='visual-editor-node';el.dataset.nodeId=id;el.textContent=id;root.append(el)}}
+ let unfill=()=>{},unchain=()=>{};
+ window.fill=()=>{unfill();let ids=Array.from({length:8},(_,i)=>'fill'+i);elements(fill,ids);unfill=mountPublishedMotionKeyframes(fill,{nodes:Object.fromEntries(ids.map(id=>[id,node(id)]))},'mobile');};
+ window.clearFill=()=>unfill();
+ window.mount=(mode='load')=>{unchain();window.log=[];elements(chain,['a','b','c']);const nodes=Object.fromEntries(['a','b','c'].map(id=>[id,node(id,mode==='view'&&id==='a'?'in-view':'on-load')]));if(mode==='hidden')chain.lastElementChild.hidden=true;if(mode==='css-hidden')chain.lastElementChild.style.visibility='hidden';let ids=mode==='invalid'?['a','missing']:['a','b','c'];unchain=mountPublishedMotionKeyframes(chain,{nodes,metadata:{motionChains:{version:1,mobile:ids}}},'mobile');};
+ window.finish=id=>chain.querySelector('[data-node-id="'+id+'"]').getAnimations()[0].finish();
+ window.cancel=id=>chain.querySelector('[data-node-id="'+id+'"]').getAnimations()[0].cancel();
+ window.detachFinish=id=>{const el=chain.querySelector('[data-node-id="'+id+'"]'),animation=el.getAnimations()[0];el.remove();animation.finish();};
+ window.ready=true;`;
+ const server=createServer(async(req,res)=>{const path=new URL(req.url,'http://127.0.0.1').pathname;if(path==='/')return res.writeHead(200,{'Content-Type':'text/html'}).end(fixture);if(path==='/boot.js')return res.writeHead(200,{'Content-Type':'text/javascript'}).end(bootstrap);if(!path.startsWith('/editor-v2/core/'))return res.writeHead(404).end();try{res.writeHead(200,{'Content-Type':'text/javascript'}).end(await readFile(resolve(publicDir,'.'+path)))}catch{return res.writeHead(404).end()}});
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));let browser;t.after(async()=>{try{await browser?.close()}finally{server.closeAllConnections();await new Promise(done=>server.close(done))}});
+ browser=await engines[selected].launch(selected==='chromium'?{executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']}:{headless:true});
+ const page=await browser.newPage({viewport:{width:720,height:600},reducedMotion:'no-preference'});page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.ready);
+ await page.evaluate(()=>{window.fill();window.mount();});assert.deepEqual(await page.evaluate(()=>window.log),[]);await page.evaluate(()=>window.clearFill());await page.waitForTimeout(100);assert.deepEqual(await page.evaluate(()=>window.log),[]);
+ await page.evaluate(()=>window.mount('view'));assert.deepEqual(await page.evaluate(()=>window.log),[]);await page.locator('[data-node-id="a"]').scrollIntoViewIfNeeded();await page.waitForFunction(()=>window.log.length===1);await page.evaluate(()=>window.finish('a'));await page.waitForFunction(()=>window.log.length===2);await page.evaluate(()=>window.cancel('b'));await page.waitForTimeout(50);assert.deepEqual(await page.evaluate(()=>window.log),['a','b']);
+ await page.evaluate(()=>window.mount('hidden'));await page.evaluate(()=>window.finish('a'));await page.waitForFunction(()=>window.log.length===2);await page.evaluate(()=>window.finish('b'));await page.waitForTimeout(50);assert.deepEqual(await page.evaluate(()=>window.log),['a','b']);
+ await page.evaluate(()=>window.mount('css-hidden'));await page.evaluate(()=>window.finish('a'));await page.waitForFunction(()=>window.log.length===2);await page.evaluate(()=>window.finish('b'));await page.waitForTimeout(50);assert.deepEqual(await page.evaluate(()=>window.log),['a','b']);
+ await page.evaluate(()=>{window.mount();window.detachFinish('a')});await page.waitForTimeout(50);assert.deepEqual(await page.evaluate(()=>window.log),['a']);
+ await page.evaluate(()=>window.mount('invalid'));assert.deepEqual(await page.evaluate(()=>window.log),[]);assert.equal(await page.locator('#chain').innerText(),'a\nb\nc');
+ assert.deepEqual(errors,[]);
 });

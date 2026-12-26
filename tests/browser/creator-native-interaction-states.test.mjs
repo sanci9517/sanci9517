@@ -178,6 +178,14 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
   const postBefore=[];const trackSeq=r=>{if(r.method()==='POST'&&new URL(r.url()).pathname==='/creator/'+f.slug+'/document')postBefore.push(r.url())};p.on('request',trackSeq);
   await seq.locator('[data-shared-motion-sequence-action="apply"]').click();const seqSummary=seq.locator('[data-shared-motion-track="'+f.sequenceB+'"] .shared-motion-track-summary');assert.match(await seqSummary.textContent(),/630 ms – 1630 ms/);
   await p.locator('#undo').click();assert.match(await seqSummary.textContent(),/0 ms – 1000 ms/);await p.locator('#redo').click();assert.match(await seqSummary.textContent(),/630 ms – 1630 ms/);p.off('request',trackSeq);assert.deepEqual(postBefore,[]);
+  // Causal chain is independent of the existing absolute mobile sequence.
+  await p.locator('.canvas-device-btn[data-device="tablet"]').click();await openInspector(p);
+  const chain=seq.locator('[data-shared-motion-chain-action="propose"]');await chain.click();
+  assert.equal(await seq.locator('[data-shared-motion-chain-rows] li').count(),2);
+  await seq.locator('[data-shared-motion-chain-action="apply"]').click();
+  await p.locator('#undo').click();await chain.click();assert.match(await seq.locator('[data-shared-motion-chain-status]').textContent(),/még nincs/);
+  await p.locator('#redo').click();await chain.click();assert.equal(await seq.locator('[data-shared-motion-chain-action="apply"]').isDisabled(),true);
+
   await p.locator('.canvas-device-btn[data-device="desktop"]').click();await select(p,f.image);
   // Plain authored heading: no-code word reveal desktop and grapheme
   // reveal mobile, independent responsive styles, original semantic text.
@@ -230,6 +238,11 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
   // inside the synthetic D1 fixture. No new hidden child can be saved.
   const path='/creator/'+f.slug+'/document?pageId='+f.pageId;
   const snapshot=(await (await direct(f.ctx,path)).json()).data;
+  assert.deepEqual(snapshot.page.document.pages[f.pageId].metadata.motionChains,{version:1,tablet:[f.sequenceA,f.sequenceB]});
+  const badChain=structuredClone(snapshot.page.document);badChain.pages[f.pageId].metadata.motionChains.tablet[1]='foreign-page-node';
+  const rejectedChain=await direct(f.ctx,path,'POST',{pageId:f.pageId,document:badChain,expectedVersion:snapshot.page.version,expectedLifecycleToken:snapshot.page.lifecycleToken,expectedOwnerUserId:snapshot.ownerUserId,publish:false});
+  assert.equal(rejectedChain.status,400);assert.equal((await rejectedChain.json()).error.code,'INVALID_MOTION_KEYFRAMES');
+
   const hidden=structuredClone(snapshot.page.document),hiddenPage=hidden.pages[f.pageId],child=hiddenPage.nodes[f.disclosure],originalParent=child.parentId;
   hiddenPage.nodes[originalParent].children=hiddenPage.nodes[originalParent].children.filter(id=>id!==child.id);hiddenPage.nodes[f.form].children.push(child.id);child.parentId=f.form;
   const payload={pageId:f.pageId,document:hidden,expectedVersion:snapshot.page.version,expectedLifecycleToken:snapshot.page.lifecycleToken,expectedOwnerUserId:snapshot.ownerUserId,publish:false};
@@ -253,6 +266,13 @@ test('EDT-039: actual two-Creator native disabled button, selected tab, media-er
  for(const f of fixtures){
   const row=await DB.prepare('SELECT published_content_json FROM pages WHERE id=? AND site_id=?').bind(f.pageId,f.siteId).first(),nodes=JSON.parse(row.published_content_json).pages[f.pageId].nodes;
   assert.equal(nodes[f.button].metadata.motionKeyframes.mobile.frames[1].offset,55);assert.equal(nodes[f.image].metadata.motionKeyframes.mobile.frames[1].offset,65);assert.equal(nodes[f.button].metadata.motionKeyframes.mobile.easing,f.springEasing);assert.equal(nodes[f.image].metadata.motionKeyframes.mobile.frames[0].segment.easing,'spring-snap');assert.equal(nodes[f.button].metadata.motionKeyframes.mobile.playback.speed,.75);assert.equal(nodes[f.image].metadata.motionKeyframes.mobile.playback.speed,.5);assert.equal(nodes[f.button].metadata.motionKeyframes.mobile.frames[1].label,'Button cue '+f.slug);assert.equal(nodes[f.image].metadata.motionKeyframes.mobile.frames[1].label,'Image cue '+f.slug);assert.equal(nodes[f.sequenceA].metadata.motionKeyframes.desktop.playback.speed,2);assert.equal(nodes[f.sequenceB].metadata.motionKeyframes.desktop.delay,0);assert.equal(nodes[f.sequenceB].metadata.motionKeyframes.mobile.delay,630);
+  assert.deepEqual(JSON.parse(row.published_content_json).pages[f.pageId].metadata.motionChains,{version:1,tablet:[f.sequenceA,f.sequenceB]});
+  const causal=await anon.newPage();await causal.setViewportSize({width:768,height:900});await causal.emulateMedia({reducedMotion:'no-preference'});
+  await causal.addInitScript(({a,b})=>{window.chainLog=[];const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);if([a,b].includes(this.dataset.nodeId)){window.chainLog.push({id:this.dataset.nodeId,event:'start'});result.finished.then(()=>window.chainLog.push({id:this.dataset.nodeId,event:'finish'}),()=>window.chainLog.push({id:this.dataset.nodeId,event:'cancel'}));}return result;};},{a:f.sequenceA,b:f.sequenceB});
+  assert.equal((await causal.goto(origin+'/'+f.slug)).status(),200);
+  await causal.waitForFunction(id=>window.chainLog?.some(x=>x.id===id&&x.event==='start'),f.sequenceB);
+  assert.deepEqual((await causal.evaluate(()=>window.chainLog)).slice(0,3),[{id:f.sequenceA,event:'start'},{id:f.sequenceA,event:'finish'},{id:f.sequenceB,event:'start'}]);
+  await causal.close();
   await pv.setViewportSize({width:390,height:900});assert.equal((await pv.goto(origin+'/'+f.slug)).status(),200);
   const sequenceTiming=await pv.waitForFunction(({a,b})=>{const first=document.querySelector('[data-node-id="'+a+'"]')?.getAnimations().find(x=>x.constructor.name==='Animation'),second=document.querySelector('[data-node-id="'+b+'"]')?.getAnimations().find(x=>x.constructor.name==='Animation');return first&&second?{first:[first.effect.getTiming().delay,first.effect.getTiming().duration],second:[second.effect.getTiming().delay,second.effect.getTiming().duration]}:null;},{a:f.sequenceA,b:f.sequenceB});assert.deepEqual(await sequenceTiming.jsonValue(),{first:[150,400],second:[630,1000]});
   const button=pv.locator('.visual-editor-node[data-node-id="'+f.button+'"]'),image=pv.locator('.visual-editor-node[data-node-id="'+f.image+'"]');
