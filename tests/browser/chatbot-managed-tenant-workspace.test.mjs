@@ -50,7 +50,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
     return route.fulfill({status:404});
    }
    const file=path==='/admin/chatbot'?'admin-tenant-chatbot.html':path.slice(1);
-   const valid=['admin-tenant-chatbot.html','assets/admin-tenant-home.css','admin-chatbot.css','assets/admin-tenant-chatbot.css','assets/admin-action-dialog.css','assets/admin-tenant-chatbot.js','assets/admin-chatbot-command-flow.js','assets/admin-chatbot-public-catalogue.js','assets/admin-chatbot-named-counters.js','assets/admin-chatbot-named-counters.css','admin-chatbot-simulator.js','assets/admin-tenant-chatbot-rewards.js','admin-managed-bot-registration.js','admin-chatbot-health.js'];if(!valid.includes(file))return route.fulfill({status:404});
+   const valid=['admin-tenant-chatbot.html','assets/admin-tenant-home.css','admin-chatbot.css','assets/admin-tenant-chatbot.css','assets/admin-action-dialog.css','assets/admin-tenant-chatbot.js','assets/admin-chatbot-command-flow.js','assets/admin-chatbot-public-catalogue.js','assets/admin-chatbot-named-counters.js','assets/admin-chatbot-named-counters.css','admin-chatbot-simulator.js','admin-chatbot-arguments.js','assets/admin-tenant-chatbot-rewards.js','admin-managed-bot-registration.js','admin-chatbot-health.js'];if(!valid.includes(file))return route.fulfill({status:404});
    return route.fulfill({status:200,body:await readFile(new URL(file,base),'utf8'),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
   });
   await page.goto(state.host+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);return page;
@@ -85,6 +85,12 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].counterMutation,undefined);assert.ok(requests.slice(mutationBefore).every(r=>r.action==='named-counters'&&r.method==='GET'));assert.equal(a.draft.commands[0].counterMutation,undefined);
  await pageA.locator('#reload').click();await pageA.waitForFunction(()=>!document.getElementById('save').disabled&&JSON.parse(document.getElementById('draft').value).commands[0].template==='Alice private');
 
+ // Native UTC picker stores an exact fixed target in a disabled local draft.
+ await pageA.locator('#tenant-command-open').click();await pageA.locator('#tenant-command-trigger').fill('countdown_local');await pageA.locator('#tenant-command-template').fill('Hátra: {{time.until}}');await pageA.locator('#tenant-add-command').click();
+ const timeCard=pageA.locator('#tenant-command-list article').last();const timePanel=timeCard.locator('.command-time-target');await timePanel.locator('summary').click();
+ await timePanel.getByLabel('Rögzített célidő UTC').fill('2026-12-31T23:59');await timePanel.getByRole('button',{name:'Célidő alkalmazása a piszkozatban'}).click();
+ const temporal=JSON.parse(await pageA.locator('#draft').inputValue()).commands.at(-1);assert.equal(temporal.timeTarget,'2026-12-31T23:59:00Z');assert.equal(temporal.enabled,false);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands.length,1);assert.equal(a.draft.commands.length,1);
+ await pageA.locator('#reload').click();await pageA.waitForFunction(()=>!document.getElementById('save').disabled&&JSON.parse(document.getElementById('draft').value).commands.length===1);
  const optInA=pageA.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'}),optInB=pageB.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'});
  assert.equal(await optInA.isChecked(),false);assert.equal(await optInB.isChecked(),false);
  const beforePublic=requests.length;await optInA.click();assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,true);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].publicListed,undefined);

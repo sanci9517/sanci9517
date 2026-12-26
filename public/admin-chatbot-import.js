@@ -8,7 +8,7 @@
  * This module never executes provider variables, reads credentials, accesses
  * the network, mutates the current draft or enables an imported command.
  */
-import { normalizeCommandArgumentPolicy, argumentPolicyTemplateCompatible } from "./admin-chatbot-arguments.js?v=9-public-aggregate";
+import { normalizeCommandArgumentPolicy, argumentPolicyTemplateCompatible } from "./admin-chatbot-arguments.js?v=10-temporal";
 
 export const MAX_CHATBOT_IMPORT_BYTES = 65536;
 const MAX_COMMANDS = 200;
@@ -320,7 +320,7 @@ const PORTABLE_VERSIONS = [1,2,3];
 const PORTABLE_COMMAND_KEYS = ["trigger","aliases","category","tags","availability","roles","globalCooldownSeconds","userCooldownSeconds","replyMode","template","locale"];
 const PORTABLE_ROLES = ["viewer","owner","moderator","subscriber","vip","founder"];
 const PORTABLE_MOD_ROLES = ["broadcaster","moderator","subscriber","vip","regular"];
-const PORTABLE_VARIABLES = new Set(["clock.utc_date","clock.utc_time","clock.utc_iso","clock.unix_seconds","clock.budapest_date","clock.budapest_time","user.display_name","user.roles","user.login","user.id","channel.id","command.invoked","commands.public","args.text","args.count","args.mention","channel.name","channel.followers","channel.subscribers","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human","random.choice","random.dice","random.number","math.add","math.sub","math.mul","math.div","text.repeat","math.round","text.url_encode","text.url_decode",...Array.from({length:10},(_,i)=>"args["+i+"]")]);
+const PORTABLE_VARIABLES = new Set(["clock.utc_date","clock.utc_time","clock.utc_iso","clock.unix_seconds","clock.budapest_date","clock.budapest_time","time.until","time.since","user.display_name","user.roles","user.login","user.id","channel.id","command.invoked","commands.public","args.text","args.count","args.mention","channel.name","channel.followers","channel.subscribers","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human","random.choice","random.dice","random.number","math.add","math.sub","math.mul","math.div","text.repeat","math.round","text.url_encode","text.url_decode",...Array.from({length:10},(_,i)=>"args["+i+"]")]);
 const PORTABLE_RULE_FIELDS = {
   caps:{minLetters:[3,500],minPercent:[50,100]},repetition:{minRun:[3,500]},symbol:{minCharacters:[3,500],minPercent:[50,100]},emote:{minEmotes:[2,500]},
   flood:{windowSeconds:[2,300],minMessages:[2,101]},duplicate:{windowSeconds:[2,300],minMessages:[2,101]},long:{maxCharacters:[1,500]}
@@ -368,6 +368,7 @@ function pCommand(raw,prefix,source,version){
   if(!anyOf||!allOf||!noneOf||allOf.some(r=>noneOf.includes(r))||anyOf.length&&anyOf.every(r=>noneOf.includes(r)))return null;
   const availability=raw.availability===undefined?"always":raw.availability,replyMode=raw.replyMode===undefined?"chat":raw.replyMode,globalCooldownSeconds=raw.globalCooldownSeconds===undefined?0:raw.globalCooldownSeconds,userCooldownSeconds=raw.userCooldownSeconds===undefined?0:raw.userCooldownSeconds,locale=raw.locale===undefined?"hu":raw.locale,template=pTemplate(raw.template,PORTABLE_VARIABLES);
   if(!["always","live","offline"].includes(availability)||!["chat","reply"].includes(replyMode)||!inRange(globalCooldownSeconds,86400)||!inRange(userCooldownSeconds,86400)||typeof locale!=="string"||! /^[a-z]{2}(?:-[A-Z]{2})?$/u.test(locale)||!template||availability==="offline"&&template.names.some(n=>n.startsWith("stream.")))return null;
+  if(template.names.some(n=>n==="time.until"||n==="time.since")&&(template.names.some(n=>n!=="time.until"&&n!=="time.since")||availability!=="always"))return null;
   // V2 explicitly declares the argument contract: null = legacy free input,
   // object = exact typed contract (including zero permitted fields). A source
   // record with an explicitly malformed policy must never become legacy.

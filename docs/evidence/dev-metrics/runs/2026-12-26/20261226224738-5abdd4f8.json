@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226224738-5abdd4f8",
+  "task": "BR03-temporal-coordinated-verification",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T22:47:38.426Z",
+  "finished_at": "2026-12-26T22:54:38.559Z",
+  "wall_seconds": 420,
+  "paused_seconds": 0,
+  "measured_seconds": 420,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Coordinated verification of exact temporal command source against independently published Editor parent; no Editor source overwritten.",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-event-temporal-calculations.md"
+  ],
+  "checks": "backend813; Workerd14; browser164+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "915e23981ca251d6b63abf288395c917920d63a9",
+  "finished_revision": "985710ff382668ce6edbb19482d3668de429253c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

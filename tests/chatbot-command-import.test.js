@@ -575,3 +575,19 @@ test('owner-only named counter mutation cannot be exported or imported across si
   const forged={...result.bundle,commands:[{...result.bundle.commands[0],counterMutation:command.counterMutation}]};const preview=previewChatbotPortableImport(JSON.stringify(forged),structuredClone(emptyDraft));assert.equal(preview.ok,true);assert.equal(preview.additions.commands.length,0);
  }
 });
+
+test('temporal literal-argument command portable disabled, fixed UTC target excluded rather than silently changed',async()=>{
+ const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const {createChatbotPortableBundle,previewChatbotPortableImport}=await import('../public/admin-chatbot-import.js');
+ const source={...structuredClone(emptyDraft),commands:[{id:'dynamic',trigger:'date',template:'Hátra: {{time.until}}',enabled:true},{id:'fixed',trigger:'event',template:'Hátra: {{time.until}}',enabled:true,timeTarget:'2027-01-01T00:00:00Z'}]};
+ for(const version of [1,2,3]){
+  const result=createChatbotPortableBundle(source,{version});assert.equal(result.ok,true);assert.equal(result.bundle.commands.length,1);assert.equal(result.bundle.commands[0].trigger,'date');assert.doesNotMatch(result.text,/timeTarget|2027-01-01/);
+  const preview=previewChatbotPortableImport(result.text,structuredClone(emptyDraft));assert.equal(preview.ok,true);assert.equal(preview.additions.commands[0].enabled,false);
+ }
+});
+
+test('temporal portable module loads the same argument-policy dialect as both admin shells',async()=>{
+ const fs=await import('node:fs/promises');
+ const sources=await Promise.all(['public/admin-chatbot-import.js','public/admin-chatbot.js','public/assets/admin-tenant-chatbot.js'].map(x=>fs.readFile(new URL('../'+x,import.meta.url),'utf8')));
+ for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=10-temporal/);
+});

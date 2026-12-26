@@ -5,3 +5,6 @@ export function argumentPolicyTemplateCompatible(policy:CommandArgumentPolicy,na
 export function checkCommandArgumentPolicy(raw:unknown,argsText:unknown):{ok:true}|{ok:false;reason:"invalid-policy"|"missing"|"extra"|"type";index?:number};
 export function commandArgumentSample(raw:unknown):string|null;
 export function commandArgumentSummary(raw:unknown):string;
+export const CHATBOT_TEMPORAL_VARIABLES: readonly ["time.until","time.since"];
+export function normalizeChatbotTimeTarget(raw:unknown):string|null;
+export function renderChatbotTemporal(name:string,eventMs:unknown,target:unknown):string|null;

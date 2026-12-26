@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226223803-f4d17f01",
+  "task": "BR03-temporal-final-verification",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T22:38:03.840Z",
+  "finished_at": "2026-12-26T22:45:29.884Z",
+  "wall_seconds": 446,
+  "paused_seconds": 0,
+  "measured_seconds": 446,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Final gate verification only: event-local countdown and elapsed time, strict explicit date policy, both draft-only interfaces and synchronized portable ES module.",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-event-temporal-calculations.md"
+  ],
+  "checks": "backend813; Workerd14; browser164+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "f4317b5caf653a3fd97d4c50c4ab2f35c27dc8f5",
+  "finished_revision": "d090f4905a3fcc670fa3686ff9d4443d95fc4253",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

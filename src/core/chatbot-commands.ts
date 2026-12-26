@@ -10,7 +10,7 @@
 import {CHATBOT_COMMAND_CLOCK_VARIABLES,chatbotCommandClockVariable,resolveChatbotCommandClock} from "./chatbot-command-clock";
 import {CHATBOT_CALCULATION_VARIABLES,isChatbotCalculationVariable,chatbotRandomRange,renderChatbotCalculation} from "./chatbot-calculations";
 import {exactChatbotStreamTitle} from "./chatbot-stream-title";
-import {normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,checkCommandArgumentPolicy,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
+import {CHATBOT_TEMPORAL_VARIABLES,normalizeChatbotTimeTarget,renderChatbotTemporal,normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,checkCommandArgumentPolicy,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
 const MAX_COMMANDS = 200;
 const MAX_ALIASES = 10;
 const MAX_ARGUMENTS = 10;
@@ -61,6 +61,8 @@ export type ChatbotCommand = {
   counterBinding?: {counterId:string;discloseToChat:true};
   /** Explicit owner-only fixed operation; the signed managed runtime is separately gated. */
   counterMutation?: {counterId:string;operation:"add"|"sub"|"set"|"reset";argument:number|null;confirmed:true};
+  /** Optional canonical UTC target for event-local time.until/time.since. */
+  timeTarget?:string;
 };
 export type ChatbotConfig = {
   siteId: string;
@@ -148,7 +150,7 @@ export type ChatbotDecision =
 const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
-  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES, ...CHATBOT_PUBLIC_AGGREGATE_VARIABLES, "counter.value",
+  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES, ...CHATBOT_TEMPORAL_VARIABLES, ...CHATBOT_PUBLIC_AGGREGATE_VARIABLES, "counter.value",
   "user.display_name", "user.roles", "user.login", "user.id", "channel.id", "command.invoked", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human",
   "site.url", "points.balance", "command.count", "commands.public", "schedule.next", "random.choice", "random.dice"
 ]);
@@ -344,7 +346,7 @@ function readTags(value: unknown): string[] | null {
 const CONFIG_KEYS = ["siteId", "platform", "channelId", "botUserId", "revision", "enabled", "prefix", "automationUserIds", "commands"];
 const COMMAND_KEYS = [
   "id", "trigger", "aliases", "category", "tags", "enabled", "availability", "roles",
-  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed", "counterBinding", "counterMutation"
+  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed", "counterBinding", "counterMutation", "timeTarget"
 ];
 
 /**
@@ -462,6 +464,10 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         aliases.length!==0||!trigger||chatbotSubcommand(trigger)||!roles||roles.ownerBypass||roles.anyOf.length!==1||roles.anyOf[0]!=="owner"||roles.allOf.length||roles.noneOf.length)fail("INVALID_COUNTER_MUTATION",path+".counterMutation");
       else counterMutation={counterId:m.counterId as string,operation:m.operation as "add"|"sub"|"set"|"reset",argument:m.argument as number|null,confirmed:true};
     }
+    const temporalNames=chatbotTemplateVariableNames(template);
+    const needsTemporal=CHATBOT_TEMPORAL_VARIABLES.some(name=>temporalNames.has(name));
+    const timeTarget=item.timeTarget===undefined?undefined:normalizeChatbotTimeTarget(item.timeTarget);
+    if((needsTemporal||item.timeTarget!==undefined)&&(!needsTemporal||item.timeTarget!==undefined&&!timeTarget||[...temporalNames].some(n=>!(CHATBOT_TEMPORAL_VARIABLES as readonly string[]).includes(n))||pointsCost!==0||actionRef!==null||replyMode==="none"||availability!=="always"||item.argumentPolicy!==undefined||counterBinding||counterMutation||!trigger||chatbotSubcommand(trigger)))fail("INVALID_TEMPORAL_COMMAND",path+".timeTarget");
     if (item.publicListed !== undefined && typeof item.publicListed !== "boolean") fail("INVALID_PUBLIC_LISTING", path + ".publicListed");
     const locale = item.locale === undefined ? "hu" : item.locale;
     if (typeof locale !== "string" || !LOCALE.test(locale)) fail("INVALID_LOCALE", path + ".locale");
@@ -471,7 +477,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         id: id!, trigger: trigger!, aliases, category: category!, tags: tags!, enabled: item.enabled !== false,
         availability: availability as ChatbotAvailability, roles: roles!,
         globalCooldownSeconds: globalCooldownSeconds!, userCooldownSeconds: userCooldownSeconds!, pointsCost: pointsCost!,
-        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{}), ...(counterBinding?{counterBinding}:{}), ...(counterMutation?{counterMutation}:{})
+        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{}), ...(counterBinding?{counterBinding}:{}), ...(counterMutation?{counterMutation}:{}), ...(timeTarget?{timeTarget}:{})
       });
     }
   }
@@ -498,7 +504,8 @@ function rolesMatch(predicate: ChatbotRolePredicate, roles: Set<ChatbotRole>): b
     predicate.noneOf.every(role => !roles.has(role));
 }
 
-function templateValue(name: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig): string | null {
+function templateValue(name: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig,timeTarget?:string): string | null {
+  if((CHATBOT_TEMPORAL_VARIABLES as readonly string[]).includes(name))return timeTarget&&parsed.argsText!==""?null:renderChatbotTemporal(name,event.occurredAtMs,timeTarget??parsed.argsText);
   if(name==="commands.public")return config&&config.siteId===event.siteId&&config.channelId===event.channelId&&config.platform===event.platform?renderPublicChatbotCommandNames(config):null;
   if (chatbotCommandClockVariable(name)) return resolveChatbotCommandClock(name,event.occurredAtMs);
   if (name === "user.display_name") return safeText(event.displayName, 1, 80);
@@ -555,12 +562,12 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
 }
 type TemplateRenderResult = { ok: true; message: string } | { ok: false; reason: "TEMPLATE_INVALID" | "TEMPLATE_VARIABLE_UNAVAILABLE" | "REPLY_INVALID" };
 /** Single substitution pass. User text that contains {{...}} stays literal. */
-export function renderChatbotTemplate(template: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig): TemplateRenderResult {
+export function renderChatbotTemplate(template: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig,timeTarget?:string): TemplateRenderResult {
   const parts = parseTemplate(template);
   if (parts === null) return { ok: false, reason: "TEMPLATE_INVALID" };
   let output = "";
   for (const part of parts) {
-    const chunk = "literal" in part ? part.literal : templateValue(part.variable, event, parsed, ctx,config);
+    const chunk = "literal" in part ? part.literal : templateValue(part.variable, event, parsed, ctx,config,timeTarget);
     if (chunk === null) return { ok: false, reason: "TEMPLATE_VARIABLE_UNAVAILABLE" };
     output += chunk;
     if (output.length > MAX_MESSAGE_CODEPOINTS * 2) return { ok: false, reason: "REPLY_INVALID" };
@@ -637,7 +644,7 @@ export function evaluateChatbotCommand(rawConfig: unknown, event: ChatbotCommand
 
   let message: string | undefined;
   if (command.template !== null && command.replyMode !== "none") {
-    const rendered = renderChatbotTemplate(command.template, event, parsed, ctx,config);
+    const rendered = renderChatbotTemplate(command.template, event, parsed, ctx,config,command.timeTarget);
     if (!rendered.ok) return blocked(rendered.reason);
     message = rendered.message;
   }

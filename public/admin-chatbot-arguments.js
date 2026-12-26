@@ -29,7 +29,7 @@ export function normalizeCommandArgumentPolicy(raw){
 export function argumentPolicyTemplateCompatible(policy,names){
  if(!policy)return false;
  return [...names].every(n=>{
-  if(n==='random.choice'||['text.repeat','text.url_encode','text.url_decode'].includes(n))return false;
+  if(n==='random.choice'||['text.repeat','text.url_encode','text.url_decode','time.until','time.since'].includes(n))return false;
   if(n==='math.round'){const [value,precision]=policy.fields;return policy.fields.length===2&&value?.kind==='word'&&value.required&&value.maxLength<=18&&precision?.kind==='integer'&&precision.required&&precision.min>=0&&precision.max<=6;}
   if(n==='random.number'||['math.add','math.sub','math.mul','math.div'].includes(n))return policy.fields.length===2&&policy.fields.every(f=>f.kind==='integer'&&f.required);
   if(n==='args.mention')return policy.fields[0]?.required===true;
@@ -64,7 +64,7 @@ export function commandArgumentSummary(raw){
  if(!p.fields.length)return 'Nem fogad paramétert.';
  return p.fields.map((f,i)=>'#'+(i+1)+' '+labels[f.kind]+' ('+(f.required?'kötelező':'opcionális')+')').join(' · ');
 }
-const knownTemplateNames=new Set(['clock.utc_date','clock.utc_time','clock.utc_iso','clock.unix_seconds','clock.budapest_date','clock.budapest_time','user.display_name','user.roles','user.login','user.id','channel.id','command.invoked','commands.public','channel.name','channel.followers','channel.subscribers','args.text','args.count','args.mention','stream.game','stream.title','stream.category_id','stream.uptime','stream.uptime_human','site.url','points.balance','command.count','schedule.next','random.choice','random.dice','random.number','math.add','math.sub','math.mul','math.div','text.repeat','math.round','text.url_encode','text.url_decode']);
+const knownTemplateNames=new Set(['clock.utc_date','clock.utc_time','clock.utc_iso','clock.unix_seconds','clock.budapest_date','clock.budapest_time','time.until','time.since','user.display_name','user.roles','user.login','user.id','channel.id','command.invoked','commands.public','channel.name','channel.followers','channel.subscribers','args.text','args.count','args.mention','stream.game','stream.title','stream.category_id','stream.uptime','stream.uptime_human','site.url','points.balance','command.count','schedule.next','random.choice','random.dice','random.number','math.add','math.sub','math.mul','math.div','text.repeat','math.round','text.url_encode','text.url_decode']);
 const namesForTemplate=text=>{
  if(typeof text!=='string'||text.length>4000||CONTROL.test(text)||!text.trim())return null;
  text=text.normalize('NFC');if([...text].length>2000)return null;
@@ -147,4 +147,48 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
   draw();
  });
  root.append(box);return root;
+}
+
+/** Strict ISO civil date plus explicit UTC offset. No locale parsing, DST
+ * guesses, rollovers, leap seconds, ambiguous -00:00 or ambient clock. */
+export function normalizeChatbotTimeTarget(raw){
+ if(typeof raw!=="string"||raw.length>35)return null;
+ const m=/^(19[7-9][0-9]|20[0-9]{2}|2100)-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?(Z|[+-](?:0[0-9]|1[0-4]):[0-5][0-9])$/u.exec(raw);
+ if(!m)return null;
+ const y=Number(m[1]),month=Number(m[2]),day=Number(m[3]),hour=Number(m[4]),minute=Number(m[5]),second=Number(m[6]??0),zone=m[7];
+ const local=Date.UTC(y,month-1,day,hour,minute,second),check=new Date(local);
+ if(check.getUTCFullYear()!==y||check.getUTCMonth()!==month-1||check.getUTCDate()!==day||check.getUTCHours()!==hour||check.getUTCMinutes()!==minute||check.getUTCSeconds()!==second)return null;
+ let offset=0;
+ if(zone!=="Z"){const h=Number(zone.slice(1,3)),min=Number(zone.slice(4,6));if(h===14&&min!==0||zone==="-00:00")return null;offset=(zone[0]==="-"?-1:1)*(h*60+min);}
+ const epoch=local-offset*60000;
+ if(!Number.isSafeInteger(epoch)||epoch<0||epoch>=Date.UTC(2101,0,1))return null;
+ return new Date(epoch).toISOString().slice(0,19)+"Z";
+}
+export const CHATBOT_TEMPORAL_VARIABLES=Object.freeze(["time.until","time.since"]);
+export function renderChatbotTemporal(name,eventMs,target){
+ if(!CHATBOT_TEMPORAL_VARIABLES.includes(name)||!Number.isSafeInteger(eventMs)||eventMs<0||eventMs>=Date.UTC(2101,0,1))return null;
+ const iso=normalizeChatbotTimeTarget(target);if(!iso)return null;
+ const delta=Date.parse(iso)-eventMs;
+ if(name==="time.until"&&delta<0)return "lejárt";
+ if(name==="time.since"&&delta>0)return "még nem kezdődött";
+ let seconds=name==="time.until"?Math.ceil(delta/1000):Math.floor(-delta/1000);
+ const d=Math.floor(seconds/86400);seconds%=86400;const h=Math.floor(seconds/3600);seconds%=3600;const m=Math.floor(seconds/60);seconds%=60;
+ return [d?d+" nap":"",h?h+" óra":"",m?m+" perc":"",seconds||!d&&!h&&!m?seconds+" mp":""].filter(Boolean).join(" ");
+}
+/** The optional fixed target belongs to a disabled/unpublished draft until
+ * the ordinary Save/Activate workflow. UTC uses a native date-time picker. */
+export function mountCommandTimeTargetEditor(doc,{context,apply,notify}){
+ const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const root=el("details");root.className="bot-panel command-time-target";
+ const title=el("summary","Rögzített vissza- vagy előreszámlálási időpont");const note=el("p","A célidő UTC-ben értendő. Rögzített cél esetén a nézőnek nem kell dátumot megadnia; nélküle egy pontos ISO időpontot kell írnia a parancs után.");
+ const input=el("input");input.type="datetime-local";input.step="1";input.min="1970-01-01T00:00:00";input.max="2100-12-31T23:59:59";input.setAttribute("aria-label","Rögzített célidő UTC");
+ const set=el("button","Célidő alkalmazása a piszkozatban");set.type="button";const clear=el("button","Rögzített célidő eltávolítása");clear.type="button";const state=el("p");state.setAttribute("role","status");
+ root.append(title,note,input,set,clear,state);let original=null;
+ root.addEventListener("toggle",()=>{if(!root.open)return;original=context();input.value=original?.target?.replace(/Z$/u,"")??"";clear.disabled=!original?.target;state.textContent=original?.target?"Rögzített UTC cél: "+original.target:"A néző egy pontos időpontot adhat meg."});
+ function change(target){
+  if(!original||!root.open)return;
+  try{const current=context();if(!current||current.snapshot!==original.snapshot)throw Error("A parancs megváltozott. Nyisd meg újra.");apply(original,target);notify("A célidő módosult a helyi piszkozatban. Még nincs mentve.");}catch(e){state.textContent=e.message||"A célidő nem módosítható.";}
+ }
+ set.onclick=()=>{const normalized=normalizeChatbotTimeTarget(input.value+"Z");if(!normalized){state.textContent="Érvényes UTC dátum és idő szükséges.";return;}change(normalized);};clear.onclick=()=>change(null);
+ return root;
 }

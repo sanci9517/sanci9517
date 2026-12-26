@@ -616,3 +616,39 @@ test('BR-04 actual signed Worker owner-only counter mutation, atomic effect and 
  assert.deepEqual((await rows(db,"SELECT site_id,value FROM chatbot_named_counter_history WHERE operation='add' ORDER BY site_id")).map(r=>[r.site_id,r.value]),[[a.site,2],[b.site,22]]);
  assert.equal((await holdRows(db)).length,0);
 });
+
+test('BR-03 actual signed Worker temporal calculations use exact event clock, fixed target and explicit argument',{skip:!bundle,timeout:60000},async t=>{
+ const calls=[],sends=[];
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ const now=Math.floor(Date.now()/1000)*1000,iso=ms=>new Date(ms).toISOString().slice(0,19)+'Z',stamp=new Date(now).toISOString();
+ for(const [i,tenant] of tenants.entries()){
+  const draft={...emptyDraft,commands:[{id:'date',trigger:'date',template:'Hátra: {{time.until}}',enabled:true,timeTarget:iso(now+(i+1)*86400000)},{id:'elapsed',trigger:'elapsed',template:'Eltelt: {{time.since}}',enabled:true}]};
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ }
+ // The signed provider timestamp must be after activation. Anchor target and
+ // event to a fresh exact second after both releases, then derive expected
+ // duration with the actual signed timestamp instead of wall processing.
+ const at=Date.now(),ts=new Date(at).toISOString();
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:'!date',id:'time-collision',timestamp:ts})).status,204);await terminal(db,tenant.site,'time-collision','sent');assert.equal((await signed(mf,tenant,{text:'!elapsed '+iso(at-86400000),id:'elapsed-collision',timestamp:ts})).status,204);await terminal(db,tenant.site,'elapsed-collision','sent');}
+ const expected=seconds=>{const d=Math.floor(seconds/86400);seconds%=86400;const h=Math.floor(seconds/3600);seconds%=3600;const m=Math.floor(seconds/60);seconds%=60;return [d?d+' nap':'',h?h+' óra':'',m?m+' perc':'',seconds||!d&&!h&&!m?seconds+' mp':''].filter(Boolean).join(' ');};
+ assert.deepEqual(sends,[['100','Hátra: '+expected(Math.ceil((now+86400000-at)/1000))],['100','Eltelt: 1 nap'],['101','Hátra: '+expected(Math.ceil((now+172800000-at)/1000))],['101','Eltelt: 1 nap']]);
+ for(const tenant of tenants){for(const [i,text] of ['!date 2027-01-01T00:00Z','!elapsed 2026-02-29T00:00Z','!elapsed 2026-03-29T02:30'].entries())assert.equal((await signed(mf,tenant,{text,id:'bad-time-'+i})).status,204);}
+ assert.equal(sends.length,4);assert.equal(calls.some(c=>/streams|schedule/u.test(c)),false);assert.equal((await holdRows(db)).length,0);
+});
