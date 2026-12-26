@@ -4,7 +4,7 @@
  * The caller must pass the existing managed command receipt/final-send fence
  * before any provider effect. No private bot runs, outbox, provider grant,
  * arbitrary message text, viewer ID template, or state mutation is added. */
-import {compileChatbotFlow,planChatbotFlow,type ChatbotFlowConfig,type FlowVariable} from "./chatbot-flows";
+import {compileChatbotFlow,planChatbotFlow,CHATBOT_WORKSPACE_FLOW_LIMIT,type ChatbotFlowConfig,type FlowVariable} from "./chatbot-flows";
 import {chatbotKeywordCandidates} from "./chatbot-keywords";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
 import {CHATBOT_POINTS_BALANCE_LIMIT} from "./chatbot-loyalty";
@@ -148,7 +148,7 @@ function signedVariables(evt:TwitchChatbotInboundEvent,pointsBalance?:number):Pa
  * not user-supplied preview/identity data. */
 export function matchManagedKeywordRule(rules:readonly ManagedKeywordRule[],prefix:string,event:TwitchChatbotInboundEvent,binding:RuntimeBinding,now:number):ManagedKeywordRule|undefined{
  try{
-  if(!Array.isArray(rules)||rules.length>20||typeof prefix!=="string"||!prefix||!event||event.verified!==true||event.platform!=="twitch"||
+  if(!Array.isArray(rules)||rules.length>CHATBOT_WORKSPACE_FLOW_LIMIT||typeof prefix!=="string"||!prefix||!event||event.verified!==true||event.platform!=="twitch"||
    event.siteId!==binding.siteId||event.channelId!==binding.channelId||!USER_ID.test(event.userId)||event.userId===binding.botUserId||binding.automationUserIds.includes(event.userId)||
    (event.sourceChannelId!==null&&event.sourceChannelId!==binding.channelId)||!EVENT_ID.test(event.messageId)||
    !Number.isSafeInteger(now)||!Number.isSafeInteger(event.occurredAtMs)||event.occurredAtMs<0||event.occurredAtMs>now||now-event.occurredAtMs>=60000||

@@ -1,7 +1,7 @@
 import {compileChatbotConfig,evaluateChatbotCommand,resolveChatbotCommand,chatbotCommandRoot,chatbotSubcommand,simulationChatbotVariables,chatbotChoiceOptions,type ChatbotConfig,type ChatbotCommandEvent} from "./chatbot-commands";
 import {normalizeChatbotTimer,decideChatbotTimerRun,type ChatbotTimer} from "./chatbot-timers";
 import {normalizeChatbotModerationPolicy,evaluateChatbotModeration,chatbotModerationRolesFromBadges,type ChatbotModerationPolicy} from "./chatbot-moderation";
-import {compileChatbotFlow,planChatbotFlow} from "./chatbot-flows";
+import {compileChatbotFlow,planChatbotFlow,CHATBOT_WORKSPACE_FLOW_LIMIT} from "./chatbot-flows";
 import {normalizeChatbotLoyaltyPolicy,disabledChatbotLoyaltyPolicy,adjustChatbotPoints,CHATBOT_POINTS_BALANCE_LIMIT,CHATBOT_POINTS_KIND,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 import {normalizeChatbotViewerRewardsPolicy,disabledChatbotViewerRewardsPolicy,CHATBOT_VIEWER_REWARD_TRIGGERS,type ChatbotViewerRewardsPolicy} from "./chatbot-viewer-rewards";
 import type {Env} from "../types/env";
@@ -22,7 +22,7 @@ export function compileDraft(raw:unknown,identity:BotIdentity,revision:number):{
  if(!record(raw)||Object.keys(raw).some(k=>!["prefix","commands","timers","moderation","flows","loyalty","viewerRewards"].includes(k)))return {ok:false,errors:["INVALID_DRAFT"]};
  const command=compileChatbotConfig({...identity,platform:"twitch",revision,enabled:true,prefix:raw.prefix,commands:raw.commands});
  if(!command.ok)return {ok:false,errors:command.errors};
- if(!Array.isArray(raw.timers)||raw.timers.length>30||!Array.isArray(raw.flows)||raw.flows.length>20||!record(raw.moderation))return {ok:false,errors:["INVALID_MODULES"]};
+ if(!Array.isArray(raw.timers)||raw.timers.length>30||!Array.isArray(raw.flows)||raw.flows.length>CHATBOT_WORKSPACE_FLOW_LIMIT||!record(raw.moderation))return {ok:false,errors:["INVALID_MODULES"]};
  const timers=raw.timers.map(t=>record(t)?normalizeChatbotTimer({...t,revision,channelId:identity.channelId}):null);
  if(timers.some(t=>!t)||new Set(timers.map(t=>t?.id)).size!==timers.length)return {ok:false,errors:["INVALID_TIMERS"]};
  const moderation=normalizeChatbotModerationPolicy({...raw.moderation,siteId:identity.siteId,broadcasterId:identity.channelId,revision});

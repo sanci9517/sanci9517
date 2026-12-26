@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226192908-7c784575",
+  "task": "49.7.C-workspace-flow-capacity",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T19:29:08.289Z",
+  "finished_at": "2026-12-26T19:33:42.391Z",
+  "wall_seconds": 274,
+  "paused_seconds": 0,
+  "measured_seconds": 274,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Expand bounded chatbot workspace to 40; actual two-tenant Worker and no-code tests PASS",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-chatbot-flow-capacity.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "090b74140f3762973ebc7c5116608366bab1a1db",
+  "finished_revision": "090b74140f3762973ebc7c5116608366bab1a1db",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

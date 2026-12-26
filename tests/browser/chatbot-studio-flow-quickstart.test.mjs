@@ -11,7 +11,7 @@ function compile(draft){
 async function launch(t,existing=[]){
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],errors=[];page.on("pageerror",error=>errors.push(error.message));
- const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css|assets\/admin-action-dialog\.css)$/;
+ const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css|assets\/(?:admin-action-dialog\.css|admin-chatbot-command-flow\.js))$/;
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.startsWith("/api/admin/chatbot/")){
@@ -46,8 +46,8 @@ test("flow quick start validates literal keywords and event responses, previews 
  await quick.getByRole("button",{name:"Twitch-eseménykapcsolatok"}).click();assert.equal(await page.locator("#bot-events-tab").getAttribute("aria-selected"),"true");assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
 test("flow quick start reports capacity and does not replace existing flows",async t=>{
- const existing=Array.from({length:20},(_,i)=>({schemaVersion:1,id:"flow"+i,enabled:false,trigger:{kind:"chat.keyword",reference:"keyword"+i},entry:"node"+i,nodes:[{id:"node"+i,kind:"stop"}],edges:[]}));
- const {page,calls,errors}=await launch(t,existing);await page.locator("#cb-flow-quick-preview").click();assert.match(await page.locator("#cb-flow-quick-status").textContent(),/20 folyamat korlátját/);assert.ok(await page.locator("#cb-flow-quick-apply").isDisabled());assert.deepEqual(JSON.parse(await page.locator("#draft").inputValue()).flows,existing);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+ const existing=Array.from({length:40},(_,i)=>({schemaVersion:1,id:"flow"+i,enabled:false,trigger:{kind:"chat.keyword",reference:"keyword"+i},entry:"node"+i,nodes:[{id:"node"+i,kind:"stop"}],edges:[]}));
+ const {page,calls,errors}=await launch(t,existing);await page.locator("#cb-flow-quick-preview").click();assert.match(await page.locator("#cb-flow-quick-status").textContent(),/40 folyamat korlátját/);assert.ok(await page.locator("#cb-flow-quick-apply").isDisabled());assert.deepEqual(JSON.parse(await page.locator("#draft").inputValue()).flows,existing);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
 
 const keywordFlow=(id,word,enabled,text)=>({schemaVersion:1,id,enabled,trigger:{kind:"chat.keyword",reference:word},entry:"node-"+id,nodes:[{id:"node-"+id,kind:"action",action:{kind:"chat.reply",text}}],edges:[]});
@@ -123,7 +123,7 @@ test("FAQ batch preview is all-or-nothing, collision and stale checked, and crea
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
 test("FAQ batch capacity prevents partial additions",async t=>{
- const existing=Array.from({length:19},(_,i)=>keywordFlow("flow"+i,"word"+i,false,"Eredeti."));
+ const existing=Array.from({length:39},(_,i)=>keywordFlow("flow"+i,"word"+i,false,"Eredeti."));
  const {page,calls,errors}=await launch(t,existing);const batch=page.locator("#cb-flow-faq-batch");
  await batch.locator("summary").click();await batch.locator("#cb-flow-faq-key-0").fill("közösség");await batch.locator("#cb-flow-faq-reply-0").fill("Első.");
  await batch.locator("#cb-flow-faq-batch-add").click();await batch.locator("#cb-flow-faq-key-1").fill("játék");await batch.locator("#cb-flow-faq-reply-1").fill("Második.");
@@ -174,5 +174,15 @@ test("V3 FAQ deep link is a focused inventory with a centered draft-only creatio
  const last=panel.locator("#cb-flow-faq-list article").last();await last.locator("summary").click();await last.getByRole("button",{name:"Szerkesztés a folyamatábrán"}).click();
  assert.equal(await page.locator("#cb-flow-quick-start").isVisible(),true);assert.equal(new URL(page.url()).hash,"#bot-automation");
  await page.goBack();assert.equal(await page.locator("#cb-flow-quick-start").isVisible(),false);
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+
+test("first Creator with 20 previous enabled flows can add a disabled conditional pair without replacing them",async t=>{
+ const existing=Array.from({length:20},(_,i)=>keywordFlow("flow"+i,"word"+i,true,"Existing "+i));
+ const {page,calls,errors}=await launch(t,existing);const pair=page.locator("#managed-command-flow-builder");
+ await pair.locator("#managed-command-flow-trigger").fill("community");await pair.locator("#managed-command-flow-yes").fill("Thanks {{user.display_name}}");
+ await pair.locator("#managed-command-flow-no").fill("Welcome");await pair.locator("#managed-command-flow-add").click();
+ const saved=JSON.parse(await page.locator("#draft").inputValue());assert.equal(saved.commands.length,1);assert.equal(saved.flows.length,21);assert.deepEqual(saved.flows.slice(0,20),existing);
+ assert.equal(saved.flows[20].enabled,false);assert.equal(saved.commands[0].enabled,false);assert.ok(compile(saved).ok);
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });

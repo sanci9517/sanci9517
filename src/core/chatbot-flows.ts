@@ -7,6 +7,8 @@ import {normalizeChatbotKeyword} from "./chatbot-keywords";
  * switch and granted capability, then persist its result. A pending/uncertain
  * checkpoint must be reconciled, not automatically resent.
  */
+/** Workspace inventory only; all graph, execution and provider quotas remain independent. */
+export const CHATBOT_WORKSPACE_FLOW_LIMIT = 40;
 export const CHATBOT_FLOW_LIMITS = Object.freeze({
   nodes: 32, branches: 8, actions: 10, edges: 64, templateLength: 500,
   templateVariables: 16, delaySeconds: 86400, runLifetimeMs: 86400000,

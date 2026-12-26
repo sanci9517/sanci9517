@@ -60,7 +60,7 @@ function fixture(s){
  };
  // Browser-relative dynamic module path mapped only in the VM harness. Native
  // fixture resolves the literal same-origin URL through its real module loader.
- const approvedImport="import('/admin-chatbot-import.js?v=10-clock')";assert.ok(source.includes(approvedImport));
+ const approvedImport="import('/admin-chatbot-import.js?v=11-flow-capacity')";assert.ok(source.includes(approvedImport));
  const approvedArguments="import('/admin-chatbot-arguments.js?v=5-clock')";assert.ok(source.includes(approvedArguments));
  const approvedPresets="import('/admin-chatbot-presets.js?v=2')";assert.ok(source.includes(approvedPresets));
  runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()').replaceAll(approvedPresets,'fixturePresets()').replaceAll(approvedArguments,'fixtureArguments()'),{fixtureImporter:async()=>actualImporter,fixturePresets:async()=>actualPresets,fixtureArguments:async()=>actualArguments,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
@@ -105,11 +105,12 @@ test('tenant automation DOM contract: exact context conditions and display-name 
 test('tenant automation native mobile Chromium: safe picker and UTC condition, no activation',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
  const s=stateFor('tenant-mobile'),origin='https://tenant-mobile.test',page=await browser.newPage({viewport:{width:375,height:900}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ s.draft.flows.push(...Array.from({length:18},(_,i)=>({schemaVersion:1,revision:1,id:'older-'+i,enabled:true,trigger:{kind:'chat.keyword',reference:'word'+i},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text:'Existing '+i}}],edges:[]})));
  await page.route('**/*',async route=>{
   const u=new URL(route.request().url());assert.equal(u.origin,origin);const action=u.pathname.split('/').at(-1);
   if(u.pathname.startsWith('/api/')){if(action==='status')return route.fulfill({status:200,json:status(s)});if(action==='save'){s.requests.push(action);const r=save(s,route.request().postDataJSON());return route.fulfill({status:r.status,json:r.data});}throw Error('Unexpected API '+action);}
   const name=u.pathname==='/admin/chatbot'?'admin-tenant-chatbot.html':u.pathname.slice(1);
-  if(name.endsWith('.js')&&name!=='assets/admin-tenant-chatbot.js')return route.fulfill({status:200,body:'',contentType:'text/javascript'});
+  if(name.endsWith('.js')&&!['assets/admin-tenant-chatbot.js','assets/admin-chatbot-command-flow.js'].includes(name))return route.fulfill({status:200,body:'',contentType:'text/javascript'});
   try{return route.fulfill({status:200,body:await readFile(new URL(name,base),'utf8'),contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});}catch{return route.fulfill({status:404});}
  });
  await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);
@@ -121,6 +122,10 @@ test('tenant automation native mobile Chromium: safe picker and UTC condition, n
  await page.locator('#tenant-faq-kind').selectOption('balance');await page.locator('#tenant-faq-keyword').fill('jutalom');await page.locator('#tenant-faq-enabled').selectOption('true');await page.locator('#tenant-faq-yes-message').fill('Próba');await page.locator('#tenant-faq-apply').click();assert.match(await page.locator('#status').textContent(),/pontszerzési piszkozat/);assert.equal(s.revision,1);
  await page.locator('#tenant-faq-enabled').selectOption('false');await page.locator('#tenant-faq-apply').click();assert.match(await page.locator('#tenant-faq-list article').last().textContent(),/Saját SANCI-pont.*Letiltva/);
  await page.locator('#save').click();await page.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false');assert.equal(s.revision,2);assert.deepEqual(s.requests,['save']);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
+ assert.equal(s.draft.flows.length,21);const existing=structuredClone(s.draft.flows);
+ const pair=page.locator('#managed-command-flow-builder');await pair.locator('#managed-command-flow-trigger').fill('community');await pair.locator('#managed-command-flow-yes').fill('Thanks');await pair.locator('#managed-command-flow-add').click();
+ const local=JSON.parse(await page.locator('#draft').inputValue());assert.equal(local.flows.length,22);assert.deepEqual(local.flows.slice(0,21),existing);assert.equal(local.commands[0].enabled,false);
+ await page.locator('#save').click();await page.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false');assert.equal(s.revision,3);assert.equal(s.draft.flows.length,22);assert.deepEqual(s.requests,['save','save']);assert.deepEqual(errors,[]);
 });
 
 test('tenant import DOM contract: actual parser, two tenant drafts, stale preview and delayed file read fencing',async()=>{

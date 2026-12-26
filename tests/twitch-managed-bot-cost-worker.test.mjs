@@ -234,17 +234,22 @@ test('AUT-004 actual signed Worker role-command pairs isolate colliding logical 
  const [a,b]=tenants;
  for(const tenant of tenants){
   const draft={...emptyDraft,commands:[{id:'same',trigger:'roleinfo',aliases:['ri'],enabled:true,replyMode:'none',template:null,actionRef:'flow:conditional',globalCooldownSeconds:0,userCooldownSeconds:0,pointsCost:0}],flows:[{schemaVersion:1,id:'conditional',enabled:true,trigger:{kind:'chat.command',reference:'same'},entry:'role',nodes:[{id:'role',kind:'condition',variable:'role.vip',operator:'eq',value:true},{id:'yes',kind:'action',action:{kind:'chat.reply',text:'VIP '+tenant.suffix+' {{user.display_name}}'}},{id:'no',kind:'action',action:{kind:'chat.reply',text:'Viewer '+tenant.suffix}}],edges:[{from:'role',to:'yes',when:'true'},{from:'role',to:'no',when:'false'}]}]};
-  const result=await responseJson(await admin(mf,tenant,'save',{revision:1,draft}));assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.data.revision,2);
+  // A full 40-entry active inventory, including 39 previous FAQ rules, still
+  // routes the 40th conditional command and late keyword without quota changes.
+  draft.flows.unshift(...Array.from({length:39},(_,i)=>({schemaVersion:1,id:'keyword'+i,enabled:true,trigger:{kind:'chat.keyword',reference:'word'+i},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text:'Keyword '+tenant.suffix+' '+i}}],edges:[]})));
+  const result=await responseJson(await admin(mf,tenant,'save',{revision:1,draft}));assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.data.revision,2);assert.equal(result.data.draft.flows.length,40);
   assert.equal((await admin(mf,tenant,'save',{revision:2,draft},{token:tenant===a?b.token:a.token})).status,401);
   const activated=await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}));assert.equal(activated.active,true,JSON.stringify(activated));
  }
  for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:tenant===a?'!ROLEINFO':'!ri',badges:tenant===a?['vip']:[]})).status,204);await terminal(db,tenant.site,'collision','sent');}
  assert.deepEqual(sends,[['100','VIP a Viewer'],['101','Viewer b']]);
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{id:'late-keyword',text:'word38'})).status,204);await terminal(db,tenant.site,'late-keyword','sent');}
+ assert.deepEqual(sends,[['100','VIP a Viewer'],['101','Viewer b'],['100','Keyword a 38'],['101','Keyword b 38']]);
  assert.equal((await signed(mf,b,{text:'!ri',badges:['vip']})).status,204);
  assert.equal((await signed(mf,a,{id:'shared-chat',text:'!ri',source:'101',badges:['vip']})).status,204);
  await db.prepare("UPDATE sites SET status='archived' WHERE id=?").bind(b.site).run();
  // Shared ingress deliberately returns 503 registration_changed for archived sites.
  assert.equal((await signed(mf,b,{id:'archived',text:'!ri',badges:['vip']})).status,503);
- assert.deepEqual((await rows(db,'SELECT site_id,command_id,message_id,state FROM twitch_managed_chatbot_command_receipts ORDER BY site_id')).map(r=>[r.site_id,r.command_id,r.message_id,r.state]),[[a.site,'same','collision','sent'],[b.site,'same','collision','sent']]);
- assert.equal(sends.length,2);assert.equal((await holdRows(db)).length,0);assert.deepEqual(unexpected,[]);
+ assert.deepEqual((await rows(db,'SELECT site_id,command_id,message_id,state FROM twitch_managed_chatbot_command_receipts ORDER BY site_id,message_id')).map(r=>[r.site_id,r.command_id,r.message_id,r.state]),[[a.site,'same','collision','sent'],[a.site,'flow:keyword38','late-keyword','sent'],[b.site,'same','collision','sent'],[b.site,'flow:keyword38','late-keyword','sent']]);
+ assert.equal(sends.length,4);assert.equal((await holdRows(db)).length,0);assert.deepEqual(unexpected,[]);
 });

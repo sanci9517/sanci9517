@@ -1,6 +1,7 @@
 /* Explicit, paired managed command/graph authoring. Local draft only. */
 (() => {
  'use strict';
+ const FLOW_LIMIT=40;
  const roles={'role.owner':'Csatornatulajdonos','role.moderator':'Moderátor','role.vip':'VIP','role.subscriber':'Feliratkozó'};
  const ident=/^[a-zA-Z0-9_-]{1,123}$/u,token=/^[a-z0-9_]{1,32}$/u;
  const clean=(raw,optional=false)=>{
@@ -10,7 +11,7 @@
   if(!text||[...text].length>500||text.startsWith('/')||/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(text.replaceAll('{{user.display_name}}',''))||text.split('{{user.display_name}}').length>17)return null;
   return text;
  };
- const shape=d=>d&&Array.isArray(d.commands)&&d.commands.length<=200&&Array.isArray(d.flows)&&d.flows.length<=20&&Array.isArray(d.timers)&&typeof d.prefix==='string'&&d.commands.every(c=>c&&typeof c.id==='string'&&typeof c.trigger==='string'&&Array.isArray(c.aliases??[]))&&d.flows.every(f=>f&&typeof f.id==='string')&&new Set(d.commands.map(c=>c.id)).size===d.commands.length&&new Set(d.flows.map(f=>f.id)).size===d.flows.length;
+ const shape=d=>d&&Array.isArray(d.commands)&&d.commands.length<=200&&Array.isArray(d.flows)&&d.flows.length<=FLOW_LIMIT&&Array.isArray(d.timers)&&typeof d.prefix==='string'&&d.commands.every(c=>c&&typeof c.id==='string'&&typeof c.trigger==='string'&&Array.isArray(c.aliases??[]))&&d.flows.every(f=>f&&typeof f.id==='string')&&new Set(d.commands.map(c=>c.id)).size===d.commands.length&&new Set(d.flows.map(f=>f.id)).size===d.flows.length;
  const action=(id,text)=>text?{id,kind:'action',action:{kind:'chat.reply',text}}:{id,kind:'stop'};
  function inspect(d,id){
   const c=d.commands.find(c=>c.id===id);
@@ -52,7 +53,7 @@
     const pair=inspect(d,editing.id);if(!pair||focused(d,editing.id)!==editing.snapshot)throw Error('A parancspár időközben változott.');
     pair.c.trigger=name;pair.root.variable=role.value;pair.f.nodes=pair.f.nodes.map(n=>n.id===pair.yes.id?action(n.id,a):n.id===pair.no.id?action(n.id,b):n);
    }else{
-    if(d.commands.length>=200||d.flows.length>=20)throw Error('Nincs szabad parancs- vagy folyamathely.');
+    if(d.commands.length>=200||d.flows.length>=FLOW_LIMIT)throw Error('Nincs szabad parancs- vagy folyamathely.');
     const id=crypto.randomUUID(),flowId=crypto.randomUUID();if(d.commands.some(c=>c.id===id||c.id==='flow:'+flowId)||d.flows.some(f=>f.id===flowId))throw Error('Azonosítóütközés.');
     const {command,flow}=make(id,flowId,name,role.value,a,b);d.commands.push(command);d.flows.push(flow);
    }

@@ -1,3 +1,4 @@
+import {CHATBOT_WORKSPACE_FLOW_LIMIT} from "./chatbot-flows";
 /** Versioned immutable managed command extension. Literal V1 snapshots stay
  * compatible; V2 can include strictly bounded, signed-event-only graphs. */
 import {normalizeChatbotKeyword,chatbotKeywordCandidates} from "./chatbot-keywords";
@@ -78,14 +79,14 @@ export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;ke
  let rules:unknown=null,v2=false,commandFlowRaw:unknown=null;
  if(obj(config)&&Object.hasOwn(config,"managedCommandFlowsV1")){
   const {managedCommandFlowsV1:flows,...rest}=config;
-  if(!Array.isArray(flows)||!flows.length||flows.length>20)return null;
+  if(!Array.isArray(flows)||!flows.length||flows.length>CHATBOT_WORKSPACE_FLOW_LIMIT)return null;
   commandFlowRaw=flows;config=rest;
  }
  if(obj(config)&&(Object.hasOwn(config,"managedKeywordRepliesV1")||Object.hasOwn(config,"managedKeywordRulesV2"))){
   if(Object.hasOwn(config,"managedKeywordRepliesV1")&&Object.hasOwn(config,"managedKeywordRulesV2"))return null;
   const {managedKeywordRepliesV1,managedKeywordRulesV2,...rest}=config;
   v2=Object.hasOwn(config,"managedKeywordRulesV2");rules=v2?managedKeywordRulesV2:managedKeywordRepliesV1;
-  if(!Array.isArray(rules)||!rules.length||rules.length>20)return null;
+  if(!Array.isArray(rules)||!rules.length||rules.length>CHATBOT_WORKSPACE_FLOW_LIMIT)return null;
   config=rest;
  }
  const compiled=compileChatbotConfig(config);
@@ -109,7 +110,7 @@ export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;ke
       commandFlows.some(r=>r.id===rule.id||r.commandId===rule.commandId))return null;
    commandFlows.push(rule);
   }
-  if(commandFlows.length+keywordReplies.length>20)return null;
+  if(commandFlows.length+keywordReplies.length>CHATBOT_WORKSPACE_FLOW_LIMIT)return null;
  }
  return {config:compiled.config,keywordReplies,commandFlows,moderation,moderationDeleteActor,loyalty,viewerRewards,costCommands};
 }

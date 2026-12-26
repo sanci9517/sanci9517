@@ -4,7 +4,7 @@
  * Never call create from an unsigned or user-claimed provider occurrence.
  */
 import {
-  CHATBOT_FLOW_CAPABILITIES, CHATBOT_FLOW_LIMITS, compileChatbotFlow, planChatbotFlow,
+  CHATBOT_FLOW_CAPABILITIES, CHATBOT_FLOW_LIMITS, CHATBOT_WORKSPACE_FLOW_LIMIT, compileChatbotFlow, planChatbotFlow,
   type ChatbotFlowConfig, type FlowCapability, type FlowIntent, type FlowRunContext,
   type FlowVariable, type FlowCheckpoint,
 } from "./chatbot-flows";
@@ -69,7 +69,7 @@ async function active(db: D1Database, siteId: string, channelId: string): Promis
 }
 function publishedFlow(row: ActiveRow, siteId: string, flowId: string): ChatbotFlowConfig | null {
   const raw = json(row.active_json);
-  if (!record(raw) || !Array.isArray(raw.flows) || raw.flows.length > 20) return null;
+  if (!record(raw) || !Array.isArray(raw.flows) || raw.flows.length > CHATBOT_WORKSPACE_FLOW_LIMIT) return null;
   const matches = raw.flows.filter(f => record(f) && f.id === flowId);
   if (matches.length !== 1) return null;
   const compiled = compileChatbotFlow({ ...matches[0], siteId, channelId: row.channel_id, platform: "twitch", revision: row.active_revision });

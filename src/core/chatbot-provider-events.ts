@@ -16,7 +16,7 @@ import type { Env } from "../types/env";
 import {getValidTwitchAccessToken} from "./twitch-oauth";
 import {getTwitchBotAppToken,ensureValidTwitchBotConnection} from "./twitch-chatbot-oauth";
 import {createChatbotFlowRun,type FlowRuntimeIdentity} from "./chatbot-flow-runtime";
-import {compileChatbotFlow,type FlowVariable,type ChatbotFlowConfig} from "./chatbot-flows";
+import {compileChatbotFlow,CHATBOT_WORKSPACE_FLOW_LIMIT,type FlowVariable,type ChatbotFlowConfig} from "./chatbot-flows";
 import {CHATBOT_POWER_EVENT_TYPES,TWITCH_BITS_USE,TWITCH_CUSTOM_POWER_REDEMPTION,powerEventType,powerEventSchemaReady,powerEventSchemaState,projectPowerEvent,powerEventVariables,type PowerEventProjection} from "./chatbot-provider-power-events";
 
 export const CHATBOT_PROVIDER_EVENT_CALLBACK_PATH="/api/integrations/twitch/chatbot/events/webhook";
@@ -429,7 +429,7 @@ async function ingest(env:Env,siteId:string,row:Row,evt:Extract<Envelope,{kind:"
  // becoming actionable after a later activation. No backlog replay on enable.
  if(!active||evt.occurredAtMs<active.updated_at)return;
  let raw:Obj;try{raw=rec(JSON.parse(active.active_json));}catch{return;}
- if(!Array.isArray(raw.flows)||raw.flows.length>20)return;
+ if(!Array.isArray(raw.flows)||raw.flows.length>CHATBOT_WORKSPACE_FLOW_LIMIT)return;
  const matches:ChatbotFlowConfig[]=[];
  for(const rawFlow of raw.flows){
   if(!rawFlow||typeof rawFlow!=="object"||Array.isArray(rawFlow))continue;

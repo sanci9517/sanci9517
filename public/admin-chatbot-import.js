@@ -326,7 +326,8 @@ const PORTABLE_RULE_FIELDS = {
   flood:{windowSeconds:[2,300],minMessages:[2,101]},duplicate:{windowSeconds:[2,300],minMessages:[2,101]},long:{maxCharacters:[1,500]}
 };
 const PORTABLE_TIMER_KEYS=["timezone","schedule","startAt","endAt","livePolicy","quietHours","activity","cooldownSeconds","maxLatenessSeconds","priority","rotation"];
-const PORTABLE_LIMITS = {commands:200,timers:30,faqs:20,rules:32};
+const WORKSPACE_FLOW_LIMIT=40;
+const PORTABLE_LIMITS = {commands:200,timers:30,faqs:WORKSPACE_FLOW_LIMIT,rules:32};
 const PORTABLE_CONTROL = /[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
 const PORTABLE_SECRET = /(?:\b(?:oauth|bearer)\s*[:= ]\s*[A-Za-z0-9._~+\/-]{8,}|(?:[?&]|\b)(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|api[_-]?key|password|token|secret)\s*[:=]\s*[^\s&]+|https?:\/\/[^\s/@]+:[^\s/@]+@)/iu;
 const pOwn = (v, keys) => record(v) && Object.keys(v).every(k => keys.includes(k));
@@ -509,7 +510,7 @@ function pRule(v,source){
   return row;
 }
 function portableDraftShape(v){
-  return record(v)&&typeof v.prefix==="string"&&PREFIX.test(v.prefix)&&Array.isArray(v.commands)&&v.commands.length<=200&&Array.isArray(v.timers)&&v.timers.length<=30&&Array.isArray(v.flows)&&v.flows.length<=20&&record(v.moderation)&&Array.isArray(v.moderation.rules)&&v.moderation.rules.length<=32;
+  return record(v)&&typeof v.prefix==="string"&&PREFIX.test(v.prefix)&&Array.isArray(v.commands)&&v.commands.length<=200&&Array.isArray(v.timers)&&v.timers.length<=30&&Array.isArray(v.flows)&&v.flows.length<=WORKSPACE_FLOW_LIMIT&&record(v.moderation)&&Array.isArray(v.moderation.rules)&&v.moderation.rules.length<=32;
 }
 function portableResult(rows){const ready=rows.filter(r=>r.status==="ready").length;return {ready,skipped:rows.length-ready};}
 function pRow(kind,index,good,reason,label=""){return {kind,index,status:good?"ready":"skipped",reason,label};}
@@ -581,7 +582,7 @@ function pId(base,ids){let id=base,n=2;while(ids.has(id))id=base+"-"+n++;ids.add
 export function previewChatbotPortableImport(text,draft,now=Date.now()){
   if(typeof text!=="string"||text.length>MAX_CHATBOT_IMPORT_BYTES||new TextEncoder().encode(text).byteLength>MAX_CHATBOT_IMPORT_BYTES)return failure("FILE_TOO_LARGE","Legfeljebb 64 KiB méretű JSON-csomag használható.");
   let bundle;try{bundle=JSON.parse(text.replace(/^\uFEFF/u,""));}catch{return failure("INVALID_JSON","Érvénytelen JSON-csomag.");}
-  const v3=record(bundle)&&bundle.version===3,limits=v3?{commands:200,timers:30,flows:20,rules:32}:PORTABLE_LIMITS;
+  const v3=record(bundle)&&bundle.version===3,limits=v3?{commands:200,timers:30,flows:WORKSPACE_FLOW_LIMIT,rules:32}:PORTABLE_LIMITS;
   if(!pExact(bundle,["format","version","prefix",...Object.keys(limits)])||bundle.format!==PORTABLE_FORMAT||!PORTABLE_VERSIONS.includes(bundle.version)||typeof bundle.prefix!=="string"||!PREFIX.test(bundle.prefix)||Object.entries(limits).some(([k,max])=>!Array.isArray(bundle[k])||bundle[k].length>max))return failure("INVALID_PORTABLE_BUNDLE","Csak az 1-es, 2-es és 3-as verziójú, hordozható SANCI-csomag támogatott; a régi teljes konfiguráció nem importálható automatikus cserével.");
   if(!portableDraftShape(draft)||!pTime(now))return failure("INVALID_DRAFT","A célpiszkozat szerkezete vagy ideje nem ellenőrizhető.");
   if(bundle.prefix!==draft.prefix)return failure("PREFIX_MISMATCH","A csomag és a célpiszkozat parancselőtagja eltér. Nem módosítjuk automatikusan.");
@@ -636,7 +637,7 @@ export function previewChatbotPortableImport(text,draft,now=Date.now()){
       }
       const {dependencies:_dependencies,...graph}=row;
       const flow={schemaVersion:1,id:pId("portable-flow-"+(i+1),flowIds),enabled:false,...graph};
-      if(!capacity("flows",draft.flows,20,flow)){rows.push(pRow("flows",i,false,REASONS.capacity,k));return;}
+      if(!capacity("flows",draft.flows,WORKSPACE_FLOW_LIMIT,flow)){rows.push(pRow("flows",i,false,REASONS.capacity,k));return;}
       append("flows",flow);targetKeywords.add(k);
       rows.push(pRow("flows",i,true,"Átvihető, letiltva; teljes gráf, minden hivatkozás helyi.",k));
     });
@@ -646,7 +647,7 @@ export function previewChatbotPortableImport(text,draft,now=Date.now()){
     fq.forEach((v,i)=>{
       if(!v||targetKeywords.has(v.keyword)||counts.get(v.keyword)!==1){rows.push(pRow("faqs",i,false,v?PORTABLE_COLLISION:PORTABLE_SKIP,v?.keyword??""));return;}
       const id=pId("portable-faq-"+(i+1),flowIds),entry="entry",flow={schemaVersion:1,id,enabled:false,trigger:{kind:"chat.keyword",reference:v.keyword},entry,nodes:[{id:entry,kind:"action",action:{kind:"chat.reply",text:v.message}}],edges:[]};
-      if(!capacity("flows",draft.flows,20,flow)){rows.push(pRow("faqs",i,false,REASONS.capacity,v.keyword));return;}
+      if(!capacity("flows",draft.flows,WORKSPACE_FLOW_LIMIT,flow)){rows.push(pRow("faqs",i,false,REASONS.capacity,v.keyword));return;}
       append("flows",flow);targetKeywords.add(v.keyword);rows.push(pRow("faqs",i,true,"Átvihető, letiltva.",v.keyword));
     });
   }

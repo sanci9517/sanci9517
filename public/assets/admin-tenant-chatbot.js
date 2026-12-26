@@ -105,7 +105,7 @@
     const epoch=importEpoch,selected={kind:'export',source:$('tenant-import-source').value,file:$('tenant-import-file').files?.[0],draft:editor.value,revision};
     importReading=true;syncImport();importNotice('Helyi export előnézete…');
     try{
-      const module=await import('/admin-chatbot-import.js?v=10-clock');
+      const module=await import('/admin-chatbot-import.js?v=11-flow-capacity');
       if(epoch!==importEpoch)return;
       if(busy||!sameImportContext(selected)){clearImport('A munkaterület vagy piszkozat megváltozott.');syncImport();return;}
       const local=readDraft();const r=module.createChatbotPortableBundle(local,{version:module.chatbotPortableExportVersion(local)});if(!r.ok){importNotice(r.message,true);return;}
@@ -146,7 +146,7 @@
     importReading=true;syncImport();importNotice('Helyi előnézet készítése…');
     try{
       if(file.size>65536)throw Error('Legfeljebb 64 KiB méretű JSON-fájl használható.');
-      const [text,module]=await Promise.all([file.text(),import('/admin-chatbot-import.js?v=10-clock')]);
+      const [text,module]=await Promise.all([file.text(),import('/admin-chatbot-import.js?v=11-flow-capacity')]);
       if(epoch!==importEpoch)return;
       if(busy||!sameImportContext(selected)){clearImport('A munkaterület vagy piszkozat megváltozott. Készíts új előnézetet.');syncImport();return;}
       const d=readDraft();
@@ -474,7 +474,7 @@
     if(yes.kind==='stop'&&no.kind==='stop')throw Error('Legalább az egyik ágnak szöveges választ kell adnia.');
     return {condition,yes,no};
   }
-  function uniqueFlows(d){return Array.isArray(d.flows)&&d.flows.length<=20&&d.flows.every(f=>f&&typeof f==='object'&&typeof f.id==='string')&&new Set(d.flows.map(f=>f.id)).size===d.flows.length;}
+  function uniqueFlows(d){return Array.isArray(d.flows)&&d.flows.length<=40&&d.flows.every(f=>f&&typeof f==='object'&&typeof f.id==='string')&&new Set(d.flows.map(f=>f.id)).size===d.flows.length;}
   function clearFaqEdit(){closeAuthoringDialog('faq');faqEdit=null;$('tenant-faq-form').reset();$('tenant-faq-form-title').textContent='Új egyszerű GYIK-folyamat';$('tenant-faq-apply').textContent='Hozzáadás a piszkozathoz';$('tenant-faq-cancel').hidden=true;$('tenant-faq-variable-note').textContent='';syncFaqForm();}
   function findFaq(d,id){if(!uniqueFlows(d))throw Error('A folyamatlista nem ellenőrizhető.');const index=d.flows.findIndex(f=>f.id===id);if(index<0||!simpleFaq(d.flows[index]))throw Error('A GYIK megváltozott, vagy haladó folyamat.');return index;}
   function keywordCollision(d,id,keyword){return d.flows.some(f=>f.id!==id&&f.enabled===true&&f.trigger?.kind==='chat.keyword'&&keywordValue(f.trigger.reference)===keyword);}
@@ -1010,7 +1010,7 @@
         else flow.nodes=flow.nodes.map(node=>node.id===flow.entry?{id:node.id,...projection.condition}:node.id===existing.yes.id?projection.yes:projection.no);
         if(!simpleFaq(flow))throw Error('A módosított folyamat nem ellenőrizhető.');
       }else{
-        if(d.flows.length>=20)throw Error('A folyamatok száma elérte a megengedett korlátot.');
+        if(d.flows.length>=40)throw Error('A folyamatok száma elérte a megengedett korlátot.');
         const id=crypto.randomUUID(),entry=crypto.randomUUID(),projection=buildFaqForm(mode);if(d.commands.some(c=>c.id==='flow:'+id)||d.flows.some(f=>f.id===id))throw Error('Az új azonosító ütközik. Próbáld újra.');
         const nodes=mode==='literal'?[{id:entry,...projection.literal}]:[{id:entry,...projection.condition},projection.yes,projection.no];
         const edges=mode==='literal'?[]:[{from:entry,to:projection.yes.id,when:'true'},{from:entry,to:projection.no.id,when:'false'}];

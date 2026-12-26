@@ -603,3 +603,14 @@ test("Power-up event rejects cross-binding, user-free spoof, wrong condition and
  assert.equal((await deliver(f,customBody(),{messageId:"race"})).status,204);
  assert.equal(f.rows().length,0);
 });
+
+test("workspace inventory accepts a provider flow at position 40 but rejects 41 and preserves per-event fanout bound",async t=>{
+ const disabled=Array.from({length:39},(_,i)=>({schemaVersion:1,id:"disabled"+i,enabled:false,trigger:{kind:"chat.keyword",reference:"word"+i},entry:"stop",nodes:[{id:"stop",kind:"stop"}],edges:[]}));
+ const f=fixture(t),late=flow("late","channel.raid",["event.viewer_count","user.display_name"]);
+ f.seed("site-a","100","200",[...disabled,late]);
+ assert.equal((await deliver(f,event())).status,204);assert.equal(f.rows().length,1);assert.equal(f.rows()[0].flow_id,"late");
+ const over=fixture(t);over.seed("site-a","100","200",[...disabled,{...disabled[0],id:"extra"},late]);
+ assert.equal((await deliver(over,event())).status,204);assert.equal(over.rows().length,0);
+ const fan=fixture(t);fan.seed("site-a","100","200",[...disabled.slice(0,35),...Array.from({length:5},(_,i)=>flow("raid"+i,"channel.raid",["event.viewer_count","user.display_name"]))]);
+ assert.equal((await deliver(fan,event())).status,204);assert.equal(fan.rows().length,0);
+});

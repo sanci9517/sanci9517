@@ -447,7 +447,7 @@ test('portable v3 rejects a whole graph on malformed manifest, branch/ID collisi
  }
  const dup=previewChatbotPortableImport(JSON.stringify({...envelope,flows:[good,{...good,dependencies:{nodes:[],external:[]}}]}),draft,now);
  assert.deepEqual(dup.counts,{ready:0,skipped:2});
- for(const bad of [{...envelope,faqs:[]},{...envelope,version:2},{...envelope,version:1},{...envelope,version:4},{...envelope,flows:Array(21).fill(good)}])assert.equal(previewChatbotPortableImport(JSON.stringify(bad),draft,now).ok,false);
+ for(const bad of [{...envelope,faqs:[]},{...envelope,version:2},{...envelope,version:1},{...envelope,version:4},{...envelope,flows:Array(41).fill(good)}])assert.equal(previewChatbotPortableImport(JSON.stringify(bad),draft,now).ok,false);
  const sourceUnsupported=structuredClone(source);sourceUnsupported.nodes[0].variable='points.balance';sourceUnsupported.nodes[0].value=100;
  const unsupported=createChatbotPortableBundle({...draft,flows:[sourceUnsupported]},{version:3});assert.deepEqual(unsupported.counts,{ready:0,skipped:1});
  assert.equal(chatbotPortableExportVersion({...draft,flows:[sourceUnsupported]}),1);
@@ -490,4 +490,20 @@ test('new fresh live-context variables round trip through portable disabled draf
  const target={...structuredClone(emptyDraft),commands:[{id:'owner',trigger:'private',template:'Private response',enabled:true}]},before=structuredClone(target);
  const preview=previewChatbotPortableImport(out.text,target,Date.UTC(2030,0,1));assert.ok(preview.ok);assert.equal(preview.additions.commands[0].template,template);assert.equal(preview.additions.commands[0].enabled,false);assert.equal(preview.additions.commands[0].availability,'live');
  const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.deepEqual(appended.commands[0],before.commands[0]);
+});
+
+test("forty-flow workspace and portable capacity preserve existing 20, accept 40, reject 41",async()=>{
+ const {compileDraft,syntheticIdentity,emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');
+ const make=i=>({schemaVersion:1,id:'flow-'+i,enabled:true,trigger:{kind:'chat.keyword',reference:'word'+i},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text:'Reply '+i}}],edges:[]});
+ const full={...structuredClone(emptyDraft),flows:Array.from({length:40},(_,i)=>make(i))},identity=syntheticIdentity('site-capacity');
+ assert.ok(compileDraft(full,identity,2).ok);assert.equal(compileDraft({...full,flows:[...full.flows,make(40)]},identity,2).ok,false);
+ for(const version of [1,2,3]){
+  const exported=createChatbotPortableBundle(full,{version});assert.ok(exported.ok,JSON.stringify(exported));assert.equal(exported.counts.ready,40);
+  const target={...structuredClone(emptyDraft),flows:full.flows.slice(0,20)},before=structuredClone(target);
+  const preview=previewChatbotPortableImport(exported.text,target,Date.UTC(2030,0,1));assert.ok(preview.ok,JSON.stringify(preview));assert.equal(preview.counts.ready,20);assert.equal(preview.counts.skipped,20);
+  const appended=appendChatbotPortableDraft(target,preview.additions);assert.equal(appended.flows.length,40);assert.deepEqual(appended.flows.slice(0,20),before.flows);assert.ok(appended.flows.slice(20).every(f=>!f.enabled));assert.deepEqual(target,before);
+  assert.ok(compileDraft(appended,identity,3).ok);
+  const overflow=previewChatbotPortableImport(createChatbotPortableBundle({...full,flows:[make(50)]},{version}).text,appended,Date.UTC(2030,0,1));assert.ok(overflow.ok);assert.equal(overflow.counts.ready,0);
+ }
 });
