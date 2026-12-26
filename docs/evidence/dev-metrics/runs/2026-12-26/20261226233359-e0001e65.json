@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226233359-e0001e65",
+  "task": "chatbot-managed-restore-impact",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T23:33:59.009Z",
+  "finished_at": "2026-12-26T23:36:57.729Z",
+  "wall_seconds": 179,
+  "paused_seconds": 0,
+  "measured_seconds": 179,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Initial candidate route and focused real browsers passed; exact typecheck found nullable draftRevision in report. Fixed to match validated decode; coordinated full test rerun follows.",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-managed-restore-impact.md"
+  ],
+  "checks": "route7/7 focused browser3/3; initial TypeScript failed; corrected typecheck passed",
+  "started_revision": "425339f45d6334a27085559746584344a19d8391",
+  "finished_revision": "60954884cbc9c6cb5a8e8fbde1eb24b5dcd66326",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -110,10 +110,10 @@ test("no managed release, corrupt projection, and incompatible timer/flow refere
  const invalidRef={...timer,rotation:{mode:"sequential",items:[{id:"timer-item",kind:"command",value:"new",weight:1}]}};
  const incompatible=compile({...f.a.draft,timers:[invalidRef]},A,2).draft;
  f.db.prepare("UPDATE chatbot_configs SET draft_json=? WHERE site_id=?").run(JSON.stringify(incompatible),A);
- assert.equal((await (await diff(f)).json()).data.restoreBlocker,"incompatible-draft");assert.equal((await restore(f)).status,409);
+ const timerBlocked=(await (await diff(f)).json()).data;assert.equal(timerBlocked.restoreBlocker,"incompatible-draft");assert.deepEqual(timerBlocked.restoreIssues,[{kind:"timer",id:"stable-timer",commandId:"new",reason:"missing_command"}]);assert.equal(timerBlocked.restoreIssuesTruncated,false);assert.equal((await restore(f)).status,409);
  const invalidFlow={...flow,trigger:{kind:"chat.command",reference:"new"}};
  f.db.prepare("UPDATE chatbot_configs SET draft_json=? WHERE site_id=?").run(JSON.stringify(compile({...f.a.draft,flows:[invalidFlow]},A,2).draft),A);
- assert.equal((await (await diff(f)).json()).data.restoreBlocker,"incompatible-draft");assert.equal((await restore(f)).status,409);
+ const flowBlocked=(await (await diff(f)).json()).data;assert.equal(flowBlocked.restoreBlocker,"incompatible-draft");assert.deepEqual(flowBlocked.restoreIssues,[{kind:"flow",id:"stable-flow",commandId:"new",reason:"missing_command"}]);assert.equal((await restore(f)).status,409);
  const badJson=JSON.parse(f.release(A).compiled_commands_json);badJson.commands.push(badJson.commands[0]);
  f.db.prepare("UPDATE twitch_managed_chatbot_command_activations SET activation_version=2,compiled_commands_json=? WHERE site_id=?").run(JSON.stringify(badJson),A);
  assert.equal((await diff(f)).status,409);assert.equal((await restore(f,A,"a",confirmed({expectedActivationVersion:2}))).status,409);assert.equal(f.row(A).draft_revision,2);
@@ -158,4 +158,23 @@ test('managed restore CAS requires the same verified request domain even after a
  f.setWriteRace(()=>f.db.prepare("UPDATE site_domains SET verified_at=NULL WHERE hostname=?").run(hostname));
  const r=await restore(f,A,'a');assert.equal(r.status,403);assert.equal((await r.json()).data,undefined);
  assert.deepEqual(f.row(A),a);assert.deepEqual(f.row(B),b);assert.equal((await diff(f,B,'b')).status,200);
+});
+
+test("managed compare names removed optional fields and reports exact non-mutating dependency reasons",async t=>{
+ const f=await fixture(t);
+ const active=compile({...f.a.active,commands:f.a.active.commands.map(c=>c.id==="common"?{...c,publicListed:true}:c)},A,1,{siteId:A,channelId:"100",botUserId:"901"});
+ f.db.prepare("UPDATE twitch_managed_chatbot_command_activations SET activation_version=2,compiled_commands_json=? WHERE site_id=?").run(serializeManagedCommandConfig(active.commands,[]),A);
+ const previous=f.row(A),peer=f.row(B);
+ const compared=(await (await diff(f)).json()).data;assert.deepEqual(compared.sections[0].changes.find(c=>c.id==="common").fields,["publicListed","template"]);assert.deepEqual(compared.restoreIssues,[]);
+ const disabledTimer={...timer,enabled:true,rotation:{mode:"sequential",items:[{id:"timer-item",kind:"command",value:"disabled",weight:1}]}};
+ const disabledFlow={...flow,enabled:true,trigger:{kind:"chat.command",reference:"disabled"}};
+ const other={...timer,id:"another",enabled:false,rotation:{mode:"sequential",items:[{id:"item",kind:"command",value:"new",weight:1}]}};
+ const blockedDraft=compile({...f.a.draft,timers:[disabledTimer,other],flows:[disabledFlow]},A,2).draft;
+ f.db.prepare("UPDATE chatbot_configs SET draft_json=? WHERE site_id=?").run(JSON.stringify(blockedDraft),A);
+ const before=f.row(A),release=f.release(A),r=(await (await diff(f)).json()).data;
+ assert.equal(r.restoreBlocker,"incompatible-draft");assert.equal(r.canRestore,false);
+ assert.deepEqual(r.restoreIssues,[{kind:"timer",id:"stable-timer",commandId:"disabled",reason:"disabled_command"},{kind:"timer",id:"another",commandId:"new",reason:"missing_command"},{kind:"flow",id:"stable-flow",commandId:"disabled",reason:"disabled_command"}]);
+ assert.doesNotMatch(JSON.stringify(r),/PRIVATE_TEMPLATE|connection-|attempt-|subscription-|site-default|site-other/);
+ assert.equal((await restore(f,A,"a",confirmed({expectedActivationVersion:2}))).status,409);assert.deepEqual(f.row(A),before);assert.deepEqual(f.release(A),release);assert.deepEqual(f.row(B),peer);assert.equal(f.writes.length,0);
+ assert.notDeepEqual(previous,before);
 });

@@ -161,7 +161,7 @@ function compareManagedProjection(draft:ManagedCommandProjection,release:Managed
   const was=a.get(id);
   if(!was)changes.push({id,label:value.trigger,kind:"added",fields:[]});
   else if(!equalNormalized(value,was)){
-   const fields=(Object.keys(value) as (keyof typeof value)[]).filter(key=>!equalNormalized(value[key],was[key])).sort();
+   const fields=([...new Set([...Object.keys(value),...Object.keys(was)])] as (keyof typeof value)[]).filter(key=>!equalNormalized(value[key],was[key])).sort();
    changes.push({id,label:value.trigger,kind:"changed",fields});
   }
  }
@@ -170,16 +170,50 @@ function compareManagedProjection(draft:ManagedCommandProjection,release:Managed
  const prefixChanged=draft.prefix!==release.prefix;
  return {identical:!changes.length&&!orderChanged&&!prefixChanged,sections:[{key:"commands",draftCount:d.size,activeCount:a.size,orderChanged,changes}],settings:[{key:"prefix",fields:prefixChanged?["prefix"]:[]}]};
 }
+/** Read-only explanations for the same saved-draft restore guard. No
+ * proposed edits, template contents, platform IDs or provider calls. */
+type ManagedRestoreIssue={kind:"timer"|"flow"|"command"|"workspace";id:string|null;commandId:string|null;reason:"missing_command"|"unsupported_dependency"|"disabled_command"|"timer_reply_incompatible"|"flow_binding_incompatible"|"workspace_incompatible"};
+function describeManagedRestoreIssues(draft:Draft,release:ManagedCommandProjection,siteId:string,revision:number):{restoreIssues:ManagedRestoreIssue[];restoreIssuesTruncated:boolean}{
+ const issues:ManagedRestoreIssue[]=[],seen=new Set<string>();let truncated=false;
+ const add=(issue:ManagedRestoreIssue)=>{const key=JSON.stringify(issue);if(seen.has(key))return;seen.add(key);if(issues.length<50)issues.push(issue);else truncated=true;};
+ const commands=new Map(release.commands.map(c=>[c.id,c]));
+ const config=compileChatbotConfig({...syntheticIdentity(siteId),platform:"twitch",enabled:true,revision,prefix:release.prefix,commands:release.commands});
+ const unsupported=(c:ChatbotConfig["commands"][number])=>!!(chatbotSubcommand(c.trigger)||c.counterBinding||c.counterMutation||c.followAgeDisclosure||c.timeTarget||/\{\{\s*time\.(?:until|since)\s*\}\}/u.test(c.template??""));
+ for(const timer of draft.timers)for(const item of timer.rotation.items){
+  if(item.kind!=="command")continue;
+  const c=commands.get(item.value),base={kind:"timer" as const,id:timer.id,commandId:item.value};
+  if(!c)add({...base,reason:"missing_command"});
+  else if(unsupported(c))add({...base,reason:"unsupported_dependency"});
+  else if(timer.enabled&&!c.enabled)add({...base,reason:"disabled_command"});
+  else if(timer.enabled&&config.ok&&!resolveManagedTimerRotationItem({...timer,revision},item,config.config))add({...base,reason:"timer_reply_incompatible"});
+ }
+ for(const flow of draft.flows){
+  if(!record(flow)||typeof flow.id!=="string"||!record(flow.trigger)||flow.trigger.kind!=="chat.command"||typeof flow.trigger.reference!=="string")continue;
+  const id=flow.trigger.reference,c=commands.get(id),base={kind:"flow" as const,id:flow.id,commandId:id};
+  if(!c)add({...base,reason:"missing_command"});
+  else if(unsupported(c))add({...base,reason:"unsupported_dependency"});
+  else if(flow.enabled===true&&!c.enabled)add({...base,reason:"disabled_command"});
+ }
+ for(const c of release.commands){
+  if(c.replyMode!=="none"||typeof c.actionRef!=="string"||!c.actionRef.startsWith("flow:"))continue;
+  const matches=draft.flows.filter(f=>record(f)&&"flow:"+f.id===c.actionRef&&record(f.trigger)&&f.trigger.kind==="chat.command"&&f.trigger.reference===c.id&&f.enabled===c.enabled);
+  if(matches.length!==1)add({kind:"command",id:c.id,commandId:c.id,reason:"flow_binding_incompatible"});
+ }
+ // Other compile/configuration conflicts remain blocked by the authoritative
+ // restore guard. Do not invent a specific explanation for an unknown case.
+ if(!issues.length)add({kind:"workspace",id:null,commandId:null,reason:"workspace_incompatible"});
+ return {restoreIssues:issues,restoreIssuesTruncated:truncated};
+}
 const managedHistoryScope={scope:"managed-command-release" as const,comparedSections:["prefix","commands"],notComparedSections:["timers","moderation","flows","loyalty","viewerRewards"],fullRestoreAvailable:false as const};
 export async function readManagedConfigDiff(env:Env,siteId:string,actor?:DraftActor){
  const row=await managedReleaseWorkspace(env,siteId,actor);
  if(row.activationVersion===null){
   if(row.draftRevision!==null&&!revisionNumber(row.draftRevision))throw Error("CHATBOT_MANAGED_SNAPSHOT_INVALID");
-  return {...managedHistoryScope,draftRevision:row.draftRevision??0,activationVersion:null,releaseDraftRevision:null,releasePaused:null,available:false,identical:null,sections:[],settings:[],canRestore:false,restoreBlocker:"no-release"};
+  return {...managedHistoryScope,draftRevision:row.draftRevision??0,activationVersion:null,releaseDraftRevision:null,releasePaused:null,available:false,identical:null,sections:[],settings:[],canRestore:false,restoreBlocker:"no-release",restoreIssues:[],restoreIssuesTruncated:false};
  }
  const {draft,release}=decodeManagedReleaseWorkspace(row,siteId),diff=compareManagedProjection(draft,release);
  const restoreBlocker=diff.identical?"identical":row.draftRevision===2147483647?"revision-limit":restoredManagedCommands(draft,release,siteId,row.draftRevision!+1)===null?"incompatible-draft":null;
- return {...managedHistoryScope,draftRevision:row.draftRevision,activationVersion:row.activationVersion,releaseDraftRevision:row.releaseDraftRevision,releasePaused:row.releasePaused===1,available:true,...diff,canRestore:restoreBlocker===null,restoreBlocker};
+ return {...managedHistoryScope,draftRevision:row.draftRevision,activationVersion:row.activationVersion,releaseDraftRevision:row.releaseDraftRevision,releasePaused:row.releasePaused===1,available:true,...diff,canRestore:restoreBlocker===null,restoreBlocker,...(restoreBlocker==="incompatible-draft"?describeManagedRestoreIssues(draft,release,siteId,row.draftRevision!+1):{restoreIssues:[],restoreIssuesTruncated:false})};
 }
 export function validManagedRestoreSelection(value:unknown):value is {confirm:true;expectedDraftRevision:number;expectedActivationVersion:number;expectedReleaseDraftRevision:number}{
  return record(value)&&Object.keys(value).length===4&&value.confirm===true&&revisionNumber(value.expectedDraftRevision)&&revisionNumber(value.expectedActivationVersion)&&revisionNumber(value.expectedReleaseDraftRevision);

@@ -60,7 +60,7 @@
     $('tenant-points-form').hidden=!pointsAvailable;
     for(const id of ['tenant-points-user','tenant-points-read','tenant-points-clear','tenant-points-rank','tenant-points-delta','tenant-points-reason'])$(id).disabled=!pointsAvailable||busy;
     $('tenant-points-adjust').disabled=!pointsAvailable||busy||pointsAdjustLocked;
-    $('tenant-restore-commands').disabled=!loaded||busy||dirty()||comparison?.canRestore!==true||comparison.draftRevision!==revision;
+    $('tenant-restore-commands').disabled=!loaded||busy||dirty()||comparison?.canRestore!==true||comparison.restoreBlocker!==null||comparison.draftRevision!==revision;
     const verified=loaded&&state?.tenantOAuthRedirectConfigured===true&&state?.tenantOAuthRedirect===channelRedirect;
     const expansion=verified&&state?.tenantOAuthScopeExpansionSupported===true;
     $('tenant-connect').hidden=!expansion||state?.moderatorScopeRecorded===true;
@@ -237,7 +237,15 @@
       list.append(item);
     }
     if(list.children.length)card.append(list);results.append(card);
-    if(data.restoreBlocker==='incompatible-draft')results.append(element('p','A visszaállítás ütközne a jelenlegi piszkozat többi beállításával. Szerkeszd az érintett hivatkozásokat előbb.'));
+    if(data.restoreBlocker==='incompatible-draft'){
+      results.append(element('p','A visszaállítás ütközne a jelenlegi piszkozat többi beállításával. Szerkeszd az érintett hivatkozásokat előbb.'));
+      const kinds={timer:'Időzítő',flow:'Folyamat',command:'Parancs',workspace:'Munkaterület'},reasons={missing_command:'A hivatkozott parancs hiányozna.',unsupported_dependency:'Ez a parancstípus nem használható ebben a függőségben.',disabled_command:'A hivatkozott parancs letiltott lenne.',timer_reply_incompatible:'A visszaállított válasz nem futtatható ebben az időzítőben.',flow_binding_incompatible:'A parancshoz tartozó folyamat nem egyezik.',workspace_incompatible:'Egyéb konfigurációs ütközés; a visszaállítás nem végezhető el.'};
+      const validId=x=>x===null||typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/u.test(x);
+      if(Array.isArray(data.restoreIssues)&&data.restoreIssues.length<=50&&data.restoreIssues.every(i=>i&&Object.hasOwn(kinds,i.kind)&&Object.hasOwn(reasons,i.reason)&&validId(i.id)&&validId(i.commandId))){
+        const issues=element('ul');for(const issue of data.restoreIssues)issues.append(element('li',kinds[issue.kind]+(issue.id?' · '+issue.id:'')+(issue.commandId&&issue.commandId!==issue.id?' · parancs: '+issue.commandId:'')+' · '+reasons[issue.reason]));
+        if(issues.children.length)results.append(issues);if(data.restoreIssuesTruncated===true)results.append(element('p','További problémák is vannak; ez a lista az első 50-et mutatja.'));
+      }
+    }
     if(data.restoreBlocker==='revision-limit')results.append(element('p','A piszkozat verziókorlátja elérve.'));
     if(data.draftRevision!==revision)results.append(element('p','A saját mentett piszkozat időközben változott. Újratöltés szükséges.'));
     else if(dirty())results.append(element('p','A helyi, nem mentett szerkesztések nem részei az összehasonlításnak. A visszaállításhoz előbb ments vagy töltsd újra a piszkozatot.'));

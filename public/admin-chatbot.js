@@ -1083,3 +1083,64 @@ load();
  const pendingNote=make("p",undefined,"note");pendingNote.id="bot-config-pending-note";pendingNote.setAttribute("aria-live","polite");const actions=make("div",undefined,"bot-actions");actions.append(compare,restore);section.append(actions,summary,pendingNote,results);anchor.after(section);
  document.addEventListener("chatbot-status",refresh);$("draft").addEventListener("chatbot-draft-changed",refresh);$("draft").addEventListener("input",refresh);new MutationObserver(refresh).observe($("save"),{attributes:true,attributeFilter:["disabled"]});refresh();
 })();
+
+/* The managed release is distinct from the first site's legacy/private bot
+ * snapshot. Both creator shells now support the same exact saved-command
+ * compare/restore contract; this panel never activates a release. */
+(function initManagedReleaseCompare(){
+ const anchor=$("bot-config-comparison");if(!anchor)return;
+ const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+ const root=make("section",undefined,"bot-panel config-compare");root.id="bot-managed-config-comparison";
+ const status=make("p","A közös bot tárolt parancskiadásának összehasonlítása kézzel indítható.","beginner-status");status.id="bot-managed-config-compare-status";status.setAttribute("role","status");
+ const results=make("div",undefined,"config-compare-results");results.id="bot-managed-config-compare-results";
+ const actions=make("div",undefined,"bot-actions"),compare=make("button","Közös bot parancskiadásának összehasonlítása"),restore=make("button","Közös bot parancsainak visszaállítása piszkozatként","danger");
+ compare.id="bot-managed-config-diff-load";restore.id="bot-managed-config-restore";compare.type=restore.type="button";actions.append(compare,restore);root.append(make("h2","Közös bot parancskiadása"),make("p","Csak a mentett parancsok és kezdőjel. Az időzítők, folyamatok, moderáció és pontszabályok nem állíthatók vissza itt; a jelenlegi függőségek megmaradnak.","note"),actions,status,results);anchor.after(root);
+ const kinds={timer:"Időzítő",flow:"Folyamat",command:"Parancs",workspace:"Munkaterület"},reasons={missing_command:"A hivatkozott parancs hiányozna.",unsupported_dependency:"Ez a parancstípus nem használható ebben a függőségben.",disabled_command:"A hivatkozott parancs letiltott lenne.",timer_reply_incompatible:"A visszaállított válasz nem futtatható ebben az időzítőben.",flow_binding_incompatible:"A parancshoz tartozó folyamat nem egyezik.",workspace_incompatible:"Egyéb konfigurációs ütközés; a visszaállítás nem végezhető el."};
+ const changes={added:"Új",removed:"Eltávolított",changed:"Módosított"},validId=x=>x===null||typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/u.test(x),num=x=>Number.isSafeInteger(x)&&x>=0;
+ let selected=null,busy=false,authorized=false,suspended=false,epoch=0;
+ const clear=message=>{epoch++;selected=null;results.replaceChildren();if(message)status.textContent=message;};
+ const current=()=>loaded&&authorized&&!suspended&&!loading;
+ const refresh=()=>{compare.disabled=!current()||saving||busy;restore.disabled=compare.disabled||dirty()||selected?.available!==true||selected.canRestore!==true||selected.restoreBlocker!==null||selected.draftRevision!==revision;};
+ function validate(data){
+  if(!data||data.scope!=="managed-command-release"||data.fullRestoreAvailable!==false||!num(data.draftRevision)||typeof data.available!=="boolean"||typeof data.canRestore!=="boolean"||!Array.isArray(data.sections)||!Array.isArray(data.settings))return false;
+  if(!data.available)return !data.canRestore&&data.activationVersion===null&&data.releaseDraftRevision===null;
+  const section=data.sections[0],issues=data.restoreIssues??[];
+  return num(data.activationVersion)&&data.activationVersion>0&&num(data.releaseDraftRevision)&&data.releaseDraftRevision>0&&typeof data.releasePaused==="boolean"&&typeof data.identical==="boolean"&&data.sections.length===1&&section?.key==="commands"&&num(section.draftCount)&&num(section.activeCount)&&Array.isArray(section.changes)&&section.changes.length<=400&&section.changes.every(c=>c&&Object.hasOwn(changes,c.kind)&&typeof c.label==="string"&&c.label.length<=65&&Array.isArray(c.fields)&&c.fields.every(f=>typeof f==="string"&&f.length<=64))&&Array.isArray(issues)&&issues.length<=50&&issues.every(i=>i&&Object.hasOwn(kinds,i.kind)&&Object.hasOwn(reasons,i.reason)&&validId(i.id)&&validId(i.commandId))&&(!data.canRestore||!data.identical&&data.restoreBlocker===null&&!issues.length);
+ }
+ compare.onclick=async()=>{
+  if(compare.disabled)return;clear("Összehasonlítás lekérése…");const request=epoch,requestedRevision=revision;busy=true;refresh();
+  try{
+   const data=await api("managed-config-diff");if(request!==epoch||!current())return;if(!validate(data)||data.draftRevision!==requestedRevision||revision!==requestedRevision)throw Error("A mentett kiadás megváltozott; töltsd újra és kérj új összehasonlítást.");
+   selected=data;status.textContent="Mentett piszkozat: "+data.draftRevision+" · Közös bot tárolt kiadása: "+(data.releaseDraftRevision??"még nincs")+(data.available?" · aktiválási verzió: "+data.activationVersion:"");
+   if(!data.available){results.append(make("p","Még nincs tárolt közös bot parancskiadás."));return;}
+   results.append(make("p",data.identical?"A parancsok és a kezdőjel azonos.":"A mentett parancsok eltérnek a tárolt kiadástól."));
+   if(data.settings.some(s=>s?.key==="prefix"&&Array.isArray(s.fields)&&s.fields.includes("prefix")))results.append(make("p","A parancselőtag megváltozott."));
+   const section=data.sections[0],card=make("article",undefined,"bot-card"),list=make("ul");card.append(make("strong","Parancsok · mentett "+section.draftCount+" / tárolt "+section.activeCount));
+   if(section.orderChanged===true)card.append(make("p","A meglévő parancsok sorrendje megváltozott."));
+   for(const c of section.changes){const item=make("li",changes[c.kind]+" · "+c.label);if(c.fields.length)item.append(make("p","Módosított mezők: "+c.fields.join(", ")));list.append(item);}
+   if(list.children.length)card.append(list);results.append(card);
+   if(data.restoreBlocker==="incompatible-draft"){
+    results.append(make("p","A visszaállítás ütközne a jelenlegi piszkozat megfelelő függőségeivel."));
+    const list=make("ul");for(const i of data.restoreIssues??[])list.append(make("li",kinds[i.kind]+(i.id?" · "+i.id:"")+(i.commandId&&i.commandId!==i.id?" · parancs: "+i.commandId:"")+" · "+reasons[i.reason]));
+    if(list.children.length)results.append(list);if(data.restoreIssuesTruncated===true)results.append(make("p","További problémák is vannak; ez a lista az első 50-et mutatja."));
+   }
+   if(data.restoreBlocker==="revision-limit")results.append(make("p","A piszkozat verziókorlátja elérve."));
+  }catch(e){if(request===epoch)clear(e.message);}finally{busy=false;refresh();}
+ };
+ restore.onclick=async()=>{
+  if(restore.disabled||!selected)return;if(!confirm("Csak a közös bot tárolt parancsai és kezdőjele kerül új mentett piszkozatba. Az aktív kiadás és egyéb beállítások változatlanok. Folytatod?"))return;
+  const choice=selected,request=epoch,snapshot=$("draft").value;busy=true;saving=true;syncDraftState();refresh();let restored=false;
+  try{
+   const result=await api("restore-managed-commands",{confirm:true,expectedDraftRevision:choice.draftRevision,expectedActivationVersion:choice.activationVersion,expectedReleaseDraftRevision:choice.releaseDraftRevision});
+   if(request!==epoch||!authorized||suspended)return;
+   if(result?.scope!=="managed-command-release"||result.revision!==choice.draftRevision+1||result.activationVersion!==choice.activationVersion||result.releaseDraftRevision!==choice.releaseDraftRevision||!result.draft)throw Error("A visszaállítás eredménye nem igazolható. Töltsd újra az állapotot.");
+   revision=result.revision;state.draftRevision=revision;state.draft=result.draft;savedDraftSnapshot=JSON.stringify(result.draft,null,2);savedModeration=result.draft.moderation?.mode==="enforce"&&result.draft.moderation.rules.some(r=>r.enabled);
+   if($("draft").value===snapshot)setDraft(result.draft);clear("Közös bot parancsai visszaállítva az új mentett piszkozatba; az aktív kiadás változatlan.");document.dispatchEvent(new CustomEvent("chatbot-status",{detail:state}));restored=true;
+  }catch(e){if(request===epoch)clear(e.message+" Kérj új összehasonlítást.");}finally{busy=false;saving=false;syncDraftState();refresh();if(restored)await load();}
+ };
+ document.addEventListener("chatbot-status",()=>{authorized=loaded;if(selected&&selected.draftRevision!==revision)clear("A mentett kiadás megváltozott. Kérj új összehasonlítást.");refresh();});
+ document.addEventListener("managed-command-state",e=>{if(selected?.available&&e.detail?.activationVersion!==selected.activationVersion)clear("A tárolt kiadás megváltozott. Kérj új összehasonlítást.");refresh();});
+ document.addEventListener("chatbot-workspace-invalidated",()=>{authorized=false;clear("A munkaterület nem igazolható.");refresh();});
+ window.addEventListener("pagehide",()=>{suspended=true;authorized=false;clear("A munkaterület újbóli ellenőrzése szükséges.");refresh();});
+ $("draft").addEventListener("input",refresh);$("draft").addEventListener("chatbot-draft-changed",refresh);new MutationObserver(refresh).observe($("save"),{attributes:true,attributeFilter:["disabled"]});authorized=loaded;refresh();
+})();

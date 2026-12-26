@@ -25,7 +25,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
      const scope={scope:'managed-command-release',fullRestoreAvailable:false,draftRevision:state.revision};
      if(!state.release)return route.fulfill({status:200,json:{ok:true,data:{...scope,available:false,activationVersion:null,releaseDraftRevision:null,releasePaused:null,identical:null,sections:[],settings:[],canRestore:false,restoreBlocker:'no-release'}}});
      const identical=JSON.stringify(state.draft.commands)===JSON.stringify(state.release.commands)&&state.draft.prefix===state.release.prefix;
-     return route.fulfill({status:200,json:{ok:true,data:{...scope,available:true,activationVersion:1,releaseDraftRevision:1,releasePaused:true,identical,sections:[{key:'commands',draftCount:state.draft.commands.length,activeCount:state.release.commands.length,orderChanged:false,changes:identical?[]:[{id:'colliding-logical-id',label:'hello',kind:'changed',fields:['template']}]}],settings:[{key:'prefix',fields:[]}],canRestore:!identical,restoreBlocker:identical?'identical':null}}});
+     return route.fulfill({status:200,json:{ok:true,data:{...scope,available:true,activationVersion:1,releaseDraftRevision:1,releasePaused:true,identical,sections:[{key:'commands',draftCount:state.draft.commands.length,activeCount:state.release.commands.length,orderChanged:false,changes:identical?[]:[{id:'colliding-logical-id',label:'hello',kind:'changed',fields:['template']}]}],settings:[{key:'prefix',fields:[]}],canRestore:!identical&&!state.historyBlocked,restoreBlocker:state.historyBlocked?'incompatible-draft':identical?'identical':null,restoreIssues:state.historyBlocked?[{kind:'timer',id:'local-timer',commandId:'missing-command',reason:'missing_command'},{kind:'flow',id:'local-flow',commandId:'inactive-command',reason:'disabled_command'}]:[],restoreIssuesTruncated:false}}});
     }
     if(action==='restore-managed-commands'){
      assert.ok(state.release);
@@ -224,6 +224,12 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.locator('#tenant-simulate').click();await pageA.waitForFunction(()=>document.getElementById('tenant-sim-result').textContent.includes('A new response'));
  assert.match(await pageA.locator('#tenant-sim-summary').textContent(),/A new response/);
  await pageA.locator('#tenant-sim-live').selectOption('offline');assert.doesNotMatch(await pageA.locator('#tenant-sim-result').textContent(),/A new response/);assert.match(await pageA.locator('#tenant-sim-summary').textContent(),/megváltozott/);
+ a.historyBlocked=true;await pageA.locator('#tenant-compare-commands').click();
+ await pageA.getByText('Időzítő · local-timer · parancs: missing-command · A hivatkozott parancs hiányozna.').waitFor();
+ assert.match(await pageA.locator('#tenant-history-results').textContent(),/Folyamat · local-flow · parancs: inactive-command · A hivatkozott parancs letiltott lenne/);
+ assert.equal(await pageA.locator('#tenant-restore-commands').isDisabled(),true);
+ assert.doesNotMatch(await pageB.locator('#tenant-history-results').textContent(),/missing-command|inactive-command/);
+ a.historyBlocked=false;
  await pageA.locator('#tenant-compare-commands').click();
  await pageA.waitForFunction(()=>!document.getElementById('tenant-restore-commands').disabled);
  assert.match(await pageA.locator('#tenant-history-results').textContent(),/Módosított/);

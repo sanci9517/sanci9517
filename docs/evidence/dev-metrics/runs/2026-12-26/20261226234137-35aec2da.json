@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226234137-35aec2da",
+  "task": "chatbot-managed-restore-impact-editor-coordinated",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T23:41:37.308Z",
+  "finished_at": "2026-12-26T23:49:29.105Z",
+  "wall_seconds": 472,
+  "paused_seconds": 0,
+  "measured_seconds": 472,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Managed history impact and both-shell restoration parity fully tested on exact coordinated Editor/followage source.",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-managed-restore-impact.md"
+  ],
+  "checks": "backend832; Workerd18; Chromium169+5+3; WEB013169; TypeScript; gate; dryrun; plan22; trace396 PASS",
+  "started_revision": "e91613944de64e014edd718bef82dce50fdb2ef5",
+  "finished_revision": "e91613944de64e014edd718bef82dce50fdb2ef5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

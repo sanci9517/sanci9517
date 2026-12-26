@@ -7,7 +7,8 @@ const initial=[
  {id:"one",trigger:"szia",template:"Szia, NÉV!",category:"Közösség",enabled:true,aliases:["hello"]},
  {id:"two",trigger:"jatek",template:"Játék.",category:"Adás",enabled:false}
 ];
-async function launch(t){
+async function launch(t,options={}){
+ let currentRevision=1,currentCommands=structuredClone(initial);const fixtureDraft=()=>({prefix:"?",commands:currentCommands,timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}});
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],errors=[];page.on("pageerror",error=>errors.push(error.message));
  const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css)$/;
@@ -15,7 +16,13 @@ async function launch(t){
   const path=new URL(route.request().url()).pathname;
   if(path.startsWith("/api/admin/chatbot/")){
    calls.push(path.split("/").at(-1));
-   if(path.endsWith("/status"))return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft:{prefix:"?",commands:initial,timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+   if(path.endsWith("/status"))return route.fulfill({status:200,json:{ok:true,data:{draftRevision:currentRevision,draft:fixtureDraft(),activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+   if(options.history&&path.endsWith("/managed-config-diff")){
+    const blocked=options.history.blocked;return route.fulfill({status:200,json:{ok:true,data:{scope:"managed-command-release",fullRestoreAvailable:false,draftRevision:currentRevision,available:true,activationVersion:7,releaseDraftRevision:1,releasePaused:true,identical:false,sections:[{key:"commands",draftCount:2,activeCount:2,orderChanged:false,changes:[{id:"one",label:"szia",kind:"changed",fields:["template","publicListed"]}]}],settings:[],canRestore:!blocked,restoreBlocker:blocked?"incompatible-draft":null,restoreIssues:blocked?[{kind:"timer",id:"own-timer",commandId:"missing",reason:"missing_command"}]:[],restoreIssuesTruncated:false}}});
+   }
+   if(options.history&&path.endsWith("/restore-managed-commands")){
+    assert.deepEqual(route.request().postDataJSON(),{confirm:true,expectedDraftRevision:currentRevision,expectedActivationVersion:7,expectedReleaseDraftRevision:1});currentRevision++;currentCommands=[{...initial[0],template:"Restored"},initial[1]];return route.fulfill({status:200,json:{ok:true,data:{scope:"managed-command-release",revision:currentRevision,activationVersion:7,releaseDraftRevision:1,draft:fixtureDraft()}}});
+   }
    if(path.endsWith("/named-counters"))return route.fulfill({status:200,json:{code:"ok",counters:[{counterId:"wins",revision:1,value:77,archived:false,updatedAtMs:1},{counterId:"hidden",revision:2,value:99,archived:true,updatedAtMs:1}]}});
    return route.fulfill({status:500,json:{ok:false,error:"unexpected"}});
   }
@@ -98,4 +105,17 @@ test("self-followage panel requires explicit disclosure, creates disabled local 
  await panel.locator("summary").click();await panel.getByRole("button",{name:"Követési idő engedély eltávolítása"}).click();
  const cleared=await parse();assert.equal(cleared.commands[1].followAgeDisclosure,undefined);assert.equal(cleared.commands[1].enabled,false);
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+
+test("primary managed history separately compares exact saved commands, names dependencies and confirms only draft restore",async t=>{
+ const options={history:{blocked:true}}, {page,calls,errors}=await launch(t,options);let approve=false;page.on("dialog",d=>approve?d.accept():d.dismiss());await page.locator("#bot-overview-tab").click();
+ const panel=page.locator("#bot-managed-config-comparison"),compare=panel.locator("#bot-managed-config-diff-load"),restore=panel.locator("#bot-managed-config-restore");
+ assert.deepEqual(calls,["status"]);assert.equal(await restore.isDisabled(),true);
+ await compare.click();await panel.getByText("Időzítő · own-timer · parancs: missing · A hivatkozott parancs hiányozna.").waitFor();
+ assert.equal(await restore.isDisabled(),true);assert.match(await panel.textContent(),/publicListed/);assert.deepEqual(calls,["status","managed-config-diff"]);
+ options.history.blocked=false;await compare.click();await page.waitForFunction(()=>!document.getElementById("bot-managed-config-restore").disabled);
+ await page.locator("#draft").evaluate(el=>{el.value+=" ";el.dispatchEvent(new Event("input"));});assert.equal(await restore.isDisabled(),true);
+ await page.locator("#draft").evaluate(el=>{el.value=el.value.trimEnd();el.dispatchEvent(new Event("input"));});assert.equal(await restore.isDisabled(),false);
+ await restore.click();assert.ok(!calls.includes("restore-managed-commands"));approve=true;await restore.click();await page.waitForFunction(()=>JSON.parse(document.getElementById("draft").value).commands[0].template==="Restored");
+ assert.ok(calls.includes("restore-managed-commands"));assert.ok(!calls.includes("activate"));assert.equal(await restore.isDisabled(),true);assert.deepEqual(errors,[]);
 });

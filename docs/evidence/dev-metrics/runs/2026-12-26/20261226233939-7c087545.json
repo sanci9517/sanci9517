@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226233939-7c087545",
+  "task": "chatbot-managed-restore-impact-coordinated",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T23:39:39.957Z",
+  "finished_at": "2026-12-26T23:41:30.467Z",
+  "wall_seconds": 111,
+  "paused_seconds": 0,
+  "measured_seconds": 111,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Coordinated backend832 and gates passed; independent Editor Escape advanced main, old browser/Workerd runs superseded; reconcile exact new parent.",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-managed-restore-impact.md"
+  ],
+  "checks": "backend832 PASS; old browser/Workerd cancelled for new Editor coordination",
+  "started_revision": "fb4263fabcf17ddcb74b8a62062f99aedea5fbdf",
+  "finished_revision": "fb4263fabcf17ddcb74b8a62062f99aedea5fbdf",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
