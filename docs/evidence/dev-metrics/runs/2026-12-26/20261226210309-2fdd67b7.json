@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226210309-2fdd67b7",
+  "task": "BR-04-named-integer-counter-administration",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T21:03:09.613Z",
+  "finished_at": "2026-12-26T21:09:47.818Z",
+  "wall_seconds": 398,
+  "paused_seconds": 0,
+  "measured_seconds": 398,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR-04 admin named integer counters, inactive review-only schema",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-named-integer-counters.md"
+  ],
+  "checks": "backend780, chromium160+5, workerd8, WEB013169, plan22/396, typecheck, dryrun",
+  "started_revision": "418a65fc8340e8d0452b1a2bf85b09f7f969d2c9",
+  "finished_revision": "418a65fc8340e8d0452b1a2bf85b09f7f969d2c9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

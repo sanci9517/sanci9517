@@ -393,3 +393,35 @@ test('BR-02/16 actual bundled Worker exposes only opted-in free viewer command m
  assert.equal((await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts')).length,4);
  assert.equal((await holdRows(db)).length,0);
 });
+
+test('BR-04 actual Worker/D1 named integer counter admin CAS and tenant boundary, no provider effects',{skip:!bundle,timeout:60000},async t=>{
+ const calls=[];
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_MANAGED_BOT_NAMED_COUNTER_READY:'enabled'},outboundService:async req=>{calls.push(req.url);return new Response('Unexpected provider request',{status:500});},serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ const [a,b]=tenants,path='/api/admin/chatbot/named-counters',get=(tenant,query='')=>mf.dispatchFetch(tenant.origin+path+query,{headers:{Cookie:'sanci9517_session='+tenant.token}});
+ const body=(op,id,revision,value,requestId=randomUUID())=>({confirm:true,operation:op,counterId:id,expectedRevision:revision,requestId,...(value===undefined?{}:{value})});
+ assert.equal((await get(a)).status,503,'feature gate does not imply schema readiness');
+ await execute(db,migration('0082_chatbot_named_integer_counters'));
+ assert.equal((await responseJson(await admin(mf,a,'named-counters',body('create','wins',0,1)))).counter.value,1);
+ assert.equal((await responseJson(await admin(mf,b,'named-counters',body('create','wins',0,9)))).counter.value,9);
+ assert.equal((await admin(mf,a,'named-counters',body('add','wins',1,5),{token:b.token})).status,401);
+ const x=body('add','wins',1,5),responses=await Promise.all([admin(mf,a,'named-counters',x),admin(mf,a,'named-counters',x)]);
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
+ assert.equal((await responseJson(await get(a,'?counter=wins'))).counters[0].value,6);
+ assert.equal((await responseJson(await get(b,'?counter=wins'))).counters[0].value,9);
+ assert.equal((await get(a,'?siteId='+b.site)).status,400);
+ assert.equal((await responseJson(await admin(mf,a,'named-counters',body('archive','wins',2)))).counter.archived,true);
+ assert.equal((await admin(mf,a,'named-counters',body('add','wins',3,1))).status,409);
+ assert.equal((await responseJson(await admin(mf,a,'named-counters',body('restore','wins',3)))).counter.archived,false);
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=?").bind(b.site).run();
+ assert.equal((await admin(mf,b,'named-counters',body('set','wins',1,33))).status,403);
+ assert.equal((await get(b)).status,403);
+ assert.equal((await rows(db,"SELECT * FROM chatbot_named_counter_history WHERE site_id=?",b.site)).length,1);
+ assert.equal((await rows(db,"SELECT * FROM twitch_managed_chatbot_command_receipts")).length,0);
+ const quota=await rows(db,"SELECT scope_id,bucket_kind,used FROM chatbot_named_counter_quota ORDER BY scope_id,bucket_kind");
+ assert.deepEqual(quota.filter(x=>x.bucket_kind==='day').map(x=>[x.scope_id,x.used]),[['global',5],['site:'+a.site,4],['site:'+b.site,1]]);
+ // Durable current quota, not retained history count, guards a future write.
+ await db.prepare("UPDATE chatbot_named_counter_quota SET used=200 WHERE scope_id=? AND bucket_kind='day'").bind('site:'+a.site).run();
+ assert.equal((await admin(mf,a,'named-counters',body('add','wins',4,1))).status,429);
+ assert.deepEqual(calls,[]);
+});
