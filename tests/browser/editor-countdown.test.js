@@ -84,6 +84,12 @@ for(const [width,timezoneId,gap,overlapISO,overlapLocal] of [[390,'Europe/Budape
  await editor.keyboard.press('Control+z');assert.equal(await field.locator('input[type="datetime-local"]').inputValue(),gap,'invalid local input survives blocked Undo');
  const title=field.getByRole('textbox',{name:'Esemény neve'});
  await title.focus();await editor.keyboard.press('Control+s');assert.equal(posts.length,0,'text focus cannot forget an invalid date guard');
+ // The blocked save reveals the invalid date and moves focus on the next
+ // animation frame. Wait for that real user-visible handoff before starting
+ // a different input action; otherwise a busy runner may steal focus between
+ // Playwright's focus and fill, never delivering the title input event.
+ await editor.waitForFunction(()=>document.activeElement?.matches('.countdown-inspector input[type="datetime-local"][aria-invalid="true"]'));
+ await title.focus();assert.equal(await title.evaluate(el=>document.activeElement===el),true);
  await title.fill('Nem menthető cím');
  await editor.waitForFunction(()=>document.querySelector('.countdown-inspector input[aria-label="Esemény neve"]')?.getAttribute('aria-invalid')==='true',null,{timeout:15000});
  assert.equal(await title.getAttribute('aria-invalid'),'true','the rejected text draft is visibly marked invalid');
