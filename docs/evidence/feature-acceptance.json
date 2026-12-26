@@ -543,7 +543,8 @@
         "docs/evidence/editor-d06-parity-height-2026-12-13.md",
         "docs/evidence/editor-d06-media-replacement-2026-12-14.md",
         "docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md",
-        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md"
+        "docs/evidence/editor-d06-local-worker-preview-clipboard-2026-12-23.md",
+        "docs/evidence/editor-d06-preview-performance-2026-12-25.md"
       ]
     },
     {
@@ -653,7 +654,10 @@
         "docs/evidence/editor-d06-sticky-release-2026-12-25.md",
         "docs/evidence/editor-d06-adaptive-motion-2026-12-25.md",
         "docs/evidence/editor-d06-native-motion-budget-2026-12-25.md",
-        "docs/evidence/editor-d06-motion-cross-engine-2026-12-25.md"
+        "docs/evidence/editor-d06-motion-cross-engine-2026-12-25.md",
+        "docs/evidence/editor-d06-preview-performance-2026-12-25.md",
+        "docs/evidence/editor-d06-motion-cues-speed-2026-12-25.md",
+        "docs/evidence/editor-d06-shared-load-sequence-2026-12-26.md"
       ]
     },
     {
@@ -2064,7 +2068,8 @@
       "evidence": [
         "docs/evidence/editor-d06-motion-design-budget-2026-12-25.md",
         "docs/evidence/editor-d06-native-motion-budget-2026-12-25.md",
-        "docs/evidence/editor-d06-motion-cross-engine-2026-12-25.md"
+        "docs/evidence/editor-d06-motion-cross-engine-2026-12-25.md",
+        "docs/evidence/editor-d06-preview-performance-2026-12-25.md"
       ]
     },
     {
