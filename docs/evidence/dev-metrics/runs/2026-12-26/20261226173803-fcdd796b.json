@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226173803-fcdd796b",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-26T17:38:03.176Z",
+  "finished_at": "2026-12-26T18:03:58.563Z",
+  "wall_seconds": 1555,
+  "paused_seconds": 0,
+  "measured_seconds": 1555,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Revision Canvas marks shipped; exact CI, source smoke and release pass. D-06 remains open.",
+  "evidence": [
+    "docs/evidence/editor-d06-revision-canvas-overlay-2026-12-26.md"
+  ],
+  "checks": "Editor 863/863; browser 1/1; compare/cache 33/33; guard 79/79; typecheck; migration gate; plan contract 22/22; six CI runs; Worker 100%, health 200, exact hash.",
+  "started_revision": "45145ecff8c31335ce73344d675c0eff3acf97a9",
+  "finished_revision": "d5b6c8b8ef01f93d3280b599ac0a9b94e2aa87bd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
