@@ -76,10 +76,15 @@ test('0072 audited cost hold review stays exact verified manual-only, fail-close
  assert.doesNotMatch(read(path).toString(),/DROP\s+(?:TABLE|INDEX|VIEW|TRIGGER)|DELETE\s+FROM|ALTER\s+TABLE/i);
  });
 
-test('0081 managed stream receipt is hash-pinned applied manual-only and runtime remains separately gated',()=>{
+test('0081 managed stream receipt is hash-pinned applied manual-only and readiness requires exact stage evidence',()=>{
  const name='0081_twitch_managed_stream_receipts.sql',path='scripts/pending/'+name;
  const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=JSON.parse(read('wrangler.jsonc'));
  assert.deepEqual(manual.filter(e=>e.name===name),[{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')}]);
- assert.ok(!review.some(e=>e.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.notEqual(config.vars.TWITCH_MANAGED_BOT_STREAM_FLOW_READY,'enabled');
+ assert.ok(!review.some(e=>e.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));if(config.vars.TWITCH_MANAGED_BOT_STREAM_FLOW_READY==='enabled'){
+ const proof=JSON.parse(read('scripts/d1/managed-stream-stage-acceptance.json'));
+ assert.deepEqual(proof,{migrationSha256:createHash('sha256').update(read(path)).digest('hex'),schemaObjectsVerified:12,ledgerEntriesVerified:1,nativeEventTypes:['stream.offline','stream.online'],providerEnabledCount:2,exactSignedMatches:2,currentConnectedSites:1,activeStreamRules:0,activeStreamReceipts:0,providerCost:0,draftActivationRequired:true,naturalEventAcceptance:'open',actualManagedEffectAcceptance:'open'});
+ assert.equal(config.vars.TWITCH_EVENTSUB_CORRELATION_READY,'enabled');
+ assert.equal(config.vars.TWITCH_EVENTSUB_DELIVERY_READY,'enabled');
+ }
  assert.doesNotMatch(read(path).toString(),/DROP\s+(?:TABLE|INDEX|VIEW|TRIGGER)|DELETE\s+FROM|ALTER\s+TABLE/i);
 });

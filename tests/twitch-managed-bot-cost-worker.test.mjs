@@ -256,7 +256,7 @@ test('AUT-004 actual signed Worker role-command pairs isolate colliding logical 
 });
 
 test('AUT-004 actual correlated native stream-to-managed bot, three-ledger quota and tenant isolation',{skip:!bundle,timeout:60000},async t=>{
- const sends=[],unexpected=[],nativeRoot='native_stream_review_test_root_1234567890';let db,revokeNext=false;
+ const sends=[],unexpected=[],nativeRoot='native_stream_review_test_root_1234567890';let db,revokeNext=false,nativeReads=0;
  const nativeCallback=t=>t.origin+'/api/integrations/twitch/eventsub/webhook';
  const types=['stream.online','stream.offline'];
  const subNative=(t,type)=>({id:'native-'+t.suffix+'-'+type.replace('.','-'),type,version:'1',status:'enabled',condition:{broadcaster_user_id:t.channel},transport:{method:'webhook',callback:nativeCallback(t)},created_at:new Date(Date.now()-10000).toISOString(),cost:1});
@@ -269,7 +269,7 @@ test('AUT-004 actual correlated native stream-to-managed bot, three-ledger quota
   if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
   if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
    const id=u.searchParams.get('subscription_id'),tenant=tenants.find(t=>'sub-'+t.suffix===id);if(tenant)return Response.json({data:[subscription(tenant)]});
-   for(const t of tenants)for(const type of types){const native=subNative(t,type);if(native.id===id){if(revokeNext){revokeNext=false;await db.prepare("UPDATE twitch_native_eventsub_attempts SET state='revoked' WHERE site_id=? AND event_type=?").bind(t.site,type).run();}return Response.json({data:[native],pagination:{}});}}
+   for(const t of tenants)for(const type of types){const native=subNative(t,type);if(native.id===id){nativeReads++;if(revokeNext){revokeNext=false;await db.prepare("UPDATE twitch_native_eventsub_attempts SET state='revoked' WHERE site_id=? AND event_type=?").bind(t.site,type).run();}return Response.json({data:[native],pagination:{}});}}
   }
   if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
    const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
@@ -290,8 +290,12 @@ test('AUT-004 actual correlated native stream-to-managed bot, three-ledger quota
    nativeAttempts.set(t.site+type,a);
   }
   const draft={...emptyDraft,commands:[{id:'regular',trigger:'regular',template:'Normal '+t.suffix,enabled:true}],flows:types.map((type,i)=>({schemaVersion:1,id:'stream'+i,enabled:true,trigger:{kind:type},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text:type+' '+t.suffix}}],edges:[]}))};
-  const saved=await responseJson(await admin(mf,t,'save',{revision:1,draft}));assert.equal(saved.data.revision,2);
+  // Model production readiness: an existing active release without stream
+  // rules and a newer draft containing opt-in flows must have no live effect.
+  const baseline={...draft,flows:[]};
+  const saved=await responseJson(await admin(mf,t,'save',{revision:1,draft:baseline}));assert.equal(saved.data.revision,2);
   const activated=await responseJson(await admin(mf,t,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}));assert.equal(activated.active,true,JSON.stringify(activated));
+  const pending=await responseJson(await admin(mf,t,'save',{revision:2,draft}));assert.equal(pending.data.revision,3);
  }
  async function native(t,type,id,override){
   const at=new Date().toISOString(),sub=subNative(t,type),event={broadcaster_user_id:t.channel,broadcaster_user_login:'creator',broadcaster_user_name:'Private metadata',...(type==='stream.online'?{id:'actual-stream-'+t.suffix,type:'live',started_at:at}:{})};
@@ -304,6 +308,16 @@ test('AUT-004 actual correlated native stream-to-managed bot, three-ledger quota
   assert.equal(current,state,t.site+'/'+id);
  }
  const [a,b]=tenants;
+ const beforeNativeReads=nativeReads;
+ assert.equal((await native(a,'stream.offline','draft-only-a')).status,204);
+ assert.equal((await native(b,'stream.online','draft-only-b')).status,204);
+ assert.equal((await rows(db,"SELECT * FROM twitch_eventsub_events WHERE message_id IN ('draft-only-a','draft-only-b')")).length,2,"signed events are retained without adopting a newer draft");
+ assert.equal((await rows(db,'SELECT * FROM twitch_managed_stream_receipts')).length,0,"no active stream rules reserve no effects");
+ assert.equal(sends.length,0);assert.equal(nativeReads,beforeNativeReads,"draft-only stream rules do not initiate provider verification or sends");
+ for(const tenant of tenants){
+   const activated=await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:3,expectedActivationVersion:1}));
+   assert.equal(activated.active,true,JSON.stringify(activated));
+ }
  assert.equal((await native(a,'stream.online','forged',nativeRoot)).status,403);
  assert.equal((await native(a,'stream.online','collision')).status,204);await streamTerminal(a,'collision','sent');
  assert.equal((await native(b,'stream.offline','collision')).status,204);await streamTerminal(b,'collision','sent');

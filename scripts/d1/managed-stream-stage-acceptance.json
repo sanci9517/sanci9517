@@ -1,0 +1,18 @@
+{
+  "migrationSha256": "84bc11a3dd10ee47c5a3004948140f5b7b6c4dd3398f9cc8704fafde37f26b8a",
+  "schemaObjectsVerified": 12,
+  "ledgerEntriesVerified": 1,
+  "nativeEventTypes": [
+    "stream.offline",
+    "stream.online"
+  ],
+  "providerEnabledCount": 2,
+  "exactSignedMatches": 2,
+  "currentConnectedSites": 1,
+  "activeStreamRules": 0,
+  "activeStreamReceipts": 0,
+  "providerCost": 0,
+  "draftActivationRequired": true,
+  "naturalEventAcceptance": "open",
+  "actualManagedEffectAcceptance": "open"
+}
