@@ -3104,6 +3104,28 @@ test('private Lottie media registration canonicalizes only bounded vector data a
  assert.equal(f.files.size,1);assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media").get().n,1);
 });
 
+test('dotLottie import stores only canonical bounded vector JSON, deduplicates, and denies malformed archives before writes',async t=>{
+ const {originalVectorFixture}=await import('./helpers/lottie-vector-fixture.mjs');
+ const {dotLottieFixture,manifestFixture,zipFixture}=await import('./helpers/dotlottie-vector-fixture.mjs');
+ const f=await fixture(t),value=originalVectorFixture(),archive=dotLottieFixture();
+ const created=await f.call("POST","editor",archive,{name:"own-vector.lottie",contentType:"application/zip+dotlottie"});assert.equal(created.status,201,await created.clone().text());
+ const asset=(await created.json()).data;assert.equal(asset.mimeType,"application/json");
+ const saved=await f.call("GET","editor",null,{id:asset.id});assert.equal(saved.status,200);assert.equal(saved.headers.get("Content-Type"),"application/json");assert.deepEqual(await saved.json(),value);
+ for(const [data,name,contentType] of [[new TextEncoder().encode(JSON.stringify(value)),"same.json","application/json"],[archive,"same.lottie","application/zip"],[archive,"same.lottie","application/octet-stream"]]){
+  const duplicate=await f.call("POST","editor",data,{name,contentType});assert.equal(duplicate.status,200,await duplicate.clone().text());assert.equal((await duplicate.json()).data.id,asset.id);
+ }
+ for(const [data,name,contentType] of [[archive,"not-lottie.zip","application/zip"],[archive,"bad.lottie","image/png"],[new TextEncoder().encode(JSON.stringify(value)),"fake.lottie","application/json"],[dotLottieFixture({...manifestFixture(),themes:[{id:"x"}]}),"bad.lottie","application/zip+dotlottie"],[dotLottieFixture(manifestFixture(),{...value,assets:[{p:"https://example.invalid/x"}]}),"bad.lottie","application/zip+dotlottie"],[zipFixture([["manifest.json",manifestFixture()],["a/../vector.json",value]]),"bad.lottie","application/zip+dotlottie"]]){
+  assert.equal((await f.call("POST","editor",data,{name,contentType})).status,415,name);
+ }
+ assert.equal(f.files.size,1);assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media").get().n,1);
+ assert.equal((await publishedMediaRoute(new Request("https://example.test/media/"+asset.id),f.env,"site-default",asset.id)).status,404);
+ assert.equal((await publishedMediaRoute(new Request("https://example.test/media/"+asset.id),f.env,"other",asset.id)).status,404);
+ const before=mediaRow(f,asset.id);f.files.delete(before.object_key);
+ const wrong=dotLottieFixture(manifestFixture(),{...value,nm:"Different"});assert.equal((await repairCall(f,asset.id,wrong,{contentType:"application/zip+dotlottie"})).status,409);assert.equal(f.files.size,0);
+ const repaired=await repairCall(f,asset.id,archive,{contentType:"application/zip+dotlottie"});assert.equal(repaired.status,200,await repaired.clone().text());assert.equal((await repaired.json()).data.repaired,true);assert.equal(f.files.size,1);
+ const after=mediaRow(f,asset.id);assert.deepEqual({...after,object_key:before.object_key},{...before});
+});
+
 test('Lottie delivery and publication require the exact owned reachable authored role',async t=>{
  const {originalVectorFixture}=await import('./helpers/lottie-vector-fixture.mjs');
  const f=await fixture(t),value=originalVectorFixture();

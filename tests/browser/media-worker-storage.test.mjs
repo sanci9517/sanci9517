@@ -175,6 +175,28 @@ test('real Worker sanitizes uploaded SVG before storing or serving it',{timeout:
  await checkWorkspace(workspace);
 });
 
+test('real Admin Media dotLottie upload stores canonical JSON, deduplicates and rejects before D1/R2 writes',{timeout:90000},async t=>{
+ const workspace=await mediaWorkspace(t),{DB,MEDIA,context,page,base}=workspace;
+ const {dotLottieFixture,manifestFixture}=await import('../helpers/dotlottie-vector-fixture.mjs');
+ const {originalVectorFixture}=await import('../helpers/lottie-vector-fixture.mjs');
+ const name='admin-vector.lottie',buffer=dotLottieFixture();
+ await page.getByRole('tab',{name:/Feltöltés/u}).click();
+ assert.match(await page.locator('#imageInput').getAttribute('accept'),/\.lottie/);
+ await page.locator('#imageInput').setInputFiles({name,mimeType:'application/zip',buffer});
+ const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/admin/media'&&r.request().method()==='POST'),page.getByRole('button',{name:'Feltöltés a médiatárba',exact:true}).click()]);
+ assert.equal(response.status(),201,await response.text());const asset=(await response.json()).data;
+ assert.equal(asset.mimeType,'application/json');
+ await page.getByRole('tab',{name:/Médiatár/u}).click();await page.locator('.tile').filter({hasText:name}).waitFor();
+ const row=await DB.prepare('SELECT * FROM media WHERE id=?').bind(asset.id).first();
+ assert.equal(row.mime_type,'application/json');assert.deepEqual(JSON.parse(await (await MEDIA.get(row.object_key)).text()),originalVectorFixture());
+ const privateFile=await context.request.get(base+'/api/admin/media?id='+asset.id);assert.equal(privateFile.status(),200);assert.equal(privateFile.headers()['content-type'],'application/json');
+ assert.equal((await context.request.get(base+'/media/'+asset.id)).status(),404);
+ const duplicate=await context.request.post(base+'/api/admin/media?name=vector.json',{headers:{Origin:base,'Content-Type':'application/json'},data:Buffer.from(JSON.stringify(originalVectorFixture()))});assert.equal(duplicate.status(),200);assert.equal((await duplicate.json()).data.id,asset.id);
+ const rejected=await context.request.post(base+'/api/admin/media?name=unsafe.lottie',{headers:{Origin:base,'Content-Type':'application/zip+dotlottie'},data:dotLottieFixture({...manifestFixture(),themes:[{id:'forbidden'}]})});assert.equal(rejected.status(),415);
+ assert.equal((await DB.prepare('SELECT COUNT(*) n FROM media').first()).n,1);assert.equal((await MEDIA.list()).objects.length,1);
+ await checkWorkspace(workspace);
+});
+
 test('real Worker image upload, draft usage navigation, Publish and archive with local D1/R2',{timeout:240000},async t=>{
  const workspace=await mediaWorkspace(t);
  const {DB,MEDIA,env,pending,context,page,base,calls,errors,get}=workspace;

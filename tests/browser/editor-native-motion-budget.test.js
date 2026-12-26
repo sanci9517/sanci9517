@@ -11,10 +11,10 @@ const publicDir=resolve(import.meta.dirname,'../../public');
 test('native published motion shares a bounded document lease across independent roots, clicks and scroll',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}section>div{height:20px}#gap{height:1100px}#target{height:120px}#tail{height:900px}</style><section id="one"></section><section id="two"></section><section id="decorations"><div class="visual-editor-node" data-node-id="word">Word</div><div class="visual-editor-node" data-node-id="outline"></div></section><div id="gap"></div><section id="three"><div id="target" class="visual-editor-node" data-node-id="target">scroll target</div></section><div id="tail"></div><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=D';
- import {mountPublishedTextReveal} from '/editor-v2/core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=D';
- import {mountPublishedSvgDraw} from '/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=D';
- import {renderOutlineIcon} from '/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=D';
+ import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=E';
+ import {mountPublishedTextReveal} from '/editor-v2/core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=E';
+ import {mountPublishedSvgDraw} from '/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=E';
+ import {renderOutlineIcon} from '/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=E';
  const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
  const releases=[],normal=defaultMotionKeyframes(),metadata=timeline=>({motionKeyframes:{version:1,desktop:timeline}});
  for(const id of ['one','two']){
@@ -60,7 +60,7 @@ test('native published motion shares a bounded document lease across independent
 test('causal native chain requires admitted natural completion and never queues a saturated, hidden, detached or malformed successor',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>section>div{height:25px}#gap{height:1200px}</style><section id="fill"></section><div id="gap"></div><section id="chain"></section><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,defaultMotionKeyframes} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=D';
+ import {mountPublishedMotionKeyframes,defaultMotionKeyframes} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=E';
  const fill=document.getElementById('fill'),chain=document.getElementById('chain'),native=Element.prototype.animate;
  window.log=[];Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();window.log.push(this.dataset.nodeId);return result};
  const node=(id,trigger='on-load')=>({id,type:'heading',metadata:{motionKeyframes:{version:1,desktop:{...defaultMotionKeyframes(),trigger}}}});

@@ -1,7 +1,7 @@
 import { mountMediaSavedViews } from "./admin-media-saved-views.js?v=20261215-creator-library-v1";
 import { mountRetentionStatus } from "./admin-media-retention.js?v=20261123-d06-retention-refresh-cursor-v1";
 import { mountRetentionRequest } from "./admin-media-retention-actions.js?v=20261208-library-usage-v1";
-import { mountMediaIntegrity } from "./admin-media-integrity.js?v=20261216-safe-svg-v1";
+import { mountMediaIntegrity } from "./admin-media-integrity.js?v=20261226-dotlottie-v1";
 import { appendAssetOrganization, mountMediaOrganization } from "./admin-media-organization.js?v=20261212-v3-organization";
 const creatorScope=document.querySelector("main")?.dataset.creatorScope;
 const scoped=typeof creatorScope==="string"&&/^\/creator\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(creatorScope)&&location.pathname===creatorScope+"/library";
@@ -383,14 +383,20 @@ let searchTimer;search?.addEventListener("input",()=>{
   searchTimer=setTimeout(()=>refresh(search.value.trim()),220);
 });
 searchClear?.addEventListener("click",()=>{search.value="";clearTimeout(searchTimer);refresh()});
-function uploadMedia(file) {
+const archiveMime="application/zip+dotlottie";
+function uploadMime(file) {
+  if (/\.lottie$/i.test(file.name)) return ["",archiveMime,"application/zip","application/x-zip-compressed","application/octet-stream"].includes(file.type)?archiveMime:"";
+  if (/\.json$/i.test(file.name) && ["","application/octet-stream","text/plain"].includes(file.type)) return "application/json";
+  return supported.has(file.type)?file.type:"";
+}
+function uploadMedia(file,mime) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     let settled = false;
     const finish = (error, data) => { if (settled) return; settled = true; error ? reject(error) : resolve(data); };
     xhr.open("POST", mediaEndpoint + "?name=" + encodeURIComponent(file.name));
     xhr.responseType = "json";
-    xhr.setRequestHeader("Content-Type", file.type);
+    xhr.setRequestHeader("Content-Type", mime);
     xhr.timeout = 120000;
     // Bytes sent are not the same as bytes persisted in D1/R2.
     xhr.upload.onprogress = event => {
@@ -447,11 +453,13 @@ function uploadMedia(file) {
 async function startUpload(file) {
   if (activeUpload) return;
   if (!file) return feedback("Válassz ki egy médiafájlt.", "error");
-  if (!supported.has(file.type) || !file.size || file.size > maxBytes) {
-    return feedback("PNG, JPG, GIF, WebP, MP3, OGG, WAV, WebM vagy WOFF2 fájlt válassz, legfeljebb 4 MiB méretben.", "error");
+  const mime=uploadMime(file);
+  if (mime===archiveMime && file.size>131072) return feedback("A .lottie csomag legfeljebb 128 KiB lehet.","error");
+  if (!mime || !file.size || file.size > maxBytes) {
+    return feedback("Kép, hang, WebM, WOFF2 vagy támogatott Lottie JSON/.lottie v2 fájlt válassz, legfeljebb 4 MiB méretben.", "error");
   }
   try {
-    const saved = await uploadMedia(file);
+    const saved = await uploadMedia(file,mime);
     form.reset();
     feedback(saved?.duplicate ? "Ez a médiafájl már szerepel a Médiatárban. A meglévő fájlt használjuk, nem készült új másolat." : "A médiafájl sikeresen bekerült a privát médiatárba.", "ok");
     await refresh(search.value.trim());

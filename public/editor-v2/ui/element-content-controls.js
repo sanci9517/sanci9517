@@ -1,7 +1,7 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=D';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=E';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261222-res013-font-registry-v2';
-import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=D';
-import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=D';
+import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=E';
+import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=E';
 export {IMAGE_MIMES};
 const creatorMedia=globalThis.location?.pathname?.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];
 const mediaApi=creatorMedia?creatorMedia+'/media':'/api/admin/media';
@@ -119,7 +119,9 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
   };
   const upload=document.createElement('input');
   upload.type='file';
-  upload.accept=(mimes.length?mimes:IMAGE_MIMES).join(',');
+  const acceptsLottie=mimes.includes('application/json'),archiveMime='application/zip+dotlottie';
+  const storedMime=mime=>mime===archiveMime?'application/json':mime;
+  upload.accept=[...(mimes.length?mimes:IMAGE_MIMES),...(acceptsLottie?['.json','.lottie',archiveMime]:[])].join(',');
   upload.setAttribute('aria-label','Feltöltés a saját médiatárba');
   upload.disabled=disabled;
   const uploadTools=document.createElement('div');uploadTools.className='editor-media-upload-tools';
@@ -130,6 +132,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
   let activeUpload=null,retryFile=null,retryRevision=0;
   const fileUploadMime=file=>{
     const accepted=mimes.length?mimes:IMAGE_MIMES;
+    if(/\.lottie$/i.test(file.name))return acceptsLottie&&['',archiveMime,'application/zip','application/x-zip-compressed','application/octet-stream'].includes(file.type)?archiveMime:'';
     if(accepted.includes(file.type))return file.type;
     if(mimes.includes('application/json')&&/\.json$/i.test(file.name)&&['','application/octet-stream','text/plain'].includes(file.type))return 'application/json';
     return mimes.includes('text/vtt')&&/\.vtt$/i.test(file.name)&&['','application/octet-stream','text/plain'].includes(file.type)?'text/vtt':file.type;
@@ -147,7 +150,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     };
     xhr.onload=()=>{
       const payload=xhr.response&&typeof xhr.response==='object'?xhr.response:null;
-      if(xhr.status>=200&&xhr.status<300&&payload?.ok===true&&MEDIA_ASSET_ID.test(payload.data?.id)&&payload.data?.mimeType===uploadMime){uploadProgress.value=100;finish(null,payload.data);return}
+      if(xhr.status>=200&&xhr.status<300&&payload?.ok===true&&MEDIA_ASSET_ID.test(payload.data?.id)&&payload.data?.mimeType===storedMime(uploadMime)){uploadProgress.value=100;finish(null,payload.data);return}
       const error=new Error(payload?.error?.message||'A feltöltésre a szerver nem adott érvényes választ.');
       error.canRetry=xhr.status===0||![400,401,403,409,413,415].includes(xhr.status);finish(error);
     };
@@ -185,7 +188,8 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     if(!file||!creatorMedia||disabled)return;
     if(!file.size||file.size>4194304){retryFile=null;uploadProgress.hidden=true;retryUpload.hidden=true;status.textContent='Legfeljebb 4 MiB méretű fájlt válassz.';return}
     const uploadMime=fileUploadMime(file);
-    if(!(mimes.length?mimes:IMAGE_MIMES).includes(uploadMime)){retryFile=null;uploadProgress.hidden=true;retryUpload.hidden=true;status.textContent='Ehhez a mezőhöz más fájltípus szükséges.';return}
+    if(!(mimes.length?mimes:IMAGE_MIMES).includes(storedMime(uploadMime))){retryFile=null;uploadProgress.hidden=true;retryUpload.hidden=true;status.textContent='Ehhez a mezőhöz más fájltípus szükséges.';return}
+    if(uploadMime===archiveMime&&file.size>131072){retryFile=null;uploadProgress.hidden=true;retryUpload.hidden=true;status.textContent='A .lottie csomag legfeljebb 128 KiB lehet.';return}
     void startUpload(file,revision,uploadMime);
   };
   cancelUpload.onclick=()=>activeUpload?.abort();

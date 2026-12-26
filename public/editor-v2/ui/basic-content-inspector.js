@@ -1,6 +1,6 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {ICON_CHOICES,isSupportedIcon} from '../core/icon-options.js?v=20261222-editor-icon-catalog-v1';
-import {mediaAssetPicker} from './element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=D';
+import {mediaAssetPicker} from './element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=E';
 
 export function renderBasicContentInspector(node,apply,{pending=()=>{}}={}){
  const model={...(node.props||{})},composition=createCompositionInputs(pending);

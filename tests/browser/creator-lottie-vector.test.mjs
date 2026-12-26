@@ -9,6 +9,7 @@ import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {chromium} from 'playwright';
 import worker from '../../src/index.ts';
 import {originalVectorFixture} from '../helpers/lottie-vector-fixture.mjs';
+import {dotLottieFixture,manifestFixture} from '../helpers/dotlottie-vector-fixture.mjs';
 
 test('EDT-040 actual two-Creator typed Lottie media, separate publication and native playback',{timeout:150000},async t=>{
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'',r2Buckets:['MEDIA'],d1Databases:{DB:'signup-local'}}));
@@ -68,18 +69,35 @@ test('EDT-040 actual two-Creator typed Lottie media, separate publication and na
 
   const id=await add('lottie','Lottie');await select(id);await p.locator('#inspectorTabContent').click();
   const field=p.locator('[data-content-key="assetId"]');await field.waitFor();
-  const fixture=originalVectorFixture();const payload=Buffer.from(JSON.stringify(fixture));
-  const [uploaded]=await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/'+slug+'/media'),field.locator('input[type=file]').setInputFiles({name:'vector-'+slug+'.json',mimeType:'application/json',buffer:payload})]);
+  const fixture=originalVectorFixture();const archive=slug==='qatestb';const payload=archive?dotLottieFixture():Buffer.from(JSON.stringify(fixture));
+  assert.match(await field.locator('input[type=file]').getAttribute('accept'),/\.lottie/);
+  const [uploaded]=await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/'+slug+'/media'),field.locator('input[type=file]').setInputFiles({name:'vector-'+slug+(archive?'.lottie':'.json'),mimeType:archive?'application/zip+dotlottie':'application/json',buffer:payload})]);
   assert.ok([200,201].includes(uploaded.status()),await uploaded.text());const assetId=(await uploaded.json()).data.id;
   await p.waitForFunction(({id,assetId})=>document.querySelector('.node[data-node-id="'+id+'"] [data-lottie-asset-id]')?.dataset.lottieAssetId===assetId,{id,assetId});
   const host=p.locator('.node[data-node-id="'+id+'"] [data-lottie-asset-id]');await host.scrollIntoViewIfNeeded();await host.locator('svg').waitFor();
   const [saved]=await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/'+slug+'/document'),p.locator('#save').click()]);assert.equal(saved.status(),200,await saved.text());
-  const privatePage=await ctx.request.get(origin+'/creator/'+slug+'/media?id='+assetId);assert.equal(privatePage.status(),200);
+  const privatePage=await ctx.request.get(origin+'/creator/'+slug+'/media?id='+assetId);assert.equal(privatePage.status(),200);assert.equal(privatePage.headers()['content-type'],'application/json');assert.deepEqual(await privatePage.json(),fixture);
+  if(archive){
+   const before=await DB.prepare('SELECT COUNT(*) n FROM media WHERE site_id=(SELECT id FROM sites WHERE slug=?)').bind(slug).first();
+   const rejected=await ctx.request.post(origin+'/creator/'+slug+'/media?name=invalid.lottie',{headers:{Origin:origin,'Content-Type':'application/zip+dotlottie'},data:dotLottieFixture({...manifestFixture(),stateMachines:[{id:'forbidden'}]})});assert.equal(rejected.status(),415);
+   const duplicate=await ctx.request.post(origin+'/creator/'+slug+'/media?name=canonical.json',{headers:{Origin:origin,'Content-Type':'application/json'},data:Buffer.from(JSON.stringify(fixture))});assert.equal(duplicate.status(),200,await duplicate.text());assert.equal((await duplicate.json()).data.id,assetId);
+   assert.deepEqual(await DB.prepare('SELECT COUNT(*) n FROM media WHERE site_id=(SELECT id FROM sites WHERE slug=?)').bind(slug).first(),before);
+  }
   const stillPrivate=await ctx.request.get(origin+'/creator/'+slug+'/published-media/'+assetId);assert.equal(stillPrivate.status(),404);
   await p.reload();await p.locator('.node[data-node-id="'+id+'"] [data-lottie-asset-id]').waitFor();
   await select(id);await p.locator('#inspectorTabContent').click();
   await p.getByRole('textbox',{name:'Animáció leírása',exact:true}).fill('Vektor '+slug);await p.getByRole('textbox',{name:'Animáció leírása',exact:true}).press('Tab');
   if(slug==='qatestb'){await p.getByRole('combobox',{name:'Lejátszás',exact:true}).selectOption('inView');await p.getByRole('combobox',{name:'Képarány',exact:true}).selectOption('portrait');}
+  if(archive){
+   const rights=async data=>ctx.request.patch(origin+'/creator/'+slug+'/media?id='+assetId,{headers:{Origin:origin,'Content-Type':'application/json'},data});
+   const readPages=async()=>DB.prepare('SELECT id,content_json,published_content_json,published_revision_id FROM pages WHERE site_id=(SELECT id FROM sites WHERE slug=?) ORDER BY id').bind(slug).all();
+   assert.equal((await rights({rightsConsentStatus:'revoked'})).status(),200);
+   const before=await readPages();
+   const [declined]=await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/'+slug+'/document'),p.locator('#publish').click()]);
+   assert.equal(declined.status(),409,await declined.text());assert.equal((await declined.json()).error.code,'MEDIA_RIGHTS_RESTRICTED');assert.deepEqual((await readPages()).results,before.results);
+   assert.equal((await ctx.request.get(origin+'/creator/'+slug+'/published-media/'+assetId)).status(),404);
+   assert.equal((await rights({rightsConsentStatus:'granted'})).status(),200);
+  }
   const [published]=await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/'+slug+'/document'),p.locator('#publish').click()]);assert.equal(published.status(),200,await published.text());
   await p.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Publikálva'));
   accounts.push({slug,ctx,p,id,assetId});

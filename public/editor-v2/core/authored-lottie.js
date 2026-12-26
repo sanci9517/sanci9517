@@ -2,7 +2,7 @@
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const labelValid=value=>typeof value==='string'&&value.trim().length>0&&value.length<=160&&!/[\u0000-\u001f\u007f]/u.test(value);
 export const lottieFields=field=>({lottie:[
- field('assetId','Lottie animáció a Médiatárból','asset',{mimes:['application/json'],selectedKind:'animation',help:'Csak biztonságos, helyi, vektoros Lottie JSON. A mentés nem publikálja a fájlt.'}),
+ field('assetId','Lottie animáció a Médiatárból','asset',{mimes:['application/json'],selectedKind:'animation',help:'Vektoros Lottie JSON vagy egyetlen animációt tartalmazó .lottie v2 csomag (128 KiB). Képek, betűk, témák és állapotgépek nélkül. A mentés nem publikálja a fájlt.'}),
  field('ariaLabel','Animáció leírása','text',{max:160}),
  field('frameRatio','Képarány','select',{options:{square:'1:1',landscape:'16:9',portrait:'9:16'},help:'A keret mérete a betöltés előtt rögzített, a vektor torzítás nélkül illeszkedik.'}),
  field('playMode','Lejátszás','select',{options:{manual:'Kattintásra',inView:'Egyszer, amikor látható'},help:'A webhely és a látogató mozgáscsökkentési beállítása mindig elsőbbséget élvez.'})

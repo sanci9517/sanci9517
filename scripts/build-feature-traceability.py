@@ -600,6 +600,10 @@ add_editor_scope(['EDT-040'],
 add_editor_scope(['RES-001','RES-002','RES-003','RES-008','RES-009','RES-010'],
     ['public/editor-v2/core/lottie-vector.js','public/editor-v2/core/authored-lottie.js','public/editor-v2/core/media-reference-replacement.js','public/editor-v2/core/media-reference-navigation.js','public/editor-v2/ui/element-content-controls.js','src/routes/admin/media.ts','src/core/editor-publication.ts'],
     ['public/editor-v2/tests/lottie-vector.test.js','tests/media-api.test.js','tests/f0-3-route-integration.test.js','tests/browser/creator-lottie-vector.test.mjs'])
+# D-06 typed single-animation dotLottie v2 import (canonical JSON only).
+add_editor_scope(['EDT-040','RES-001','RES-002','RES-003','RES-006','RES-008','RES-009','RES-010'],
+    ['src/core/dotlottie-vector.ts','src/routes/admin/media.ts','public/editor-v2/core/authored-lottie.js','public/editor-v2/ui/element-content-controls.js','public/admin-media.html','public/assets/admin-media.js','public/assets/admin-media-integrity.js'],
+    ['tests/dotlottie-vector.test.js','tests/helpers/dotlottie-vector-fixture.mjs','tests/media-api.test.js','tests/browser/creator-lottie-vector.test.mjs','tests/browser/media-worker-storage.test.mjs'])
 # D-06 motion design advisory budget, actual native sticky release and opt-in visitor fallback.
 add_editor_scope(['EDT-040'],
     ['public/editor-v2/core/motion-audit.js','public/editor-v2/core/design-audit.js','public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/motion-keyframes.d.ts','public/editor-v2/core/commands.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/ui/shared-motion-timeline.js','public/editor-v2/core/site-motion-policy.js','public/editor-v2/core/site-motion-policy.d.ts','public/editor-v2/core/design-tokens.js','public/assets/admin-design.js','public/assets/page-renderer.js','public/chatbot-overlay.js','public/chatbot-overlay.html'],

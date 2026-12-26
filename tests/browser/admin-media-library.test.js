@@ -161,7 +161,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
  const file={name:'portrait.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=','base64')};
  await page.locator('#imageInput').setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
  await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
- await page.getByText(/PNG, JPG, GIF, WebP, MP3, OGG, WAV, WebM vagy WOFF2 fájlt válassz/).waitFor();
+ await page.getByText('Kép, hang, WebM, WOFF2 vagy támogatott Lottie JSON/.lottie v2 fájlt válassz, legfeljebb 4 MiB méretben.',{exact:true}).waitFor();
  assert.equal(uploads,0,'unsupported files must not reach the server');
  await page.locator('#imageInput').setInputFiles(file);
  await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();

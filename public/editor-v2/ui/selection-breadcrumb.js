@@ -1,4 +1,4 @@
-import {getNode} from '../core/schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=D';
+import {getNode} from '../core/schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=E';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT,MAX_PAGE_CHILD_REFERENCE_COUNT} from '../core/hierarchy-limits.js';
 
 // Derive the path from the existing Page Model and selection, never a second

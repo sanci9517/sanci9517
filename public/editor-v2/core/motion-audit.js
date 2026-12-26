@@ -1,10 +1,10 @@
 // Advisory, local Page Model review. Counts possible work, not measured FPS,
 // layout-shift scores, actual concurrency, or photosensitivity compliance.
-import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET,motionCycleDuration} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=D';
-import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=D';
-import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=D';
-import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=D';
-import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=D';
+import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET,motionCycleDuration} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=E';
+import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=E';
+import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=E';
+import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=E';
+import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=E';
 export const MOTION_AUDIT_BUDGET=Object.freeze({...MOTION_RUNTIME_BUDGET,lottie:LOTTIE_RENDER_LIMIT});
 const transformNames=new Set(['sanci-entry-rise','sanci-entry-scale','sanci-entry-drop','sanci-entry-left','sanci-entry-right','sanci-entry-shrink','sanci-entry-tilt','sanci-entry-flip','sanci-entry-fold','sanci-entry-pulse','sanci-entry-bounce','sanci-entry-wiggle','sanci-entry-nudge']);
 function rapidOpacity(timeline){

@@ -1,4 +1,4 @@
-import {SITE_MOTION_POLICIES,siteMotionPolicy} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=D';
+import {SITE_MOTION_POLICIES,siteMotionPolicy} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=E';
 /* Brand Kit owns these site-wide tokens; pages store references, not copies. */
 export const TOKEN_SPECS=Object.freeze({
   'colors.primary':{label:'Márkaszín',kind:'color',value:'#7047eb'},

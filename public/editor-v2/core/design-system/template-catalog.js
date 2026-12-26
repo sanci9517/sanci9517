@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=D';
+import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=E';
 
 const frozen = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {

@@ -17,6 +17,7 @@ import { retentionQueries } from "../../core/media-retention-queries.js";
 import { mediaReferenceSql, mediaLibraryReferenceSql, mediaLibraryArchiveGuard } from "../../core/media-reference-sql.js";
 import { SCHEDULE_ARTWORK_ARCHIVE_GUARD,SCHEDULE_ARTWORK_ASSET_MATCH,SCHEDULE_ARTWORK_MALFORMED_PRESENT } from "../../core/schedule-artwork.ts";
 import { parseLottieVector,LOTTIE_VECTOR_LIMITS } from "../../../public/editor-v2/core/lottie-vector.js";
+import { importDotLottieVector, dotLottieUploadMime } from "../../core/dotlottie-vector.ts";
 import { sanitizeSvg } from "../../core/sanitize-svg.ts";
 
 // Keep playable uploads inside the existing low-cost, application-level cap.
@@ -45,7 +46,10 @@ const MEDIA_ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]
 const fontAssetId=(value:unknown):string|null=>typeof value==='string'?value.match(/^media:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i)?.[1]?.toLowerCase()||null:null;
 const WEBVTT_LANGUAGE = /^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const validWebVttLanguage = (value: unknown): value is string => typeof value === "string" && WEBVTT_LANGUAGE.test(value);
-function normalizedMediaFile(input: Uint8Array): { bytes: Uint8Array; mime: string } | null {
+async function normalizedMediaFile(input: Uint8Array, allowArchive: boolean): Promise<{ bytes: Uint8Array; mime: string; archive?: boolean } | null> {
+  if (allowArchive && input[0]===0x50 && input[1]===0x4b && input[2]===3 && input[3]===4) {
+    try { return {bytes:await importDotLottieVector(input),mime:"application/json",archive:true}; } catch { return null; }
+  }
   const prefix = new TextDecoder().decode(input.subarray(0,128));
   if (/^(?:\uFEFF)?\s*(?:<svg\b|<\?xml\b)/i.test(prefix)) {
     const bytes = sanitizeSvg(input);
@@ -787,11 +791,11 @@ async function repairMissingMedia(request: Request, env: Env, siteId: string, ur
   if (!original.object_key.startsWith(keyPrefix)) return error("MEDIA_REPAIR_CONTENT_MISMATCH",409);
   const body = await boundedBody(request);
   if (!body) return error("MEDIA_SIZE_INVALID",413);
-  const file = normalizedMediaFile(body);
+  const file = await normalizedMediaFile(body, original.mime_type === "application/json");
   if (!file) return error("MEDIA_TYPE_UNSUPPORTED",415);
   const { bytes, mime } = file;
   const declared = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
-  if (declared && declared !== "application/octet-stream" && declared !== mime) return error("MEDIA_TYPE_MISMATCH",415);
+  if (file.archive ? !dotLottieUploadMime(declared) : declared && declared !== "application/octet-stream" && declared !== mime) return error("MEDIA_TYPE_MISMATCH",415);
   if (original.mime_type !== mime || original.size_bytes !== bytes.byteLength || await fingerprintId(siteId,bytes) !== id) {
     return error("MEDIA_REPAIR_CONTENT_MISMATCH",409);
   }
@@ -1330,11 +1334,12 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
   if (!filename) return error("INVALID_MEDIA_NAME", 400);
   const body = await boundedBody(request);
   if (!body) return error("MEDIA_SIZE_INVALID", 413);
-  const file = normalizedMediaFile(body);
-  if (!file) return error("MEDIA_TYPE_UNSUPPORTED", 415);
+  const archiveName = /\.lottie$/i.test(filename);
+  const file = await normalizedMediaFile(body, archiveName);
+  if (!file || (archiveName && !file.archive)) return error("MEDIA_TYPE_UNSUPPORTED", 415);
   const { bytes, mime } = file;
   const declared = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
-  if (declared && declared !== "application/octet-stream" && declared !== mime) {
+  if (file.archive ? !dotLottieUploadMime(declared) : declared && declared !== "application/octet-stream" && declared !== mime) {
     return error("MEDIA_TYPE_MISMATCH", 415);
   }
   const id = await fingerprintId(siteId, bytes);

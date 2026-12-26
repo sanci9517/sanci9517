@@ -59,12 +59,12 @@ function appendRepairControls(item, row) {
   const summary = document.createElement("summary");
   summary.textContent = "Eredeti fájl helyreállítása";
   const guidance = document.createElement("p");
-  guidance.textContent = "Csak az eredetivel byte-ra azonos, ellenőrizhető azonosítójú fájl tölthető vissza. A média azonosítója és a használati helyek megmaradnak; a már publikált oldalakon a kép vagy média újból megjelenhet. Régi, nem ellenőrizhető azonosítóhoz válassz másik fájlt az Editorban.";
+  guidance.textContent = "Csak az eredetivel azonos ellenőrzött tartalom tölthető vissza (vektoros Lottie esetén azonos normalizált JSON vagy .lottie v2 csomag). A média azonosítója és a használati helyek megmaradnak; a már publikált oldalakon a kép vagy média újból megjelenhet. Régi, nem ellenőrizhető azonosítóhoz válassz másik fájlt az Editorban.";
   const fileLabel = document.createElement("label");
   fileLabel.textContent = "Eredeti fájl kiválasztása";
   const file = document.createElement("input");
   file.type = "file";
-  file.accept = "image/png,image/jpeg,image/gif,image/webp,image/svg+xml,audio/mpeg,audio/ogg,audio/wav,video/webm";
+  file.accept = "image/png,image/jpeg,image/gif,image/webp,image/svg+xml,audio/mpeg,audio/ogg,audio/wav,video/webm,font/woff2,application/json,.json,application/zip+dotlottie,.lottie";
   fileLabel.append(file);
   const confirmLabel = document.createElement("label");
   const confirmed = document.createElement("input"); confirmed.type = "checkbox";
@@ -82,10 +82,13 @@ function appendRepairControls(item, row) {
     const selected = file.files?.[0];
     if (busy || succeeded || !selected || !confirmed.checked) return;
     if (!selected.size || selected.size > 4 * 1024 * 1024) { status.textContent = repairMessages.MEDIA_SIZE_INVALID; return; }
+    const archive=/\.lottie$/i.test(selected.name);
+    if (archive && selected.size>131072) {status.textContent="A .lottie csomag legfeljebb 128 KiB lehet.";return;}
+    const mime=archive && ["","application/zip+dotlottie","application/zip","application/x-zip-compressed","application/octet-stream"].includes(selected.type)?"application/zip+dotlottie":selected.type || "application/octet-stream";
     busy = true; details.setAttribute("aria-busy", "true"); sync(); status.textContent = "Az eredeti fájl ellenőrzése és visszatöltése…";
     try {
       const url = new URL("/api/admin/media", location.origin); url.searchParams.set("repair", row.id);
-      const response = await fetch(url, {method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":selected.type || "application/octet-stream"},body:selected});
+      const response = await fetch(url, {method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":mime},body:selected});
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.ok !== true) throw new Error(Object.hasOwn(repairMessages,payload?.error?.code) ? repairMessages[payload.error.code] : "A helyreállítás eredménye nem ellenőrizhető. Indíts új vizsgálatot, mielőtt újra próbálkozol.");
       const data = payload.data;
