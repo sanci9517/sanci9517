@@ -620,3 +620,17 @@ test('managed welcome is not silently exported or imported as a keyword graph',a
  const forged=structuredClone(exported.bundle);forged.flows[0].trigger={kind:'chat.welcome'};
  const denied=previewChatbotPortableImport(JSON.stringify(forged),structuredClone(emptyDraft));assert.ok(denied.ok);assert.equal(denied.additions.flows.length,0);
 });
+
+test('grouped literal keywords are not silently downgraded in portable bundles',async()=>{
+ const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const {createChatbotPortableBundle,previewChatbotPortableImport}=await import('../public/admin-chatbot-import.js');
+ const group={schemaVersion:1,id:'group',enabled:true,trigger:{kind:'chat.keyword.any',reference:'szia | hello'},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text:'Hi'}}],edges:[]};
+ for(const version of [1,2,3]){
+  const r=createChatbotPortableBundle({...structuredClone(emptyDraft),flows:[group]},{version});assert.ok(r.ok);
+  assert.equal((version===3?r.bundle.flows:r.bundle.faqs).length,0);assert.doesNotMatch(r.text,/chat\.keyword\.any/);assert.ok(r.rows.some(row=>row.status==='skipped'));
+ }
+ const source={...group,trigger:{kind:'chat.keyword',reference:'hello'}};
+ const exported=createChatbotPortableBundle({...structuredClone(emptyDraft),flows:[source]},{version:3});assert.ok(exported.ok);
+ const forged=structuredClone(exported.bundle);forged.flows[0].trigger={kind:'chat.keyword.any',reference:'szia | hello'};
+ const denied=previewChatbotPortableImport(JSON.stringify(forged),structuredClone(emptyDraft));assert.ok(denied.ok);assert.equal(denied.additions.flows.length,0);
+});

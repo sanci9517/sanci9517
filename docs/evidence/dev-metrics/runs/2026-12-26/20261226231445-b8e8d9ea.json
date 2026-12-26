@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226231445-b8e8d9ea",
+  "task": "BR05-keyword-aliases-coordinated-verification",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T23:14:45.391Z",
+  "finished_at": "2026-12-26T23:22:04.705Z",
+  "wall_seconds": 439,
+  "paused_seconds": 0,
+  "measured_seconds": 439,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Coordinated verification of grouped literal keyword replies against independent Editor axes source, no overwritten Editor work.",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-grouped-keyword-aliases.md"
+  ],
+  "checks": "backend827; Workerd17; browser167+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "87fa7a639ad284fa785048518594eb07bf4e3a37",
+  "finished_revision": "db7b972237650544928634ff3378e20e2f4f24c7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

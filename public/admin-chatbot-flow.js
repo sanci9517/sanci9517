@@ -9,7 +9,7 @@
   if (!root || !draftBox || !saveButton || !simulateButton) return;
 
   const triggers = {
-    'chat.command': 'Chatparancs', 'chat.keyword': 'Kulcsszó a chatben', 'chat.welcome':'Néző köszöntése (24 óránként)', timer: 'Időzítő',
+    'chat.command': 'Chatparancs', 'chat.keyword': 'Kulcsszó a chatben', 'chat.keyword.any':'Több kulcsszó vagy kifejezés','chat.welcome':'Néző köszöntése (24 óránként)', timer: 'Időzítő',
     'stream.online': 'Adás indul', 'stream.offline': 'Adás véget ér', 'channel.follow': 'Követés',
     'channel.subscribe': 'Feliratkozás', 'channel.subscription.message': 'Feliratkozási üzenet',
     'channel.raid': 'Raid fogadása', 'channel.cheer': 'Cheer',
@@ -57,6 +57,13 @@
     return normalized&&[...normalized].length<=40&&words.length<=5&&words.every(validKeywordWord)?normalized:null;
   };
   const keywordOk=v=>normalizeKeyword(v)!==null;
+  const normalizeKeywordAliases=v=>{
+    if(typeof v!=='string'||v.length>1024||keywordControl.test(v))return null;
+    const tokens=v.split('|');if(tokens.length<2||tokens.length>8)return null;
+    const parts=tokens.map(normalizeKeyword);return parts.some(x=>x===null)||new Set(parts).size!==parts.length?null:parts;
+  };
+  const flowKeywords=f=>f?.trigger?.kind==='chat.keyword.any'?(normalizeKeywordAliases(f.trigger.reference)??[]):f?.trigger?.kind==='chat.keyword'?[normalizeKeyword(f.trigger.reference)].filter(Boolean):[];
+
   const keywordWords=v=>{
     if(typeof v!=='string'||v.length>1000||[...v].length>500||keywordControl.test(v))return null;
     const text=keywordText(v),tokens=Array.from(text.matchAll(/[\p{L}\p{N}\p{M}_-]+/gu),m=>({word:m[0],start:m.index,end:m.index+m[0].length,valid:validKeywordWord(m[0])})),words=new Set();
@@ -68,12 +75,12 @@
       }
     }return words;
   };
-  const triggerLabel = kind => (Object.hasOwn(triggers,kind)?triggers[kind]:'Ismeretlen esemény')+((kind==='chat.command'||kind==='chat.keyword')?'':kind==='chat.welcome'?' · közös bot':providerTriggers.has(kind)?' · külön EventSub szükséges':' · csak szimuláció');
+  const triggerLabel = kind => (Object.hasOwn(triggers,kind)?triggers[kind]:'Ismeretlen esemény')+((kind==='chat.command'||kind==='chat.keyword')?'':(kind==='chat.welcome'||kind==='chat.keyword.any')?' · közös bot':providerTriggers.has(kind)?' · külön EventSub szükséges':' · csak szimuláció');
   const twitchIds = new Set(['user.id','channel.id','event.source_channel_id','event.source_user_id','stream.category_id']);
   const operators = {eq:'Egyenlő',neq:'Nem egyenlő',lt:'Kisebb',lte:'Legfeljebb',gt:'Nagyobb',gte:'Legalább',contains:'Tartalmazza'};
   const overlayEvents = {custom:'Egyedi',raid:'Raid',follow:'Követés',sub:'Feliratkozás',resub:'Újrafeliratkozás',cheer:'Cheer',online:'Adás indul',offline:'Adás véget ér',reward:'Jutalom',milestone:'Mérföldkő'};
   const targets = {'event.source_channel_id':'Forráscsatorna','event.source_user_id':'Forrásfelhasználó','user.id':'Érintett felhasználó'};
-  const requiredReferences = new Set(['chat.command','chat.keyword','timer']);
+  const requiredReferences = new Set(['chat.command','chat.keyword','chat.keyword.any','timer']);
   const optionalReferences = new Set(['channel.channel_points_custom_reward_redemption.add','channel.custom_power_up_redemption.add','community.queue.join','community.giveaway.close']);
   const colors = {primary:'Alapértelmezett',blue:'Kék',green:'Zöld',orange:'Narancs',purple:'Lila'};
   const max = {flows:40,nodes:32,actions:10,edges:64,branches:8};
@@ -190,6 +197,7 @@
     {id:'follow-thanks',label:'Követő köszöntése',trigger:'channel.follow',text:'Köszönjük a követést, {{user.display_name}}!',description:'Egy chatköszöntés az igazolt követési esemény alapján. Külön Twitch-eseménykapcsolat szükséges.'},
     {id:'sub-thanks',label:'Feliratkozó köszöntése',trigger:'channel.subscribe',text:'Nagyon köszönjük a feliratkozást, {{user.display_name}}!',description:'Egy chatköszöntés igazolt feliratkozásnál. Külön Twitch-eseménykapcsolat szükséges.'},
     {id:'raid-welcome',label:'Raid üdvözlés és overlay',trigger:'channel.raid',text:'Üdv a raid résztvevőinek! Köszönöm, hogy benéztetek!',overlay:'raid',description:'Chatválasz, majd siker esetén raid overlay-jelzés a main forrásra. Külön Twitch-eseménykapcsolat és overlay beállítás szükséges.'},
+    {id:'greeting-aliases',label:'Köszönések több kulcsszóval',trigger:'chat.keyword.any',keyword:'szia | sziasztok | helló | hello | jó estét',text:'Szia! Üdv a chatben!',description:'Egyetlen helyi válasz 2–8 pontos egészszavas kifejezéshez. A függőleges vonal (|) választja el a kifejezéseket; nem reguláris kifejezés. A közös bot szabályainak sorrendje és közös 60 mp korlátja érvényes.'},
     {id:'viewer-welcome',label:'Néző köszöntése (24 óránként)',trigger:'chat.welcome',text:'Üdv a chatben! Örülök, hogy itt vagy.',description:'A közös bot első jogosult normál chatüzenetnél köszönthet, nézőnként legfeljebb 24 óránként egyszer. Nem a Twitch első életében küldött üzenetének felismerése; parancsok, kulcsszavak és kvóták elsőbbséget élveznek.'},
     {id:'stream-online',label:'Adásindítási köszöntő',trigger:'stream.online',text:'Üdv mindenkinek! Köszönöm, hogy itt vagytok a mai adásban.',description:'Egy chatüzenet az igazolt adásindítás után. Külön Twitch-eseménykapcsolat szükséges.'},
     {id:'stream-offline',label:'Adáslezárási elköszönés',trigger:'stream.offline',text:'Köszönöm, hogy itt voltatok! Találkozunk a következő adásban.',description:'Egy chatüzenet az igazolt adászárás után. A közös botnál külön korrelált EventSub- és sémakapu szükséges.'}
@@ -198,7 +206,7 @@
   const quickPreset=()=>quickPresets.find(p=>p.id===quickId);
   function quickCandidate(){
     const p=quickPreset();if(!p)throw Error('Ismeretlen gyorssablon.');
-    const trigger={kind:p.trigger};if(p.trigger==='chat.keyword'){const keyword=normalizeKeyword(quickKeyword);if(!keyword)throw Error('A kulcsszó 1–40 karakteres, legfeljebb 5 teljes szóból álló kifejezés legyen.');trigger.reference=keyword;}
+    const trigger={kind:p.trigger};if(p.trigger==='chat.keyword'){const keyword=normalizeKeyword(quickKeyword);if(!keyword)throw Error('A kulcsszó 1–40 karakteres, legfeljebb 5 teljes szóból álló kifejezés legyen.');trigger.reference=keyword;}else if(p.trigger==='chat.keyword.any'){const aliases=normalizeKeywordAliases(quickKeyword);if(!aliases)throw Error('2–8 különböző érvényes kifejezés szükséges, | jellel elválasztva.');trigger.reference=aliases.join(' | ');}
     if(!templateOk(quickText)||quickText.trimStart().startsWith('/'))throw Error('A válasz 1–500 karakteres szöveg legyen, érvényes változókkal, perjeles parancs nélkül.');
     const reply={id:newId('node'),kind:'action',action:{kind:'chat.reply',text:quickText.trim()}};
     const nodes=[reply],edges=[];let entry=reply.id;
@@ -211,13 +219,15 @@
     if(p.overlay){const overlay={id:newId('node'),kind:'action',action:{kind:'overlay.emit',overlayId:'main',event:p.overlay}};nodes.push(overlay);edges.push({from:reply.id,to:overlay.id,when:'success'});}
     return {schemaVersion:1,id:newId('flow'),enabled:false,trigger,entry,nodes,edges};
   }
-  const quickConflict=(d,candidate)=>d.flows.some(f=>f?.trigger?.kind===candidate.trigger.kind&&(candidate.trigger.kind!=='chat.keyword'||normalizeKeyword(f.trigger.reference)===candidate.trigger.reference));
+  const quickConflict=(d,candidate)=>{
+    const phrases=flowKeywords(candidate);return d.flows.some(f=>phrases.length?flowKeywords(f).some(k=>phrases.includes(k)):f?.trigger?.kind===candidate.trigger.kind);
+  };
   function quickStart(d){
     const box=element('section','cb-flow-quick');box.id='cb-flow-quick-start';box.append(element('h3','','Gyors beállítás · kész automatizációk'),element('p','cb-flow-hint','Válassz teljes használati esetet, személyre szabott választ, majd nézd meg az indítóeseményt és a lépéseket. Csak kikapcsolt folyamatot adunk a piszkozathoz; a kapcsolatok nem jönnek létre automatikusan. A központi bot kulcsszóválaszai és kapcsolt parancsai egyszerű szerepkörfeltételt, valószínűséget, leállítást és legfeljebb egy választ kezelnek. Adásindítás és adászárás külön korrelált EventSub- és sémakaput igényel. Más indítóesemények, késleltetés vagy műveletsor csak a megfelelő saját botfiók futtatójával használható. A mentett kiadást mindig külön ellenőrizd.'));
     const controls=element('div','cb-flow-config'),description=element('p','cb-flow-hint',quickPreset().description),fields=element('div','cb-flow-quick-fields'),results=element('div','cb-flow-quick-results'),status=element('p','cb-flow-hint');status.id='cb-flow-quick-status';status.setAttribute('role','status');
     let pending=null;
     const invalidate=()=>{pending=null;apply.disabled=true;results.replaceChildren();status.textContent='A folytatáshoz készíts új előnézetet.';};quickInvalidate=invalidate;
-    const refreshFields=()=>{fields.replaceChildren();const p=quickPreset();description.textContent=p.description;if(p.trigger==='chat.keyword')fields.append(inputField('cb-flow-quick-keyword','Kulcsszó',quickKeyword,v=>{quickKeyword=v;invalidate();},{maxLength:40}));if(p.branch==='role')fields.append(selectField('cb-flow-quick-role','Igazolt szerepkör',[['role.owner','Csatornatulajdonos'],['role.moderator','Moderátor'],['role.vip','VIP'],['role.subscriber','Feliratkozó']],quickRole,v=>{quickRole=v;invalidate();}));if(p.branch==='chance')fields.append(inputField('cb-flow-quick-chance','Válasz esélye (%)',quickChance,v=>{quickChance=v;invalidate();},{type:'number',min:0,max:100}));fields.append(inputField('cb-flow-quick-text','Chatválasz',quickText,v=>{quickText=v;invalidate();},{multiline:true,maxLength:500}));};
+    const refreshFields=()=>{fields.replaceChildren();const p=quickPreset();description.textContent=p.description;if(p.trigger==='chat.keyword'||p.trigger==='chat.keyword.any')fields.append(inputField('cb-flow-quick-keyword',p.trigger==='chat.keyword.any'?'2–8 kifejezés, | jellel elválasztva':'Kulcsszó',quickKeyword,v=>{quickKeyword=v;invalidate();},{maxLength:p.trigger==='chat.keyword.any'?720:40}));if(p.branch==='role')fields.append(selectField('cb-flow-quick-role','Igazolt szerepkör',[['role.owner','Csatornatulajdonos'],['role.moderator','Moderátor'],['role.vip','VIP'],['role.subscriber','Feliratkozó']],quickRole,v=>{quickRole=v;invalidate();}));if(p.branch==='chance')fields.append(inputField('cb-flow-quick-chance','Válasz esélye (%)',quickChance,v=>{quickChance=v;invalidate();},{type:'number',min:0,max:100}));fields.append(inputField('cb-flow-quick-text','Chatválasz',quickText,v=>{quickText=v;invalidate();},{multiline:true,maxLength:500}));};
     controls.append(selectField('cb-flow-quick-template','Automatizációs sablon',quickPresets.map(p=>[p.id,p.label]),quickId,v=>{quickId=v;const p=quickPreset();quickKeyword=p.keyword??'';quickText=p.text;quickRole='role.moderator';quickChance=50;refreshFields();invalidate();}));
     const apply=button('Folyamat hozzáadása',()=>{if(!pending||saveButton.disabled)return;const current=readDraft();if(!current||pending.snapshot!==draftBox.value||current.flows.length>=max.flows||quickConflict(current,pending.candidate)){invalidate();return;}const f=pending.candidate;pending=null;apply.disabled=true;writeDraft(dd=>{if(dd.flows.length>=max.flows||quickConflict(dd,f))return false;dd.flows.push(f);selectedFlow=f.id;selectedNode=f.entry;});if(readDraft()?.flows.some(x=>x?.id===f.id))notify('Kikapcsolt automatizáció hozzáadva. Az alábbi folyamatábrán ellenőrizd, próbáld ki, majd mentsd külön.');},{id:'cb-flow-quick-apply',disabled:true});
     const preview=button('Automatizáció előnézete',()=>{invalidate();try{const current=readDraft();if(!current||saveButton.disabled)return;const f=quickCandidate(),localErrors=validate(current,f),runtimeErrors=runtimeReasons(f);const card=element('div','cb-flow-notice');card.append(element('strong','',triggerLabel(f.trigger.kind)+(f.trigger.reference?' · '+f.trigger.reference:'')),element('p','cb-flow-hint','Kikapcsolt piszkozat · '+f.nodes.length+' lépés'));const steps=element('ol');for(const n of f.nodes)steps.append(element('li','',nodeTitle(n)+' · '+summary(n)));card.append(steps);card.append(element('p','cb-flow-hint',managedFlowReasons(f).length?'Közös bot: nem támogatott szerkezet. A saját bot feltételeit külön ellenőrizd.':'Közös bot: helyi szerkezetileg támogatott típus. A mentett kiadás szerveroldali ellenőrzése és külön aktiválása szükséges.'));results.append(card);
@@ -242,6 +252,10 @@
   };
   const managedRoleVariables=new Set(['role.owner','role.moderator','role.vip','role.subscriber']);
   function managedFlowReasons(f){
+    if(f?.trigger?.kind==='chat.keyword.any'){
+      const message=simpleReply(f);
+      return idOk(f.id)&&f.id.length<=123&&normalizeKeywordAliases(f.trigger.reference)!==null&&message!==null&&!!message.trim()&&[...message.trim()].length<=500&&!message.trimStart().startsWith('/')&&!/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(message)?[]:['Több kulcsszóhoz egyetlen változó nélküli chatválasz és 2–8 különböző kifejezés szükséges.'];
+    }
     if(f?.trigger?.kind==='chat.welcome'){
       const message=simpleReply(f);
       return idOk(f.id)&&f.id.length<=123&&f.trigger.reference===undefined&&message!==null&&!!message.trim()&&[...message.trim()].length<=500&&!message.trimStart().startsWith('/')&&!/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(message)?[]:['A közös bot köszöntője egyetlen változó nélküli chatválasz lehet; nézőnként gördülő 24 órás korlát.'];
@@ -454,7 +468,7 @@
   function chooseTrigger(kind,d) {
     if(kind==='chat.command'){const cmd=d.commands.find(c=>idOk(c?.id)&&!String(c.trigger).includes(" "));return {kind,reference:cmd?.id??'command'};}
     if(kind==='timer'){const timer=d.timers.find(t=>idOk(t?.id));return {kind,reference:timer?.id??'timer'};}
-    return kind==='chat.keyword'?{kind,reference:'kulcsszo'}:{kind};
+    return kind==='chat.keyword'?{kind,reference:'kulcsszo'}:kind==='chat.keyword.any'?{kind,reference:'szia | hello'}:{kind};
   }
   function nodeTitle(n){return n.kind==='action'?(actions[n.action?.kind]??'Ismeretlen művelet'):kinds[n.kind]??'Ismeretlen csomópont';}
   function summary(n) {
@@ -503,7 +517,7 @@
     if(!flowShape(f))return ['A folyamat szerkezete nem szerkeszthető biztonságosan. A haladó JSON-ban javítható.'];
     if(f.schemaVersion!==1||typeof f.enabled!=='boolean'||d.flows.filter(x=>x?.id===f.id).length>1)errors.push('Érvénytelen folyamat-azonosító, ütközés vagy sémaverzió.');
     if(!own(triggers,f.trigger.kind))errors.push('Ismeretlen indítóesemény.');
-    if(requiredReferences.has(f.trigger.kind)&&!(f.trigger.kind==='chat.keyword'?keywordOk(f.trigger.reference):idOk(f.trigger.reference)))errors.push('Az eseményhez érvényes hivatkozás szükséges.');
+    if(requiredReferences.has(f.trigger.kind)&&!(f.trigger.kind==='chat.keyword'?keywordOk(f.trigger.reference):f.trigger.kind==='chat.keyword.any'?normalizeKeywordAliases(f.trigger.reference)!==null:idOk(f.trigger.reference)))errors.push('Az eseményhez érvényes hivatkozás szükséges.');
     if(f.trigger.kind==='chat.command'&&!d.commands.some(c=>isObject(c)&&c.id===f.trigger.reference&&!String(c.trigger).includes(" ")&&c.enabled!==false))errors.push('Válassz létező és engedélyezett chatparancsot.');
     if(f.trigger.kind==='timer'&&!d.timers.some(t=>t?.id===f.trigger.reference))errors.push('Válassz létező időzítőt.');
     if(own(f.trigger,'reference')&&!requiredReferences.has(f.trigger.kind)&&(!optionalReferences.has(f.trigger.kind)||!idOk(f.trigger.reference)))errors.push('Érvénytelen opcionális hivatkozás.');
@@ -687,7 +701,7 @@
       const refs=f.trigger.kind==='chat.command'?d.commands:d.timers,options=refs.filter(r=>idOk(r?.id)&&(f.trigger.kind!=="chat.command"||!String(r.trigger).includes(" "))).map(r=>[r.id,(f.trigger.kind==='chat.command'?safeString(d.prefix??'!')+safeString(r.trigger??r.id):safeString(r.name??r.id))+(r.enabled===false?' · kikapcsolva':'')]);
       config.append(selectField('cb-flow-reference',f.trigger.kind==='chat.command'?'Chatparancs':'Időzítő',options,f.trigger.reference,v=>manipulateFlow(ff=>{ff.trigger.reference=v;}),{disabled:!options.length}));
       if(!options.length)config.append(element('p','cb-flow-warn','Nincs megfelelő hivatkozás a piszkozatban. Előbb hozz létre parancsot vagy válassz szimulációs indítóeseményt.'));
-    } else if(requiredReferences.has(f.trigger.kind)||optionalReferences.has(f.trigger.kind))config.append(inputField('cb-flow-reference',(f.trigger.kind==='chat.keyword'?'Kulcsszó vagy kifejezés (max. 5 szó, 60 mp szünet)':'Hivatkozás')+(optionalReferences.has(f.trigger.kind)?' (opcionális)':''),f.trigger.reference,v=>manipulateFlow(ff=>{if(v||requiredReferences.has(ff.trigger.kind))ff.trigger.reference=v;else delete ff.trigger.reference;},false),{maxLength:128}));
+    } else if(requiredReferences.has(f.trigger.kind)||optionalReferences.has(f.trigger.kind))config.append(inputField('cb-flow-reference',(f.trigger.kind==='chat.keyword'?'Kulcsszó vagy kifejezés (max. 5 szó, 60 mp szünet)':f.trigger.kind==='chat.keyword.any'?'2–8 kifejezés, | jellel elválasztva':'Hivatkozás')+(optionalReferences.has(f.trigger.kind)?' (opcionális)':''),f.trigger.reference,v=>manipulateFlow(ff=>{if(v||requiredReferences.has(ff.trigger.kind))ff.trigger.reference=v;else delete ff.trigger.reference;},false),{maxLength:f.trigger.kind==='chat.keyword.any'?720:128}));
     root.append(config);
     eligibility=element('div','cb-flow-notice');checkList=element('div','cb-flow-notice');root.append(eligibility,checkList);
     const workspace=element('div','cb-flow-workspace');const stage=element('div','cb-flow-stage');stage.append(element('h3','','Folyamatábra'),element('p','cb-flow-hint','A csomópontok gombjai billentyűzettel is kiválaszthatók. Kimenetek: igaz/hamis, siker/hiba vagy tovább.'));addGraph(f,stage);workspace.append(stage);

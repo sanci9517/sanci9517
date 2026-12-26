@@ -20,6 +20,15 @@ export function normalizeChatbotKeyword(value:unknown):string|null {
   if (!normalized || [...normalized].length>CHATBOT_KEYWORD_MAX_CODEPOINTS || words.length>CHATBOT_KEYWORD_MAX_WORDS || !words.every(validWord)) return null;
   return normalized;
 }
+/** One bounded literal OR-group; pipe is a separator, never a regex.
+ * Each phrase is independently NFC-normalized and exact whole-word matched. */
+export function normalizeChatbotKeywordAliases(value:unknown):readonly string[]|null {
+ if(typeof value!=="string"||value.length>1024||CONTROL.test(value))return null;
+ const parts=value.split("|");if(parts.length<2||parts.length>8)return null;
+ const phrases=parts.map(normalizeChatbotKeyword);
+ if(phrases.some(p=>p===null)||new Set(phrases).size!==phrases.length)return null;
+ return Object.freeze(phrases as string[]);
+}
 function tokens(value:unknown):{text:string;words:{word:string;start:number;end:number;valid:boolean}[]}|null {
   if (typeof value !== "string" || value.length > 1000 || [...value].length > 500 || CONTROL.test(value)) return null;
   const text=normalizedText(value);

@@ -1,4 +1,4 @@
-import {normalizeChatbotKeyword} from "./chatbot-keywords";
+import {normalizeChatbotKeyword,normalizeChatbotKeywordAliases} from "./chatbot-keywords";
 /**
  * CB-05: bounded, pure chatbot automation compiler and frontier planner.
  *
@@ -15,7 +15,7 @@ export const CHATBOT_FLOW_LIMITS = Object.freeze({
 });
 
 export const CHATBOT_FLOW_TRIGGERS = [
-  "chat.command", "chat.keyword", "chat.welcome", "timer", "stream.online", "stream.offline",
+  "chat.command", "chat.keyword", "chat.keyword.any", "chat.welcome", "timer", "stream.online", "stream.offline",
   "channel.follow", "channel.subscribe", "channel.subscription.message", "channel.raid",
   "channel.cheer", "channel.subscription.gift", "channel.hype_train.begin", "channel.hype_train.end", "channel.channel_points_custom_reward_redemption.add", "channel.bits.use", "channel.custom_power_up_redemption.add",
   "community.queue.join", "community.giveaway.close", "admin.manual",
@@ -23,7 +23,7 @@ export const CHATBOT_FLOW_TRIGGERS = [
 export type FlowTriggerKind = typeof CHATBOT_FLOW_TRIGGERS[number];
 type Trigger = { kind: FlowTriggerKind; reference?: string };
 
-const requiredReferences = new Set(["chat.command", "chat.keyword", "timer"]);
+const requiredReferences = new Set(["chat.command", "chat.keyword", "chat.keyword.any", "timer"]);
 const optionalReferences = new Set(["channel.channel_points_custom_reward_redemption.add","channel.custom_power_up_redemption.add", "community.queue.join", "community.giveaway.close"]);
 
 export const CHATBOT_FLOW_VARIABLES = Object.freeze({
@@ -147,6 +147,7 @@ function validTrigger(value: unknown): value is Trigger {
   if (!exact(value, ["kind"], ["reference"]) || typeof value.kind !== "string" ||
       !(CHATBOT_FLOW_TRIGGERS as readonly string[]).includes(value.kind)) return false;
   if (value.kind === "chat.keyword") return normalizeChatbotKeyword(value.reference) !== null;
+  if (value.kind === "chat.keyword.any") return normalizeChatbotKeywordAliases(value.reference) !== null;
   if (requiredReferences.has(value.kind)) return identifier(value.reference);
   if (has(value, "reference")) return optionalReferences.has(value.kind) && identifier(value.reference);
   return true;
@@ -271,6 +272,7 @@ export function compileChatbotFlow(input: unknown): FlowCompilation {
   // Return an independent validated snapshot; subsequent caller mutation of input is not a revision.
   const config = JSON.parse(JSON.stringify(input)) as ChatbotFlowConfig;
   if(config.trigger.kind==="chat.keyword")config.trigger.reference=normalizeChatbotKeyword(config.trigger.reference)!;
+  if(config.trigger.kind==="chat.keyword.any")config.trigger.reference=normalizeChatbotKeywordAliases(config.trigger.reference)!.join(" | ");
   return { ok: true, config, topologicalOrder: order, requiredCapabilities: [...capabilities].sort() };
 }
 

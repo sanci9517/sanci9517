@@ -739,3 +739,42 @@ test('BR05 actual signed Worker rolling welcome uses stable durable receipt, low
  assert.deepEqual(welcomeReceipts.map(r=>[r.site_id,r.command_id,r.state]),[[a.site,'builtin-welcome-24h','sent'],[b.site,'builtin-welcome-24h','uncertain']]);
  assert.ok(calls.every(path=>['GET /oauth2/validate','POST /oauth2/token','GET /helix/eventsub/subscriptions','POST /helix/chat/messages'].includes(path)),calls.join(','));
 });
+
+test('BR05 actual signed Worker grouped literal aliases preserve rule order, one reply and tenant-local cooldown',{skip:!bundle,timeout:60000},async t=>{
+ const [a,b]=tenants;const calls=[],sends=[];
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ const flow=(id,kind,reference,text)=>({schemaVersion:1,id,enabled:true,trigger:{kind,reference},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text}}],edges:[]});
+ for(const tenant of tenants){
+  const single=flow('single','chat.keyword','szia','Single '+tenant.suffix),group=flow('group','chat.keyword.any','SZIA | hello | jó estét','Group '+tenant.suffix);
+  const draft={...emptyDraft,flows:tenant===a?[single,group]:[group,single]};
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ }
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:'SZIA hello',id:'same-group'})).status,204);await terminal(db,tenant.site,'same-group','sent');}
+ assert.deepEqual(sends,[[a.channel,'Single a'],[b.channel,'Group b']]);
+ assert.equal((await signed(mf,a,{text:'Jó estét!',id:'group-second'})).status,204);await terminal(db,a.site,'group-second','sent');
+ assert.deepEqual(sends.at(-1),[a.channel,'Group a']);
+ assert.equal((await signed(mf,b,{text:'hello',id:'group-second'})).status,204);await terminal(db,b.site,'group-second','ignored');
+ for(const tenant of tenants){
+  for(const [text,id] of [['sziaa','substring'],['Jó, estét','punctuation'],['!hello','prefix']])assert.equal((await signed(mf,tenant,{text,id})).status,204);
+  assert.equal((await signed(mf,tenant,{text:'SZIA hello',id:'same-group'})).status,204);
+ }
+ assert.equal(sends.length,3);assert.equal((await holdRows(db)).length,0);
+ assert.ok(calls.every(path=>['GET /oauth2/validate','POST /oauth2/token','GET /helix/eventsub/subscriptions','POST /helix/chat/messages'].includes(path)),calls.join(','));
+});

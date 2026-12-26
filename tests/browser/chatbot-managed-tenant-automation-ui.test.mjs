@@ -135,6 +135,13 @@ test('tenant automation native mobile Chromium: safe picker and UTC condition, n
  const next=JSON.parse(await page.locator('#draft').inputValue());assert.equal(next.flows.at(-1).trigger.kind,'chat.welcome');assert.equal(next.flows.at(-1).enabled,false);assert.equal(next.flows.at(-1).nodes[0].action.text,'Üdv a chatben!');
  assert.equal(s.draft.flows.at(-1).trigger.kind,'stream.online');assert.deepEqual(s.requests,['save','save','save']);assert.deepEqual(errors,[]);
  await welcome.locator('#managed-welcome-message').fill('Duplicated');await welcome.locator('#managed-welcome-add').click();assert.match(await welcome.locator('[role=status]').textContent(),/már létezik/);
+ const aliases=page.locator('#managed-keyword-alias-builder');
+ await aliases.locator('#managed-keyword-alias-input').fill('szia | SZIA');await aliases.locator('#managed-keyword-alias-message').fill('Üdv!');await aliases.locator('#managed-keyword-alias-add').click();assert.match(await aliases.locator('[role=status]').textContent(),/különböző/);
+ await aliases.locator('#managed-keyword-alias-input').fill(' SZIA | Jo\u0301 este\u0301t | hello ');await aliases.locator('#managed-keyword-alias-add').click();
+ const group=JSON.parse(await page.locator('#draft').inputValue()).flows.at(-1);assert.deepEqual(group.trigger,{kind:'chat.keyword.any',reference:'szia | jó estét | hello'});assert.equal(group.enabled,false);assert.equal(group.nodes[0].action.text,'Üdv!');
+ assert.deepEqual(s.requests,['save','save','save']);assert.deepEqual(errors,[]);assert.equal(s.draft.flows.at(-1).trigger.kind,'stream.online');
+ await aliases.locator('#managed-keyword-alias-input').fill('hello | más');await aliases.locator('#managed-keyword-alias-message').fill('Másik');await aliases.locator('#managed-keyword-alias-add').click();assert.match(await aliases.locator('[role=status]').textContent(),/Ütközés/);
+
 
 
 });

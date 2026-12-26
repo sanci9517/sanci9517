@@ -4,7 +4,7 @@ import {chatbotPublicAggregateFinalFence,type PublicAggregateEvidence} from "./c
 import {CHATBOT_PUBLIC_AGGREGATE_VARIABLES,chatbotPublicAggregateVariables} from "./chatbot-commands";
 import {CHATBOT_CALCULATION_VARIABLES} from "./chatbot-calculations";
 import {compileManagedStreamRule,managedStreamRuleReady,type ManagedStreamFlags,type ManagedStreamRule} from "./twitch-managed-bot-stream-rules";
-import {managedKeywordReplyFromFlow,serializeManagedCommandConfig,decodeManagedCommandConfig,MANAGED_KEYWORD_COOLDOWN_SECONDS} from "./twitch-managed-bot-keyword-replies";
+import {managedKeywordReplyFromFlow,managedKeywordAliasesFromFlow,serializeManagedCommandConfig,decodeManagedCommandConfig,MANAGED_KEYWORD_COOLDOWN_SECONDS} from "./twitch-managed-bot-keyword-replies";
 import { MANAGED_VERIFIED_EPOCH_MATCH,type ManagedRegistrationEpochPair } from "./twitch-managed-bot-registration-recovery.ts";
 /** Review-only 0058 managed command-mode activation and durable send fence.
  * No private active fields, Twitch chat writes, provider retries or runtime
@@ -81,7 +81,7 @@ async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revi
  for(const t of d.timers)if(t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t,compiled.commands,managedTimerActivityReady(env))))issues.push({kind:"timer",id:t.id,reasons:[!managedTimerFeatureReady(env)?"timer_not_ready":t.activity&&!managedTimerActivityReady(env)?"timer_activity_not_ready":"unsupported_timer"]});
  const keywordReplies:ManagedKeywordRule[]=[],commandFlows:ManagedCommandFlow[]=[],streamRules:ManagedStreamRule[]=[];let welcomeRule:ManagedWelcomeRule|null=null;
  for(const f of d.flows){if(!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true){
-  const flowId=(f as {id?:unknown}|null)?.id,reply=managedKeywordReplyFromFlow(f)??compileManagedKeywordGraph(f,{...compiled.commands,loyaltyEnabled:d.loyalty.enabled&&managedLoyaltyReady(env)});
+  const flowId=(f as {id?:unknown}|null)?.id,reply=managedKeywordReplyFromFlow(f)??managedKeywordAliasesFromFlow(f)??compileManagedKeywordGraph(f,{...compiled.commands,loyaltyEnabled:d.loyalty.enabled&&managedLoyaltyReady(env)});
   const graph=reply?null:compileManagedCommandFlow(f,compiled.commands);
   const stream=reply||graph?null:compileManagedStreamRule(f,compiled.commands);
   const welcome=reply||graph||stream?null:compileManagedWelcomeRule(f,compiled.commands);

@@ -121,7 +121,48 @@
     button('Köszöntő eltávolítása',()=>{try{const {d,now}=current();if(!window.confirm('Eltávolítod a köszöntőt a piszkozatból?'))return;d.flows=d.flows.filter(x=>x.id!==now.id);commit(d,'A köszöntő eltávolítva a helyi piszkozatból.');}catch(err){welcomeStatus.textContent=err.message;}}));
    welcomeList.append(card);
   }}catch{}
-  welcomeSection.append(welcomeForm,welcomeList,welcomeStatus);fieldset.append(list,streamSection,welcomeSection);section.append(fieldset,status);host.replaceChildren(section);
+  welcomeSection.append(welcomeForm,welcomeList,welcomeStatus);
+  const aliasSection=node('section');aliasSection.className='bot-card';aliasSection.id='managed-keyword-alias-builder';
+  aliasSection.append(node('h4','Kulcsszógyűjtemény · egy közös válasz'),node('p','2–8 különböző egészszavas kifejezés, | jellel elválasztva. A sorrendben első illeszkedő szabály válaszol, szabályonként 60 mp korláttal. Nem reguláris kifejezés; a piszkozat mentése nem kapcsolja be.'));
+  const control=/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
+  const keywordValue=raw=>{
+   if(typeof raw!=='string'||raw.length>256||control.test(raw))return null;
+   const v=raw.trim().normalize('NFC').toLowerCase().normalize('NFC').replace(/\p{Zs}+/gu,' '),words=v.split(' ');
+   return v&&[...v].length<=40&&words.length<=5&&words.every(w=>/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]*$/u.test(w)&&!/[_-]$/u.test(w)&&[...w].length<=40)?v:null;
+  };
+  const aliasesValue=raw=>{
+   if(typeof raw!=='string'||raw.length>1024||control.test(raw))return null;
+   const pieces=raw.split('|');if(pieces.length<2||pieces.length>8)return null;
+   const aliases=pieces.map(keywordValue);return aliases.some(a=>a===null)||new Set(aliases).size!==aliases.length?null:aliases;
+  };
+  const aliasesFor=f=>f?.trigger?.kind==='chat.keyword.any'?(aliasesValue(f.trigger.reference)??[]):f?.trigger?.kind==='chat.keyword'?[keywordValue(f.trigger.reference)].filter(Boolean):[];
+  const aliasForm=node('form'),aliasList=node('div'),aliasStatus=node('p');aliasStatus.setAttribute('role','status');
+  const aliasInput=node('input'),aliasLabel=node('label','Kulcsszavak (| jellel elválasztva)');aliasInput.id='managed-keyword-alias-input';aliasInput.maxLength=720;aliasLabel.htmlFor=aliasInput.id;aliasInput.placeholder='szia | sziasztok | helló | hello';
+  const aliasText=node('textarea'),aliasTextLabel=node('label','Közös chatválasz (változó nélkül)');aliasText.id='managed-keyword-alias-message';aliasText.maxLength=500;aliasText.rows=2;aliasTextLabel.htmlFor=aliasText.id;
+  const aliasSubmit=node('button','Letiltott kulcsszógyűjtemény hozzáadása');aliasSubmit.type='submit';aliasSubmit.id='managed-keyword-alias-add';
+  let aliasEdit=null;
+  const aliasCancel=button('Mégse',()=>{aliasEdit=null;aliasForm.reset();aliasSubmit.textContent='Letiltott kulcsszógyűjtemény hozzáadása';aliasCancel.hidden=true;});aliasCancel.hidden=true;
+  const aliasPair=f=>f&&f.trigger?.kind==='chat.keyword.any'&&aliasesValue(f.trigger.reference)&&ident.test(f.id)&&Array.isArray(f.nodes)&&f.nodes.length===1&&Array.isArray(f.edges)&&f.edges.length===0&&f.entry===f.nodes[0].id&&f.nodes[0].kind==='action'&&f.nodes[0].action?.kind==='chat.reply'&&streamLiteral(f.nodes[0].action.text)?f:null;
+  const overlap=(d,aliases,id)=>d.flows.some(f=>f.id!==id&&aliasesFor(f).some(x=>aliases.includes(x)));
+  aliasForm.onsubmit=e=>{e.preventDefault();try{
+   const d=draft(),aliases=aliasesValue(aliasInput.value),text=streamLiteral(aliasText.value);
+   if(!aliases||!text)throw Error('2–8 különböző érvényes kifejezés és változó nélküli válasz szükséges.');
+   if(overlap(d,aliases,aliasEdit?.id))throw Error('Ütközés: egy kifejezés már szerepel másik kulcsszófolyamatban.');
+   if(aliasEdit){const f=aliasPair(d.flows.find(f=>f.id===aliasEdit.id));if(!f||JSON.stringify(f)!==aliasEdit.snapshot)throw Error('A kulcsszógyűjtemény időközben változott.');f.trigger.reference=aliases.join(' | ');f.nodes[0].action.text=text;}
+   else{if(d.flows.length>=FLOW_LIMIT)throw Error('Nincs szabad folyamathely.');const id=crypto.randomUUID();if(d.flows.some(f=>f.id===id)||d.commands.some(c=>c.id==='flow:'+id))throw Error('Azonosítóütközés.');d.flows.push({schemaVersion:1,id,enabled:false,trigger:{kind:'chat.keyword.any',reference:aliases.join(' | ')},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text}}],edges:[]});}
+   commit(d,'A kulcsszógyűjtemény a helyi piszkozatban van; külön ellenőrzés és aktiválás szükséges.');
+  }catch(err){aliasStatus.textContent=err.message;}};
+  aliasForm.append(aliasLabel,aliasInput,aliasTextLabel,aliasText,aliasSubmit,aliasCancel);
+  try{const d=read();if(shape(d))for(const raw of d.flows){
+   const f=aliasPair(raw);if(!f)continue;const snapshot=JSON.stringify(f),card=node('article');card.className='bot-card';
+   card.append(node('strong',f.trigger.reference+' · '+(f.enabled?'engedélyezve':'letiltva')),node('p',f.nodes[0].action.text));
+   const current=()=>{const d=draft(),now=aliasPair(d.flows.find(x=>x.id===f.id));if(!now||JSON.stringify(now)!==snapshot)throw Error('A kulcsszógyűjtemény időközben változott.');return {d,now};};
+   card.append(button('Kulcsszógyűjtemény szerkesztése',()=>{try{const {now}=current();aliasEdit={id:now.id,snapshot};aliasInput.value=now.trigger.reference;aliasText.value=now.nodes[0].action.text;aliasSubmit.textContent='Kulcsszógyűjtemény módosítása';aliasCancel.hidden=false;aliasInput.focus();}catch(err){aliasStatus.textContent=err.message;}}),
+    button(f.enabled?'Kulcsszógyűjtemény letiltása':'Kulcsszógyűjtemény engedélyezése a piszkozatban',()=>{try{const {d,now}=current();if(!now.enabled&&overlap(d,aliasesValue(now.trigger.reference),now.id))throw Error('Ütközés: egy kifejezés már szerepel másik folyamatban.');now.enabled=!now.enabled;commit(d,'A kulcsszógyűjtemény állapota a piszkozatban változott.');}catch(err){aliasStatus.textContent=err.message;}}),
+    button('Kulcsszógyűjtemény eltávolítása',()=>{try{const {d,now}=current();if(!window.confirm('Eltávolítod a kulcsszógyűjteményt a piszkozatból?'))return;d.flows=d.flows.filter(x=>x.id!==now.id);commit(d,'A kulcsszógyűjtemény eltávolítva a helyi piszkozatból.');}catch(err){aliasStatus.textContent=err.message;}}));
+   aliasList.append(card);
+  }}catch{}
+  aliasSection.append(aliasForm,aliasList,aliasStatus);fieldset.append(list,streamSection,welcomeSection,aliasSection);section.append(fieldset,status);host.replaceChildren(section);
  }
  window.ChatbotManagedCommandFlow=Object.freeze({mount});
 })();

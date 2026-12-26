@@ -104,6 +104,7 @@ export async function createChatbotFlowRun(db: D1Database, event: ChatbotFlowRun
       now - event.occurredAtMs > CHATBOT_FLOW_RUNTIME_LIMITS.eventAgeMs) return block("INVALID_OR_UNVERIFIED_EVENT");
   if (event.expectedRevision!==undefined&&(!time(event.expectedRevision)||event.expectedRevision<1)) return block("INVALID_EXPECTED_REVISION");
   if(event.trigger?.kind==="chat.welcome")return block("MANAGED_WELCOME_ONLY");
+  if(event.trigger?.kind==="chat.keyword.any")return block("MANAGED_KEYWORD_ALIASES_ONLY");
   const keyword = event.trigger?.kind === "chat.keyword";
   if (keyword && (!event.keywordInbox || !id(event.keywordInbox.deliveryId) || !id(event.keywordInbox.subscriptionId) || event.expectedRevision===undefined || normalizeChatbotKeyword(event.trigger.reference)!==event.trigger.reference)) return block("KEYWORD_INBOX_REQUIRED");
   const row = await active(db, event.siteId, event.channelId);

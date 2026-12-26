@@ -10,7 +10,7 @@ import {normalizeTwitchChatMessage} from "./twitch-chat-message";
 import {CHATBOT_POINTS_BALANCE_LIMIT} from "./chatbot-loyalty";
 import {resolveChatbotCommand,type ChatbotConfig,type ChatbotCommand} from "./chatbot-commands";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
-import type {ManagedKeywordReply} from "./twitch-managed-bot-keyword-replies";
+import type {ManagedKeywordReply,ManagedKeywordAliasesReply} from "./twitch-managed-bot-keyword-replies";
 
 export const MANAGED_KEYWORD_GRAPH_LIMITS=Object.freeze({nodes:16,edges:16,actions:8});
 const FLOW_ID=/^[A-Za-z0-9_-]{1,123}$/u;
@@ -24,7 +24,7 @@ type Binding=Pick<ChatbotConfig,"siteId"|"channelId"|"revision">&{loyaltyEnabled
 type RuntimeBinding=Binding&Pick<ChatbotConfig,"botUserId"|"automationUserIds">;
 type Row=Record<string,unknown>;
 export type ManagedKeywordGraph=Readonly<{id:string;keyword:string;flow:ChatbotFlowConfig}>;
-export type ManagedKeywordRule=ManagedKeywordReply|ManagedKeywordGraph;
+export type ManagedKeywordRule=ManagedKeywordReply|ManagedKeywordGraph|ManagedKeywordAliasesReply;
 export type ManagedCommandFlow=Readonly<{id:string;commandId:string;flow:ChatbotFlowConfig}>;
 
 function jsonObject(value:unknown):value is Row{
@@ -155,7 +155,7 @@ export function matchManagedKeywordRule(rules:readonly ManagedKeywordRule[],pref
    !Array.isArray(event.badges)||event.badges.length>64||event.badges.some(b=>typeof b!=="string"||!EVENT_ID.test(b))||
    typeof event.text!=="string"||event.text.trimStart().startsWith(prefix))return undefined;
   const words=chatbotKeywordCandidates(event.text);
-  return rules.find(rule=>words.has(rule.keyword));
+  return rules.find((rule:ManagedKeywordRule)=>"aliases" in rule?rule.aliases.some((alias:string)=>words.has(alias)):words.has(rule.keyword));
  }catch{return undefined;}
 }
 /** Balance-dependent branches require a verified self-balance sample.

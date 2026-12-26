@@ -201,3 +201,15 @@ test("managed welcome quickstart is explicitly rolling 24-hour eligible chat, on
  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
+
+test("grouped greeting keywords are canonical, disabled-only and duplicate-safe in primary visual quickstart",async t=>{
+ const original=keywordFlow("existing","szabály",true,"A szabály.");
+ const {page,calls,errors}=await launch(t,[original]);const quick=page.locator("#cb-flow-quick-start");
+ await quick.locator("#cb-flow-quick-template").selectOption("greeting-aliases");
+ await quick.locator("#cb-flow-quick-keyword").fill("szia | SZIA");await quick.locator("#cb-flow-quick-preview").click();assert.ok(await quick.locator("#cb-flow-quick-apply").isDisabled());
+ await quick.locator("#cb-flow-quick-keyword").fill("szabály | hello");await quick.locator("#cb-flow-quick-preview").click();assert.match(await quick.locator("#cb-flow-quick-status").textContent(),/Ütközés/);
+ await quick.locator("#cb-flow-quick-keyword").fill(" SZIA | Jo\u0301 este\u0301t | hello ");await quick.locator("#cb-flow-quick-text").fill("Üdv!");await quick.locator("#cb-flow-quick-preview").click();assert.ok(await quick.locator("#cb-flow-quick-apply").isEnabled());await quick.locator("#cb-flow-quick-apply").click();
+ const d=JSON.parse(await page.locator("#draft").inputValue());assert.deepEqual(d.flows[0],original);assert.equal(d.flows[1].enabled,false);assert.deepEqual(d.flows[1].trigger,{kind:"chat.keyword.any",reference:"szia | jó estét | hello"});assert.ok(compile(d).ok);
+ await quick.locator("#cb-flow-quick-template").selectOption("keyword-rules");await quick.locator("#cb-flow-quick-keyword").fill("hello");await quick.locator("#cb-flow-quick-preview").click();assert.match(await quick.locator("#cb-flow-quick-status").textContent(),/Ütközés/);
+ await page.setViewportSize({width:320,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
