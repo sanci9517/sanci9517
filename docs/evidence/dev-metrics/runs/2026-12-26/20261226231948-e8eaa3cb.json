@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226231948-e8eaa3cb",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-26T23:19:48.138Z",
+  "finished_at": "2026-12-26T23:28:37.853Z",
+  "wall_seconds": 530,
+  "paused_seconds": 182,
+  "measured_seconds": 348,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-025 resize, CI and release PASS; full Editor acceptance and manual device test OPEN.",
+  "evidence": [
+    "a2168bfb; editor-edt025-canvas-resize-handle-2026-12-26.md; CI 52023292037; Worker 55b7c641 100%"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "a2168bfb644fd9e4c3e9537dc63a739f15229bf2",
+  "finished_revision": "a2168bfb644fd9e4c3e9537dc63a739f15229bf2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
