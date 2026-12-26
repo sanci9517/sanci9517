@@ -1,6 +1,6 @@
 # INT-011 / BR-03 — signed sender, argument count and mention context
 
-OPEN — scoped implementation with local acceptance; full Twitch Management, Chatbot, BR-03 and Editor acceptance remain open. Owner explicitly requested parallel Twitch/Chatbot development while Codex continues the Editor (2026-12-26); the formal Editor cursor remains unchanged and release integration must remain serialized on `v2/foundation`.
+OPEN overall — scoped production rollout and exact hosted verification PASS; full Twitch Management, Chatbot, BR-03 and Editor acceptance remain open. Owner explicitly requested parallel Twitch/Chatbot development while Codex continues the Editor (2026-12-26); the formal Editor cursor remains unchanged and release integration must remain serialized on `v2/foundation`.
 
 ## Implementation
 
@@ -14,3 +14,11 @@ OPEN — scoped implementation with local acceptance; full Twitch Management, Ch
 - Actual Chromium command-builder and independent tenant-workspace tests plus automation UI regression: 18/18 PASS (22.631940 seconds), no skip/fail. These use local/synthetic workspace APIs; provider sends are stubbed, not live Twitch writes.
 - WEB-013 167/167; TypeScript, migration-safety gate, Wrangler 4.130.0 `deploy --dry-run`, canonical plan 22/22 and 396 source mappings PASS. Fresh production D1 SELECT preflight: migrations 81, configs 1, connections 1, registrations 1, activations 1, receipts 0, rows_read 85, writes 0, changes 0, changed_db false. No production D1 writes or R2 mutations.
 - Candidate based on `fb8dd64c9018774cdbf2375290e9be7418f442bc`; prior production Worker deployment 4ff30d47-7d81-4017-b944-3a6cb0046584 100% via previous Editor build. Exact runtime commit, hosted CI and new deployment/readback must be recorded before calling this slice released. Actual Twitch account use and signed-in UI acceptance are not verified; no real chat sent for testing.
+
+## Production release readback
+
+Runtime `ea0cb7a2407a670a1df517e7c53f320787e55f02` (tree `80ff9291f583b19218873c655fb6b0b5ddb62eb8`), exact expected-head fast-forward. Cloudflare build `7fd3654d-8543-4251-be60-291371ebe742` success, stopped 2026-12-26T16:33:47.898Z; deployment `6ab984f6-626b-49e8-8274-fce8d9cde629`, version `24d448f2-fac7-4368-a32f-745662f4aefc` 100% traffic. `/api/health` 200; versioned live JS 200 and exact SHA-256: `/admin-chatbot.js?v=48` `01f8064f04d26b0045224c6e895d65027f1d67dbd541eec922682c14d80db33e`, `/admin-chatbot-arguments.js?v=2` `591a5dacefd181d9fc9b57f50fe9340158f2fc3cee01d70a6b1c6c43695ea7c8`, `/admin-chatbot-import.js?v=7` `62e4437914e4d9bb51c113077c7565aadc006aad6c466188f4cbf764d3f89ef9`, `/assets/admin-tenant-chatbot.js?v=28-command-variables` `42eb2484265851c00f2ae53e007ab892af50f31382fc3be00bb6cfceae78dc52`. Both backing HTML assets appropriately returned 410 to public visitors; no signed-in production UI acceptance claimed. D1 SELECT pre/post identical aggregate counts 81/1/1/1/1/0, rows_read 85, writes 0, changes 0 and changed_db false; no migrations or R2 writes.
+
+Exact GitHub Actions: Twitch Integration 51975911921 SUCCESS, F0 51975911926 SUCCESS, Production Worker source smoke 51975911987 SUCCESS, Canonical Plan 51975912034 SUCCESS, Active Point Audit 51975911954 SUCCESS. Editor Core 51975911963 SUCCESS, all 18/18 jobs successful. All six exact workflows completed successfully. No paid service or provider mutation.
+
+Continuity after the independent Editor release: descendant `0dd657a752147b961dd9d0402783b438739bbcf7`, build `685475ec-82aa-4d9d-a00f-c81ce40fa188`, deployment `5e6dca4e-ea81-4881-a2d9-39e6153af641`, version `252bcf7e-b9a6-4ae0-980e-8f658d5578b9` 100%; `git merge-base --is-ancestor` confirmed descent, no source changes in the four JavaScript files or three backend chatbot modules, live four versioned hashes still matched and health 200. No additional deployment required for this documentation.

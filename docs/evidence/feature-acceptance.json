@@ -979,8 +979,10 @@
     },
     {
       "id": "INT-011",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-26-twitch-chatbot-command-context.md"
+      ]
     },
     {
       "id": "INT-012",
@@ -1117,8 +1119,10 @@
     },
     {
       "id": "OBS-007",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-26-twitch-chatbot-command-context.md"
+      ]
     },
     {
       "id": "OBS-008",
