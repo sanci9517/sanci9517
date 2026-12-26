@@ -62,7 +62,7 @@ test('responsive layout recipes preserve draft/public isolation and match real F
   const metrics=el=>{const css=getComputedStyle(el);return Object.fromEntries(['display','flexDirection','justifyContent','alignItems','flexWrap','gap','rowGap','columnGap','gridTemplateColumns','gridTemplateRows','padding','width','height'].map(key=>[key,css[key]]))};
   const geometry=el=>{const box=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect();return {width:box.width,left:box.left-parent.left,top:box.top-parent.top}};
   await editor.goto(base+'/editor-v2/index.html');await select(children[0]);
-  await editor.locator('#canvasMode').click();await editor.locator('#canvasWidth').fill('701');await editor.locator('#applyCanvasWidth').click();
+  if(!await editor.locator('#canvasViewportMenu').evaluate(el=>el.open))await editor.locator('#canvasMode').click();await editor.locator('#canvasWidth').fill('701');await editor.locator('#applyCanvasWidth').click();
   assert.equal(await editor.locator('.page-canvas').getAttribute('data-device'),'tablet',`custom 701px: ${await editor.locator('#canvasSizeError').textContent()}, status ${await editor.locator('#saveStatus').textContent()}, input ${await editor.locator('#canvasWidth').inputValue()}`);assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),701);
   assert.equal(await canvasNode(children[0]).evaluate(el=>el.classList.contains('selected')),true,'custom size preserves selection');
   await editor.locator('#canvasMode').click();await editor.locator('#canvasWidth').fill('100');await editor.locator('#applyCanvasWidth').click();
@@ -94,6 +94,16 @@ test('responsive layout recipes preserve draft/public isolation and match real F
   await editor.locator('#canvasMode').click();await editor.locator('#resetCanvasWidth').click();
   assert.equal(await fold.count(),0);assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),390);
   await editor.locator('#canvasMode').click();await editor.locator('.canvas-device-btn[data-device="desktop"]').click();
+  await editor.locator('#canvasMode').click();await editor.locator('#canvasWidth').fill('701');await editor.locator('#applyCanvasWidth').click();
+  const resizeHandle=editor.locator('.canvas-viewport-resize');assert.equal(await resizeHandle.getAttribute('role'),'slider');assert.equal(await resizeHandle.getAttribute('aria-valuenow'),'701');
+  const resizeBox=await resizeHandle.boundingBox();assert.ok(resizeBox,'canvas resize handle is visible');
+  const zoom=await editor.locator('.page-canvas').evaluate(el=>Number(getComputedStyle(el).transform.match(/matrix\(([^,]+)/)?.[1]||1));
+  await editor.mouse.move(resizeBox.x+resizeBox.width/2,resizeBox.y+resizeBox.height/2);await editor.mouse.down();await editor.mouse.move(resizeBox.x+resizeBox.width/2+80,resizeBox.y+resizeBox.height/2);await editor.mouse.up();
+  const draggedWidth=701+Math.round(80/zoom);assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),draggedWidth,'drag applies the measured width using the current canvas zoom');
+  assert.equal(await resizeHandle.getAttribute('aria-valuenow'),String(draggedWidth));assert.equal(await editor.locator('#canvasWidth').inputValue(),String(draggedWidth));
+  await resizeHandle.focus();await resizeHandle.press('ArrowLeft');assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),draggedWidth-10,'keyboard resize uses ten pixel steps');
+  await resizeHandle.press('Shift+ArrowLeft');assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),draggedWidth-110,'Shift+arrow uses one hundred pixel steps');
+  await resizeHandle.press('Home');assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),240,'Home reaches the minimum allowed width');await resizeHandle.press('End');assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),2560,'End reaches the maximum allowed width');
   assert.equal(posts.length,0,'custom viewport, height and presets are view-only');
   await publicPage.goto(base+'/p/test?preview=1&width=700');
   await publicPage.locator('iframe.preview-viewport').contentFrame().locator('#content-canvas .visual-editor-node').first().waitFor();

@@ -84,8 +84,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const publicRendererVersion='20261226-rive-v1';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}[^\"]*"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
-  assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
-    'the deployed entry page must request full-width nested tree groups');
+  assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}(?:&[^\"]+)?"`),
+    'the deployed entry page must request full-width nested tree groups and retain any feature cache key');
   assert.match(html,/src="\/editor-v2\/ui\/shell\.js\?v=20261220-edt011-wrapper-v1&dock-breakpoint=v2"/,
     'the deployed entry page must request the layer/dock drag isolation fix');
   const [shell,actionHelp,actionCatalog]=await Promise.all(['ui/shell.js','ui/action-help.js','ui/action-catalog.js'].map(path=>readFile(resolve(root,path),'utf8')));

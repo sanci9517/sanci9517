@@ -2163,7 +2163,7 @@ function configureOrdinaryPublicGeometry(pc,current,width){
  pc.style.setProperty('--public-legacy-h2-size',`${clamp(28,width*.04,44)}px`);
 }
 let cleanupLottieCanvas=()=>{},cleanupRiveCanvas=()=>{};
-function renderCanvas(){cleanupLottieCanvas();cleanupRiveCanvas();stopMotionPreview(false);syncSelectionBreadcrumb();cancelCanvasGeometryInteraction();const current=page();syncEditorFontFaces(current);const previous=canvas.querySelector('.page-canvas');const preserved=previous?.dataset.pageId===current?.id?captureCanvasInteractionState(previous):null;canvas.querySelectorAll('.page-canvas-frame').forEach(x=>x.remove());const device=state?.viewport?.device||'desktop';const deviceLabel={desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'}[device]||'Asztali';const width=sizes[device];const frame=document.createElement('div');frame.className='page-canvas-frame';const pc=document.createElement('div');pc.className='page-canvas';pc.dataset.device=device;pc.dataset.pageId=current?.id||'';pc.style.width=`${width}px`;configureOrdinaryPublicGeometry(pc,current,width);applyTokenVariables(pc,editorTokens);pc.style.transform=`scale(${zoom})`;syncCanvasAlignmentView(pc);if(current){pc.append(renderNode(current,current.rootId));applyStateStyles(pc,current,device);activateCodeBlocks(pc)}frame.append(pc);canvas.append(frame);cleanupLottieCanvas=mountLottieVectors(pc,{editor:true});cleanupRiveCanvas=mountRiveVectors(pc,{editor:true});updateCanvasExtent(pc);restoreCanvasInteractionState(pc,preserved);$('#canvasEmpty').hidden=Boolean(current);const view=canvasViewportView(device);$('#canvasMode').textContent=`${deviceLabel} · ${width}px`;$('#canvasMode').title=`Egyedi képernyőméret · ${width} × ${view.height} px`;syncCanvasViewportFields(width);const resetWidth=$('#resetCanvasWidth');if(resetWidth)resetWidth.disabled=width===VIEWPORT_WIDTHS[device]&&!view.custom&&!view.fold;$('#zoom').textContent=`${Math.round(zoom*100)}%`;syncDeviceButtons(device);syncMotionPreviewControls()}
+function renderCanvas(){cleanupLottieCanvas();cleanupRiveCanvas();stopMotionPreview(false);syncSelectionBreadcrumb();cancelCanvasGeometryInteraction();const current=page();syncEditorFontFaces(current);const previous=canvas.querySelector('.page-canvas');const preserved=previous?.dataset.pageId===current?.id?captureCanvasInteractionState(previous):null;canvas.querySelectorAll('.page-canvas-frame').forEach(x=>x.remove());const device=state?.viewport?.device||'desktop';const deviceLabel={desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'}[device]||'Asztali';const width=sizes[device];const frame=document.createElement('div');frame.className='page-canvas-frame';const pc=document.createElement('div');pc.className='page-canvas';pc.dataset.device=device;pc.dataset.pageId=current?.id||'';pc.style.width=`${width}px`;configureOrdinaryPublicGeometry(pc,current,width);applyTokenVariables(pc,editorTokens);pc.style.transform=`scale(${zoom})`;syncCanvasAlignmentView(pc);if(current){pc.append(renderNode(current,current.rootId));applyStateStyles(pc,current,device);activateCodeBlocks(pc)}const resizeHandle=document.createElement('button');resizeHandle.type='button';resizeHandle.className='canvas-viewport-resize';resizeHandle.setAttribute('role','slider');resizeHandle.setAttribute('aria-label','Vászon szélességének húzással állítása');resizeHandle.setAttribute('aria-orientation','horizontal');resizeHandle.setAttribute('aria-valuemin',String(MIN_PREVIEW_WIDTH));resizeHandle.setAttribute('aria-valuemax',String(MAX_PREVIEW_WIDTH));resizeHandle.setAttribute('aria-valuenow',String(width));resizeHandle.setAttribute('aria-valuetext',`${width} képpont`);resizeHandle.title='Húzd a vászon szélességének állításához. Nyilakkal 10 px, Shift+nyíllal 100 px.';resizeHandle.textContent='⋮';pc.append(resizeHandle);frame.append(pc);canvas.append(frame);cleanupLottieCanvas=mountLottieVectors(pc,{editor:true});cleanupRiveCanvas=mountRiveVectors(pc,{editor:true});updateCanvasExtent(pc);restoreCanvasInteractionState(pc,preserved);$('#canvasEmpty').hidden=Boolean(current);const view=canvasViewportView(device);$('#canvasMode').textContent=`${deviceLabel} · ${width}px`;$('#canvasMode').title=`Egyedi képernyőméret · ${width} × ${view.height} px`;syncCanvasViewportFields(width);const resetWidth=$('#resetCanvasWidth');if(resetWidth)resetWidth.disabled=width===VIEWPORT_WIDTHS[device]&&!view.custom&&!view.fold;$('#zoom').textContent=`${Math.round(zoom*100)}%`;syncDeviceButtons(device);syncMotionPreviewControls()}
 function fitCanvasToViewport(){const device=state?.viewport?.device||'desktop';zoom=Math.max(.35,Math.min(1.2,(canvas.clientWidth-48)/sizes[device]));render();window.sanciEditor?.setViewportPreference?.({device,zoom});canvas.scrollTo({left:0,top:0,behavior:'instant'})}
 function changeCanvasZoom(next){const frame=canvas.querySelector('.page-canvas-frame');const centerX=canvas.scrollLeft+canvas.clientWidth/2,centerY=canvas.scrollTop+canvas.clientHeight/2;const pointX=frame?(centerX-frame.offsetLeft)/zoom:0,pointY=frame?(centerY-frame.offsetTop)/zoom:0;zoom=next;render();window.sanciEditor?.setViewportPreference?.({device:state?.viewport?.device||'desktop',zoom});requestAnimationFrame(()=>{const updated=canvas.querySelector('.page-canvas-frame');if(!updated)return;canvas.scrollTo({left:Math.max(0,updated.offsetLeft+pointX*zoom-canvas.clientWidth/2),top:Math.max(0,updated.offsetTop+pointY*zoom-canvas.clientHeight/2),behavior:'instant'})})}
 function syncDeviceButtons(device){document.querySelectorAll('.canvas-devices button[data-device],.top-center button[data-device]').forEach(b=>{const selected=b.dataset.device===device;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected))})}
@@ -5937,6 +5937,50 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(!setDevice(deviceForViewportWidth(width),{width,height,fold:foldInput.checked,fit:true})){sizeError.textContent='A nézet nem módosítható. Ellenőrizd a szerkesztett mezőket.';return false;}
   clearSizeError();syncCanvasViewportFields(width,{force:true});sizeMenu.open=false;sizeMenu.querySelector('summary')?.focus();return true;
  };
+ const canvasResizeHandle=()=>canvas.querySelector('.canvas-viewport-resize');
+ const syncResizePreview=(handle,width,pc,frame)=>{
+  handle.setAttribute('aria-valuenow',String(width));handle.setAttribute('aria-valuetext',`${width} képpont`);
+  sizeInput.value=String(width);sizeRange.value=String(width);sizePreset.value='';
+  pc.style.width=`${width}px`;pc.style.marginLeft='0';pc.style.marginRight='0';frame.style.width=`${width*zoom}px`;
+ };
+ const finishCanvasResize=(handle,drag,{cancelled=false}={})=>{
+  if(!drag||drag.handle!==handle)return;
+  handle.removeEventListener('pointermove',moveCanvasResize);handle.removeEventListener('pointerup',endCanvasResize);handle.removeEventListener('pointercancel',cancelCanvasResize);handle.removeEventListener('lostpointercapture',cancelCanvasResize);
+  try{if(handle.hasPointerCapture(drag.pointerId))handle.releasePointerCapture(drag.pointerId)}catch{}
+  canvasResizeDrag=null;
+  if(cancelled||state!==drag.editor||page()?.id!==drag.pageId){renderCanvas();return}
+  const width=drag.width,height=drag.height,fold=drag.fold;
+  if(!setDevice(deviceForViewportWidth(width),{width,height,fold,fit:true})){renderCanvas();sizeError.textContent='A nézet nem módosítható. Ellenőrizd a szerkesztett mezőket.';return}
+  clearSizeError();syncCanvasViewportFields(width,{force:true});
+  requestAnimationFrame(()=>canvasResizeHandle()?.focus());
+ };
+ let canvasResizeDrag=null;
+ const moveCanvasResize=event=>{
+  const drag=canvasResizeDrag,handle=event.currentTarget;if(!drag||event.pointerId!==drag.pointerId)return;
+  const width=Math.max(MIN_PREVIEW_WIDTH,Math.min(MAX_PREVIEW_WIDTH,Math.round(drag.startWidth+(event.clientX-drag.startX)/zoom)));
+  drag.width=width;syncResizePreview(handle,width,drag.pc,drag.frame);event.preventDefault();
+ };
+ const endCanvasResize=event=>finishCanvasResize(event.currentTarget,canvasResizeDrag);
+ const cancelCanvasResize=event=>finishCanvasResize(event.currentTarget,canvasResizeDrag,{cancelled:true});
+ canvas.addEventListener('pointerdown',event=>{
+  const handle=event.target.closest?.('.canvas-viewport-resize');if(!handle)return;
+   if(event.button!==0||event.isPrimary===false||canvasResizeDrag)return;
+   const pc=handle.closest('.page-canvas'),frame=pc?.parentElement,width=Number(pc?.offsetWidth),view=canvasViewportView();
+   if(!pc||!frame||!Number.isInteger(width))return;
+   canvasResizeDrag={handle,pointerId:event.pointerId,startX:event.clientX,startWidth:width,width,height:view.height,fold:view.fold,editor:state,pageId:page()?.id,pc,frame};
+   try{handle.setPointerCapture(event.pointerId)}catch{canvasResizeDrag=null;return}
+   handle.addEventListener('pointermove',moveCanvasResize);handle.addEventListener('pointerup',endCanvasResize);handle.addEventListener('pointercancel',cancelCanvasResize);handle.addEventListener('lostpointercapture',cancelCanvasResize);
+   event.preventDefault();event.stopPropagation();
+ });
+ canvas.addEventListener('click',event=>{if(event.target.closest?.('.canvas-viewport-resize')){event.preventDefault();event.stopPropagation()}});
+ canvas.addEventListener('keydown',event=>{
+   const handle=event.target.closest?.('.canvas-viewport-resize');if(!handle)return;
+   if(!['ArrowLeft','ArrowRight','Home','End','PageDown','PageUp'].includes(event.key))return;
+   event.preventDefault();event.stopPropagation();
+   const current=Number(handle.getAttribute('aria-valuenow'))||sizes[state?.viewport?.device||'desktop'];
+   const step=event.shiftKey?100:10,width=event.key==='Home'?MIN_PREVIEW_WIDTH:event.key==='End'?MAX_PREVIEW_WIDTH:Math.max(MIN_PREVIEW_WIDTH,Math.min(MAX_PREVIEW_WIDTH,current+(['ArrowRight','PageUp'].includes(event.key)?step:-step)));
+   sizeInput.value=String(width);heightInput.value=String(canvasViewportView().height);sizeRange.value=String(width);applyCanvasWidth();
+ });
  $('#applyCanvasWidth').onclick=()=>applyCanvasWidth();
  $('#rotateCanvasViewport').onclick=()=>applyCanvasWidth({rotate:true});
  for(const field of [sizeInput,heightInput])field.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();applyCanvasWidth()}});
