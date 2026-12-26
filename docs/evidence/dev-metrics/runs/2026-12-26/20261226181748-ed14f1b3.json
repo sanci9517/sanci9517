@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226181748-ed14f1b3",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-26T18:17:48.082Z",
+  "finished_at": "2026-12-26T18:17:55.209Z",
+  "wall_seconds": 7,
+  "paused_seconds": 0,
+  "measured_seconds": 7,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Linked the deployed revision-category evidence into WEB-008 while preserving PARTIAL status.",
+  "evidence": [
+    "docs/evidence/editor-d06-revision-category-classification-2026-12-26.md"
+  ],
+  "checks": "traceability,plan-contract,json,diff:PASS",
+  "started_revision": "a48a11cc46b43634f443a37cc1ff8be876055249",
+  "finished_revision": "a48a11cc46b43634f443a37cc1ff8be876055249",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
