@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226230831-a505649c",
+  "task": "BR05-welcome-admission-budget-final-verification",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T23:08:31.590Z",
+  "finished_at": "2026-12-26T23:16:02.082Z",
+  "wall_seconds": 450,
+  "paused_seconds": 0,
+  "measured_seconds": 450,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Exact pre-coordination welcome admission quota protection; 400 denied disposable SQLite events and actual two-tenant Worker burst preserve command capacity.",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-welcome-admission-budget.md"
+  ],
+  "checks": "backend828; Workerd17; browser167+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "7f822a5029700f506e35bfd7410818b52942f525",
+  "finished_revision": "7f822a5029700f506e35bfd7410818b52942f525",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -449,20 +449,26 @@ export async function reserveManagedCommandSend(db:DB,a:ManagedCommandActivation
  try{
   // Atomic reservation serializes every cooldown/budget/dedup check across
   // isolates. A denied command is durably ignored in the same statement.
-  const result=await db.prepare(`WITH allowed AS (SELECT CASE WHEN
-   (SELECT count(*) FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND command_id IS NOT NULL AND reserved_at_ms>=?)<10
-   AND (SELECT count(*) FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND command_id IS NOT NULL AND reserved_at_ms>=?)<500
-   AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND channel_user_id=? AND command_id=? AND reserved_at_ms>?)
+  // Welcome observes normal chat, not only explicit command occurrences:
+  // a known ineligible welcome creates no ignored receipt, otherwise a busy
+  // room could exhaust the shared daily receipt quota with ordinary messages.
+  // Any reserved/sending/uncertain/sent welcome still consumes its stable
+  // durable receipt; a duplicate can never replay a provider effect.
+  // Indexed per-rule and viewer cooldown checks precede aggregate counts.
+  const result=await db.prepare(`WITH allowed AS MATERIALIZED(SELECT CASE WHEN
+   NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND channel_user_id=? AND command_id=? AND reserved_at_ms>?)
    AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND channel_user_id=? AND command_id=? AND user_id=? AND reserved_at_ms>?)
+   AND (SELECT count(*) FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND command_id IS NOT NULL AND reserved_at_ms>=?)<10
+   AND (SELECT count(*) FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND command_id IS NOT NULL AND reserved_at_ms>=?)<500
    AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND state='rate_limited' AND finalized_at_ms>=?)
    ${builtin?`AND (SELECT count(*) FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND command_id IN ('builtin-viewer-reward-pont','builtin-viewer-reward-catalog','builtin-viewer-reward-redeem') AND reserved_at_ms>=?)<100
    AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND user_id=? AND command_id IN ('builtin-viewer-reward-pont','builtin-viewer-reward-catalog','builtin-viewer-reward-redeem') AND reserved_at_ms>?)`:""}
    THEN 1 ELSE 0 END AS send)
    INSERT INTO twitch_managed_chatbot_command_receipts(site_id,channel_user_id,message_id,delivery_id,attempt_id,activation_version,draft_revision,nonce,user_id,command_id,state,occurred_at_ms,reserved_at_ms,lease_until_ms,expires_at_ms,finalized_at_ms)
    SELECT ?,?,?,?,?,?,?,?,?,CASE WHEN send=1 THEN ? ELSE NULL END,CASE WHEN send=1 THEN 'reserved' ELSE 'ignored' END,?,?,?,?,CASE WHEN send=1 THEN NULL ELSE ? END FROM allowed
-   WHERE ${exactActivation} AND ${RECEIPT_LIMIT} ON CONFLICT DO NOTHING RETURNING nonce,state`)
-   .bind(r.siteId,now-MINUTE,r.siteId,now-DAY,r.siteId,r.channelUserId,command.id,now-command.globalCooldownSeconds*1000,
-    r.siteId,r.channelUserId,command.id,e.userId,now-command.userCooldownSeconds*1000,r.siteId,now-MINUTE,...(builtin?[r.siteId,now-DAY,r.siteId,e.userId,now-MANAGED_VIEWER_REWARD_USER_COOLDOWN*1000]:[]),
+   WHERE ${exactActivation} AND ${RECEIPT_LIMIT}${welcome?" AND send=1":""} ON CONFLICT DO NOTHING RETURNING nonce,state`)
+   .bind(r.siteId,r.channelUserId,command.id,now-command.globalCooldownSeconds*1000,
+    r.siteId,r.channelUserId,command.id,e.userId,now-command.userCooldownSeconds*1000,r.siteId,now-MINUTE,r.siteId,now-DAY,r.siteId,now-MINUTE,...(builtin?[r.siteId,now-DAY,r.siteId,e.userId,now-MANAGED_VIEWER_REWARD_USER_COOLDOWN*1000]:[]),
     r.siteId,r.channelUserId,e.messageId,e.deliveryId,r.attemptId,a.activationVersion,a.draftRevision,key,e.userId,command.id,e.occurredAtMs,now,now+LEASE,now+RETENTION,now,
     ...exactActivationValues(a,now),r.siteId,now-DAY).first<{nonce:string;state:string}>();
   // D1 meta.changes includes nested trigger writes. A global-budget trigger

@@ -726,15 +726,26 @@ test('BR05 actual signed Worker rolling welcome uses stable durable receipt, low
  // other viewer in global throttle window cannot cause a second welcome.
  for(const tenant of tenants){
   assert.equal((await signed(mf,tenant,{text:'Hello again',id:'same-welcome'})).status,204);
-  assert.equal((await signed(mf,tenant,{text:'Hello again',id:'second-welcome'})).status,204);await terminal(db,tenant.site,'second-welcome','ignored');
-  assert.equal((await signed(mf,tenant,{text:'Hello',id:'global-throttle',user:'301'})).status,204);await terminal(db,tenant.site,'global-throttle','ignored');
+  assert.equal((await signed(mf,tenant,{text:'Hello again',id:'second-welcome'})).status,204);assert.equal(await db.prepare('SELECT state FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND message_id=?').bind(tenant.site,'second-welcome').first('state'),null);
+  assert.equal((await signed(mf,tenant,{text:'Hello',id:'global-throttle',user:'301'})).status,204);assert.equal(await db.prepare('SELECT state FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND message_id=?').bind(tenant.site,'global-throttle').first('state'),null);
  }
  // A new flow ID and activation cannot reset the user's reserved welcome
  // receipt. Old uncertain provider status is not replayed.
  assert.equal((await responseJson(await admin(mf,b,'save',{revision:2,draft:draft(b,'new-welcome')}))).data.revision,3);
  assert.equal((await responseJson(await admin(mf,b,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:3,expectedActivationVersion:1}))).active,true);
- assert.equal((await signed(mf,b,{text:'Hello again',id:'after-revision'})).status,204);await terminal(db,b.site,'after-revision','ignored');
+ assert.equal((await signed(mf,b,{text:'Hello again',id:'after-revision'})).status,204);assert.equal(await db.prepare('SELECT state FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND message_id=?').bind(b.site,'after-revision').first('state'),null);
  assert.equal(sends.length,4);assert.equal((await holdRows(db)).length,0);
+ // Bursty routine chat in both channels must not consume denied command
+ // receipts or send additional welcomes; explicit regular commands retain
+ // their own quota and normal receipt behavior.
+ const before=await rows(db,'SELECT count(*) n FROM twitch_managed_chatbot_command_receipts');
+ for(const tenant of tenants)for(let i=0;i<12;i++){
+  assert.equal((await signed(mf,tenant,{text:'ordinary chat',id:'welcome-burst-'+i,user:i%2?'300':'301'})).status,204);
+ }
+ assert.equal((await rows(db,'SELECT count(*) n FROM twitch_managed_chatbot_command_receipts'))[0].n,before[0].n);
+ assert.equal(sends.length,4);
+ assert.equal((await signed(mf,a,{text:'!info',id:'ordinary-after-burst',user:'302'})).status,204);await terminal(db,a.site,'ordinary-after-burst','sent');
+ assert.deepEqual(sends.at(-1),[a.channel,'Info']);
  const welcomeReceipts=await rows(db,"SELECT site_id,command_id,state FROM twitch_managed_chatbot_command_receipts WHERE command_id='builtin-welcome-24h' ORDER BY site_id");
  assert.deepEqual(welcomeReceipts.map(r=>[r.site_id,r.command_id,r.state]),[[a.site,'builtin-welcome-24h','sent'],[b.site,'builtin-welcome-24h','uncertain']]);
  assert.ok(calls.every(path=>['GET /oauth2/validate','POST /oauth2/token','GET /helix/eventsub/subscriptions','POST /helix/chat/messages'].includes(path)),calls.join(','));

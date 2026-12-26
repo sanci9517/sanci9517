@@ -396,7 +396,7 @@
     "src/core/twitch-guest-star.ts": "a6cf1443ae1d1e3c7b92b0c26ced3ad6eef956f6fb73698cf3356e676fd519cb",
     "src/core/twitch-insights.ts": "0650df2521446e8b064663894b9681060cf001cea0ae75258adb5bd0c54eb26d",
     "src/core/twitch-managed-bot-admin-authorization.ts": "d05797f1b511845d9341de0054d0bfa40351c9093474d611450468d69a41778e",
-    "src/core/twitch-managed-bot-command-activation.ts": "25d28201c1995452e378bfd47537654ba3228082036867c230693495646635d0",
+    "src/core/twitch-managed-bot-command-activation.ts": "15b97458ae38367733413ce54cb00f405d4dcd31c6ab04739b3a5c1e2446c5a7",
     "src/core/twitch-managed-bot-command-runtime.ts": "d00e8f8fc746c479478c64ccf6b637b92dd35516b14044864e7186265a98ba49",
     "src/core/twitch-managed-bot-community-authoring.ts": "a433141f772c25495ba44ba46dbf77d092c9edab9b5063d83f54bd3587c486ff",
     "src/core/twitch-managed-bot-community-capability.ts": "e5a2a3fa7a5e22b1e778d2b543883d334cb937e645442b1fed80a1a5fbd55651",

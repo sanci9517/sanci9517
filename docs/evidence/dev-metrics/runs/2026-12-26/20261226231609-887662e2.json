@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226231609-887662e2",
+  "task": "BR05-welcome-admission-coordinated-verification",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T23:16:09.159Z",
+  "finished_at": "2026-12-26T23:24:44.674Z",
+  "wall_seconds": 516,
+  "paused_seconds": 0,
+  "measured_seconds": 516,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Final coordinated passive welcome budget protection and exact existing command receipt behavior.",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-welcome-admission-budget.md"
+  ],
+  "checks": "backend828; Workerd17; browser167+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "db7b972237650544928634ff3378e20e2f4f24c7",
+  "finished_revision": "6399ba80b5a25eaa0e3ed0bf83e340b53f9e91a7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
