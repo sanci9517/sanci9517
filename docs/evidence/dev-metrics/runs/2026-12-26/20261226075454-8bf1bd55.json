@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261226075454-8bf1bd55",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-26T07:54:54.843Z",
+  "finished_at": "2026-12-26T09:20:59.749Z",
+  "wall_seconds": 5165,
+  "paused_seconds": 0,
+  "measured_seconds": 5165,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Rive D-06 slice implemented, deployed, and exact CI green; remaining owner manual acceptance deferred",
+  "evidence": [
+    "docs/evidence/editor-d06-rive-runtime-2026-12-26.md; commits 6b4f4b0f5d3bf8f85b45428a3f173a89ed199122",
+    "d35f26946c3efc075cc6a96ac2e93096731d4b45",
+    "dcb5728e5e79ad45282092f17670f650e1008dec",
+    "394379200e6b47749f22c1922e86f1be078b405e"
+  ],
+  "checks": "Editor Core 51925533837 PASS 17/17; F0 51925533841 PASS; Twitch 51925533846 PASS; Plan 51925533848 PASS; active audit 51925533810 PASS; route integration 46/46; palette browser 12/12; crosswalk 396/396; plan contract 22/22; Worker 4ac0934f-c243-4e09-bde2-33c3781beabe 100%; manual acceptance deferred",
+  "started_revision": "9f51703ee6f46959324dc9cbd2dda0bdb5a564af",
+  "finished_revision": "394379200e6b47749f22c1922e86f1be078b405e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
