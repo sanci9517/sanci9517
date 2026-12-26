@@ -504,7 +504,7 @@
     "tests/editor-preferences-route.test.js": "374ccaaa8946264cbb4c93afbfdc366678f80ed38e8df7ae8298d05ca55efad1",
     "tests/editor-public-asset-cache-bust.test.js": "fe68adab555499626582ede5fe776805c0398f869f866366bf65e61914307cbc",
     "tests/editor-workspace-appearance.test.js": "17eb28f4984771d16fd1169c74423b659e1aeca8581196d171ddbb7935b0806f",
-    "tests/f0-3-route-integration.test.js": "e29ba756f452ce2df9d73fb1122618bd27e38e77ccbfa60979d52d0a48bde4d7",
+    "tests/f0-3-route-integration.test.js": "076400652651b3957d82578cfb312a5dc13f7db67b0632ef6174141b81003e79",
     "tests/forms-contract.test.js": "4bf6962333bcb61563eaa6798e5e8b37541e69bc8cd3736513f58322caca5053",
     "tests/forms-public-uploads.test.js": "7222cc93b602e7d8a531a5ff3fb23f54a95315563cbe6915c96804ee18fbb165",
     "tests/forms-retention.test.js": "f350ecc3d2c25237d3528d3a05c7d9f6d6adbc233da2ff9d968a51c596b7c638",
