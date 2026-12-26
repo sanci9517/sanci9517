@@ -142,6 +142,19 @@ test('historical page revisions are read-only, page-scoped and return the exact 
  const anonymous=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p&revision=1',{method:'GET'}),f.env);assert.equal(anonymous.status,401);assert.deepEqual(f.state(),before);
 });
 
+test('published page comparison returns only the authorized published snapshot and remains read-only',async t=>{
+ const f=await fixture(t),draft=f.document('draft-only text'),published=f.document('published text');
+ f.db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(JSON.stringify(draft),'p');
+ f.db.prepare('UPDATE pages SET published_content_json=? WHERE id=?').run(JSON.stringify(published),'p');
+ const before=f.state(),request=()=>adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p&comparePublished=1',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ const response=await request();assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');const payload=(await response.json()).data;
+ assert.equal(payload.ownerUserId,'editor');assert.equal(payload.pageId,'p');assert.equal(payload.publishedRevisionId,'r-p');assert.equal(payload.publishedDocument.siteId,'site-default');assert.equal(payload.publishedDocument.pages.p.nodes.root.props.text,'published text');
+ assert.deepEqual(f.state(),before,'reading published state does not save, publish, audit, or change lifecycle state');
+ const foreign=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=foreign&comparePublished=1',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);assert.equal(foreign.status,404,'a page from another site cannot be used to resolve published content');assert.deepEqual(f.state(),before);
+ const anonymous=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p&comparePublished=1',{method:'GET'}),f.env);assert.equal(anonymous.status,401);assert.deepEqual(f.state(),before);
+ f.db.prepare('UPDATE pages SET is_published=0 WHERE id=?').run('p');const unpublishedBefore=f.state();const unpublished=await request();assert.equal(unpublished.status,409);assert.equal((await unpublished.json()).error.code,'PUBLISHED_REVISION_NOT_FOUND');assert.deepEqual(f.state(),unpublishedBefore,'an unpublished page has no comparison target and the read remains side-effect free');
+});
+
 test('unsupported Rich Text schema envelopes cannot be saved or published, while pre-Rich-Text legacy pages remain save-compatible',async t=>{
  const f=await fixture(t);
  const legacy=f.document('legacy plain text');
@@ -812,7 +825,7 @@ test('new authored widgets publish only typed atomic nodes; legacy placeholders 
 test('GET draft revision token and history never advance beyond the returned document snapshot',async t=>{
  const f=await fixture(t);
  f.env.DB.afterFirst=async(sql)=>{
-  if(!sql.includes('content_json,is_published,published_revision_id,updated_at'))return;
+  if(!sql.includes('content_json,published_content_json,published_slug')||!sql.includes('is_published,published_revision_id'))return;
   f.env.DB.afterFirst=null;
   assert.equal((await f.edit({...f.publish('concurrent winner'),publish:false})).status,200);
  };

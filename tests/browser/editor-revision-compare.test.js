@@ -22,6 +22,7 @@ test('page revision comparison shows a read-only diff against the current draft'
    if(req.method==='GET'){
     reads.push(url.searchParams.get('revision'));
     if(url.searchParams.has('revision'))return Number(url.searchParams.get('revision'))===1?json({ok:true,data:{ownerUserId:'owner-a',pageId,version:1,document:historical}}):json({ok:false,error:{code:'REVISION_NOT_FOUND',message:'Not found'}},404);
+    if(url.searchParams.get('comparePublished')==='1')return json({ok:true,data:{ownerUserId:'owner-a',pageId,version:2,publishedRevisionId:'published-revision-1',publishedDocument:historical}});
     return json({ok:true,data:{ownerUserId:'owner-a',page:{id:pageId,document:current,version:2,lifecycleToken:'initial',isPublished:true,publishedRevisionId:'r1'},revisions:[{id:'r2',version:2,note:'Current draft'},{id:'r1',version:1,note:'Older draft'}]}});
    }
    let raw='';for await(const chunk of req)raw+=chunk;writes.push({method:req.method,body:raw});return json({ok:false,error:{message:'Unexpected write'}},500);
@@ -43,5 +44,7 @@ test('page revision comparison shows a read-only diff against the current draft'
  assert.match(await comparison.innerText(),/v1 mentés.*jelenlegi piszkozat \(v2\)/u);
  assert.match(await comparison.innerText(),/text · Történet.*tartalom/u);
  assert.match(await comparison.innerText(),/nem ment, nem állít vissza és nem publikál/u);
- assert.deepEqual(reads,[null,'1'],'the comparison adds exactly one historical GET after the current page boot');assert.deepEqual(writes,[],'comparison performs no save or publish');assert.deepEqual(published,current,'the published snapshot remains unchanged');assert.deepEqual(errors,[]);
+ await editor.getByRole('button',{name:'A jelenlegi piszkozat összehasonlítása a publikált oldallal'}).click();await comparison.getByText('Módosított rétegek (1)',{exact:true}).waitFor();
+ assert.match(await comparison.innerText(),/Publikált v1 ↔ jelenlegi piszkozat/u);assert.match(await comparison.innerText(),/text · Történet.*tartalom/u);assert.match(await comparison.innerText(),/nem ment, nem állít vissza és nem publikál/u);
+ assert.deepEqual(reads,[null,'1',null],'each comparison adds one read-only request after boot');assert.deepEqual(writes,[],'both comparisons perform no save or publish');assert.deepEqual(published,current,'the published snapshot remains unchanged');assert.deepEqual(errors,[]);
 });

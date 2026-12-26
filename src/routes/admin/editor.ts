@@ -11,7 +11,7 @@ import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { hasExcessPageNodes, MAX_PAGE_NODE_COUNT, hasExcessPageChildReferences, MAX_PAGE_CHILD_REFERENCE_COUNT } from "../../../public/editor-v2/core/hierarchy-limits.js";
 
 type EpochRow={lifecycleRaw:string|null};
-type PageRow=EpochRow&{id:string;slug:string;title:string;description:string;content_json:string;is_published:number;published_revision_id:string|null;parent_page_id:string|null;published_parent_page_id:string|null;updated_at:string;version:number};
+type PageRow=EpochRow&{id:string;slug:string;title:string;description:string;content_json:string;published_content_json:string|null;published_slug:string|null;published_title:string|null;published_description:string|null;is_published:number;published_revision_id:string|null;parent_page_id:string|null;published_parent_page_id:string|null;updated_at:string;version:number};
 function parse(value:string):any{try{return JSON.parse(value)}catch{return {}}}
 function isVersion(value:unknown,minimum=0):value is number{return typeof value==='number'&&Number.isSafeInteger(value)&&value>=minimum}
 function canonical(document:any,pageId:string){const page=document?.pages?.[pageId];return Boolean(document&&document.type==='sanci-page-document'&&document.schemaVersion===1&&document.activePageId===pageId&&page?.id===pageId&&page.rootId&&page.nodes&&typeof page.nodes==='object'&&!Array.isArray(page.nodes))}
@@ -34,7 +34,7 @@ export async function executeEditorAction(request:Request,env:Env,siteId:string,
  const url=new URL(request.url),pageId=url.searchParams.get('pageId')||'';
  if(request.method==='GET'&&!pageId)return error('INVALID_PAGE_ID',400);
  if(request.method==='GET'){
-  const row=await env.DB.prepare(`SELECT id,slug,title,description,content_json,is_published,published_revision_id,updated_at,parent_page_id,published_parent_page_id,${epochColumn} AS lifecycleRaw,COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS version FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1`).bind(pageId,siteId).first<PageRow>();if(!row)return error('PAGE_NOT_FOUND',404);
+  const row=await env.DB.prepare(`SELECT id,slug,title,description,content_json,published_content_json,published_slug,published_title,published_description,is_published,published_revision_id,updated_at,parent_page_id,published_parent_page_id,${epochColumn} AS lifecycleRaw,COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS version FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1`).bind(pageId,siteId).first<PageRow>();if(!row)return error('PAGE_NOT_FOUND',404);
   const savedNodes=parse(row.content_json)?.pages?.[row.id]?.nodes;
   if(hasExcessPageNodes(savedNodes))return error('EDITOR_NODE_LIMIT_EXCEEDED',413,`Egy oldalon legfeljebb ${MAX_PAGE_NODE_COUNT} szerkeszthető elem lehet.`);
   if(hasExcessPageChildReferences(savedNodes))return error('EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED',413,`Egy oldalon legfeljebb ${MAX_PAGE_CHILD_REFERENCE_COUNT} gyermekhivatkozás lehet.`);
@@ -43,6 +43,15 @@ export async function executeEditorAction(request:Request,env:Env,siteId:string,
   // must never choose the clipboard's cross-page authorization scope.
   const lifecycleToken=parsePageEpoch(row.lifecycleRaw);if(lifecycleToken===null)return epochUnavailable();
   const version=Number(row.version);
+  if(url.searchParams.get('comparePublished')==='1'){
+   if(!row.is_published||!row.published_revision_id||typeof row.published_content_json!=='string')return error('PUBLISHED_REVISION_NOT_FOUND',409,'Ehhez az oldalhoz még nincs ellenőrizhető publikált verzió.');
+   const rawPublished=parse(row.published_content_json),publishedNodes=rawPublished?.pages?.[row.id]?.nodes;if(hasExcessPageNodes(publishedNodes))return error('EDITOR_NODE_LIMIT_EXCEEDED',413,`Egy oldalon legfeljebb ${MAX_PAGE_NODE_COUNT} szerkeszthető elem lehet.`);if(hasExcessPageChildReferences(publishedNodes))return error('EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED',413,`Egy oldalon legfeljebb ${MAX_PAGE_CHILD_REFERENCE_COUNT} gyermekhivatkozás lehet.`);
+   const published=normalizeEditorDocument(rawPublished,row.id,row.published_title??row.title,row.published_slug??row.slug,row.published_description??row.description);if(!published)return error('INVALID_PUBLISHED_REVISION',409,'A publikált verzió nem alakítható ellenőrizhető Editor dokumentummá.');
+   const activeEpoch=epochFence(key(pageId),lifecycleToken);const active=await env.DB.prepare(`SELECT 1 AS authorized FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND ${activeEpoch.sql}${writeFence.sql} LIMIT 1`).bind(pageId,siteId,...activeEpoch.args,...writeFence.args).first<{authorized:number}>();if(active?.authorized!==1){const denied=await currentActorDenial();if(denied)return denied;const existing=await env.DB.prepare('SELECT id FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1').bind(pageId,siteId).first<{id:string}>();return existing?epochConflict():error('PAGE_NOT_FOUND',404);}
+   const publishedVersion=await env.DB.prepare('SELECT version FROM editor_revisions WHERE id=? AND page_id=? LIMIT 1').bind(row.published_revision_id,pageId).first<{version:number}>();if(!publishedVersion)return error('PUBLISHED_REVISION_NOT_FOUND',409,'A publikált revision nem található.');
+   const publishedDocument={...published,siteId,activePageId:row.id,revision:Number(publishedVersion.version),pages:{[row.id]:{...published.pages[row.id],revision:Number(publishedVersion.version)}}};
+   return ok({ownerUserId:user.id,pageId:row.id,version,publishedRevisionId:row.published_revision_id,publishedDocument});
+  }
   const requestedRevision=url.searchParams.get('revision');
   if(requestedRevision!==null){
    const revisionVersion=Number(requestedRevision);if(!/^[1-9]\d*$/.test(requestedRevision)||!isVersion(revisionVersion,1)||revisionVersion>version)return error('REVISION_NOT_FOUND',404);
