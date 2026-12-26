@@ -269,3 +269,21 @@ test('signed identity variables preserve exact decimal IDs, canonical login and 
  const sub=decide({template,trigger:'info rules',aliases:[]},{text:'!INFO RULES',login:'viewer'});
  assert.equal(sub.intent.message,'viewer | 789 | 123 | info rules');
 });
+
+test('signed command clock uses exact occurrence timestamp, UTC and Budapest DST rather than processing time or provided variables',()=>{
+ const template='{{clock.utc_date}} | {{clock.utc_time}} | {{clock.utc_iso}} | {{clock.unix_seconds}} | {{clock.budapest_date}} | {{clock.budapest_time}}';
+ const at=Date.parse('2026-03-29T01:30:00.123Z');
+ const result=decide({template},{occurredAtMs:at},{nowMs:at+2500,variables:{'clock.utc_time':'forged','clock.budapest_time':'invalid'}});
+ assert.equal(result.intent.message,'2026-03-29 | 01:30:00 | 2026-03-29T01:30:00.123Z | 1774747800 | 2026-03-29 | 03:30:00');
+ const before=Date.parse('2026-03-29T00:59:59Z'),after=Date.parse('2026-03-29T01:00:00Z');
+ assert.equal(decide({template:'{{clock.budapest_time}}'},{occurredAtMs:before},{nowMs:before}).intent.message,'01:59:59');
+ assert.equal(decide({template:'{{clock.budapest_time}}'},{occurredAtMs:after},{nowMs:after}).intent.message,'03:00:00');
+ const fall1=Date.parse('2026-10-25T00:30:00Z'),fall2=Date.parse('2026-10-25T01:30:00Z');
+ for(const time of [fall1,fall2])assert.equal(decide({template:'{{clock.budapest_time}}'},{occurredAtMs:time},{nowMs:time}).intent.message,'02:30:00');
+ const midnight=Date.parse('2026-12-25T23:59:59Z');
+ assert.equal(decide({template:'{{clock.utc_date}} / {{clock.budapest_date}}'},{occurredAtMs:midnight},{nowMs:midnight}).intent.message,'2026-12-25 / 2026-12-26');
+ assert.equal(decide({template},{occurredAtMs:undefined},{nowMs:at,variables:{'clock.utc_date':'forged'}}).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
+ assert.equal(decide({template},{occurredAtMs:at-600001},{nowMs:at}).reason,'EVENT_STALE');
+ assert.notEqual(decide({template},{occurredAtMs:at,sourceChannelId:'999'},{nowMs:at}).status,'ready');
+ invalid(config({template:'{{clock.time[arbitrary]}}'}),'INVALID_TEMPLATE');
+});

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261226185748-c1f0060b",
+  "task": "chatbot-signed-clock-context",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T18:57:48.798Z",
+  "abandoned_at": "2026-12-26T19:03:47.371Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Interrupted by authorized SANCI account configuration via local browser; no exact working-time endpoint",
+  "started_revision": "38de88b8c9145dcdf08398f931e6fc47be2a784c",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

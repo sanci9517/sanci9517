@@ -7,6 +7,7 @@
  * recheck the active revision, deduplication, cooldown, budget, kill switch and
  * point reservation before creating an outbox entry.
  */
+import {CHATBOT_COMMAND_CLOCK_VARIABLES,chatbotCommandClockVariable,resolveChatbotCommandClock} from "./chatbot-command-clock";
 import {exactChatbotStreamTitle} from "./chatbot-stream-title";
 import {normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,checkCommandArgumentPolicy,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
 const MAX_COMMANDS = 200;
@@ -135,6 +136,7 @@ export type ChatbotDecision =
 const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
+  ...CHATBOT_COMMAND_CLOCK_VARIABLES,
   "user.display_name", "user.roles", "user.login", "user.id", "channel.id", "command.invoked", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human",
   "site.url", "points.balance", "command.count", "schedule.next", "random.choice", "random.dice"
 ]);
@@ -435,6 +437,7 @@ function rolesMatch(predicate: ChatbotRolePredicate, roles: Set<ChatbotRole>): b
 }
 
 function templateValue(name: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext): string | null {
+  if (chatbotCommandClockVariable(name)) return resolveChatbotCommandClock(name,event.occurredAtMs);
   if (name === "user.display_name") return safeText(event.displayName, 1, 80);
   if (name === "user.login") return typeof event.login === "string" && /^[A-Za-z0-9_]{1,25}$/u.test(event.login) ? event.login.toLowerCase() : null;
   if (name === "user.id" || name === "channel.id") { const id=name==="user.id"?event.userId:event.channelId; return typeof id==="string"&&/^[1-9]\d{0,31}$/u.test(id)?id:null; }

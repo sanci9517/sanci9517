@@ -11,6 +11,7 @@ const stream={liveState:"live",observedAt:now,gameId:"123",gameName:"Fortnite",s
 test("managed timer admission permits only normalized stream policies and fixed supported text variables",()=>{
  for(const t of [timer(),timer(text("{{site.url}} {{channel.name}} {{schedule.next}}")),timer({...text("{{site.url}} {{channel.name}} {{schedule.next}}"),livePolicy:"offline-only"}),timer({livePolicy:"live-only"}),timer({livePolicy:"offline-only"}),timer({gameIds:["123"]}),timer({...text("{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}}"),livePolicy:"live-only"})])assert.equal(managedTimerSupported(t),true);
  for(const t of [timer({gameIds:["123"],livePolicy:"offline-only"}),timer({activity:{windowSeconds:60,minMessages:1,minContributors:0}}),timer({...text("{{stream.game}}"),livePolicy:"offline-only"}),timer({rotation:{mode:"sequential",items:[{id:"one",kind:"command",value:"hello"}]}}),...["{{user.display_name}}","{{command.count}}","{{stream.game}} {{broken}}","{{stream.game","}}","/moderation"].map(v=>timer(text(v)))])assert.equal(managedTimerSupported(t),false);
+ assert.equal(managedTimerSupported(timer(text("{{clock.utc_time}}"))),false);
  assert.equal(normalizeChatbotTimer({...base,gameIds:["0"]}),null);
  assert.equal(managedTimerNeedsStream(timer(),"Hello!"),false);assert.equal(managedTimerNeedsStream(timer(),"{{stream.game}}"),true);
 });
@@ -48,6 +49,8 @@ test("timer command references resolve exact ID and revision, with only compatib
  const resolved=resolveManagedTimerRotationItem(live,live.rotation.items[0],dynamic);
  assert.equal(renderManagedTimerText(resolved.message,stream,now+1),"Currently Fortnite · 5401");
  assert.equal(managedTimerSupported(reference("command-id",{livePolicy:"offline-only"}),config({template:"{{stream.game}}"})),false);
+ assert.equal(managedTimerSupported(reference(),config({template:"{{clock.budapest_time}}"})),false);
+ assert.equal(renderManagedTimerText("{{clock.utc_iso}}",undefined,now),null);
 });
 test("managed timer references never bypass native command permissions, cooldowns or contextual requirements",()=>{
  const t=reference();

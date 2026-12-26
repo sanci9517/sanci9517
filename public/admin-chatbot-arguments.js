@@ -62,7 +62,7 @@ export function commandArgumentSummary(raw){
  if(!p.fields.length)return 'Nem fogad paramétert.';
  return p.fields.map((f,i)=>'#'+(i+1)+' '+labels[f.kind]+' ('+(f.required?'kötelező':'opcionális')+')').join(' · ');
 }
-const knownTemplateNames=new Set(['user.display_name','user.roles','user.login','user.id','channel.id','command.invoked','channel.name','args.text','args.count','args.mention','stream.game','stream.title','stream.category_id','stream.uptime','stream.uptime_human','site.url','points.balance','command.count','schedule.next','random.choice','random.dice']);
+const knownTemplateNames=new Set(['clock.utc_date','clock.utc_time','clock.utc_iso','clock.unix_seconds','clock.budapest_date','clock.budapest_time','user.display_name','user.roles','user.login','user.id','channel.id','command.invoked','channel.name','args.text','args.count','args.mention','stream.game','stream.title','stream.category_id','stream.uptime','stream.uptime_human','site.url','points.balance','command.count','schedule.next','random.choice','random.dice']);
 const namesForTemplate=text=>{
  if(typeof text!=='string'||text.length>4000||CONTROL.test(text)||!text.trim())return null;
  text=text.normalize('NFC');if([...text].length>2000)return null;

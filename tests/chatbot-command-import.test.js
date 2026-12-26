@@ -476,7 +476,7 @@ test('subcommand family reserved in legacy and portable import; V1–V3 export s
 test('event-local command variables survive disabled-only portable import and do not rewrite another tenant',async()=>{
  const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');
  const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
- const template='{{user.roles}} {{args.count}} {{args.mention}} {{user.login}} {{user.id}} {{channel.id}} {{command.invoked}}';
+ const template='{{user.roles}} {{args.count}} {{args.mention}} {{user.login}} {{user.id}} {{channel.id}} {{command.invoked}} {{clock.utc_iso}} {{clock.budapest_date}}';
  const out=createChatbotPortableBundle({...structuredClone(emptyDraft),commands:[{id:'source',trigger:'mention',template,enabled:true}]});assert.ok(out.ok);assert.equal(out.bundle.commands.length,1);
  const target={...structuredClone(emptyDraft),commands:[{id:'other',trigger:'other',template:'Private response',enabled:true}]};const before=structuredClone(target);
  const preview=previewChatbotPortableImport(out.text,target,Date.UTC(2030,0,1));assert.ok(preview.ok);assert.equal(preview.additions.commands[0].template,template);assert.equal(preview.additions.commands[0].enabled,false);

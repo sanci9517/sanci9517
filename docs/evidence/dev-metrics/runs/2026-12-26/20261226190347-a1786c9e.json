@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226190347-a1786c9e",
+  "task": "chatbot-clock-release-closure",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T19:03:47.492Z",
+  "finished_at": "2026-12-26T19:03:56.767Z",
+  "wall_seconds": 9,
+  "paused_seconds": 0,
+  "measured_seconds": 9,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Clock command release validation gates passed; exact hosted CI and production rollout pending",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-chatbot-clock-context.md"
+  ],
+  "checks": "763 backend / 19 browser / 4 actual Workerd / WEB013 168 / typecheck / dryrun / plan 22-396 PASS",
+  "started_revision": "38de88b8c9145dcdf08398f931e6fc47be2a784c",
+  "finished_revision": "38de88b8c9145dcdf08398f931e6fc47be2a784c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -8,6 +8,7 @@ import {isSiteId} from "./site-context";
 import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import {compileDraft} from "./chatbot-workspace";
+import {CHATBOT_COMMAND_CLOCK_VARIABLES} from "./chatbot-command-clock";
 import {chatbotTemplateVariableNames,type ChatbotConfig,type ChatbotCommand} from "./chatbot-commands";
 import {managedRegistrationAvailability,reconcileManagedBotRegistration,managedReconciledEpoch,type ManagedRegistrationServiceEnv} from "./twitch-managed-bot-registration-service.ts";
 import {readCurrentManagedRegistration,isManagedRegistrationCorrelationComplete} from "./twitch-managed-bot-registration-store.ts";
@@ -42,7 +43,7 @@ export function managedCommandBindingMatches(env:ManagedCommandEnv,r:Pick<Manage
 }
 /** One allowlist for activation, durable decoding and dispatch. Stream
  * evidence is resolved only after durable admission and fenced before send. */
-const MANAGED_COMMAND_VARIABLES=new Set(["user.display_name","user.roles","user.login","user.id","channel.id","command.invoked","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human"]);
+const MANAGED_COMMAND_VARIABLES=new Set([...CHATBOT_COMMAND_CLOCK_VARIABLES,"user.display_name","user.roles","user.login","user.id","channel.id","command.invoked","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human"]);
 export type ManagedDraftIssue=Readonly<{kind:"command"|"timer"|"flow"|"configuration";id?:string;reasons:readonly string[]}>;
 function commandReasons(command:ChatbotCommand,loyaltyEnabled=false,costCommands=false):string[]{
  if(!command.enabled)return [];

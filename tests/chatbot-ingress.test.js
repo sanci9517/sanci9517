@@ -109,8 +109,8 @@ test("private inbox queued recovery refuses newly unresolved managed binding and
 
 test("private signed encrypted inbox preserves login and exact context without using viewer display name",async t=>{
  const {evaluateChatbotCommand}=await import("../src/core/chatbot-commands.ts"),now=Date.now(),f=fixture(t,now);
- const config={siteId:site,platform:"twitch",channelId:"100",botUserId:"101",revision:1,enabled:true,prefix:"!",commands:[{id:"hello",trigger:"hello",aliases:["hi"],template:"{{user.login}} · {{user.id}} · {{channel.id}} · {{command.invoked}}"}]};
- const proc=async evt=>{const out=evaluateChatbotCommand(config,evt,{nowMs:now,liveStatus:"offline",remainingMessageBudget:2});if(evt.messageId==="signed-a"){assert.equal(out.intent.message,"private_login · 102 · 100 · hi");}else {assert.equal(out.reason,"TEMPLATE_VARIABLE_UNAVAILABLE");}assert.equal(f.rows().find(r=>r.message_id===evt.messageId).sealed_text,null);return "done";};
+ const config={siteId:site,platform:"twitch",channelId:"100",botUserId:"101",revision:1,enabled:true,prefix:"!",commands:[{id:"hello",trigger:"hello",aliases:["hi"],template:"{{user.login}} · {{user.id}} · {{channel.id}} · {{command.invoked}} · {{clock.utc_iso}}"}]};
+ const proc=async evt=>{const out=evaluateChatbotCommand(config,evt,{nowMs:now+1000,liveStatus:"offline",remainingMessageBudget:2});if(evt.messageId==="signed-a"){assert.equal(out.intent.message,"private_login · 102 · 100 · hi · "+new Date(now).toISOString());}else {assert.equal(out.reason,"TEMPLATE_VARIABLE_UNAVAILABLE");}assert.equal(f.rows().find(r=>r.message_id===evt.messageId).sealed_text,null);return "done";};
  for(const [id,login] of [["signed-a","Private_Login"],["signed-b",null]]){
   const v=await verify(now,id,"d-"+id,{login,text:"!HI"});
   assert.equal((await admitChatbotNotification(f.env,site,v,{...sub,updated_at:now},now)).status,"queued");
