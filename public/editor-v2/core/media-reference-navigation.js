@@ -37,6 +37,7 @@ function inspectorRoute(node,path){
   const key=path.at(-1),authored=node.metadata?.contentVersion===1;
   const content=(fieldKey,fieldLabel,extra={})=>({tab:'content',device:null,fieldKind:'inspectorKey',key:fieldKey,label:fieldLabel,exact:true,...extra});
   if(path.length===2&&path[0]==='props'&&key==='assetId'&&authored&&node.type==='lottie')return content('props.assetId','Lottie animáció');
+  if(path.length===2&&path[0]==='props'&&key==='assetId'&&authored&&node.type==='rive')return content('props.assetId','Rive animáció');
   if(path.length===2&&path[0]==='props'&&key==='posterAssetId'&&authored&&node.type==='iframe'&&node.props?.embedProvider==='tiktok')return content('props.posterAssetId','TikTok-borítókép');
   if(path.length===2&&path[0]==='props'&&key==='iconAssetId'&&node.type==='icon')return content('props.iconAssetId',DIRECT_FIELDS.iconAssetId);
   if(path.length===2&&path[0]==='props'&&MEDIA_TYPES.has(node.type)){

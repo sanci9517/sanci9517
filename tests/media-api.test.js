@@ -3149,3 +3149,28 @@ test('Lottie delivery and publication require the exact owned reachable authored
  const ok=await media();assert.equal(ok.status,200);assert.equal(ok.headers.get("Content-Type"),"application/json");assert.match(ok.headers.get("Content-Security-Policy"),/script-src 'none'/);assert.deepEqual(await ok.json(),value);
  const blocked=await f.call("PATCH","editor",{archived:true},{id:asset.id});assert.equal(blocked.status,409);
 });
+
+test('Rive media admission, tenant ownership, publication role, and private draft scope are exact',async t=>{
+ const f=await fixture(t),bytes=new Uint8Array(readFileSync(new URL('./fixtures/rive/runtime-nested-inputs.riv',import.meta.url)));
+ const created=await f.call('POST','editor',bytes,{name:'state-machine.riv',contentType:'application/octet-stream'});
+ assert.equal(created.status,201,await created.clone().text());const asset=(await created.json()).data;
+ assert.equal(asset.mimeType,'application/octet-stream');assert.equal(asset.sizeBytes,bytes.byteLength);
+ const privateRead=await f.call('GET','editor',null,{id:asset.id});assert.equal(privateRead.status,200);assert.equal(privateRead.headers.get('Content-Type'),'application/octet-stream');assert.match(privateRead.headers.get('Content-Security-Policy'),/default-src 'none'/);assert.deepEqual(new Uint8Array(await privateRead.arrayBuffer()),bytes);
+ const duplicate=await f.call('POST','editor',bytes,{name:'copy.riv',contentType:'application/octet-stream'});assert.equal(duplicate.status,200);assert.equal((await duplicate.json()).data.id,asset.id);
+ const id=asset.id,node={id:'rive-node',type:'rive',metadata:{contentVersion:1},props:{assetId:id,stateMachine:'MainStateMachine',ariaLabel:'Állapotgép próba',frameRatio:'square'},children:[]};
+ const documentFor=(target=node,reachable=true)=>({type:'sanci-page-document',schemaVersion:1,activePageId:'rive-page',pages:{'rive-page':{rootId:'root',nodes:{root:{id:'root',type:'root',children:reachable?[target.id]:[]},[target.id]:target}}}});
+ const document=documentFor(),persist=(doc,published=true)=>f.db.prepare('INSERT OR REPLACE INTO pages(id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)').run('rive-page','site-default',null,+published,published?JSON.stringify(doc):null,JSON.stringify(doc),'Rive page','rive-page');
+ assert.equal(await validatePublicationAssets(f.env.DB,'site-default',document),null);assert.equal(await validatePublicationAssets(f.env.DB,'other',document),'MEDIA_NOT_FOUND');
+ const notYetPublished=await publishedMediaRoute(new Request('https://example.test/media/'+id),f.env,'site-default',id);assert.equal(notYetPublished.status,404);
+ persist(document,false);assert.equal((await publishedMediaRoute(new Request('https://example.test/media/'+id),f.env,'site-default',id)).status,404,'saving the draft does not publish media');
+ persist(document,true);const publicRead=await publishedMediaRoute(new Request('https://example.test/media/'+id),f.env,'site-default',id);assert.equal(publicRead.status,200);assert.equal(publicRead.headers.get('Content-Type'),'application/octet-stream');assert.match(publicRead.headers.get('Content-Security-Policy'),/script-src 'none'/);assert.deepEqual(new Uint8Array(await publicRead.arrayBuffer()),bytes);
+ for(const [target,reachable] of [[{...node,type:'image'},true],[{...node,metadata:{}},true],[{...node,props:{...node.props,stateMachine:''}},true],[node,false]]){
+  const invalid=documentFor(target,reachable);assert.equal(await validatePublicationAssets(f.env.DB,'site-default',invalid),reachable?'MEDIA_NOT_FOUND':null,JSON.stringify({type:target.type,metadata:target.metadata,props:target.props,reachable}));persist(invalid,true);
+  assert.equal((await publishedMediaRoute(new Request('https://example.test/media/'+id),f.env,'site-default',id)).status,404);
+ }
+ persist(document,true);assert.equal((await f.call('GET','viewer',null,{id})).status,403,'read-only member cannot read private draft media');assert.equal((await f.call('GET','editor',null,{id,site:'other'})).status,403,'another tenant cannot read this draft asset');
+ for(const [body,name,contentType] of [[new Uint8Array([0x4e,0x4f,0x50,0x45,...Array(20).fill(0)]),'fake.riv','application/octet-stream'],[bytes,'wrong.png','application/octet-stream'],[bytes,'wrong.riv','image/png']]){
+  assert.equal((await f.call('POST','editor',body,{name,contentType})).status,415,name);
+ }
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM media').get().n,1);assert.equal(f.files.size,1);
+});

@@ -1,7 +1,7 @@
 import {normalizeContainerResponsive} from './container-responsive.js?v=20261222-res013-font-registry-v2&yts=L';
 import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-res013-font-registry-v2&yts=L';
 import {isServiceFormNode} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=L';
-import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1';
+import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
 import { normalizePageInteractions } from './page-interactions.js?v=20261222-res013-font-registry-v2';
 import {FONT_FAMILIES,isFontFamily} from './font-registry.js?v=20261222-res013-font-registry-v3';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageNodes, hasExcessPageChildReferences } from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
@@ -38,6 +38,7 @@ export const NODE_TYPES = Object.freeze({
   VIDEO: 'video',
   AUDIO: 'audio',
   LOTTIE: 'lottie',
+  RIVE: 'rive',
   ICON: 'icon',
   DIVIDER: 'divider',
   SPACER: 'spacer',
@@ -117,6 +118,7 @@ const LEAF_TYPES = new Set([
   NODE_TYPES.VIDEO,
   NODE_TYPES.AUDIO,
   NODE_TYPES.LOTTIE,
+  NODE_TYPES.RIVE,
   NODE_TYPES.ICON,
   NODE_TYPES.DIVIDER,
   NODE_TYPES.SPACER,

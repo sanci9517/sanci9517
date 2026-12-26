@@ -197,12 +197,13 @@ test('motion design diagnostics are responsive, bounded and do not claim measure
  const stable=authored(page,'video',{src:'https://example.test/b.webm',autoplay:true,muted:true},{style:{height:'280px'}});
  for(let i=0;i<8;i++)add(page,'text',{props:{text:'Motion'},style:{animationName:'sanci-entry-fade'},visibility:{desktop:false,tablet:false,mobile:true}});
  for(let i=0;i<5;i++)authored(page,'lottie',{assetId:'11111111-1111-4111-8111-111111111111',ariaLabel:'Vektor',playMode:'manual'},{visibility:{desktop:true,tablet:true,mobile:false}});
+ for(let i=0;i<3;i++)authored(page,'rive',{assetId:'22222222-2222-4222-8222-222222222222',stateMachine:'MainStateMachine',ariaLabel:'Állapotgép',frameRatio:'square'},{visibility:{desktop:true,tablet:true,mobile:false}});
  const before=JSON.stringify(page),report=auditPageDesign(page);
  assert.deepEqual(find(report,child,'nested-motion-risk').devices,['desktop']);
  assert.ok(find(report,rapid,'rapid-opacity-risk'));
  assert.ok(find(report,video,'motion-layout-shift-risk'));assert.equal(find(report,stable,'motion-layout-shift-risk'),undefined);
  const budget=report.issues.find(i=>i.code==='motion-work-budget');assert.deepEqual(budget.devices,['mobile']);assert.match(budget.message,/nem teljesítménymérés/);
- const vectors=report.issues.find(i=>i.code==='lottie-render-budget');assert.deepEqual(vectors.devices,['desktop','tablet']);
+ const vectors=report.issues.find(i=>i.code==='lottie-render-budget');assert.deepEqual(vectors.devices,['desktop','tablet']);const riveBudget=report.issues.find(i=>i.code==='rive-render-budget');assert.deepEqual(riveBudget.devices,['desktop','tablet']);
  assert.equal(JSON.stringify(page),before);
  // Hidden descendants and a manual click-only keyframe never increase automatic work.
  const hidden=add(page,'section',{visibility:{desktop:false,tablet:false,mobile:false}});

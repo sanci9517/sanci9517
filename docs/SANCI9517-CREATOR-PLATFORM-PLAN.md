@@ -4,8 +4,7 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**D-06 runtime:** `108260a4` / Worker `1e099fca…` 100%; health 200, nine asset hashes, D1 zero writes. [Evidence](evidence/editor-d06-horizontal-2026-12-26.md).
-**D-06 exact CI:** Editor 861/861 (17 jobs), WEB-013 167/167, guard 77/77, media 161/161, F0 17/17, admin 3/3, integration 4/4, loopback 24/24; cross-engine PASS. D-06 OPEN: Rive state-machine support and exact-source manual acceptance remain uncertified. [Evidence](evidence/editor-d06-horizontal-2026-12-26.md).
+**2026-12-26 — Rive candidate:** pinned same-origin Canvas Lite/WASM, typed leaf; CSP and tenant/publish guards, manual/reduced-motion cleanup. Editor 863/863, Media 162/162; type/cache/CSP and Chromium/Firefox PASS. WebKit host dependencies unavailable; exact CI/deploy, hashes and manual acceptance pending. [Evidence](evidence/editor-d06-rive-runtime-2026-12-26.md). D-06 OPEN / NOT CERTIFIED.
 **2026-12-25 — RES-013 WOFF2:** desktop + két-Creator kiadás 6/6 CI, 100% Worker; széles Creator recheck 1/1. Tiltott font bináris lekérés nélkül fallback, valós tesztek PASS; új kiadás függő. [Evidence](evidence/editor-d06-res013-authorized-font-fallback-2026-12-25.md). D-06 OPEN.
 **12/24 kézi lista:** a tulajdonos minden sort PASS-nak jelentett; a lista korábbi source-verziót nevez meg, Aszi éles adminbelépése UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
 **2026-12-24 — EDT-006 mobile hardware Escape:** 390 px és 320 px mobil nézetben a nyitott rétegdokk bezárása után a Canvas-fókusz Escape-re törli a kijelölést; érintős hosszan nyomásnál Escape az eredeti kijelölést állítja vissza. Browser 2/2 + 1/1 PASS. Teszt és crosswalk frissítés; runtime/deploy nem változott. [Evidence](evidence/editor-d06-mobile-selection-escape-2026-12-24.json). D-06 OPEN.

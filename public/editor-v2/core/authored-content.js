@@ -1,4 +1,5 @@
 import {lottieFields,lottieDefaults,lottieIssue,lottieHtml} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=L';
+import {riveFields,riveDefaults,riveIssue,riveHtml} from './authored-rive.js?v=20261226-rive-v1&yts=L';
 import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=L';
 import {DIVIDER_SHAPES,dividerShapeHtml} from './decorative-elements.js?v=20261222-res013-font-registry-v2&yts=L';
 import {serviceFormHasChildren,SERVICE_FORM_CHILD_MESSAGE} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=L';
@@ -94,6 +95,7 @@ const imageFields=[...media,field('tabletAssetId','Tablet kép a Médiatárból'
 // registry and publication gate. No separate editor state or renderer.
 const authoredExtensions=Object.freeze([
   {fields:lottieFields(field),defaults:lottieDefaults,issue:lottieIssue,html:lottieHtml},
+  {fields:riveFields(field),defaults:riveDefaults,issue:riveIssue,html:riveHtml},
   {fields:navigationFields(field),defaults:navigationDefaults,issue:navigationIssue,html:navigationHtml},
   {fields:modalFields(field),defaults:modalDefaults,issue:modalIssue,html:modalHtml},
   {fields:providerFields(field),defaults:providerDefaults,issue:providerIssue,html:providerHtml},

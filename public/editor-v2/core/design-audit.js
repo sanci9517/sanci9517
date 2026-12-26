@@ -1,4 +1,4 @@
-import {motionAuditFacts,MOTION_AUDIT_BUDGET} from './motion-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {motionAuditFacts,MOTION_AUDIT_BUDGET} from './motion-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1';
 /* Read-only draft diagnostics. A Page Model audit cannot replace a rendered
  * DOM, network, assistive-technology, or site-wide accessibility audit. */
 import {findReachableNodeIds,validateHierarchy} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
@@ -6,7 +6,7 @@ import {effectiveAnchorId,opaqueContrast} from './accessibility.js?v=20261203-ed
 import {VISIBILITY_DEVICES,isVisibleOnDevice} from './visibility.js?v=20261112-safe-node-children';
 import {resolveNodeStyle} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 import {VIEWPORT_WIDTHS,normalizeViewportWidths} from './viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L';
+import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1';
 import {legacyImageSource,legacyImagePresentation,legacyPlayableSource} from './legacy-media-source.js?v=20261222-res013-font-registry-v2&image-ratio=v1';
 import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {normalizePageInteractions} from './page-interactions.js?v=20261222-res013-font-registry-v2';
@@ -197,7 +197,7 @@ export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormRead
   }
   const budget={remaining:DESIGN_AUDIT_LIMITS.richTextParts,incomplete:false};
   const headingOrders=DEVICES.map(()=>[]);
-  const motionCounters=DEVICES.map(()=>({automatic:0,vector:0,filter:0})),movingAncestors=new Map();
+  const motionCounters=DEVICES.map(()=>({automatic:0,lottie:0,rive:0,filter:0})),movingAncestors=new Map();
   for(const {node,mask,parentMask,ownMask} of ordered){
     if(!hasPublicNodeCapability(node))add('unsupported-public-node','error',node,mask,'A réteg a jelenlegi nyilvános megjelenítő szerződése szerint nem publikálható. Ellenőrizd az elem típusát és tartalmi verzióját.');
     // Page-action target admission is independent of literal href links.
@@ -258,7 +258,7 @@ export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormRead
     const ancestorMask=movingAncestors.get(node.parentId)||0;
     for(let index=0;index<DEVICES.length;index++)if(mask&(1<<index)){
       const device=DEVICES[index],style=resolveNodeStyle(node,device),minWidth=px(style.minWidth);
-      const motion=motionAuditFacts(node,device,style),bit=1<<index;if(motion.automatic)motionCounters[index].automatic++;if(motion.vector)motionCounters[index].vector++;if(motion.filter)motionCounters[index].filter++;if(motion.outer){outerMask|=bit;if(ancestorMask&bit)nestedMotion|=bit;}if(motion.rapid)rapidMotion|=bit;if(motion.layoutRisk)layoutMotion|=bit;
+      const motion=motionAuditFacts(node,device,style),bit=1<<index;if(motion.automatic)motionCounters[index].automatic++;if(motion.vectorKind)motionCounters[index][motion.vectorKind]++;if(motion.filter)motionCounters[index].filter++;if(motion.outer){outerMask|=bit;if(ancestorMask&bit)nestedMotion|=bit;}if(motion.rapid)rapidMotion|=bit;if(motion.layoutRisk)layoutMotion|=bit;
       // A width alone can be shrunk by flex/max-width. Only a fixed pixel
       // minimum is a model-level risk; actual DOM clipping/scrolling is not measured.
       if(minWidth!==null&&minWidth>widths[device])widthRisk|=1<<index;
@@ -284,10 +284,11 @@ export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormRead
     if(widthRisk)add('min-width-risk','warning',node,widthRisk,'A beállított minimális szélesség nagyobb az adott előnézeti nézet szélességénél. Ellenőrizd a tényleges tördelést és görgetést.','minWidth');
     if(contrastRisk)add('solid-contrast-risk','warning',node,contrastRisk,`A beállított egyszínű előtér/háttér kontrasztaránya akár ${minContrast.toFixed(2)}:1. Ellenőrizd a tényleges megjelenítést.`,'color');
   }
-  let budgetMask=0,vectorMask=0,filterMask=0;for(let i=0;i<DEVICES.length;i++){if(motionCounters[i].automatic>MOTION_AUDIT_BUDGET[DEVICES[i]])budgetMask|=1<<i;if(motionCounters[i].vector>MOTION_AUDIT_BUDGET.lottie)vectorMask|=1<<i;if(motionCounters[i].filter>MOTION_AUDIT_BUDGET.filters[DEVICES[i]])filterMask|=1<<i;}
+  let budgetMask=0,lottieMask=0,riveMask=0,filterMask=0;for(let i=0;i<DEVICES.length;i++){if(motionCounters[i].automatic>MOTION_AUDIT_BUDGET[DEVICES[i]])budgetMask|=1<<i;if(motionCounters[i].lottie>MOTION_AUDIT_BUDGET.lottie)lottieMask|=1<<i;if(motionCounters[i].rive>MOTION_AUDIT_BUDGET.rive)riveMask|=1<<i;if(motionCounters[i].filter>MOTION_AUDIT_BUDGET.filters[DEVICES[i]])filterMask|=1<<i;}
   if(budgetMask)add('motion-work-budget','warning',null,budgetMask,'Normál mozgás esetén sok automatikus animációs réteg indulhat ezen a nézeten. Ellenőrizd a tényleges egyidejű mozgást; ez tervezési ajánlás, nem teljesítménymérés.','animationName');
   if(filterMask)add('motion-filter-budget','warning',null,filterMask,'Több dekoratív festési effekt lehet aktív, mint a megjelenítő külön effektkerete (asztali 2, tablet/mobil 1). A többlet statikusan jelenhet meg; ez nem mért teljesítményérték.','motionKeyframes');
-  if(vectorMask)add('lottie-render-budget','warning',null,vectorMask,'A megjelenítő legfeljebb '+MOTION_AUDIT_BUDGET.lottie+' Lottie vektorlejátszót indít; ezen a nézeten több ilyen réteg látható. Csökkentsd a számukat vagy oszd több oldalra.','assetId');
+  if(lottieMask)add('lottie-render-budget','warning',null,lottieMask,'A megjelenítő legfeljebb '+MOTION_AUDIT_BUDGET.lottie+' Lottie vektorlejátszót indít; ezen a nézeten több ilyen réteg látható. Csökkentsd a számukat vagy oszd több oldalra.','assetId');
+  if(riveMask)add('rive-render-budget','warning',null,riveMask,'A megjelenítő legfeljebb '+MOTION_AUDIT_BUDGET.rive+' Rive állapotgépet indít; ezen a nézeten több ilyen réteg látható. Csökkentsd a számukat vagy oszd több oldalra.','assetId');
   // Aggregate per-node results across devices; DOM order (not CSS visual order)
   // is the relevant reading sequence. Only supported static heading sources
   // contribute, and the shell may add its own H1 or provider-generated headings.

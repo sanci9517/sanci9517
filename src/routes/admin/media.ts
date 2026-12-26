@@ -7,6 +7,7 @@ import { DEFAULT_SITE_ID } from "../../core/site-context";
 import type { Env } from "../../types/env";
 import { normalizeCardContent } from "../../../public/editor-v2/core/card-content.js";
 import { lottieIssue } from "../../../public/editor-v2/core/authored-lottie.js";
+import { riveIssue } from "../../../public/editor-v2/core/authored-rive.js";
 import { CONTENT_TYPES, IMAGE_MIMES, isAuthoredContent, safeMediaUrl, providerPosterAssetId } from "../../../public/editor-v2/core/authored-content.js";
 import { creatorWidgetRenderedImageReference } from "../../../public/editor-v2/core/authored-creator-widgets.js";
 import { isLeafType } from "../../../public/editor-v2/core/schema.js";
@@ -18,6 +19,7 @@ import { mediaReferenceSql, mediaLibraryReferenceSql, mediaLibraryArchiveGuard }
 import { SCHEDULE_ARTWORK_ARCHIVE_GUARD,SCHEDULE_ARTWORK_ASSET_MATCH,SCHEDULE_ARTWORK_MALFORMED_PRESENT } from "../../core/schedule-artwork.ts";
 import { parseLottieVector,LOTTIE_VECTOR_LIMITS } from "../../../public/editor-v2/core/lottie-vector.js";
 import { importDotLottieVector, dotLottieUploadMime } from "../../core/dotlottie-vector.ts";
+import { isRiveAsset } from "../../../public/editor-v2/core/rive-asset.js";
 import { sanitizeSvg } from "../../core/sanitize-svg.ts";
 
 // Keep playable uploads inside the existing low-cost, application-level cap.
@@ -40,16 +42,17 @@ type MediaRow = {
 };
 
 const PLAYABLE_MIMES = ["audio/mpeg", "audio/ogg", "audio/wav", "video/webm"] as const;
-const PUBLIC_MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES, "text/vtt", "font/woff2", "application/json"] as const;
-const MEDIA_MIMES = PUBLIC_MEDIA_MIMES; // JSON is a validated, typed Lottie vector only
+const PUBLIC_MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES, "text/vtt", "font/woff2", "application/json", "application/octet-stream"] as const;
+const MEDIA_MIMES = PUBLIC_MEDIA_MIMES; // JSON is typed Lottie; octet-stream is a signature-checked Rive file only.
 const MEDIA_ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fontAssetId=(value:unknown):string|null=>typeof value==='string'?value.match(/^media:([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i)?.[1]?.toLowerCase()||null:null;
 const WEBVTT_LANGUAGE = /^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const validWebVttLanguage = (value: unknown): value is string => typeof value === "string" && WEBVTT_LANGUAGE.test(value);
-async function normalizedMediaFile(input: Uint8Array, allowArchive: boolean): Promise<{ bytes: Uint8Array; mime: string; archive?: boolean } | null> {
+async function normalizedMediaFile(input: Uint8Array, allowArchive: boolean, allowRive = false): Promise<{ bytes: Uint8Array; mime: string; archive?: boolean; rive?: boolean } | null> {
   if (allowArchive && input[0]===0x50 && input[1]===0x4b && input[2]===3 && input[3]===4) {
     try { return {bytes:await importDotLottieVector(input),mime:"application/json",archive:true}; } catch { return null; }
   }
+  if(allowRive&&isRiveAsset(input))return {bytes:input,mime:"application/octet-stream",rive:true};
   const prefix = new TextDecoder().decode(input.subarray(0,128));
   if (/^(?:\uFEFF)?\s*(?:<svg\b|<\?xml\b)/i.test(prefix)) {
     const bytes = sanitizeSvg(input);
@@ -596,6 +599,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
     const renderedReference = (path: string): boolean => {
       if (!publicOnly) return true;
       if (mime === "application/json") return nodeId !== page.rootId && path === "props.assetId" && node.type === "lottie" && node.metadata?.contentVersion === 1 && !lottieIssue("lottie", props);
+      if (mime === "application/octet-stream") return nodeId !== page.rootId && path === "props.assetId" && node.type === "rive" && node.metadata?.contentVersion === 1 && !riveIssue("rive", props);
       if (nodeId === page.rootId) return renderedBackground(path) && compatible("image") || renderedFont(path);
       // Legacy media renderers resolve the same shared asset IDs without a
       // contentVersion marker. Public delivery must match that rendered path,
@@ -791,7 +795,7 @@ async function repairMissingMedia(request: Request, env: Env, siteId: string, ur
   if (!original.object_key.startsWith(keyPrefix)) return error("MEDIA_REPAIR_CONTENT_MISMATCH",409);
   const body = await boundedBody(request);
   if (!body) return error("MEDIA_SIZE_INVALID",413);
-  const file = await normalizedMediaFile(body, original.mime_type === "application/json");
+  const file = await normalizedMediaFile(body, original.mime_type === "application/json", original.mime_type === "application/octet-stream");
   if (!file) return error("MEDIA_TYPE_UNSUPPORTED",415);
   const { bytes, mime } = file;
   const declared = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
@@ -1199,7 +1203,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       "X-Content-Type-Options": "nosniff",
       "Content-Disposition": "inline"
     };
-    if(row.mime_type==="image/svg+xml"||row.mime_type==="application/json")headers["Content-Security-Policy"]="default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    if(row.mime_type==="image/svg+xml"||row.mime_type==="application/json"||row.mime_type==="application/octet-stream")headers["Content-Security-Policy"]="default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
     return new Response(object.body, { headers });
   }
   if (request.method === "PATCH") {
@@ -1334,12 +1338,12 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
   if (!filename) return error("INVALID_MEDIA_NAME", 400);
   const body = await boundedBody(request);
   if (!body) return error("MEDIA_SIZE_INVALID", 413);
-  const archiveName = /\.lottie$/i.test(filename);
-  const file = await normalizedMediaFile(body, archiveName);
-  if (!file || (archiveName && !file.archive)) return error("MEDIA_TYPE_UNSUPPORTED", 415);
+  const archiveName = /\.lottie$/i.test(filename),riveName=/\.riv$/i.test(filename);
+  const file = await normalizedMediaFile(body, archiveName, riveName);
+  if (!file || (archiveName && !file.archive) || (riveName && !file.rive)) return error("MEDIA_TYPE_UNSUPPORTED", 415);
   const { bytes, mime } = file;
   const declared = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
-  if (file.archive ? !dotLottieUploadMime(declared) : declared && declared !== "application/octet-stream" && declared !== mime) {
+  if (file.archive ? !dotLottieUploadMime(declared) : file.rive ? Boolean(declared&&declared!=="application/octet-stream") : declared && declared !== "application/octet-stream" && declared !== mime) {
     return error("MEDIA_TYPE_MISMATCH", 415);
   }
   const id = await fingerprintId(siteId, bytes);
@@ -1502,6 +1506,6 @@ export async function publishedMediaRoute(request: Request, env: Env, siteId: st
     "Content-Disposition": "inline",
     "Content-Length": String(objectSize)
   });
-  if(row.mime_type==="image/svg+xml"||row.mime_type==="application/json")headers.set("Content-Security-Policy","default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  if(row.mime_type==="image/svg+xml"||row.mime_type==="application/json"||row.mime_type==="application/octet-stream")headers.set("Content-Security-Policy","default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   return new Response(body, { headers });
 }

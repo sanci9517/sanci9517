@@ -1,0 +1,1 @@
+The `runtime-nested-inputs.riv` fixture is from the Rive open-source `rive-wasm` repository at `js/examples/_frameworks/nested_inputs/assets/runtime_nested_inputs.riv` (MIT License). It is used only for offline runtime validation in tests; no hosted asset or user content is involved.

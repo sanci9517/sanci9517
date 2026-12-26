@@ -8,6 +8,7 @@ import { captureEditorBlock } from '../../../public/editor-v2/core/editor-blocks
 export function capabilityFixtureProps(type) {
  const props={
    lottie:{assetId:'11111111-1111-4111-8111-111111111111',ariaLabel:'Teszt vektor',playMode:'manual'},
+   rive:{assetId:'22222222-2222-4222-8222-222222222222',stateMachine:'MainStateMachine',ariaLabel:'Teszt állapotgép',frameRatio:'square'},
    live:{channelLogin:'fixture_channel'},
    streamcount:{channelLogin:'fixture_channel'},
    followers:{channelLogin:'fixture_channel'},

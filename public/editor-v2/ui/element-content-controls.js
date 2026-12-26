@@ -1,4 +1,4 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261222-res013-font-registry-v2';
 import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
@@ -119,9 +119,9 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
   };
   const upload=document.createElement('input');
   upload.type='file';
-  const acceptsLottie=mimes.includes('application/json'),archiveMime='application/zip+dotlottie';
+  const acceptsLottie=mimes.includes('application/json'),acceptsRive=mimes.includes('application/octet-stream'),archiveMime='application/zip+dotlottie';
   const storedMime=mime=>mime===archiveMime?'application/json':mime;
-  upload.accept=[...(mimes.length?mimes:IMAGE_MIMES),...(acceptsLottie?['.json','.lottie',archiveMime]:[])].join(',');
+  upload.accept=[...(mimes.length?mimes:IMAGE_MIMES),...(acceptsLottie?['.json','.lottie',archiveMime]:[]),...(acceptsRive?['.riv']:[])].join(',');
   upload.setAttribute('aria-label','Feltöltés a saját médiatárba');
   upload.disabled=disabled;
   const uploadTools=document.createElement('div');uploadTools.className='editor-media-upload-tools';
@@ -133,6 +133,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
   const fileUploadMime=file=>{
     const accepted=mimes.length?mimes:IMAGE_MIMES;
     if(/\.lottie$/i.test(file.name))return acceptsLottie&&['',archiveMime,'application/zip','application/x-zip-compressed','application/octet-stream'].includes(file.type)?archiveMime:'';
+    if(/\.riv$/i.test(file.name))return acceptsRive&&['','application/octet-stream'].includes(file.type)?'application/octet-stream':'';
     if(accepted.includes(file.type))return file.type;
     if(mimes.includes('application/json')&&/\.json$/i.test(file.name)&&['','application/octet-stream','text/plain'].includes(file.type))return 'application/json';
     return mimes.includes('text/vtt')&&/\.vtt$/i.test(file.name)&&['','application/octet-stream','text/plain'].includes(file.type)?'text/vtt':file.type;

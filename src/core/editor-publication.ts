@@ -1,9 +1,10 @@
 import type { Env } from "../types/env";
 import { safeMediaUrl } from "../../public/editor-v2/core/authored-content.js";
 import { lottieIssue } from '../../public/editor-v2/core/authored-lottie.js';
+import { riveIssue } from '../../public/editor-v2/core/authored-rive.js';
 import { normalizeElementContent } from "../../public/editor-v2/core/element-content.js";
 
-const PUBLISHABLE_MEDIA_MIMES=new Set(['image/png','image/jpeg','image/gif','image/webp','audio/mpeg','audio/ogg','audio/wav','video/webm','text/vtt','font/woff2','application/json']);
+const PUBLISHABLE_MEDIA_MIMES=new Set(['image/png','image/jpeg','image/gif','image/webp','audio/mpeg','audio/ogg','audio/wav','video/webm','text/vtt','font/woff2','application/json','application/octet-stream']);
 const ROLE_MIMES={
  image:new Set(['image/png','image/jpeg','image/gif','image/webp']),
  audio:new Set(['audio/mpeg','audio/ogg','audio/wav']),
@@ -11,6 +12,7 @@ const ROLE_MIMES={
  captions:new Set(['text/vtt']),
  font:new Set(['font/woff2']),
  animation:new Set(['application/json']),
+ rive:new Set(['application/octet-stream']),
  unsupported:new Set<string>()
 } as const;
 type MediaRole=keyof typeof ROLE_MIMES|'any';
@@ -113,7 +115,9 @@ function collectPublicationAssetRoles(value:any,out=new Map<string,Set<MediaRole
  if(Array.isArray(value)){for(const item of value)collectPublicationAssetRoles(item,out,inheritedRole,depth+1,allowedOrigins,inheritedCaptionTrack);return out;}
  const nodeRole=typeof value.type==='string'?MEDIA_NODE_ROLES[value.type]||inheritedRole:inheritedRole;
  const animationId=value.type==='lottie'&&value.metadata?.contentVersion===1&&!lottieIssue('lottie',value.props)?value.props.assetId.toLowerCase():null;
+ const riveId=value.type==='rive'&&value.metadata?.contentVersion===1&&!riveIssue('rive',value.props)?value.props.assetId.toLowerCase():null;
  if(animationId){const roles=out.get(animationId)||new Set<MediaRole>();roles.add('animation');out.set(animationId,roles);}
+ if(riveId){const roles=out.get(riveId)||new Set<MediaRole>();roles.add('rive');out.set(riveId,roles);}
  const captionTrackAllowed=value.type==='video'||value.type==='audio'||inheritedCaptionTrack;
  for(const [key,item] of Object.entries(value)){
   if(key==='fontFamily'){
@@ -137,7 +141,7 @@ function collectPublicationAssetRoles(value:any,out=new Map<string,Set<MediaRole
   }
   if(item&&typeof item==='object'){
    const itemRole=key==='items'&&['gallery','carousel'].includes(value.type)?'image':nodeRole;
-    const nested=key==='props'&&animationId?Object.fromEntries(Object.entries(item).filter(([field])=>field!=='assetId')):renderedPublicationValue(value,key,item);
+    const nested=key==='props'&&(animationId||riveId)?Object.fromEntries(Object.entries(item).filter(([field])=>field!=='assetId')):renderedPublicationValue(value,key,item);
     collectPublicationAssetRoles(nested,out,itemRole,depth+1,allowedOrigins,captionTrackAllowed);
   }
  }
@@ -157,7 +161,7 @@ export async function validatePublicationAssets(db:Env['DB'],siteId:string,docum
   const owned=await db.prepare(`SELECT id,mime_type FROM media WHERE site_id=? AND archived_at IS NULL AND id IN (${chunk.map(()=>'?').join(',')})`).bind(siteId,...chunk).all<{id:string;mime_type:string}>();
   if(owned.results.length!==chunk.length||owned.results.some(asset=>{
    const roles=requirements.get(asset.id)||new Set<MediaRole>(['any']);
-   return !PUBLISHABLE_MEDIA_MIMES.has(asset.mime_type)||[...roles].some(role=>role==='any'?asset.mime_type==='application/json'||!PUBLISHABLE_MEDIA_MIMES.has(asset.mime_type):!ROLE_MIMES[role].has(asset.mime_type));
+   return !PUBLISHABLE_MEDIA_MIMES.has(asset.mime_type)||[...roles].some(role=>role==='any'?['application/json','application/octet-stream'].includes(asset.mime_type)||!PUBLISHABLE_MEDIA_MIMES.has(asset.mime_type):!ROLE_MIMES[role].has(asset.mime_type));
   }))return 'MEDIA_NOT_FOUND';
  }
  return null;
