@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226180642-c5e9e7a8",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-26T18:06:42.706Z",
+  "finished_at": "2026-12-26T18:14:27.917Z",
+  "wall_seconds": 465,
+  "paused_seconds": 0,
+  "measured_seconds": 465,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Separated responsive, motion, interaction and source categories in revision diffs; local tests pass, exact Editor Core and Twitch CI still running.",
+  "evidence": [
+    "docs/evidence/editor-d06-revision-category-classification-2026-12-26.md"
+  ],
+  "checks": "local:editor-863/863,browser-revision-compare-1/1,publish-guard-79/79,typecheck,plan-22,traceability,wrangler-dry-run:PASS;exact-CI:PENDING",
+  "started_revision": "0e7a90f9c3986d1d863d0a9f0fb76c6aa54b1302",
+  "finished_revision": "e305d342e831e14e6981b0f0db9c742fc5e22cf9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
