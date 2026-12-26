@@ -334,7 +334,7 @@ test('AUT-004 actual correlated native stream-to-managed bot, three-ledger quota
 });
 
 test('BR-02/16 actual bundled Worker exposes only opted-in free viewer command metadata of current tenant activation',{skip:!bundle,timeout:60000},async t=>{
- const calls=[],publicTenants=[{...tenants[0]},{...tenants[1],site:"creator_public_b"}],publicBindings={...bindings,CREATOR_SIGNUP_ORIGIN:origin,SITE_HOST_BINDINGS:JSON.stringify({"cost-a.test":"site-default","cost-b.test":"creator_public_b"})};
+ const calls=[],sends=[],publicTenants=[{...tenants[0]},{...tenants[1],site:"creator_public_b"}],publicBindings={...bindings,CREATOR_SIGNUP_ORIGIN:origin,SITE_HOST_BINDINGS:JSON.stringify({"cost-a.test":"site-default","cost-b.test":"creator_public_b"})};
  const outbound=async request=>{
   const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
   if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
@@ -346,6 +346,9 @@ test('BR-02/16 actual bundled Worker exposes only opted-in free viewer command m
   if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
    const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
   }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+    const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
   return new Response('Unexpected provider request',{status:500});
  };
  const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:publicBindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
@@ -353,7 +356,7 @@ test('BR-02/16 actual bundled Worker exposes only opted-in free viewer command m
  const [a,b]=publicTenants,path='/api/public/chatbot-commands/v1',read=(tenant,options={})=>mf.dispatchFetch(tenant.origin+path,options);
  for(const tenant of publicTenants){
   const cmd=(id,trigger,fields={})=>({id,trigger,template:'PRIVATE_TEMPLATE_'+tenant.suffix,enabled:true,...fields});
-  const draft={...emptyDraft,commands:[cmd('same','public'+tenant.suffix,{publicListed:true,aliases:['alias'+tenant.suffix]}),cmd('not-opted','secret'+tenant.suffix),cmd('disabled','disabled',{enabled:false,publicListed:true}),cmd('moderator','mod',{publicListed:true,roles:{anyOf:['moderator']}})]};
+  const draft={...emptyDraft,commands:[cmd('same','public'+tenant.suffix,{publicListed:true,aliases:['alias'+tenant.suffix]}),cmd('not-opted','secret'+tenant.suffix),cmd('public-list','list',{template:'{{commands.public}}'}),cmd('disabled','disabled',{enabled:false,publicListed:true}),cmd('moderator','mod',{publicListed:true,roles:{anyOf:['moderator']}})]};
   assert.equal((await read(tenant)).status,404);
   const saved=await responseJson(await admin(mf,tenant,'save',{revision:1,draft}));assert.equal(saved.data.revision,2);
   assert.equal((await read(tenant)).status,404);
@@ -369,16 +372,24 @@ test('BR-02/16 actual bundled Worker exposes only opted-in free viewer command m
  const slugRead=await responseJson(await mf.dispatchFetch(a.origin+'/creator/public-b/published-chatbot-commands'));assert.deepEqual(slugRead.data.commands.map(c=>c.name),['!publicb']);
  assert.equal((await mf.dispatchFetch(a.origin+'/creator/public-b/chatbot-commands')).status,200);assert.equal((await mf.dispatchFetch(b.origin+'/creator/public-b/published-chatbot-commands')).status,404);
  assert.equal(calls.length,before,'anonymous read never calls Twitch');
+ for(const tenant of publicTenants){
+  assert.equal((await signed(mf,tenant,{text:'!list',id:'public-list-collision'})).status,204);
+  await terminal(db,tenant.site,'public-list-collision','sent');
+ }
+ assert.deepEqual(sends,[['100','!publica'],['101','!publicb']]);
+ assert.equal(calls.some(c=>/streams|schedule/u.test(c)),false,'dynamic command catalogue requires no additional Twitch context endpoint');
  assert.equal((await mf.dispatchFetch(a.origin+path+'?siteId='+b.site)).status,404);
  assert.equal((await read(a,{method:'POST'})).status,405);
  assert.equal((await mf.dispatchFetch('https://forged.test'+path)).status,421);
  const savedA=await db.prepare("SELECT draft_json FROM chatbot_configs WHERE site_id=?").bind(a.site).first('draft_json'),newDraft=JSON.parse(savedA);delete newDraft.commands[0].publicListed;
  assert.equal((await responseJson(await admin(mf,a,'save',{revision:2,draft:newDraft}))).data.revision,3);
  assert.equal((await read(a)).status,200,'draft change does not publish');
+ assert.equal((await signed(mf,a,{text:'!list',id:'draft-hidden-list'})).status,204);await terminal(db,a.site,'draft-hidden-list','sent');assert.deepEqual(sends.at(-1),['100','!publica']);
  const activatedA=await responseJson(await admin(mf,a,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:3,expectedActivationVersion:1}));assert.equal(activatedA.active,true,JSON.stringify(activatedA));assert.equal((await read(a)).status,404);
  assert.equal((await read(b)).status,200);
+ assert.equal((await signed(mf,a,{text:'!list',id:'active-hidden-list'})).status,204);await terminal(db,a.site,'active-hidden-list','sent');assert.deepEqual(sends.at(-1),['100','Nincs nyilvános parancs.']);
  await db.prepare("UPDATE site_twitch_connections SET status='revoked' WHERE site_id=?").bind(b.site).run();assert.equal((await read(b)).status,404);assert.equal((await mf.dispatchFetch(a.origin+'/creator/public-b/published-chatbot-commands')).status,404);
  await db.prepare("UPDATE site_domains SET status='pending' WHERE hostname=?").bind(new URL(b.origin).hostname).run();assert.equal((await read(b)).status,421);
- assert.equal((await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts')).length,0);
+ assert.equal((await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts')).length,4);
  assert.equal((await holdRows(db)).length,0);
 });

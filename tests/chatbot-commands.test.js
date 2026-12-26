@@ -303,3 +303,15 @@ test('public projection excludes hidden, restricted, paid, action-only and pause
  assert.deepEqual(projectPublicChatbotCommands(c.config),[{name:'!open',aliases:['!alias'],availability:'always',globalCooldownSeconds:0,userCooldownSeconds:0}]);
  assert.deepEqual(projectPublicChatbotCommands({...c.config,enabled:false}),[]);
 });
+
+test('dynamic public command names derive from exact evaluated opt-in config, not context or draft',()=>{
+ const mk=(id,fields={})=>({id,trigger:id,template:'SECRET_'+id,publicListed:true,...fields});
+ const commands=[{id:'help',trigger:'help',template:'Parancsok: {{commands.public}}'},mk('zeta'),mk('alpha',{aliases:['privatealias']}),mk('hidden',{publicListed:false}),mk('paid',{pointsCost:1}),mk('restricted',{roles:{anyOf:['moderator']}}),mk('disabled',{enabled:false}),mk('action',{template:null,replyMode:'none',actionRef:'flow:private'}),mk('owner',{roles:{ownerBypass:true}})];
+ const raw=config({}, {commands});
+ const d=evaluateChatbotCommand(raw,event(),state({variables:{'commands.public':'FORGED'}}));assert.equal(d.status,'ready');assert.equal(d.intent.message,'Parancsok: !alpha, !zeta');
+ assert.equal(evaluateChatbotCommand(raw,event({siteId:'foreign'}),state()).reason,'SCOPE_MISMATCH');
+ const c=evaluateChatbotCommand(config({template:'{{commands.public}}'}),event(),state({variables:{'commands.public':'FORGED'}}));assert.equal(c.intent.message,'Nincs nyilvános parancs.');
+ assert.equal(renderChatbotTemplate('{{commands.public}}',event(),{trigger:'help',argsText:'',args:[]},state({variables:{'commands.public':'FORGED'}})).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
+ const long=Array.from({length:80},(_,i)=>mk('name_'+String(i).padStart(3,'0')+'_'+('x'.repeat(20))));
+ const bounded=evaluateChatbotCommand(config({},{commands:[commands[0],...long]}),event(),state());assert.equal(bounded.status,'ready');assert.ok([...bounded.intent.message].length<=500);assert.match(bounded.intent.message,/… \(\+\d+\)$/u);assert.ok(!bounded.intent.message.includes('SECRET'));
+});

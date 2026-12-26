@@ -3,20 +3,10 @@ import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-
 import {requestHostSiteBinding,resolvedRequestSite} from "../../core/site-domain";
 import {DEFAULT_SITE_ID} from "../../core/site-context";
 import {error,ok} from "../../core/response";
-import type {ChatbotConfig} from "../../core/chatbot-commands";
+import {projectPublicChatbotCommands} from "../../core/chatbot-commands";
+export {projectPublicChatbotCommands} from "../../core/chatbot-commands";
 import type {Env} from "../../types/env";
 
-/** Anonymous metadata only. In particular no reply templates, internal IDs,
- * tags, action bindings, roles, points data, provider credentials or drafts. */
-export function projectPublicChatbotCommands(config:ChatbotConfig){
- if(!config.enabled)return [];
- return config.commands.filter(c=>c.publicListed===true&&c.enabled&&c.pointsCost===0&&c.actionRef===null&&
-  c.template!==null&&(c.replyMode==="chat"||c.replyMode==="reply")&&!c.roles.ownerBypass&&
-  !c.roles.anyOf.length&&!c.roles.allOf.length&&!c.roles.noneOf.length)
-  .map(c=>({name:config.prefix+c.trigger,aliases:c.aliases.map(a=>config.prefix+a),
-   availability:c.availability,globalCooldownSeconds:c.globalCooldownSeconds,userCooldownSeconds:c.userCooldownSeconds}))
-  .sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
-}
 type PublicCommand=ReturnType<typeof projectPublicChatbotCommands>[number];
 type SiteScope={creatorSlug:string};
 const unavailable=()=>error("PUBLIC_CHATBOT_COMMANDS_UNAVAILABLE",404);

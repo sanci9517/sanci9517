@@ -140,8 +140,37 @@ const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "fou
 const KNOWN_VARIABLES = new Set([
   ...CHATBOT_COMMAND_CLOCK_VARIABLES,
   "user.display_name", "user.roles", "user.login", "user.id", "channel.id", "command.invoked", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human",
-  "site.url", "points.balance", "command.count", "schedule.next", "random.choice", "random.dice"
+  "site.url", "points.balance", "command.count", "commands.public", "schedule.next", "random.choice", "random.dice"
 ]);
+
+/** Anonymous metadata only. In particular no reply templates, internal IDs,
+ * tags, action bindings, roles, points data, provider credentials or drafts. */
+export function projectPublicChatbotCommands(config:ChatbotConfig){
+ if(!config.enabled)return [];
+ return config.commands.filter(c=>c.publicListed===true&&c.enabled&&c.pointsCost===0&&c.actionRef===null&&
+  c.template!==null&&(c.replyMode==="chat"||c.replyMode==="reply")&&!c.roles.ownerBypass&&
+  !c.roles.anyOf.length&&!c.roles.allOf.length&&!c.roles.noneOf.length)
+  .map(c=>({name:config.prefix+c.trigger,aliases:c.aliases.map(a=>config.prefix+a),
+   availability:c.availability,globalCooldownSeconds:c.globalCooldownSeconds,userCooldownSeconds:c.userCooldownSeconds}))
+  .sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+}
+/** Bounded canonical names only, sharing the exact opt-in public projection.
+ * A caller-supplied variables dictionary cannot override it. The enclosing
+ * evaluator still binds the immutable config to the authenticated event. */
+export function renderPublicChatbotCommandNames(config:ChatbotConfig):string{
+ const names=projectPublicChatbotCommands(config).map(c=>c.name);
+ if(!names.length)return "Nincs nyilvános parancs.";
+ const limit=350; // leave room for a short enclosing chat reply
+ let text="";
+ for(let i=0;i<names.length;i++){
+  const next=text?text+", "+names[i]:names[i];
+  const rest=names.length-i-1;
+  const suffix=rest?" … (+"+rest+")":"";
+  if([...next+suffix].length>limit)return text+" … (+"+(names.length-i)+")";
+  text=next;
+ }
+ return text;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -439,7 +468,8 @@ function rolesMatch(predicate: ChatbotRolePredicate, roles: Set<ChatbotRole>): b
     predicate.noneOf.every(role => !roles.has(role));
 }
 
-function templateValue(name: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext): string | null {
+function templateValue(name: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig): string | null {
+  if(name==="commands.public")return config&&config.siteId===event.siteId&&config.channelId===event.channelId&&config.platform===event.platform?renderPublicChatbotCommandNames(config):null;
   if (chatbotCommandClockVariable(name)) return resolveChatbotCommandClock(name,event.occurredAtMs);
   if (name === "user.display_name") return safeText(event.displayName, 1, 80);
   if (name === "user.login") return typeof event.login === "string" && /^[A-Za-z0-9_]{1,25}$/u.test(event.login) ? event.login.toLowerCase() : null;
@@ -491,12 +521,12 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
 }
 type TemplateRenderResult = { ok: true; message: string } | { ok: false; reason: "TEMPLATE_INVALID" | "TEMPLATE_VARIABLE_UNAVAILABLE" | "REPLY_INVALID" };
 /** Single substitution pass. User text that contains {{...}} stays literal. */
-export function renderChatbotTemplate(template: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext): TemplateRenderResult {
+export function renderChatbotTemplate(template: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig): TemplateRenderResult {
   const parts = parseTemplate(template);
   if (parts === null) return { ok: false, reason: "TEMPLATE_INVALID" };
   let output = "";
   for (const part of parts) {
-    const chunk = "literal" in part ? part.literal : templateValue(part.variable, event, parsed, ctx);
+    const chunk = "literal" in part ? part.literal : templateValue(part.variable, event, parsed, ctx,config);
     if (chunk === null) return { ok: false, reason: "TEMPLATE_VARIABLE_UNAVAILABLE" };
     output += chunk;
     if (output.length > MAX_MESSAGE_CODEPOINTS * 2) return { ok: false, reason: "REPLY_INVALID" };
@@ -573,7 +603,7 @@ export function evaluateChatbotCommand(rawConfig: unknown, event: ChatbotCommand
 
   let message: string | undefined;
   if (command.template !== null && command.replyMode !== "none") {
-    const rendered = renderChatbotTemplate(command.template, event, parsed, ctx);
+    const rendered = renderChatbotTemplate(command.template, event, parsed, ctx,config);
     if (!rendered.ok) return blocked(rendered.reason);
     message = rendered.message;
   }
