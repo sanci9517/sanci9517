@@ -4964,7 +4964,7 @@ function focusScheduleNode(){
   return true;
 }
 function render(){
-  queueMicrotask(()=>paintRevisionCompareHighlights());
+  if(revisionCompareHighlights.size)queueMicrotask(()=>paintRevisionCompareHighlights());
   queueLocalCrashSnapshot();
   if(!flushLayerRename()||flushRichTextDraft?.()===false)return false;
   if(inlineEditingId&&state?.selection?.primaryId!==inlineEditingId)inlineEditingId=null;
