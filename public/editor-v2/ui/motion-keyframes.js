@@ -1,6 +1,6 @@
-import {renderNamedMotionPresetLibrary} from './named-motion-presets.js?v=20261222-res013-font-registry-v2&yts=G';
-import { defaultMotionKeyframes, defaultClickMotionKeyframes, defaultHoverMotionKeyframes, isHoverMotionNode, isPointerFeedbackTrigger, MOTION_HOVER_LIMITS, isClickMotionNode, isStickyMotionNode, isScrollMotionTrigger, MOTION_CLICK_LIMITS, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, motionTimelineTracks, MOTION_DEPTH_LIMITS, isDepthMotionNode, isDepthMotionTrigger, setMotionTimelineDepth, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS, MOTION_PLAYBACK_SPEEDS, MOTION_CUE_MAX_CHARS,
-  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=G';
+import {renderNamedMotionPresetLibrary} from './named-motion-presets.js?v=20261222-res013-font-registry-v2&yts=H';
+import { defaultMotionKeyframes, defaultClickMotionKeyframes, defaultHoverMotionKeyframes, isHoverMotionNode, isPointerFeedbackTrigger, MOTION_HOVER_LIMITS, isClickMotionNode, isStickyMotionNode, isScrollMotionTrigger, MOTION_CLICK_LIMITS, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, motionTimelineTracks, MOTION_DEPTH_LIMITS, isDepthMotionNode, isDepthMotionTrigger, setMotionTimelineDepth, MOTION_DECORATION_LIMITS, isDecorationMotionNode, isDecorationMotionTrigger, setMotionTimelineDecoration, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS, MOTION_PLAYBACK_SPEEDS, MOTION_CUE_MAX_CHARS,
+  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=H';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -78,7 +78,7 @@ function curveControls(value,disabled,{segmentIndex=null}={}){
 // The only animated target is a miniature non-interactive sample. One native
 // effect may run at a time; it is released on completion, close/filter, live
 // reduction, hidden document/pagehide or Inspector removal.
-function createMotionFactoryGallery({panel,disabled,onLoad,allowDepth,allowHover}){
+function createMotionFactoryGallery({panel,disabled,onLoad,allowDepth,allowHover,allowDecoration}){
   const gallery=create('details','','motion-factory-gallery');gallery.dataset.motionFactoryGallery='1';
   gallery.append(create('summary','Kulcskockás minták'));
   const content=create('div','','motion-factory-content');
@@ -143,7 +143,7 @@ function createMotionFactoryGallery({panel,disabled,onLoad,allowDepth,allowHover
     setStatus('');
   }
   function filter(){
-    const previous=results.value;visible=listMotionTimelinePresets({category:category.value,query:query.value}).filter(item=>{const timeline=getMotionTimelinePreset(item.id);return (allowDepth||!timeline?.depth)&&(allowHover||timeline?.trigger!=='on-hover')});
+    const previous=results.value;visible=listMotionTimelinePresets({category:category.value,query:query.value}).filter(item=>{const timeline=getMotionTimelinePreset(item.id);return (allowDepth||!timeline?.depth)&&(allowHover||timeline?.trigger!=='on-hover')&&(allowDecoration||!timeline?.decoration)});
     results.replaceChildren();
     for(const preset of visible){const option=create('option',preset.title);option.value=preset.id;results.append(option);}
     if(!visible.length){const placeholder=create('option','Nincs találat');placeholder.value='';results.append(placeholder);}
@@ -240,7 +240,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     try {
       // Validate before replacing anything: failed imports must leave every
       // previous typed value and selection untouched.
-      const imported=importMotionTimelinePreset(transferText.value);if(imported.depth&&!isDepthMotionNode(node))throw new Error('Térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(imported.trigger==='sticky-release'&&!isStickyMotionNode(node))throw new Error('Sticky feloldás csak a Sticky elemhez tartozhat.');if(imported.trigger==='on-click'&&!isClickMotionNode(node))throw new Error('Kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(imported.trigger==='on-hover'&&!isHoverMotionNode(node))throw new Error('Egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');
+      const imported=importMotionTimelinePreset(transferText.value);if(imported.decoration&&!isDecorationMotionNode(node))throw new Error('Képi effekt csak képhez vagy ikonhoz tartozhat.');if(imported.depth&&!isDepthMotionNode(node))throw new Error('Térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(imported.trigger==='sticky-release'&&!isStickyMotionNode(node))throw new Error('Sticky feloldás csak a Sticky elemhez tartozhat.');if(imported.trigger==='on-click'&&!isClickMotionNode(node))throw new Error('Kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(imported.trigger==='on-hover'&&!isHoverMotionNode(node))throw new Error('Egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');
       cancelMarkerDrag();draft=imported;selectedFrameIndices.clear();draw();
       reportTransfer('Az idővonal betöltve a helyi piszkozatba. Még nincs alkalmazva.');
       report('Importált, még nem alkalmazott idővonal.');
@@ -249,11 +249,11 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
   transferActions.append(exportButton,importButton);
   transferBody.append(field('Idővonal JSON · másolás / beillesztés',transferText,'transferText'),transferActions,transferStatus);
   transfer.append(transferBody);
-  const gallery=createMotionFactoryGallery({panel,disabled,allowDepth:isDepthMotionNode(node),allowHover:isHoverMotionNode(node),onLoad:timeline=>{
+  const gallery=createMotionFactoryGallery({panel,disabled,allowDepth:isDepthMotionNode(node),allowHover:isHoverMotionNode(node),allowDecoration:isDecorationMotionNode(node),onLoad:timeline=>{
     if(disabled||panel.isConnected===false)return;cancelMarkerDrag();draft=timeline;selectedFrameIndices.clear();draw();report('Gyári minta betöltve; még nincs alkalmazva.');
   }});
   if(typeof namedPresetsApi==='function')panel.append(renderNamedMotionPresetLibrary({api:namedPresetsApi,expectedOwner:namedPresetsOwner,onOwnerChanged:onNamedOwnerChanged,isCurrent,disabled,readDraft:()=>readTransferDraft?.(),onLoad:timeline=>{
-    if(disabled||panel.isConnected===false||isCurrent?.()!==true)throw new Error('A kijelölés megváltozott.');if(timeline.depth&&!isDepthMotionNode(node))throw new Error('Térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(timeline.trigger==='sticky-release'&&!isStickyMotionNode(node))throw new Error('Sticky feloldás csak a Sticky elemhez tartozhat.');if(timeline.trigger==='on-click'&&!isClickMotionNode(node))throw new Error('Kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(timeline.trigger==='on-hover'&&!isHoverMotionNode(node))throw new Error('Egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');cancelMarkerDrag();draft=timeline;selectedFrameIndices.clear();draw();report('Saját minta betöltve; még nincs alkalmazva.');
+    if(disabled||panel.isConnected===false||isCurrent?.()!==true)throw new Error('A kijelölés megváltozott.');if(timeline.decoration&&!isDecorationMotionNode(node))throw new Error('Képi effekt csak képhez vagy ikonhoz tartozhat.');if(timeline.depth&&!isDepthMotionNode(node))throw new Error('Térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(timeline.trigger==='sticky-release'&&!isStickyMotionNode(node))throw new Error('Sticky feloldás csak a Sticky elemhez tartozhat.');if(timeline.trigger==='on-click'&&!isClickMotionNode(node))throw new Error('Kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(timeline.trigger==='on-hover'&&!isHoverMotionNode(node))throw new Error('Egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');cancelMarkerDrag();draft=timeline;selectedFrameIndices.clear();draw();report('Saját minta betöltve; még nincs alkalmazva.');
   }}));
   panel.append(gallery,transfer,body,status);
 
@@ -290,10 +290,11 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     if (!draft) return;
     const timing = create('div', '', 'motion-keyframes-timing');
     const triggerOptions=[['on-load', 'Egyszer, betöltéskor'], ['in-view', 'Egyszer, láthatóvá váláskor'], ['in-view-replay', 'Ismét, visszagörgetéskor'], ['scroll-progress', 'Görgetési pozícióhoz kötve']];if(isStickyMotionNode(node))triggerOptions.push(['sticky-release','Sticky feloldás előtt']);if(isClickMotionNode(node))triggerOptions.push(['on-click','Kattintáskor (natív aktiválás)']);if(isHoverMotionNode(node))triggerOptions.push(['on-hover','Egér föléhúzásakor']);
-    const depthEnabled=Boolean(draft.depth),tracksForDraft=motionTimelineTracks(draft);
-    const trigger=select(depthEnabled?triggerOptions.filter(([value])=>isDepthMotionTrigger(value)):triggerOptions,draft.trigger,disabled);
+    const depthEnabled=Boolean(draft.depth),decorationEnabled=Boolean(draft.decoration),tracksForDraft=motionTimelineTracks(draft);
+    const trigger=select(decorationEnabled?triggerOptions.filter(([value])=>isDecorationMotionTrigger(value)):depthEnabled?triggerOptions.filter(([value])=>isDepthMotionTrigger(value)):triggerOptions,draft.trigger,disabled);
     const depthAxis=select([['x','X · vízszintes tengely'],['y','Y · függőleges tengely']],draft.depth?.axis??'y',disabled);
     const perspective=numeric(draft.depth?.perspective??1400,MOTION_DEPTH_LIMITS.minPerspective,MOTION_DEPTH_LIMITS.maxPerspective,1,disabled);
+    const decorationColor=create('input');decorationColor.type='color';decorationColor.value=draft.decoration?.color??'#ff4545';decorationColor.disabled=disabled;
     const duration = numeric(draft.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration, 1, disabled);
     const delay = numeric(draft.delay, 0, MOTION_KEYFRAME_LIMITS.maxDelay, 1, disabled);
     const easing = select(MOTION_KEYFRAME_EASINGS.map(value => [value, EASING_LABELS[value]]), draft.easing, disabled);
@@ -321,13 +322,27 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       const depthPanel=create('section','','motion-keyframes-body');depthPanel.dataset.motionDepthPanel='1';depthPanel.append(create('p','Térhatású billenés: legfeljebb ±12°, 1000–1800 px perspektíva, időalapú vagy egér föléhúzás (±8°), támogatott vizuális elem. Az eredeti állapot és az elrendezés megmarad. Nagyméretű vagy rögzített elemnél a hatás statikus marad.','content-field-help'));
       depthToggle=action(depthEnabled?'Térhatás eltávolítása':'Térhatás hozzáadása',depthEnabled?'depth-remove':'depth-add',()=>{
         if(disabled||!current())return;cancelMarkerDrag();try{draft=setMotionTimelineDepth(readValidated(),!depthEnabled);draw();report('Nem alkalmazott módosítások.');body.querySelector?.('[data-motion-keyframes-action="'+(depthEnabled?'depth-add':'depth-remove')+'"]')?.focus?.({preventScroll:true});}catch(error){report(error.message,true);}
-      },disabled||!depthEnabled&&!isDepthMotionTrigger(draft.trigger));
+      },disabled||!depthEnabled&&(decorationEnabled||!isDepthMotionTrigger(draft.trigger)));
       depthPanel.append(depthToggle);if(depthEnabled){const controls=create('div','','motion-keyframes-timing');controls.append(field('Billenési tengely',depthAxis,'depthAxis'),field('Perspektíva · px',perspective,'perspective'));depthPanel.append(controls);}
       body.append(depthPanel);
     }
+    let decorationChoice=null;
+    if(isDecorationMotionNode(node)){
+      const decorationPanel=create('section','','motion-keyframes-body');decorationPanel.dataset.motionDecorationPanel='1';
+      decorationPanel.append(create('p','Kép vagy ikon: egyszeri elmosás vagy színes fényudvar, 0–3 px, legfeljebb 800 ms. Nagy, rögzített, már szűrt elemen vagy betelt effektkeretnél az eredeti kép álló marad. Térhatással, ismétléssel vagy késleltetéssel nem kombinálható.','content-field-help'));
+      decorationChoice=select([['off','Nincs képi effekt'],['blur','Elmosás'],['glow','Fényudvar']],draft.decoration?.kind??'off',disabled||depthEnabled);
+      decorationPanel.append(field('Képi effekt',decorationChoice,'decorationKind'));
+      if(draft.decoration?.kind==='glow')decorationPanel.append(field('Fény színe',decorationColor,'decorationColor'));
+      decorationChoice.onchange=()=>{
+        if(disabled||!current())return;cancelMarkerDrag();
+        try{draft=setMotionTimelineDecoration(readValidated(),decorationChoice.value==='off'?null:decorationChoice.value);draw();report('Nem alkalmazott módosítások.');body.querySelector?.('[data-motion-keyframe-field="decorationKind"]')?.focus?.({preventScroll:true});}
+        catch(error){decorationChoice.value=draft.decoration?.kind??'off';report(error.message,true);}
+      };
+      body.append(decorationPanel);
+    }
     const syncCurve=()=>curve.sync(easing.value==='custom');
     syncCurve();
-    let scrollMode=isScrollMotionTrigger(draft.trigger),clickMode=draft.trigger==='on-click',hoverMode=draft.trigger==='on-hover',delayless=scrollMode||clickMode||hoverMode,legacyDelay=delayless?0:draft.delay;
+    let scrollMode=isScrollMotionTrigger(draft.trigger),clickMode=draft.trigger==='on-click',hoverMode=draft.trigger==='on-hover',delayless=scrollMode||clickMode||hoverMode||decorationEnabled,legacyDelay=delayless?0:draft.delay;
     const trackInputs=[];
     function syncTrack(input,track){
       let min=track.min,max=track.max;
@@ -342,19 +357,20 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     }
     const normalScrollHelp=scrollHelp.textContent;
     const syncTrigger=()=>{
-      const nextScroll=isScrollMotionTrigger(trigger.value),nextClick=trigger.value==='on-click',nextHover=trigger.value==='on-hover',nextDelayless=nextScroll||nextClick||nextHover;
+      const nextScroll=isScrollMotionTrigger(trigger.value),nextClick=trigger.value==='on-click',nextHover=trigger.value==='on-hover',nextDelayless=nextScroll||nextClick||nextHover||decorationEnabled;
       if(nextDelayless&&!delayless){legacyDelay=delay.valueAsNumber;delay.value='0';}
       else if(!nextDelayless&&delayless)delay.value=String(Number.isFinite(legacyDelay)?legacyDelay:0);
       scrollMode=nextScroll;clickMode=nextClick;hoverMode=nextHover;delayless=nextDelayless;
       delay.disabled=disabled||delayless;start.disabled=disabled||!scrollMode;end.disabled=disabled||!scrollMode;iterations.disabled=disabled||delayless;direction.disabled=disabled||delayless;speed.disabled=disabled||delayless;
-      duration.max=String(clickMode||hoverMode?MOTION_CLICK_LIMITS.maxDuration:MOTION_KEYFRAME_LIMITS.maxDuration);
+      duration.max=String(decorationEnabled?MOTION_DECORATION_LIMITS.maxDuration:clickMode||hoverMode?MOTION_CLICK_LIMITS.maxDuration:MOTION_KEYFRAME_LIMITS.maxDuration);
       for(const {input,track} of trackInputs)syncTrack(input,track);
       durationField.firstElementChild.textContent=scrollMode?'Előnézet időtartama · ms':'Egy lejátszás alapideje · ms';
       scrollHelp.textContent=trigger.value==='sticky-release'?'A natívan rögzített Sticky elem feloldását megelőző távolság a szülő alsó szélétől, a nézet magasságának százalékában. Csak normál blokk szülőben, felső rögzítéssel; a szülő és az ősei túlcsordulása legyen látható, ne legyenek transzformálva. A feloldáskor a semleges állapot visszaáll; fókusznál és csökkentett mozgásnál nincs hatás.':normalScrollHelp;
       for(const field of [startField,endField,scrollHelp]){field.hidden=!scrollMode;field.style.display=scrollMode?'':'none';}
       for(const field of [iterationsField,directionField,speedField,playbackHelp]){field.hidden=delayless;field.style.display=delayless?'none':'';}
       clickHelp.hidden=!clickMode;clickHelp.style.display=clickMode?'':'none';hoverHelp.hidden=!hoverMode;hoverHelp.style.display=hoverMode?'':'none';
-      if(depthToggle&&!depthEnabled)depthToggle.disabled=disabled||!isDepthMotionTrigger(trigger.value);
+      if(depthToggle&&!depthEnabled)depthToggle.disabled=disabled||decorationEnabled||!isDepthMotionTrigger(trigger.value);
+      if(decorationChoice&&!decorationEnabled)decorationChoice.disabled=disabled||depthEnabled||!isDecorationMotionTrigger(trigger.value);
       replayHelp.hidden=trigger.value!=='in-view-replay';replayHelp.style.display=replayHelp.hidden?'none':'';
     };
     syncTrigger();
@@ -411,11 +427,12 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     };
     const read = () => {
       const scroll=isScrollMotionTrigger(trigger.value),click=isPointerFeedbackTrigger(trigger.value),count=Number(iterations.value),playDirection=direction.value,playSpeed=Number(speed.value);
-      return {trigger:trigger.value,duration:duration.valueAsNumber,delay:scroll||click?0:delay.valueAsNumber,
+      return {trigger:trigger.value,duration:duration.valueAsNumber,delay:scroll||click||decorationEnabled?0:delay.valueAsNumber,
         ...(scroll?{scrollRange:{start:start.valueAsNumber,end:end.valueAsNumber}}:{}),easing:easing.value,
         ...(easing.value==='custom'?{curve:curve.read()}:{}),
         ...(depthEnabled?{depth:{axis:depthAxis.value,perspective:perspective.valueAsNumber}}:{}),
-        ...(!scroll&&!click&&(count!==1||playDirection!=='normal'||playSpeed!==1)?{playback:{iterations:count,direction:playDirection,...(playSpeed!==1?{speed:playSpeed}:{})}}:{}),
+        ...(decorationEnabled?{decoration:draft.decoration.kind==='glow'?{kind:'glow',color:decorationColor.value}:{kind:'blur'}}:{}),
+        ...(!scroll&&!click&&!decorationEnabled&&(count!==1||playDirection!=='normal'||playSpeed!==1)?{playback:{iterations:count,direction:playDirection,...(playSpeed!==1?{speed:playSpeed}:{})}}:{}),
         frames:rows.map(row=>({offset:row.offset.valueAsNumber,
           ...(row.cue?.value.trim()?{label:row.cue.value.trim()}:{}),
           ...Object.fromEntries(tracksForDraft.map(track=>[track.key,row[track.key].valueAsNumber])),

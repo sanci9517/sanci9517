@@ -223,3 +223,10 @@ test('finite mouse-hover feedback does not count as automatic page motion',async
  for(let i=0;i<20;i++)add(page,'heading',{props:{text:'Hover'},metadata:{motionKeyframes:{version:1,desktop:defaultHoverMotionKeyframes(true)}}});
  assert.equal(auditPageDesign(page).issues.some(i=>i.code==='motion-work-budget'||i.code==='rapid-opacity-risk'),false);
 });
+
+test('filter audit counts potential paint work separately and honors the explicit mobile override',async()=>{
+ const {getMotionTimelinePreset}=await import('../core/motion-keyframes.js');const page=createPage();
+ for(let i=0;i<2;i++)add(page,'icon',{metadata:{motionKeyframes:{version:1,desktop:getMotionTimelinePreset('glow-pulse'),mobile:i===0?null:getMotionTimelinePreset('blur-reveal')}}});
+ const before=JSON.stringify(page),report=auditPageDesign(page),issue=report.issues.find(i=>i.code==='motion-filter-budget');
+ assert.deepEqual(issue.devices,['tablet']);assert.match(issue.message,/nem mért teljesítményérték/);assert.equal(JSON.stringify(page),before);
+});

@@ -822,9 +822,9 @@ test('EDT-040 M4 Inspector portable transfer edits the current local responsive 
 
 test('EDT-040 M1/M2 factory preset catalog is typed, bounded, accent-insensitive and detached',async()=>{
   const {listMotionTimelinePresets,getMotionTimelinePreset,MOTION_TIMELINE_PRESET_CATEGORIES,motionActiveDuration}=await import('../core/motion-keyframes.js');
-  const all=listMotionTimelinePresets();assert.equal(all.length,15);assert.equal(new Set(all.map(p=>p.id)).size,15);
+  const all=listMotionTimelinePresets();assert.equal(all.length,17);assert.equal(new Set(all.map(p=>p.id)).size,17);
   assert.deepEqual(MOTION_TIMELINE_PRESET_CATEGORIES.map(c=>c.id),['entrance','attention','scroll']);
-  assert.equal(listMotionTimelinePresets({category:'entrance'}).length,6);assert.equal(listMotionTimelinePresets({category:'attention'}).length,7);assert.equal(listMotionTimelinePresets({category:'scroll'}).length,2);
+  assert.equal(listMotionTimelinePresets({category:'entrance'}).length,7);assert.equal(listMotionTimelinePresets({category:'attention'}).length,8);assert.equal(listMotionTimelinePresets({category:'scroll'}).length,2);
   assert.deepEqual(listMotionTimelinePresets({query:'  GORGETETT Kozelites  '}).map(p=>p.id),['scroll-zoom']);
   assert.deepEqual(listMotionTimelinePresets({category:'attention',query:'KETTŐS PULZUS'}).map(p=>p.id),['double-pulse']);
   assert.deepEqual(listMotionTimelinePresets({category:'entrance',query:'slide left'}).map(p=>p.id),['slide-left']);
@@ -833,8 +833,8 @@ test('EDT-040 M1/M2 factory preset catalog is typed, bounded, accent-insensitive
   for(const preset of all){
     const timeline=getMotionTimelinePreset(preset.id),second=getMotionTimelinePreset(preset.id);
     assert.equal(validateMotionTimeline(timeline),true);assert.ok(motionActiveDuration(timeline)<=1000);
-    assert.deepEqual(timeline.frames.at(-1),{...neutralMotionFrame(100),...(timeline.depth?{tilt:0}:{})});assert.notEqual(timeline.frames[0],second.frames[0]);
-    assert.ok(motionAnimationFrames(timeline).some(frame=>frame.opacity!==undefined||frame.transform!==undefined));
+    assert.deepEqual(timeline.frames.at(-1),{...neutralMotionFrame(100),...(timeline.depth?{tilt:0}:{}),...(timeline.decoration?{strength:0}:{})});assert.notEqual(timeline.frames[0],second.frames[0]);
+    assert.ok(motionAnimationFrames(timeline).some(frame=>frame.opacity!==undefined||frame.transform!==undefined||frame.filter!==undefined));
     timeline.frames[0].x=63;timeline.duration=120;assert.deepEqual(getMotionTimelinePreset(preset.id),second);
     assert.deepEqual(Object.keys(preset),['id','category','title','description']);
   }
@@ -987,4 +987,19 @@ test('hover feedback presets and responsive model remain bounded, neutral and no
  for(const edit of [v=>v.duration=801,v=>v.delay=1,v=>v.playback={iterations:1,direction:'normal'},v=>v.frames[0].x=1,v=>v.frames[1].tilt=9,v=>v.frames[1].rotate=6,v=>v.frames[1].opacity=.9]){const bad=structuredClone(value);edit(bad);assert.throws(()=>validateMotionTimeline(bad));}
  for(const type of ['iframe','video','form','root','sticky','container']){const node={id:'bad',type,metadata:{}};assert.equal(isHoverMotionNode(node),false);assert.throws(()=>patchMotionKeyframes(node,'desktop',defaultHoverMotionKeyframes()));}
  const a={id:'a',type:'heading',metadata:{}},b={id:'b',type:'heading',metadata:{}};a.metadata=patchMotionKeyframes(a,'desktop',value);b.metadata=patchMotionKeyframes(b,'desktop',defaultMotionKeyframes());assert.deepEqual(resolveMotionKeyframes(a,'mobile').timeline,value);assert.throws(()=>validatePageMotionChains({nodes:{a,b},metadata:{motionChains:{version:1,desktop:['a','b']}}}));
+});
+
+test('finite decorative filter tracks are typed, reversible, target-limited and portable',async()=>{
+ const {setMotionTimelineDecoration,setMotionTimelineDepth,isDecorationMotionNode,motionTimelineTracks,getMotionTimelinePreset,importMotionTimelinePreset,exportMotionTimelinePreset,editMotionFrame}=await import('../core/motion-keyframes.js');
+ const ordinary=defaultMotionKeyframes(),value=setMotionTimelineDecoration(ordinary,'blur');value.frames[0].strength=3;
+ assert.equal(motionTimelineTracks(value).length,6);assert.deepEqual(setMotionTimelineDecoration(value,null),ordinary);
+ assert.equal(motionAnimationFrames(value)[0].filter,'blur(3px)');assert.equal(motionAnimationFrames(value,{intensity:.5})[0].filter,'blur(1.5px)');assert.equal(motionAnimationFrames(value).at(-1).filter,'blur(0px)');
+ const inserted=editMotionFrame(value,'insert-after',0);assert.equal(inserted.timeline.frames[1].strength,1.5);
+ const glow=getMotionTimelinePreset('glow-pulse');glow.decoration.color='#12AB34';assert.equal(motionAnimationFrames(glow)[1].filter,'drop-shadow(0px 0px 3px rgba(18,171,52,0.6))');assert.equal(motionAnimationFrames(glow).at(-1).filter,'drop-shadow(0px 0px 0px rgba(18,171,52,0))');
+ assert.deepEqual(importMotionTimelinePreset(exportMotionTimelinePreset(glow)),glow);assert.throws(()=>setMotionTimelineDepth(glow,true));
+ for(const type of ['image','icon']){const node={id:type,type,metadata:{}};assert.equal(isDecorationMotionNode(node),true);const applied=set(node,'desktop',glow);assert.deepEqual(resolveMotionKeyframes(applied,'mobile').timeline,glow);assert.equal(resolveMotionKeyframes(set(applied,'mobile',null),'mobile').timeline,null);}
+ for(const type of ['root','heading','text','button','link','form','iframe','video','container']){const node={id:type,type,metadata:{}};assert.equal(isDecorationMotionNode(node),false);assert.throws(()=>set(node,'desktop',glow));}
+ for(const edit of [v=>v.decoration.color='url(https://evil.invalid)',v=>v.decoration.color='#1234',v=>v.decoration.extra='x',v=>v.decoration.kind='blur',v=>v.decoration.kind='svg',v=>v.frames[1].strength=3.1,v=>v.frames[1].strength=-1,v=>v.frames[1].strength='3',v=>v.frames[2].strength=1,v=>delete v.frames[0].strength,v=>v.duration=801,v=>v.delay=1,v=>v.playback={iterations:1,direction:'normal'},v=>v.trigger='on-hover',v=>v.trigger='in-view-replay',v=>v.depth={axis:'x',perspective:1400}]){
+  const bad=structuredClone(glow);edit(bad);assert.throws(()=>validateMotionTimeline(bad));}
+ assert.ok(motionAnimationFrames(ordinary).every(frame=>!Object.hasOwn(frame,'filter')));
 });

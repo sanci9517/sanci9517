@@ -1,4 +1,4 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=G';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=H';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
 // this implementation deliberately has no dependency, retained fill or unbounded repeats.
@@ -62,7 +62,29 @@ export const MOTION_KEYFRAME_TRACKS = Object.freeze([
 export const MOTION_DEPTH_LIMITS=Object.freeze({minPerspective:1000,maxPerspective:1800,maxAngle:12,maxDimension:1600});
 const DEPTH_TRACK=Object.freeze({key:'tilt',label:'Térbeli billenés · °',min:-MOTION_DEPTH_LIMITS.maxAngle,max:MOTION_DEPTH_LIMITS.maxAngle,step:1,neutral:0});
 const DEPTH_TRACKS=Object.freeze([...MOTION_KEYFRAME_TRACKS,DEPTH_TRACK]);
-export const motionTimelineTracks=timeline=>record(timeline)&&own(timeline,'depth')?DEPTH_TRACKS:MOTION_KEYFRAME_TRACKS;
+// Decorative filters are deliberately finite, small, and restricted to image/icon.
+export const MOTION_DECORATION_LIMITS=Object.freeze({maxStrength:3,maxDuration:800,maxDimension:480,maxArea:160000});
+export const MOTION_FILTER_BUDGET=Object.freeze({desktop:2,tablet:1,mobile:1});
+const FILTER_TRACK=Object.freeze({key:'strength',label:'Képi effekt · px',min:0,max:MOTION_DECORATION_LIMITS.maxStrength,step:.25,neutral:0});
+const FILTER_TRACKS=Object.freeze([...MOTION_KEYFRAME_TRACKS,FILTER_TRACK]);
+export const motionTimelineTracks=timeline=>record(timeline)&&own(timeline,'depth')?DEPTH_TRACKS:record(timeline)&&own(timeline,'decoration')?FILTER_TRACKS:MOTION_KEYFRAME_TRACKS;
+export const isDecorationMotionNode=node=>['image','icon'].includes(node?.type);
+export const isDecorationMotionTrigger=trigger=>['on-load','in-view'].includes(trigger);
+const validDecoration=value=>record(value)&&(
+  exact(value,['kind'])&&value.kind==='blur'||
+  exact(value,['kind','color'])&&value.kind==='glow'&&typeof value.color==='string'&&/^#[0-9a-f]{6}$/i.test(value.color)
+);
+export function setMotionTimelineDecoration(timeline,kind){
+  validateMotionTimeline(timeline);
+  const next=clone(timeline);
+  if(kind===null){delete next.decoration;for(const frame of next.frames)delete frame.strength;}
+  else{
+    if(!['blur','glow'].includes(kind)||next.depth||!isDecorationMotionTrigger(next.trigger)||next.duration>MOTION_DECORATION_LIMITS.maxDuration||next.delay!==0||own(next,'playback'))fail('képi effekt csak egyszeri, legfeljebb 800 ms-os megjelenéshez, késleltetés, ismétlés és térhatás nélkül választható.');
+    next.decoration=kind==='blur'?{kind}:{kind,color:next.decoration?.color??'#ff4545'};
+    for(const frame of next.frames)if(!own(frame,'strength'))frame.strength=0;
+  }
+  validateMotionTimeline(next);return next;
+}
 export const isDepthMotionNode=node=>['heading','text','image','icon','badge','quote','card'].includes(node?.type);
 export const isDepthMotionTrigger=trigger=>['on-load','in-view','in-view-replay','on-hover'].includes(trigger);
 const validDepth=value=>exact(value,['axis','perspective'])&&['x','y'].includes(value.axis)&&integer(value.perspective,MOTION_DEPTH_LIMITS.minPerspective,MOTION_DEPTH_LIMITS.maxPerspective);
@@ -70,7 +92,7 @@ export function setMotionTimelineDepth(timeline,enabled){
   validateMotionTimeline(timeline);
   const next=clone(timeline);
   if(enabled){
-    if(!isDepthMotionTrigger(next.trigger))fail('térbeli billenés csak időalapú megjelenéshez vagy egér föléhúzásához választható.');
+    if(next.decoration||!isDepthMotionTrigger(next.trigger))fail('térbeli billenés csak időalapú megjelenéshez vagy egér föléhúzásához választható.');
     if(!own(next,'depth')){next.depth={axis:'y',perspective:1400};for(const frame of next.frames)frame.tilt=0;}
   }else{delete next.depth;for(const frame of next.frames)delete frame.tilt;}
   validateMotionTimeline(next);return next;
@@ -126,11 +148,12 @@ export function validateMotionTimeline(timeline) {
   // Inspect the data descriptor rather than invoking an untrusted accessor.
   const scroll = record(timeline) && isScrollMotionTrigger(Object.getOwnPropertyDescriptor(timeline,'trigger')?.value);
   const custom = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'easing')?.value === 'custom';
-  const playback = record(timeline)&&own(timeline,'playback'),depth=record(timeline)&&own(timeline,'depth');
-  const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[]), ...(playback?['playback']:[]),...(depth?['depth']:[])];
+  const playback = record(timeline)&&own(timeline,'playback'),depth=record(timeline)&&own(timeline,'depth'),decoration=record(timeline)&&own(timeline,'decoration');
+  const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[]), ...(playback?['playback']:[]),...(depth?['depth']:[]),...(decoration?['decoration']:[])];
   if (!exact(timeline, expected)) fail('ismeretlen idővonalmező.');
   if (!MOTION_KEYFRAME_TRIGGERS.includes(timeline.trigger)) fail('ismeretlen indítás.');
   if(depth&&(!isDepthMotionTrigger(timeline.trigger)||!validDepth(timeline.depth)))fail('térbeli billenés: X vagy Y tengely, 1000–1800 px perspektíva, csak időalapú megjelenés vagy egér föléhúzása.');
+  if(decoration&&(depth||!validDecoration(timeline.decoration)||!isDecorationMotionTrigger(timeline.trigger)||timeline.duration>MOTION_DECORATION_LIMITS.maxDuration||timeline.delay!==0||playback))fail('képi effekt: elmosás vagy fény, csak egyszeri, legfeljebb 800 ms-os megjelenéshez, késleltetés, lejátszásmód és térhatás nélkül.');
   const tracks=motionTimelineTracks(timeline);
   if (!MOTION_KEYFRAME_EASINGS.includes(timeline.easing)) fail('ismeretlen időzítési görbe.');
   if (custom && !validCurve(timeline.curve)) fail('az egyéni Bézier-görbe négy 0–1 közötti véges számból álljon.');
@@ -148,7 +171,7 @@ export function validateMotionTimeline(timeline) {
   let previous = -1;
   for (const [index, frame] of frames.entries()) {
     const segment=record(frame)&&own(frame,'segment'),cue=record(frame)&&own(frame,'label');
-    if (!exact(frame,[...FRAME_KEYS,...(depth?['tilt']:[]),...(segment?['segment']:[]),...(cue?['label']:[])]) || !integer(frame.offset, 0, 100) || frame.offset <= previous) fail('a százalékos pozíciók legyenek egyediek és növekvők.');
+    if (!exact(frame,[...FRAME_KEYS,...(depth?['tilt']:[]),...(decoration?['strength']:[]),...(segment?['segment']:[]),...(cue?['label']:[])]) || !integer(frame.offset, 0, 100) || frame.offset <= previous) fail('a százalékos pozíciók legyenek egyediek és növekvők.');
     if(cue&&!validCue(frame.label))fail('a kulcskocka címkéje 1–40 karakteres egyszerű szöveg legyen, vezérlőkarakter és HTML nélkül.');
     if (segment&&(index===frames.length-1||!validSegment(frame.segment))) fail('a szegmensgörbe csak egy következő kulcskockához tartozhat, és csak ellenőrzött időzítésből állhat.');
     previous = frame.offset;
@@ -179,7 +202,7 @@ export const MOTION_TIMELINE_PRESET_CATEGORIES=Object.freeze([
   Object.freeze({id:'scroll',label:'Görgetés'})
 ]);
 const factoryTimeline=(duration,frames,options={})=>({trigger:'on-load',duration,delay:0,easing:'ease-out',...options,
-  frames:frames.map(([offset,values={}])=>({...neutralMotionFrame(offset),...(options.depth?{tilt:0}:{}),...values}))});
+  frames:frames.map(([offset,values={}])=>({...neutralMotionFrame(offset),...(options.depth?{tilt:0}:{}),...(options.decoration?{strength:0}:{}),...values}))});
 const FACTORY_TIMELINE_PRESETS=Object.freeze([
   {id:'fade-in',category:'entrance',title:'Lágy megjelenés',description:'Finom áttűnés az eredeti átlátszóságig.',keywords:'fade opacity focus',timeline:factoryTimeline(500,[[0,{opacity:.35}],[100]])},
   {id:'rise-in',category:'entrance',title:'Finom felúszás',description:'Lágy áttűnés és felfelé mozgás.',keywords:'rise slide up y',timeline:factoryTimeline(650,[[0,{opacity:.45,y:24}],[100]])},
@@ -190,6 +213,8 @@ const FACTORY_TIMELINE_PRESETS=Object.freeze([
   {id:'pulse',category:'attention',title:'Egyszeri pulzus',description:'Rövid méretkiemelés, változatlan végállapot.',keywords:'pulse scale',timeline:factoryTimeline(700,[[0],[45,{scale:1.07}],[100]],{easing:'ease-in-out'})},
   {id:'float',category:'attention',title:'Lebegés',description:'Egy finom fel-le mozdulat.',keywords:'float y hover',timeline:factoryTimeline(900,[[0],[50,{y:-12}],[100]],{easing:'ease-in-out'})},
   {id:'sway',category:'attention',title:'Enyhe billenés',description:'Kis szögű fordulás, majd eredeti állás.',keywords:'sway rotate tilt',timeline:factoryTimeline(900,[[0],[30,{rotate:-4}],[70,{rotate:4}],[100]],{easing:'ease-in-out'})},
+  {id:'blur-reveal',category:'entrance',title:'Kép élesedése',description:'Finom, egyszeri elmosásból az eredeti képig.',keywords:'blur elmosás reveal',timeline:factoryTimeline(500,[[0,{strength:3}],[100]],{decoration:{kind:'blur'}})},
+  {id:'glow-pulse',category:'attention',title:'Képi fénykiemelés',description:'Rövid, színes fényudvar, eredeti végállapot.',keywords:'glow fény shadow',timeline:factoryTimeline(600,[[0],[50,{strength:3}],[100]],{easing:'ease-in-out',decoration:{kind:'glow',color:'#ff4545'}})},
   {id:'depth-tilt',category:'attention',title:'Térhatású billenés',description:'Enyhe Y tengelyű térbeli billenés, eredeti végállapottal.',keywords:'3d perspektíva depth tilt',timeline:factoryTimeline(850,[[0],[45,{tilt:10}],[100]],{easing:'ease-in-out',depth:{axis:'y',perspective:1400}})},
   {id:'hover-pulse',category:'attention',title:'Egér föléhúzás – pulzus',description:'Finom visszajelzés egérrel, érintésnél statikus.',keywords:'hover mouse pulse',timeline:defaultHoverMotionKeyframes()},
   {id:'hover-tilt',category:'attention',title:'Egér föléhúzás – térhatás',description:'Rövid térbeli billenés, érintésnél statikus.',keywords:'hover mouse 3d tilt',timeline:defaultHoverMotionKeyframes(true)},
@@ -396,6 +421,7 @@ export function validateMotionKeyframes(node) {
   if (!node?.metadata || !own(node.metadata, 'motionKeyframes')) return;
   if (node.type === 'root') fail('az oldal gyökere nem animálható.');
   validateScopes(node.metadata.motionKeyframes);
+  if(!isDecorationMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.decoration))fail('képi effekt csak képhez vagy ikonhoz tartozhat.');
   if(!isDepthMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.depth))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');
   if(!isStickyMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='sticky-release'))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');
   if(!isClickMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-click'))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
@@ -481,7 +507,7 @@ export function resolveMotionKeyframes(node, device = 'desktop') {
 // explicitly turn custom timeline off, including inherited desktop motion.
 export function patchMotionKeyframes(node, device, value) {
   if (!DEVICES.includes(device) || node?.type === 'root') fail('nem támogatott elem/eszköz.');
-  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.depth&&!isDepthMotionNode(node))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(value.trigger==='on-hover'&&!isHoverMotionNode(node))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');}
+  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.decoration&&!isDecorationMotionNode(node))fail('képi effekt csak képhez vagy ikonhoz tartozhat.');if(value.depth&&!isDepthMotionNode(node))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(value.trigger==='on-hover'&&!isHoverMotionNode(node))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');}
   const metadata = { ...(node?.metadata || {}) };
   let scopes = { version: 1 };
   if (own(metadata, 'motionKeyframes')) {
@@ -499,6 +525,7 @@ export function motionAnimationFrames(timeline, baseline = {}) {
   validateMotionTimeline(timeline);
   const intensity=baseline.intensity===0.5?0.5:1;
   const hasOpacity = timeline.frames.some(frame => frame.opacity !== 1);
+  const hasFilter=Boolean(timeline.decoration&&timeline.frames.some(frame=>frame.strength!==0));
   const hasDepth=Boolean(timeline.depth&&timeline.frames.some(frame=>frame.tilt!==0));
   const hasTransform = hasDepth||timeline.frames.some(frame => frame.x !== 0 || frame.y !== 0 || frame.scale !== 1 || frame.rotate !== 0);
   const baseOpacity = number(baseline.opacity, 0, 1) ? baseline.opacity : 1;
@@ -513,6 +540,14 @@ export function motionAnimationFrames(timeline, baseline = {}) {
     // exist. With an explicit outgoing curve, the WAAPI effect clock is linear
     // and each segment receives exactly one (override or default) easing.
     if(perSegment&&index<timeline.frames.length-1)out.easing=easingCss(own(frame,'segment')?frame.segment:timeline);
+    if(hasFilter){
+      const strength=Number((frame.strength*intensity).toFixed(4));
+      if(timeline.decoration.kind==='blur')out.filter='blur('+strength+'px)';
+      else{
+        const color=timeline.decoration.color.slice(1).match(/.{2}/g).map(hex=>parseInt(hex,16));
+        out.filter='drop-shadow(0px 0px '+strength+'px rgba('+color.join(',')+','+Number((strength*.2).toFixed(4))+'))';
+      }
+    }
     if (hasOpacity) out.opacity = baseOpacity * (intensity===1?frame.opacity:1+(frame.opacity-1)*intensity);
     if (hasTransform) out.transform = `${baseTransform}translate(${frame.x*intensity}px, ${frame.y*intensity}px) rotate(${frame.rotate*intensity}deg) scale(${intensity===1?frame.scale:1+(frame.scale-1)*intensity})${hasDepth?` perspective(${timeline.depth.perspective}px) rotate${timeline.depth.axis.toUpperCase()}(${frame.tilt*intensity}deg)`:''}`;
     return out;
@@ -569,11 +604,26 @@ export function motionTimelineMarkers(timeline){
   return markers;
 }
 const mediaQuery = element => element?.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
-export function playMotionKeyframes(element, timeline) {
+// The extra paint budget is shared per document, including all renderer
+// mounts and explicit previews. A cancelled/finished animation may be reaped
+// synchronously before restart; a paused scrub keeps its reservation.
+const documentFilterSlots=new WeakMap();
+function reserveFilterSlot(doc,device){
+  let slots=documentFilterSlots.get(doc);
+  if(!slots){slots=new Set();documentFilterSlots.set(doc,slots);}
+  for(const entry of slots)if(['idle','finished'].includes(entry.animation?.playState))slots.delete(entry);
+  const limit=Object.hasOwn(MOTION_FILTER_BUDGET,device)?MOTION_FILTER_BUDGET[device]:MOTION_FILTER_BUDGET.mobile;
+  if(slots.size>=limit)return null;
+  const entry={animation:null};slots.add(entry);
+  return {attach:animation=>{entry.animation=animation;},release:()=>{slots.delete(entry);if(!slots.size&&documentFilterSlots.get(doc)===slots)documentFilterSlots.delete(doc);}};
+}
+export function playMotionKeyframes(element, timeline, device='mobile') {
   if (!element?.isConnected || typeof element.animate !== 'function' || authorReducedMotion(element)||mediaQuery(element)?.matches) return null;
+  let filterSlot=null;
   try {
     validateMotionTimeline(timeline);
-    const style = element.ownerDocument.defaultView.getComputedStyle(element);
+    const doc=element.ownerDocument,win=doc.defaultView;
+    const style = win.getComputedStyle(element);
     if (style.display === 'none' || style.visibility === 'hidden') return null;
     if(timeline?.depth&&timeline.frames?.some(frame=>frame.tilt!==0)){
       // A one-time layout-size gate prevents projection near the perspective
@@ -583,12 +633,39 @@ export function playMotionKeyframes(element, timeline) {
         Math.max(element.offsetWidth,element.offsetHeight)>timeline.depth.perspective*1.25)return null;
     }
     const frames = motionAnimationFrames(timeline, { opacity: Number(style.opacity), transform: style.transform,intensity:siteMotionFactor(element) });
-    if (frames.every(frame => !own(frame, 'opacity') && !own(frame, 'transform'))) return null;
+    if(frames.some(frame=>own(frame,'filter'))){
+      // Check both untransformed and painted geometry, including the authored
+      // maximum scale. No expensive large-surface filters or overwrite of an
+      // existing filter/stacking context. Invalid capabilities remain static.
+      const bounds=element.getBoundingClientRect(),scale=Math.max(1,...timeline.frames.map(frame=>frame.scale));
+      const width=Math.max(element.offsetWidth,bounds.width)*scale,height=Math.max(element.offsetHeight,bounds.height)*scale;
+      if(style.filter!=='none'||!['static','relative','absolute'].includes(style.position)||doc.hidden||element.contains(doc.activeElement)||
+        !number(width,1,MOTION_DECORATION_LIMITS.maxDimension)||!number(height,1,MOTION_DECORATION_LIMITS.maxDimension)||width*height>MOTION_DECORATION_LIMITS.maxArea||
+        !frames.every(frame=>win.CSS?.supports?.('filter',frame.filter)))return null;
+      filterSlot=reserveFilterSlot(doc,device);if(!filterSlot)return null;
+    }
+    if (frames.every(frame => !own(frame, 'opacity') && !own(frame, 'transform')&&!own(frame,'filter'))) return null;
     const {iterations,direction}=playbackOf(timeline);
     const animation = element.animate(frames, { duration:cycleDuration(timeline), delay: timeline.delay,
       easing: motionTimelineEasing(timeline),iterations,direction,fill: 'none' });
+    if(filterSlot){
+      filterSlot.attach(animation);
+      // The admitted surface must not grow while painted. Observe only the
+      // at-most-two admitted elements, not the document or animation frames.
+      const media=mediaQuery(element),width=element.offsetWidth,height=element.offsetHeight;
+      let observer=null;
+      const stop=()=>{try{animation.cancel()}catch{}};
+      const hidden=()=>{if(doc.hidden)stop();},focused=event=>{if(element.contains(event.target))stop();},reduced=event=>{if(event.matches)stop();};
+      const release=()=>{filterSlot.release();observer?.disconnect();win.removeEventListener('resize',stop);win.removeEventListener('pagehide',stop);doc.removeEventListener('visibilitychange',hidden);element.removeEventListener('focusin',focused);media?.removeEventListener?.('change',reduced);};
+      try{
+        animation.finished.then(release,release);
+        win.addEventListener('resize',stop,{passive:true});win.addEventListener('pagehide',stop);
+        doc.addEventListener('visibilitychange',hidden);element.addEventListener('focusin',focused);media?.addEventListener?.('change',reduced);
+        if(typeof win.ResizeObserver==='function'){observer=new win.ResizeObserver(()=>{if(!element.isConnected||element.offsetWidth!==width||element.offsetHeight!==height)stop()});observer.observe(element);}
+      }catch{release();stop();return null;}
+    }
     return animation;
-  } catch { return null; }
+  } catch { filterSlot?.release();return null; }
 }
 
 // Editor-only native WAAPI scrub. Percent is over the active timeline (the
@@ -758,7 +835,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     if (!runnable() || !root.contains(element) || (!allowFocus&&element.contains(doc.activeElement)) || !element.isConnected || element.closest('[hidden]') || (chainIds.has(element.dataset.nodeId)&&!chainVisible(element)) || active.has(element)) return false;
     const release=reserveMotionSlot(doc,device);if(!release)return false;
     let animation;
-    try{animation=playMotionKeyframes(element,timeline)}catch{release();return false}
+    try{animation=playMotionKeyframes(element,timeline,device)}catch{release();return false}
     if(!animation){release();return false}
     leases.set(animation,release);
     active.set(element,animation);

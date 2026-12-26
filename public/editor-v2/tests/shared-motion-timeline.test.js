@@ -222,3 +222,11 @@ test('manual causal preview plays sequentially on actual fulfillment and never a
  preview.start(rows,id=>elements.get(id));preview.stop();await Promise.resolve();assert.deepEqual(starts,['a','b','a']);
  preview.start(rows,id=>elements.get(id));allowed=false;ends[3].resolve();await Promise.resolve();assert.equal(preview.active,false);assert.deepEqual(starts,['a','b','a','a']);
 });
+
+test('shared filter lanes refuse absolute delay without throwing and retain a causal safe alternative',async()=>{
+ const {planSharedMotionSequence,planSharedMotionChain}=await import('../core/shared-motion-timeline.js');const {getMotionTimelinePreset}=await import('../core/motion-keyframes.js');
+ const page=fixture();page.nodes.a.metadata=patchMotionKeyframes(page.nodes.a,'desktop',timeline(600,0));page.nodes.b.type='icon';page.nodes.b.metadata=patchMotionKeyframes(page.nodes.b,'desktop',getMotionTimelinePreset('glow-pulse'));
+ const model=derive(page),context={page,selection:{ids:['a','b']},device:'desktop'},before=structuredClone(page);
+ assert.deepEqual(model.rows[1].activeTracks,['Képi effekt · px']);const sequence=planSharedMotionSequence(model,context,0,{canEditNode:()=>true});assert.deepEqual(sequence.actions,[]);assert.match(sequence.reason,/nem késleltethető/);
+ assert.equal(planSharedMotionChain(model,context,{canEditNode:()=>true}).reason,'');assert.deepEqual(page,before);
+});

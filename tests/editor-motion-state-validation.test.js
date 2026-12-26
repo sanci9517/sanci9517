@@ -303,3 +303,10 @@ test('finite hover validates neutral endpoints, visible bounded feedback and sup
  check(()=>{},null);for(const edit of [(n,v)=>v.duration=801,(n,v)=>v.delay=1,(n,v)=>v.playback={iterations:2,direction:'normal'},(n,v)=>v.frames[0].x=1,(n,v)=>v.frames[1].opacity=.95,(n,v)=>v.frames[1].x=17,(n,v)=>v.frames[1].scale=1.11,(n,v)=>v.frames[1].rotate=6,(n,v)=>v.frames[1].tilt=9,(n,v)=>v.frames.at(-1).tilt=1,(n,v)=>n.type='iframe',(n,v)=>n.type='button'])check(edit,'INVALID_MOTION_KEYFRAMES');
  check((n,v)=>{delete v.depth;for(const f of v.frames)delete f.tilt;n.type='button'},null);
 });
+
+test('finite decoration is rejected outside image/icon or when forged filter data exceeds the bounds',async()=>{
+ const {getMotionTimelinePreset}=await import('../public/editor-v2/core/motion-keyframes.js');const state=createEditorState();execute(state,{type:'element.add',payload:{type:'icon'}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'desktop',value:getMotionTimelinePreset('glow-pulse')}});
+ const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId],timeline=node.metadata.motionKeyframes.desktop;edit(node,timeline);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);for(const edit of [(n,v)=>v.duration=801,(n,v)=>v.delay=1,(n,v)=>v.playback={iterations:1,direction:'normal'},(n,v)=>v.frames[1].strength=4,(n,v)=>v.frames[2].strength=1,(n,v)=>v.decoration.color='url(https://evil.invalid)',(n,v)=>v.decoration.extra=1,(n,v)=>v.trigger='in-view-replay',(n,v)=>v.depth={axis:'x',perspective:1400},(n,v)=>n.type='heading',(n,v)=>n.type='iframe'])check(edit,'INVALID_MOTION_KEYFRAMES');
+});

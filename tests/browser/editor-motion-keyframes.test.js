@@ -10,7 +10,7 @@ import { execute } from '../../public/editor-v2/core/commands.js';
 import { defaultMotionKeyframes, patchMotionKeyframes, neutralMotionFrame } from '../../public/editor-v2/core/motion-keyframes.js';
 
 const launch = () => chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || (process.env.CI ? undefined : '/usr/bin/chromium'), args: ['--no-sandbox'] });
-async function fixture(t, {multi = false,shared=false,retime=false,named=false,sequence=false} = {}) {
+async function fixture(t, {multi = false,shared=false,retime=false,named=false,sequence=false,filter=false} = {}) {
   const state = createEditorState(createDocument());
   const pageId = state.document.activePageId;
   execute(state, { type: 'element.add', payload: { type: 'heading', parentId: activePage(state).rootId, name: 'Keyframe heading' } });
@@ -26,6 +26,11 @@ async function fixture(t, {multi = false,shared=false,retime=false,named=false,s
     targetId=state.selection.primaryId;
     execute(state,{type:'content.properties.set',payload:{nodeId:targetId,patch:{text:'Target content'}}});
     if(shared){const target=defaultMotionKeyframes();target.duration=sequence?1000:2000;target.delay=0;target.easing='linear';target.frames[0].x=-18;if(retime)target.frames.splice(1,0,{...neutralMotionFrame(40),x:-9});execute(state,{type:'motion.keyframes.set',payload:{nodeId:targetId,device:'desktop',value:target}});}
+  }
+  if(filter){
+    execute(state,{type:'element.add',payload:{type:'icon',parentId:activePage(state).rootId,name:'Filter icon'}});
+    targetId=state.selection.primaryId;
+    Object.assign(activePage(state).nodes[targetId].responsive.desktop,{width:'90px',height:'70px'});
   }
   const draft = structuredClone(state.document);
   let published = structuredClone(activePage(state));
@@ -985,8 +990,8 @@ test('native compatible SVG outline morph interpolates actual path geometry thro
 test('all four compatible native SVG glyphs morph continuously rather than jumping, and unsupported shapes remain static',async t=>{
  const f=await fixture(t),p=await f.browser.newPage();await p.goto(f.origin+'/editor-v2/index.html');await p.locator('.node').first().waitFor();
  const results=await p.evaluate(async()=>{
-  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=G');
-  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=G');
+  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=H');
+  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=H');
   const style={animationName:'sanci-entry-svg-morph',animationDuration:'800ms',animationTimingFunction:'linear'};
   return ['star','heart','check','play','calendar'].map(icon=>{
    const wrap=document.createElement('div');wrap.innerHTML=renderOutlineIcon(icon,'2');document.body.append(wrap);const surface=wrap.firstElementChild,path=surface.querySelector('path'),rest=getComputedStyle(path).d,plan=svgDrawPlan({type:'icon',props:{icon,iconVariant:'outline'}},style,null);
@@ -1168,4 +1173,20 @@ test('EDT-040 no-code hover tilt is local until Apply and Save, public only afte
  await editor.reload();await selectInspector(editor,heading,{layerId:f.headingId});assert.equal(await panel.locator(field('trigger')).inputValue(),'on-hover');assert.equal(await panel.locator(field('tilt')).nth(1).inputValue(),'7');
  f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});visitor.on('pageerror',e=>errors.push(e.message));await visitor.addInitScript(()=>{window.hoverLog=[];const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);if(this.dataset.nodeId)window.hoverLog.push({id:this.dataset.nodeId,frames:result.effect.getKeyframes()});return result}});
  await visitor.goto(f.origin+'/p/keyframes');const live=visitor.locator('[data-node-id="'+f.headingId+'"]');await live.waitFor();assert.equal(await visitor.evaluate(id=>window.hoverLog.filter(x=>x.id===id).length,f.headingId),0);await live.hover();await visitor.waitForFunction(id=>window.hoverLog.some(x=>x.id===id&&x.frames.some(k=>k.transform?.includes('rotateX(7deg)'))),f.headingId);assert.equal(await live.innerText(),'Readable keyframes');await visitor.mouse.move(1,1);await visitor.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length===0,f.headingId);assert.deepEqual(errors,[]);
+});
+
+test('EDT-040 no-code decoration restricts gallery to visual nodes, edits typed color and strength, saves and publishes separately',async t=>{
+ const f=await fixture(t,{filter:true});const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',e=>errors.push(e.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]'),icon=editor.locator('.node[data-node-id="'+f.targetId+'"]');
+ const panel=await selectInspector(editor,heading,{layerId:f.headingId});await panel.locator('[data-motion-factory-gallery] summary').click();await panel.locator(field('presetQuery')).fill('glow');assert.equal(await panel.locator(field('presetChoice')+' option[value="glow-pulse"]').count(),0);
+ await selectInspector(editor,icon,{layerId:f.targetId});await panel.locator(selector('new')).click();await panel.locator(field('decorationKind')).selectOption('blur');
+ assert.equal(await panel.locator(field('strength')).count(),2);assert.equal(await panel.locator(field('delay')).isDisabled(),true);assert.equal(await panel.locator(selector('depth-add')).isDisabled(),true);assert.equal(await panel.locator(field('trigger')+' option').count(),2);
+ await panel.locator(field('strength')).first().fill('4');await panel.locator(selector('apply')).click();assert.match(await panel.locator('.motion-keyframes-status.property-validation').textContent(),/tartományon kívüli/);
+ await panel.locator(field('strength')).first().fill('2.5');await panel.locator(field('decorationKind')).selectOption('glow');await panel.locator(field('decorationColor')).fill('#123456');await panel.locator(selector('apply')).click();assert.equal(f.writes.length,0);assert.equal(await icon.evaluate(el=>el.getAnimations().length),0);
+ const play=editor.locator('[data-motion-preview-action="play"]');await play.click();await editor.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.filter?.includes('drop-shadow'))),f.targetId);
+ await editor.locator('[data-motion-preview-action="stop"]').click();assert.equal(await icon.evaluate(el=>getComputedStyle(el).filter),'none');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));let saved=f.draft.pages[f.pageId].nodes[f.targetId].metadata.motionKeyframes.desktop;assert.deepEqual(saved.decoration,{kind:'glow',color:'#123456'});assert.equal(saved.frames[0].strength,2.5);assert.equal(f.published.nodes[f.targetId].metadata.motionKeyframes,undefined);
+ await editor.reload();await selectInspector(editor,icon,{layerId:f.targetId});assert.equal(await panel.locator(field('decorationColor')).inputValue(),'#123456');await panel.locator(field('decorationKind')).selectOption('off');assert.equal(await panel.locator(field('strength')).count(),0);await panel.locator(selector('apply')).click();await editor.locator('#undo').click();assert.equal(await panel.locator(field('decorationColor')).inputValue(),'#123456');
+ f.publishFixture();const guest=await f.browser.newPage({viewport:{width:390,height:900},reducedMotion:'no-preference'});await guest.addInitScript(id=>{window.filterLog=[];const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);if(this.dataset.nodeId===id)window.filterLog.push(result.effect.getKeyframes());return result};},f.targetId);
+ await guest.goto(f.origin+'/p/keyframes');await guest.waitForFunction(()=>window.filterLog.length===1);assert.ok((await guest.evaluate(()=>window.filterLog[0])).some(k=>k.filter?.includes('drop-shadow')));assert.deepEqual(errors,[]);
 });

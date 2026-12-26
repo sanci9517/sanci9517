@@ -1,6 +1,6 @@
 // EDT-040: a finite editor-only multi-node timeline. No model or persistence
 // writes; existing validated responsive keyframes and native WAAPI are reused.
-import {MOTION_KEYFRAME_LIMITS,motionTimelineTracks,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers,patchPageMotionChain,resolvePageMotionChain,MOTION_CHAIN_LIMITS} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=G';
+import {MOTION_KEYFRAME_LIMITS,motionTimelineTracks,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers,patchPageMotionChain,resolvePageMotionChain,MOTION_CHAIN_LIMITS} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=H';
 
 export const SHARED_MOTION_ZOOMS=Object.freeze([1,2,4,8]);
 const MAX_TOTAL=MOTION_KEYFRAME_LIMITS.maxDelay+MOTION_KEYFRAME_LIMITS.maxDuration;
@@ -81,7 +81,8 @@ export function planSharedMotionSequence(model,current,gap,{canEditNode=()=>fals
  let nextStart=actual.rows[0].timeline.delay;const actions=[],rows=[];
  for(const row of actual.rows){
   if(nextStart>MOTION_KEYFRAME_LIMITS.maxDelay)return fail('A sorrend túllépné az 1000 ms-os késleltetési korlátot. Rövidítsd az idővonalakat vagy a szünetet.');
-  const value=structuredClone(row.timeline);value.delay=nextStart;validateMotionTimeline(value);
+  const value=structuredClone(row.timeline);value.delay=nextStart;
+  try{validateMotionTimeline(value);}catch{return fail('A képi effekt nem késleltethető; használj külön idővonalat vagy eseményláncot.');}
   const end=nextStart+motionActiveDuration(value);
   rows.push({id:row.id,label:row.label,start:nextStart,end});
   if(row.timeline.delay!==nextStart)actions.push({type:'motion.keyframes.set',payload:{nodeId:row.id,device:actual.device,value}});
@@ -160,7 +161,7 @@ export function createSharedMotionPreview({requestFrame=cb=>requestAnimationFram
     if(!ready(session))return fail('A kijelölés, nézet vagy mozgásbeállítás megváltozott; az előnézet leállt.');
     try{
       session.time=clampTime(time,session.model.duration);
-      for(const {animation} of session.entries)if(animation)animation.currentTime=session.time;
+      for(const {animation,filter} of session.entries)if(animation){if(filter&&animation.playState==='idle')return fail('A képi effekt megszakadt. Az álló vászon megmarad.');animation.currentTime=session.time;}
       return true;
     }catch{return fail('Az idővonal pozíciója nem állítható be. A statikus tartalom megmarad.');}
   }
@@ -188,9 +189,9 @@ export function createSharedMotionPreview({requestFrame=cb=>requestAnimationFram
       for(let index=0;index<entries.length;index++){
         const timeline=model.rows[index].timeline;
         if(!hasEffect(timeline))continue;
-        const animation=playTrack(entries[index].element,timeline);
+        const animation=playTrack(entries[index].element,timeline,model.device);
         if(!animation)return fail('Egy kijelölt elem előnézete nem játszható le. A statikus tartalom megmarad.');
-        entries[index].animation=animation;animation.finished?.catch(()=>{});animation.pause();animation.currentTime=0;
+        entries[index].animation=animation;entries[index].filter=Boolean(timeline.decoration);animation.finished?.catch(()=>{if(entries[index].filter&&active===session)fail('A képi effekt megszakadt. Az álló vászon megmarad.');});animation.pause();animation.currentTime=0;
       }
     }catch{return fail('A böngésző nem tudja lejátszani a közös idővonalat. A statikus tartalom megmarad.');}
     if(!seekEntries(session,time))return false;
