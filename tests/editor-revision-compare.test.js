@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {comparePageRevisionDocuments} from '../public/editor-v2/core/revision-compare.js';
+
+const doc=(nodes,revision=1)=>({type:'sanci-page-document',schemaVersion:1,siteId:'site-a',activePageId:'page-a',revision,pages:{'page-a':{id:'page-a',rootId:'root',nodes}}});
+
+test('page revision comparison identifies added, removed and categorized layer changes without mutating either snapshot',()=>{
+ const before=doc({root:{id:'root',type:'root',children:['old','shared']},old:{id:'old',type:'text',name:'Régi',props:{text:'Törlendő'}},shared:{id:'shared',type:'text',name:'Cím',parentId:'root',children:[],props:{text:'Régi szöveg',backgroundColor:'#000'}}});
+ const after=doc({root:{id:'root',type:'root',children:['shared','new']},new:{id:'new',type:'image',name:'Új kép',parentId:'root',children:[],props:{}},shared:{id:'shared',type:'text',name:'Cím',parentId:'root',children:[],props:{text:'Új szöveg',backgroundColor:'#fff'}}},2);
+ const beforeBytes=JSON.stringify(before),afterBytes=JSON.stringify(after),result=comparePageRevisionDocuments(after,before);
+ assert.deepEqual(result.added,['image · Új kép (new)']);assert.deepEqual(result.removed,['text · Régi (old)']);
+ assert.deepEqual(result.changed.map(item=>item.label),['root (root)','text · Cím (shared)']);
+ assert.deepEqual(result.changed.find(item=>item.label.includes('Cím')).categories,['tartalom','stílus']);
+ assert.equal(result.currentCount,3);assert.equal(result.historicalCount,3);
+ assert.equal(JSON.stringify(before),beforeBytes);assert.equal(JSON.stringify(after),afterBytes);
+});
+
+test('page revision comparison refuses snapshots from another page or site',()=>{
+ const current=doc({root:{id:'root',type:'root',children:[]}});
+ assert.throws(()=>comparePageRevisionDocuments(current,{...doc({root:{id:'root',type:'root',children:[]}}),activePageId:'other'}),/ugyanahhoz az oldalhoz/u);
+ assert.throws(()=>comparePageRevisionDocuments(current,{...doc({root:{id:'root',type:'root',children:[]}}),siteId:'site-b'}),/ugyanahhoz az oldalhoz/u);
+});

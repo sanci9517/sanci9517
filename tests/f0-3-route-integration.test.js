@@ -107,6 +107,7 @@ test('Editor route owns the persisted site scope and rejects forged cross-site d
  assert.equal(response.status,200);
  const payload=(await response.json()).data;
  assert.equal(payload.ownerUserId,'editor','recovery identity is the authenticated user, not page-supplied data');
+ assert.equal(payload.revisions[0].author,'Szerző nélkül','history metadata never exposes the raw creator user ID');
  assert.equal(response.headers.get('Cache-Control'),'no-store');
  const loaded=payload.page.document;
  assert.equal(loaded.siteId,'site-default','GET supplies the authenticated route scope for clipboard policy');
@@ -122,6 +123,23 @@ test('Editor route owns the persisted site scope and rejects forged cross-site d
  assert.equal(persisted.siteId,'site-default','the authorized route scope is stamped on draft saves');
  assert.equal(JSON.parse(f.db.prepare("SELECT published_content_json FROM pages WHERE id='p'").get().published_content_json).pages.p.nodes.root.props.text,'original',
    'stamping the draft scope does not publish it');
+});
+
+test('historical page revisions are read-only, page-scoped and return the exact saved snapshot',async t=>{
+ const f=await fixture(t),first=f.document('older saved text'),second=f.document('current saved text');
+ f.db.prepare('UPDATE editor_revisions SET document_json=? WHERE id=?').run(JSON.stringify(first),'r-p');
+ f.db.prepare('UPDATE editor_revisions SET created_by=?,note=? WHERE id=?').run('editor','Első mentés','r-p');
+ f.db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(JSON.stringify(second),'p');
+ f.db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json,created_by,note) VALUES (?,?,?,?,?,?)').run('r-p-2','p',2,JSON.stringify(second),'editor','Current draft');
+ const before=f.state();
+ const request=revision=>adminEditorRoute(observedLifecycleRequest(f.db,`https://example.test/api/admin/editor?pageId=p&revision=${revision}`,{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ const response=await request(1);assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');
+ const payload=(await response.json()).data;assert.equal(payload.ownerUserId,'editor');assert.equal(payload.pageId,'p');assert.equal(payload.version,1);assert.equal(payload.document.siteId,'site-default');assert.equal(payload.document.pages.p.nodes.root.props.text,'older saved text');
+ const timeline=(await (await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env)).json()).data.revisions;assert.equal(timeline.find(item=>item.version===1).author,'editor');assert.equal(timeline.find(item=>item.version===1).note,'Első mentés');assert.equal(Object.hasOwn(timeline.find(item=>item.version===1),'created_by'),false);
+ assert.deepEqual(f.state(),before,'reading a historical revision does not save, publish, audit or change lifecycle state');
+ for(const [revision,status,code] of [['0',404,'REVISION_NOT_FOUND'],['3',404,'REVISION_NOT_FOUND'],['1.5',404,'REVISION_NOT_FOUND'],['01',404,'REVISION_NOT_FOUND']]){const rejected=await request(revision);assert.equal(rejected.status,status);assert.equal((await rejected.json()).error.code,code);}
+ const foreign=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=foreign&revision=1',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);assert.equal(foreign.status,404,'a page from another site cannot be used to resolve revision content');assert.deepEqual(f.state(),before);
+ const anonymous=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p&revision=1',{method:'GET'}),f.env);assert.equal(anonymous.status,401);assert.deepEqual(f.state(),before);
 });
 
 test('unsupported Rich Text schema envelopes cannot be saved or published, while pre-Rich-Text legacy pages remain save-compatible',async t=>{

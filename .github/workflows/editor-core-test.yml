@@ -49,6 +49,11 @@ jobs:
           npx playwright install chromium
           node --input-type=module -e "import {chromium} from 'playwright'; const browser=await chromium.launch({headless:true,args:['--no-sandbox']}); const page=await browser.newPage(); await page.goto('data:text/html,<title>ok</title>'); if(await page.title()!=='ok')process.exitCode=1; await browser.close();"
 
+      - name: Test page revision compare remains read-only and tenant scoped
+        run: |
+          node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-name-pattern="historical page revisions|Editor route owns" tests/f0-3-route-integration.test.js
+          node --test tests/editor-revision-compare.test.js tests/browser/editor-revision-compare.test.js
+
       - name: Run Editor tenant-scoped media usage regression
         run: node --test --test-name-pattern="page media usage navigator" tests/browser/editor-media-picker-pagination.test.js
 
