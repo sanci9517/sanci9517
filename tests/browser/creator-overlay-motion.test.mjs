@@ -73,8 +73,11 @@ test('M4 real two verified hosts inherit only published Brand Kit motion in auth
  assert.deepEqual(await pages[0].evaluate(()=>globalThis.overlayMotion),[[{opacity:.5,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0px)'}]]);
  assert.deepEqual(await pages[1].evaluate(()=>globalThis.overlayMotion),[]);
  assert.equal(await pages[0].locator('html').getAttribute('data-creator-motion-policy'),'subtle');assert.equal(await pages[1].locator('html').getAttribute('data-creator-motion-policy'),'static');
- const wrong=await ctx.request.get(origins[1]+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+accounts[0].grant.token}});assert.equal(wrong.status(),404);
- const own=await ctx.request.get(origins[0]+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+accounts[0].grant.token}});const data=await own.json();assert.equal(data.motionPolicy,'subtle');assert.deepEqual(data.events,[first]);assert.doesNotMatch(JSON.stringify(data),/PRIVATE_FIELD|site-default|site-secondary|cbov1_/);assert.notEqual(first.id,second.id);
+ // Loopback TLS reused sockets may reset before an HTTP response. Only the
+ // idempotent fixture GET retries one ECONNRESET (Playwright does not retry
+ // HTTP status codes); all tenant/status assertions below remain exact.
+ const wrong=await ctx.request.get(origins[1]+'/api/public/chatbot-overlay',{maxRetries:1,headers:{Authorization:'Bearer '+accounts[0].grant.token}});assert.equal(wrong.status(),404);
+ const own=await ctx.request.get(origins[0]+'/api/public/chatbot-overlay',{maxRetries:1,headers:{Authorization:'Bearer '+accounts[0].grant.token}});const data=await own.json();assert.equal(data.motionPolicy,'subtle');assert.deepEqual(data.events,[first]);assert.doesNotMatch(JSON.stringify(data),/PRIVATE_FIELD|site-default|site-secondary|cbov1_/);assert.notEqual(first.id,second.id);
  const tokens=defaultTokens();tokens.motion.policy='system';await savePresentation(env,sites[1],accounts[1].user,{expectedRevision:2,tokens,publish:true});
  await emit(sites[1],'sub');await pages[1].waitForFunction(()=>document.querySelector('#message')?.textContent==='Feliratkozás!');
  assert.deepEqual(await pages[1].evaluate(()=>globalThis.overlayMotion),[[{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0px)'}]]);
@@ -84,7 +87,7 @@ test('M4 real two verified hosts inherit only published Brand Kit motion in auth
  await emit(sites[1],'follow');await pages[1].waitForFunction(()=>document.querySelector('#message')?.textContent==='Új követés!');
  assert.equal(await pages[1].locator('html').getAttribute('data-creator-motion-policy'),'static');
  assert.equal((await pages[1].evaluate(()=>globalThis.overlayMotion)).length,1);
- const adaptive=await ctx.request.get(origins[1]+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+accounts[1].grant.token}});
+ const adaptive=await ctx.request.get(origins[1]+'/api/public/chatbot-overlay',{maxRetries:1,headers:{Authorization:'Bearer '+accounts[1].grant.token}});
  assert.equal((await adaptive.json()).motionPolicy,'adaptive','local resolver never changes server policy');
  await pages[1].evaluate(()=>Object.defineProperty(navigator,'hardwareConcurrency',{value:8,configurable:true}));
  await emit(sites[1],'reward');await pages[1].waitForFunction(()=>document.querySelector('#message')?.textContent==='Jutalom beváltva!');
@@ -93,5 +96,5 @@ test('M4 real two verified hosts inherit only published Brand Kit motion in auth
  await pages[0].emulateMedia({reducedMotion:'reduce'});await emit(sites[0],'reward');await pages[0].waitForFunction(()=>document.querySelector('#message')?.textContent==='Jutalom beváltva!');
  assert.equal((await pages[0].evaluate(()=>globalThis.overlayMotion)).length,1);
  await DB.prepare("UPDATE chatbot_overlay_tokens SET revoked_at_ms=? WHERE site_id=? AND overlay_id='main'").bind(Date.now(),sites[1]).run();
- await pages[1].locator('#alert').waitFor({state:'hidden'});const revoked=await ctx.request.get(origins[1]+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+accounts[1].grant.token}});assert.equal(revoked.status(),404);
+ await pages[1].locator('#alert').waitFor({state:'hidden'});const revoked=await ctx.request.get(origins[1]+'/api/public/chatbot-overlay',{maxRetries:1,headers:{Authorization:'Bearer '+accounts[1].grant.token}});assert.equal(revoked.status(),404);
 });

@@ -295,3 +295,11 @@ test('finite perspective and tilt passes shared Save/Publish validation on suppo
  const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId],timeline=node.metadata.motionKeyframes.tablet;edit(node,timeline);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
  check(()=>{},null);for(const edit of [(n,v)=>v.depth.perspective=999,(n,v)=>v.depth.axis='z',(n,v)=>v.depth.extra='url(x)',(n,v)=>v.frames[1].tilt=90,(n,v)=>v.frames.at(-1).tilt=1,(n,v)=>delete v.frames[0].tilt,(n,v)=>v.trigger='on-click',(n,v)=>{v.trigger='scroll-progress';v.scrollRange={start:90,end:20}},(n,v)=>delete v.depth])check(edit,'INVALID_MOTION_KEYFRAMES');
 });
+
+test('finite hover validates neutral endpoints, visible bounded feedback and supported node types at Save/Publish',async()=>{
+ const {defaultHoverMotionKeyframes}=await import('../public/editor-v2/core/motion-keyframes.js');const state=createEditorState();execute(state,{type:'element.add',payload:{type:'heading'}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'desktop',value:defaultHoverMotionKeyframes(true)}});
+ const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId],timeline=node.metadata.motionKeyframes.desktop;edit(node,timeline);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);for(const edit of [(n,v)=>v.duration=801,(n,v)=>v.delay=1,(n,v)=>v.playback={iterations:2,direction:'normal'},(n,v)=>v.frames[0].x=1,(n,v)=>v.frames[1].opacity=.95,(n,v)=>v.frames[1].x=17,(n,v)=>v.frames[1].scale=1.11,(n,v)=>v.frames[1].rotate=6,(n,v)=>v.frames[1].tilt=9,(n,v)=>v.frames.at(-1).tilt=1,(n,v)=>n.type='iframe',(n,v)=>n.type='button'])check(edit,'INVALID_MOTION_KEYFRAMES');
+ check((n,v)=>{delete v.depth;for(const f of v.frames)delete f.tilt;n.type='button'},null);
+});

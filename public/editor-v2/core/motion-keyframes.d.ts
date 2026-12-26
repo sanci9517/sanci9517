@@ -1,5 +1,5 @@
 export type MotionDevice = 'desktop'|'tablet'|'mobile';
-export type MotionTrigger = 'on-load'|'in-view'|'in-view-replay'|'scroll-progress'|'sticky-release'|'on-click';
+export type MotionTrigger = 'on-load'|'in-view'|'in-view-replay'|'scroll-progress'|'sticky-release'|'on-click'|'on-hover';
 export type MotionScrollRange = {start:number;end:number};
 export type MotionEasing = 'linear'|'ease'|'ease-in'|'ease-out'|'ease-in-out'|'cubic-bezier(0.22,1,0.36,1)'|'custom'|'spring-soft'|'spring-firm'|'spring-snap';
 export type MotionTrackKey = 'opacity'|'x'|'y'|'scale'|'rotate'|'tilt';
@@ -11,7 +11,7 @@ export type MotionPlaybackSpeed=0.5|0.75|1|1.25|1.5|2;
 export type MotionPlayback = {iterations:number;direction:MotionDirection;speed?:MotionPlaybackSpeed};
 export type MotionDepth={axis:'x'|'y';perspective:number};
 export type MotionTimeline = {duration:number;delay:number;frames:MotionFrame[];depth?:MotionDepth} & MotionSegment &
-  ({trigger:'on-load'|'in-view'|'in-view-replay';scrollRange?:never;playback?:MotionPlayback}|{trigger:'scroll-progress'|'sticky-release';scrollRange:MotionScrollRange;playback?:never}|{trigger:'on-click';delay:0;scrollRange?:never;playback?:never});
+  ({trigger:'on-load'|'in-view'|'in-view-replay';scrollRange?:never;playback?:MotionPlayback}|{trigger:'scroll-progress'|'sticky-release';scrollRange:MotionScrollRange;playback?:never}|{trigger:'on-click'|'on-hover';delay:0;scrollRange?:never;playback?:never});
 export type MotionKeyframeScopes = {version:1; desktop?:MotionTimeline|null; tablet?:MotionTimeline|null; mobile?:MotionTimeline|null};
 export const MOTION_KEYFRAME_LIMITS:Readonly<{minFrames:number;maxFrames:number;maxNodes:number;minDuration:number;maxDuration:number;maxDelay:number}>;
 export const MOTION_KEYFRAME_EASINGS:readonly MotionEasing[];
@@ -19,6 +19,10 @@ export const MOTION_KEYFRAME_TRIGGERS:readonly MotionTrigger[];
 export const MOTION_CLICK_LIMITS:Readonly<{maxDuration:number;maxOffset:number;minScale:number;maxScale:number;maxRotate:number}>;
 export function isClickMotionNode(node:unknown):boolean;
 export function defaultClickMotionKeyframes():MotionTimeline;
+export function defaultHoverMotionKeyframes(depth?:boolean):MotionTimeline;
+export function isHoverMotionNode(node:unknown):boolean;
+export function isPointerFeedbackTrigger(trigger:unknown):boolean;
+export const MOTION_HOVER_LIMITS:Readonly<{maxDuration:number;maxOffset:number;minScale:number;maxScale:number;maxRotate:number;maxTilt:number;maxStarts:number;minInterval:number}>;
 export const MOTION_CURVE_DEFAULTS:Readonly<MotionCurve>;
 export const MOTION_PLAYBACK_DIRECTIONS:readonly MotionDirection[];
 export const MOTION_MAX_ITERATIONS:4;

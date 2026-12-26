@@ -1,10 +1,10 @@
 // Advisory, local Page Model review. Counts possible work, not measured FPS,
 // layout-shift scores, actual concurrency, or photosensitivity compliance.
-import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET,motionCycleDuration} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=F';
-import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=F';
-import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=F';
-import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=F';
-import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=F';
+import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET,motionCycleDuration} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=G';
+import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=G';
+import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=G';
+import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=G';
+import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=G';
 export const MOTION_AUDIT_BUDGET=Object.freeze({...MOTION_RUNTIME_BUDGET,lottie:LOTTIE_RENDER_LIMIT});
 const transformNames=new Set(['sanci-entry-rise','sanci-entry-scale','sanci-entry-drop','sanci-entry-left','sanci-entry-right','sanci-entry-shrink','sanci-entry-tilt','sanci-entry-flip','sanci-entry-fold','sanci-entry-pulse','sanci-entry-bounce','sanci-entry-wiggle','sanci-entry-nudge']);
 function rapidOpacity(timeline){
@@ -15,7 +15,7 @@ function rapidOpacity(timeline){
 export function motionAuditFacts(node,device,style){
  const timeline=resolveMotionKeyframes(node,device).timeline;
  const named=typeof style.animationName==='string'&&style.animationName!=='none'&&MOTION_STYLE_OPTIONS.animationName.includes(style.animationName)&&(!isTextRevealName(style.animationName)||isTextRevealNodeType(node.type))&&(!isSvgVectorName(style.animationName)||isSvgVectorNodeType(node.type));
- const autoTimeline=Boolean(timeline&&timeline.trigger!=='on-click');
+ const autoTimeline=Boolean(timeline&&!['on-click','on-hover'].includes(timeline.trigger));
  const outer=timeline?autoTimeline&&timeline.frames.some(f=>f.x!==0||f.y!==0||f.scale!==1||f.rotate!==0||Number(f.tilt||0)!==0):named&&transformNames.has(style.animationName);
  const p=isAuthoredContent(node)?contentProperties(node):null;
  const vector=Boolean(p&&node.type==='lottie'&&!lottieIssue('lottie',p));

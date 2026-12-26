@@ -1,4 +1,4 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=F';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=G';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
 // this implementation deliberately has no dependency, retained fill or unbounded repeats.
@@ -32,9 +32,12 @@ export function reserveMotionSlot(doc,device){
  return ()=>{slots.delete(token);if(!slots.size&&documentMotionSlots.get(doc)===slots)documentMotionSlots.delete(doc)};
 }
 export const MOTION_KEYFRAME_EASINGS = Object.freeze(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.22,1,0.36,1)', 'custom','spring-soft','spring-firm','spring-snap']);
-export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'in-view-replay', 'scroll-progress','sticky-release','on-click']);
+export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'in-view-replay', 'scroll-progress','sticky-release','on-click','on-hover']);
 export const MOTION_CLICK_LIMITS=Object.freeze({maxDuration:800,maxOffset:16,minScale:.9,maxScale:1.1,maxRotate:5});
 export const isClickMotionNode=node=>['button','link'].includes(node?.type);
+export const MOTION_HOVER_LIMITS=Object.freeze({...MOTION_CLICK_LIMITS,maxTilt:8,maxStarts:4,minInterval:1500});
+export const isHoverMotionNode=node=>isClickMotionNode(node)||isDepthMotionNode(node);
+export const isPointerFeedbackTrigger=trigger=>trigger==='on-click'||trigger==='on-hover';
 export const isStickyMotionNode=node=>node?.type==='sticky';
 export const isScrollMotionTrigger=trigger=>trigger==='scroll-progress'||trigger==='sticky-release';
 export const MOTION_CURVE_DEFAULTS = Object.freeze({ x1:0.22, y1:1, x2:0.36, y2:1 });
@@ -61,13 +64,13 @@ const DEPTH_TRACK=Object.freeze({key:'tilt',label:'Térbeli billenés · °',min
 const DEPTH_TRACKS=Object.freeze([...MOTION_KEYFRAME_TRACKS,DEPTH_TRACK]);
 export const motionTimelineTracks=timeline=>record(timeline)&&own(timeline,'depth')?DEPTH_TRACKS:MOTION_KEYFRAME_TRACKS;
 export const isDepthMotionNode=node=>['heading','text','image','icon','badge','quote','card'].includes(node?.type);
-export const isDepthMotionTrigger=trigger=>['on-load','in-view','in-view-replay'].includes(trigger);
+export const isDepthMotionTrigger=trigger=>['on-load','in-view','in-view-replay','on-hover'].includes(trigger);
 const validDepth=value=>exact(value,['axis','perspective'])&&['x','y'].includes(value.axis)&&integer(value.perspective,MOTION_DEPTH_LIMITS.minPerspective,MOTION_DEPTH_LIMITS.maxPerspective);
 export function setMotionTimelineDepth(timeline,enabled){
   validateMotionTimeline(timeline);
   const next=clone(timeline);
   if(enabled){
-    if(!isDepthMotionTrigger(next.trigger))fail('térbeli billenés csak időalapú megjelenéshez választható.');
+    if(!isDepthMotionTrigger(next.trigger))fail('térbeli billenés csak időalapú megjelenéshez vagy egér föléhúzásához választható.');
     if(!own(next,'depth')){next.depth={axis:'y',perspective:1400};for(const frame of next.frames)frame.tilt=0;}
   }else{delete next.depth;for(const frame of next.frames)delete frame.tilt;}
   validateMotionTimeline(next);return next;
@@ -115,6 +118,10 @@ export function defaultMotionKeyframes() {
 export function defaultClickMotionKeyframes(){
   return {trigger:'on-click',duration:280,delay:0,easing:'ease-out',frames:[neutralMotionFrame(0),{...neutralMotionFrame(45),scale:.96},neutralMotionFrame(100)]};
 }
+export function defaultHoverMotionKeyframes(depth=false){
+  const frames=[neutralMotionFrame(0),{...neutralMotionFrame(50),scale:1.04},neutralMotionFrame(100)];
+  return {trigger:'on-hover',duration:400,delay:0,easing:'ease-in-out',...(depth?{depth:{axis:'y',perspective:1400}}:{}),frames:depth?frames.map((frame,index)=>({...frame,tilt:index===1?6:0})):frames};
+}
 export function validateMotionTimeline(timeline) {
   // Inspect the data descriptor rather than invoking an untrusted accessor.
   const scroll = record(timeline) && isScrollMotionTrigger(Object.getOwnPropertyDescriptor(timeline,'trigger')?.value);
@@ -123,15 +130,15 @@ export function validateMotionTimeline(timeline) {
   const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[]), ...(playback?['playback']:[]),...(depth?['depth']:[])];
   if (!exact(timeline, expected)) fail('ismeretlen idővonalmező.');
   if (!MOTION_KEYFRAME_TRIGGERS.includes(timeline.trigger)) fail('ismeretlen indítás.');
-  if(depth&&(!isDepthMotionTrigger(timeline.trigger)||!validDepth(timeline.depth)))fail('térbeli billenés: X vagy Y tengely, 1000–1800 px perspektíva, csak időalapú megjelenés.');
+  if(depth&&(!isDepthMotionTrigger(timeline.trigger)||!validDepth(timeline.depth)))fail('térbeli billenés: X vagy Y tengely, 1000–1800 px perspektíva, csak időalapú megjelenés vagy egér föléhúzása.');
   const tracks=motionTimelineTracks(timeline);
   if (!MOTION_KEYFRAME_EASINGS.includes(timeline.easing)) fail('ismeretlen időzítési görbe.');
   if (custom && !validCurve(timeline.curve)) fail('az egyéni Bézier-görbe négy 0–1 közötti véges számból álljon.');
   if (!integer(timeline.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration) ||
       !integer(timeline.delay, 0, MOTION_KEYFRAME_LIMITS.maxDelay)) fail('az időtartam vagy késleltetés tartományon kívüli.');
   if (playback && (scroll||!validPlayback(timeline.playback)||cycleDuration(timeline)<MOTION_KEYFRAME_LIMITS.minDuration||activeDuration(timeline)>MOTION_KEYFRAME_LIMITS.maxDuration)) fail('a lejátszás 0,5–2× rögzített sebességű, legalább 120 ms ciklus, legfeljebb 4 lejátszás és összesen 2000 ms; görgetéshez nincs lejátszásmód.');
-  const click=timeline.trigger==='on-click';
-  if(click&&(timeline.delay!==0||timeline.duration>MOTION_CLICK_LIMITS.maxDuration||playback))fail('kattintásnál nincs késleltetés vagy ismétlés, legfeljebb 800 ms.');
+  const click=timeline.trigger==='on-click',hover=timeline.trigger==='on-hover',feedback=click||hover;
+  if(feedback&&(timeline.delay!==0||timeline.duration>MOTION_CLICK_LIMITS.maxDuration||playback))fail('kattintásnál vagy egér föléhúzásánál nincs késleltetés vagy ismétlés, legfeljebb 800 ms.');
   if (scroll && (!validScrollRange(timeline.scrollRange) || timeline.delay !== 0)) fail('a görgetési tartomány 0–100%, legalább 10 százalékpont, időbeli késleltetés nélkül.');
   const frames = timeline.frames;
   if (!Array.isArray(frames) || frames.length < MOTION_KEYFRAME_LIMITS.minFrames || frames.length > MOTION_KEYFRAME_LIMITS.maxFrames ||
@@ -151,8 +158,9 @@ export function validateMotionTimeline(timeline) {
       if (!number(frame[track.key], min, track.max)) fail(`${track.label}: tartományon kívüli érték.`);
       if (index === frames.length - 1 && frame[track.key] !== track.neutral) fail('a 100%-os végpont maradjon semleges.');
     }
-    if(click&&(frame.opacity!==1||Math.abs(frame.x)>MOTION_CLICK_LIMITS.maxOffset||Math.abs(frame.y)>MOTION_CLICK_LIMITS.maxOffset||frame.scale<MOTION_CLICK_LIMITS.minScale||frame.scale>MOTION_CLICK_LIMITS.maxScale||Math.abs(frame.rotate)>MOTION_CLICK_LIMITS.maxRotate))
-      fail('kattintási visszajelzésnél az elem végig látható; X/Y ±16 px, méret 0,9–1,1, forgatás ±5°.');
+    if(feedback&&(frame.opacity!==1||Math.abs(frame.x)>MOTION_CLICK_LIMITS.maxOffset||Math.abs(frame.y)>MOTION_CLICK_LIMITS.maxOffset||frame.scale<MOTION_CLICK_LIMITS.minScale||frame.scale>MOTION_CLICK_LIMITS.maxScale||Math.abs(frame.rotate)>MOTION_CLICK_LIMITS.maxRotate))
+      fail('mutatós visszajelzésnél az elem végig látható; X/Y ±16 px, méret 0,9–1,1, forgatás ±5°.');
+    if(hover&&((index===0&&tracks.some(track=>frame[track.key]!==track.neutral))||(depth&&Math.abs(frame.tilt)>MOTION_HOVER_LIMITS.maxTilt)))fail('egér föléhúzásánál a kezdőpont semleges és a térbeli szög legfeljebb ±8°.');
   }
   // No reversed final iteration may end at a non-neutral first frame.
   // This avoids a visible jump to the authored style when the no-fill effect ends.
@@ -183,6 +191,8 @@ const FACTORY_TIMELINE_PRESETS=Object.freeze([
   {id:'float',category:'attention',title:'Lebegés',description:'Egy finom fel-le mozdulat.',keywords:'float y hover',timeline:factoryTimeline(900,[[0],[50,{y:-12}],[100]],{easing:'ease-in-out'})},
   {id:'sway',category:'attention',title:'Enyhe billenés',description:'Kis szögű fordulás, majd eredeti állás.',keywords:'sway rotate tilt',timeline:factoryTimeline(900,[[0],[30,{rotate:-4}],[70,{rotate:4}],[100]],{easing:'ease-in-out'})},
   {id:'depth-tilt',category:'attention',title:'Térhatású billenés',description:'Enyhe Y tengelyű térbeli billenés, eredeti végállapottal.',keywords:'3d perspektíva depth tilt',timeline:factoryTimeline(850,[[0],[45,{tilt:10}],[100]],{easing:'ease-in-out',depth:{axis:'y',perspective:1400}})},
+  {id:'hover-pulse',category:'attention',title:'Egér föléhúzás – pulzus',description:'Finom visszajelzés egérrel, érintésnél statikus.',keywords:'hover mouse pulse',timeline:defaultHoverMotionKeyframes()},
+  {id:'hover-tilt',category:'attention',title:'Egér föléhúzás – térhatás',description:'Rövid térbeli billenés, érintésnél statikus.',keywords:'hover mouse 3d tilt',timeline:defaultHoverMotionKeyframes(true)},
   {id:'double-pulse',category:'attention',title:'Kettős pulzus',description:'Két véges, enyhe kiemelés; nincs folyamatos villogás.',keywords:'pulse repeat finite',timeline:factoryTimeline(500,[[0],[50,{scale:1.04}],[100]],{easing:'ease-in-out',playback:{iterations:2,direction:'normal'}})},
   {id:'scroll-drift',category:'scroll',title:'Görgetett lebegés',description:'A nézethez kötött finom függőleges elmozdulás.',keywords:'scroll parallax drift y',timeline:factoryTimeline(900,[[0,{y:18,opacity:.75}],[50,{y:-10}],[100]],{trigger:'scroll-progress',easing:'linear',scrollRange:{...MOTION_SCROLL_RANGE_DEFAULTS}})},
   {id:'scroll-zoom',category:'scroll',title:'Görgetett közelítés',description:'A görgetési tartományon belül az eredeti méretre igazodik.',keywords:'scroll zoom parallax scale',timeline:factoryTimeline(900,[[0,{scale:.92,opacity:.8}],[65,{scale:1.02}],[100]],{trigger:'scroll-progress',easing:'linear',scrollRange:{...MOTION_SCROLL_RANGE_DEFAULTS}})}
@@ -389,6 +399,7 @@ export function validateMotionKeyframes(node) {
   if(!isDepthMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.depth))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');
   if(!isStickyMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='sticky-release'))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');
   if(!isClickMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-click'))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
+  if(!isHoverMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-hover'))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');
 }
 // A single finite, explicit page-local causal chain per device. Keep IDs
 // outside transferable node timelines/presets; complete page copies remap them.
@@ -470,7 +481,7 @@ export function resolveMotionKeyframes(node, device = 'desktop') {
 // explicitly turn custom timeline off, including inherited desktop motion.
 export function patchMotionKeyframes(node, device, value) {
   if (!DEVICES.includes(device) || node?.type === 'root') fail('nem támogatott elem/eszköz.');
-  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.depth&&!isDepthMotionNode(node))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');}
+  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.depth&&!isDepthMotionNode(node))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(value.trigger==='on-hover'&&!isHoverMotionNode(node))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');}
   const metadata = { ...(node?.metadata || {}) };
   let scopes = { version: 1 };
   if (own(metadata, 'motionKeyframes')) {
@@ -714,7 +725,8 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   const doc = root.ownerDocument;
   const win = doc.defaultView;
   const media = mediaQuery(root);
-  const active = new Map(), leases=new Map(), pending = new Map(), scrollEntries = new Map(), replayEntries = new Map(), clickEntries=new Map();
+  const hoverCapability=win?.matchMedia?.('(hover: hover) and (pointer: fine)');
+  const active = new Map(), leases=new Map(), pending = new Map(), scrollEntries = new Map(), replayEntries = new Map(), clickEntries=new Map(),hoverEntries=new Map();
   const chain=resolvePageMotionChain(page,device),chainIds=new Set(chain.ids),chainEntries=new Map();
   let observer = null, resizeObserver = null, scrollFrame = null;
   let disposed = false, suspended = false;
@@ -807,6 +819,18 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     // Never preventDefault, synthesize clicks or delay the native action.
     start(element,timeline,{allowFocus:true});
   };
+  const cancelHover=()=>{for(const element of hoverEntries.keys())if(active.has(element))cancel(element);};
+  const onHoverEnter=event=>{
+    const element=event.target,entry=hoverEntries.get(element);
+    if(!entry||!event.isTrusted||event.isPrimary===false||event.pointerType!=='mouse'||event.buttons!==0||!hoverCapability?.matches||!runnable()||!chainVisible(element)||element.matches('button:disabled,[aria-disabled="true"]')||element.closest('[hidden],[aria-hidden="true"]'))return;
+    // Native boundary events only; no pointer-move tracking, no delayed retry.
+    const time=win?.performance?.now();
+    if(!Number.isFinite(time)||entry.starts>=MOTION_HOVER_LIMITS.maxStarts||time-entry.lastStart<MOTION_HOVER_LIMITS.minInterval)return;
+    if(start(element,entry.timeline)){entry.starts++;entry.lastStart=time;}
+  };
+  const onHoverLeave=event=>{if(event.isTrusted&&event.pointerType==='mouse'&&hoverEntries.has(event.target))cancel(event.target);};
+  const onHoverCancel=event=>{if(event.isTrusted)cancelHover();};
+  const onHoverCapability=event=>{if(!event.matches)cancelHover();};
   const onBlur = () => scheduleScroll();
   const onMedia = event => { if (event.matches) stopAll();else scheduleScroll(); };
   const onVisibility = () => { if (doc.hidden) stopAll();else scheduleScroll(); };
@@ -858,6 +882,8 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     if(timeline.trigger==='on-click'){
       if(isClickMotionNode(node)&&node.accessibility?.decorative!==true&&element.matches('button,a[href]')&&
         motionTimelineTracks(timeline).some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral)))clickEntries.set(element,timeline);
+    }else if(timeline.trigger==='on-hover'){
+      if(isHoverMotionNode(node)&&chainEffect(timeline))hoverEntries.set(element,{timeline:clone(timeline),starts:0,lastStart:-Infinity});
     }else if(isScrollMotionTrigger(timeline.trigger)){
       const effect=motionTimelineTracks(timeline).some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
       if(effect)scrollEntries.set(element,{timeline:clone(timeline),animation:null,failed:false});
@@ -881,7 +907,11 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   // Exactly one scroll/resize frame lane per mounted page/shell, no timers.
   // Capturing scroll also handles nested native scroll containers.
   if(clickEntries.size)root.addEventListener('click',onClick);
-  if(scrollEntries.size||replayEntries.size||clickEntries.size||pending.size||active.size){
+  if(hoverEntries.size){
+    root.addEventListener('pointerenter',onHoverEnter,true);root.addEventListener('pointerleave',onHoverLeave,true);root.addEventListener('pointercancel',onHoverCancel,true);
+    hoverCapability?.addEventListener?.('change',onHoverCapability);win?.addEventListener?.('resize',cancelHover,{passive:true});
+  }
+  if(scrollEntries.size||replayEntries.size||clickEntries.size||hoverEntries.size||pending.size||active.size){
     win?.addEventListener?.('pagehide',onPageHide);
     win?.addEventListener?.('pageshow',onPageShow);
   }
@@ -896,7 +926,9 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     scheduleScroll();
   }
   return () => {
-    disposed = true; stopAll(); observer?.disconnect();resizeObserver?.disconnect();scrollEntries.clear();replayEntries.clear();clickEntries.clear();
+    disposed = true; stopAll(); observer?.disconnect();resizeObserver?.disconnect();scrollEntries.clear();replayEntries.clear();clickEntries.clear();hoverEntries.clear();
+    root.removeEventListener('pointerenter',onHoverEnter,true);root.removeEventListener('pointerleave',onHoverLeave,true);root.removeEventListener('pointercancel',onHoverCancel,true);
+    hoverCapability?.removeEventListener?.('change',onHoverCapability);win?.removeEventListener?.('resize',cancelHover);
     media?.removeEventListener?.('change', onMedia);
     root.removeEventListener('focusin', onFocus);root.removeEventListener('click',onClick);
     root.removeEventListener('focusout',onBlur);root.removeEventListener('load',scheduleScroll,true);

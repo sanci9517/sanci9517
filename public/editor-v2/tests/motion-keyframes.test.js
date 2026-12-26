@@ -822,9 +822,9 @@ test('EDT-040 M4 Inspector portable transfer edits the current local responsive 
 
 test('EDT-040 M1/M2 factory preset catalog is typed, bounded, accent-insensitive and detached',async()=>{
   const {listMotionTimelinePresets,getMotionTimelinePreset,MOTION_TIMELINE_PRESET_CATEGORIES,motionActiveDuration}=await import('../core/motion-keyframes.js');
-  const all=listMotionTimelinePresets();assert.equal(all.length,13);assert.equal(new Set(all.map(p=>p.id)).size,13);
+  const all=listMotionTimelinePresets();assert.equal(all.length,15);assert.equal(new Set(all.map(p=>p.id)).size,15);
   assert.deepEqual(MOTION_TIMELINE_PRESET_CATEGORIES.map(c=>c.id),['entrance','attention','scroll']);
-  assert.equal(listMotionTimelinePresets({category:'entrance'}).length,6);assert.equal(listMotionTimelinePresets({category:'attention'}).length,5);assert.equal(listMotionTimelinePresets({category:'scroll'}).length,2);
+  assert.equal(listMotionTimelinePresets({category:'entrance'}).length,6);assert.equal(listMotionTimelinePresets({category:'attention'}).length,7);assert.equal(listMotionTimelinePresets({category:'scroll'}).length,2);
   assert.deepEqual(listMotionTimelinePresets({query:'  GORGETETT Kozelites  '}).map(p=>p.id),['scroll-zoom']);
   assert.deepEqual(listMotionTimelinePresets({category:'attention',query:'KETTŐS PULZUS'}).map(p=>p.id),['double-pulse']);
   assert.deepEqual(listMotionTimelinePresets({category:'entrance',query:'slide left'}).map(p=>p.id),['slide-left']);
@@ -868,8 +868,8 @@ test('EDT-040 M1/M2 native gallery filtering and local loading preserve lock, re
   const walk=(el,fn,out=[])=>{if(fn(el))out.push(el);for(const child of el.children)walk(child,fn,out);return out;},one=(root,key,value)=>walk(root,e=>e.dataset?.[key]===value)[0];
   const action=key=>one(panel,'motionKeyframesAction',key),field=key=>one(panel,'motionKeyframeField',key),status=one(panel,'motionPresetStatus','1');
   const query=field('presetQuery'),category=field('presetCategory'),choice=field('presetChoice');
-  assert.equal(choice.children.length,13);assert.equal(choice.value,'fade-in');assert.equal(action('preset-load').disabled,false);
-  category.value='attention';category.onchange();assert.equal(choice.children.length,5);query.value='kettoS pulzus';query.oninput();assert.equal(choice.children.length,1);assert.equal(choice.value,'double-pulse');
+  assert.equal(choice.children.length,15);assert.equal(choice.value,'fade-in');assert.equal(action('preset-load').disabled,false);
+  category.value='attention';category.onchange();assert.equal(choice.children.length,7);query.value='kettoS pulzus';query.oninput();assert.equal(choice.children.length,1);assert.equal(choice.value,'double-pulse');
   assert.match(one(panel,'motionPresetInfo','1').textContent,/1000 ms, 3 kulcskocka/);assert.equal(action('preset-stop').disabled,true);
   query.value='no such preset';query.oninput();assert.equal(action('preset-load').disabled,true);assert.equal(action('preset-preview').disabled,true);assert.match(one(panel,'motionPresetInfo','1').textContent,/Nincs/);
   choice.value='fade-in';action('preset-load').onclick();assert.equal(field('duration').value,'600','unknown or filtered-out preset cannot load');
@@ -978,4 +978,13 @@ test('bounded perspective track is optional, preserves 2D JSON, interpolates and
  assert.equal(isDepthMotionNode(node),true);for(const type of ['root','button','link','form','sticky','iframe','video']){assert.equal(isDepthMotionNode({type}),false);assert.throws(()=>patchMotionKeyframes({type,metadata:{}},'desktop',depth))}
  for(const edit of [v=>v.depth.axis='z',v=>v.depth.axis='X);url(x)',v=>v.depth.perspective=999,v=>v.depth.perspective=1801,v=>v.depth.rotation=3,v=>v.frames[0].tilt=13,v=>v.frames.at(-1).tilt=1,v=>delete v.frames[0].tilt,v=>delete v.depth,v=>v.trigger='on-click',v=>{v.trigger='scroll-progress';v.scrollRange={start:90,end:20}},v=>v.playback={iterations:1,direction:'reverse'}]){const value=structuredClone(depth);edit(value);assert.throws(()=>validateMotionTimeline(value))}
  const tiltOnly=getMotionTimelinePreset('depth-tilt');const b={...node,id:'b',metadata:patchMotionKeyframes(node,'desktop',tiltOnly)};assert.doesNotThrow(()=>validatePageMotionChains({nodes:{a:next,b},metadata:{motionChains:{version:1,desktop:['a','b']}}}));
+});
+
+test('hover feedback presets and responsive model remain bounded, neutral and non-causal',async()=>{
+ const {defaultHoverMotionKeyframes,isHoverMotionNode,isPointerFeedbackTrigger,getMotionTimelinePreset,importMotionTimelinePreset,exportMotionTimelinePreset,validatePageMotionChains}=await import('../core/motion-keyframes.js');
+ const value=defaultHoverMotionKeyframes(true);assert.deepEqual(value,getMotionTimelinePreset('hover-tilt'));assert.equal(validateMotionTimeline(value),true);assert.equal(isPointerFeedbackTrigger('on-hover'),true);assert.equal(isHoverMotionNode({type:'image'}),true);assert.equal(isHoverMotionNode({type:'button'}),true);
+ assert.deepEqual(importMotionTimelinePreset(exportMotionTimelinePreset(value)),value);
+ for(const edit of [v=>v.duration=801,v=>v.delay=1,v=>v.playback={iterations:1,direction:'normal'},v=>v.frames[0].x=1,v=>v.frames[1].tilt=9,v=>v.frames[1].rotate=6,v=>v.frames[1].opacity=.9]){const bad=structuredClone(value);edit(bad);assert.throws(()=>validateMotionTimeline(bad));}
+ for(const type of ['iframe','video','form','root','sticky','container']){const node={id:'bad',type,metadata:{}};assert.equal(isHoverMotionNode(node),false);assert.throws(()=>patchMotionKeyframes(node,'desktop',defaultHoverMotionKeyframes()));}
+ const a={id:'a',type:'heading',metadata:{}},b={id:'b',type:'heading',metadata:{}};a.metadata=patchMotionKeyframes(a,'desktop',value);b.metadata=patchMotionKeyframes(b,'desktop',defaultMotionKeyframes());assert.deepEqual(resolveMotionKeyframes(a,'mobile').timeline,value);assert.throws(()=>validatePageMotionChains({nodes:{a,b},metadata:{motionChains:{version:1,desktop:['a','b']}}}));
 });

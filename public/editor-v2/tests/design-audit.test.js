@@ -216,3 +216,10 @@ test('motion design diagnostics use authored effective speed, not only nominal d
  const fast=add(page,'text',{props:{text:'Fast'},metadata:{motionKeyframes:motion(2)}}),slow=add(page,'text',{props:{text:'Slow'},metadata:{motionKeyframes:motion(.5)}});
  const report=auditPageDesign(page);assert.ok(find(report,fast,'rapid-opacity-risk'));assert.equal(find(report,slow,'rapid-opacity-risk'),undefined);
 });
+
+
+test('finite mouse-hover feedback does not count as automatic page motion',async()=>{
+ const {defaultHoverMotionKeyframes}=await import('../core/motion-keyframes.js');const page=createPage();
+ for(let i=0;i<20;i++)add(page,'heading',{props:{text:'Hover'},metadata:{motionKeyframes:{version:1,desktop:defaultHoverMotionKeyframes(true)}}});
+ assert.equal(auditPageDesign(page).issues.some(i=>i.code==='motion-work-budget'||i.code==='rapid-opacity-risk'),false);
+});
