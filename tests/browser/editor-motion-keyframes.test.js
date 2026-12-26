@@ -771,8 +771,8 @@ test('EDT-040 M1/M2 real factory gallery searches, previews only a miniature, th
   const gallery=()=>panel.locator('[data-motion-factory-gallery]'),status=()=>panel.locator('[data-motion-preset-status]'),sample=()=>panel.locator('[data-motion-preset-sample]'),choice=()=>panel.locator(field('presetChoice'));
   const openGallery=async()=>{if(!await gallery().evaluate(el=>el.open))await gallery().locator('summary').click();};
   const preview=()=>panel.locator(selector('preset-preview')),stop=()=>panel.locator(selector('preset-stop')),load=()=>panel.locator(selector('preset-load'));
-  await openGallery();assert.equal(await choice().locator('option').count(),15);assert.equal(await choice().inputValue(),'fade-in');assert.equal(await stop().isDisabled(),true);
-  await panel.locator(field('presetCategory')).selectOption('attention');assert.equal(await choice().locator('option').count(),7);
+  await openGallery();assert.equal(await choice().locator('option').count(),16);assert.equal(await choice().locator('option[value="corner-pivot"]').count(),1);assert.equal(await choice().inputValue(),'fade-in');assert.equal(await stop().isDisabled(),true);
+  await panel.locator(field('presetCategory')).selectOption('attention');assert.equal(await choice().locator('option').count(),8);assert.equal(await choice().locator('option[value="corner-pivot"]').count(),1);
   await panel.locator(field('presetQuery')).fill('kettoS pulzus');assert.equal(await choice().inputValue(),'double-pulse');assert.equal(await choice().locator('option').count(),1);
   assert.match(await panel.locator('[data-motion-preset-info]').textContent(),/1000 ms, 3 kulcskocka/);
   await panel.locator(field('presetCategory')).selectOption('entrance');assert.equal(await load().isDisabled(),true);assert.equal(await preview().isDisabled(),true);
