@@ -19,6 +19,6 @@ The saved-revision comparison now classifies responsive, motion, interaction, an
 - Worker deployment `0eca4f4a-143c-420a-b7b5-097031d04484`, version `06d767a1-8bd3-4534-a72a-c41ec0be20af`, has 100% traffic.
 - Production `/api/health` returned HTTP 200.
 - Public `app.js` SHA-256 `e31e240039dea0c2b4414f208f732f80db4f959315f50d1bf1a82354518040d3` and `core/revision-compare.js` SHA-256 `f3cd60a5c64eecc0a9b1b7ba71cce6dc87c5c23ef4e0ddd1c4eeb2ef8c1ad08c` match the exact commit.
-- Exact-SHA Canonical Plan, Canonical Plan Active Point Audit, F0 baseline checks, and Production Worker source smoke passed. Editor Core Test and Twitch Integration Check remained in progress at evidence capture.
+- Exact-SHA Editor Core Test run `51987864941` passed all 18 jobs. Twitch Integration Check `51987864922`, F0 baseline checks `51987864914`, Canonical Creator Platform Plan `51987864918`, Canonical Plan Active Point Audit `51987864916`, and Production Worker source smoke `51987864911` all passed.
 
 D-06 remains OPEN and NOT CERTIFIED until the complete acceptance matrix, including deferred manual checks, is proven. This evidence does not assert manual acceptance or completion of the Visual Editor.

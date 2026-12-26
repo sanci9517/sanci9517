@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261226182231-f70726e4",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-26T18:22:31.015Z",
+  "finished_at": "2026-12-26T18:22:37.543Z",
+  "wall_seconds": 7,
+  "paused_seconds": 0,
+  "measured_seconds": 7,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Recorded exact-SHA revision category release results and corrected Rive plan summary to reflect its completed CI/deploy with manual acceptance deferred.",
+  "evidence": [
+    "docs/evidence/editor-d06-revision-category-classification-2026-12-26.md",
+    "docs/evidence/editor-d06-rive-runtime-2026-12-26.md"
+  ],
+  "checks": "plan-contract,traceability,diff:PASS",
+  "started_revision": "d2c5801f67b933c3198515eaac18270489df63d4",
+  "finished_revision": "d2c5801f67b933c3198515eaac18270489df63d4",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
