@@ -49,7 +49,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
     return route.fulfill({status:404});
    }
    const file=path==='/admin/chatbot'?'admin-tenant-chatbot.html':path.slice(1);
-   const valid=['admin-tenant-chatbot.html','assets/admin-tenant-home.css','admin-chatbot.css','assets/admin-tenant-chatbot.css','assets/admin-action-dialog.css','assets/admin-tenant-chatbot.js','assets/admin-chatbot-command-flow.js','admin-chatbot-simulator.js','assets/admin-tenant-chatbot-rewards.js','admin-managed-bot-registration.js','admin-chatbot-health.js'];if(!valid.includes(file))return route.fulfill({status:404});
+   const valid=['admin-tenant-chatbot.html','assets/admin-tenant-home.css','admin-chatbot.css','assets/admin-tenant-chatbot.css','assets/admin-action-dialog.css','assets/admin-tenant-chatbot.js','assets/admin-chatbot-command-flow.js','assets/admin-chatbot-public-catalogue.js','admin-chatbot-simulator.js','assets/admin-tenant-chatbot-rewards.js','admin-managed-bot-registration.js','admin-chatbot-health.js'];if(!valid.includes(file))return route.fulfill({status:404});
    return route.fulfill({status:200,body:await readFile(new URL(file,base),'utf8'),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
   });
   await page.goto(state.host+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);return page;
@@ -64,6 +64,12 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  assert.equal(await optInA.isChecked(),false);assert.equal(await optInB.isChecked(),false);
  const beforePublic=requests.length;await optInA.click();assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,true);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].publicListed,undefined);
  await optInA.click();assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,undefined);assert.equal(requests.length,beforePublic);
+ await pageA.getByText('Nyilvános parancslista összeállítása',{exact:true}).click();
+ await pageA.getByRole('button',{name:'Parancslista előnézete'}).click();await pageA.getByRole('checkbox',{name:'Listázás: !hello'}).check();
+ assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,undefined);
+ await pageA.getByRole('button',{name:'Listázási kijelölések alkalmazása a piszkozatban'}).click();assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,true);
+ assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].publicListed,undefined);await optInA.click();assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,undefined);
+ assert.equal(requests.length,beforePublic);
  assert.equal(await pageA.locator('#tenant-command-dialog').isVisible(),false);
  await pageA.locator('#tenant-command-open').click();
  assert.equal(await pageA.locator('#tenant-command-dialog').isVisible(),true);

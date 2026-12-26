@@ -12,7 +12,7 @@ const initial=[
 async function launch(t){
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],errors=[],dialogs=[];page.on("pageerror",error=>errors.push(error.message));let approve=false;page.on("dialog",d=>{dialogs.push(d.message());approve?d.accept():d.dismiss();});
- const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css|assets\/admin-v3-provider-workspaces\.css)$/;
+ const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css|assets\/(?:admin-v3-provider-workspaces\.css|admin-chatbot-public-catalogue\.js))$/;
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.startsWith("/api/admin/chatbot/")){
@@ -106,9 +106,33 @@ test("public command selection is explicit draft-only; duplicate never inherits 
  const {page,calls,errors,dialogs,confirm}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
  const one=page.locator('[data-command-id="one"]');await one.locator(".v3-command-open").click();
  const checkbox=one.getByRole("checkbox",{name:"Nyilvános parancslistában szerepelhet"});assert.equal(await checkbox.isChecked(),false);
- await checkbox.check().catch(()=>{});assert.match(dialogs.at(-1),/nyilvánosak/);assert.equal((await parse()).commands[0].publicListed,undefined);
- confirm();await checkbox.click();assert.equal((await parse()).commands[0].publicListed,true);
+ await checkbox.click();assert.equal((await parse()).commands[0].publicListed,true);assert.equal(dialogs.length,0,"reversible draft selection does not use a blocking browser modal");
  await one.getByRole("button",{name:"Duplikálás piszkozatba"}).click();
  const d=await parse();assert.equal(d.commands[0].publicListed,true);assert.equal(d.commands.at(-1).publicListed,undefined);assert.equal(d.commands.at(-1).enabled,false);
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+
+test("bulk public catalogue selection is preview-only, excludes disabled commands, and fences stale drafts",async t=>{
+ const {page,calls,errors,dialogs}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const panel=page.locator("#public-command-catalogue");await panel.getByText("Nyilvános parancslista összeállítása",{exact:true}).click();
+ await panel.getByRole("button",{name:"Parancslista előnézete"}).click();
+ assert.equal(await panel.getByRole("checkbox",{name:"Listázás: ?valassz"}).count(),0);
+ await panel.getByRole("checkbox",{name:"Listázás: ?szia"}).check();
+ assert.equal((await parse()).commands[0].publicListed,undefined);
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"public list mobile overflow "+width);}
+ await page.locator('[data-command-id="three"] .v3-command-open').click();
+ await page.locator('[data-command-id="three"]').getByRole("checkbox",{name:"Nyilvános parancslistában szerepelhet"}).click();
+ assert.equal(await panel.getByRole("button",{name:"Listázási kijelölések alkalmazása a piszkozatban"}).isDisabled(),true);
+ await panel.getByRole("button",{name:"Parancslista előnézete"}).click();
+ await panel.getByRole("checkbox",{name:"Listázás: ?szia"}).check();
+ await panel.getByRole("button",{name:"Listázási kijelölések alkalmazása a piszkozatban"}).click();
+ const d=await parse();assert.equal(d.commands[0].publicListed,true);assert.equal(d.commands[2].publicListed,true);
+ assert.equal(d.commands[1].publicListed,undefined);assert.equal(d.commands[3].publicListed,undefined);
+ await panel.getByRole("button",{name:"Parancslista előnézete"}).click();
+ await page.evaluate(()=>document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated")));
+ assert.equal(await panel.getByRole("button",{name:"Parancslista előnézete"}).isDisabled(),true);
+ assert.equal(await panel.getByRole("button",{name:"Listázási kijelölések alkalmazása a piszkozatban"}).isDisabled(),true);
+ assert.equal(await panel.getByRole("checkbox",{name:"Listázás: ?szia"}).count(),0);
+ assert.deepEqual(await parse(),d);
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);
 });

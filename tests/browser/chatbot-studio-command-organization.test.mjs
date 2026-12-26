@@ -66,7 +66,8 @@ test("bulk metadata is filtered, cancellable, atomic at the tag limit, and rejec
 });
 test("command library links target existing functions and sorting fits mobile viewport",async t=>{
  const {page,calls,errors}=await launch(t);
- const library=page.locator(".command-library-links");assert.equal(await library.getByRole("link").count(),3);
+ const library=page.locator(".command-library-links");assert.equal(await library.getByRole("link").count(),4);
+ const publicLink=library.getByRole("link",{name:"Nyilvános parancslista"});assert.equal(await publicLink.getAttribute("href"),"/chatbot/commands");assert.equal(await publicLink.getAttribute("target"),"_blank");assert.match(await publicLink.getAttribute("rel"),/noopener/);
  await library.getByRole("link",{name:"Sablonok és kezdőcsomagok"}).click();assert.equal(new URL(page.url()).hash,"#command-starter");assert.ok(await page.locator("#command-starter").isVisible());
  await library.getByRole("link",{name:"Parancsimportálás"}).click();assert.equal(new URL(page.url()).hash,"#command-migration");assert.ok(await page.locator("#command-migration").isVisible());
  await library.getByRole("link",{name:"Szimulátor"}).click();assert.equal(new URL(page.url()).hash,"#bot-simulator");assert.ok(await page.locator("#message").isVisible());

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226200715-7582c406",
+  "task": "public-catalogue-bulk-no-code",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T20:07:15.161Z",
+  "finished_at": "2026-12-26T20:15:01.830Z",
+  "wall_seconds": 467,
+  "paused_seconds": 0,
+  "measured_seconds": 467,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Shared modal-free bulk public command selection, draft/session fence, exact secondary asset boundary and full Chromium regression correction; production pending.",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-chatbot-public-command-catalogue.md"
+  ],
+  "checks": "774 backend, 150+5+6 browser, WEB013 168, TS, dryrun, actual Workerd public 1, plan22/396, migration",
+  "started_revision": "40179cef09c96446001d322b0c03077b86c3e8c4",
+  "finished_revision": "40179cef09c96446001d322b0c03077b86c3e8c4",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

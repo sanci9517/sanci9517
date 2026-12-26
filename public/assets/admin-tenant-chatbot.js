@@ -5,6 +5,7 @@
   const $=id=>document.getElementById(id);
   const status=$('status'),editor=$('draft'),indicator=$('draft-indicator');
   const maxRevision=2147483647;
+  let publicCatalogueUi=null;
   let workspaceSuspended=false,pointsAdjustLocked=false,viewerReleaseEpoch=0,simulatorUi=null;
   let importEpoch=0,importReading=false,importPending=null,starterUi=null,communityQueueUi=null,commandCompatibility=null,commandArgumentUi=null;
   let loaded=false,busy=false,revision=0,snapshot='',state=null,editing=null,comparison=null,faqEdit=null,faqEditable=false,loyaltyEditable=false,modEditable=false,modSwitchAllowed=false,modEdit=null,timerEdit=null,timerEditable=false,commandEditable=false;
@@ -45,7 +46,7 @@
     for(const id of ['tenant-command-trigger','tenant-command-template','tenant-command-category','tenant-command-tags','tenant-command-aliases','tenant-command-availability','tenant-command-reply-mode','tenant-command-global-cooldown','tenant-command-user-cooldown','tenant-command-owner-bypass','tenant-command-variable','tenant-command-insert-variable','tenant-add-command','tenant-cancel-command','tenant-command-open',...commandRoleInputs])$(id).disabled=!loaded||busy||!commandEditable;
     syncCostCommands();
     syncImport();
-    starterUi?.sync();communityQueueUi?.sync();simulatorUi?.sync();
+    starterUi?.sync();communityQueueUi?.sync();simulatorUi?.sync();publicCatalogueUi?.sync();
     const queueBlocked=loaded&&!dirty()&&commandCompatibility?.draftRevision===revision&&commandCompatibility.queueBlocked===true;
     $('tenant-community-queue-block').hidden=!queueBlocked;$('tenant-community-queue-block').textContent=queueBlocked?'Várólistás speciális művelet: a pontosan hozzárendelt, igazolt forduló és külön engedélyezett üzemeltetői kapu szükséges. A mentett kiadáshoz ez jelenleg nem igazolt; nem aktiválható.':'';
     for(const id of ['tenant-command-category-filter','tenant-command-tag-filter','tenant-command-sort'])$(id).disabled=!loaded||busy||!commandEditable;
@@ -242,6 +243,8 @@
     else if(dirty())results.append(element('p','A helyi, nem mentett szerkesztések nem részei az összehasonlításnak. A visszaállításhoz előbb ments vagy töltsd újra a piszkozatot.'));
   }
   function updateDraft(d){if(importPending||importReading)clearImport('A helyi piszkozat változott. Készíts új előnézetet.');clearModerationSample('A helyi piszkozat változott. Kérj új mintát.');editor.value=format(d);render();sync();}
+  publicCatalogueUi=window.ChatbotPublicCatalogue?.mount($('tenant-public-command-catalogue-host'),{context:()=>loaded&&!busy&&!workspaceSuspended&&commandEditable?{revision,snapshot:editor.value}:null,readDraft,apply:updateDraft,notify:notice})??null;
+  document.addEventListener('chatbot-workspace-invalidated',()=>publicCatalogueUi?.invalidate());
   function mutate(kind,id,fn){const d=readDraft(),rows=d[kind],index=rows.findIndex(x=>x?.id===id);if(index<0||rows.filter(x=>x?.id===id).length!==1)throw Error('A tétel megváltozott. Ellenőrizd a piszkozatot.');fn(rows,index);updateDraft(d);}
   const commandRoleNames={viewer:'Néző',owner:'Csatornatulajdonos',moderator:'Moderátor',subscriber:'Feliratkozó',vip:'VIP',founder:'Alapító'};
   const commandRoleKinds=['anyOf','allOf','noneOf'];
@@ -831,7 +834,7 @@
         if(c.argumentPolicy!==undefined)card.append(element('p',commandArgumentUi.commandArgumentSummary(c.argumentPolicy)));
         card.append(commandArgumentUi.mountCommandArgumentEditor(document,{context:()=>argumentContext(c.id),apply:(initial,policy)=>applyArgumentPolicy(c.id,initial,policy),notify:notice}));
       }
-      const publicLabel=element('label'),publicCheck=element('input');publicLabel.className='bot-check';publicCheck.type='checkbox';publicCheck.checked=c.publicListed===true;publicCheck.className='tenant-public-command-opt-in';publicCheck.disabled=!loaded||busy;publicLabel.append(publicCheck,element('span','Nyilvános parancslistában szerepelhet'));publicCheck.onchange=()=>{if(!loaded||busy){publicCheck.checked=c.publicListed===true;return;}if(publicCheck.checked&&!window.confirm('A parancs neve és aliasai a külön aktivált kiadásban nyilvánosak lehetnek. Engedélyezed a piszkozatban?')){publicCheck.checked=false;return;}mutate('commands',c.id,(rows,i)=>{if(publicCheck.checked)rows[i].publicListed=true;else delete rows[i].publicListed;});};card.append(publicLabel,element('p','Csak az éles, ingyenes, szerepkör nélküli szöveges parancsok láthatók. Mentés önmagában nem teszi közzé.'));
+      const publicLabel=element('label'),publicCheck=element('input');publicLabel.className='bot-check';publicCheck.type='checkbox';publicCheck.checked=c.publicListed===true;publicCheck.className='tenant-public-command-opt-in';publicCheck.disabled=!loaded||busy;publicLabel.append(publicCheck,element('span','Nyilvános parancslistában szerepelhet'));publicCheck.onchange=()=>{if(!loaded||busy||workspaceSuspended||!commandEditable){publicCheck.checked=c.publicListed===true;return;}mutate('commands',c.id,(rows,i)=>{if(publicCheck.checked)rows[i].publicListed=true;else delete rows[i].publicListed;});};card.append(publicLabel,element('p','Csak az éles, ingyenes, szerepkör nélküli szöveges parancsok láthatók. Mentés önmagában nem teszi közzé.'));
       card.append(actions);list.append(card);
     }
     showCount('command',shown,d.commands.length,'Még nincs parancs.');
