@@ -81,6 +81,8 @@ export type ChatbotCommandEvent = {
   badges: string[];
   sourceChannelId?: string | null;
   displayName?: string;
+  /** Signed ingress records whether the original mention was ASCII before NFC. */
+  firstMentionAscii?: boolean;
   occurredAtMs?: number;
 };
 
@@ -130,7 +132,7 @@ export type ChatbotDecision =
 const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
-  "user.display_name", "channel.name", "args.text", "stream.game", "stream.uptime", "stream.uptime_human",
+  "user.display_name", "user.roles", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.uptime", "stream.uptime_human",
   "site.url", "points.balance", "command.count", "schedule.next", "random.choice", "random.dice"
 ]);
 
@@ -393,7 +395,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         !argumentPolicyTemplateCompatible(argumentPolicy,chatbotTemplateVariableNames(template))))fail("INVALID_ARGUMENT_POLICY",path+".argumentPolicy");
     // A subcommand is an exact free reply. The selector token is never
     // interpreted as an argument, points action or executable dependency.
-    if(trigger&&chatbotSubcommand(trigger)&&(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.argumentPolicy!==undefined||[...chatbotTemplateVariableNames(template)].some(n=>n==="args.text"||n.startsWith("args[")||n==="random.choice")))fail("INVALID_SUBCOMMAND",path+".trigger");
+    if(trigger&&chatbotSubcommand(trigger)&&(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.argumentPolicy!==undefined||[...chatbotTemplateVariableNames(template)].some(n=>n.startsWith("args.")||n.startsWith("args[")||n==="random.choice")))fail("INVALID_SUBCOMMAND",path+".trigger");
     const locale = item.locale === undefined ? "hu" : item.locale;
     if (typeof locale !== "string" || !LOCALE.test(locale)) fail("INVALID_LOCALE", path + ".locale");
 
@@ -431,7 +433,19 @@ function rolesMatch(predicate: ChatbotRolePredicate, roles: Set<ChatbotRole>): b
 
 function templateValue(name: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext): string | null {
   if (name === "user.display_name") return safeText(event.displayName, 1, 80);
+  if (name === "user.roles") {
+    // These are the same verified Twitch roles as the permission predicate,
+    // not raw badge metadata or application/tenant administrator privileges.
+    const roles = eventRoles(event, event.channelId);
+    return [...ROLES].filter(role => roles.has(role)).join(", ");
+  }
   if (name === "args.text") return parsed.argsText;
+  if (name === "args.count") return String(parsed.argsText ? parsed.argsText.split(/\s+/u).length : 0);
+  if (name === "args.mention") {
+    // A literal first @login, never a lookup or a claim that the user exists.
+    const first = typeof event.text === "string" ? event.text.trim().split(/\s+/u)[1] : undefined;
+    return event.firstMentionAscii !== false && typeof first === "string" && first === parsed.args[0] && /^@[A-Za-z0-9_]{1,25}$/u.test(first) ? first.slice(1).toLowerCase() : null;
+  }
   const index = /^args\[([0-9])\]$/u.exec(name);
   if (index) return parsed.args[Number(index[1])] ?? null;
   if (name === "points.balance") return intInRange(ctx.pointsBalance, 0, Number.MAX_SAFE_INTEGER) ? String(ctx.pointsBalance) : null;

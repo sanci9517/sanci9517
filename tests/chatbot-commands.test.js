@@ -242,3 +242,18 @@ test('subcommand family collisions and unsafe capability shapes fail closed rega
  for(const change of [{aliases:['other']},{pointsCost:1},{actionRef:'do-something'},{argumentPolicy:{fields:[]}},{template:'{{args.text}}'},{template:'{{args[0]}}'},{template:'{{random.choice}}'}])invalid(config({}, {commands:[{...sub,...change}]}),'INVALID_SUBCOMMAND');
  invalid(config({}, {commands:[{...sub,trigger:'info K'}]}),'INVALID_TRIGGER');invalid(config({}, {commands:[{...sub,trigger:'info\u00a0rules'}]}),'INVALID_TRIGGER');
 });
+
+
+test('INT-011 BR-03 safe sender roles, full argument count and ASCII mention are event-local',()=>{
+ const t={template:'{{user.roles}} | {{args.count}} | {{args.mention}}'};
+ const good=decide(t,{text:'!help @Mixed_Name one two',badges:['vip','subscriber','vip','admin']},{variables:{'user.roles':'owner','args.count':999,'args.mention':'forged'}});
+ assert.equal(good.status,'ready');assert.equal(good.intent.message,'viewer, subscriber, vip | 3 | mixed_name');
+ const ordinary=decide({template:'{{user.roles}} / {{args.count}}'},{text:'!help'});assert.equal(ordinary.intent.message,'viewer / 0');
+ const owner=decide({template:'{{user.roles}}'},{userId:'123',badges:['moderator','founder']});assert.equal(owner.intent.message,'viewer, owner, moderator, founder');
+ const overTen=decide({template:'{{args.count}}'},{text:'!help 1 2 3 4 5 6 7 8 9 10 11'});assert.equal(overTen.intent.message,'11');
+ for(const text of ['!help','!help name','!help @bad-name','!help @@a','!help @K','!help @'+ 'a'.repeat(26),'!help plain @name'])isReason(decide(t,{text}),'blocked','TEMPLATE_VARIABLE_UNAVAILABLE');
+ for(const e of [{verified:false},{siteId:'other'},{sourceChannelId:'999'}])assert.notEqual(decide(t,{...e,text:'!help @viewer'}).status,'ready');
+ for(const template of ['{{args.count}}','{{args.mention}}'])invalid(config({trigger:'info rules',aliases:[],template}),'INVALID_SUBCOMMAND');
+ invalid(config({template:'{{args.mention}}',argumentPolicy:{fields:[{kind:'word',required:false,maxLength:26}]}}),'INVALID_ARGUMENT_POLICY');
+ assert.equal(decide({template:'{{args.mention}}',argumentPolicy:{fields:[{kind:'word',required:true,maxLength:26}]}},{text:'!help @VIEWER'}).intent.message,'viewer');
+});

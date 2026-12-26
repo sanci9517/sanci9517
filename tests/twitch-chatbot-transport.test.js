@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { verifyTwitchChatbotEventSub, projectTwitchChatbotEventSub } from "../src/core/twitch-chatbot-eventsub.ts";
+import { verifyTwitchChatbotEventSub, projectTwitchChatbotEventSub, sealTwitchChatbotNotification, openTwitchChatbotNotification } from "../src/core/twitch-chatbot-eventsub.ts";
 import { hasTwitchChatbotGrant, sendTwitchChatbotMessage } from "../src/core/twitch-chatbot-sender.ts";
 
 const SECRET = "a".repeat(64);
@@ -179,4 +179,24 @@ test("only complete signed typed fragments project emote counts, never fragment 
  const good=await project(body({event:{message:msg}}));assert.equal(good.event.emoteCount,2);
  const invalid=await project(body({event:{message:{...msg,fragments:[{type:"emote",text:"Kappa",emote:{id:"25"}}]}}}));assert.equal(invalid.event.emoteCount,undefined);
  const malformed=await project(body({event:{message:{...msg,fragments:[{type:"emote",text:msg.text}]}}}));assert.equal(malformed.event.emoteCount,undefined);
+});
+
+
+test("mention proof survives authenticated sealed inbox recovery and old envelopes fail closed",async()=>{
+ const {encryptIntegrationToken}=await import('../src/core/integration-crypto.ts');
+ const {evaluateChatbotCommand}=await import('../src/core/chatbot-commands.ts');
+ const b={...binding,revision:1,acceptedAtMs:NOW,expiresAtMs:NOW+90000};
+ const config={siteId:binding.siteId,platform:'twitch',channelId:binding.broadcasterId,botUserId:binding.botId,revision:1,enabled:true,prefix:'!',commands:[{id:'one',trigger:'parancs',template:'{{args.mention}}'}]};
+ const decide=e=>evaluateChatbotCommand(config,e,{nowMs:NOW,liveStatus:'offline',remainingMessageBudget:1});
+ for(const [text,expected] of [['!parancs @Mixed_Name',true],['!parancs @K',false]]){
+  const message=await verify(body({event:{message:{text}}}));const direct=projectTwitchChatbotEventSub(message,b);assert.equal(direct.event.firstMentionAscii,expected);
+  const sealed=await sealTwitchChatbotNotification(message,b,SECRET);
+  const reopened=projectTwitchChatbotEventSub(await openTwitchChatbotNotification(sealed,b,SECRET,NOW+1),b);assert.deepEqual(reopened.event,direct.event);
+  assert.equal(decide(reopened.event).status,expected?'ready':'blocked');
+  await assert.rejects(openTwitchChatbotNotification(sealed,{...b,siteId:'another-site'},SECRET,NOW+1));
+ }
+ const original=await verify(body({event:{message:{text:'!parancs @K'}}}));const previous=JSON.parse(JSON.stringify(original));delete previous.notification.firstMentionAscii;
+ const oldKey=JSON.stringify(['sanci:chatbot-inbox:v1',SECRET,b.siteId,b.subscriptionId,b.broadcasterId,b.botId,b.callback,b.revision,b.acceptedAtMs,b.expiresAtMs]);
+ const old=await encryptIntegrationToken(oldKey,JSON.stringify(previous));const opened=projectTwitchChatbotEventSub(await openTwitchChatbotNotification(old,b,SECRET,NOW+1),b);
+ assert.equal(opened.event.firstMentionAscii,false);assert.equal(decide(opened.event).status,'blocked');
 });

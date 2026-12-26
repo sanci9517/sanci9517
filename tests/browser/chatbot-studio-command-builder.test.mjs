@@ -27,13 +27,14 @@ async function launch(t){
 test("variable picker inserts at remembered selection, keeps other commands untouched, and previews synthetic/live-only data",async t=>{
  const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
  const card=page.locator(".command-card").first(),reply=card.getByLabel("Válasz",{exact:true}),picker=card.locator(".command-variables");
- await card.locator(".v3-command-open").click();await picker.locator("summary").click();assert.equal(await picker.getByLabel("Válaszba illeszthető adat").locator("option").count(),22);
+ await card.locator(".v3-command-open").click();await picker.locator("summary").click();assert.equal(await picker.getByLabel("Válaszba illeszthető adat").locator("option").count(),25);
  await reply.focus();await reply.evaluate(el=>el.setSelectionRange(6,9));await picker.getByRole("button",{name:"Beillesztés a kurzorhoz"}).click();
  assert.equal(await reply.inputValue(),"Szia, {{user.display_name}}!");assert.equal((await parse()).commands[0].template,"Szia, {{user.display_name}}!");assert.deepEqual((await parse()).commands[1],initial[1]);assert.match(await picker.locator(".command-variable-example").textContent(),/Szia, TesztNéző!/);
  await reply.fill("Most: ");await picker.getByLabel("Válaszba illeszthető adat").selectOption("stream.game");await picker.getByRole("button",{name:"Beillesztés a kurzorhoz"}).click();assert.equal((await parse()).commands[0].template,"Most: {{stream.game}}");assert.match(await picker.locator(".command-variable-example").textContent(),/Tesztjáték/);
  await picker.getByLabel("Minta adásállapota").selectOption("offline");assert.match(await picker.locator(".command-variable-example").textContent(),/Valódi futáskor ilyen esetben nincs válasz/);
  await reply.fill("X {{nem.letezik}}");assert.match(await picker.locator(".command-variable-example").textContent(),/Ismeretlen változó/);
  await reply.fill("{{random.choice}}");await picker.getByLabel("Válaszba illeszthető adat").selectOption("random.choice");assert.match(await picker.textContent(),/2–10 különböző/);assert.match(await picker.locator(".command-variable-example").textContent(),/pizza/);
+ for(const [name,example] of [["user.roles","viewer, moderator"],["args.count","2"],["args.mention","mintanezo"]]){await reply.fill("Eredmény: ");await picker.getByLabel("Válaszba illeszthető adat").selectOption(name);await picker.getByRole("button",{name:"Beillesztés a kurzorhoz"}).click();assert.equal((await parse()).commands[0].template,"Eredmény: {{"+name+"}}");assert.ok((await picker.locator(".command-variable-example").textContent()).includes(example));}
  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });

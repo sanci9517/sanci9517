@@ -42,7 +42,7 @@ export function managedCommandBindingMatches(env:ManagedCommandEnv,r:Pick<Manage
 }
 /** One allowlist for activation, durable decoding and dispatch. Stream
  * evidence is resolved only after durable admission and fenced before send. */
-const MANAGED_COMMAND_VARIABLES=new Set(["user.display_name","args.text","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.uptime","stream.uptime_human"]);
+const MANAGED_COMMAND_VARIABLES=new Set(["user.display_name","user.roles","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.uptime","stream.uptime_human"]);
 export type ManagedDraftIssue=Readonly<{kind:"command"|"timer"|"flow"|"configuration";id?:string;reasons:readonly string[]}>;
 function commandReasons(command:ChatbotCommand,loyaltyEnabled=false,costCommands=false):string[]{
  if(!command.enabled)return [];

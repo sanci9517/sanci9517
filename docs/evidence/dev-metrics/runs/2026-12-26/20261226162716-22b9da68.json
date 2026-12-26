@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226162716-22b9da68",
+  "task": "INT-011-BR-03",
+  "trigger": "manual",
+  "started_at": "2026-12-26T16:27:16.659Z",
+  "finished_at": "2026-12-26T16:31:55.177Z",
+  "wall_seconds": 279,
+  "paused_seconds": 0,
+  "measured_seconds": 279,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "BR-03 local signed command variables and two-Creator tests; release pending",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-chatbot-command-context.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "fb8dd64c9018774cdbf2375290e9be7418f442bc",
+  "finished_revision": "fb8dd64c9018774cdbf2375290e9be7418f442bc",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -8,7 +8,7 @@
  * This module never executes provider variables, reads credentials, accesses
  * the network, mutates the current draft or enables an imported command.
  */
-import { normalizeCommandArgumentPolicy, argumentPolicyTemplateCompatible } from "./admin-chatbot-arguments.js?v=1";
+import { normalizeCommandArgumentPolicy, argumentPolicyTemplateCompatible } from "./admin-chatbot-arguments.js?v=2";
 
 export const MAX_CHATBOT_IMPORT_BYTES = 65536;
 const MAX_COMMANDS = 200;
@@ -320,7 +320,7 @@ const PORTABLE_VERSIONS = [1,2,3];
 const PORTABLE_COMMAND_KEYS = ["trigger","aliases","category","tags","availability","roles","globalCooldownSeconds","userCooldownSeconds","replyMode","template","locale"];
 const PORTABLE_ROLES = ["viewer","owner","moderator","subscriber","vip","founder"];
 const PORTABLE_MOD_ROLES = ["broadcaster","moderator","subscriber","vip","regular"];
-const PORTABLE_VARIABLES = new Set(["user.display_name","args.text","channel.name","site.url","schedule.next","command.count","stream.game","stream.uptime","stream.uptime_human","random.choice","random.dice",...Array.from({length:10},(_,i)=>"args["+i+"]")]);
+const PORTABLE_VARIABLES = new Set(["user.display_name","user.roles","args.text","args.count","args.mention","channel.name","site.url","schedule.next","command.count","stream.game","stream.uptime","stream.uptime_human","random.choice","random.dice",...Array.from({length:10},(_,i)=>"args["+i+"]")]);
 const PORTABLE_RULE_FIELDS = {
   caps:{minLetters:[3,500],minPercent:[50,100]},repetition:{minRun:[3,500]},symbol:{minCharacters:[3,500],minPercent:[50,100]},emote:{minEmotes:[2,500]},
   flood:{windowSeconds:[2,300],minMessages:[2,101]},duplicate:{windowSeconds:[2,300],minMessages:[2,101]},long:{maxCharacters:[1,500]}

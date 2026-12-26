@@ -473,7 +473,7 @@ test("same-account OAuth reconnect fences prior dispatch, pauses release, requir
 });
 
 test("two verified tenants admit colliding logical message/delivery/command IDs, authenticate independently and send to their own channel only",async t=>{
- const f=await setup({command:{template:"Hello {{user.display_name}} {{args[0]}} {{site.url}}"}});
+ const f=await setup({command:{template:"Hello {{user.display_name}} {{args[0]}} {{site.url}} | {{user.roles}} | {{args.count}}"}});
  const {sqlite,env,registration}=f,site="site-other",channel="101",attempt="b".repeat(32);
  Object.assign(env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
  const cipher=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_other");
@@ -484,7 +484,7 @@ test("two verified tenants admit colliding logical message/delivery/command IDs,
  sqlite.prepare("INSERT INTO twitch_managed_registration_challenge_proofs VALUES(?,?,?,?,?,?,?)").run(attempt,site,"sub-2","challenge-delivery-other",2,baseTime+2,baseTime+2);
  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=3,state='pending_verification',subscription_id='sub-2',updated_at_ms=? WHERE attempt_id=?").run(baseTime+3,attempt);
  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=4,state='verified',updated_at_ms=? WHERE attempt_id=?").run(baseTime+4,attempt);
- const compiled=compileDraft({...emptyDraft,commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Other {{user.display_name}} {{args[0]}} {{site.url}}",replyMode:"reply"}]},{siteId:site,channelId:channel,botUserId:"200"},1);
+ const compiled=compileDraft({...emptyDraft,commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Other {{user.display_name}} {{args[0]}} {{site.url}} | {{user.roles}} | {{args.count}}",replyMode:"reply"}]},{siteId:site,channelId:channel,botUserId:"200"},1);
  assert.equal(compiled.ok,true);
  sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)").run(site,JSON.stringify(compiled.draft),baseTime);
  sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run(site,attempt,"sub-2","connection-b",channel,generation,"1","200","client",callback,serializeManagedCommandConfig(compiled.commands,[],null),activatedAt,activatedAt);
@@ -492,11 +492,11 @@ test("two verified tenants admit colliding logical message/delivery/command IDs,
  const calls=stub(t,{onRead:id=>Response.json({data:[id==="sub-2"?{...subscription,id:"sub-2",condition:{broadcaster_user_id:channel,user_id:"200"}}:subscription]})});
  assert.equal((await prepareManagedBotCommandNotification(env,site,await request(registration),now)).code,"invalid");
  assert.equal((await prepareManagedBotCommandNotification(env,"site-default",await request(other),now)).code,"invalid");
- const a=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);
- const b=await prepareManagedBotCommandNotification(env,site,await request(other),now);
+ const a=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{badges:["moderator"]}),now);
+ const b=await prepareManagedBotCommandNotification(env,site,await request(other,{badges:["subscriber"],text:"!hello world extra"}),now);
  assert.equal(a.code,"reserved");assert.equal(b.code,"reserved");assert.equal(calls.length,0);
  await a.dispatch();await b.dispatch();
- assert.deepEqual(calls.filter(c=>c.kind==="send").map(c=>[c.body.broadcaster_id,c.body.sender_id,c.body.message]),[["100","200","Hello Viewer world https://example.test/"],["101","200","Other Viewer world https://other.test/"]]);
+ assert.deepEqual(calls.filter(c=>c.kind==="send").map(c=>[c.body.broadcaster_id,c.body.sender_id,c.body.message]),[["100","200","Hello Viewer world https://example.test/ | viewer, moderator | 1"],["101","200","Other Viewer world https://other.test/ | viewer, subscriber | 2"]]);
  assert.deepEqual(sqlite.prepare("SELECT site_id,command_id,message_id,delivery_id,state FROM twitch_managed_chatbot_command_receipts ORDER BY site_id").all().map(row=>({...row})),[
  {site_id:"site-default",command_id:"greet",message_id:"msg-a",delivery_id:"delivery-a",state:"sent"},
  {site_id:site,command_id:"greet",message_id:"msg-a",delivery_id:"delivery-a",state:"sent"}]);
@@ -579,4 +579,13 @@ test('signed managed exact subcommand uses same resolver: unknown or trailing in
  for(const [i,text] of ['!info','!info missing','!info rules tail','!info\u00a0rules'].entries())assert.equal((await prepareManagedBotCommandNotification(env,'site-default',await request(registration,{text,messageId:'bad-'+i,deliveryId:'bad-delivery-'+i}),now)).code,'ignored');
  assert.equal(receipts(sqlite).length,0);assert.deepEqual(calls,[]);
  const exact=await prepareManagedBotCommandNotification(env,'site-default',await request(registration,{text:'!INFO RULES',messageId:'exact',deliveryId:'exact-delivery'}),now);assert.equal(exact.code,'reserved');assert.deepEqual(calls,[]);await exact.dispatch();await exact.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite)[0].state,'sent');
+});
+
+
+test("managed signed command sends a literal ASCII mention and fails closed for invalid mentions",async t=>{
+ const f=await setup({command:{template:"Target {{args.mention}} / {{args.count}}",globalCooldownSeconds:0,userCooldownSeconds:0}});t.after(()=>f.sqlite.close());
+ const calls=stub(t);const good=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration,{text:"!hello @MixedCase two"}),now);
+ assert.equal(good.code,"reserved");await good.dispatch();assert.equal(sendCount(calls),1);assert.equal(calls.find(x=>x.kind==="send").body.message,"Target mixedcase / 2");
+ const bad=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration,{text:"!hello @K",messageId:"bad-mention",deliveryId:"bad-mention-delivery",when:now+60000}),now+60000);
+ assert.notEqual(bad.code,"reserved");assert.equal(sendCount(calls),1);
 });

@@ -50,6 +50,7 @@ type ChatbotNotification = Readonly<{
   displayName: string;
   login: string | null;
   emoteCount?: number;
+  firstMentionAscii?: boolean;
 }>;
 
 export type VerifiedTwitchChatbotEventSub = ChatbotEventSubIdentity & (
@@ -75,6 +76,7 @@ export type TwitchChatbotInboundEvent = {
   login?: string;
   /** Count derived only from valid signed Twitch message fragments. */
   emoteCount?: number;
+  firstMentionAscii?: boolean;
   occurredAtMs: number;
 };
 export type TwitchChatbotEventSubProjection = ChatbotEventSubIdentity & (
@@ -127,6 +129,14 @@ function boundedText(value: unknown, length: number): string {
   const normalized = value.normalize("NFC");
   if ([...normalized].length > length) invalid();
   return normalized;
+}
+// Only record a boolean for a normalized candidate; retain no additional raw
+// chat text. An old sealed envelope has no proof and fails closed for this
+// newly added variable. This matters for NFC-folding characters such as K.
+const asciiMention = /^@[A-Za-z0-9_]{1,25}$/u;
+const firstArgument = (text:string) => text.trim().split(/\s+/u)[1] ?? "";
+function mentionProof(raw:string,normalized:string):{firstMentionAscii?:boolean}{
+ return asciiMention.test(firstArgument(normalized)) ? {firstMentionAscii:asciiMention.test(firstArgument(raw)) && firstArgument(raw)===firstArgument(normalized)} : {};
 }
 async function boundedBody(request: Request): Promise<Uint8Array<ArrayBuffer>> {
   const sizeError = () => new Error("TWITCH_CHATBOT_EVENTSUB_BODY_TOO_LARGE");
@@ -216,6 +226,7 @@ export async function verifyTwitchChatbotEventSub(request: Request, secret: stri
       userId: matched(event.chatter_user_id, USER_ID),
       messageId: matched(event.message_id, ID),
       text: messageText,
+      ...mentionProof(message.text as string,messageText),
       badges: Object.freeze(badges),
       sourceChannelId,
       displayName: boundedText(event.chatter_user_name, 128),
@@ -245,7 +256,7 @@ export function projectTwitchChatbotEventSub(message: VerifiedTwitchChatbotEvent
     ...identity, kind: "event",
     event: {
       verified: true, siteId: binding.siteId, platform: "twitch", channelId: binding.broadcasterId,
-      messageId: n.messageId, userId: n.userId, text: n.text, badges: [...n.badges],
+      messageId: n.messageId, userId: n.userId, text: n.text, ...(n.firstMentionAscii===undefined?{}:{firstMentionAscii:n.firstMentionAscii}), badges: [...n.badges],
       sourceChannelId: n.sourceChannelId, displayName: n.displayName, ...(n.login !== null ? { login: n.login } : {}), ...(n.emoteCount===undefined?{}:{emoteCount:n.emoteCount}), occurredAtMs: message.occurredAtMs
     }
   };
@@ -272,7 +283,10 @@ export async function openTwitchChatbotNotification(sealed:{ciphertext:string;iv
    !Number.isSafeInteger(decoded.occurredAtMs)||Number(decoded.occurredAtMs)>b.acceptedAtMs+MAX_FUTURE_MS||Number(decoded.occurredAtMs)<b.acceptedAtMs-MAX_AGE_MS)invalid();
  const n=record(decoded.notification);
  if(!Array.isArray(n.badges)||n.badges.length>64)invalid();
- const notification=Object.freeze({userId:matched(n.userId,USER_ID),messageId:matched(n.messageId,ID),text:boundedText(n.text,500),
+ const text=boundedText(n.text,500),mentionCandidate=asciiMention.test(firstArgument(text));
+ if(n.firstMentionAscii!==undefined&&(typeof n.firstMentionAscii!=="boolean"||!mentionCandidate))invalid();
+ const notification=Object.freeze({userId:matched(n.userId,USER_ID),messageId:matched(n.messageId,ID),text,
+  ...(mentionCandidate?{firstMentionAscii:n.firstMentionAscii===true}:{}),
   badges:Object.freeze(n.badges.map(x=>matched(x,BADGE))),sourceChannelId:n.sourceChannelId===null?null:matched(n.sourceChannelId,USER_ID),
   displayName:boundedText(n.displayName,128),login:n.login===null?null:matched(n.login,/^[A-Za-z0-9_]{1,25}$/u),
   ...(n.emoteCount===undefined?{}:{emoteCount:Number.isSafeInteger(n.emoteCount)&&Number(n.emoteCount)>=0&&Number(n.emoteCount)<=500?Number(n.emoteCount):invalid()})});
