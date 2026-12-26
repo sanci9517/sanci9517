@@ -38,7 +38,11 @@ async function fixture(t,width){
    if(saved.publish)published=structuredClone(draft);
    return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(saved.publish)}});
   }
-  if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});
+  if(url.pathname==='/api/public/pages'){
+   // Exercise delayed public hydration after document.load, with no draft writes.
+   await new Promise(resolve=>setTimeout(resolve,200));
+   return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});
+  }
   if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
   if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
   if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id'))return json({ok:true,data:{assets:[{id:assetId,name:'Közös kép.png',mimeType:'image/png',altText:'Médiatár leírás',caption:'Médiatár képaláírás',previewUrl:'/api/admin/media?id='+assetId},{id:candidateAssetId,name:'Képváltozat.png',mimeType:'image/png',altText:'',caption:'',previewUrl:'/api/admin/media?id='+candidateAssetId}],nextCursor:null}});
@@ -60,7 +64,12 @@ async function fixture(t,width){
  await editor.goto(base+'/editor-v2/index.html');await live.goto(base+'/p/test');
  const node=(page,type)=>page.locator(`.creator-node[data-node-id="${ids[type]}"]`);
  const media=(page,type)=>['gallery','carousel'].includes(type)?node(page,type).locator(`.creator-${type}>figure`).first().locator('img'):node(page,type).locator(type==='video'?'video':'img');
- const source=async(page,type)=>(await media(page,type).count())?(await media(page,type).getAttribute(type==='video'?'poster':'src')||''):'';
+ const source=async(page,type)=>{
+  // Public loading is asynchronous after document.load; wait for the authored
+  // node, not for the expected source (an intentionally cleared source is valid).
+  if(page===live)await node(page,type).waitFor({state:'attached'});
+  return (await media(page,type).count())?(await media(page,type).getAttribute(type==='video'?'poster':'src')||''):'';
+ };
  const select=async type=>{await node(editor,type).evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('.inspector-tabs button').nth(1).click();};
  const scope=type=>['gallery','carousel'].includes(type)?editor.locator('.content-repeater fieldset').first():editor.locator('.element-content-controls');
  const field=type=>scope(type).getByRole('textbox',{name:type==='video'?'Külső borítókép címe':'Külső média címe',exact:true});
