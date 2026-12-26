@@ -1,0 +1,13 @@
+{
+  "migrationSha256": "7eb12257b800c98630984a03ffc2bd868dc1324273eb17cc8668266925504856",
+  "schemaExact": true,
+  "correlationColumns": 3,
+  "connectedSites": 1,
+  "legacyOwnedSubscriptions": 0,
+  "retainedNativeEvents": 0,
+  "nativeAttempts": 0,
+  "isolatedWorkerdPasses": 5,
+  "isolatedWorkerdFailures": 0,
+  "liveProviderAcceptance": "open",
+  "ownerApproved": true
+}

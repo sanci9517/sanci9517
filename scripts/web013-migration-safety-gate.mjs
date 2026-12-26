@@ -214,9 +214,15 @@ if(activityConfig.vars?.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY!=="enabled
 const componentHistoryCandidate={"name":"0073_editor_component_revision_history.sql","path":"scripts/pending/0073_editor_component_revision_history.sql","sha256":"1716473e91afc280f9c67d07a49db3a6183717803bcecf64b8a307d1b45008d7"};
 if(createHash("sha256").update(readFileSync(resolve(root,componentHistoryCandidate.path))).digest("hex")!==componentHistoryCandidate.sha256||migrations.includes(componentHistoryCandidate.name)||candidateManifest.some(e=>e.name===componentHistoryCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===componentHistoryCandidate.name))!==JSON.stringify(componentHistoryCandidate))throw new Error("0073 exact verified manual migration mismatch");
 expectedNames.push(componentHistoryCandidate.name);expectedPaths.set(componentHistoryCandidate.name,componentHistoryCandidate.path);
-// 0074 is a verified installed correlation registry; runtime remains gated.
+// 0074 is a verified installed correlation registry; activation requires the
+// separately reviewed stage proof (schema, no legacy subscription conflict,
+// bundled isolation tests) and never certifies live provider acceptance.
 const nativeEventSubCandidate={"name":"0074_twitch_native_eventsub_correlation.sql","path":"scripts/pending/0074_twitch_native_eventsub_correlation.sql","sha256":"7eb12257b800c98630984a03ffc2bd868dc1324273eb17cc8668266925504856"};
-if(createHash("sha256").update(readFileSync(resolve(root,nativeEventSubCandidate.path))).digest("hex")!==nativeEventSubCandidate.sha256||migrations.includes(nativeEventSubCandidate.name)||candidateManifest.some(e=>e.name===nativeEventSubCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===nativeEventSubCandidate.name))!==JSON.stringify(nativeEventSubCandidate)||activityConfig.vars?.TWITCH_EVENTSUB_CORRELATION_READY==="enabled")throw new Error("0074 exact verified manual migration mismatch or runtime gate enabled before independent acceptance");
+if(createHash("sha256").update(readFileSync(resolve(root,nativeEventSubCandidate.path))).digest("hex")!==nativeEventSubCandidate.sha256||migrations.includes(nativeEventSubCandidate.name)||candidateManifest.some(e=>e.name===nativeEventSubCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===nativeEventSubCandidate.name))!==JSON.stringify(nativeEventSubCandidate))throw new Error("0074 exact verified manual migration mismatch");
+if(activityConfig.vars?.TWITCH_EVENTSUB_CORRELATION_READY==="enabled"){
+ const proof=JSON.parse(readFileSync(resolve(root,"scripts/d1/native-eventsub-stage-acceptance.json"),"utf8"));
+ if(proof.migrationSha256!==nativeEventSubCandidate.sha256||proof.schemaExact!==true||proof.correlationColumns!==3||proof.connectedSites!==1||proof.legacyOwnedSubscriptions!==0||proof.retainedNativeEvents!==0||proof.nativeAttempts!==0||proof.isolatedWorkerdPasses!==5||proof.isolatedWorkerdFailures!==0||proof.liveProviderAcceptance!=="open"||proof.ownerApproved!==true||activityConfig.vars?.TWITCH_EVENTSUB_DELIVERY_READY!=="enabled")throw new Error("0074 native correlation independent stage acceptance missing or invalid");
+}
 expectedNames.push(nativeEventSubCandidate.name);expectedPaths.set(nativeEventSubCandidate.name,nativeEventSubCandidate.path);
 const adminUiPreferencesCandidate={"name":"0075_admin_ui_preferences.sql","path":"scripts/pending/0075_admin_ui_preferences.sql","sha256":"28b2413beff80b0d1a1f45a9737e6d0af1abda8aae408dee19567384ec6398b4"};
 const adminUiPreferencesSql=readFileSync(resolve(root,adminUiPreferencesCandidate.path),"utf8");
@@ -396,7 +402,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
 if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073, 0075-0079 stay hash-pinned; 0071-0072 and 0074 are verified manual-only; review administration and explicit opt-in virtual-point commands enabled, native correlation gated. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073, 0075-0079 stay hash-pinned; 0071-0072 and 0074 are verified manual-only; review administration and explicit opt-in virtual-point commands enabled, native correlation requires independent acceptance; 0081 verified manual-only, managed stream effects separately gated. Retention stays manual-only.");
 // Chatbot schema is additive and manually installed; deploy:safe never replays it.
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");
