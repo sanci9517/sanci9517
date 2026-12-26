@@ -51,3 +51,18 @@ test('real mobile typed command authoring both tenants: local preview, exact sna
  for(const x of [a,b]){await x.page.locator('#save').click();await x.page.waitForFunction(()=>!document.getElementById('save').disabled);assert.deepEqual(x.requests,['status','save']);assert.ok(x.saved().commands[0].argumentPolicy);assert.deepEqual(x.errors,[]);}
  await a.open();assert.equal(await a.editor.getByLabel('Maximum (1 000 000)').inputValue(),'10');await b.open();assert.equal(await b.editor.getByLabel('Maximum (1 000 000)').inputValue(),'20');
 });
+
+test('real mobile optional default authoring both shells: exact omission preview, local draft only, no peer change',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const a=await mount(browser,'site-default',false,10),b=await mount(browser,'site-private-b',true,20);
+ for(const [x,v] of [[a,'7'],[b,'17']]){
+  await x.editor.locator('fieldset label').filter({hasText:/^Megadás/}).locator('select').selectOption('false');await x.editor.getByLabel('1. paraméter alapértéke').fill(v);
+  await x.editor.getByLabel('Minta paraméterek').fill('');await x.preview();
+  assert.match(await x.status(),new RegExp('alapértékei: #1: '+v));
+  assert.equal((await x.local()).commands[0].argumentPolicy,undefined);
+ }
+ await a.apply();assert.equal((await a.local()).commands[0].argumentPolicy.fields[0].defaultValue,'7');
+ assert.equal((await b.local()).commands[0].argumentPolicy,undefined);await b.apply();
+ assert.equal((await b.local()).commands[0].argumentPolicy.fields[0].defaultValue,'17');
+ for(const x of [a,b]){assert.deepEqual(x.requests,['status']);assert.equal(x.saved().commands[0].argumentPolicy,undefined);assert.deepEqual(x.errors,[]);}
+});

@@ -586,8 +586,22 @@ test('temporal literal-argument command portable disabled, fixed UTC target excl
  }
 });
 
-test('temporal portable module loads the same argument-policy dialect as both admin shells',async()=>{
+test('portable module loads the same argument-policy dialect as both admin shells',async()=>{
  const fs=await import('node:fs/promises');
  const sources=await Promise.all(['public/admin-chatbot-import.js','public/admin-chatbot.js','public/assets/admin-tenant-chatbot.js'].map(x=>fs.readFile(new URL('../'+x,import.meta.url),'utf8')));
- for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=10-temporal/);
+ for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=11-defaults/);
+});
+
+test('portable v2/v3 preserve explicit bounded typed fallback and reject malformed defaults',async()=>{
+ const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const {createChatbotPortableBundle,previewChatbotPortableImport}=await import('../public/admin-chatbot-import.js');
+ const policy={fields:[{kind:'integer',required:false,min:0,max:10,defaultValue:'7'}]};
+ const source={...structuredClone(emptyDraft),commands:[{id:'one',trigger:'one',template:'Value {{args[0]}}',enabled:true,argumentPolicy:policy}]};
+ for(const version of [2,3]){
+  const result=createChatbotPortableBundle(source,{version});assert.ok(result.ok);assert.deepEqual(result.bundle.commands[0].argumentPolicy,policy);
+  const preview=previewChatbotPortableImport(result.text,structuredClone(emptyDraft));assert.ok(preview.ok);assert.deepEqual(preview.additions.commands[0].argumentPolicy,policy);assert.equal(preview.additions.commands[0].enabled,false);
+  const forged=structuredClone(result.bundle);forged.commands[0].argumentPolicy.fields[0].defaultValue='99';
+  const denied=previewChatbotPortableImport(JSON.stringify(forged),structuredClone(emptyDraft));assert.ok(denied.ok);assert.equal(denied.additions.commands.length,0);
+ }
+ const old=createChatbotPortableBundle(source,{version:1});assert.ok(old.ok);assert.equal(old.bundle.commands.length,0);
 });

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226224244-3892faec",
+  "task": "BR03-optional-defaults-final-verification",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T22:42:44.528Z",
+  "finished_at": "2026-12-26T22:50:26.407Z",
+  "wall_seconds": 462,
+  "paused_seconds": 0,
+  "measured_seconds": 462,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Final pre-coordination gate verification only: bounded optional positional defaults, omitted argument semantics, two creator identities and exact portable transfer.",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-optional-positional-defaults.md"
+  ],
+  "checks": "backend816; Workerd15; browser165+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "0f1fb606f31be73e55a5f3c7573bc4054e33d469",
+  "finished_revision": "0f1fb606f31be73e55a5f3c7573bc4054e33d469",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -7,25 +7,37 @@ const number=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const token=(v,max)=>typeof v==='string'&&v.length<=max*2&&!CONTROL.test(v)&&!/\s/u.test(v)&&!v.startsWith('/')&&[...v.normalize('NFC')].length>=1&&[...v.normalize('NFC')].length<=max?v.normalize('NFC'):null;
 const int=v=>typeof v==='string'&&/^-?(?:0|[1-9][0-9]{0,6})$/u.test(v)&&v!=='-0'?Number(v):null;
 const labels={word:'Szó',integer:'Egész szám',choice:'Választás'};
+const fieldDefault=(f,v)=>{
+ const clean=typeof v==='string'?token(v,80):null;if(!clean||clean.includes('{{')||clean.includes('}}'))return null;
+ if(f.kind==='word')return token(clean,f.maxLength);
+ if(f.kind==='integer'){const n=int(clean);return n!==null&&n>=f.min&&n<=f.max?String(n):null;}
+ return f.values.includes(clean)?clean:null;
+};
 export function normalizeCommandArgumentPolicy(raw){
  if(!exact(raw,['fields'])||!Array.isArray(raw.fields)||raw.fields.length>10)return null;
  const fields=[];let optional=false;
  for(const f of raw.fields){
   if(!record(f)||typeof f.required!=='boolean'||optional&&f.required)return null;
   if(!f.required)optional=true;
-  if(f.kind==='word'&&exact(f,['kind','required','maxLength'])&&number(f.maxLength,1,80)){fields.push({kind:f.kind,required:f.required,maxLength:f.maxLength});continue;}
-  if(f.kind==='integer'&&exact(f,['kind','required','min','max'])&&number(f.min,-1000000,1000000)&&number(f.max,f.min,1000000)){fields.push({kind:f.kind,required:f.required,min:f.min,max:f.max});continue;}
-  if(f.kind==='choice'&&exact(f,['kind','required','values'])&&Array.isArray(f.values)&&f.values.length>=2&&f.values.length<=10){
+  const hasDefault=Object.hasOwn(f,'defaultValue');
+  if(hasDefault&&f.required)return null;
+  const fieldKeys=keys=>exact(f,hasDefault?[...keys,'defaultValue']:keys);
+  let normalized=null;
+  if(f.kind==='word'&&fieldKeys(['kind','required','maxLength'])&&number(f.maxLength,1,80))normalized={kind:f.kind,required:f.required,maxLength:f.maxLength};
+  if(f.kind==='integer'&&fieldKeys(['kind','required','min','max'])&&number(f.min,-1000000,1000000)&&number(f.max,f.min,1000000))normalized={kind:f.kind,required:f.required,min:f.min,max:f.max};
+  if(f.kind==='choice'&&fieldKeys(['kind','required','values'])&&Array.isArray(f.values)&&f.values.length>=2&&f.values.length<=10){
    const values=f.values.map(v=>typeof v==='string'&&!v.includes(',')?token(v,40):null);
-   if(values.every(Boolean)&&new Set(values).size===values.length){fields.push({kind:f.kind,required:f.required,values});continue;}
+   if(values.every(Boolean)&&new Set(values).size===values.length)normalized={kind:f.kind,required:f.required,values};
   }
-  return null;
+  if(!normalized)return null;
+  if(hasDefault){const value=fieldDefault(normalized,f.defaultValue);if(value===null)return null;normalized.defaultValue=value;}
+  fields.push(normalized);
  }
  return {fields};
 }
-/** A template cannot require an optional/not declared positional argument;
- * there is no raw fallback/expression syntax. The viewer random-choice
- * dialect is separate and is not mixed with fixed positional contracts. */
+/** A template references required fields or explicit bounded literal defaults
+ * on optional positional fields. Defaults never create a viewer mention,
+ * alter typed arithmetic operands or rewrite the raw argument count/text. */
 export function argumentPolicyTemplateCompatible(policy,names){
  if(!policy)return false;
  return [...names].every(n=>{
@@ -34,8 +46,14 @@ export function argumentPolicyTemplateCompatible(policy,names){
   if(n==='random.number'||['math.add','math.sub','math.mul','math.div'].includes(n))return policy.fields.length===2&&policy.fields.every(f=>f.kind==='integer'&&f.required);
   if(n==='args.mention')return policy.fields[0]?.required===true;
   const i=/^args\[([0-9])\]$/u.exec(n);
-  return !i||policy.fields[Number(i[1])]?.required===true;
+  if(!i)return true;
+  const f=policy.fields[Number(i[1])];return !!f&&(f.required===true||typeof f.defaultValue==='string');
  });
+}
+export function commandPositionalDefault(policy,index){
+ if(!Number.isInteger(index)||index<0||index>=10)return null;
+ const p=normalizeCommandArgumentPolicy(policy),f=p?.fields[index];
+ return f&&!f.required&&Object.hasOwn(f,'defaultValue')?f.defaultValue:null;
 }
 export function checkCommandArgumentPolicy(raw,argsText){
  const policy=normalizeCommandArgumentPolicy(raw);
@@ -62,7 +80,7 @@ export function commandArgumentSummary(raw){
  const p=normalizeCommandArgumentPolicy(raw);
  if(!p)return 'Nem ellenőrizhető paraméterfeltétel.';
  if(!p.fields.length)return 'Nem fogad paramétert.';
- return p.fields.map((f,i)=>'#'+(i+1)+' '+labels[f.kind]+' ('+(f.required?'kötelező':'opcionális')+')').join(' · ');
+ return p.fields.map((f,i)=>'#'+(i+1)+' '+labels[f.kind]+' ('+(f.required?'kötelező':Object.hasOwn(f,'defaultValue')?'opcionális, alapérték: '+f.defaultValue:'opcionális')+')').join(' · ');
 }
 const knownTemplateNames=new Set(['clock.utc_date','clock.utc_time','clock.utc_iso','clock.unix_seconds','clock.budapest_date','clock.budapest_time','time.until','time.since','user.display_name','user.roles','user.login','user.id','channel.id','command.invoked','commands.public','channel.name','channel.followers','channel.subscribers','args.text','args.count','args.mention','stream.game','stream.title','stream.category_id','stream.uptime','stream.uptime_human','site.url','points.balance','command.count','schedule.next','random.choice','random.dice','random.number','math.add','math.sub','math.mul','math.div','text.repeat','math.round','text.url_encode','text.url_decode']);
 const namesForTemplate=text=>{
@@ -94,10 +112,12 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
   if(enabled.value==='legacy')return undefined;
   if(enabled.value!=='typed')throw Error('Érvénytelen paramétermód.');
   const fieldsRaw=fields.map(f=>f.kind==='word'?{kind:f.kind,required:f.required,maxLength:int(f.maxLength)}:f.kind==='integer'?{kind:f.kind,required:f.required,min:int(f.min),max:int(f.max)}:f.kind==='choice'?{kind:f.kind,required:f.required,values:f.values.split(',').map(v=>v.trim().normalize('NFC'))}:null);
+  fieldsRaw.forEach((f,i)=>{if(f&&!f.required&&fields[i].defaultValue!==undefined&&fields[i].defaultValue!=='')f.defaultValue=fields[i].defaultValue;});
   const p=normalizeCommandArgumentPolicy({fields:fieldsRaw});
   if(!p)throw Error('Érvénytelen paraméterfeltétel. A kötelező mezők legyenek elöl; a számok és egyedi, szóköz nélküli választások a megadott korlátok közé essenek.');
+  if((initial?.command?.pointsCost??0)!==0&&p.fields.some(f=>Object.hasOwn(f,'defaultValue')))throw Error('Pontba kerülő parancsban nem használható elhagyható paraméter alapértékkel.');
   const names=namesForTemplate(initial?.command?.template);if(!names)throw Error('A meglévő válaszsablon nem ellenőrizhető. Előbb javítsd a válaszszöveget.');
-  if(!argumentPolicyTemplateCompatible(p,names))throw Error('A válasz csak létező kötelező {{args[n]}} mezőre hivatkozhat; a véletlen választás külön parancstípus.');
+  if(!argumentPolicyTemplateCompatible(p,names))throw Error('A válasz csak létező kötelező vagy érvényes alapértékkel rendelkező {{args[n]}} mezőre hivatkozhat; a véletlen választás külön parancstípus.');
   return p;
  }
  const preview=button('Paraméterfeltétel előnézete',()=>{
@@ -107,8 +127,9 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
    if(p){
     const commandText=initial.prefix+c.trigger+(example.value.trim()?' '+example.value.trim():'');
     if([...commandText.normalize('NFC')].length>500)throw Error('A teljes mintaparancs túl hosszú (500 karakter).');
-    const r=checkCommandArgumentPolicy(p,example.value);
-    status.textContent=hint(initial.prefix,c.trigger,p)+' · '+(r.ok?'Minta: megfelel a paraméterfeltételnek.':r.reason==='missing'?'Minta: kötelező paraméter hiányzik.':r.reason==='extra'?'Minta: túl sok paraméter.':r.reason==='type'?'Minta: a(z) '+(r.index+1)+'. paraméter típusa vagy tartománya hibás.':'A minta nem ellenőrizhető.')+' A teljes válaszhoz külön szimuláció szükséges.';
+    const r=checkCommandArgumentPolicy(p,example.value), supplied=example.value.trim()?example.value.trim().split(/\s+/u).length:0;
+    const defaults=r.ok?p.fields.slice(supplied).flatMap((f,i)=>Object.hasOwn(f,'defaultValue')?['#'+(supplied+i+1)+': '+f.defaultValue]:[]):[];
+    status.textContent=hint(initial.prefix,c.trigger,p)+' · '+(r.ok?'Minta: megfelel a paraméterfeltételnek.':r.reason==='missing'?'Minta: kötelező paraméter hiányzik.':r.reason==='extra'?'Minta: túl sok paraméter.':r.reason==='type'?'Minta: a(z) '+(r.index+1)+'. paraméter típusa vagy tartománya hibás.':'A minta nem ellenőrizhető.')+(defaults.length?' · Kihagyott paraméterek alapértékei: '+defaults.join(', '):'')+' A teljes válaszhoz külön szimuláció szükséges.';
    }else status.textContent='Szabad paraméterek: nincs típus- vagy darabszám-korlátozás a meglévő parancsértelmezésen túl.';
    pending={policy:p,signature:signature()};commit.disabled=false;
   }catch(e){pending=null;commit.disabled=true;status.textContent=e.message;}
@@ -126,12 +147,13 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
    const item=el('fieldset');item.append(el('legend',(i+1)+'. paraméter · {{args['+i+']}}'));
    const k=select([['word','Szó (szóköz nélkül)'],['integer','Egész szám'],['choice','Választás (pontos egyezés)']],f.kind);
    k.addEventListener('change',()=>{fields[i]=k.value==='integer'?{kind:'integer',required:f.required,min:'0',max:'100'}:k.value==='choice'?{kind:'choice',required:f.required,values:'piros, kék'}:{kind:'word',required:f.required,maxLength:'40'};draw();});
-   const req=select([['true','Kötelező'],['false','Opcionális']],String(f.required));req.addEventListener('change',()=>{f.required=req.value==='true';invalidate();});
+   const req=select([['true','Kötelező'],['false','Opcionális']],String(f.required));req.addEventListener('change',()=>{f.required=req.value==='true';if(f.required)delete f.defaultValue;draw();});
    item.append(label('Típus',k),label('Megadás',req));
    function numberField(title,key){const n=input(f[key],'number');n.addEventListener('input',()=>{f[key]=n.value;invalidate();});item.append(label(title,n));}
    if(f.kind==='word')numberField('Maximális hossz (1–80)', 'maxLength');
    if(f.kind==='integer'){numberField('Minimum (−1 000 000)', 'min');numberField('Maximum (1 000 000)', 'max');}
    if(f.kind==='choice'){const n=input(f.values);n.maxLength=820;n.addEventListener('input',()=>{f.values=n.value;invalidate();});item.append(label('2–10 különböző szó, vesszővel elválasztva',n));}
+   if(!f.required){const d=input(f.defaultValue??'');d.maxLength=160;d.setAttribute('aria-label',(i+1)+'. paraméter alapértéke');d.addEventListener('input',()=>{f.defaultValue=d.value;invalidate();});item.append(label('Alapérték (üresen nincs)',d));}
    item.append(button('Paraméter törlése',()=>{fields.splice(i,1);draw();}));list.append(item);
   });
   invalidate();
@@ -143,7 +165,7 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
   const c=initial?.command;if(!c||c.actionRef!=null||!['chat','reply'].includes(c.replyMode??'chat')||typeof c.template!=='string'){box.textContent='Ez a parancs nem szerkeszthető itt.';return;}
   if(c.argumentPolicy!==undefined){const p=normalizeCommandArgumentPolicy(c.argumentPolicy);if(!p){box.textContent='Ismeretlen paraméterfeltétel; nem írható felül egyszerűsített szerkesztővel.';return;}enabled.value='typed';fields=fromPolicy(p);example.value=commandArgumentSample(p)??'';}
   else{enabled.value='legacy';fields=[];example.value='';}
-  box.replaceChildren(el('p','Legfeljebb 10 különálló szó. A kötelező mezők elöl állnak; az opcionális mezők kihagyhatók, de a válasz nem hivatkozhat rájuk. A többlet paramétereket a bot elutasítja.'),label('Paraméterek módja',enabled),list,add,label('Mesterséges minta (kezdőparancs nélkül)',example),use,preview,commit,status);
+  box.replaceChildren(el('p','Legfeljebb 10 különálló szó. A kötelező mezők elöl állnak; az opcionális mezők kihagyhatók. A válasz csak érvényes, rögzített alapérték esetén hivatkozhat kihagyott mezőre; a néző valódi adatait nem helyettesíti. A többlet paramétereket a bot elutasítja.'),label('Paraméterek módja',enabled),list,add,label('Mesterséges minta (kezdőparancs nélkül)',example),use,preview,commit,status);
   draw();
  });
  root.append(box);return root;

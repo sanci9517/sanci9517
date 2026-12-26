@@ -652,3 +652,37 @@ test('BR-03 actual signed Worker temporal calculations use exact event clock, fi
  for(const tenant of tenants){for(const [i,text] of ['!date 2027-01-01T00:00Z','!elapsed 2026-02-29T00:00Z','!elapsed 2026-03-29T02:30'].entries())assert.equal((await signed(mf,tenant,{text,id:'bad-time-'+i})).status,204);}
  assert.equal(sends.length,4);assert.equal(calls.some(c=>/streams|schedule/u.test(c)),false);assert.equal((await holdRows(db)).length,0);
 });
+
+test('BR-03 actual signed Worker positional default is tenant-local, only on omitted input, never a provider read',{skip:!bundle,timeout:60000},async t=>{
+ const [a,b]=tenants;const calls=[],sends=[];
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ for(const [i,tenant] of tenants.entries()){
+  const draft={...emptyDraft,commands:[{id:'one',trigger:'one',template:'Value {{args[0]}} / {{args.count}}',enabled:true,argumentPolicy:{fields:[{kind:'integer',required:false,min:0,max:20,defaultValue:i?'17':'7'}]}}]};
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ }
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:'!one',id:'same-default'})).status,204);await terminal(db,tenant.site,'same-default','sent');}
+ assert.deepEqual(sends,[['100','Value 7 / 0'],['101','Value 17 / 0']]);
+ assert.equal((await signed(mf,a,{text:'!one 3',id:'explicit'})).status,204);await terminal(db,a.site,'explicit','sent');
+ assert.deepEqual(sends.at(-1),['100','Value 3 / 1']);
+ assert.equal((await signed(mf,b,{text:'!one 999',id:'bad'})).status,204);
+ assert.equal((await signed(mf,b,{text:'!one',id:'same-default'})).status,204);
+ assert.equal(sends.length,3);assert.equal((await holdRows(db)).length,0);
+ assert.ok(calls.every(path=>['GET /oauth2/validate','POST /oauth2/token','GET /helix/eventsub/subscriptions','POST /helix/chat/messages'].includes(path)),calls.join(','));
+});

@@ -44,3 +44,41 @@ test('typed helper bounds and NFC exact choices match compiler',()=>{
  assert.ok(checkCommandArgumentPolicy(p,'é 😻😻').ok); assert.equal(checkCommandArgumentPolicy(p,'é 😻😻😻').reason,'type');
  assert.equal(checkCommandArgumentPolicy(p,'é \u202e').reason,'invalid-policy');
 });
+
+test('optional typed positional default: no-code local preview, bounds, stale apply and exact persisted draft',()=>{
+ const a=fixture('tenant-a',10),b=fixture('tenant-b',20);
+ const preview='Paraméterfeltétel előnézete',apply='Alkalmazás a piszkozatban',sample='Mesterséges minta (kezdőparancs nélkül)';
+ a.set('Megadás','false');a.set('Alapérték (üresen nincs)','11','input');a.set(sample,'','input');a.click(preview);
+ assert.equal(a.button(apply).disabled,true);
+ a.set('Alapérték (üresen nincs)','7','input');a.click(preview);assert.match(walk(a.root).find(n=>n.role==='status').textContent,/alapértékei: #1: 7/);
+ assert.equal(a.state.draft.commands[0].argumentPolicy,undefined);a.click(apply);
+ assert.deepEqual(a.state.draft.commands[0].argumentPolicy,{fields:[{kind:'integer',required:false,min:0,max:10,defaultValue:'7'}]});
+ assert.ok(compileDraft(a.state.draft,syntheticIdentity('tenant-a'),2).ok);a.open();
+ assert.equal(labelField(a.root,'Alapérték (üresen nincs)').value,'7');
+ b.set('Megadás','false');b.set('Alapérték (üresen nincs)','9','input');b.set(sample,'','input');b.click(preview);b.state.snapshot+='changed';b.click(apply);
+ assert.equal(b.state.draft.commands[0].argumentPolicy,undefined);
+});
+
+test('typed defaults must be exact optional field tokens, never invalid or synthetic identities',async()=>{
+ const {compileChatbotConfig,evaluateChatbotCommand}=await import('../src/core/chatbot-commands.ts');
+ const identity={siteId:'site-default',channelId:'100',botUserId:'200'},now=Date.now();
+ const make=(fields,template='{{args[0]}} / {{args.count}} / {{args.text}}',extra={})=>compileChatbotConfig({...identity,platform:'twitch',revision:1,enabled:true,prefix:'!',commands:[{id:'one',trigger:'one',template,argumentPolicy:{fields},...extra}]});
+ const event=text=>({verified:true,...identity,platform:'twitch',userId:'300',messageId:'m',text,badges:[],occurredAtMs:now});
+ const ctx={nowMs:now,liveStatus:'unknown',remainingMessageBudget:1};
+ const value={kind:'integer',required:false,min:0,max:9,defaultValue:'5'};
+ const canonical=make([value]);assert.ok(canonical.ok);
+ assert.equal(evaluateChatbotCommand(canonical.config,event('!one'),ctx).intent.message,'5 / 0 /');
+ assert.equal(evaluateChatbotCommand(canonical.config,event('!one 3'),ctx).intent.message,'3 / 1 / 3');
+ assert.equal(evaluateChatbotCommand(canonical.config,event('!one 99'),ctx).reason,'ARGUMENT_POLICY_DENIED');
+ for(const bad of [{...value,required:true},{...value,defaultValue:'01'},{...value,defaultValue:5},{...value,defaultValue:'10'},{...value,defaultValue:'5 6'}, {...value,defaultValue:'{{args[0]}}'},{...value,defaultValue:''}])assert.equal(make([bad]).ok,false);
+ assert.equal(make([value],'{{args[0]}}',{pointsCost:1}).ok,false);
+ assert.equal(make([{kind:'word',required:false,maxLength:20,defaultValue:'@User'}],'{{args.mention}}').ok,false);
+ assert.equal(make([value,value],'{{math.add}}').ok,false);
+ const multiple=make([{kind:'word',required:true,maxLength:10},{kind:'choice',required:false,values:['piros','kék'],defaultValue:'kék'},value],'{{args[0]}} {{args[1]}} {{args[2]}} / {{args.count}}');assert.ok(multiple.ok);
+ assert.equal(evaluateChatbotCommand(multiple.config,event('!one alma'),ctx).intent.message,'alma kék 5 / 1');
+ assert.equal(evaluateChatbotCommand(multiple.config,event('!one alma piros 8'),ctx).intent.message,'alma piros 8 / 3');
+ assert.equal(evaluateChatbotCommand(multiple.config,event('!one'),ctx).reason,'ARGUMENT_POLICY_DENIED');
+
+ assert.equal(make([{kind:'choice',required:false,values:['piros','kék'],defaultValue:'zöld'}],'{{args[0]}}').ok,false);
+ const text=make([{kind:'choice',required:false,values:['é','szó'],defaultValue:'e\u0301'}],'{{args[0]}}');assert.ok(text.ok);assert.equal(text.config.commands[0].argumentPolicy.fields[0].defaultValue,'é');
+});

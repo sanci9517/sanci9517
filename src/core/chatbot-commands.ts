@@ -10,7 +10,7 @@
 import {CHATBOT_COMMAND_CLOCK_VARIABLES,chatbotCommandClockVariable,resolveChatbotCommandClock} from "./chatbot-command-clock";
 import {CHATBOT_CALCULATION_VARIABLES,isChatbotCalculationVariable,chatbotRandomRange,renderChatbotCalculation} from "./chatbot-calculations";
 import {exactChatbotStreamTitle} from "./chatbot-stream-title";
-import {CHATBOT_TEMPORAL_VARIABLES,normalizeChatbotTimeTarget,renderChatbotTemporal,normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,checkCommandArgumentPolicy,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
+import {CHATBOT_TEMPORAL_VARIABLES,normalizeChatbotTimeTarget,renderChatbotTemporal,commandPositionalDefault,normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,checkCommandArgumentPolicy,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
 const MAX_COMMANDS = 200;
 const MAX_ALIASES = 10;
 const MAX_ARGUMENTS = 10;
@@ -442,7 +442,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
     if(chatbotPublicAggregateVariables(chatbotTemplateVariableNames(template)).length&&(pointsCost!==0||actionRef!==null||replyMode==="none"))fail("INVALID_PUBLIC_AGGREGATE_COMMAND",path+".template");
     const argumentPolicy=item.argumentPolicy===undefined?undefined:normalizeCommandArgumentPolicy(item.argumentPolicy);
     if(item.argumentPolicy!==undefined&&(!argumentPolicy||actionRef!==null||replyMode==="none"||template===null||
-        !argumentPolicyTemplateCompatible(argumentPolicy,chatbotTemplateVariableNames(template))))fail("INVALID_ARGUMENT_POLICY",path+".argumentPolicy");
+        (!argumentPolicyTemplateCompatible(argumentPolicy,chatbotTemplateVariableNames(template))||pointsCost!==0&&argumentPolicy.fields.some(f=>f.defaultValue!==undefined))))fail("INVALID_ARGUMENT_POLICY",path+".argumentPolicy");
     // A subcommand is an exact free reply. The selector token is never
     // interpreted as an argument, points action or executable dependency.
     if(trigger&&chatbotSubcommand(trigger)&&(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.argumentPolicy!==undefined||[...chatbotTemplateVariableNames(template)].some(n=>n.startsWith("args.")||n.startsWith("args[")||n==="random.choice"||isChatbotCalculationVariable(n))))fail("INVALID_SUBCOMMAND",path+".trigger");
@@ -504,7 +504,7 @@ function rolesMatch(predicate: ChatbotRolePredicate, roles: Set<ChatbotRole>): b
     predicate.noneOf.every(role => !roles.has(role));
 }
 
-function templateValue(name: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig,timeTarget?:string): string | null {
+function templateValue(name: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig,timeTarget?:string,argumentPolicy?:CommandArgumentPolicy): string | null {
   if((CHATBOT_TEMPORAL_VARIABLES as readonly string[]).includes(name))return timeTarget&&parsed.argsText!==""?null:renderChatbotTemporal(name,event.occurredAtMs,timeTarget??parsed.argsText);
   if(name==="commands.public")return config&&config.siteId===event.siteId&&config.channelId===event.channelId&&config.platform===event.platform?renderPublicChatbotCommandNames(config):null;
   if (chatbotCommandClockVariable(name)) return resolveChatbotCommandClock(name,event.occurredAtMs);
@@ -526,7 +526,7 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
     return event.firstMentionAscii !== false && typeof first === "string" && first === parsed.args[0] && /^@[A-Za-z0-9_]{1,25}$/u.test(first) ? first.slice(1).toLowerCase() : null;
   }
   const index = /^args\[([0-9])\]$/u.exec(name);
-  if (index) return parsed.args[Number(index[1])] ?? null;
+  if (index) return parsed.args[Number(index[1])] ?? commandPositionalDefault(argumentPolicy,Number(index[1]));
   if (name === "points.balance") return intInRange(ctx.pointsBalance, 0, Number.MAX_SAFE_INTEGER) ? String(ctx.pointsBalance) : null;
   // Only own properties of the trusted context variable dictionary can be
   // substituted. The template is never an object-path expression evaluator.
@@ -562,12 +562,12 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
 }
 type TemplateRenderResult = { ok: true; message: string } | { ok: false; reason: "TEMPLATE_INVALID" | "TEMPLATE_VARIABLE_UNAVAILABLE" | "REPLY_INVALID" };
 /** Single substitution pass. User text that contains {{...}} stays literal. */
-export function renderChatbotTemplate(template: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig,timeTarget?:string): TemplateRenderResult {
+export function renderChatbotTemplate(template: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig,timeTarget?:string,argumentPolicy?:CommandArgumentPolicy): TemplateRenderResult {
   const parts = parseTemplate(template);
   if (parts === null) return { ok: false, reason: "TEMPLATE_INVALID" };
   let output = "";
   for (const part of parts) {
-    const chunk = "literal" in part ? part.literal : templateValue(part.variable, event, parsed, ctx,config,timeTarget);
+    const chunk = "literal" in part ? part.literal : templateValue(part.variable, event, parsed, ctx,config,timeTarget,argumentPolicy);
     if (chunk === null) return { ok: false, reason: "TEMPLATE_VARIABLE_UNAVAILABLE" };
     output += chunk;
     if (output.length > MAX_MESSAGE_CODEPOINTS * 2) return { ok: false, reason: "REPLY_INVALID" };
@@ -644,7 +644,7 @@ export function evaluateChatbotCommand(rawConfig: unknown, event: ChatbotCommand
 
   let message: string | undefined;
   if (command.template !== null && command.replyMode !== "none") {
-    const rendered = renderChatbotTemplate(command.template, event, parsed, ctx,config,command.timeTarget);
+    const rendered = renderChatbotTemplate(command.template, event, parsed, ctx,config,command.timeTarget,command.argumentPolicy);
     if (!rendered.ok) return blocked(rendered.reason);
     message = rendered.message;
   }

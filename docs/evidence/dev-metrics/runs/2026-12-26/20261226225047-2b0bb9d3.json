@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226225047-2b0bb9d3",
+  "task": "BR03-optional-defaults-coordinated-verification",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T22:50:47.026Z",
+  "finished_at": "2026-12-26T22:57:46.395Z",
+  "wall_seconds": 419,
+  "paused_seconds": 0,
+  "measured_seconds": 419,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Coordinated optional positional defaults verification with exact independent Editor and preceding temporal command code.",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-optional-positional-defaults.md"
+  ],
+  "checks": "backend816; Workerd15; browser165+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "985710ff382668ce6edbb19482d3668de429253c",
+  "finished_revision": "f04bb4284d14b356ec6cd5748bf52914dc9ef4c1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
