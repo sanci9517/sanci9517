@@ -9,6 +9,7 @@ test('page revision comparison identifies added, removed and categorized layer c
  const after=doc({root:{id:'root',type:'root',children:['shared','new']},new:{id:'new',type:'image',name:'Új kép',parentId:'root',children:[],props:{}},shared:{id:'shared',type:'text',name:'Cím',parentId:'root',children:[],props:{text:'Új szöveg',backgroundColor:'#fff'}}},2);
  const beforeBytes=JSON.stringify(before),afterBytes=JSON.stringify(after),result=comparePageRevisionDocuments(after,before);
  assert.deepEqual(result.added,['image · Új kép (new)']);assert.deepEqual(result.removed,['text · Régi (old)']);
+ assert.deepEqual(result.addedIds,['new']);assert.deepEqual(result.removedIds,['old']);assert.deepEqual(result.changedIds,['root','shared']);
  assert.deepEqual(result.changed.map(item=>item.label),['root (root)','text · Cím (shared)']);
  assert.deepEqual(result.changed.find(item=>item.label.includes('Cím')).categories,['tartalom','stílus']);
  assert.equal(result.currentCount,3);assert.equal(result.historicalCount,3);

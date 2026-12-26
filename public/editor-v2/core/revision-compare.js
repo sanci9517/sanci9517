@@ -42,11 +42,12 @@ export function comparePageRevisionDocuments(currentDocument,historicalDocument)
  const current=currentDocument?.pages?.[pageId]?.nodes,prior=historicalDocument?.pages?.[pageId]?.nodes;
  if(!current||typeof current!=='object'||!prior||typeof prior!=='object')throw new Error('A kiválasztott mentés oldalrétegei nem ellenőrizhetők.');
  const currentIds=Object.keys(current),priorIds=Object.keys(prior),currentSet=new Set(currentIds),priorSet=new Set(priorIds);
- const added=currentIds.filter(id=>!priorSet.has(id)).map(id=>nodeLabel(current[id],id));
- const removed=priorIds.filter(id=>!currentSet.has(id)).map(id=>nodeLabel(prior[id],id));
+ const addedIds=currentIds.filter(id=>!priorSet.has(id)),removedIds=priorIds.filter(id=>!currentSet.has(id));
+ const added=addedIds.map(id=>nodeLabel(current[id],id));
+ const removed=removedIds.map(id=>nodeLabel(prior[id],id));
  const changed=[];
- for(const id of currentIds){if(!priorSet.has(id))continue;const categories=categoriesFor(prior[id],current[id]);if(categories.length)changed.push({label:nodeLabel(current[id],id),categories});}
+ for(const id of currentIds){if(!priorSet.has(id))continue;const categories=categoriesFor(prior[id],current[id]);if(categories.length)changed.push({id,label:nodeLabel(current[id],id),categories});}
  const pageChanges=categoriesFor(currentDocument.pages[pageId],historicalDocument.pages[pageId],new Set(['id','revision','nodes']));
  const documentChanges=categoriesFor(currentDocument,historicalDocument,new Set(['type','schemaVersion','siteId','activePageId','revision','pages']));
- return {currentCount:currentIds.length,historicalCount:priorIds.length,added,removed,changed,pageChanges:pageChanges.length?[{label:'Oldal beállításai',categories:pageChanges}]:[],documentChanges:documentChanges.length?[{label:'Dokumentum beállításai',categories:documentChanges}]:[]};
+ return {currentCount:currentIds.length,historicalCount:priorIds.length,added,removed,changed,addedIds,removedIds,changedIds:changed.map(item=>item.id),pageChanges:pageChanges.length?[{label:'Oldal beállításai',categories:pageChanges}]:[],documentChanges:documentChanges.length?[{label:'Dokumentum beállításai',categories:documentChanges}]:[]};
 }

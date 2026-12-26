@@ -22,7 +22,7 @@ import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation
 import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
-import {comparePageRevisionDocuments} from './core/revision-compare.js?v=20261226-page-revision-compare-v2';
+import {comparePageRevisionDocuments} from './core/revision-compare.js?v=20261226-page-revision-compare-v3';
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261222-res013-font-registry-v2';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
@@ -164,6 +164,7 @@ let editorBootReady=Promise.resolve(false);let state=null;let pages=[];let verif
 let canvasAlignmentPreferences={...CANVAS_ALIGNMENT_DEFAULTS};
 const canvasAlignmentAccount=createCanvasAlignmentAccountSync({api:(...args)=>api(...args),onChange:next=>{canvasAlignmentPreferences=next;syncCanvasAlignmentControls()},onStatus:message=>{const target=$('#canvasAlignmentStatus');if(target)target.textContent=message},onInvalidated:()=>handleEditorAccountChanged()});
 let canvasAspectRatioLocked=false;
+let revisionCompareHighlights=new Map();let revisionCompareHighlightKey=null;let revisionCompareHighlightPageId=null;
 const PALETTE_RECENT_LIMIT=6;let paletteRecentTypes=[];
 let paletteFavoritesUserId=null;let paletteFavoriteTypes=[];let templateFavoriteIds=[];let recentTemplateIds=[];let customDevicePresets=[];let customDevicePresetsReady=false;let templatePreferencesReady=false;let paletteFavoritesReady=false;let accountWorkspaceReady=false;let accountWorkspaceCachePresent=false;let accountWorkspaceTimer=null;let accountLayerTreeTimer=null;let accountPreferenceWrite=Promise.resolve();let pendingAccountViewport=null;let accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0};let accountPreferenceConflicts=new Set();
 const $=s=>document.querySelector(s);const canvas=$('#canvas');const inspector=$('#inspectorBody');
@@ -4881,6 +4882,27 @@ function showStaleUnsupportedPublishResponse(){
   $('#leftPanelLayers')?.querySelectorAll('[data-recovery-kind="unsupported-node"]').forEach(note=>note.remove());
   setStatus('A piszkozat a publikálási kérés óta módosult. A szerver az elküldött korábbi változatot utasította el; ellenőrizd a mostani piszkozatot, majd külön próbáld újra a publikálást.');
 }
+function clearRevisionCompareHighlights(){
+ revisionCompareHighlights.clear();revisionCompareHighlightKey=null;revisionCompareHighlightPageId=null;
+ canvas?.querySelectorAll('.node[data-revision-compare-change]').forEach(node=>{delete node.dataset.revisionCompareChange;node.querySelector('[data-revision-compare-badge]')?.remove()});
+}
+function paintRevisionCompareHighlights(root=canvas){
+ if(revisionCompareHighlights.size&&(revisionCompareHighlightPageId!==state?.document?.activePageId||revisionCompareHighlightKey!==JSON.stringify(state?.document??null))){clearRevisionCompareHighlights();return}
+ if(!root||!revisionCompareHighlights.size)return;
+ for(const node of root.querySelectorAll('.node[data-node-id]')){const kind=revisionCompareHighlights.get(node.dataset.nodeId);if(!kind)continue;node.dataset.revisionCompareChange=kind;const badge=document.createElement('span');badge.className='revision-compare-badge';badge.dataset.revisionCompareBadge='1';badge.setAttribute('aria-hidden','true');badge.textContent=kind==='added'?'Új':'Módosult';node.querySelector('.node-head')?.append(badge)}
+}
+function setRevisionCompareHighlights(diff,pageId=page()?.id){
+ clearRevisionCompareHighlights();if(!diff||!pageId)return;
+ for(const id of diff.addedIds||[])revisionCompareHighlights.set(id,'added');
+ for(const id of diff.changedIds||[])revisionCompareHighlights.set(id,'changed');
+ if(!revisionCompareHighlights.size)return;
+ revisionCompareHighlightPageId=pageId;revisionCompareHighlightKey=JSON.stringify(state?.document??null);paintRevisionCompareHighlights();
+ queueMicrotask(()=>{const root=$('#revisionCompare');if(root&&!root.hidden&&!root.querySelector('.revision-compare-overlay-note'))appendRevisionCompareOverlayNote(root,true)});
+ return true;
+}
+function appendRevisionCompareOverlayNote(root,applied){
+ const note=document.createElement('p');note.className='revision-compare-overlay-note';note.setAttribute('role','status');note.textContent=applied?'Vászonjelölés: zöld keret = új réteg, borostyán keret = módosult réteg. Az eltávolított elemek az összehasonlító listában láthatók.':'Vászonjelölés csak a jelenlegi piszkozat és a legfrissebb mentés összevetésénél használható.';root.append(note);
+}
 function renderRevisionPanel(){
  const root=$('#revisionList');if(!root)return;const comparison=$('#revisionCompare');if(revisionCompareDocumentKey&&(revisionComparePageId!==page()?.id||revisionCompareDocumentKey!==JSON.stringify(state?.document??null))){revisionCompareRequestSequence++;revisionCompareDocumentKey=null;revisionComparePageId=null;if(comparison){comparison.hidden=true;comparison.replaceChildren()}}
  root.replaceChildren();
@@ -4892,11 +4914,11 @@ function revisionCompareList(label,items){if(!items.length)return null;const sec
 async function compareRevision(version){
  const editor=state,pageId=page()?.id,scope=loadedEditorScopes.get(editor),root=$('#revisionCompare');if(!editor||!pageId||!scope||!root||!Number.isSafeInteger(version)||version<1)return;
  if(!flushLayerRename()||!commitActiveInspectorControl()||inspectorValidationError()||flushRichTextDraft?.()===false)return;
-  const request=++revisionCompareRequestSequence;root.hidden=false;root.replaceChildren();const loading=document.createElement('p');loading.textContent=`v${version} összehasonlítása a jelenlegi piszkozattal…`;root.append(loading);
+  clearRevisionCompareHighlights();const request=++revisionCompareRequestSequence;root.hidden=false;root.replaceChildren();const loading=document.createElement('p');loading.textContent=`v${version} összehasonlítása a jelenlegi piszkozattal…`;root.append(loading);
  try{
   const result=await api(`/api/admin/editor?pageId=${encodeURIComponent(pageId)}&revision=${encodeURIComponent(version)}`,{cache:'no-store',persistence:true});if(request!==revisionCompareRequestSequence||state!==editor||page()?.id!==pageId)return;
   const data=result?.data;if(data?.pageId!==pageId||data?.version!==version||data?.ownerUserId!==scope.ownerUserId||!canonical(data.document,pageId)||data.document.siteId!==editor.document.siteId)throw new Error('Az összehasonlítás válasza nem egyezik az aktuális fiókkal, oldallal és verzióval.');
-  const diff=comparePageRevisionDocuments(editor.document,data.document);root.replaceChildren();const heading=document.createElement('strong');heading.textContent=`v${version} mentés ↔ jelenlegi piszkozat (v${editor.persistence.lastSavedRevision}${editor.persistence.dirty?' · nem mentett helyi módosításokkal':''})`;const summary=document.createElement('p');summary.textContent=`Rétegek: ${diff.historicalCount} → ${diff.currentCount}. Hozzáadva: ${diff.added.length}; eltávolítva: ${diff.removed.length}; módosítva: ${diff.changed.length}.`;root.append(heading,summary);
+  const diff=comparePageRevisionDocuments(editor.document,data.document);setRevisionCompareHighlights(diff,pageId);root.replaceChildren();const heading=document.createElement('strong');heading.textContent=`v${version} mentés ↔ jelenlegi piszkozat (v${editor.persistence.lastSavedRevision}${editor.persistence.dirty?' · nem mentett helyi módosításokkal':''})`;const summary=document.createElement('p');summary.textContent=`Rétegek: ${diff.historicalCount} → ${diff.currentCount}. Hozzáadva: ${diff.added.length}; eltávolítva: ${diff.removed.length}; módosítva: ${diff.changed.length}.`;root.append(heading,summary);
   for(const section of [revisionCompareList('Oldal/dokumentum eltérések',[...diff.pageChanges,...diff.documentChanges]),revisionCompareList('Új rétegek',diff.added),revisionCompareList('Eltávolított rétegek',diff.removed),revisionCompareList('Módosított rétegek',diff.changed)])if(section)root.append(section);
   if(!diff.pageChanges.length&&!diff.documentChanges.length&&!diff.added.length&&!diff.removed.length&&!diff.changed.length){const same=document.createElement('p');same.textContent='A rétegek és beállításaik megegyeznek.';root.append(same)}const note=document.createElement('small');note.textContent='Csak összehasonlítás: nem ment, nem állít vissza és nem publikál. A publikus oldal változatlan.';root.append(note);revisionCompareDocumentKey=JSON.stringify(editor.document);revisionComparePageId=pageId;
  }catch(error){if(request!==revisionCompareRequestSequence||state!==editor)return;root.replaceChildren();const message=document.createElement('p');message.textContent=`Az összehasonlítás nem tölthető be: ${error.message}`;root.append(message)}
@@ -4904,11 +4926,11 @@ async function compareRevision(version){
 async function compareRevisionPair(newerVersion,olderVersion){
  const editor=state,pageId=page()?.id,scope=loadedEditorScopes.get(editor),root=$('#revisionCompare');if(!editor||!pageId||!scope||!root||!Number.isSafeInteger(newerVersion)||!Number.isSafeInteger(olderVersion)||newerVersion<=olderVersion||olderVersion<1)return;
  if(!flushLayerRename()||!commitActiveInspectorControl()||inspectorValidationError()||flushRichTextDraft?.()===false)return;
- const request=++revisionCompareRequestSequence;root.hidden=false;root.replaceChildren();const loading=document.createElement('p');loading.textContent=`v${newerVersion} és v${olderVersion} mentés összehasonlítása…`;root.append(loading);
+ clearRevisionCompareHighlights();const request=++revisionCompareRequestSequence;root.hidden=false;root.replaceChildren();const loading=document.createElement('p');loading.textContent=`v${newerVersion} és v${olderVersion} mentés összehasonlítása…`;root.append(loading);
  try{
   const [newerResponse,olderResponse]=await Promise.all([newerVersion,olderVersion].map(version=>api(`/api/admin/editor?pageId=${encodeURIComponent(pageId)}&revision=${encodeURIComponent(version)}`,{cache:'no-store',persistence:true})));if(request!==revisionCompareRequestSequence||state!==editor||page()?.id!==pageId)return;
   const snapshots=[newerResponse?.data,olderResponse?.data];for(let index=0;index<snapshots.length;index++){const data=snapshots[index],version=index===0?newerVersion:olderVersion;if(data?.pageId!==pageId||data?.version!==version||data?.ownerUserId!==scope.ownerUserId||!canonical(data.document,pageId)||data.document.siteId!==editor.document.siteId)throw new Error('Az összehasonlítás válasza nem egyezik az aktuális fiókkal, oldallal és mentéssel.')}
-  const diff=comparePageRevisionDocuments(snapshots[0].document,snapshots[1].document);root.replaceChildren();const heading=document.createElement('strong');heading.textContent=`v${newerVersion} mentés ↔ v${olderVersion} mentés`;const summary=document.createElement('p');summary.textContent=`Rétegek: ${diff.historicalCount} → ${diff.currentCount}. Hozzáadva: ${diff.added.length}; eltávolítva: ${diff.removed.length}; módosítva: ${diff.changed.length}.`;root.append(heading,summary);
+  const diff=comparePageRevisionDocuments(snapshots[0].document,snapshots[1].document),canvasMarked=setRevisionCompareHighlights(newerVersion===editor.persistence.lastSavedRevision&&!editor.persistence.dirty?diff:null,pageId);root.replaceChildren();const heading=document.createElement('strong');heading.textContent=`v${newerVersion} mentés ↔ v${olderVersion} mentés`;const summary=document.createElement('p');summary.textContent=`Rétegek: ${diff.historicalCount} → ${diff.currentCount}. Hozzáadva: ${diff.added.length}; eltávolítva: ${diff.removed.length}; módosítva: ${diff.changed.length}.`;root.append(heading,summary);if(!canvasMarked)appendRevisionCompareOverlayNote(root,false);
   for(const section of [revisionCompareList('Oldal/dokumentum eltérések',[...diff.pageChanges,...diff.documentChanges]),revisionCompareList('Új rétegek',diff.added),revisionCompareList('Eltávolított rétegek',diff.removed),revisionCompareList('Módosított rétegek',diff.changed)])if(section)root.append(section);
   if(!diff.pageChanges.length&&!diff.documentChanges.length&&!diff.added.length&&!diff.removed.length&&!diff.changed.length){const same=document.createElement('p');same.textContent='A két mentés rétegei és beállításai megegyeznek.';root.append(same)}const note=document.createElement('small');note.textContent='Csak összehasonlítás: nem ment, nem állít vissza és nem publikál. A publikus oldal változatlan.';root.append(note);revisionCompareDocumentKey=JSON.stringify(editor.document);revisionComparePageId=pageId;
  }catch(error){if(request!==revisionCompareRequestSequence||state!==editor)return;root.replaceChildren();const message=document.createElement('p');message.textContent=`Az összehasonlítás nem tölthető be: ${error.message}`;root.append(message)}
@@ -4916,11 +4938,11 @@ async function compareRevisionPair(newerVersion,olderVersion){
 async function comparePublishedRevision(){
  const editor=state,pageId=page()?.id,scope=loadedEditorScopes.get(editor),root=$('#revisionCompare');if(!editor||!pageId||!scope||!root||!pages.find(item=>item.id===pageId)?.isPublished)return;
  if(!flushLayerRename()||!commitActiveInspectorControl()||inspectorValidationError()||flushRichTextDraft?.()===false)return;
- const request=++revisionCompareRequestSequence;root.hidden=false;root.replaceChildren();const loading=document.createElement('p');loading.textContent='A piszkozat és a legutóbbi publikált verzió összehasonlítása…';root.append(loading);
+ clearRevisionCompareHighlights();const request=++revisionCompareRequestSequence;root.hidden=false;root.replaceChildren();const loading=document.createElement('p');loading.textContent='A piszkozat és a legutóbbi publikált verzió összehasonlítása…';root.append(loading);
  try{
   const result=await api(`/api/admin/editor?pageId=${encodeURIComponent(pageId)}&comparePublished=1`,{cache:'no-store',persistence:true});if(request!==revisionCompareRequestSequence||state!==editor||page()?.id!==pageId)return;
   const data=result?.data;if(data?.pageId!==pageId||data?.ownerUserId!==scope.ownerUserId||typeof data.publishedRevisionId!=='string'||!canonical(data.publishedDocument,pageId)||data.publishedDocument.siteId!==editor.document.siteId||data.publishedDocument.revision<1)throw new Error('Az összehasonlítás válasza nem egyezik az aktuális fiókkal, oldallal és publikált verzióval.');
-  const diff=comparePageRevisionDocuments(editor.document,data.publishedDocument);root.replaceChildren();const heading=document.createElement('strong');heading.textContent=`Publikált v${data.publishedDocument.revision} ↔ jelenlegi piszkozat (v${editor.persistence.lastSavedRevision}${editor.persistence.dirty?' · nem mentett helyi módosításokkal':''})`;const summary=document.createElement('p');summary.textContent=`Rétegek: ${diff.historicalCount} → ${diff.currentCount}. Hozzáadva: ${diff.added.length}; eltávolítva: ${diff.removed.length}; módosítva: ${diff.changed.length}.`;root.append(heading,summary);
+  const diff=comparePageRevisionDocuments(editor.document,data.publishedDocument);setRevisionCompareHighlights(diff,pageId);root.replaceChildren();const heading=document.createElement('strong');heading.textContent=`Publikált v${data.publishedDocument.revision} ↔ jelenlegi piszkozat (v${editor.persistence.lastSavedRevision}${editor.persistence.dirty?' · nem mentett helyi módosításokkal':''})`;const summary=document.createElement('p');summary.textContent=`Rétegek: ${diff.historicalCount} → ${diff.currentCount}. Hozzáadva: ${diff.added.length}; eltávolítva: ${diff.removed.length}; módosítva: ${diff.changed.length}.`;root.append(heading,summary);
   for(const section of [revisionCompareList('Oldal/dokumentum eltérések',[...diff.pageChanges,...diff.documentChanges]),revisionCompareList('Új rétegek',diff.added),revisionCompareList('Eltávolított rétegek',diff.removed),revisionCompareList('Módosított rétegek',diff.changed)])if(section)root.append(section);
   if(!diff.pageChanges.length&&!diff.documentChanges.length&&!diff.added.length&&!diff.removed.length&&!diff.changed.length){const same=document.createElement('p');same.textContent='A piszkozat és a publikált oldal rétegei és beállításai megegyeznek.';root.append(same)}const note=document.createElement('small');note.textContent='Csak összehasonlítás: nem ment, nem állít vissza és nem publikál. A publikus oldal változatlan.';root.append(note);revisionCompareDocumentKey=JSON.stringify(editor.document);revisionComparePageId=pageId;
  }catch(error){if(request!==revisionCompareRequestSequence||state!==editor)return;root.replaceChildren();const message=document.createElement('p');message.textContent=`Az összehasonlítás nem tölthető be: ${error.message}`;root.append(message)}
@@ -4942,6 +4964,7 @@ function focusScheduleNode(){
   return true;
 }
 function render(){
+  queueMicrotask(()=>paintRevisionCompareHighlights());
   queueLocalCrashSnapshot();
   if(!flushLayerRename()||flushRichTextDraft?.()===false)return false;
   if(inlineEditingId&&state?.selection?.primaryId!==inlineEditingId)inlineEditingId=null;
