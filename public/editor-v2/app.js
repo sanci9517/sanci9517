@@ -5980,6 +5980,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  canvas.addEventListener('click',event=>{if(event.target.closest?.('.canvas-viewport-resize,.canvas-viewport-height-resize')){event.preventDefault();event.stopPropagation()}});
  canvas.addEventListener('keydown',event=>{
    const handle=event.target.closest?.('.canvas-viewport-resize,.canvas-viewport-height-resize');if(!handle)return;
+   if(event.key==='Escape'&&canvasResizeDrag?.handle===handle){event.preventDefault();event.stopPropagation();finishCanvasResize(handle,canvasResizeDrag,{cancelled:true});return}
    const axis=handle.classList.contains('canvas-viewport-height-resize')?'height':'width',positive=axis==='width'?['ArrowRight','PageUp'].includes(event.key):['ArrowDown','PageDown'].includes(event.key);
    const validKeys=axis==='width'?['ArrowLeft','ArrowRight','Home','End','PageDown','PageUp']:['ArrowUp','ArrowDown','Home','End','PageDown','PageUp'];if(!validKeys.includes(event.key))return;
    event.preventDefault();event.stopPropagation();
