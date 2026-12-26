@@ -40,6 +40,7 @@
     indicator.textContent=!loaded?'Nincs ellenőrzött mentett állapot.':dirty()?'Nincs mentve · az éles kiadás változatlan':revision?'Mentve · '+revision+'. piszkozatverzió · az aktiválás külön lépés':'Még nincs mentett kiadás';
     for(const id of ['save','tenant-prefix','draft'])$(id).disabled=!loaded||busy;
     $('reload').disabled=busy;
+    if(window.ChatbotManagedCommandFlow){const pairFields=$('managed-command-flow-fields');if(pairFields)pairFields.disabled=!loaded||busy;}
     $('tenant-compare-commands').disabled=!loaded||busy;
     for(const id of ['tenant-command-trigger','tenant-command-template','tenant-command-category','tenant-command-tags','tenant-command-aliases','tenant-command-availability','tenant-command-reply-mode','tenant-command-global-cooldown','tenant-command-user-cooldown','tenant-command-owner-bypass','tenant-command-variable','tenant-command-insert-variable','tenant-add-command','tenant-cancel-command','tenant-command-open',...commandRoleInputs])$(id).disabled=!loaded||busy||!commandEditable;
     syncCostCommands();
@@ -825,7 +826,7 @@
         card.append(element('p',commandAvailability[p.availability]+' · '+(p.replyMode==='reply'?'Válasz az eredeti üzenetre':'Chatüzenet')+' · '+p.globalCooldownSeconds+' mp / nézőnként '+p.userCooldownSeconds+' mp'));
         for(const [key,label] of [['anyOf','Legalább egy'],['allOf','Mind'],['noneOf','Kizárva']])if(p.roles[key].length)card.append(element('p',label+': '+p.roles[key].map(r=>commandRoleNames[r]).join(', ')));
         if(p.roles.ownerBypass)card.append(element('p','Kifejezett csatornatulajdonosi szerepkör-kivétel'));
-      }else card.append(element('p','Haladó parancs · csak a teljes JSON-konfigurációban szerkeszthető.'));
+      }else card.append(element('p',c.replyMode==='none'&&typeof c.actionRef==='string'&&c.actionRef.startsWith('flow:')&&d.flows?.some(f=>'flow:'+f.id===c.actionRef&&f.trigger?.kind==='chat.command'&&f.trigger.reference===c.id)?'Kapcsolt feltételes parancs · a GYIK / feltételes chatparancs részen szerkeszthető.':'Haladó parancs · csak a teljes JSON-konfigurációban szerkeszthető.'));
       if(p&&commandArgumentUi&&!isSubcommand(p.trigger)){
         if(c.argumentPolicy!==undefined)card.append(element('p',commandArgumentUi.commandArgumentSummary(c.argumentPolicy)));
         card.append(commandArgumentUi.mountCommandArgumentEditor(document,{context:()=>argumentContext(c.id),apply:(initial,policy)=>applyArgumentPolicy(c.id,initial,policy),notify:notice}));
@@ -851,8 +852,9 @@
     showCount('timer',shown,d.timers.length,'Még nincs időzítő.');
   }
   function render(){
-    let d;try{d=readDraft();}catch(e){commandFacets({commands:[]});for(const kind of ['command','timer','faq']){$('tenant-'+kind+'-list').textContent=e.message;$('tenant-'+kind+'-count').textContent='';}$('tenant-loyalty-summary').textContent=e.message;$('tenant-mod-list').replaceChildren();$('tenant-mod-count').textContent='';$('tenant-mod-summary').textContent=e.message;$('tenant-mod-allow-users').value='';$('tenant-mod-regular-users').value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=commandEditable=false;clearEdit();clearTimerEdit();clearModEdit();return;}
+    let d;try{d=readDraft();}catch(e){$('tenant-managed-command-flow')?.replaceChildren();commandFacets({commands:[]});for(const kind of ['command','timer','faq']){$('tenant-'+kind+'-list').textContent=e.message;$('tenant-'+kind+'-count').textContent='';}$('tenant-loyalty-summary').textContent=e.message;$('tenant-mod-list').replaceChildren();$('tenant-mod-count').textContent='';$('tenant-mod-summary').textContent=e.message;$('tenant-mod-allow-users').value='';$('tenant-mod-regular-users').value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=commandEditable=false;clearEdit();clearTimerEdit();clearModEdit();return;}
     renderFaq(d);renderLoyalty(d);renderModeration(d);renderCommands(d);renderTimers(d);$('tenant-prefix').value=d.prefix;
+    const pairHost=$('tenant-managed-command-flow');if(pairHost&&window.ChatbotManagedCommandFlow)window.ChatbotManagedCommandFlow.mount(pairHost,{read:readDraft,ready:()=>loaded&&!busy,apply:(next,message)=>{updateDraft(next);notice(message);}});
   }
   function renderConnection(){
     const c=state?.broadcaster;
@@ -866,6 +868,7 @@
   // private projections (including local form copies) rather than leaving a
   // revoked admin with a stale, apparently usable editor.
   function invalidateWorkspace(){
+    $('tenant-managed-command-flow')?.replaceChildren();
     viewerReleaseEpoch++;loaded=false;state=null;revision=0;snapshot='';editor.value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=commandEditable=false;
     commandCompatibility=null;starterUi?.invalidate('A jogosultság nem igazolható.');communityQueueUi?.invalidate('A jogosultság nem igazolható.');commandFacets({commands:[]});$('tenant-command-sort').value='draft';clearImport('A jogosultság nem igazolható.',true);clearModerationSample('A jogosultság nem igazolható.');$('tenant-reward-management').dataset.available='false';$('tenant-reward-management').dataset.revision='';document.dispatchEvent(new CustomEvent('chatbot-workspace-invalidated'));clearSearch();clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();$('tenant-mod-allow-form').reset();$('tenant-mod-regular-form').reset();$('tenant-loyalty-form').reset();
     $('tenant-prefix').value='';$('tenant-sim-message').value='';$('tenant-sim-result').textContent='Nincs igazolt szimuláció.';

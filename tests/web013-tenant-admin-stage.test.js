@@ -48,7 +48,7 @@ async function fixture(t){
  let assetCalls=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'a.example.test':'site-a','a2.example.test':'site-a','b.example.test':'site-b','pending.example.test':'site-a'}),
  DB:{beforeBatch:null,prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){if(sql.startsWith("INSERT INTO site_twitch_connections")&&env.DB.beforeConnectionWrite){const hook=env.DB.beforeConnectionWrite;env.DB.beforeConnectionWrite=null;hook();}return this._run();},_run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){if(this.beforeBatch){const hook=this.beforeBatch;this.beforeBatch=null;hook();}db.exec('BEGIN');try{const results=stmts.map(s=>s._run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}},
- ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html','/admin-tenant-twitch.html','/admin-chatbot.css','/admin-managed-bot-registration.js','/admin-chatbot-health.js','/admin-chatbot-import.js','/assets/admin-chatbot-timer-preview.js','/admin-chatbot-presets.js','/admin-chatbot-arguments.js','/admin-chatbot-community.js','/assets/admin-chatbot-moderation-preview.js'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
+ ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html','/admin-tenant-twitch.html','/admin-chatbot.css','/admin-managed-bot-registration.js','/admin-chatbot-health.js','/admin-chatbot-import.js','/assets/admin-chatbot-timer-preview.js','/admin-chatbot-presets.js','/admin-chatbot-arguments.js','/admin-chatbot-community.js','/assets/admin-chatbot-moderation-preview.js','/assets/admin-chatbot-command-flow.js'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
  const fetch=(host,path,who='',method='GET',body,headers={})=>worker.fetch(new Request(host+path,{method,headers:{...(who?{Cookie:'sanci9517_session='+tokens[who]}:{}),...(method==='GET'?{}:{Origin:host,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
  return {env,db,fetch,assetCalls,tokens};
 }
@@ -143,7 +143,7 @@ test("managed chatbot is an exact independently staged tenant surface, auth and 
  }
  const shell=await fetch(a,"/admin/chatbot","alice");assert.equal(shell.status,200);assert.equal(shell.headers.get("Cache-Control"),"private, no-store");
  assert.doesNotMatch(await shell.text(),/SANCI9517|Bob-only|__TENANT_SITE_NAME__/);
- for(const asset of ["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/admin-chatbot-community.js","/assets/admin-chatbot-moderation-preview.js"]){
+ for(const asset of ["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/admin-chatbot-community.js","/assets/admin-chatbot-moderation-preview.js","/assets/admin-chatbot-command-flow.js"]){
   const res=await fetch(a,asset+"?v=12","alice");assert.equal(res.status,200,asset);
   assert.equal(await res.text(),file("public"+asset));
   assert.equal((await fetch(a,asset,"alice","POST",{})).status,403);
@@ -152,7 +152,7 @@ test("managed chatbot is an exact independently staged tenant surface, auth and 
  assert.equal((await fetch(a,"/admin-chatbot-import.js?v=1","alice","HEAD")).status,200);
  assert.equal((await fetch(b,"/assets/admin-chatbot-timer-preview.js?v=1","bob")).status,200);
  assert.equal((await fetch(a,"/assets/admin-chatbot-timer-preview.js?v=1","alice","HEAD")).status,200);
- for(const asset of ["/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/admin-chatbot-community.js","/assets/admin-chatbot-moderation-preview.js"])for(const [host,user] of [[a,"alice"],[b,"bob"]]){
+ for(const asset of ["/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/admin-chatbot-community.js","/assets/admin-chatbot-moderation-preview.js","/assets/admin-chatbot-command-flow.js"])for(const [host,user] of [[a,"alice"],[b,"bob"]]){
   assert.equal((await fetch(host,asset+"?v=1",user)).status,200);assert.equal((await fetch(host,asset+"?v=1",user,"HEAD")).status,200);assert.equal((await fetch(host,asset,user,"POST",{})).status,403);
   env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY="disabled";assert.equal((await fetch(host,asset,user)).status,403);assert.equal((await fetch(host,asset,user,"HEAD")).status,403);env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY="enabled";
  }

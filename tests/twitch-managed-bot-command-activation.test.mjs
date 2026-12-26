@@ -1,3 +1,4 @@
+import {decodeManagedCommandConfig} from "../src/core/twitch-managed-bot-keyword-replies.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
@@ -783,4 +784,33 @@ test("stored managed health explains setup and local release per tenant without 
  // A missing reviewed schema must never be treated as ready/not registered.
  f.sqlite.exec("DROP TABLE twitch_managed_chatbot_command_activations");
  assert.equal((await read()).reason,"storage_unavailable");
+});
+
+test("managed command graph requires exact action-only opt-in and rejects conflicting or unsupported paths",async t=>{
+ const f=await ready(t),before=f.calls.length;
+ const base=command({replyMode:"none",template:null,actionRef:"flow:conditional"});
+ const graph={schemaVersion:1,id:"conditional",enabled:true,trigger:{kind:"chat.command",reference:"hello"},entry:"reply",nodes:[{id:"reply",kind:"action",action:{kind:"chat.reply",text:"Hello"}}],edges:[]};
+ const rejected=[
+  {commands:[command()],flows:[graph]},
+  {commands:[base],flows:[]},
+  {commands:[{...base,actionRef:"flow:other"}],flows:[graph]},
+  {commands:[{...base,pointsCost:1}],flows:[graph]},
+  {commands:[{...base,availability:"live"}],flows:[graph]},
+  {commands:[{...base,enabled:false}],flows:[graph]},
+  {commands:[base],flows:[{...graph,enabled:false}]},
+  {commands:[base],flows:[graph,{...graph,id:"duplicate"}]},
+  {commands:[base],flows:[{...graph,nodes:[{id:"reply",kind:"action",action:{kind:"chat.reply",text:"/ban other"}}]}]},
+ ];
+ for(const raw of rejected){
+  draft(f.sqlite,{...emptyDraft,...raw});
+  const result=await readManagedCommandActivationStatus(f.env,SITE,now+3000);
+  assert.equal(result.canActivate,false,JSON.stringify(result));assert.equal(result.eligibilityCode,"unsupported_draft",JSON.stringify(result));
+ }
+ assert.equal(f.calls.length,before);
+ draft(f.sqlite,{...emptyDraft,commands:[base],flows:[graph]});
+ const a=await activate(f);assert.equal(a.commandFlows.length,1);assert.equal(a.commandFlows[0].commandId,"hello");assert.ok(Object.isFrozen(a.commandFlows[0].flow));
+ const row=f.sqlite.prepare("SELECT compiled_commands_json FROM twitch_managed_chatbot_command_activations").get();
+ const tampered=JSON.parse(row.compiled_commands_json);tampered.managedCommandFlowsV1[0].flow.channelId="999";
+ assert.equal(decodeManagedCommandConfig(tampered),null);
+ assert.ok(await readManagedCommandActivation(f.env.DB,SITE,now+5000));
 });

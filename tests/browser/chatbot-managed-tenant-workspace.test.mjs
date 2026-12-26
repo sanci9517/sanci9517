@@ -49,7 +49,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
     return route.fulfill({status:404});
    }
    const file=path==='/admin/chatbot'?'admin-tenant-chatbot.html':path.slice(1);
-   const valid=['admin-tenant-chatbot.html','assets/admin-tenant-home.css','admin-chatbot.css','assets/admin-tenant-chatbot.css','assets/admin-action-dialog.css','assets/admin-tenant-chatbot.js','admin-chatbot-simulator.js','assets/admin-tenant-chatbot-rewards.js','admin-managed-bot-registration.js','admin-chatbot-health.js'];if(!valid.includes(file))return route.fulfill({status:404});
+   const valid=['admin-tenant-chatbot.html','assets/admin-tenant-home.css','admin-chatbot.css','assets/admin-tenant-chatbot.css','assets/admin-action-dialog.css','assets/admin-tenant-chatbot.js','assets/admin-chatbot-command-flow.js','admin-chatbot-simulator.js','assets/admin-tenant-chatbot-rewards.js','admin-managed-bot-registration.js','admin-chatbot-health.js'];if(!valid.includes(file))return route.fulfill({status:404});
    return route.fulfill({status:200,body:await readFile(new URL(file,base),'utf8'),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
   });
   await page.goto(state.host+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);return page;
@@ -102,6 +102,14 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  assert.equal(await pageA.locator('#tenant-timer-list article').count(),1);assert.equal(await pageB.locator('#tenant-timer-list article').count(),0);assert.equal(a.draft.timers.length,0);
  await pageA.locator('#tenant-command-search').fill('!hello');assert.equal(await pageA.locator('#tenant-command-list article').count(),1);await pageA.locator('#tenant-command-search').fill('');
  assert.equal(await pageA.locator('#draft-indicator').getAttribute('data-dirty'),'true');assert.equal(await pageA.locator('#managed-command-activate').isDisabled(),true);
+ const pairA=pageA.locator('#managed-command-flow-builder'),pairB=pageB.locator('#managed-command-flow-builder');
+ const pairBefore=await pageA.locator('#draft').inputValue(),otherBefore=await pageB.locator('#draft').inputValue(),requestCount=requests.length;
+ await pairA.locator('#managed-command-flow-trigger').fill('kozosseg');await pairA.locator('#managed-command-flow-yes').fill('Alice VIP {{user.display_name}}');
+ await pairA.locator('#managed-command-flow-role').selectOption('role.vip');await pairA.locator('#managed-command-flow-no').fill('Alice viewer');await pairA.locator('#managed-command-flow-add').click();
+ const pairDraft=JSON.parse(await pageA.locator('#draft').inputValue()),pc=pairDraft.commands.find(c=>c.trigger==='kozosseg'),pf=pairDraft.flows.find(f=>f.trigger.reference===pc.id);
+ assert.equal(pc.enabled,false);assert.equal(pf.enabled,false);assert.equal(pc.actionRef,'flow:'+pf.id);assert.equal(await pageB.locator('#draft').inputValue(),otherBefore);assert.doesNotMatch(await pairB.textContent(),/Alice VIP/);
+ await pairA.getByRole('button',{name:'Mindkettő engedélyezése'}).click();const paired=JSON.parse(await pageA.locator('#draft').inputValue());assert.equal(paired.commands.find(c=>c.id===pc.id).enabled,true);assert.equal(paired.flows.find(f=>f.id===pf.id).enabled,true);
+ await pairA.getByRole('button',{name:'Pár eltávolítása'}).click();assert.equal(await pageA.locator('#draft').inputValue(),pairBefore);assert.equal(requests.length,requestCount);
  assert.match(await pageA.locator('#tenant-faq-list').textContent(),/Haladó folyamat/);assert.equal(await pageA.locator('#tenant-faq-list button').count(),0);
  await pageA.locator('#tenant-faq-open').click();
  assert.equal(await pageA.locator('#tenant-faq-dialog').isVisible(),true);

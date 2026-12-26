@@ -8,7 +8,7 @@ import {compileChatbotFlow,planChatbotFlow,type ChatbotFlowConfig,type FlowVaria
 import {chatbotKeywordCandidates} from "./chatbot-keywords";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
 import {CHATBOT_POINTS_BALANCE_LIMIT} from "./chatbot-loyalty";
-import type {ChatbotConfig} from "./chatbot-commands";
+import {resolveChatbotCommand,type ChatbotConfig,type ChatbotCommand} from "./chatbot-commands";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import type {ManagedKeywordReply} from "./twitch-managed-bot-keyword-replies";
 
@@ -25,6 +25,7 @@ type RuntimeBinding=Binding&Pick<ChatbotConfig,"botUserId"|"automationUserIds">;
 type Row=Record<string,unknown>;
 export type ManagedKeywordGraph=Readonly<{id:string;keyword:string;flow:ChatbotFlowConfig}>;
 export type ManagedKeywordRule=ManagedKeywordReply|ManagedKeywordGraph;
+export type ManagedCommandFlow=Readonly<{id:string;commandId:string;flow:ChatbotFlowConfig}>;
 
 function jsonObject(value:unknown):value is Row{
  if(typeof value!=="object"||value===null||Array.isArray(value)||![Object.prototype,null].includes(Object.getPrototypeOf(value)))return false;
@@ -55,12 +56,12 @@ function resolvedText(value:unknown):string|null{
  * A transition label is functional (≤1 edge). An action is terminal. Thus a
  * deterministic traversal can reach at most one action for each occurrence;
  * neither a successful nor a failed send may unlock a later effect. */
-function checkedGraph(raw:unknown,binding:Binding,requireCanonical:boolean):ManagedKeywordGraph|null{
+function checkedGraph(raw:unknown,binding:Binding,requireCanonical:boolean,kind:"chat.keyword"|"chat.command"="chat.keyword"):ChatbotFlowConfig|null{
  const compiled=compileChatbotFlow(raw);
  if(!compiled.ok)return null;
  const flow=compiled.config;
  if(flow.siteId!==binding.siteId||flow.channelId!==binding.channelId||flow.revision!==binding.revision||flow.platform!=="twitch"||
-  !flow.enabled||flow.trigger.kind!=="chat.keyword"||!flow.trigger.reference||!FLOW_ID.test(flow.id)||
+  !flow.enabled||flow.trigger.kind!==kind||!flow.trigger.reference||!FLOW_ID.test(flow.id)||
   flow.nodes.length>MANAGED_KEYWORD_GRAPH_LIMITS.nodes||flow.edges.length>MANAGED_KEYWORD_GRAPH_LIMITS.edges||
   compiled.requiredCapabilities.length!==1||compiled.requiredCapabilities[0]!=="twitch.chat.send")return null;
  if(requireCanonical&&(!jsonObject(raw)||!jsonObject(raw.trigger)||raw.trigger.reference!==flow.trigger.reference))return null;
@@ -79,7 +80,7 @@ function checkedGraph(raw:unknown,binding:Binding,requireCanonical:boolean):Mana
     if(ROLE_VARIABLES.has(node.variable)){
      if(typeof node.value!=="boolean"||!(node.operator==="eq"||node.operator==="neq"))return null;
     }else if(node.variable==="clock.minute"||node.variable==="points.balance"){
-     if(node.variable==="points.balance"&&binding.loyaltyEnabled!==true)return null;
+     if(node.variable==="points.balance"&&(kind==="chat.command"||binding.loyaltyEnabled!==true))return null;
      const max=node.variable==="clock.minute"?1439:CHATBOT_POINTS_BALANCE_LIMIT;
      if(typeof node.value!=="number"||!Number.isSafeInteger(node.value)||node.value<0||node.value>max||!NUMERIC_OPERATORS.has(node.operator))return null;
     }else return null;
@@ -96,7 +97,7 @@ function checkedGraph(raw:unknown,binding:Binding,requireCanonical:boolean):Mana
   }
  }
  if(!actions)return null;
- return freeze({id:"flow:"+flow.id,keyword:flow.trigger.reference,flow});
+ return freeze(flow);
 }
 
 /** Draft workspace has already compiled graph shape and stripped site/channel
@@ -107,7 +108,8 @@ export function compileManagedKeywordGraph(raw:unknown,binding:Binding):ManagedK
   if(!jsonObject(raw))return null;
   for(const [key,value] of [["siteId",binding.siteId],["channelId",binding.channelId],["platform","twitch"],["revision",binding.revision]] as const)
    if(Object.hasOwn(raw,key)&&raw[key]!==value)return null;
-  return checkedGraph({...raw,siteId:binding.siteId,channelId:binding.channelId,platform:"twitch",revision:binding.revision},binding,false);
+  const flow=checkedGraph({...raw,siteId:binding.siteId,channelId:binding.channelId,platform:"twitch",revision:binding.revision},binding,false);
+  return flow?freeze({id:"flow:"+flow.id,keyword:flow.trigger.reference!,flow}):null;
  }catch{return null;}
 }
 
@@ -117,7 +119,7 @@ export function decodeManagedKeywordGraph(raw:unknown,binding:Binding):ManagedKe
  try{
   if(!jsonObject(raw)||!exact(raw,["id","keyword","flow"]))return null;
   const decoded=checkedGraph(raw.flow,binding,true);
-  return decoded&&decoded.id===raw.id&&decoded.keyword===raw.keyword?decoded:null;
+  return decoded&&"flow:"+decoded.id===raw.id&&decoded.trigger.reference===raw.keyword?freeze({id:raw.id as string,keyword:raw.keyword as string,flow:decoded}):null;
  }catch{return null;}
 }
 
@@ -185,5 +187,55 @@ export function resolveManagedKeywordRule(rules:readonly ManagedKeywordRule[],pr
   if(intent.kind!=="action"||intent.capability!=="twitch.chat.send"||intent.action.kind!=="chat.reply")return undefined;
   const message=resolvedText(intent.action.text);
   return message?Object.freeze({id:graph.id,keyword:graph.keyword,message}):undefined;
+ }catch{return undefined;}
+}
+
+/** Explicit action-only command binding. A regular text reply can never be
+ * silently replaced or followed by a second send. No paid, timed, queue,
+ * provider-state or balance-dependent flow is accepted in this release. */
+export function managedCommandFlowTarget(command:ChatbotCommand,flows:readonly ManagedCommandFlow[]):ManagedCommandFlow|undefined{
+ if(!command.enabled||command.replyMode!=="none"||command.template!==null||command.pointsCost!==0||command.availability!=="always"||
+    command.argumentPolicy!==undefined||typeof command.actionRef!=="string"||command.trigger.includes(" "))return;
+ const matching=flows.filter(f=>f.id===command.actionRef&&f.commandId===command.id);
+ return matching.length===1?matching[0]:undefined;
+}
+function commandFlow(raw:unknown,binding:ChatbotConfig,canonical:boolean):ManagedCommandFlow|null{
+ try{
+  if(!jsonObject(raw))return null;
+  let source:unknown=raw;
+  if(canonical){if(!exact(raw,["id","commandId","flow"]))return null;source=raw.flow;}
+  else {
+   for(const [key,value] of [["siteId",binding.siteId],["channelId",binding.channelId],["platform","twitch"],["revision",binding.revision]] as const)
+    if(Object.hasOwn(raw,key)&&raw[key]!==value)return null;
+   source={...raw,siteId:binding.siteId,channelId:binding.channelId,platform:"twitch",revision:binding.revision};
+  }
+  const graph=checkedGraph(source,binding,canonical,"chat.command");
+  if(!graph)return null;
+  const result=freeze({id:"flow:"+graph.id,commandId:graph.trigger.reference!,flow:graph});
+  if(canonical&&(result.id!==raw.id||result.commandId!==raw.commandId))return null;
+  const command=binding.commands.find(c=>c.id===result.commandId);
+  return command&&managedCommandFlowTarget(command,[result])?result:null;
+ }catch{return null;}
+}
+export function compileManagedCommandFlow(raw:unknown,binding:ChatbotConfig):ManagedCommandFlow|null{return commandFlow(raw,binding,false);}
+export function decodeManagedCommandFlow(raw:unknown,binding:ChatbotConfig):ManagedCommandFlow|null{return commandFlow(raw,binding,true);}
+/** Evaluate only the exact signed invocation of the bound native command.
+ * Runtime admission still independently checks its roles and cooldown,
+ * and dispatch uses the existing native-command receipt. */
+export function resolveManagedCommandFlow(rule:ManagedCommandFlow,binding:ChatbotConfig,event:TwitchChatbotInboundEvent,now:number):string|undefined{
+ try{
+  const verified=decodeManagedCommandFlow(rule,binding),resolved=resolveChatbotCommand(binding,event.text);
+  if(!verified||resolved?.command?.id!==verified.commandId||!event.verified||event.platform!=="twitch"||event.siteId!==binding.siteId||event.channelId!==binding.channelId||
+   event.userId===binding.botUserId||binding.automationUserIds.includes(event.userId)||!USER_ID.test(event.userId)||
+   event.sourceChannelId!==null&&event.sourceChannelId!==binding.channelId||!EVENT_ID.test(event.messageId)||
+   !Number.isSafeInteger(now)||!Number.isSafeInteger(event.occurredAtMs)||event.occurredAtMs<0||event.occurredAtMs>now||now-event.occurredAtMs>=60000||
+   !Array.isArray(event.badges)||event.badges.length>50||event.badges.some(b=>typeof b!=="string"||!EVENT_ID.test(b)))return;
+  const plan=planChatbotFlow(verified.flow,{
+   siteId:binding.siteId,platform:"twitch",channelId:binding.channelId,verified:true,activeRevision:binding.revision,paused:false,
+   mode:"plan",trigger:verified.flow.trigger,runId:event.messageId,occurrenceId:event.messageId,occurredAtMs:event.occurredAtMs,nowMs:now,expiresAtMs:event.occurredAtMs+60000,
+   capabilities:["twitch.chat.send"],variables:signedVariables(event)
+  });
+  const intent=plan.intents[0];
+  return plan.status==="ready"&&plan.intents.length===1&&intent.kind==="action"&&intent.capability==="twitch.chat.send"&&intent.action.kind==="chat.reply"?resolvedText(intent.action.text)??undefined:undefined;
  }catch{return undefined;}
 }

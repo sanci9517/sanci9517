@@ -240,7 +240,9 @@
   };
   const managedRoleVariables=new Set(['role.owner','role.moderator','role.vip','role.subscriber']);
   function managedFlowReasons(f){
-    if(!flowShape(f)||!idOk(f.id)||f.id.length>123||f.trigger.kind!=='chat.keyword'||normalizeKeyword(f.trigger.reference)===null)return ['Közös botnál pontos, teljes szavakból álló kulcsszó-indítóesemény szükséges.'];
+    const d=readDraft(),command=f?.trigger?.kind==='chat.command'?d?.commands.find(c=>c.id===f.trigger.reference):null;
+    const bound=command&&command.actionRef==='flow:'+f.id&&command.replyMode==='none'&&command.template===null&&command.pointsCost===0&&command.availability==='always'&&command.argumentPolicy===undefined;
+    if(!flowShape(f)||!idOk(f.id)||f.id.length>123||!(f.trigger.kind==='chat.keyword'&&normalizeKeyword(f.trigger.reference)!==null||bound))return ['Közös botnál teljes szavas kulcsszó vagy egy kifejezetten összekapcsolt feltételes parancs szükséges.'];
     const reasons=[];
     if(f.nodes.length>16||f.edges.length>16||f.nodes.filter(n=>n.kind==='action').length>8||!f.nodes.some(n=>n.kind==='action'))reasons.push('Közös bot: legfeljebb 16 csomópont, 16 kapcsolat és 1–8 terminális válaszcsomópont; üzenetenként legfeljebb egy válasz.');
     if(!f.nodes.some(n=>n.id===f.entry)||topological(f).cycle||f.nodes.some(n=>!reachable(f,f.entry,n.id)))reasons.push('A folyamat nem egyértelmű, elérhető és körmentes.');
@@ -662,7 +664,8 @@
     if(new Set(d.flows.map(flow=>flow?.id)).size!==d.flows.length){root.append(element('p','cb-flow-fail','A folyamat-azonosítók ismétlődnek. Az egyértelmű szerkesztéshez előbb javítsd a haladó JSON-t.'));return;}
     const tools=element('div','cb-flow-toolbar');
     tools.append(selectField('cb-flow-template','Új folyamat sablonja',[['reply','Egyszerű parancsválasz'],['role','Moderátor feltétel'],['overlay','Késleltetett overlay'],['raid','Raid köszöntés · külön EventSub szükséges'],['blank','Üres folyamat']],chosenTemplate,v=>{chosenTemplate=v;}),button('+ Folyamat létrehozása',()=>writeDraft(dd=>{if(dd.flows.length>=max.flows){notify('Legfeljebb 20 folyamat menthető.');return false;}const next=template(chosenTemplate,dd);dd.flows.push(next);selectedFlow=next.id;selectedNode=next.entry;}),{id:'cb-flow-add',disabled:d.flows.length>=max.flows}));
-    root.append(faqWorkspace(d),quickStart(d),tools,element('p','cb-flow-hint',`${d.flows.length} / ${max.flows} folyamat · Az új folyamatok mindig kikapcsolt állapotban készülnek.`));
+    const paired=element('div');if(window.ChatbotManagedCommandFlow)window.ChatbotManagedCommandFlow.mount(paired,{read:readDraft,ready:()=>!saveButton.disabled,apply:(next,message)=>{writeDraft(dd=>{dd.commands=next.commands;dd.flows=next.flows;});notify(message);}});
+    root.append(faqWorkspace(d),paired,quickStart(d),tools,element('p','cb-flow-hint',`${d.flows.length} / ${max.flows} folyamat · Az új folyamatok mindig kikapcsolt állapotban készülnek.`));
     if(!d.flows.length){root.append(element('p','cb-flow-empty','Még nincs automatizáció. A fenti sablonokkal kezdheted el, majd a csomópontok kapcsolatait szerkesztheted.'));return;}
     const selection=element('div','cb-flow-selection');
     selection.append(selectField('cb-flow-picker','Folyamat kiválasztása',d.flows.map((flow,i)=>[String(i),`${i+1}. ${typeof flow?.trigger?.kind==='string'&&own(triggers,flow.trigger.kind)?triggers[flow.trigger.kind]:'Érvénytelen folyamat'} · ${displayId(flow?.id)}`]),String(index),v=>{selectedFlow=d.flows[Number(v)]?.id??null;selectedNode=null;render();}),button('Duplikálás',()=>writeDraft((dd,ff)=>{if(!flowShape(ff)||dd.flows.length>=max.flows)return false;const next=JSON.parse(JSON.stringify(ff));next.id=newId('flow');next.enabled=false;dd.flows.push(next);selectedFlow=next.id;selectedNode=next.entry;}),{disabled:!flowShape(f)||d.flows.length>=max.flows,id:'cb-flow-duplicate'}),button('Folyamat törlése',()=>{if(!confirm('Törlöd a kiválasztott folyamatot a piszkozatból? Az aktív kiadás nem változik.'))return;writeDraft((dd,_ff,i)=>{dd.flows.splice(i,1);selectedFlow=null;selectedNode=null;});},{className:'danger',id:'cb-flow-delete'}));root.append(selection);

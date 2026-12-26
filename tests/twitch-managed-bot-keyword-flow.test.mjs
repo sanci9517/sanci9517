@@ -1,6 +1,7 @@
+import {compileChatbotConfig} from "../src/core/chatbot-commands.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {compileManagedKeywordGraph,decodeManagedKeywordGraph,resolveManagedKeywordRule,MANAGED_KEYWORD_GRAPH_LIMITS} from "../src/core/twitch-managed-bot-keyword-flow.ts";
+import {compileManagedKeywordGraph,decodeManagedKeywordGraph,resolveManagedKeywordRule,compileManagedCommandFlow,decodeManagedCommandFlow,resolveManagedCommandFlow,MANAGED_KEYWORD_GRAPH_LIMITS} from "../src/core/twitch-managed-bot-keyword-flow.ts";
 import {managedKeywordReplyFromFlow} from "../src/core/twitch-managed-bot-keyword-replies.ts";
 import {verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub} from "../src/core/twitch-chatbot-eventsub.ts";
 
@@ -158,4 +159,20 @@ test("managed keyword supports signed UTC minute windows and bounded canonical s
  assert.equal(resolveManagedKeywordRule([reward],"!",v,enabled,now,6).message,"Member reward info");
  for(const bad of [condition("check","points.balance","gt",1000001),condition("check","clock.minute","gte",1440),condition("check","points.balance","contains",6)])assert.equal(compileManagedKeywordGraph(graph({nodes:[bad,reply("yes","yes"),reply("no","no")]}),enabled),null);
  assert.equal(compileManagedKeywordGraph(graph({nodes:[condition("check","points.balance","gte",6),reply("yes","{{points.balance}}"),reply("no","no")]}),enabled),null,"condition-only: no new raw balance interpolation");
+});
+
+test("managed command graph exact opt-in binds native aliases, deterministic chance and signed UTC minute; denies balance and cross-scope",async()=>{
+ const normalized=compileChatbotConfig({...config,platform:"twitch",enabled:true,prefix:"!",commands:[{id:"greet",trigger:"hello",aliases:["hi"],enabled:true,replyMode:"none",template:null,actionRef:"flow:greeting"}]});
+ assert.ok(normalized.ok);const c=normalized.config;
+ const raw=graph({trigger:{kind:"chat.command",reference:"greet"},nodes:[condition("check","clock.minute","gte",60),reply("yes","After UTC"),reply("no","Before UTC")]});
+ const timed=compileManagedCommandFlow(raw,c);assert.ok(timed);
+ assert.deepEqual(decodeManagedCommandFlow(JSON.parse(JSON.stringify(timed)),c),timed);
+ assert.equal(resolveManagedCommandFlow(timed,c,await event({text:"!hi"}),now),"Before UTC");
+ assert.equal(resolveManagedCommandFlow(timed,c,await event({text:"!HELLO",when:now+3600000}),now+3600010),"After UTC");
+ assert.equal(resolveManagedCommandFlow(timed,c,await event({text:"!unknown"}),now),undefined);
+ assert.equal(resolveManagedCommandFlow(timed,c,{...await event({text:"!hi"}),siteId:"site-other"},now),undefined);
+ const chanceRule=compileManagedCommandFlow({...raw,nodes:[chance("check",100),reply("yes","Yes"),stop("no")]},c);assert.ok(chanceRule);
+ const same=await event({text:"!hi",messageId:"same"});assert.equal(resolveManagedCommandFlow(chanceRule,c,same,now),"Yes");assert.equal(resolveManagedCommandFlow(chanceRule,c,same,now+5),"Yes");
+ assert.equal(compileManagedCommandFlow({...raw,nodes:[condition("check","points.balance","gte",1),reply("yes","yes"),reply("no","no")]},c),null);
+ assert.equal(decodeManagedCommandFlow({...timed,commandId:"other"},c),null);
 });

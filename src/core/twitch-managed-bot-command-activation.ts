@@ -15,7 +15,7 @@ import {readCurrentManagedRegistration,isManagedRegistrationCorrelationComplete}
 import type {ManagedRegistrationRecord} from "./twitch-managed-bot-registration.ts";
 import {managedTimerFeatureReady,managedTimerActivityReady,managedTimerSupported,type ManagedTimerFlags} from "./twitch-managed-bot-timer-capability";
 import {chatbotCommandStreamFinalFence,type ChatbotStreamContext} from "./chatbot-stream-context";
-import {compileManagedKeywordGraph,managedKeywordRuleNeedsBalance,type ManagedKeywordRule} from "./twitch-managed-bot-keyword-flow";
+import {compileManagedKeywordGraph,compileManagedCommandFlow,managedCommandFlowTarget,managedKeywordRuleNeedsBalance,type ManagedKeywordRule,type ManagedCommandFlow} from "./twitch-managed-bot-keyword-flow";
 import {CHATBOT_POINTS_BALANCE_LIMIT,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 import {managedLoyaltyReady,type ManagedLoyaltyFlags} from "./twitch-managed-bot-loyalty-capability";
 import {managedViewerRewardCommandId,managedViewerRewardsReady,MANAGED_VIEWER_REWARD_COMMANDS,MANAGED_VIEWER_REWARD_GLOBAL_COOLDOWN,MANAGED_VIEWER_REWARD_USER_COOLDOWN,type ManagedViewerRewardFlags} from "./twitch-managed-bot-viewer-rewards-capability";
@@ -63,21 +63,25 @@ export function managedCommandNeedsStream(command:ChatbotCommand):boolean{
 /** One shared policy for the read-only compatibility report and the write gate.
  * Return only draft item IDs and fixed reason codes, never response text, tokens
  * or provider payloads. Disabled draft features do not block activation. */
-async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number,env:ManagedCommandEnv,now=Date.now()):Promise<{config:ChatbotConfig|null;keywordReplies:ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;loyalty:ChatbotLoyaltyPolicy|null;viewerRewards:boolean;costCommands:boolean;issues:ManagedDraftIssue[]}>{
+async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number,env:ManagedCommandEnv,now=Date.now()):Promise<{config:ChatbotConfig|null;keywordReplies:ManagedKeywordRule[];commandFlows:ManagedCommandFlow[];moderation:ChatbotModerationPolicy|null;loyalty:ChatbotLoyaltyPolicy|null;viewerRewards:boolean;costCommands:boolean;issues:ManagedDraftIssue[]}>{
  const compiled=compileDraft(raw,{siteId:r.siteId,channelId:r.channelUserId,botUserId:r.botUserId},revision);
- if(!compiled.ok)return {config:null,keywordReplies:[],moderation:null,loyalty:null,viewerRewards:false,costCommands:false,issues:[{kind:"configuration",reasons:["invalid_draft"]}]};
+ if(!compiled.ok)return {config:null,keywordReplies:[],commandFlows:[],moderation:null,loyalty:null,viewerRewards:false,costCommands:false,issues:[{kind:"configuration",reasons:["invalid_draft"]}]};
  const d=compiled.draft,issues:ManagedDraftIssue[]=[];
  const costCommands=compiled.commands.commands.some(c=>c.enabled&&c.pointsCost>0)&&d.loyalty.enabled&&await managedCostCommandsReady(env);
- for(const c of compiled.commands.commands){const reasons=commandReasons(c,d.loyalty.enabled&&managedLoyaltyReady(env),costCommands);const queue=c.enabled?managedCommunityQueueTarget(c):null;
-  if(queue&&(compiled.commands.prefix!=="!"||queue.channelId!==r.channelUserId||!await managedCommunityQueueReady(env,r.siteId,queue.channelId,queue.roundId,now,queue.operation)))reasons.push("community_queue_not_ready");
-  if(reasons.length)issues.push({kind:"command",id:c.id,reasons});}
+
  for(const t of d.timers)if(t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t,compiled.commands,managedTimerActivityReady(env))))issues.push({kind:"timer",id:t.id,reasons:[!managedTimerFeatureReady(env)?"timer_not_ready":t.activity&&!managedTimerActivityReady(env)?"timer_activity_not_ready":"unsupported_timer"]});
- const keywordReplies:ManagedKeywordRule[]=[];
+ const keywordReplies:ManagedKeywordRule[]=[],commandFlows:ManagedCommandFlow[]=[];
  for(const f of d.flows){if(!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true){
   const flowId=(f as {id?:unknown}|null)?.id,reply=managedKeywordReplyFromFlow(f)??compileManagedKeywordGraph(f,{...compiled.commands,loyaltyEnabled:d.loyalty.enabled&&managedLoyaltyReady(env)});
-  if(!reply||keywordReplies.some(x=>x.id===reply.id)||compiled.commands.commands.some(x=>x.id===reply.id))issues.push({kind:"flow",...(id(flowId)?{id:flowId}:{}),reasons:["flow_not_supported"]});
-  else keywordReplies.push(reply);
+  const graph=reply?null:compileManagedCommandFlow(f,compiled.commands);
+  const rule=reply??graph;
+  if(!rule||keywordReplies.some(x=>x.id===rule.id)||commandFlows.some(x=>x.id===rule.id||graph&&x.commandId===graph.commandId)||compiled.commands.commands.some(x=>x.id===rule.id))
+   issues.push({kind:"flow",...(id(flowId)?{id:flowId}:{}),reasons:["flow_not_supported"]});
+  else if(graph)commandFlows.push(graph);else if(reply)keywordReplies.push(reply);
  }}
+ for(const c of compiled.commands.commands){const reasons=managedCommandFlowTarget(c,commandFlows)?[]:commandReasons(c,d.loyalty.enabled&&managedLoyaltyReady(env),costCommands);const queue=c.enabled?managedCommunityQueueTarget(c):null;
+  if(queue&&(compiled.commands.prefix!=="!"||queue.channelId!==r.channelUserId||!await managedCommunityQueueReady(env,r.siteId,queue.channelId,queue.roundId,now,queue.operation)))reasons.push("community_queue_not_ready");
+  if(reasons.length)issues.push({kind:"command",id:c.id,reasons});}
  let moderation=compiled.moderation.mode==="dry-run"&&compiled.moderation.rules.some(r=>r.enabled)?compiled.moderation:null;
  if(d.moderation.mode==="enforce"){
   let ready=false;
@@ -90,8 +94,8 @@ async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revi
  if(loyalty&&!managedLoyaltyReady(env))issues.push({kind:"configuration",reasons:["loyalty_not_ready"]});
  const viewerRewards=d.viewerRewards.enabled;
  if(viewerRewards&&(!await managedViewerRewardsReady(env)||compiled.commands.commands.some(c=>managedViewerRewardCommandId(c.id))))issues.push({kind:"configuration",reasons:["viewer_rewards_enabled"]});
- if(serializeManagedCommandConfig(compiled.commands,keywordReplies,moderation,loyalty,viewerRewards,costCommands).length>65536)issues.push({kind:"configuration",reasons:["config_too_large"]});
- return {config:issues.length?null:compiled.commands,keywordReplies,moderation,loyalty,viewerRewards,costCommands,issues};
+ if(serializeManagedCommandConfig(compiled.commands,keywordReplies,moderation,loyalty,viewerRewards,costCommands,null,commandFlows).length>65536)issues.push({kind:"configuration",reasons:["config_too_large"]});
+ return {config:issues.length?null:compiled.commands,keywordReplies,commandFlows,moderation,loyalty,viewerRewards,costCommands,issues};
 }
 /** Identical durable registration identity, grants, correlation and lease-
  * independent verified state; verified records can outlive setup lease.
@@ -139,7 +143,7 @@ const COLS=`a.site_id AS siteId,a.attempt_id AS attemptId,a.subscription_id AS s
  a.channel_generation AS channelGeneration,a.operator_generation AS operatorGeneration,a.bot_user_id AS botUserId,a.client_id AS clientId,a.callback,a.registration_version AS registrationVersion,
  a.activation_version AS activationVersion,a.draft_revision AS draftRevision,a.compiled_commands_json AS configJson,a.paused,a.activated_at_ms AS activatedAtMs,a.updated_at_ms AS updatedAtMs`;
 type ActiveRow=ActivationRow&{createdAtMs:number;expiresAtMs:number;registrationUpdatedAtMs:number;currentChannelGeneration:string;currentOperatorGeneration:string};
-export type ManagedCommandActivation=Readonly<{registration:ManagedRegistrationRecord;activationVersion:number;draftRevision:number;config:ChatbotConfig;keywordReplies:readonly ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;moderationDeleteActor:ManagedLifecycleActor|null;loyalty:ChatbotLoyaltyPolicy|null;viewerRewards:boolean;costCommands:boolean;activatedAtMs:number;updatedAtMs:number}>;
+export type ManagedCommandActivation=Readonly<{registration:ManagedRegistrationRecord;activationVersion:number;draftRevision:number;config:ChatbotConfig;keywordReplies:readonly ManagedKeywordRule[];commandFlows:readonly ManagedCommandFlow[];moderation:ChatbotModerationPolicy|null;moderationDeleteActor:ManagedLifecycleActor|null;loyalty:ChatbotLoyaltyPolicy|null;viewerRewards:boolean;costCommands:boolean;activatedAtMs:number;updatedAtMs:number}>;
 const trusted=new WeakMap<ManagedCommandActivation,{json:string;pair:ManagedRegistrationEpochPair}>();
 /** 0071 escrow deliberately supports original verified grant epochs only. */
 export function managedCostCommandEpochOriginal(a:ManagedCommandActivation):boolean{
@@ -154,9 +158,9 @@ function decodeActive(a:ActiveRow):ManagedCommandActivation|null{
  try{
   if(a.paused!==0||!version(a.activationVersion)||!version(a.draftRevision)||!version(a.registrationVersion)||!clock(a.activatedAtMs)||a.activatedAtMs!==a.updatedAtMs||typeof a.configJson!=="string"||a.configJson.length>65536)return null;
   const compiled=decodeManagedCommandConfig(JSON.parse(a.configJson));
-  if(!compiled||compiled.config.siteId!==a.siteId||compiled.config.channelId!==a.channelUserId||compiled.config.botUserId!==a.botUserId||compiled.config.revision!==a.draftRevision||!compiled.config.enabled||compiled.config.commands.some(c=>!managedCommandSupported(c,!!compiled.loyalty,compiled.costCommands))||compiled.config.automationUserIds.length!==0||compiled.config.commands.some(c=>{const target=c.enabled?managedCommunityQueueTarget(c):null;return !!target&&(compiled.config.prefix!=="!"||target.channelId!==a.channelUserId);} ))return null;
+  if(!compiled||compiled.config.siteId!==a.siteId||compiled.config.channelId!==a.channelUserId||compiled.config.botUserId!==a.botUserId||compiled.config.revision!==a.draftRevision||!compiled.config.enabled||compiled.config.commands.some(c=>!managedCommandSupported(c,!!compiled.loyalty,compiled.costCommands)&&!managedCommandFlowTarget(c,compiled.commandFlows))||compiled.config.automationUserIds.length!==0||compiled.config.commands.some(c=>{const target=c.enabled?managedCommunityQueueTarget(c):null;return !!target&&(compiled.config.prefix!=="!"||target.channelId!==a.channelUserId);} ))return null;
   const registration:ManagedRegistrationRecord=Object.freeze({schema:1,siteId:a.siteId,attemptId:a.attemptId,subscriptionId:a.subscriptionId,channelConnectionId:a.channelConnectionId,channelUserId:a.channelUserId,channelGeneration:a.channelGeneration,operatorGeneration:a.operatorGeneration,botUserId:a.botUserId,clientId:a.clientId,callback:a.callback,version:a.registrationVersion,state:"verified",createdAtMs:a.createdAtMs,expiresAtMs:a.expiresAtMs,updatedAtMs:a.registrationUpdatedAtMs});
-  const result=Object.freeze({registration,activationVersion:a.activationVersion,draftRevision:a.draftRevision,config:deepFreeze(compiled.config),keywordReplies:deepFreeze(compiled.keywordReplies),moderation:deepFreeze(compiled.moderation),moderationDeleteActor:deepFreeze(compiled.moderationDeleteActor),loyalty:deepFreeze(compiled.loyalty),viewerRewards:compiled.viewerRewards,costCommands:compiled.costCommands,activatedAtMs:a.activatedAtMs,updatedAtMs:a.updatedAtMs});
+  const result=Object.freeze({registration,activationVersion:a.activationVersion,draftRevision:a.draftRevision,config:deepFreeze(compiled.config),keywordReplies:deepFreeze(compiled.keywordReplies),commandFlows:deepFreeze(compiled.commandFlows),moderation:deepFreeze(compiled.moderation),moderationDeleteActor:deepFreeze(compiled.moderationDeleteActor),loyalty:deepFreeze(compiled.loyalty),viewerRewards:compiled.viewerRewards,costCommands:compiled.costCommands,activatedAtMs:a.activatedAtMs,updatedAtMs:a.updatedAtMs});
   const currentPair={channelGeneration:a.currentChannelGeneration,operatorGeneration:a.currentOperatorGeneration};
   if(!/^[0-9a-f]{32}$/u.test(currentPair.channelGeneration)||!(/^[1-9]\d{0,15}$/u.test(currentPair.operatorGeneration)&&Number.isSafeInteger(Number(currentPair.operatorGeneration))))return null;
   trusted.set(result,{json:a.configJson,pair:Object.freeze(currentPair)});return result;
@@ -272,7 +276,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   if(!config)return status("unsupported_draft",d,previous,false,false,"unsupported_draft",inspected.issues);
   const deleteActor=inspected.moderation?.mode==="enforce"&&confirmedModerationDelete===true?normalizeManagedModerationDeleteActor(actor,siteId):null;
   if(inspected.moderation?.mode==="enforce"&&!deleteActor||confirmedModerationDelete===true&&!deleteActor)return status("unsupported_draft",d,previous,false,false,"unsupported_draft",[{kind:"configuration",reasons:["moderation_enforce"]}]);
-  const configJson=serializeManagedCommandConfig(config,inspected.keywordReplies,inspected.moderation,inspected.loyalty,inspected.viewerRewards,inspected.costCommands,deleteActor);
+  const configJson=serializeManagedCommandConfig(config,inspected.keywordReplies,inspected.moderation,inspected.loyalty,inspected.viewerRewards,inspected.costCommands,deleteActor,inspected.commandFlows);
   if(configJson.length>65536)return status("unsupported_draft",d,previous);
   // Repeating the exact already-active revision is an idempotent no-op.
   // Advancing its version without a change would invalidate live timers
@@ -423,7 +427,7 @@ export async function reserveManagedCommandSend(db:DB,a:ManagedCommandActivation
  const native=a.config.commands.find(x=>x.id===c.commandId&&x.enabled);
  const keyword=a.keywordReplies.find(x=>x.id===c.commandId);
  const builtin=a.viewerRewards&&!!a.loyalty&&managedViewerRewardCommandId(c.commandId);
- const command=builtin?{id:c.commandId,globalCooldownSeconds:MANAGED_VIEWER_REWARD_GLOBAL_COOLDOWN,userCooldownSeconds:MANAGED_VIEWER_REWARD_USER_COOLDOWN}:native&&managedCommandSupported(native,!!a.loyalty,a.costCommands)?native:keyword?{id:keyword.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS}:null;
+ const command=builtin?{id:c.commandId,globalCooldownSeconds:MANAGED_VIEWER_REWARD_GLOBAL_COOLDOWN,userCooldownSeconds:MANAGED_VIEWER_REWARD_USER_COOLDOWN}:native&&(managedCommandSupported(native,!!a.loyalty,a.costCommands)||managedCommandFlowTarget(native,a.commandFlows))?native:keyword?{id:keyword.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS}:null;
  if(!command||command.globalCooldownSeconds!==c.globalCooldownSeconds||command.userCooldownSeconds!==c.userCooldownSeconds)return deny("invalid");
  const r=a.registration,key=nonce();
  try{

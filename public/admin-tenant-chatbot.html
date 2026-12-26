@@ -20,7 +20,7 @@
     @media(max-width:480px){.v3-authoring-toolbar button{width:100%}dialog.v3-authoring-dialog .fields{grid-template-columns:minmax(0,1fr)}}
   </style>
   <script defer src="/assets/admin-chatbot-timer-preview.js?v=2"></script>
-  <script defer src="/assets/admin-chatbot-moderation-preview.js?v=1"></script><script defer src="/admin-chatbot-simulator.js?v=2"></script><script defer src="/assets/admin-tenant-chatbot.js?v=31-clock"></script>
+  <script defer src="/assets/admin-chatbot-moderation-preview.js?v=1"></script><script defer src="/admin-chatbot-simulator.js?v=2"></script><script defer src="/assets/admin-chatbot-command-flow.js?v=1"></script><script defer src="/assets/admin-tenant-chatbot.js?v=32-command-flow"></script>
   <script defer src="/assets/admin-tenant-chatbot-rewards.js?v=1"></script>
   <script defer src="/assets/admin-chatbot-cost-holds.js?v=1"></script>
   <script defer src="/admin-managed-bot-registration.js?v=16"></script>
@@ -110,7 +110,7 @@
     <p class="note">A közös bot egyszerű szöveges válasza vagy kétágú feltétele egy teljes kulcsszóra vagy legfeljebb öt egymást követő szóra illeszkedik, ékezet-érzékenyen, kis- és nagybetűtől függetlenül. A valódi parancselőtag elsőbbséget élvez. Több egyezésnél a mentett sorrend dönt, és a közös bot 60 másodperces várakozási időt, valamint küldési kvótát alkalmaz. Ez piszkozat: mentés és külön ellenőrzött aktiválás szükséges.</p>
     <div class="tenant-list-tools"><div><label for="tenant-faq-search">GYIK keresése</label><input id="tenant-faq-search" type="search" maxlength="160" placeholder="Kulcsszó, válasz, azonosító" autocomplete="off" disabled></div><div><label for="tenant-faq-filter">Állapot</label><select id="tenant-faq-filter" disabled><option value="all">Összes</option><option value="enabled">Engedélyezett</option><option value="disabled">Letiltva</option></select></div></div><p id="tenant-faq-count" class="note" role="status" aria-live="polite"></p>
     <div class="v3-authoring-toolbar"><button type="button" class="v3-action-primary admin-dialog-primary" id="tenant-faq-open" data-admin-dialog-trigger aria-haspopup="dialog" aria-controls="tenant-faq-dialog" disabled>+ Új válasz</button></div>
-    <div id="tenant-faq-list" class="bot-cards" aria-live="polite"></div>
+    <div id="tenant-managed-command-flow"></div><div id="tenant-faq-list" class="bot-cards" aria-live="polite"></div>
     <dialog id="tenant-faq-dialog" class="admin-action-dialog v3-authoring-dialog" aria-labelledby="tenant-faq-form-title">
     <form id="tenant-faq-form" class="tenant-edit-form">
       <div class="v3-command-dialog-header"><h3 id="tenant-faq-form-title">Új egyszerű GYIK-folyamat</h3><button type="button" id="tenant-faq-close" aria-label="Szerkesztőablak bezárása">Bezárás</button></div>

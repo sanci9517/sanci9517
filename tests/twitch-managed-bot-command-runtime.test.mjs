@@ -10,7 +10,7 @@ import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {prepareManagedBotCommandNotification} from "../src/core/twitch-managed-bot-command-runtime.ts";
 import {readCurrentManagedRegistration} from "../src/core/twitch-managed-bot-registration-store.ts";
 import {recoverManagedBotRegistration} from "../src/core/twitch-managed-bot-registration-service.ts";
-import {activateManagedCommands} from "../src/core/twitch-managed-bot-command-activation.ts";
+import {activateManagedCommands,pauseManagedCommands} from "../src/core/twitch-managed-bot-command-activation.ts";
 import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
 import {creatorLiveReader,createCreatorLiveReader} from "../src/core/creator-live.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
@@ -606,4 +606,43 @@ test("managed identity variable requires the signed login, never a display-name 
  assert.notEqual(absent.code,"reserved");assert.deepEqual(calls,[]);assert.equal(receipts(f.sqlite).length,0);
  const fresh=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration,{login:"Actual_Login",displayName:"different",deliveryId:"new-delivery",messageId:"new-msg",when:now+1000}),now+1000);
  assert.equal(fresh.code,"reserved");await fresh.dispatch();assert.equal(calls.find(x=>x.kind==="send").body.message,"actual_login · 100");
+});
+
+test("explicit managed role-branch command uses one native command receipt, alias, signed role, immutable release and cooldown",async t=>{
+ const {env,sqlite,registration}=await setup({active:false});
+ const calls=stub(t);
+ const draft=JSON.parse(sqlite.prepare("SELECT draft_json FROM chatbot_configs").get().draft_json);
+ Object.assign(draft.commands[0],{replyMode:"none",template:null,actionRef:"flow:conditional",globalCooldownSeconds:10,userCooldownSeconds:30,roles:{anyOf:["moderator"],allOf:[],noneOf:[],ownerBypass:false}});
+ draft.flows=[{schemaVersion:1,id:"conditional",enabled:true,trigger:{kind:"chat.command",reference:"greet"},entry:"role",nodes:[
+  {id:"role",kind:"condition",variable:"role.subscriber",operator:"eq",value:true},
+  {id:"yes",kind:"action",action:{kind:"chat.reply",text:"Feliratkozó {{user.display_name}}!"}},
+  {id:"no",kind:"action",action:{kind:"chat.reply",text:"Üdvözlünk!"}}],edges:[{from:"role",to:"yes",when:"true"},{from:"role",to:"no",when:"false"}]}];
+ sqlite.prepare("UPDATE chatbot_configs SET draft_json=?").run(JSON.stringify(draft));
+ const activated=await activateManagedCommands(env,"site-default",1,0,now-500);
+ assert.equal(activated.active,true,JSON.stringify(activated));calls.length=0;
+ const stored=JSON.parse(sqlite.prepare("SELECT compiled_commands_json FROM twitch_managed_chatbot_command_activations").get().compiled_commands_json);
+ assert.equal(stored.managedCommandFlowsV1.length,1);assert.equal(stored.managedCommandFlowsV1[0].commandId,"greet");
+ const handle=async(id,options={},at=now)=>prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:id,deliveryId:id+"-delivery",when:at,...options}),at);
+ assert.equal((await handle("denied",{badges:["subscriber"]})).code,"ignored");
+ assert.equal((await handle("external",{badges:["subscriber","moderator"],sourceChannelId:"999"})).code,"ignored");
+ assert.equal((await handle("forged",{badges:["subscriber","moderator"],secretOverride:"invalid"})).code,"invalid");
+ assert.equal((await handle("unknown",{text:"!unknown",badges:["moderator"]})).code,"ignored");
+ assert.deepEqual(calls,[]);assert.deepEqual(receipts(sqlite),[]);
+ const first=await handle("first",{badges:["founder","moderator"],text:"!hi"});
+ assert.equal(first.code,"reserved");assert.deepEqual(calls,[]);
+ // Draft drift must neither rewrite the dispatched content nor release.
+ draft.flows[0].nodes[1].action.text="DRAFT CHANGE";
+ sqlite.prepare("UPDATE chatbot_configs SET draft_revision=2,draft_json=?").run(JSON.stringify(draft));
+ await first.dispatch();await first.dispatch();assert.equal(sendCount(calls),1);
+ assert.equal(calls.find(c=>c.kind==="send").body.message,"Feliratkozó Viewer!");
+ assert.equal(receipts(sqlite)[0].command_id,"greet");
+ assert.equal((await handle("first",{badges:["founder","moderator"],text:"!hi"})).code,"duplicate_or_capped");
+ assert.equal((await handle("tooSoon",{badges:["moderator"]},now+11000)).code,"duplicate_or_capped");
+ const second=await handle("second",{badges:["moderator"]},now+31000);assert.equal(second.code,"reserved");
+ await second.dispatch();assert.equal(calls.filter(c=>c.kind==="send").at(-1).body.message,"Üdvözlünk!");
+ assert.equal(sendCount(calls),2);
+ const raced=await handle("revoked",{badges:["moderator"]},now+62000);assert.equal(raced.code,"reserved");
+ assert.equal((await pauseManagedCommands(env,"site-default",1,now+62001)).code,"paused");
+ await raced.dispatch();assert.equal(sendCount(calls),2);
+ assert.equal(receipts(sqlite).find(r=>r.message_id==="revoked").state,"cancelled");
 });

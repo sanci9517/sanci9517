@@ -17,7 +17,7 @@ async function fixture(t){
  page.setDefaultTimeout(10000);page.on('pageerror',err=>errors.push(err.message));page.on('dialog',dialog=>dialog.accept());
  let deferredSimulation=null;
  let revision=0,draft={prefix:'!',commands:[{id:'hello',trigger:'hello',template:'Szia!',enabled:true,globalCooldownSeconds:10,userCooldownSeconds:30}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={'admin-chatbot.html':'text/html','admin-chatbot.js':'text/javascript','admin-chatbot-simulator.js':'text/javascript','admin-chatbot.css':'text/css','admin-integrations.css':'text/css','admin-stream-workspace.css':'text/css','admin-chatbot-flow.js':'text/javascript','admin-chatbot-flow.css':'text/css','admin-chatbot-controls.js':'text/javascript','admin-chatbot-enhancements.js':'text/javascript','admin-chatbot-health.js':'text/javascript'};
+ const files={'assets/admin-chatbot-command-flow.js':'text/javascript','admin-chatbot.html':'text/html','admin-chatbot.js':'text/javascript','admin-chatbot-simulator.js':'text/javascript','admin-chatbot.css':'text/css','admin-integrations.css':'text/css','admin-stream-workspace.css':'text/css','admin-chatbot-flow.js':'text/javascript','admin-chatbot-flow.css':'text/css','admin-chatbot-controls.js':'text/javascript','admin-chatbot-enhancements.js':'text/javascript','admin-chatbot-health.js':'text/javascript'};
  await page.route('https://creator.test/**',async route=>{
   const path=new URL(route.request().url()).pathname,action=path.split('/').at(-1);
   if(path.startsWith('/api/admin/chatbot/')){
@@ -116,4 +116,24 @@ test('Power-up flow authoring exposes separate typed triggers and custom reward 
  await editor.locator('#cb-flow-variable').selectOption('event.power_up_type');
  f=(await readDraft()).flows[0];assert.deepEqual(f.trigger,{kind:'channel.bits.use'});assert.equal(f.nodes[0].variable,'event.power_up_type');assert.equal(f.enabled,false);
  assert.equal(server('save',{revision:0,draft:await readDraft()}).ok,true);assert.ok(!calls.includes('activate'));assert.deepEqual(errors,[]);
+});
+
+test('first Creator no-code role command pairs safely, edits, saves disabled and blocks collisions',async t=>{
+ const {page,calls,current,readDraft,errors}=await fixture(t);
+ const builder=page.locator('#managed-command-flow-builder');
+ await builder.locator('#managed-command-flow-trigger').fill('kozosseg');
+ await builder.locator('#managed-command-flow-role').selectOption('role.vip');
+ await builder.locator('#managed-command-flow-yes').fill('VIP {{user.display_name}}');
+ await builder.locator('#managed-command-flow-no').fill('Üdv néző!');
+ await builder.locator('#managed-command-flow-add').click();
+ let d=await readDraft();const c=d.commands.find(c=>c.trigger==='kozosseg'),f=d.flows.find(f=>f.trigger.reference===c.id);
+ assert.equal(c.enabled,false);assert.equal(c.replyMode,'none');assert.equal(c.actionRef,'flow:'+f.id);assert.equal(f.enabled,false);assert.equal(f.nodes[0].variable,'role.vip');
+ await builder.getByRole('button',{name:'Szerkesztés',exact:true}).click();
+ await builder.locator('#managed-command-flow-yes').fill('Új VIP válasz');await builder.locator('#managed-command-flow-add').click();
+ d=await readDraft();assert.equal(d.flows.find(f=>f.id===c.actionRef.slice(5)).nodes[1].action.text,'Új VIP válasz');
+ await builder.getByRole('button',{name:'Mindkettő engedélyezése'}).click();d=await readDraft();assert.equal(d.commands.find(c=>c.trigger==='kozosseg').enabled,true);assert.equal(d.flows.find(f=>f.trigger.reference===c.id).enabled,true);
+ await builder.getByRole('button',{name:'Mindkettő letiltása'}).click();
+ await builder.locator('#managed-command-flow-trigger').fill('kozosseg');await builder.locator('#managed-command-flow-yes').fill('Duplicate');await builder.locator('#managed-command-flow-add').click();assert.match(await builder.locator('#managed-command-flow-status').textContent(),/már van/);
+ await page.locator('#cb-flow-save').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Piszkozat mentve: 1'));
+ assert.equal(current().commands.find(c=>c.trigger==='kozosseg').enabled,false);assert.ok(!calls.includes('activate'));assert.deepEqual(errors,[]);
 });

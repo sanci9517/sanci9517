@@ -75,8 +75,8 @@ async function seed(db,candidateNames=candidates){
   const reg=await readCurrentManagedRegistration(db,site);assert.ok(reg.ok&&reg.record);tenant.registration=reg.record;
  }
 }
-async function signed(mf,t,{id='collision',delivery=id,text='!paid sent',user='300',login='viewer',secret,source,requestOrigin=origin,timestamp=new Date().toISOString()}={}){
- const raw=JSON.stringify({subscription:subscription(t),event:{broadcaster_user_id:t.channel,chatter_user_id:user,chatter_user_name:'Viewer',chatter_user_login:login,message_id:id,message:{text},badges:[],...(source?{source_broadcaster_user_id:source}:{})}});
+async function signed(mf,t,{id='collision',delivery=id,text='!paid sent',user='300',login='viewer',secret,source,badges=[],requestOrigin=origin,timestamp=new Date().toISOString()}={}){
+ const raw=JSON.stringify({subscription:subscription(t),event:{broadcaster_user_id:t.channel,chatter_user_id:user,chatter_user_name:'Viewer',chatter_user_login:login,message_id:id,message:{text},badges:badges.map(set_id=>({set_id,id:'1',info:''})),...(source?{source_broadcaster_user_id:source}:{})}});
  const signing=secret??await deriveManagedTwitchEventSubSecret(root,t.registration);
  const sig=createHmac('sha256',signing).update(delivery+timestamp+raw).digest('hex');
  return mf.dispatchFetch(requestOrigin+new URL(callback).pathname,{method:'POST',headers:{'Twitch-Eventsub-Message-Id':delivery,'Twitch-Eventsub-Message-Timestamp':timestamp,'Twitch-Eventsub-Message-Signature':'sha256='+sig,'Twitch-Eventsub-Message-Type':'notification','Twitch-Eventsub-Subscription-Type':'channel.chat.message','Twitch-Eventsub-Subscription-Version':'1','Content-Type':'application/json'},body:raw,redirect:'manual'});
@@ -210,4 +210,41 @@ test('INT-011 actual signed Worker and disposable D1: live title/category comman
  assert.equal((await signed(mf,b,{id:'missing-login',text:'!li',login:null})).status,204);assert.equal((await holdRows(db)).length,2);
  conflict=true;assert.equal((await signed(mf,a,{id:'contradiction',text:'!liveinfo',login:'viewer_a'})).status,204);await terminal(db,a.site,'contradiction','cancelled');
  assert.equal(sends.length,2);assert.equal((await holdRows(db)).length,2);assert.deepEqual(unexpected,[]);
+});
+
+test('AUT-004 actual signed Worker role-command pairs isolate colliding logical IDs and tenant permissions',{skip:!bundle,timeout:60000},async t=>{
+ const sends=[],unexpected=[];
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected fixture request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ const [a,b]=tenants;
+ for(const tenant of tenants){
+  const draft={...emptyDraft,commands:[{id:'same',trigger:'roleinfo',aliases:['ri'],enabled:true,replyMode:'none',template:null,actionRef:'flow:conditional',globalCooldownSeconds:0,userCooldownSeconds:0,pointsCost:0}],flows:[{schemaVersion:1,id:'conditional',enabled:true,trigger:{kind:'chat.command',reference:'same'},entry:'role',nodes:[{id:'role',kind:'condition',variable:'role.vip',operator:'eq',value:true},{id:'yes',kind:'action',action:{kind:'chat.reply',text:'VIP '+tenant.suffix+' {{user.display_name}}'}},{id:'no',kind:'action',action:{kind:'chat.reply',text:'Viewer '+tenant.suffix}}],edges:[{from:'role',to:'yes',when:'true'},{from:'role',to:'no',when:'false'}]}]};
+  const result=await responseJson(await admin(mf,tenant,'save',{revision:1,draft}));assert.equal(result.ok,true,JSON.stringify(result));assert.equal(result.data.revision,2);
+  assert.equal((await admin(mf,tenant,'save',{revision:2,draft},{token:tenant===a?b.token:a.token})).status,401);
+  const activated=await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}));assert.equal(activated.active,true,JSON.stringify(activated));
+ }
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:tenant===a?'!ROLEINFO':'!ri',badges:tenant===a?['vip']:[]})).status,204);await terminal(db,tenant.site,'collision','sent');}
+ assert.deepEqual(sends,[['100','VIP a Viewer'],['101','Viewer b']]);
+ assert.equal((await signed(mf,b,{text:'!ri',badges:['vip']})).status,204);
+ assert.equal((await signed(mf,a,{id:'shared-chat',text:'!ri',source:'101',badges:['vip']})).status,204);
+ await db.prepare("UPDATE sites SET status='archived' WHERE id=?").bind(b.site).run();
+ // Shared ingress deliberately returns 503 registration_changed for archived sites.
+ assert.equal((await signed(mf,b,{id:'archived',text:'!ri',badges:['vip']})).status,503);
+ assert.deepEqual((await rows(db,'SELECT site_id,command_id,message_id,state FROM twitch_managed_chatbot_command_receipts ORDER BY site_id')).map(r=>[r.site_id,r.command_id,r.message_id,r.state]),[[a.site,'same','collision','sent'],[b.site,'same','collision','sent']]);
+ assert.equal(sends.length,2);assert.equal((await holdRows(db)).length,0);assert.deepEqual(unexpected,[]);
 });

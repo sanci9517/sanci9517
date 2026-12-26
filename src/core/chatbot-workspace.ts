@@ -138,6 +138,13 @@ function restoredManagedCommands(draft:Draft,release:ManagedCommandProjection,si
   const trigger=flow.trigger;
   if(record(trigger)&&trigger.kind==="chat.command"&&!next.commands.commands.some(c=>c.id===trigger.reference&&(flow.enabled!==true||c.enabled)))return null;
  }
+ // Restoring only commands cannot silently create an orphaned action-only
+ // flow binding. The separately authored graph remains untouched.
+ for(const c of next.commands.commands){
+  if(c.replyMode!=="none"||typeof c.actionRef!=="string"||!c.actionRef.startsWith("flow:"))continue;
+  const matching=next.draft.flows.filter(f=>record(f)&&"flow:"+f.id===c.actionRef&&record(f.trigger)&&f.trigger.kind==="chat.command"&&f.trigger.reference===c.id&&f.enabled===c.enabled);
+  if(matching.length!==1)return null;
+ }
  return next.draft;
 }
 type ManagedReleaseChange={id:string;label:string;kind:"added"|"removed"|"changed";fields:string[]};

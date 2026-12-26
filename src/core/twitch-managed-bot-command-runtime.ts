@@ -22,7 +22,7 @@ import { readCurrentManagedRegistration } from "./twitch-managed-bot-registratio
 import { deriveManagedTwitchEventSubSecret } from "./twitch-managed-bot-eventsub-correlation.ts";
 import { verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub } from "./twitch-chatbot-eventsub.ts";
 import {MANAGED_KEYWORD_COOLDOWN_SECONDS} from "./twitch-managed-bot-keyword-replies";
-import {resolveManagedKeywordRule,matchManagedKeywordRule,managedKeywordRuleNeedsBalance,type ManagedKeywordRule} from "./twitch-managed-bot-keyword-flow";
+import {resolveManagedKeywordRule,matchManagedKeywordRule,managedKeywordRuleNeedsBalance,managedCommandFlowTarget,resolveManagedCommandFlow,type ManagedKeywordRule} from "./twitch-managed-bot-keyword-flow";
 import {awardManagedBotLoyaltyActivity,readManagedLoyaltyBalance,managedLoyaltyReady} from "./twitch-managed-bot-loyalty";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registration.ts";
@@ -118,13 +118,21 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       // Reserve the first matching rule before account reads. Missing/blocked
       // branches consume that bounded occurrence; they never fall through.
       if(!binding.loyaltyEnabled)return blocked("ignored");
-      return prepareKeywordReply(env,active,event,deliveryId,matched,actualNow);
+      return prepareFlowReply(env,active,event,deliveryId,{kind:"keyword",rule:matched},actualNow);
     }
     const reply=resolveManagedKeywordRule(active.keywordReplies,config.prefix,event,binding,actualNow());
-    return reply?prepareKeywordReply(env,active,event,deliveryId,reply,actualNow):blocked("ignored");
+    return reply?prepareFlowReply(env,active,event,deliveryId,{kind:"keyword",rule:reply},actualNow):blocked("ignored");
   }
   const {parsed,command}=resolved;
   if(!command||!command.enabled||!checkChatbotCommandArgumentPolicy(command,parsed))return blocked("ignored");
+  const graph=managedCommandFlowTarget(command,active.commandFlows);
+  if(graph){
+    const decision=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:"unknown",variables:{},remainingMessageBudget:1});
+    if(decision.status!=="ready"||decision.intent.actionRef!==graph.id||decision.intent.replyMode!=="none"||decision.intent.message!==undefined||decision.intent.pointsCost!==0)return blocked("ignored");
+    const text=resolveManagedCommandFlow(graph,config,event,actualNow());
+    if(!text)return blocked("ignored");
+    return prepareFlowReply(env,active,event,deliveryId,{kind:"command",commandId:command.id,globalCooldownSeconds:command.globalCooldownSeconds,userCooldownSeconds:command.userCooldownSeconds,message:text},actualNow);
+  }
   const queue=managedCommunityQueueTarget(command),communityEnv=env as Env&ManagedCommunityFlags;
   if(queue&&(!managedCommunityQueueFlag(communityEnv,queue.operation)||queue.channelId!==event.channelId||parsed.argsText!==""||event.userId===registration.channelUserId||queue.operation!=="position"&&!event.login))return blocked("ignored");
   const paid=command.pointsCost>0;
@@ -233,11 +241,13 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
 /** Literal FAQ reply uses exactly the same durable command receipt, quota,
  * cooldown, verified OAuth/EventSub and one-shot final activation fence.
  * No general-purpose flow executor or retained raw input is involved. */
-async function prepareKeywordReply(env:Env,active:ManagedCommandActivation,event:TwitchChatbotInboundEvent,deliveryId:string,rule:ManagedKeywordRule,actualNow:()=>number):Promise<ManagedCommandAdmission>{
- const registration=active.registration,reservedAt=actualNow(),needsBalance=managedKeywordRuleNeedsBalance(rule);
+type ManagedFlowReply={kind:"keyword";rule:ManagedKeywordRule}|{kind:"command";commandId:string;globalCooldownSeconds:number;userCooldownSeconds:number;message:string};
+async function prepareFlowReply(env:Env,active:ManagedCommandActivation,event:TwitchChatbotInboundEvent,deliveryId:string,source:ManagedFlowReply,actualNow:()=>number):Promise<ManagedCommandAdmission>{
+ const registration=active.registration,reservedAt=actualNow(),rule=source.kind==="keyword"?source.rule:undefined,needsBalance=!!rule&&managedKeywordRuleNeedsBalance(rule);
+ const receipt=source.kind==="command"?{commandId:source.commandId,globalCooldownSeconds:source.globalCooldownSeconds,userCooldownSeconds:source.userCooldownSeconds}:{commandId:source.rule.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS};
  let r:Awaited<ReturnType<typeof reserveManagedCommandSend>>;
  try{r=await reserveManagedCommandSend(env.DB,active,{messageId:event.messageId,deliveryId,userId:event.userId,occurredAtMs:event.occurredAtMs},
-  {commandId:rule.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS},reservedAt);}
+  receipt,reservedAt);}
  catch{return blocked("storage_unavailable");}
  if(!r.ok)return blocked(r.code==="storage_unavailable"?"storage_unavailable":"duplicate_or_capped");
  const reservation=r.reservation;
@@ -250,7 +260,7 @@ async function prepareKeywordReply(env:Env,active:ManagedCommandActivation,event
    if(!fresh())return;
    const pointsBalance=needsBalance?await readManagedLoyaltyBalance(env,active,event,actualNow()):undefined;
    if(needsBalance&&(pointsBalance===undefined||!fresh()))return;
-   const reply=needsBalance?resolveManagedKeywordRule([rule],active.config.prefix,event,{...active.config,loyaltyEnabled:!!active.loyalty&&managedLoyaltyReady(env)},actualNow(),pointsBalance):"flow" in rule?undefined:rule;
+   const reply=source.kind==="command"?{message:source.message}:needsBalance?resolveManagedKeywordRule([source.rule],active.config.prefix,event,{...active.config,loyaltyEnabled:!!active.loyalty&&managedLoyaltyReady(env)},actualNow(),pointsBalance):"flow" in source.rule?undefined:source.rule;
    if(!reply||!fresh())return;
    const proof=await readManagedRegistrationPreflight(env,registration.siteId,fetch,actualNow());
    if(!proof.ok||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
