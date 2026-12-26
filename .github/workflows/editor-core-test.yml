@@ -118,6 +118,8 @@ jobs:
   editor-layout:
     name: Editor layout shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04
+    # A stalled browser/runner must not hold release acceptance for six hours.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -151,6 +153,7 @@ jobs:
           node --input-type=module -e "import {chromium} from 'playwright'; const browser=await chromium.launch({headless:true,args:['--no-sandbox']}); const page=await browser.newPage(); await page.goto('data:text/html,<title>ok</title>'); if(await page.title()!=='ok')process.exitCode=1; await browser.close();"
 
       - name: Run coverage-checked Editor layout shard
+        timeout-minutes: 18
         run: python3 .github/workflows/scripts/run-editor-layout-shard-part.py --shard ${{ matrix.shard }}
 
       - name: Test native and provider interaction states with isolated Creator accounts
