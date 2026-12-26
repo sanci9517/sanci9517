@@ -529,3 +529,15 @@ test('BR-03 local calculation variable templates and typed input survive disable
  assert.deepEqual(preview.additions.commands.map(c=>c.template),commands.map(c=>c.template));assert.deepEqual(preview.additions.commands[0].argumentPolicy,commands[0].argumentPolicy);
  const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.deepEqual(appended.commands[0],before.commands[0]);
 });
+
+
+test('scalar rounding and URL component transforms preserve disabled portable draft semantics',async()=>{
+ const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const names=['math.round','text.url_encode','text.url_decode'];
+ const commands=names.map((name,i)=>({id:'scalar'+i,trigger:'scalar'+i,template:'{{'+name+'}}',enabled:true,...(i===0?{argumentPolicy:{fields:[{kind:'word',required:true,maxLength:18},{kind:'integer',required:true,min:0,max:6}]}}:{})}));
+ const out=createChatbotPortableBundle({...structuredClone(emptyDraft),commands},{version:2});assert.ok(out.ok);assert.equal(out.bundle.commands.length,3);
+ const target={...structuredClone(emptyDraft),commands:[{id:'owner',trigger:'private',template:'Private response',enabled:true}]},before=structuredClone(target);
+ const preview=previewChatbotPortableImport(out.text,target,Date.UTC(2030,0,1));assert.ok(preview.ok);assert.equal(preview.additions.commands.length,3);assert.ok(preview.additions.commands.every(c=>!c.enabled));
+ assert.deepEqual(preview.additions.commands.map(c=>c.template),commands.map(c=>c.template));assert.deepEqual(preview.additions.commands[0].argumentPolicy,commands[0].argumentPolicy);
+ const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.deepEqual(appended.commands[0],before.commands[0]);
+});

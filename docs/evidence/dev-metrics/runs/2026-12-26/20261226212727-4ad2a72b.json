@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226212727-4ad2a72b",
+  "task": "BR03-scalar-final-validation",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T21:27:27.046Z",
+  "finished_at": "2026-12-26T21:34:49.312Z",
+  "wall_seconds": 442,
+  "paused_seconds": 0,
+  "measured_seconds": 442,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR-03 scalar transforms final validation",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-scalar-transforms.md"
+  ],
+  "checks": "backend790, chromium160+5, workerd10, WEB013169, plan22/396, typecheck, dryrun",
+  "started_revision": "0aaa245d90031e03343f154fd6d21a71e8a05b75",
+  "finished_revision": "0aaa245d90031e03343f154fd6d21a71e8a05b75",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

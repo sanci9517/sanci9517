@@ -334,3 +334,16 @@ test('BR-03 calculations bind actual argument data, reject injected values and k
  invalid(config({template:'{{math.add}}',argumentPolicy:{fields:[integer]}}),'INVALID_ARGUMENT_POLICY');
  invalid(config({template:'{{text.repeat}}',argumentPolicy:{fields:[integer,integer]}}),'INVALID_ARGUMENT_POLICY');
 });
+
+
+test('BR-03 scalar transforms use verified literal arguments, never URL access or executable output',()=>{
+ let d=decide({template:'{{math.round}}'},{text:'!help -1.005 2'},{variables:{'math.round':'FORGED'}});assert.equal(d.intent.message,'-1.01');
+ d=decide({template:'{{text.url_encode}}'},{text:'!help Szia világ? a+b'});assert.equal(d.intent.message,'Szia%20vil%C3%A1g%3F%20a%2Bb');
+ d=decide({template:'{{text.url_decode}}'},{text:'!help %7B%7Bmath.add%7D%7D'},{variables:{'math.add':'FORGED'}});assert.equal(d.intent.message,'{{math.add}}');
+ for(const [template,text] of [['{{math.round}}','!help 1 7'],['{{text.url_decode}}','!help %0A'],['{{text.url_decode}}','!help %2Fban%20user'],['{{text.url_decode}}','!help %C0%AF'],['{{text.url_encode}}','!help']])assert.notEqual(decide({template},{text}).status,'ready');
+ for(const template of ['{{math.round}}','{{text.url_encode}}','{{text.url_decode}}'])invalid(config({trigger:'help extra',aliases:[],template}),'INVALID_SUBCOMMAND');
+ const word={kind:'word',required:true,maxLength:18},precision={kind:'integer',required:true,min:0,max:6};
+ assert.ok(compileChatbotConfig(config({template:'{{math.round}}',argumentPolicy:{fields:[word,precision]}})).ok);
+ for(const fields of [[word],[word,{...precision,max:7}],[{...word,maxLength:19},precision]])invalid(config({template:'{{math.round}}',argumentPolicy:{fields}}),'INVALID_ARGUMENT_POLICY');
+ for(const template of ['{{text.url_encode}}','{{text.url_decode}}'])invalid(config({template,argumentPolicy:{fields:[word]}}),'INVALID_ARGUMENT_POLICY');
+});

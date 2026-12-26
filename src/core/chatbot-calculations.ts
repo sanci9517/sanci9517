@@ -1,6 +1,7 @@
+import {CHATBOT_SCALAR_TRANSFORMS,isChatbotScalarTransform,renderChatbotScalarTransform} from "./chatbot-scalar-transforms";
 /** Bounded declarative command computations. All inputs are literal parsed
  * command arguments, not executable expressions or an external data source. */
-export const CHATBOT_CALCULATION_VARIABLES = ["random.number", "math.add", "math.sub", "math.mul", "math.div", "text.repeat"] as const;
+export const CHATBOT_CALCULATION_VARIABLES = ["random.number", "math.add", "math.sub", "math.mul", "math.div", "text.repeat", ...CHATBOT_SCALAR_TRANSFORMS] as const;
 export type ChatbotCalculationVariable = typeof CHATBOT_CALCULATION_VARIABLES[number];
 const names = new Set<string>(CHATBOT_CALCULATION_VARIABLES);
 export const isChatbotCalculationVariable = (name:string):name is ChatbotCalculationVariable => names.has(name);
@@ -26,6 +27,7 @@ export function chatbotRandomRange(args:string):{min:number,max:number,size:numb
 /** Signed integers, capped magnitude; division outputs a locale-independent
  * decimal with at most six fractional digits, rounded half away from zero. */
 export function renderChatbotCalculation(name:ChatbotCalculationVariable,args:string):string|null {
+  if(isChatbotScalarTransform(name))return renderChatbotScalarTransform(name,args);
   if(name==="random.number")return null; // pre-sampled exactly once by the trusted runtime
   if(name==="text.repeat"){
     const match=/^([1-5])\s+([^\s].*)$/u.exec(args);

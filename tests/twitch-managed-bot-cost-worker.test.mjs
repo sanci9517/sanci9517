@@ -463,3 +463,40 @@ test('BR-03 actual signed Worker local calculation variables, isolated creators 
  assert.equal((await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts')).length,6);
  assert.equal((await holdRows(db)).length,0);
 });
+
+test('BR-03 actual signed Worker scalar transforms, isolated creators and invalid input fail closed',{skip:!bundle,timeout:60000},async t=>{
+ const calls=[],sends=[];
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);
+   if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+    const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ for(const tenant of tenants){
+  const draft={...emptyDraft,commands:[{id:'round',trigger:'round',template:'{{math.round}}',enabled:true},{id:'encode',trigger:'encode',template:'{{text.url_encode}}',enabled:true},{id:'decode',trigger:'decode',template:'{{text.url_decode}}',enabled:true}]};
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ }
+ for(const tenant of tenants){
+  assert.equal((await signed(mf,tenant,{text:'!round -1.005 2',id:'round-collision'})).status,204);await terminal(db,tenant.site,'round-collision','sent');
+  assert.equal((await signed(mf,tenant,{text:'!encode Szia '+tenant.suffix,id:'encode-collision'})).status,204);await terminal(db,tenant.site,'encode-collision','sent');
+  assert.equal((await signed(mf,tenant,{text:'!decode Szia%20'+tenant.suffix,id:'decode-collision'})).status,204);await terminal(db,tenant.site,'decode-collision','sent');
+  for(const [j,text] of ['!round 1 7','!decode %2Fban%20x','!decode %E2%80%AE'].entries())assert.equal((await signed(mf,tenant,{text,id:'bad-calc-'+j})).status,204);
+ }
+ assert.deepEqual(sends,[['100','-1.01'],['100','Szia%20a'],['100','Szia a'],['101','-1.01'],['101','Szia%20b'],['101','Szia b']]);
+ assert.equal(calls.some(c=>/streams|schedule/u.test(c)),false);
+ assert.equal((await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts')).length,6);
+ assert.equal((await holdRows(db)).length,0);
+});
