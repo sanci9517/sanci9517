@@ -237,3 +237,10 @@ test('paint audit shares the same possible budget between filters and passive gr
  for(let i=0;i<2;i++)add(page,'spacer',{metadata:{spacerVersion:1,motionKeyframes:{version:1,desktop:getMotionTimelinePreset('gradient-drift'),mobile:i===0?null:getMotionTimelinePreset('gradient-drift')}}});
  const before=JSON.stringify(page),issue=auditPageDesign(page).issues.find(i=>i.code==='motion-filter-budget');assert.deepEqual(issue.devices,['desktop','tablet']);assert.match(issue.message,/dekoratív festési effekt/);assert.equal(JSON.stringify(page),before);
 });
+
+test('paint audit shares the same possible budget between color, gradient and filter effects',async()=>{
+ const {getMotionTimelinePreset}=await import('../core/motion-keyframes.js');const page=createPage();
+ add(page,'icon',{metadata:{motionKeyframes:{version:1,desktop:getMotionTimelinePreset('glow-pulse'),mobile:null}}});
+ for(const preset of ['gradient-drift','color-pulse'])add(page,'spacer',{metadata:{spacerVersion:1,motionKeyframes:{version:1,desktop:getMotionTimelinePreset(preset),mobile:preset==='gradient-drift'?null:getMotionTimelinePreset(preset)}}});
+ const before=JSON.stringify(page),issue=auditPageDesign(page).issues.find(i=>i.code==='motion-filter-budget');assert.deepEqual(issue.devices,['desktop','tablet']);assert.match(issue.message,/dekoratív festési effekt/);assert.equal(JSON.stringify(page),before);
+});

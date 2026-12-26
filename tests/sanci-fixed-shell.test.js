@@ -25,7 +25,7 @@ function fixture(t){
  return{db,doc,page,label,update,state,reads,assets,fetch,env};
 }
 const snapshotMarker=/<script type="application\/json" id="sanci-static-shell-snapshot" data-sanci-route="([^"]+)">([^<]+)<\/script>/;
-const extra=/<link rel="stylesheet" href="\/editor-v2\/element-content\.css\?v=20261208-editor-d-function-v3&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1&next-type=v1&yts=I">.*?<script type="application\/json" id="sanci-static-shell-snapshot" data-sanci-route="[^"]+">[^<]+<\/script>/s;
+const extra=/<link rel="stylesheet" href="\/editor-v2\/element-content\.css\?v=20261208-editor-d-function-v3&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1&next-type=v1&yts=J">.*?<script type="application\/json" id="sanci-static-shell-snapshot" data-sanci-route="[^"]+">[^<]+<\/script>/s;
 async function assertOriginal(fetch,route){const response=await fetch(route.path);assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'public, max-age=60');assert.equal(response.headers.get('X-SANCI-Edition'),'dark-depth-v3');assert.equal(response.headers.get('X-SANCI-Site-Shell'),null);assert.equal(await response.text(),source(route));}
 
 test('all 29 fixed destinations receive only an inert validated public snapshot when opted in',async t=>{

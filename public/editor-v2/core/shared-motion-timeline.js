@@ -1,6 +1,6 @@
 // EDT-040: a finite editor-only multi-node timeline. No model or persistence
 // writes; existing validated responsive keyframes and native WAAPI are reused.
-import {MOTION_KEYFRAME_LIMITS,motionTimelineTracks,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers,patchPageMotionChain,resolvePageMotionChain,MOTION_CHAIN_LIMITS} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=I';
+import {MOTION_KEYFRAME_LIMITS,motionTimelineTracks,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers,patchPageMotionChain,resolvePageMotionChain,MOTION_CHAIN_LIMITS} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=J';
 
 export const SHARED_MOTION_ZOOMS=Object.freeze([1,2,4,8]);
 const MAX_TOTAL=MOTION_KEYFRAME_LIMITS.maxDelay+MOTION_KEYFRAME_LIMITS.maxDuration;

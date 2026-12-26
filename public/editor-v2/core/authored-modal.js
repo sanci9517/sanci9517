@@ -3,7 +3,7 @@
  * Aria useDialog (Apache-2.0). No React dependency or third-party code copied.
  * The browser handles the top layer, background inertness and modal focus scope.
  */
-import {DIALOG_MOTION_LABELS,isDialogMotionName} from './motion-style.js?v=20261225-native-dialog-v1&yts=I';
+import {DIALOG_MOTION_LABELS,isDialogMotionName} from './motion-style.js?v=20261225-native-dialog-v1&yts=J';
 const DEFAULTS=Object.freeze({
  triggerText:'Részletek megnyitása',
  title:'Információ',

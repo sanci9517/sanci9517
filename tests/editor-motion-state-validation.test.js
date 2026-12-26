@@ -317,3 +317,10 @@ test('gradient drift passes Save/Publish only for typed versioned passive spacer
  const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId],timeline=node.metadata.motionKeyframes.desktop;edit(node,timeline);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
  check(()=>{},null);for(const edit of [(n,v)=>v.decoration.axis='url(evil)',(n,v)=>v.decoration.color='#fff',(n,v)=>v.frames[1].strength=4,(n,v)=>v.frames.at(-1).strength=1,(n,v)=>v.delay=100,(n,v)=>v.trigger='on-hover',(n,v)=>n.type='icon',(n,v)=>n.type='divider',(n,v)=>delete n.metadata.spacerVersion])check(edit,'INVALID_MOTION_KEYFRAMES');
 });
+
+test('color pulse Save/Publish accepts safe versioned spacer, rejects invalid or oscillating colors and node conversion',async()=>{
+ const {getMotionTimelinePreset}=await import('../public/editor-v2/core/motion-keyframes.js');const state=createEditorState();execute(state,{type:'element.add',payload:{type:'spacer'}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'desktop',value:getMotionTimelinePreset('color-pulse')}});
+ const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId],timeline=node.metadata.motionKeyframes.desktop;edit(node,timeline);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);for(const edit of [(n,v)=>v.decoration.color='url(evil)',(n,v)=>v.duration=399,(n,v)=>v.frames[0].strength=.25,(n,v)=>v.frames[1].opacity=.7,(n,v)=>v.frames[1].strength=4,(n,v)=>v.frames.splice(2,0,{...v.frames[1],offset:60,strength:1},{...v.frames[1],offset:80,strength:2}),(n,v)=>v.trigger='on-hover',(n,v)=>n.type='icon',(n,v)=>delete n.metadata.spacerVersion])check(edit,'INVALID_MOTION_KEYFRAMES');
+});

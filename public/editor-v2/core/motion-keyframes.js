@@ -1,4 +1,4 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=I';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=J';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
 // this implementation deliberately has no dependency, retained fill or unbounded repeats.
@@ -62,23 +62,24 @@ export const MOTION_KEYFRAME_TRACKS = Object.freeze([
 export const MOTION_DEPTH_LIMITS=Object.freeze({minPerspective:1000,maxPerspective:1800,maxAngle:12,maxDimension:1600});
 const DEPTH_TRACK=Object.freeze({key:'tilt',label:'Térbeli billenés · °',min:-MOTION_DEPTH_LIMITS.maxAngle,max:MOTION_DEPTH_LIMITS.maxAngle,step:1,neutral:0});
 const DEPTH_TRACKS=Object.freeze([...MOTION_KEYFRAME_TRACKS,DEPTH_TRACK]);
-// Decorative paint effects are deliberately finite and small; filters affect image/icon, gradients only a passive versioned spacer.
+// Decorative paint effects are deliberately finite and small; filters affect image/icon, gradient and color only a passive versioned spacer.
 export const MOTION_DECORATION_LIMITS=Object.freeze({maxStrength:3,maxDuration:800,maxDimension:480,maxArea:160000});
 export const MOTION_PAINT_BUDGET=Object.freeze({desktop:2,tablet:1,mobile:1});
 export const MOTION_FILTER_BUDGET=MOTION_PAINT_BUDGET; // compatibility with earlier audit consumers
 const FILTER_TRACK=Object.freeze({key:'strength',label:'Képi effekt · px',min:0,max:MOTION_DECORATION_LIMITS.maxStrength,step:.25,neutral:0});
 const FILTER_TRACKS=Object.freeze([...MOTION_KEYFRAME_TRACKS,FILTER_TRACK]);
 const GRADIENT_TRACKS=Object.freeze([...MOTION_KEYFRAME_TRACKS,Object.freeze({...FILTER_TRACK,label:'Színátmenet · ×10%'})]);
-export const motionTimelineTracks=timeline=>record(timeline)&&own(timeline,'depth')?DEPTH_TRACKS:record(timeline)&&own(timeline,'decoration')?(timeline.decoration?.kind==='gradient'?GRADIENT_TRACKS:FILTER_TRACKS):MOTION_KEYFRAME_TRACKS;
+const COLOR_TRACKS=Object.freeze([...MOTION_KEYFRAME_TRACKS,Object.freeze({...FILTER_TRACK,label:'Színkeverés · ×10%'})]);
+export const motionTimelineTracks=timeline=>record(timeline)&&own(timeline,'depth')?DEPTH_TRACKS:record(timeline)&&own(timeline,'decoration')?(timeline.decoration?.kind==='gradient'?GRADIENT_TRACKS:timeline.decoration?.kind==='color'?COLOR_TRACKS:FILTER_TRACKS):MOTION_KEYFRAME_TRACKS;
 export const isDecorationMotionNode=(node,kind)=>{
   const gradient=node?.type==='spacer'&&node.metadata?.spacerVersion===1&&Array.isArray(node.children)&&node.children.length===0;
   const filter=['image','icon'].includes(node?.type);
-  return kind==='gradient'?gradient:kind==='blur'||kind==='glow'?filter:kind===undefined&&(filter||gradient);
+  return kind==='gradient'||kind==='color'?gradient:kind==='blur'||kind==='glow'?filter:kind===undefined&&(filter||gradient);
 };
 export const isDecorationMotionTrigger=trigger=>['on-load','in-view'].includes(trigger);
 const validDecoration=value=>record(value)&&(
   exact(value,['kind'])&&value.kind==='blur'||
-  exact(value,['kind','color'])&&value.kind==='glow'&&typeof value.color==='string'&&/^#[0-9a-f]{6}$/i.test(value.color)||
+  exact(value,['kind','color'])&&['glow','color'].includes(value.kind)&&typeof value.color==='string'&&/^#[0-9a-f]{6}$/i.test(value.color)||
   exact(value,['kind','axis'])&&value.kind==='gradient'&&['x','y'].includes(value.axis)
 );
 export function setMotionTimelineDecoration(timeline,kind){
@@ -86,7 +87,7 @@ export function setMotionTimelineDecoration(timeline,kind){
   const next=clone(timeline);
   if(kind===null){delete next.decoration;for(const frame of next.frames)delete frame.strength;}
   else{
-    if(!['blur','glow','gradient'].includes(kind)||next.depth||!isDecorationMotionTrigger(next.trigger)||next.duration>MOTION_DECORATION_LIMITS.maxDuration||next.delay!==0||own(next,'playback'))fail('képi effekt csak egyszeri, legfeljebb 800 ms-os megjelenéshez, késleltetés, ismétlés és térhatás nélkül választható.');
+    if(!['blur','glow','gradient','color'].includes(kind)||next.depth||!isDecorationMotionTrigger(next.trigger)||next.duration>MOTION_DECORATION_LIMITS.maxDuration||next.delay!==0||own(next,'playback'))fail('képi effekt csak egyszeri, legfeljebb 800 ms-os megjelenéshez, késleltetés, ismétlés és térhatás nélkül választható.');
     next.decoration=kind==='blur'?{kind}:kind==='gradient'?{kind,axis:next.decoration?.axis??'x'}:{kind,color:next.decoration?.color??'#ff4545'};
     for(const frame of next.frames)if(!own(frame,'strength'))frame.strength=0;
   }
@@ -160,7 +161,7 @@ export function validateMotionTimeline(timeline) {
   if (!exact(timeline, expected)) fail('ismeretlen idővonalmező.');
   if (!MOTION_KEYFRAME_TRIGGERS.includes(timeline.trigger)) fail('ismeretlen indítás.');
   if(depth&&(!isDepthMotionTrigger(timeline.trigger)||!validDepth(timeline.depth)))fail('térbeli billenés: X vagy Y tengely, 1000–1800 px perspektíva, csak időalapú megjelenés vagy egér föléhúzása.');
-  if(decoration&&(depth||!validDecoration(timeline.decoration)||!isDecorationMotionTrigger(timeline.trigger)||timeline.duration>MOTION_DECORATION_LIMITS.maxDuration||timeline.delay!==0||playback))fail('dekoratív effekt: elmosás, fény vagy színátmenet, csak egyszeri, legfeljebb 800 ms-os megjelenéshez, késleltetés, lejátszásmód és térhatás nélkül.');
+  if(decoration&&(depth||!validDecoration(timeline.decoration)||!isDecorationMotionTrigger(timeline.trigger)||timeline.duration>MOTION_DECORATION_LIMITS.maxDuration||timeline.delay!==0||playback))fail('dekoratív effekt: elmosás, fény, színátmenet vagy színváltás, csak egyszeri, legfeljebb 800 ms-os megjelenéshez, késleltetés, lejátszásmód és térhatás nélkül.');
   const tracks=motionTimelineTracks(timeline);
   if (!MOTION_KEYFRAME_EASINGS.includes(timeline.easing)) fail('ismeretlen időzítési görbe.');
   if (custom && !validCurve(timeline.curve)) fail('az egyéni Bézier-görbe négy 0–1 közötti véges számból álljon.');
@@ -192,6 +193,11 @@ export function validateMotionTimeline(timeline) {
       fail('mutatós visszajelzésnél az elem végig látható; X/Y ±16 px, méret 0,9–1,1, forgatás ±5°.');
     if(hover&&((index===0&&tracks.some(track=>frame[track.key]!==track.neutral))||(depth&&Math.abs(frame.tilt)>MOTION_HOVER_LIMITS.maxTilt)))fail('egér föléhúzásánál a kezdőpont semleges és a térbeli szög legfeljebb ±8°.');
   }
+  if(timeline.decoration?.kind==='color'){
+    // One gentle color excursion, no repeated oscillation or opacity flashes.
+    let falling=false;if(timeline.duration<400||frames[0].strength!==0||frames.some(frame=>frame.opacity!==1))fail('színváltás: 400–800 ms, semleges kezdő- és végpont, teljes átlátszatlanság.');
+    for(let i=1;i<frames.length;i++){if(frames[i].strength<frames[i-1].strength)falling=true;else if(falling&&frames[i].strength>frames[i-1].strength)fail('színváltásnál csak egy finom erősödés és visszatérés választható.');}
+  }
   // No reversed final iteration may end at a non-neutral first frame.
   // This avoids a visible jump to the authored style when the no-fill effect ends.
   const {iterations,direction}=playbackOf(timeline);
@@ -221,6 +227,7 @@ const FACTORY_TIMELINE_PRESETS=Object.freeze([
   {id:'float',category:'attention',title:'Lebegés',description:'Egy finom fel-le mozdulat.',keywords:'float y hover',timeline:factoryTimeline(900,[[0],[50,{y:-12}],[100]],{easing:'ease-in-out'})},
   {id:'sway',category:'attention',title:'Enyhe billenés',description:'Kis szögű fordulás, majd eredeti állás.',keywords:'sway rotate tilt',timeline:factoryTimeline(900,[[0],[30,{rotate:-4}],[70,{rotate:4}],[100]],{easing:'ease-in-out'})},
   {id:'blur-reveal',category:'entrance',title:'Kép élesedése',description:'Finom, egyszeri elmosásból az eredeti képig.',keywords:'blur elmosás reveal',timeline:factoryTimeline(500,[[0,{strength:3}],[100]],{decoration:{kind:'blur'}})},
+  {id:'color-pulse',category:'attention',title:'Háttér finom színváltása',description:'Egyszeri színkiemelés az eredeti dekoratív háttérhez visszatérve.',keywords:'color pulse színváltás háttér',timeline:factoryTimeline(700,[[0],[50,{strength:3}],[100]],{easing:'ease-in-out',decoration:{kind:'color',color:'#ff4545'}})},
   {id:'gradient-drift',category:'attention',title:'Színátmenet mozgása',description:'Finom egyszeri háttérmozgás a dekoratív üres térben.',keywords:'gradient drift színátmenet háttér',timeline:factoryTimeline(700,[[0],[50,{strength:3}],[100]],{easing:'ease-in-out',decoration:{kind:'gradient',axis:'x'}})},
   {id:'glow-pulse',category:'attention',title:'Képi fénykiemelés',description:'Rövid, színes fényudvar, eredeti végállapot.',keywords:'glow fény shadow',timeline:factoryTimeline(600,[[0],[50,{strength:3}],[100]],{easing:'ease-in-out',decoration:{kind:'glow',color:'#ff4545'}})},
   {id:'depth-tilt',category:'attention',title:'Térhatású billenés',description:'Enyhe Y tengelyű térbeli billenés, eredeti végállapottal.',keywords:'3d perspektíva depth tilt',timeline:factoryTimeline(850,[[0],[45,{tilt:10}],[100]],{easing:'ease-in-out',depth:{axis:'y',perspective:1400}})},
@@ -429,7 +436,7 @@ export function validateMotionKeyframes(node) {
   if (!node?.metadata || !own(node.metadata, 'motionKeyframes')) return;
   if (node.type === 'root') fail('az oldal gyökere nem animálható.');
   validateScopes(node.metadata.motionKeyframes);
-  if(DEVICES.some(device=>{const effect=node.metadata.motionKeyframes[device]?.decoration;return effect&&!isDecorationMotionNode(node,effect.kind)}))fail('képi effekt csak képhez vagy ikonhoz, színátmenet csak dekoratív üres térhez tartozhat.');
+  if(DEVICES.some(device=>{const effect=node.metadata.motionKeyframes[device]?.decoration;return effect&&!isDecorationMotionNode(node,effect.kind)}))fail('képi effekt csak képhez vagy ikonhoz, színátmenet és színváltás csak dekoratív üres térhez tartozhat.');
   if(!isDepthMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.depth))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');
   if(!isStickyMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='sticky-release'))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');
   if(!isClickMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-click'))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
@@ -515,7 +522,7 @@ export function resolveMotionKeyframes(node, device = 'desktop') {
 // explicitly turn custom timeline off, including inherited desktop motion.
 export function patchMotionKeyframes(node, device, value) {
   if (!DEVICES.includes(device) || node?.type === 'root') fail('nem támogatott elem/eszköz.');
-  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.decoration&&!isDecorationMotionNode(node,value.decoration.kind))fail('képi effekt csak képhez vagy ikonhoz, színátmenet csak dekoratív üres térhez tartozhat.');if(value.depth&&!isDepthMotionNode(node))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(value.trigger==='on-hover'&&!isHoverMotionNode(node))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');}
+  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.decoration&&!isDecorationMotionNode(node,value.decoration.kind))fail('képi effekt csak képhez vagy ikonhoz, színátmenet és színváltás csak dekoratív üres térhez tartozhat.');if(value.depth&&!isDepthMotionNode(node))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(value.trigger==='on-hover'&&!isHoverMotionNode(node))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');}
   const metadata = { ...(node?.metadata || {}) };
   let scopes = { version: 1 };
   if (own(metadata, 'motionKeyframes')) {
@@ -535,6 +542,7 @@ export function motionAnimationFrames(timeline, baseline = {}) {
   const hasOpacity = timeline.frames.some(frame => frame.opacity !== 1);
   const hasPaint=Boolean(timeline.decoration&&timeline.frames.some(frame=>frame.strength!==0));
   const gradient=timeline.decoration?.kind==='gradient',gradientPosition=Array.isArray(baseline.gradientPosition)&&baseline.gradientPosition.length===2&&baseline.gradientPosition.every(value=>number(value,0,100))?baseline.gradientPosition:[0,0];
+  const colorPulse=timeline.decoration?.kind==='color',baseColor=Array.isArray(baseline.backgroundRgb)&&baseline.backgroundRgb.length===3&&baseline.backgroundRgb.every(value=>integer(value,0,255))?baseline.backgroundRgb:[32,32,32];
   const hasDepth=Boolean(timeline.depth&&timeline.frames.some(frame=>frame.tilt!==0));
   const hasTransform = hasDepth||timeline.frames.some(frame => frame.x !== 0 || frame.y !== 0 || frame.scale !== 1 || frame.rotate !== 0);
   const baseOpacity = number(baseline.opacity, 0, 1) ? baseline.opacity : 1;
@@ -561,6 +569,10 @@ export function motionAnimationFrames(timeline, baseline = {}) {
         const enlarged=Number((100+10*strength).toFixed(4));
         out.backgroundSize=axis===0?`${enlarged}% 100%`:`100% ${enlarged}%`;
         out.backgroundPosition=position.map(value=>value+'%').join(' ');
+      }else if(colorPulse){
+        const target=timeline.decoration.color.slice(1).match(/.{2}/g).map(hex=>parseInt(hex,16));
+        const result=baseColor.map((base,index)=>Math.round(base+(target[index]-base)*strength/10));
+        out.backgroundColor='rgb('+result.join(', ')+')';
       }else if(timeline.decoration.kind==='blur')out.filter='blur('+strength+'px)';
       else{
         const color=timeline.decoration.color.slice(1).match(/.{2}/g).map(hex=>parseInt(hex,16));
@@ -648,6 +660,11 @@ function gradientPaintPosition(style){
   const position=/^(\d+(?:\.\d+)?)% (\d+(?:\.\d+)?)%$/.exec(style.backgroundPosition);
   if(!position)return null;const pair=position.slice(1).map(Number);return pair.every(value=>number(value,0,100))?pair:null;
 }
+function opaquePaintRgb(style){
+  if(style.backgroundImage!=='none'||style.backgroundBlendMode!=='normal'||style.opacity!=='1')return null;
+  const match=/^rgb\(\s*(\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3})\s*\)$/.exec(style.backgroundColor)||/^rgba\(\s*(\d{1,3}),\s*(\d{1,3}),\s*(\d{1,3}),\s*1(?:\.0+)?\s*\)$/.exec(style.backgroundColor)||/^rgb\(\s*(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})(?:\s*\/\s*1(?:\.0+)?)?\s*\)$/.exec(style.backgroundColor);
+  if(!match)return null;const rgb=match.slice(1).map(Number);return rgb.every(value=>integer(value,0,255))?rgb:null;
+}
 export function playMotionKeyframes(element, timeline, device='mobile') {
   if (!element?.isConnected || typeof element.animate !== 'function' || authorReducedMotion(element)||mediaQuery(element)?.matches) return null;
   let paintSlot=null;
@@ -663,10 +680,10 @@ export function playMotionKeyframes(element, timeline, device='mobile') {
         !number(element.offsetWidth,1,MOTION_DEPTH_LIMITS.maxDimension)||!number(element.offsetHeight,1,MOTION_DEPTH_LIMITS.maxDimension)||
         Math.max(element.offsetWidth,element.offsetHeight)>timeline.depth.perspective*1.25)return null;
     }
-    const gradient=timeline.decoration?.kind==='gradient',gradientPosition=gradient?gradientPaintPosition(style):null;
-    if(gradient&&timeline.frames.some(frame=>frame.strength!==0)&&!gradientPosition)return null;
-    const frames = motionAnimationFrames(timeline, { opacity: Number(style.opacity), transform: style.transform,intensity:siteMotionFactor(element),gradientPosition });
-    if(frames.some(frame=>own(frame,'filter')||own(frame,'backgroundSize'))){
+    const gradient=timeline.decoration?.kind==='gradient',gradientPosition=gradient?gradientPaintPosition(style):null,color=timeline.decoration?.kind==='color',backgroundRgb=color?opaquePaintRgb(style):null;
+    if(timeline.frames.some(frame=>frame.strength!==0)&&(gradient&&!gradientPosition||color&&!backgroundRgb))return null;
+    const frames = motionAnimationFrames(timeline, { opacity: Number(style.opacity), transform: style.transform,intensity:siteMotionFactor(element),gradientPosition,backgroundRgb });
+    if(frames.some(frame=>own(frame,'filter')||own(frame,'backgroundSize')||own(frame,'backgroundColor'))){
       // Check both untransformed and painted geometry, including the authored
       // maximum scale. No expensive large-surface filters or overwrite of an
       // existing filter/stacking context. Invalid capabilities remain static.
@@ -674,10 +691,10 @@ export function playMotionKeyframes(element, timeline, device='mobile') {
       const width=Math.max(element.offsetWidth,bounds.width)*scale,height=Math.max(element.offsetHeight,bounds.height)*scale;
       if(style.filter!=='none'||!['static','relative','absolute'].includes(style.position)||doc.hidden||element.contains(doc.activeElement)||
         !number(width,1,MOTION_DECORATION_LIMITS.maxDimension)||!number(height,1,MOTION_DECORATION_LIMITS.maxDimension)||width*height>MOTION_DECORATION_LIMITS.maxArea||
-        !frames.every(frame=>gradient?win.CSS?.supports?.('background-size',frame.backgroundSize)&&win.CSS?.supports?.('background-position',frame.backgroundPosition):win.CSS?.supports?.('filter',frame.filter)))return null;
+        !frames.every(frame=>gradient?win.CSS?.supports?.('background-size',frame.backgroundSize)&&win.CSS?.supports?.('background-position',frame.backgroundPosition):color?win.CSS?.supports?.('background-color',frame.backgroundColor):win.CSS?.supports?.('filter',frame.filter)))return null;
       paintSlot=reservePaintSlot(doc,device);if(!paintSlot)return null;
     }
-    if (frames.every(frame => !own(frame, 'opacity') && !own(frame, 'transform')&&!own(frame,'filter')&&!own(frame,'backgroundSize'))) return null;
+    if (frames.every(frame => !own(frame, 'opacity') && !own(frame, 'transform')&&!own(frame,'filter')&&!own(frame,'backgroundSize')&&!own(frame,'backgroundColor'))) return null;
     const {iterations,direction}=playbackOf(timeline);
     const animation = element.animate(frames, { duration:cycleDuration(timeline), delay: timeline.delay,
       easing: motionTimelineEasing(timeline),iterations,direction,fill: 'none' });
