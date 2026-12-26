@@ -658,7 +658,8 @@
         "docs/evidence/editor-d06-preview-performance-2026-12-25.md",
         "docs/evidence/editor-d06-motion-cues-speed-2026-12-25.md",
         "docs/evidence/editor-d06-shared-load-sequence-2026-12-26.md",
-        "docs/evidence/editor-d06-causal-motion-chain-2026-12-26.md"
+        "docs/evidence/editor-d06-causal-motion-chain-2026-12-26.md",
+        "docs/evidence/editor-d06-dotlottie-2026-12-26.md"
       ]
     },
     {
@@ -797,21 +798,24 @@
       "id": "RES-001",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md",
+        "docs/evidence/editor-d06-dotlottie-2026-12-26.md"
       ]
     },
     {
       "id": "RES-002",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md",
+        "docs/evidence/editor-d06-dotlottie-2026-12-26.md"
       ]
     },
     {
       "id": "RES-003",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md",
+        "docs/evidence/editor-d06-dotlottie-2026-12-26.md"
       ]
     },
     {
@@ -826,8 +830,10 @@
     },
     {
       "id": "RES-006",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-dotlottie-2026-12-26.md"
+      ]
     },
     {
       "id": "RES-007",
@@ -848,7 +854,8 @@
       "evidence": [
         "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md",
         "docs/evidence/editor-d06-media-replacement-2026-12-14.md",
-        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md",
+        "docs/evidence/editor-d06-dotlottie-2026-12-26.md"
       ]
     },
     {
@@ -857,7 +864,8 @@
       "evidence": [
         "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md",
         "docs/evidence/editor-d06-media-replacement-2026-12-14.md",
-        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md",
+        "docs/evidence/editor-d06-dotlottie-2026-12-26.md"
       ]
     },
     {
@@ -866,7 +874,8 @@
       "evidence": [
         "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md",
         "docs/evidence/editor-d06-media-replacement-2026-12-14.md",
-        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md"
+        "docs/evidence/editor-d06-lottie-rive-safety-spike-2026-12-25.md",
+        "docs/evidence/editor-d06-dotlottie-2026-12-26.md"
       ]
     },
     {

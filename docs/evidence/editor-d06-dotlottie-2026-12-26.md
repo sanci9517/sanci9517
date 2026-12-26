@@ -9,3 +9,20 @@ Frozen final source: optional empty stored `a/` directory support, enforced vers
 Final frozen cumulative isolated Worker/D1/R2 and loopback TLS/strict Chromium actual17/17 PASS473.982s with zero skipped/fail (16 fixture files including exact two-Creator `.json` and `.lottie` authoring, reloaded separate Publish, revoked-right denial and restored grant, tenant isolation, public native playback; previous motion, OBS, shell, provider and preview cases). Corrected expected-copy test passed 1/1; other unchanged picker/library/integrity22/22 PASS. Fresh release clone from verified head ab18e1151a0dd37be0268e78cab962f765e29d1d, exact reviewed candidate99 staged paths tree d84df2fb3554fd3ff45e7107fca8d03f074cb5de prior to this evidence append. No runtime/test changes. Hosted CI and live proof pending.
 
 Production D1 SELECT preflight unchanged pages45/published40/media47/font1/Lottie JSON0/0079marker1/submissions0/prefs2/named0/scoped site1/design0/legacy0/nested0 rows_read238 writes0 changes0.
+
+## Exact production acceptance — 2026-12-26 02:33 CET
+
+Runtime `6305aed8221b0b4818bb76ac7875f4841d8b89e7`, tree `24b9f1e1ebd318a04b06383b1850f1311bb5a744`. All six exact push workflows SUCCESS: Twitch 51876691166, Editor 51876691308 all 17 jobs, F0 51876691180, production source smoke 51876691230, canonical plan 51876691236, active audit 51876691187. Actual native/provider shard11 job160386181196 step9 PASS15/15 366287.508ms zero fail/skipped, including actual isolated two-Creator typed Lottie JSON/archive/resolved rights/media privacy/playback (19891.243ms); actual media shard12 job160386181217 step12 PASS12/12 385520.530ms zero fail/skipped including exact real Admin Media dotLottie upload canonical JSON/dedup/no writes for invalid archive (3765.419ms). Cross-engine shard14 job160386181170: Firefox Sticky/Lottie2/2 6128.810ms + causal1/1 3204.061ms, WebKit Sticky/Lottie2/2 5456.946ms + causal1/1 1322.260ms, all zero fail/skipped. Local native Workerd parser and full media gate as above.
+
+Cloudflare exact build `185711ce-ef44-4d2a-80bb-ff7df390d0ff` stopped SUCCESS 01:21:05.950Z. Deployment `2709dc57-5ab8-438f-bfdb-784840094f54` version `a559b9c3-183f-4006-99b4-9bcdea64a82e` 100% created 01:21:00.266918Z. Eight live SHA256 matches, health HTTP 200, cache generation E:
+
+- /editor-v2/app.js `98f68feb3e0ace4c2cbd12380ab1cc509df3bdd439e1fe8b2764b5cac653096a`
+- /editor-v2/core/authored-lottie.js `8c4926b34fdaf8bf7894f72d5c94f08f3ef566c2a6f2f50938b3da190b2522db`
+- /editor-v2/ui/element-content-controls.js `d6fd3b2531a36630f82bef95db87bf8a2b450c90863faecce5628c2063ec722c`
+- /assets/admin-media.js `023cfe8e4ffb78da409ee06dc6b0b99116462d8f36f8b1f6c704f06d621e49b7`
+- /assets/admin-media-integrity.js `85e2b5e07872fc36dd37215917b2f7d2b2d91865521cc4ac78c2f37d4d4942c6`
+- /assets/page-renderer.js `e9a0bd8ffdb46cca5666a1ec53ad4b87dc9dd0881eb9a73f5f5a20494b0746a1`
+- /editor-v2/ `982f6bafe23c9385e7b1b871e9be08a528034cd204fac6d1f607bccc00b67c12`
+- /visual-page.html `b46261cc2e9eda829b4a79daaf37b5a641c099ddd614bfc91ff5fabc19672845`
+
+D1 SELECT postflight exact unchanged pages45/published40/media47/font1/Lottie JSON0/0079marker1/submissions0/prefs2/named0/scoped site1/design0/legacy0/nested0 rows_read238 writes0 changes0. No production data writes. Narrow single-vector archive import production verified; D-06 OPEN, no multi-asset/state machine/Rive claim.
