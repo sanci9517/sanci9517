@@ -1,3 +1,5 @@
+import {chatbotPublicAggregateFinalFence,type PublicAggregateEvidence} from "./chatbot-public-aggregate-context";
+import {CHATBOT_PUBLIC_AGGREGATE_VARIABLES,chatbotPublicAggregateVariables} from "./chatbot-commands";
 import {CHATBOT_CALCULATION_VARIABLES} from "./chatbot-calculations";
 import {compileManagedStreamRule,managedStreamRuleReady,type ManagedStreamFlags,type ManagedStreamRule} from "./twitch-managed-bot-stream-rules";
 import {managedKeywordReplyFromFlow,serializeManagedCommandConfig,decodeManagedCommandConfig,MANAGED_KEYWORD_COOLDOWN_SECONDS} from "./twitch-managed-bot-keyword-replies";
@@ -45,13 +47,14 @@ export function managedCommandBindingMatches(env:ManagedCommandEnv,r:Pick<Manage
 }
 /** One allowlist for activation, durable decoding and dispatch. Stream
  * evidence is resolved only after durable admission and fenced before send. */
-const MANAGED_COMMAND_VARIABLES=new Set([...CHATBOT_COMMAND_CLOCK_VARIABLES,...CHATBOT_CALCULATION_VARIABLES,"user.display_name","user.roles","user.login","user.id","channel.id","command.invoked","commands.public","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human"]);
+const MANAGED_COMMAND_VARIABLES=new Set([...CHATBOT_COMMAND_CLOCK_VARIABLES,...CHATBOT_CALCULATION_VARIABLES,...CHATBOT_PUBLIC_AGGREGATE_VARIABLES,"user.display_name","user.roles","user.login","user.id","channel.id","command.invoked","commands.public","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human"]);
 export type ManagedDraftIssue=Readonly<{kind:"command"|"timer"|"flow"|"configuration";id?:string;reasons:readonly string[]}>;
 function commandReasons(command:ChatbotCommand,loyaltyEnabled=false,costCommands=false):string[]{
  if(!command.enabled)return [];
  const reasons:string[]=[];
  if(command.pointsCost!==0&&(!costCommands||!loyaltyEnabled||chatbotTemplateVariableNames(command.template).has("points.balance")))reasons.push("points_cost");
  if(command.actionRef!==null&&!managedCommunityQueueTarget(command))reasons.push("special_action");
+ if(chatbotPublicAggregateVariables(chatbotTemplateVariableNames(command.template)).length&&(command.pointsCost!==0||command.actionRef!==null))reasons.push("unsupported_variable");
  if(command.replyMode!=="chat"&&command.replyMode!=="reply")reasons.push("reply_mode");
  if(command.template===null)reasons.push("missing_template");
  else if([...chatbotTemplateVariableNames(command.template)].some(name=>!MANAGED_COMMAND_VARIABLES.has(name)&&!(loyaltyEnabled&&name==="points.balance")&&!/^args\[[0-9]\]$/u.test(name)))reasons.push("unsupported_variable");
@@ -465,7 +468,7 @@ const exactReservation=`site_id=? AND channel_user_id=? AND message_id=? AND del
 const reservationValues=(r:ManagedCommandSendReservation)=>[r.siteId,r.channelUserId,r.messageId,r.deliveryId,r.attemptId,r.activationVersion,r.draftRevision,r.commandId,r.userId,r.nonce,r.reservedAtMs,r.leaseUntilMs] as const;
 /** Claim exactly once, immediately before dispatch. A crash after claim
  * leaves a terminally ambiguous receipt; no lease takeover/retry. */
-export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandActivation,r:ManagedCommandSendReservation,now=Date.now(),stream?:ChatbotStreamContext,siteHostname?:string,pointsBalance?:number,paidEnv?:ManagedCommandEnv,queueProof?:TargetedCommunityQueueProof):Promise<boolean>{
+export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandActivation,r:ManagedCommandSendReservation,now=Date.now(),stream?:ChatbotStreamContext,siteHostname?:string,pointsBalance?:number,paidEnv?:ManagedCommandEnv,queueProof?:TargetedCommunityQueueProof,publicAggregateEvidence?:PublicAggregateEvidence):Promise<boolean>{
  if(!trusted.has(a)||reservations.get(r)!==a||!clock(now)||now<r.reservedAtMs||now>=r.leaseUntilMs)return false;
  try{
   const command=a.config.commands.find(c=>c.id===r.commandId);
@@ -483,6 +486,10 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
   }
 
   const fence=command&&managedCommandNeedsStream(command)?chatbotCommandStreamFinalFence(stream,command,a.registration.siteId,a.registration.channelUserId,now):{sql:"1",args:[]};
+  const publicAggregateNames=command?chatbotTemplateVariableNames(command.template):new Set<string>();
+  const needsPublicAggregate=chatbotPublicAggregateVariables(publicAggregateNames).length>0;
+  if(!needsPublicAggregate&&publicAggregateEvidence!==undefined||needsPublicAggregate&&(paid||queue||command?.actionRef!==null))return false;
+  const publicAggregateFence=chatbotPublicAggregateFinalFence(publicAggregateEvidence,publicAggregateNames,r.siteId,r.channelUserId,now);
   const needsSite=!!command&&chatbotTemplateVariableNames(command.template).has("site.url");
   if(needsSite&&(!siteHostname||typeof siteHostname!=="string"))return false;
   const siteFence=needsSite?" AND EXISTS(SELECT 1 FROM site_domains WHERE hostname=? AND site_id=? AND status='verified' AND verified_at IS NOT NULL)":"";
@@ -494,8 +501,8 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
   const holds=needsBalance?await managedCostHoldStoragePresent(db):false;
   if(holds===undefined)return false;
   const balanceCte=needsBalance?"WITH balanceEligibility AS MATERIALIZED(SELECT 1 WHERE ("+managedSpendableBalanceSql(holds)+")=?) ":"";
-  const result=await db.prepare(balanceCte+"UPDATE twitch_managed_chatbot_command_receipts SET state='sending'"+(needsBalance?" FROM balanceEligibility":"")+" WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation+" AND "+fence.sql+siteFence+(queueProof?" AND "+queueFence.sql:"")+" RETURNING nonce,state")
-   .bind(...(needsBalance?[...managedSpendableBalanceArgs(holds,r.siteId,r.userId),pointsBalance!]:[]),...reservationValues(r),now,...exactActivationValues(a,now),...fence.args,...(needsSite?[siteHostname!,a.registration.siteId]:[]),...queueFence.args).first<{nonce:string;state:string}>();
+  const result=await db.prepare(balanceCte+"UPDATE twitch_managed_chatbot_command_receipts SET state='sending'"+(needsBalance?" FROM balanceEligibility":"")+" WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation+" AND "+fence.sql+(needsPublicAggregate?" AND ("+publicAggregateFence.sql+")":"")+siteFence+(queueProof?" AND "+queueFence.sql:"")+" RETURNING nonce,state")
+   .bind(...(needsBalance?[...managedSpendableBalanceArgs(holds,r.siteId,r.userId),pointsBalance!]:[]),...reservationValues(r),now,...exactActivationValues(a,now),...fence.args,...publicAggregateFence.args,...(needsSite?[siteHostname!,a.registration.siteId]:[]),...queueFence.args).first<{nonce:string;state:string}>();
   // A paid hold is a trigger write; use the exact primary claim row rather
   // than D1 total_changes (which differs from SQLite stmt.run().changes).
   if(result?.nonce!==r.nonce||result.state!=="sending")return false;

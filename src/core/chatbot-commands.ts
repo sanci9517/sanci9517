@@ -93,9 +93,14 @@ export type ChatbotCommandEvent = {
   occurredAtMs?: number;
 };
 
+/** Explicitly opted-in cached public Twitch aggregates; no per-chat provider lookup. */
+export const CHATBOT_PUBLIC_AGGREGATE_VARIABLES=["channel.followers","channel.subscribers"] as const;
+export type ChatbotPublicAggregateVariable=typeof CHATBOT_PUBLIC_AGGREGATE_VARIABLES[number];
+export function chatbotPublicAggregateVariables(names:ReadonlySet<string>):ChatbotPublicAggregateVariable[]{return CHATBOT_PUBLIC_AGGREGATE_VARIABLES.filter(n=>names.has(n));}
+
 type ProvidedVariableName =
   | "channel.name" | "stream.game" | "stream.title" | "stream.category_id" | "stream.uptime" | "site.url"
-  | "command.count" | "schedule.next" | "random.choice" | "random.dice" | "random.number";
+  | "command.count" | "schedule.next" | "random.choice" | "random.dice" | "random.number" | ChatbotPublicAggregateVariable;
 export type ChatbotTemplateVariables = Partial<Record<ProvidedVariableName, string | number>>;
 
 export type ChatbotDecisionContext = {
@@ -139,7 +144,7 @@ export type ChatbotDecision =
 const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
-  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES,
+  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES, ...CHATBOT_PUBLIC_AGGREGATE_VARIABLES,
   "user.display_name", "user.roles", "user.login", "user.id", "channel.id", "command.invoked", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human",
   "site.url", "points.balance", "command.count", "commands.public", "schedule.next", "random.choice", "random.dice"
 ]);
@@ -308,7 +313,7 @@ export function sampleChatbotEntertainmentVariables(parsed:ChatbotParsedCommand,
 }
 /** A deterministic, explicitly synthetic preview. Never pass these examples to live commands. */
 export function simulationChatbotVariables(liveStatus: ChatbotDecisionContext["liveStatus"]): ChatbotTemplateVariables {
-  return { "channel.name": "TesztCsatorna", "site.url": "https://example.test/", "command.count": 3, "schedule.next": "2030. 01. 05. 18:00 (Budapest) · Tesztadás",
+  return { "channel.name": "TesztCsatorna", "channel.followers": 1234, "channel.subscribers": 56, "site.url": "https://example.test/", "command.count": 3, "schedule.next": "2030. 01. 05. 18:00 (Budapest) · Tesztadás",
     ...(liveStatus === "live" ? { "stream.game": "Tesztjáték", "stream.title": "Tesztadás címe", "stream.category_id": "123", "stream.uptime": 5400 } : {}) };
 }
 
@@ -428,6 +433,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
     }
     if ((replyMode === "chat" || replyMode === "reply") && template === null) fail("MISSING_REPLY_TEMPLATE", path + ".template");
     if (replyMode === "none" && (template !== null || actionRef === null)) fail("INVALID_ACTION_ONLY_COMMAND", path + ".replyMode");
+    if(chatbotPublicAggregateVariables(chatbotTemplateVariableNames(template)).length&&(pointsCost!==0||actionRef!==null||replyMode==="none"))fail("INVALID_PUBLIC_AGGREGATE_COMMAND",path+".template");
     const argumentPolicy=item.argumentPolicy===undefined?undefined:normalizeCommandArgumentPolicy(item.argumentPolicy);
     if(item.argumentPolicy!==undefined&&(!argumentPolicy||actionRef!==null||replyMode==="none"||template===null||
         !argumentPolicyTemplateCompatible(argumentPolicy,chatbotTemplateVariableNames(template))))fail("INVALID_ARGUMENT_POLICY",path+".argumentPolicy");
@@ -508,6 +514,7 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
   if (name === "random.dice") return intInRange(value,1,6) ? String(value) : null;
   if (name === "random.number") {const range=chatbotRandomRange(parsed.argsText);return range&&intInRange(value,range.min,range.max)?String(value):null;}
   if(isChatbotCalculationVariable(name))return renderChatbotCalculation(name,parsed.argsText);
+  if(name==="channel.followers"||name==="channel.subscribers")return intInRange(value,0,Number.MAX_SAFE_INTEGER)?String(value):null;
   if (name === "command.count" || name === "stream.uptime") {
     return intInRange(value, 0, Number.MAX_SAFE_INTEGER) ? String(value) : null;
   }

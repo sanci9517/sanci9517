@@ -51,7 +51,7 @@ async function seed(db,candidateNames=candidates,tenantList=tenants){
   await db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind('admin-'+suffix,hash,expiry).run();
   await db.prepare('INSERT INTO site_domains VALUES(?,?,?,?)').bind(new URL(tenantOrigin).hostname,site,'verified',stamp).run();
   const cipher=await encryptTwitchToken(bindings.TWITCH_TOKEN_ENCRYPTION_KEY,'tenant_access_'+suffix);
-  await db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind('connection-'+suffix,site,channel,'connected','["channel:bot"]',cipher.ciphertext,cipher.iv,'refresh-placeholder','iv-placeholder',expiry,stamp,stamp,null,'creator'+suffix).run();
+  await db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind('connection-'+suffix,site,channel,'connected',JSON.stringify(tenant.scopes??['channel:bot']),cipher.ciphertext,cipher.iv,'refresh-placeholder','iv-placeholder',expiry,stamp,stamp,null,'creator'+suffix).run();
   const draft=compileDraft({...emptyDraft,loyalty:{enabled:true,award:5,dailyCap:5,minIntervalSeconds:3600},commands:[{id:'paid',trigger:'paid',template:'Paid {{args[0]}}',enabled:true,pointsCost:30,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0},{id:'balance',trigger:'balance',template:'Available {{points.balance}}',enabled:true,pointsCost:0,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0}]},{siteId:site,channelId:channel,botUserId:'200'},1);
   assert.equal(draft.ok,true);
   await db.prepare('INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)').bind(site,JSON.stringify(draft.draft),now).run();
@@ -498,5 +498,42 @@ test('BR-03 actual signed Worker scalar transforms, isolated creators and invali
  assert.deepEqual(sends,[['100','-1.01'],['100','Szia%20a'],['100','Szia a'],['101','-1.01'],['101','Szia%20b'],['101','Szia b']]);
  assert.equal(calls.some(c=>/streams|schedule/u.test(c)),false);
  assert.equal((await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts')).length,6);
+ assert.equal((await holdRows(db)).length,0);
+});
+
+test('BR-03 actual signed Worker public aggregate variables use exact opt-in snapshots and final withdrawal fence',{skip:!bundle,timeout:60000},async t=>{
+ const calls=[],sends=[],scope=['channel:bot','moderator:read:followers','channel:read:subscriptions'],aggregateTenants=tenants.map(x=>({...x,scopes:scope}));let db,withdraw=false;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=aggregateTenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:scope,expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=aggregateTenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant){if(withdraw&&tenant.suffix==='a'){withdraw=false;await db.prepare('DELETE FROM site_settings WHERE key=?').bind('twitch-public-counters:v1:'+tenant.site).run();}return Response.json({data:[subscription(tenant)]});}
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_TENANT_MANAGEMENT_READ_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,aggregateTenants);await execute(db,'CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT); ALTER TABLE site_twitch_connections ADD COLUMN refresh_lock_until TEXT;');
+ const snapshots={};
+ for(const [i,tenant] of aggregateTenants.entries()){
+  const generation=await db.prepare('SELECT generation FROM twitch_managed_channel_generations WHERE site_id=?').bind(tenant.site).first('generation'),now=Date.now();
+  const record={version:1,siteId:tenant.site,revision:'initial',state:'sample',selection:{followers:true,subscriptions:true},grant:{connectionId:'connection-'+tenant.suffix,broadcasterId:tenant.channel,login:'creator'+tenant.suffix,generation},attemptedAt:now-1100,observedAt:now-1000,validUntil:now+200000,totals:{followers:100+i,subscriptions:10+i}};
+  snapshots[tenant.site]=record;await db.prepare('INSERT INTO site_settings VALUES(?,?)').bind('twitch-public-counters:v1:'+tenant.site,JSON.stringify(record)).run();
+  const draft={...emptyDraft,commands:[{id:'audience',trigger:'audience',template:'Követő: {{channel.followers}} · Feliratkozó: {{channel.subscribers}}',enabled:true}]};
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ }
+ for(const tenant of aggregateTenants){assert.equal((await signed(mf,tenant,{text:'!audience',id:'aggregate-collision'})).status,204);await terminal(db,tenant.site,'aggregate-collision','sent');}
+ assert.deepEqual(sends,[['100','Követő: 100 · Feliratkozó: 10'],['101','Követő: 101 · Feliratkozó: 11']]);
+ const [a,b]=aggregateTenants;withdraw=true;assert.equal((await signed(mf,a,{text:'!audience',id:'aggregate-withdraw'})).status,204);await terminal(db,a.site,'aggregate-withdraw','cancelled');assert.equal(withdraw,false);assert.equal(sends.length,2);
+ const br=snapshots[b.site];await db.prepare('UPDATE site_settings SET value_json=? WHERE key=?').bind(JSON.stringify({...br,selection:{followers:true,subscriptions:false},totals:{followers:101}}),'twitch-public-counters:v1:'+b.site).run();
+ assert.equal((await signed(mf,b,{text:'!audience',id:'aggregate-no-sub-consent'})).status,204);await terminal(db,b.site,'aggregate-no-sub-consent','cancelled');assert.equal(sends.length,2);
+ assert.equal(calls.some(c=>/helix\/channels\/followers|helix\/subscriptions|helix\/streams|helix\/schedule/u.test(c)),false);
  assert.equal((await holdRows(db)).length,0);
 });

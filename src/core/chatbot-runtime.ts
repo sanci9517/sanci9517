@@ -1,5 +1,5 @@
 import {compileDraft,readWorkspace} from "./chatbot-workspace";
-import {chatbotTemplateVariableNames,evaluateChatbotCommand,resolveChatbotCommand,checkChatbotCommandArgumentPolicy,sampleChatbotEntertainmentVariables,type ChatbotCommand,type ChatbotTemplateVariables,type ChatbotDecisionContext,type ChatbotParsedCommand} from "./chatbot-commands";
+import {chatbotPublicAggregateVariables,chatbotTemplateVariableNames,evaluateChatbotCommand,resolveChatbotCommand,checkChatbotCommandArgumentPolicy,sampleChatbotEntertainmentVariables,type ChatbotCommand,type ChatbotTemplateVariables,type ChatbotDecisionContext,type ChatbotParsedCommand} from "./chatbot-commands";
 import {ensureValidTwitchBotConnection,getTwitchBotAppToken,TWITCH_BOT_EVENTSUB_CALLBACK_PATH} from "./twitch-chatbot-oauth";
 import {getValidTwitchAccessToken} from "./twitch-oauth";
 import {sendTwitchChatbotMessage} from "./twitch-chatbot-sender";
@@ -7,6 +7,7 @@ import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import {CHATBOT_POINTS_BALANCE_LIMIT,prepareChatbotCommandSpend,refundChatbotPoints,awardChatbotActivity} from "./chatbot-loyalty";
 import {managedCostHoldStoragePresent,managedSpendableBalanceSql,managedSpendableBalanceArgs} from "./twitch-managed-bot-cost-command-capability";
 import {creatorLiveReader,type LiveReading} from "./creator-live";
+import {readChatbotPublicAggregates,chatbotPublicAggregateEvidenceFresh,chatbotPublicAggregateFinalFence,publicAggregateAdmissionPlaceholders,type PublicAggregateEvidence} from "./chatbot-public-aggregate-context";
 import {readChatbotStreamContext,isFreshChatbotStreamContext,chatbotCommandStreamFinalFence,type ChatbotStreamContext} from "./chatbot-stream-context";
 import {readManagedCommandSiteUrl,readCommandChannelName,readNextTwitchSchedule} from "./chatbot-tenant-context";
 import {resolveRequestSite} from "./site-domain";
@@ -58,10 +59,11 @@ async function readCommandCount(env:Env,siteId:string,commandId:string,revision:
 }
 /** Resolve only dependencies present in a compiled response, with the shared
  * bounded live reader and exact-scope stored evidence. No arbitrary URL fetch. */
-export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read;parsed?:ChatbotParsedCommand;commandCount?:()=>Promise<number|undefined>;deferStream?:boolean;managedSiteUrl?:boolean}={}){
+export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read;parsed?:ChatbotParsedCommand;commandCount?:()=>Promise<number|undefined>;deferStream?:boolean;managedSiteUrl?:boolean;deferPublicAggregates?:boolean}={}){
  const clock=options.now??Date.now,read=options.read??creatorLiveReader.read,names=chatbotTemplateVariableNames(command.template);
  const variables:ChatbotTemplateVariables={};
  const readSiteUrl=options.managedSiteUrl?readManagedCommandSiteUrl:readCommandSiteUrl;
+ let publicAggregateEvidence:PublicAggregateEvidence|undefined;
  let liveStatus:ChatbotDecisionContext["liveStatus"]="unknown",liveEvidence:ChatbotStreamContext|undefined,sample:LiveReading|undefined;
  if(!subscriptionMatchesChatEvent(evt,sub)||!command.enabled)return {variables,liveStatus,names};
  if(options.parsed&&(options.parsed.trigger===command.trigger||command.aliases.includes(options.parsed.trigger)))Object.assign(variables,sampleChatbotEntertainmentVariables(options.parsed,names));
@@ -82,6 +84,8 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
  if(names.has("site.url")){const url=await readSiteUrl(env,evt.siteId,sub.callback);if(url!==undefined)variables["site.url"]=url;}
  if(names.has("command.count")){const count=await (options.commandCount?options.commandCount():readCommandCount(env,evt.siteId,command.id,revision,clock()));if(count!==undefined)variables["command.count"]=count;}
  if(names.has("schedule.next")){const next=await readNextTwitchSchedule(env,evt.siteId,clock());if(next!==undefined)variables["schedule.next"]=next;}
+ const needsPublicAggregates=chatbotPublicAggregateVariables(names).length>0;
+ if(needsPublicAggregates){if(options.deferPublicAggregates)Object.assign(variables,publicAggregateAdmissionPlaceholders(names));else{publicAggregateEvidence=await readChatbotPublicAggregates(env,evt.siteId,sub.broadcaster_id,names,clock());if(publicAggregateEvidence)Object.assign(variables,publicAggregateEvidence.values);}}
  // Before sending, check live evidence again against newly arrived signed
  // events (not another Helix request) and URL/name evidence against D1.
  const stillValid=async()=>{
@@ -97,9 +101,10 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
   if(names.has("channel.name")&&await readCommandChannelName(env,evt.siteId,sub.broadcaster_id,clock())!==variables["channel.name"])return false;
   if(names.has("schedule.next")&&await readNextTwitchSchedule(env,evt.siteId,clock())!==variables["schedule.next"])return false;
   if(names.has("site.url")&&await readSiteUrl(env,evt.siteId,sub.callback)!==variables["site.url"])return false;
+  if(needsPublicAggregates&&!options.deferPublicAggregates&&!chatbotPublicAggregateEvidenceFresh(publicAggregateEvidence,names,evt.siteId,sub.broadcaster_id,clock()))return false;
   return true;
  };
- return {variables,liveStatus,names,streamEvidence:liveEvidence,stillValid,readyFresh:()=>!requiresStream||!!liveEvidence&&isFreshChatbotStreamContext(liveEvidence,clock())};
+ return {variables,liveStatus,names,streamEvidence:liveEvidence,publicAggregateEvidence,stillValid,readyFresh:()=>(!requiresStream||!!liveEvidence&&isFreshChatbotStreamContext(liveEvidence,clock()))&&(!needsPublicAggregates||options.deferPublicAggregates===true||chatbotPublicAggregateEvidenceFresh(publicAggregateEvidence,names,evt.siteId,sub.broadcaster_id,clock()))};
 }
 // Protect the gap between optional-schema discovery and the subsequent
 // query/claim. A newly installed table is not an authoritative legacy zero.
@@ -174,10 +179,12 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
   // For the new exact provider variables the latest signed contradiction must
   // be absent in the same final D1 eligibility read, not only an earlier sample.
   const strictStream=context.names.has("stream.title")||context.names.has("stream.category_id")?chatbotCommandStreamFinalFence(context.streamEvidence,command,evt.siteId,sub.broadcaster_id,Date.now()):{sql:"1",args:[]};
-  return !!await env.DB.prepare(`SELECT 1 WHERE ${f.sql} AND (${strictStream.sql})
+  const needsPublicAggregates=chatbotPublicAggregateVariables(context.names).length>0;
+  const publicAggregateFence=chatbotPublicAggregateFinalFence(context.publicAggregateEvidence,context.names,evt.siteId,sub.broadcaster_id,Date.now());
+  return !!await env.DB.prepare(`SELECT 1 WHERE ${f.sql} AND (${strictStream.sql})${needsPublicAggregates?" AND ("+publicAggregateFence.sql+")":""}
    AND EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND message_id=? AND revision=? AND command_id=? AND user_id=? AND created_at=? AND status='reserved')
    AND EXISTS(SELECT 1 FROM chatbot_receipts WHERE site_id=? AND message_id=? AND nonce=? AND received_at=?)`)
-   .bind(...f.args,...strictStream.args,evt.siteId,evt.messageId,intent.revision,intent.commandId,evt.userId,now,evt.siteId,evt.messageId,nonce,now).first();
+    .bind(...f.args,...strictStream.args,...publicAggregateFence.args,evt.siteId,evt.messageId,intent.revision,intent.commandId,evt.userId,now,evt.siteId,evt.messageId,nonce,now).first();
  };
  return async()=>{
  if(attempted)return;attempted=true;

@@ -1,3 +1,5 @@
+import {readChatbotPublicAggregates,chatbotPublicAggregateEvidenceFresh} from "./chatbot-public-aggregate-context";
+import {chatbotPublicAggregateVariables} from "./chatbot-commands";
 /** Gated, command-only managed chatbot runtime.
  * Admission authenticates the exact managed EventSub notification and
  * reserves deduplication/budget/cooldown durably before returning a callback
@@ -148,7 +150,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   const needsStream=managedCommandNeedsStream(command);
   let context:Awaited<ReturnType<typeof readChatbotCommandContext>>;
   try{
-    context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferStream:needsStream});
+    context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferStream:needsStream,deferPublicAggregates:true});
     const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream?(command.availability==="offline"?"offline":"live"):context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.title":"x","stream.category_id":"1","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(paid||context.names.has("points.balance")?{pointsBalance:command.pointsCost}:{})});
     if(preliminary.status!=="ready"||!preliminary.intent.message||(queue?preliminary.intent.actionRef!==command.actionRef:!!preliminary.intent.actionRef)||preliminary.intent.pointsCost!==command.pointsCost)return blocked("ignored");
   }catch{return blocked("ignored");}
@@ -173,9 +175,12 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       // A placeholder of zero at admission only validates template structure.
       // Resolve the actual counted receipts after durable quota/cooldown
       // admission, so arbitrary chat spam cannot repeatedly scan receipts.
-      const verifiedContext=needsStream?await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true}):context;
+      const verifiedContext=needsStream?await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferPublicAggregates:true}):context;
       if(!fresh())return;
       const variables={...verifiedContext.variables};
+      const needsPublicAggregates=chatbotPublicAggregateVariables(context.names).length>0;
+      const publicAggregateEvidence=needsPublicAggregates?await readChatbotPublicAggregates(env,siteId,event.channelId,context.names,actualNow()):undefined;
+      if(needsPublicAggregates){if(!publicAggregateEvidence||!fresh())return;Object.assign(variables,publicAggregateEvidence.values);}
       // Preserve the single sample from the admission check.
       if(needsStream){
         if(context.names.has("random.choice"))variables["random.choice"]=context.variables["random.choice"];
@@ -219,9 +224,9 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
         message=formatManagedCommunityQueue({operation:queue.operation,state});
       }else{
         if(queueProof)message=formatManagedCommunityQueue(queueProof);
-        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined))return;
+        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined,publicAggregateEvidence))return;
       }
-      if(!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
+      if(!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh())||!chatbotPublicAggregateEvidenceFresh(publicAggregateEvidence,context.names,siteId,event.channelId,actualNow()))return;
       status="uncertain";
       const sent=await sendTwitchChatbotMessage({clientId:registration.clientId,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,
         botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message,...(intent.replyMode==="reply"?{replyParentMessageId:event.messageId}:{})});

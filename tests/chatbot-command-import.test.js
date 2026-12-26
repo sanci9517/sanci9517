@@ -541,3 +541,14 @@ test('scalar rounding and URL component transforms preserve disabled portable dr
  assert.deepEqual(preview.additions.commands.map(c=>c.template),commands.map(c=>c.template));assert.deepEqual(preview.additions.commands[0].argumentPolicy,commands[0].argumentPolicy);
  const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.deepEqual(appended.commands[0],before.commands[0]);
 });
+
+
+test('public aggregate variables survive portable disabled draft, no stored counters or publication consent exported',async()=>{
+ const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const template='Követő: {{channel.followers}} · Feliratkozó: {{channel.subscribers}}';const source={...structuredClone(emptyDraft),commands:[{id:'src',trigger:'audience',template,enabled:true}]};
+ const out=createChatbotPortableBundle(source);assert.ok(out.ok);assert.equal(out.bundle.commands.length,1);
+ const target={...structuredClone(emptyDraft),commands:[{id:'owner',trigger:'private',template:'Private response',enabled:true}]},before=structuredClone(target);
+ const preview=previewChatbotPortableImport(out.text,target,Date.UTC(2030,0,1));assert.ok(preview.ok);assert.equal(preview.additions.commands[0].template,template);assert.equal(preview.additions.commands[0].enabled,false);
+ const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.deepEqual(appended.commands[0],before.commands[0]);
+ assert.doesNotMatch(out.text,/observedAt|validUntil|automaticConsent|scopesJson|generation|connectionId/);
+});

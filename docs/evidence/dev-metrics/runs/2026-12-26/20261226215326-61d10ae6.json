@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226215326-61d10ae6",
+  "task": "BR03-public-aggregate-command-validation",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T21:53:26.071Z",
+  "finished_at": "2026-12-26T21:59:47.446Z",
+  "wall_seconds": 381,
+  "paused_seconds": 0,
+  "measured_seconds": 381,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR03 bounded public-consented stored Twitch aggregate variables, final grant/marker fence, disabled portable and no-code draft authoring.",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-public-aggregate-context.md"
+  ],
+  "checks": "backend 795/795; Workerd 11/11; browser 160+5; WEB013 169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "25e11d2e2e44876ab508b784ad8af7d6b3df3ef7",
+  "finished_revision": "25e11d2e2e44876ab508b784ad8af7d6b3df3ef7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
