@@ -33,3 +33,19 @@ test('fixed target canonical command or explicit argument; missing signed timest
  const timer={id:'timer',enabled:false,timezone:'UTC',schedule:{kind:'interval',anchorAt:now,intervalSeconds:60},rotation:{mode:'sequential',items:[{id:'one',kind:'command',value:'date'}]}};
  assert.ok(compileDraft({...draft,timers:[timer]},identity,1).errors.includes('TEMPORAL_DEPENDENCY_UNSUPPORTED'));
 });
+
+test('UTC target editor captures snapshot on summary click; delayed native toggle never discards edits',async()=>{
+ const {mountCommandTimeTargetEditor}=await import('../public/admin-chatbot-arguments.js');
+ class Elem{constructor(tag){this.tagName=tag;this.children=[];this.handlers=new Map();this.open=false;this.value='';this.textContent='';}append(...x){this.children.push(...x)}setAttribute(k,v){this[k]=v}addEventListener(k,f){const a=this.handlers.get(k)??[];a.push(f);this.handlers.set(k,a)}fire(k){for(const f of this.handlers.get(k)??[])f({target:this})}}
+ const doc={createElement:tag=>new Elem(tag)};let current={snapshot:'one',target:null},applied=[];
+ const root=mountCommandTimeTargetEditor(doc,{context:()=>current,apply:(snapshot,target)=>applied.push([snapshot.snapshot,target]),notify:()=>{}});
+ const [summary,,input,apply,clear,status]=root.children;assert.equal(apply.disabled,true);
+ summary.fire('click');root.open=true;assert.equal(apply.disabled,false);
+ input.value='2026-12-31T23:59';apply.onclick();assert.deepEqual(applied,[['one','2026-12-31T23:59:00Z']]);
+ root.fire('toggle');assert.equal(input.value,'2026-12-31T23:59');
+ current={snapshot:'two',target:'2027-01-01T00:00:00Z'};input.value='2027-01-02T00:00';apply.onclick();
+ assert.equal(applied.length,1);assert.match(status.textContent,/megváltozott/);
+ summary.fire('click');root.open=false;root.fire('toggle');assert.equal(apply.disabled,true);
+ summary.fire('click');root.open=true;assert.equal(input.value,'2027-01-01T00:00:00');assert.equal(clear.disabled,false);root.fire('toggle');
+ clear.onclick();assert.deepEqual(applied.at(-1),['two',null]);
+});

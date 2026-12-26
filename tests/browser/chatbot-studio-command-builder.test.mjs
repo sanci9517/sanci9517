@@ -77,6 +77,7 @@ test("fixed UTC countdown target is a disabled local draft with exact event-cloc
  const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
  const card=page.locator(".command-card").last();await card.locator(".v3-command-open").click();
  const panel=card.locator(".command-time-target");await panel.waitFor({state:"attached"});
+ await panel.evaluate(n=>n.addEventListener("toggle",e=>e.stopImmediatePropagation(),true)); // deterministically delay the native toggle initialization
  await card.getByLabel("Válasz",{exact:true}).fill("Hátra: {{time.until}}");
  await card.getByLabel("Válasz",{exact:true}).press("Tab");
  await panel.locator("summary").click();await panel.getByLabel("Rögzített célidő UTC").fill("2026-03-30T01:30");

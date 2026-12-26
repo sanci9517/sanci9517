@@ -96,7 +96,32 @@
     button(f.enabled?'Adásfolyamat letiltása':'Adásfolyamat engedélyezése a piszkozatban',()=>{try{const {d,now}=current();now.enabled=!now.enabled;commit(d,'Az adásfolyamat állapota a piszkozatban változott.');}catch(err){streamStatus.textContent=err.message;}}),button('Adásfolyamat eltávolítása',()=>{try{const {d,now}=current();if(!window.confirm('Eltávolítod az adásfolyamatot a piszkozatból?'))return;d.flows=d.flows.filter(x=>x.id!==now.id);commit(d,'Az adásfolyamat eltávolítva a helyi piszkozatból.');}catch(err){streamStatus.textContent=err.message;}}));
    streamList.append(card);
   }}catch{}
-  streamSection.append(streamForm,streamList,streamStatus);fieldset.append(list,streamSection);section.append(fieldset,status);host.replaceChildren(section);
+  streamSection.append(streamForm,streamList,streamStatus);
+  const welcomeSection=node('section');welcomeSection.className='bot-card';welcomeSection.id='managed-welcome-builder';
+  welcomeSection.append(node('h4','Néző köszöntése (24 óránként)'),node('p','Az első jogosult normál chatüzenetnél, nézőnként legfeljebb 24 óránként egyszer. Nem életében először író néző felismerése. A parancsok és kulcsszavak elsőbbséget élveznek; a mentés nem aktiválja.'));
+  const welcomeForm=node('form'),welcomeList=node('div'),welcomeStatus=node('p');welcomeStatus.setAttribute('role','status');
+  const welcomeText=node('textarea'),welcomeLabel=node('label','Köszöntő chatüzenet (változó nélkül)');welcomeText.id='managed-welcome-message';welcomeLabel.htmlFor=welcomeText.id;welcomeText.maxLength=500;welcomeText.rows=2;
+  const welcomeSubmit=node('button','Letiltott köszöntő hozzáadása');welcomeSubmit.type='submit';welcomeSubmit.id='managed-welcome-add';
+  let welcomeEdit=null;
+  const welcomeCancel=button('Mégse',()=>{welcomeEdit=null;welcomeForm.reset();welcomeSubmit.textContent='Letiltott köszöntő hozzáadása';welcomeCancel.hidden=true;});welcomeCancel.hidden=true;
+  const welcomePair=f=>f&&f.trigger?.kind==='chat.welcome'&&f.trigger.reference===undefined&&ident.test(f.id)&&Array.isArray(f.nodes)&&f.nodes.length===1&&Array.isArray(f.edges)&&f.edges.length===0&&f.entry===f.nodes[0].id&&f.nodes[0].kind==='action'&&f.nodes[0].action?.kind==='chat.reply'&&streamLiteral(f.nodes[0].action.text)?f:null;
+  welcomeForm.onsubmit=e=>{e.preventDefault();try{
+   const d=draft(),text=streamLiteral(welcomeText.value);if(!text)throw Error('Érvényes, változó nélküli üzenet szükséges.');
+   if(welcomeEdit){const f=welcomePair(d.flows.find(f=>f.id===welcomeEdit.id));if(!f||JSON.stringify(f)!==welcomeEdit.snapshot)throw Error('A köszöntő időközben változott.');f.nodes[0].action.text=text;}
+   else{if(d.flows.length>=FLOW_LIMIT||d.flows.some(f=>f.trigger?.kind==='chat.welcome')||d.commands.some(c=>c.id==='builtin-welcome-24h'))throw Error('Nincs szabad folyamathely, vagy már létezik köszöntő / ütköző parancs.');const id=crypto.randomUUID();if(d.flows.some(f=>f.id===id)||d.commands.some(c=>c.id==='flow:'+id))throw Error('Azonosítóütközés.');d.flows.push({schemaVersion:1,id,enabled:false,trigger:{kind:'chat.welcome'},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text}}],edges:[]});}
+   commit(d,'A köszöntő a helyi piszkozatban van; külön ellenőrzés és aktiválás szükséges.');
+  }catch(err){welcomeStatus.textContent=err.message;}};
+  welcomeForm.append(welcomeLabel,welcomeText,welcomeSubmit,welcomeCancel);
+  try{const d=read();if(shape(d))for(const raw of d.flows){
+   const f=welcomePair(raw);if(!f)continue;const snapshot=JSON.stringify(f),card=node('article');card.className='bot-card';
+   card.append(node('strong','Nézőköszöntés · '+(f.enabled?'engedélyezve':'letiltva')),node('p',f.nodes[0].action.text));
+   const current=()=>{const d=draft(),now=welcomePair(d.flows.find(x=>x.id===f.id));if(!now||JSON.stringify(now)!==snapshot)throw Error('A köszöntő időközben változott.');return {d,now};};
+   card.append(button('Köszöntő szerkesztése',()=>{try{const {now}=current();welcomeEdit={id:now.id,snapshot};welcomeText.value=now.nodes[0].action.text;welcomeSubmit.textContent='Köszöntő módosítása';welcomeCancel.hidden=false;welcomeText.focus();}catch(err){welcomeStatus.textContent=err.message;}}),
+    button(f.enabled?'Köszöntő letiltása':'Köszöntő engedélyezése a piszkozatban',()=>{try{const {d,now}=current();if(!now.enabled&&(d.flows.some(x=>x.id!==now.id&&x.enabled===true&&x.trigger?.kind==='chat.welcome')||d.commands.some(c=>c.id==='builtin-welcome-24h')))throw Error('Másik köszöntő vagy ütköző parancs létezik.');now.enabled=!now.enabled;commit(d,'A köszöntő állapota a piszkozatban változott.');}catch(err){welcomeStatus.textContent=err.message;}}),
+    button('Köszöntő eltávolítása',()=>{try{const {d,now}=current();if(!window.confirm('Eltávolítod a köszöntőt a piszkozatból?'))return;d.flows=d.flows.filter(x=>x.id!==now.id);commit(d,'A köszöntő eltávolítva a helyi piszkozatból.');}catch(err){welcomeStatus.textContent=err.message;}}));
+   welcomeList.append(card);
+  }}catch{}
+  welcomeSection.append(welcomeForm,welcomeList,welcomeStatus);fieldset.append(list,streamSection,welcomeSection);section.append(fieldset,status);host.replaceChildren(section);
  }
  window.ChatbotManagedCommandFlow=Object.freeze({mount});
 })();

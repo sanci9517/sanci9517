@@ -60,8 +60,8 @@ function fixture(s){
  };
  // Browser-relative dynamic module path mapped only in the VM harness. Native
  // fixture resolves the literal same-origin URL through its real module loader.
- const approvedImport="import('/admin-chatbot-import.js?v=18-defaults')";assert.ok(source.includes(approvedImport));
- const approvedArguments="import('/admin-chatbot-arguments.js?v=11-defaults')";assert.ok(source.includes(approvedArguments));
+ const approvedImport="import('/admin-chatbot-import.js?v=19-welcome-temporal-fence')";assert.ok(source.includes(approvedImport));
+ const approvedArguments="import('/admin-chatbot-arguments.js?v=12-welcome-temporal-fence')";assert.ok(source.includes(approvedArguments));
  const approvedPresets="import('/admin-chatbot-presets.js?v=2')";assert.ok(source.includes(approvedPresets));
  runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()').replaceAll(approvedPresets,'fixturePresets()').replaceAll(approvedArguments,'fixtureArguments()'),{fixtureImporter:async()=>actualImporter,fixturePresets:async()=>actualPresets,fixtureArguments:async()=>actualArguments,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
  const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
@@ -129,6 +129,13 @@ test('tenant automation native mobile Chromium: safe picker and UTC condition, n
  const stream=page.locator('#managed-stream-flow-builder');await stream.locator('#managed-stream-flow-message').fill('Üdv az élő adásban!');await stream.locator('#managed-stream-flow-add').click();
  assert.equal(JSON.parse(await page.locator('#draft').inputValue()).flows.at(-1).trigger.kind,'stream.online');
  await page.locator('#save').click();await page.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false');assert.equal(s.revision,4);assert.equal(s.draft.flows.at(-1).enabled,false);assert.deepEqual(s.requests,['save','save','save']);assert.deepEqual(errors,[]);
+ const welcome=page.locator('#managed-welcome-builder');assert.match(await welcome.textContent(),/24 óránként egyszer/);
+ await welcome.locator('#managed-welcome-message').fill('{{user.display_name}}');await welcome.locator('#managed-welcome-add').click();assert.match(await welcome.locator('[role=status]').textContent(),/változó nélküli/);
+ await welcome.locator('#managed-welcome-message').fill('Üdv a chatben!');await welcome.locator('#managed-welcome-add').click();
+ const next=JSON.parse(await page.locator('#draft').inputValue());assert.equal(next.flows.at(-1).trigger.kind,'chat.welcome');assert.equal(next.flows.at(-1).enabled,false);assert.equal(next.flows.at(-1).nodes[0].action.text,'Üdv a chatben!');
+ assert.equal(s.draft.flows.at(-1).trigger.kind,'stream.online');assert.deepEqual(s.requests,['save','save','save']);assert.deepEqual(errors,[]);
+ await welcome.locator('#managed-welcome-message').fill('Duplicated');await welcome.locator('#managed-welcome-add').click();assert.match(await welcome.locator('[role=status]').textContent(),/már létezik/);
+
 
 });
 

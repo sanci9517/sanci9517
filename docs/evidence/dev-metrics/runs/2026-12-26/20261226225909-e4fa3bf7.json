@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226225909-e4fa3bf7",
+  "task": "BR05-managed-welcome-final-verification",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T22:59:09.958Z",
+  "finished_at": "2026-12-26T23:01:36.141Z",
+  "wall_seconds": 146,
+  "paused_seconds": 0,
+  "measured_seconds": 146,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Pre-fix managed welcome checks superseded after preceding hosted UTC target race required shared UI source change.",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-rolling-welcome.md"
+  ],
+  "checks": "backend822 pre-fix; focused actual welcome Workerd/browser; not exact final browser after UTC fence repair",
+  "started_revision": "8a20cf972eb6e8f3e66179ee7fd65aec8347b03e",
+  "finished_revision": "8a20cf972eb6e8f3e66179ee7fd65aec8347b03e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -826,3 +826,37 @@ test("managed native stream release refuses absent correlation/schema, disabled 
  assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).canActivate,true);
  assert.equal(f.calls.length,before);
 });
+
+test("welcome receipt uses a stable 24-hour viewer cooldown after the global minute expires",async t=>{
+ const f=await ready(t);
+ const welcome={schemaVersion:1,id:"welcome",enabled:true,trigger:{kind:"chat.welcome"},entry:"reply",nodes:[{id:"reply",kind:"action",action:{kind:"chat.reply",text:"Welcome!"}}],edges:[]};
+ draft(f.sqlite,{...emptyDraft,commands:[command()],flows:[welcome]});
+ const a=await activate(f);assert.deepEqual(a.welcomeRule,{id:"flow:welcome",message:"Welcome!"});
+ const meta={commandId:"builtin-welcome-24h",globalCooldownSeconds:60,userCooldownSeconds:86400};
+ const at=a.activatedAtMs+10;
+ const first=await reserveManagedCommandSend(f.env.DB,a,evt(a,1,"300",at),meta,at);assert.ok(first.ok);
+ assert.ok(await confirmManagedCommandSendCurrent(f.env.DB,a,first.reservation,at+1));assert.ok(await finalizeManagedCommandSend(f.env.DB,first.reservation,"uncertain",at+2));
+ const later=at+60001;
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,2,"300",later),meta,later)).ok,false);
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,3,"301",later+1),meta,later+1)).ok,true);
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,4,"302",later+2),{...meta,userCooldownSeconds:0},later+2)).ok,false);
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,5,"100",later+2),meta,later+2)).ok,false);
+ // Neither editing nor replacing a flow changes the reserved receipt ID.
+ const newer={...welcome,id:"welcome-new"};
+ draft(f.sqlite,{...emptyDraft,commands:[command()],flows:[newer]},2);
+ const b=await activate(f,2,1,later+5000);
+ assert.equal(b.welcomeRule.id,"flow:welcome-new");
+ const after=b.activatedAtMs+60001;
+ assert.equal((await reserveManagedCommandSend(f.env.DB,b,evt(b,6,"300",after),meta,after)).ok,false);
+ const receipts=f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_receipts WHERE command_id='builtin-welcome-24h'").get();assert.equal(receipts.n,2);
+});
+test("duplicate or colliding welcome release is rejected before activation",async t=>{
+ const f=await ready(t);
+ const flow={schemaVersion:1,id:"welcome",enabled:true,trigger:{kind:"chat.welcome"},entry:"reply",nodes:[{id:"reply",kind:"action",action:{kind:"chat.reply",text:"Welcome!"}}],edges:[]};
+ for(const [i,raw] of [[1,{...emptyDraft,commands:[command()],flows:[flow,{...flow,id:"welcome-2"}]}],[2,{...emptyDraft,commands:[command({id:"builtin-welcome-24h"})],flows:[flow]}],[3,{...emptyDraft,commands:[command()],flows:[{...flow,nodes:[{id:"reply",kind:"action",action:{kind:"chat.reply",text:"{{user.display_name}}"}}]}]}]]){
+  draft(f.sqlite,raw,i);
+  const a=await activateManagedCommands(f.env,SITE,i,0,now+3000+i);
+  assert.equal(a.code,"unsupported_draft",JSON.stringify(a));
+ }
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations").get().n,0);
+});

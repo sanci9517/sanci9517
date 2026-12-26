@@ -9,6 +9,7 @@ import {chatbotPublicAggregateVariables} from "./chatbot-commands";
  * At-most-once deliberately means a crash before or during dispatch may
  * lose a reply; no raw message inbox, private bot row or automatic replay.
  */
+import {resolveManagedWelcome,MANAGED_WELCOME_RECEIPT_ID,MANAGED_WELCOME_GLOBAL_COOLDOWN_SECONDS,MANAGED_WELCOME_USER_COOLDOWN_SECONDS} from "./twitch-managed-bot-welcome";
 import {managedCommunityQueueFlag,managedCommunityQueueTarget,formatManagedCommunityQueue,type ManagedCommunityFlags} from "./twitch-managed-bot-community-capability";
 import {readTargetedCommunityQueue} from "./community-participation";
 import {managedCostCommandsReady,managedCostCommandFlag} from "./twitch-managed-bot-cost-command-capability";
@@ -125,7 +126,12 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       return prepareFlowReply(env,active,event,deliveryId,{kind:"keyword",rule:matched},actualNow);
     }
     const reply=resolveManagedKeywordRule(active.keywordReplies,config.prefix,event,binding,actualNow());
-    return reply?prepareFlowReply(env,active,event,deliveryId,{kind:"keyword",rule:reply},actualNow):blocked("ignored");
+    if(reply)return prepareFlowReply(env,active,event,deliveryId,{kind:"keyword",rule:reply},actualNow);
+    // A matched but blocked conditional keyword must not fall through. The
+    // welcome is lower priority than commands, rewards and keyword replies.
+    if(matched)return blocked("ignored");
+    const welcome=resolveManagedWelcome(active.welcomeRule,config,event,actualNow());
+    return welcome?prepareFlowReply(env,active,event,deliveryId,{kind:"command",commandId:MANAGED_WELCOME_RECEIPT_ID,globalCooldownSeconds:MANAGED_WELCOME_GLOBAL_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_WELCOME_USER_COOLDOWN_SECONDS,message:welcome},actualNow):blocked("ignored");
   }
   const {parsed,command}=resolved;
   if(!command||!command.enabled||!checkChatbotCommandArgumentPolicy(command,parsed))return blocked("ignored");

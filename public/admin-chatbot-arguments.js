@@ -206,9 +206,22 @@ export function mountCommandTimeTargetEditor(doc,{context,apply,notify}){
  const input=el("input");input.type="datetime-local";input.step="1";input.min="1970-01-01T00:00:00";input.max="2100-12-31T23:59:59";input.setAttribute("aria-label","Rögzített célidő UTC");
  const set=el("button","Célidő alkalmazása a piszkozatban");set.type="button";const clear=el("button","Rögzített célidő eltávolítása");clear.type="button";const state=el("p");state.setAttribute("role","status");
  root.append(title,note,input,set,clear,state);let original=null;
- root.addEventListener("toggle",()=>{if(!root.open)return;original=context();input.value=original?.target?.replace(/Z$/u,"")??"";clear.disabled=!original?.target;state.textContent=original?.target?"Rögzített UTC cél: "+original.target:"A néző egy pontos időpontot adhat meg."});
+ function reset(){original=null;set.disabled=true;clear.disabled=true;}
+ function initialize(){
+  original=context();input.value=original?.target?.replace(/Z$/u,"")??"";
+  set.disabled=!original;clear.disabled=!original?.target;
+  state.textContent=!original?"A piszkozat nem érhető el. Nyisd meg újra.":original.target?"Rögzített UTC cél: "+original.target:"A néző egy pontos időpontot adhat meg.";
+ }
+ reset();
+ // The native details toggle event is asynchronous and may run AFTER the
+ // viewer filled the datetime input. Capture the exact draft synchronously
+ // before a trusted summary click opens the panel, and never overwrite
+ // typed input on a delayed toggle. Programmatic opening remains disabled
+ // until its toggle initializes the controls.
+ title.addEventListener("click",()=>{if(!root.open)initialize();else reset();});
+ root.addEventListener("toggle",()=>{if(!root.open)reset();else if(!original)initialize();});
  function change(target){
-  if(!original||!root.open)return;
+  if(!original||!root.open){state.textContent="A célidő szerkesztője még nem kész. Nyisd meg újra.";return;}
   try{const current=context();if(!current||current.snapshot!==original.snapshot)throw Error("A parancs megváltozott. Nyisd meg újra.");apply(original,target);notify("A célidő módosult a helyi piszkozatban. Még nincs mentve.");}catch(e){state.textContent=e.message||"A célidő nem módosítható.";}
  }
  set.onclick=()=>{const normalized=normalizeChatbotTimeTarget(input.value+"Z");if(!normalized){state.textContent="Érvényes UTC dátum és idő szükséges.";return;}change(normalized);};clear.onclick=()=>change(null);

@@ -9,7 +9,7 @@
   if (!root || !draftBox || !saveButton || !simulateButton) return;
 
   const triggers = {
-    'chat.command': 'Chatparancs', 'chat.keyword': 'Kulcsszó a chatben', timer: 'Időzítő',
+    'chat.command': 'Chatparancs', 'chat.keyword': 'Kulcsszó a chatben', 'chat.welcome':'Néző köszöntése (24 óránként)', timer: 'Időzítő',
     'stream.online': 'Adás indul', 'stream.offline': 'Adás véget ér', 'channel.follow': 'Követés',
     'channel.subscribe': 'Feliratkozás', 'channel.subscription.message': 'Feliratkozási üzenet',
     'channel.raid': 'Raid fogadása', 'channel.cheer': 'Cheer',
@@ -68,7 +68,7 @@
       }
     }return words;
   };
-  const triggerLabel = kind => (Object.hasOwn(triggers,kind)?triggers[kind]:'Ismeretlen esemény')+((kind==='chat.command'||kind==='chat.keyword')?'':providerTriggers.has(kind)?' · külön EventSub szükséges':' · csak szimuláció');
+  const triggerLabel = kind => (Object.hasOwn(triggers,kind)?triggers[kind]:'Ismeretlen esemény')+((kind==='chat.command'||kind==='chat.keyword')?'':kind==='chat.welcome'?' · közös bot':providerTriggers.has(kind)?' · külön EventSub szükséges':' · csak szimuláció');
   const twitchIds = new Set(['user.id','channel.id','event.source_channel_id','event.source_user_id','stream.category_id']);
   const operators = {eq:'Egyenlő',neq:'Nem egyenlő',lt:'Kisebb',lte:'Legfeljebb',gt:'Nagyobb',gte:'Legalább',contains:'Tartalmazza'};
   const overlayEvents = {custom:'Egyedi',raid:'Raid',follow:'Követés',sub:'Feliratkozás',resub:'Újrafeliratkozás',cheer:'Cheer',online:'Adás indul',offline:'Adás véget ér',reward:'Jutalom',milestone:'Mérföldkő'};
@@ -190,6 +190,7 @@
     {id:'follow-thanks',label:'Követő köszöntése',trigger:'channel.follow',text:'Köszönjük a követést, {{user.display_name}}!',description:'Egy chatköszöntés az igazolt követési esemény alapján. Külön Twitch-eseménykapcsolat szükséges.'},
     {id:'sub-thanks',label:'Feliratkozó köszöntése',trigger:'channel.subscribe',text:'Nagyon köszönjük a feliratkozást, {{user.display_name}}!',description:'Egy chatköszöntés igazolt feliratkozásnál. Külön Twitch-eseménykapcsolat szükséges.'},
     {id:'raid-welcome',label:'Raid üdvözlés és overlay',trigger:'channel.raid',text:'Üdv a raid résztvevőinek! Köszönöm, hogy benéztetek!',overlay:'raid',description:'Chatválasz, majd siker esetén raid overlay-jelzés a main forrásra. Külön Twitch-eseménykapcsolat és overlay beállítás szükséges.'},
+    {id:'viewer-welcome',label:'Néző köszöntése (24 óránként)',trigger:'chat.welcome',text:'Üdv a chatben! Örülök, hogy itt vagy.',description:'A közös bot első jogosult normál chatüzenetnél köszönthet, nézőnként legfeljebb 24 óránként egyszer. Nem a Twitch első életében küldött üzenetének felismerése; parancsok, kulcsszavak és kvóták elsőbbséget élveznek.'},
     {id:'stream-online',label:'Adásindítási köszöntő',trigger:'stream.online',text:'Üdv mindenkinek! Köszönöm, hogy itt vagytok a mai adásban.',description:'Egy chatüzenet az igazolt adásindítás után. Külön Twitch-eseménykapcsolat szükséges.'},
     {id:'stream-offline',label:'Adáslezárási elköszönés',trigger:'stream.offline',text:'Köszönöm, hogy itt voltatok! Találkozunk a következő adásban.',description:'Egy chatüzenet az igazolt adászárás után. A közös botnál külön korrelált EventSub- és sémakapu szükséges.'}
   ];
@@ -241,6 +242,10 @@
   };
   const managedRoleVariables=new Set(['role.owner','role.moderator','role.vip','role.subscriber']);
   function managedFlowReasons(f){
+    if(f?.trigger?.kind==='chat.welcome'){
+      const message=simpleReply(f);
+      return idOk(f.id)&&f.id.length<=123&&f.trigger.reference===undefined&&message!==null&&!!message.trim()&&[...message.trim()].length<=500&&!message.trimStart().startsWith('/')&&!/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(message)?[]:['A közös bot köszöntője egyetlen változó nélküli chatválasz lehet; nézőnként gördülő 24 órás korlát.'];
+    }
     if(f?.trigger?.kind==='stream.online'||f?.trigger?.kind==='stream.offline'){
       const message=simpleReply(f);
       return idOk(f.id)&&f.id.length<=123&&f.trigger.reference===undefined&&message!==null&&!!message.trim()&&[...message.trim()].length<=500&&!message.trimStart().startsWith('/')&&!/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(message)?[]:['Közös botnál az adásesemény csak egyetlen változó nélküli chatválasz lehet; külön korrelált EventSub szükséges.'];

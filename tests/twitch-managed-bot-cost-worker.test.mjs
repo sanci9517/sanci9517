@@ -686,3 +686,56 @@ test('BR-03 actual signed Worker positional default is tenant-local, only on omi
  assert.equal(sends.length,3);assert.equal((await holdRows(db)).length,0);
  assert.ok(calls.every(path=>['GET /oauth2/validate','POST /oauth2/token','GET /helix/eventsub/subscriptions','POST /helix/chat/messages'].includes(path)),calls.join(','));
 });
+
+test('BR05 actual signed Worker rolling welcome uses stable durable receipt, lower priority, two tenants and no replay after uncertainty',{skip:!bundle,timeout:60000},async t=>{
+ const [a,b]=tenants;const calls=[],sends=[];let uncertain=true;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);
+   if(uncertain&&body.broadcaster_id===b.channel){uncertain=false;return new Response('uncertain',{status:500});}
+   return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ const welcome=(id,text)=>({schemaVersion:1,id,enabled:true,trigger:{kind:'chat.welcome'},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text}}],edges:[]});
+ const draft=(tenant,id='welcome')=>({...emptyDraft,commands:[{id:'regular',trigger:'info',template:'Info',enabled:true}],flows:[welcome(id,'Üdv '+tenant.suffix),{schemaVersion:1,id:'keyword',enabled:true,trigger:{kind:'chat.keyword',reference:'szabály'},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text:'Szabály'}}],edges:[]}]});
+ for(const tenant of tenants){
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:draft(tenant)}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ }
+ // The real keyword and ordinary command win; unrelated prefixes, source
+ // channel, owner and bot cannot trigger the lower-priority welcome.
+ assert.equal((await signed(mf,a,{id:'keyword-first',text:'Szabály'})).status,204);await terminal(db,a.site,'keyword-first','sent');
+ assert.equal((await signed(mf,a,{id:'command-first',text:'!info'})).status,204);await terminal(db,a.site,'command-first','sent');
+ for(const args of [{id:'unknown',text:'!unknown'},{id:'slash',text:'/me test'},{id:'owner',user:a.channel,text:'Hello'},{id:'bot',user:'200',text:'Hello'},{id:'foreign',source:b.channel,text:'Hello'}])assert.equal((await signed(mf,a,args)).status,204);
+ assert.deepEqual(sends,[[a.channel,'Szabály'],[a.channel,'Info']]);
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:'Hello',id:'same-welcome'})).status,204);await terminal(db,tenant.site,'same-welcome',tenant===a?'sent':'uncertain');}
+ assert.deepEqual(sends.slice(-2),[[a.channel,'Üdv a'],[b.channel,'Üdv b']]);
+ // Repeated same delivery, new message from same viewer, and concurrent
+ // other viewer in global throttle window cannot cause a second welcome.
+ for(const tenant of tenants){
+  assert.equal((await signed(mf,tenant,{text:'Hello again',id:'same-welcome'})).status,204);
+  assert.equal((await signed(mf,tenant,{text:'Hello again',id:'second-welcome'})).status,204);await terminal(db,tenant.site,'second-welcome','ignored');
+  assert.equal((await signed(mf,tenant,{text:'Hello',id:'global-throttle',user:'301'})).status,204);await terminal(db,tenant.site,'global-throttle','ignored');
+ }
+ // A new flow ID and activation cannot reset the user's reserved welcome
+ // receipt. Old uncertain provider status is not replayed.
+ assert.equal((await responseJson(await admin(mf,b,'save',{revision:2,draft:draft(b,'new-welcome')}))).data.revision,3);
+ assert.equal((await responseJson(await admin(mf,b,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:3,expectedActivationVersion:1}))).active,true);
+ assert.equal((await signed(mf,b,{text:'Hello again',id:'after-revision'})).status,204);await terminal(db,b.site,'after-revision','ignored');
+ assert.equal(sends.length,4);assert.equal((await holdRows(db)).length,0);
+ const welcomeReceipts=await rows(db,"SELECT site_id,command_id,state FROM twitch_managed_chatbot_command_receipts WHERE command_id='builtin-welcome-24h' ORDER BY site_id");
+ assert.deepEqual(welcomeReceipts.map(r=>[r.site_id,r.command_id,r.state]),[[a.site,'builtin-welcome-24h','sent'],[b.site,'builtin-welcome-24h','uncertain']]);
+ assert.ok(calls.every(path=>['GET /oauth2/validate','POST /oauth2/token','GET /helix/eventsub/subscriptions','POST /helix/chat/messages'].includes(path)),calls.join(','));
+});

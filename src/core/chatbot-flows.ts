@@ -15,7 +15,7 @@ export const CHATBOT_FLOW_LIMITS = Object.freeze({
 });
 
 export const CHATBOT_FLOW_TRIGGERS = [
-  "chat.command", "chat.keyword", "timer", "stream.online", "stream.offline",
+  "chat.command", "chat.keyword", "chat.welcome", "timer", "stream.online", "stream.offline",
   "channel.follow", "channel.subscribe", "channel.subscription.message", "channel.raid",
   "channel.cheer", "channel.subscription.gift", "channel.hype_train.begin", "channel.hype_train.end", "channel.channel_points_custom_reward_redemption.add", "channel.bits.use", "channel.custom_power_up_redemption.add",
   "community.queue.join", "community.giveaway.close", "admin.manual",

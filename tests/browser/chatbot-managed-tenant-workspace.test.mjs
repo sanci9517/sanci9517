@@ -87,7 +87,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
 
  // Native UTC picker stores an exact fixed target in a disabled local draft.
  await pageA.locator('#tenant-command-open').click();await pageA.locator('#tenant-command-trigger').fill('countdown_local');await pageA.locator('#tenant-command-template').fill('Hátra: {{time.until}}');await pageA.locator('#tenant-add-command').click();
- const timeCard=pageA.locator('#tenant-command-list article').last();const timePanel=timeCard.locator('.command-time-target');await timePanel.locator('summary').click();
+ const timeCard=pageA.locator('#tenant-command-list article').last();const timePanel=timeCard.locator('.command-time-target');await timePanel.evaluate(n=>n.addEventListener('toggle',e=>e.stopImmediatePropagation(),true));await timePanel.locator('summary').click();
  await timePanel.getByLabel('Rögzített célidő UTC').fill('2026-12-31T23:59');await timePanel.getByRole('button',{name:'Célidő alkalmazása a piszkozatban'}).click();
  const temporal=JSON.parse(await pageA.locator('#draft').inputValue()).commands.at(-1);assert.equal(temporal.timeTarget,'2026-12-31T23:59:00Z');assert.equal(temporal.enabled,false);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands.length,1);assert.equal(a.draft.commands.length,1);
  await pageA.locator('#reload').click();await pageA.waitForFunction(()=>!document.getElementById('save').disabled&&JSON.parse(document.getElementById('draft').value).commands.length===1);

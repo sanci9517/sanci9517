@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226230136-5f9af0e1",
+  "task": "BR05-managed-welcome-and-utc-fence-final",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T23:01:36.267Z",
+  "finished_at": "2026-12-26T23:10:03.235Z",
+  "wall_seconds": 507,
+  "paused_seconds": 0,
+  "measured_seconds": 507,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Final exact managed rolling welcome plus synchronous UTC picker fence; historical hosted failures documented.",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-rolling-welcome.md"
+  ],
+  "checks": "backend823; Workerd16; browser166+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "8a20cf972eb6e8f3e66179ee7fd65aec8347b03e",
+  "finished_revision": "2fa81b8c3b6f559403f049809f4140a011ec7fe8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

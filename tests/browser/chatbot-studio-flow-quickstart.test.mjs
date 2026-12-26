@@ -189,3 +189,15 @@ test("first Creator with 20 previous enabled flows can add a disabled conditiona
 
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
+
+test("managed welcome quickstart is explicitly rolling 24-hour eligible chat, one draft, no external action",async t=>{
+ const {page,calls,errors}=await launch(t,[]);const quick=page.locator("#cb-flow-quick-start");
+ await quick.locator("#cb-flow-quick-template").selectOption("viewer-welcome");
+ assert.match(await quick.textContent(),/24 óránként egyszer/);assert.match(await quick.textContent(),/Nem a Twitch első/);
+ await quick.locator("#cb-flow-quick-text").fill("Szia {{user.display_name}}!");await quick.locator("#cb-flow-quick-preview").click();assert.ok(await quick.locator("#cb-flow-quick-apply").isDisabled());
+ await quick.locator("#cb-flow-quick-text").fill("Üdv a chatben!");await quick.locator("#cb-flow-quick-preview").click();assert.ok(await quick.locator("#cb-flow-quick-apply").isEnabled());await quick.locator("#cb-flow-quick-apply").click();
+ const d=JSON.parse(await page.locator("#draft").inputValue());assert.equal(d.flows.length,1);assert.deepEqual(d.flows[0].trigger,{kind:"chat.welcome"});assert.equal(d.flows[0].enabled,false);assert.equal(d.flows[0].nodes[0].action.text,"Üdv a chatben!");assert.ok(compile(d).ok);
+ await quick.locator("#cb-flow-quick-preview").click();assert.match(await quick.locator("#cb-flow-quick-status").textContent(),/Ütközés/);
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});

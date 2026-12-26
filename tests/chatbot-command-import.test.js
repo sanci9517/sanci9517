@@ -589,7 +589,7 @@ test('temporal literal-argument command portable disabled, fixed UTC target excl
 test('portable module loads the same argument-policy dialect as both admin shells',async()=>{
  const fs=await import('node:fs/promises');
  const sources=await Promise.all(['public/admin-chatbot-import.js','public/admin-chatbot.js','public/assets/admin-tenant-chatbot.js'].map(x=>fs.readFile(new URL('../'+x,import.meta.url),'utf8')));
- for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=11-defaults/);
+ for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=12-welcome-temporal-fence/);
 });
 
 test('portable v2/v3 preserve explicit bounded typed fallback and reject malformed defaults',async()=>{
@@ -604,4 +604,19 @@ test('portable v2/v3 preserve explicit bounded typed fallback and reject malform
   const denied=previewChatbotPortableImport(JSON.stringify(forged),structuredClone(emptyDraft));assert.ok(denied.ok);assert.equal(denied.additions.commands.length,0);
  }
  const old=createChatbotPortableBundle(source,{version:1});assert.ok(old.ok);assert.equal(old.bundle.commands.length,0);
+});
+
+test('managed welcome is not silently exported or imported as a keyword graph',async()=>{
+ const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const {createChatbotPortableBundle,previewChatbotPortableImport}=await import('../public/admin-chatbot-import.js');
+ const welcome={schemaVersion:1,id:'welcome',enabled:true,trigger:{kind:'chat.welcome'},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text:'Hi'}}],edges:[]};
+ for(const version of [1,2,3]){
+  const r=createChatbotPortableBundle({...structuredClone(emptyDraft),flows:[welcome]},{version});assert.ok(r.ok);
+  assert.equal((version===3?r.bundle.flows:r.bundle.faqs).length,0);assert.doesNotMatch(r.text,/chat\.welcome/);
+  assert.ok(r.rows.some(row=>row.status==='skipped'));
+ }
+ const source={...welcome,trigger:{kind:'chat.keyword',reference:'hello'}};
+ const exported=createChatbotPortableBundle({...structuredClone(emptyDraft),flows:[source]},{version:3});assert.ok(exported.ok);
+ const forged=structuredClone(exported.bundle);forged.flows[0].trigger={kind:'chat.welcome'};
+ const denied=previewChatbotPortableImport(JSON.stringify(forged),structuredClone(emptyDraft));assert.ok(denied.ok);assert.equal(denied.additions.flows.length,0);
 });
