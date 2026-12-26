@@ -52,3 +52,6 @@ Exact source hashes: primary 2032f15edd585ee7baedeb17bbbba07c5a9c0e79458574f254e
 secondary 21e8ca40e004fc838bf50b7add3aa957b5af537b81cfe92c52d03e7d91e69ac0,
 named UI 7d53b4e3f9ccee7f11ac1014c90bcff25f806ea00037bfe2474bba7ce0cbed9b,
 public catalogue 2c548fc2aa7511b25253273be8feb646b8855d2718c21a246a0489a673acb9bd.
+
+## Production source acceptance
+Exact source 1ef13fcac5782bd9376a87a0579568be2c60034b, tree f8a9770d1e33c9b831afd9e68c484484bc9c3090; Cloudflare build 31aa2060-b8ea-45d3-ad07-806e495b06fc succeeded 22:19:21 UTC, deployment d5dbe2c7-7472-4da6-8963-ede00aaac891, version f335fd80-0a0f-4843-9aab-db5f25ccfdea at 100%. Exact named read and named admin readiness plus scoped/membership flags enabled; secondary tenant admin gate unchanged. Health and all four source asset hashes match. Independent D1 SELECT postflight identical to preflight, 130 reads and zero writes. Owner requested pause of all account configuration, intentionally no production login, draft edit, counter creation or disclosure activation. Functional production effect acceptance remains open and no effect is implied.

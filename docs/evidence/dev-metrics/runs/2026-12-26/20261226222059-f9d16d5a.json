@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226222059-f9d16d5a",
+  "task": "BR03-counter-inline-confirmation",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T22:20:59.911Z",
+  "finished_at": "2026-12-26T22:26:26.141Z",
+  "wall_seconds": 326,
+  "paused_seconds": 0,
+  "measured_seconds": 326,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Public Twitch counter exact inline explicit confirmation, stale and server-state fences, no provider retry or account setup.",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-public-counter-inline-confirmation.md"
+  ],
+  "checks": "backend801; creator-live26; Workerd12; browser162+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "1ef13fcac5782bd9376a87a0579568be2c60034b",
+  "finished_revision": "1ef13fcac5782bd9376a87a0579568be2c60034b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

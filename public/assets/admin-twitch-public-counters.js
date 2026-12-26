@@ -18,7 +18,17 @@
   const path='/api/admin/twitch-public-counters',connectionPath='/api/integrations/twitch/connection',freshMs=60_000,maxAgeMs=300_000;
   const countFormat=new Intl.NumberFormat('hu-HU');
   const dateFormat=new Intl.DateTimeFormat('hu-HU',{dateStyle:'medium',timeStyle:'medium'});
-  let epoch=0,busy=false,snapshot=null,expiryTimer=null;
+  let epoch=0,busy=false,snapshot=null,expiryTimer=null,pending=null;
+  const confirmation=document.createElement('fieldset');confirmation.id='public-counters-confirmation';confirmation.hidden=true;
+  const legend=document.createElement('legend');legend.textContent='Pontos művelet megerősítése';
+  const review=document.createElement('p');review.id='public-counters-confirmation-text';review.setAttribute('role','status');
+  const confirm=document.createElement('button');confirm.type='button';confirm.id='public-counters-confirm';confirm.textContent='Megerősítés és végrehajtás';
+  const cancel=document.createElement('button');cancel.type='button';cancel.id='public-counters-cancel';cancel.textContent='Mégse';
+  confirmation.append(legend,review,confirm,cancel);form.after(confirmation);
+  function clearConfirmation(){pending=null;confirmation.hidden=true;review.textContent='';confirm.disabled=true;cancel.disabled=true;}
+  function pendingCurrent(){
+    return !!pending&&snapshot===pending.snapshot&&epoch===pending.epoch&&!busy&&!document.hidden&&Date.now()>=pending.createdAt&&Date.now()<=pending.expiresAt&&matchesSelection(selected(),pending.selected);
+  }
   const setStatus=(message,state='warning')=>{status.textContent=message;status.dataset.state=state;};
   const dataError=()=>Error('A számlálók állapota nem igazolható. Kérj új ellenőrzést.');
   const messages={
@@ -77,7 +87,8 @@
   const matchesSelection=(a,b)=>metrics.every(key=>a[key]===b[key]);
   const canOptIn=()=>!!snapshot&&snapshot.data.automaticRefreshAvailable&&!snapshot.data.automaticRefresh&&metrics.some(key=>snapshot.data[key].enabled)&&metrics.every(key=>!snapshot.data[key].enabled||granted(snapshot.record,key))&&matchesSelection(selected(),persistedSelection());
   function controls(){
-    const usable=!!snapshot&&!busy&&!document.hidden&&Date.now()-snapshot.readAt>=0&&Date.now()-snapshot.readAt<=maxAgeMs;
+    if(pending&&!pendingCurrent())clearConfirmation();
+    const usable=!!snapshot&&!busy&&!pending&&!document.hidden&&Date.now()-snapshot.readAt>=0&&Date.now()-snapshot.readAt<=maxAgeMs;
     read.disabled=busy;fields.disabled=!usable;
     for(const key of metrics)boxes[key].disabled=!usable||(!granted(snapshot?.record,key)&&boxes[key].checked!==true);
     const selection=selected();
@@ -88,10 +99,10 @@
     autoFields.disabled=!usable;autoEnable.disabled=!usable||!canOptIn();
     // Withdrawal may remove dormant consent too, even if current projection
     // is inactive because the grant, readiness or connection changed.
-    autoDisable.disabled=!usable;
+    autoDisable.disabled=!usable;confirm.disabled=!pendingCurrent();cancel.disabled=!pending;
   }
   function clear(){
-    clearTimer();snapshot=null;account.textContent='';
+    clearConfirmation();clearTimer();snapshot=null;account.textContent='';
     autoState.textContent='Az automatikus engedély állapota még nincs ellenőrizve.';autoState.dataset.state='warning';
     for(const key of metrics){boxes[key].checked=false;rows[key].textContent='Még nincs ellenőrizve.';rows[key].dataset.state='warning';}
     controls();
@@ -115,6 +126,7 @@
       next=Math.min(next,(fresh?Math.min(observed+freshMs,expiry):expiry)-now+1);
     }
     const expires=Date.parse(snapshot.record.expiresAt);if(Number.isFinite(expires)&&expires>now)next=Math.min(next,expires-now+1);
+    if(pending)next=Math.min(next,pending.expiresAt-now+1);
     if(now-snapshot.readAt>maxAgeMs||now<snapshot.readAt){
       autoState.textContent='Az automatikus engedély ellenőrzése elavult. Ellenőrizd újra az állapotot.';
       autoState.dataset.state='warning';
@@ -150,20 +162,32 @@
     }catch(error){if(task!==epoch)return;clear();setStatus(error instanceof Error?error.message:'A közzététel állapota nem igazolható.','error');}
     finally{if(task===epoch){busy=false;controls();}}
   }
-  async function update(removeAll){
-    if(busy||!snapshot||document.hidden)return;
-    const selection=removeAll?{followers:false,subscriptions:false}:selected();
+  function prepare(kind){
+    if(busy||pending||!snapshot||document.hidden)return;
     controls();
-    if(removeAll?withdraw.disabled:publish.disabled)return;
-    const record=snapshot.record;
-    const included=metrics.filter(key=>selection[key]).map(key=>names[key]).join(', ');
-    const question=removeAll?'Visszavonod mindkét összesített Twitch-számláló nyilvános közzétételét és az automatikus mintavételi engedélyt ezen a saját webhelyen?':('A jelenleg csatlakoztatott @'+record.login+' csatorna összesített számlálóit közzéteszed ezen a saját webhelyen? Kijelölt: '+included+'. A ki nem jelölt közzétételek visszavonásra kerülnek. '+(matchesSelection(selection,persistedSelection())?'Ez a művelet nem ad új automatikus engedélyt.':'A közzétett összesítések változtatása törli az automatikus mintavételi engedélyt.'));
-    if(!window.confirm(question))return;
+    if(kind==='publish'&&publish.disabled||kind==='withdraw'&&withdraw.disabled||kind==='auto-enable'&&autoEnable.disabled||kind==='auto-disable'&&autoDisable.disabled)return;
+    const record=snapshot.record,chosen=selected(),persisted=persistedSelection(),enable=kind==='auto-enable',removeAll=kind==='withdraw',automatic=kind.startsWith('auto-');
+    const selection=automatic?persisted:removeAll?{followers:false,subscriptions:false}:chosen,included=metrics.filter(key=>selection[key]).map(key=>names[key]).join(', ');
+    const question=automatic?(enable?'Engedélyezed külön, hogy a saját webhely a jelenlegi @'+record.login+' csatorna következő, már közzétett összesítéseihez korlátozott ütemben automatikus Twitch-mintákat kérjen? Kijelölt: '+included+'. A mintavétel a panel bezárása után is folytatódhat, amíg az engedély érvényes. Nem élő adat.':'Leállítod az automatikus Twitch-mintavételt ezen a saját webhelyen? A közzétételi engedély és a meglévő érvényes minta megmaradhat annak lejártáig; teljes visszavonáshoz használd a fenti közzététel-visszavonást.'):(removeAll?'Visszavonod mindkét összesített Twitch-számláló nyilvános közzétételét és az automatikus mintavételi engedélyt ezen a saját webhelyen?':('A jelenleg csatlakoztatott @'+record.login+' csatorna összesített számlálóit közzéteszed ezen a saját webhelyen? Kijelölt: '+included+'. A ki nem jelölt közzétételek visszavonásra kerülnek. '+(matchesSelection(selection,persisted)?'Ez a művelet nem ad új automatikus engedélyt.':'A közzétett összesítések változtatása törli az automatikus mintavételi engedélyt.')));
+    const now=Date.now();
+    pending={kind,record,selection,selected:chosen,persisted,automaticRefresh:snapshot.data.automaticRefresh,automaticRefreshAvailable:snapshot.data.automaticRefreshAvailable,snapshot,epoch,createdAt:now,expiresAt:Math.min(now+60_000,snapshot.readAt+maxAgeMs)};
+    review.textContent=question;confirmation.hidden=false;renderRows();confirm.focus();
+  }
+  async function commit(){
+    if(!pendingCurrent()){clearConfirmation();controls();setStatus('A megerősítés elavult vagy a kiválasztás megváltozott. Ellenőrizd újra az állapotot.');return;}
+    const proposal=pending;clearConfirmation();
+    const {selection,record}=proposal,kind=proposal.kind,removeAll=kind==='withdraw',enable=kind==='auto-enable';
+    if(kind.startsWith('auto-'))return updateAutomatic(proposal,enable,record,selection);
+    return update(proposal,removeAll,record,selection);
+  }
+  async function update(proposal,removeAll,record,selection){
     const task=++epoch;busy=true;clear();setStatus(removeAll?'A közzététel visszavonása…':'A Twitch-minta kézi frissítése és közzététele…');
     let submitted=false;
     try{
       const before=normalizeConnection(await request(connectionPath));if(task!==epoch)return;
       if(!sameConnection(record,before)||metrics.some(key=>selection[key]&&!granted(before,key)))throw Error(messages.PUBLIC_COUNTERS_CHANGED);
+      const current=normalizeStatus(await request(path),before);if(task!==epoch)return;
+      if(!metrics.every(key=>current[key].enabled===proposal.persisted[key])||current.automaticRefresh!==proposal.automaticRefresh||current.automaticRefreshAvailable!==proposal.automaticRefreshAvailable)throw Error(messages.PUBLIC_COUNTERS_CHANGED);
       submitted=true;const data=await request(path,{...selection,confirm:true});if(task!==epoch)return;
       const after=normalizeConnection(await request(connectionPath));if(task!==epoch)return;
       if(!sameConnection(before,after))throw Error(messages.PUBLIC_COUNTERS_CHANGED);
@@ -176,17 +200,14 @@
     }catch(error){if(task!==epoch)return;clear();setStatus((error instanceof Error?error.message:'A művelet nem igazolható.')+(submitted?' Ne ismételd meg automatikusan; először ellenőrizd a közzétételi állapotot.':''),'error');}
     finally{if(task===epoch){busy=false;controls();}}
   }
-  async function updateAutomatic(enable){
-    if(busy||!snapshot||document.hidden)return;
-    controls();if(enable?autoEnable.disabled:autoDisable.disabled)return;
-    const record=snapshot.record,selection=persistedSelection(),included=metrics.filter(key=>selection[key]).map(key=>names[key]).join(', ');
-    const question=enable?'Engedélyezed külön, hogy a saját webhely a jelenlegi @'+record.login+' csatorna következő, már közzétett összesítéseihez korlátozott ütemben automatikus Twitch-mintákat kérjen? '+included+'. A mintavétel a panel bezárása után is folytatódhat, amíg az engedély érvényes. Nem élő adat.':'Leállítod az automatikus Twitch-mintavételt ezen a saját webhelyen? A közzétételi engedély és a meglévő érvényes minta megmaradhat annak lejártáig; teljes visszavonáshoz használd a fenti közzététel-visszavonást.';
-    if(!window.confirm(question))return;
+  async function updateAutomatic(proposal,enable,record,selection){
     const task=++epoch;busy=true;clear();setStatus(enable?'Az automatikus mintavételi engedély rögzítése…':'Az automatikus mintavételi engedély visszavonása…');
     let submitted=false;
     try{
       const before=normalizeConnection(await request(connectionPath));if(task!==epoch)return;
       if(!sameConnection(record,before)||enable&&metrics.some(key=>selection[key]&&!granted(before,key)))throw Error(messages.PUBLIC_COUNTERS_CHANGED);
+      const current=normalizeStatus(await request(path),before);if(task!==epoch)return;
+      if(!metrics.every(key=>current[key].enabled===proposal.persisted[key])||current.automaticRefresh!==proposal.automaticRefresh||current.automaticRefreshAvailable!==proposal.automaticRefreshAvailable)throw Error(messages.PUBLIC_COUNTERS_CHANGED);
       submitted=true;const data=await request(path,{automaticRefresh:enable,confirm:true,...(enable?selection:{})});if(task!==epoch)return;
       const after=normalizeConnection(await request(connectionPath));if(task!==epoch)return;
       if(!sameConnection(before,after))throw Error(messages.PUBLIC_COUNTERS_CHANGED);
@@ -197,11 +218,12 @@
     finally{if(task===epoch){busy=false;controls();}}
   }
   read.addEventListener('click',checkStatus);
-  autoEnable.addEventListener('click',()=>updateAutomatic(true));
-  autoDisable.addEventListener('click',()=>updateAutomatic(false));
-  form.addEventListener('submit',event=>{event.preventDefault();return update(false);});
-  withdraw.addEventListener('click',()=>update(true));
-  for(const key of metrics)boxes[key].addEventListener('change',()=>{controls();if(snapshot)setStatus('A kiválasztás módosult. A szerver állapota csak jóváhagyás után változik.');});
+  autoEnable.addEventListener('click',()=>prepare('auto-enable'));
+  autoDisable.addEventListener('click',()=>prepare('auto-disable'));
+  form.addEventListener('submit',event=>{event.preventDefault();return prepare('publish');});
+  withdraw.addEventListener('click',()=>prepare('withdraw'));
+  confirm.addEventListener('click',commit);cancel.addEventListener('click',()=>{clearConfirmation();renderRows();setStatus('A művelet megszakítva. Nem történt módosítás.');});
+  for(const key of metrics)boxes[key].addEventListener('change',()=>{clearConfirmation();controls();if(snapshot)setStatus('A kiválasztás módosult. A szerver állapota csak jóváhagyás után változik.');});
   // A reused private page never retains the preceding user's projection.
   window.addEventListener('pagehide',()=>{invalidate();panel.hidden=true;panel.inert=true;});
   window.addEventListener('pageshow',event=>{if(event.persisted){invalidate();panel.hidden=false;panel.inert=false;}});
