@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261226102644-c8054b8c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-26T10:26:44.795Z",
+  "finished_at": "2026-12-26T10:36:19.620Z",
+  "wall_seconds": 575,
+  "paused_seconds": 0,
+  "measured_seconds": 575,
+  "status": "partial",
+  "kind": "test",
+  "summary": "D-06 acceptance audit: exact CI and existing release evidence verified; no new implementation batch in this session.",
+  "evidence": [
+    "docs/evidence/editor-d06-rive-runtime-2026-12-26.md",
+    "docs/evidence/editor-d06-richtext-font-toolbar-regression-2026-12-25.md",
+    "GitHub Editor Core 51931185323"
+  ],
+  "checks": "read-only GitHub CI readback; canonical plan and evidence reviewed; no local tests or deploy performed",
+  "started_revision": "ce3bd126a2a9cae1cf0bc38b706d880c37a8ab96",
+  "finished_revision": "ce3bd126a2a9cae1cf0bc38b706d880c37a8ab96",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
