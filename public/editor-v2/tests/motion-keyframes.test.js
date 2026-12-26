@@ -822,9 +822,9 @@ test('EDT-040 M4 Inspector portable transfer edits the current local responsive 
 
 test('EDT-040 M1/M2 factory preset catalog is typed, bounded, accent-insensitive and detached',async()=>{
   const {listMotionTimelinePresets,getMotionTimelinePreset,MOTION_TIMELINE_PRESET_CATEGORIES,motionActiveDuration}=await import('../core/motion-keyframes.js');
-  const all=listMotionTimelinePresets();assert.equal(all.length,17);assert.equal(new Set(all.map(p=>p.id)).size,17);
+  const all=listMotionTimelinePresets();assert.equal(all.length,18);assert.equal(new Set(all.map(p=>p.id)).size,18);
   assert.deepEqual(MOTION_TIMELINE_PRESET_CATEGORIES.map(c=>c.id),['entrance','attention','scroll']);
-  assert.equal(listMotionTimelinePresets({category:'entrance'}).length,7);assert.equal(listMotionTimelinePresets({category:'attention'}).length,8);assert.equal(listMotionTimelinePresets({category:'scroll'}).length,2);
+  assert.equal(listMotionTimelinePresets({category:'entrance'}).length,7);assert.equal(listMotionTimelinePresets({category:'attention'}).length,9);assert.equal(listMotionTimelinePresets({category:'scroll'}).length,2);
   assert.deepEqual(listMotionTimelinePresets({query:'  GORGETETT Kozelites  '}).map(p=>p.id),['scroll-zoom']);
   assert.deepEqual(listMotionTimelinePresets({category:'attention',query:'KETTŐS PULZUS'}).map(p=>p.id),['double-pulse']);
   assert.deepEqual(listMotionTimelinePresets({category:'entrance',query:'slide left'}).map(p=>p.id),['slide-left']);
@@ -834,7 +834,7 @@ test('EDT-040 M1/M2 factory preset catalog is typed, bounded, accent-insensitive
     const timeline=getMotionTimelinePreset(preset.id),second=getMotionTimelinePreset(preset.id);
     assert.equal(validateMotionTimeline(timeline),true);assert.ok(motionActiveDuration(timeline)<=1000);
     assert.deepEqual(timeline.frames.at(-1),{...neutralMotionFrame(100),...(timeline.depth?{tilt:0}:{}),...(timeline.decoration?{strength:0}:{})});assert.notEqual(timeline.frames[0],second.frames[0]);
-    assert.ok(motionAnimationFrames(timeline).some(frame=>frame.opacity!==undefined||frame.transform!==undefined||frame.filter!==undefined));
+    assert.ok(motionAnimationFrames(timeline).some(frame=>frame.opacity!==undefined||frame.transform!==undefined||frame.filter!==undefined||frame.backgroundSize!==undefined));
     timeline.frames[0].x=63;timeline.duration=120;assert.deepEqual(getMotionTimelinePreset(preset.id),second);
     assert.deepEqual(Object.keys(preset),['id','category','title','description']);
   }
@@ -1002,4 +1002,19 @@ test('finite decorative filter tracks are typed, reversible, target-limited and 
  for(const edit of [v=>v.decoration.color='url(https://evil.invalid)',v=>v.decoration.color='#1234',v=>v.decoration.extra='x',v=>v.decoration.kind='blur',v=>v.decoration.kind='svg',v=>v.frames[1].strength=3.1,v=>v.frames[1].strength=-1,v=>v.frames[1].strength='3',v=>v.frames[2].strength=1,v=>delete v.frames[0].strength,v=>v.duration=801,v=>v.delay=1,v=>v.playback={iterations:1,direction:'normal'},v=>v.trigger='on-hover',v=>v.trigger='in-view-replay',v=>v.depth={axis:'x',perspective:1400}]){
   const bad=structuredClone(glow);edit(bad);assert.throws(()=>validateMotionTimeline(bad));}
  assert.ok(motionAnimationFrames(ordinary).every(frame=>!Object.hasOwn(frame,'filter')));
+});
+
+test('EDT-040 typed gradient decoration is only valid for a passive versioned spacer, uses bounded numeric frames and round-trips',async()=>{
+ const {isDecorationMotionNode,setMotionTimelineDecoration,getMotionTimelinePreset,validateMotionTimeline,patchMotionKeyframes,motionAnimationFrames,motionTimelineTracks,importMotionTimelinePreset,exportMotionTimelinePreset,resolveMotionKeyframes}=await import('../core/motion-keyframes.js');
+ const value=getMotionTimelinePreset('gradient-drift'),spacer={id:'space',type:'spacer',metadata:{spacerVersion:1},children:[]};
+ assert.ok(isDecorationMotionNode(spacer,'gradient'));assert.equal(isDecorationMotionNode(spacer,'blur'),false);assert.equal(isDecorationMotionNode({type:'spacer',metadata:{},children:[]},'gradient'),false);
+ assert.equal(isDecorationMotionNode({...spacer,children:['x']},'gradient'),false);assert.equal(isDecorationMotionNode({type:'divider'},'gradient'),false);
+ assert.equal(motionTimelineTracks(value).at(-1).label,'Színátmenet · ×10%');
+ assert.deepEqual(motionAnimationFrames(value,{gradientPosition:[50,100]}).map(k=>[k.backgroundSize,k.backgroundPosition]),[['100% 100%','50% 100%'],['130% 100%','100% 100%'],['100% 100%','50% 100%']]);
+ value.decoration.axis='y';assert.deepEqual(motionAnimationFrames(value,{gradientPosition:[50,100],intensity:.5})[1],{offset:.5,backgroundSize:'100% 115%',backgroundPosition:'50% 50%'});
+ assert.deepEqual(importMotionTimelinePreset(exportMotionTimelinePreset(value)),value);
+ const applied={...spacer,metadata:patchMotionKeyframes(spacer,'desktop',value)};assert.deepEqual(resolveMotionKeyframes(applied,'mobile').timeline,value);assert.equal(resolveMotionKeyframes({...applied,metadata:patchMotionKeyframes(applied,'mobile',null)},'mobile').timeline,null);
+ assert.deepEqual(setMotionTimelineDecoration(value,null).frames.map(f=>Object.hasOwn(f,'strength')),[false,false,false]);
+ for(const node of [{type:'icon',metadata:{}},{type:'image',metadata:{}},{type:'heading',metadata:{}},{type:'divider',metadata:{}},{...spacer,children:['forged']}])assert.throws(()=>patchMotionKeyframes(node,'desktop',value),/dekoratív üres tér/);
+ for(const edit of [v=>v.decoration.axis='url(evil)',v=>v.decoration.extra='x',v=>v.frames[1].strength=3.1,v=>v.frames.at(-1).strength=.25,v=>v.duration=801,v=>v.delay=100,v=>v.trigger='on-hover',v=>v.playback={iterations:2,direction:'normal'}]){const bad=structuredClone(value);edit(bad);assert.throws(()=>validateMotionTimeline(bad));}
 });

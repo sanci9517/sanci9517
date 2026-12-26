@@ -1,7 +1,7 @@
-import {reserveMotionSlot} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=H';
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=H';
-import {isAllowlistedMotionStyle,isSvgVectorName,isSvgMorphName,isSvgPathMotionName} from './motion-style.js?v=20261205-motion-components-v1&yts=H';
-import {outlineIconPathCount,outlineIconMorphPair} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=H';
+import {reserveMotionSlot} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=I';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=I';
+import {isAllowlistedMotionStyle,isSvgVectorName,isSvgMorphName,isSvgPathMotionName} from './motion-style.js?v=20261205-motion-components-v1&yts=I';
+import {outlineIconPathCount,outlineIconMorphPair} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=I';
 
 // Only the code-owned built-in outline paths are eligible. Uploaded SVGs and
 // official marks remain inert images; no arbitrary markup is fetched/parsed.

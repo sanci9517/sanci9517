@@ -1,16 +1,16 @@
-import {motionAuditFacts,MOTION_AUDIT_BUDGET} from './motion-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=H';
+import {motionAuditFacts,MOTION_AUDIT_BUDGET} from './motion-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=I';
 /* Read-only draft diagnostics. A Page Model audit cannot replace a rendered
  * DOM, network, assistive-technology, or site-wide accessibility audit. */
-import {findReachableNodeIds,validateHierarchy} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=H';
+import {findReachableNodeIds,validateHierarchy} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=I';
 import {effectiveAnchorId,opaqueContrast} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {VISIBILITY_DEVICES,isVisibleOnDevice} from './visibility.js?v=20261112-safe-node-children';
-import {resolveNodeStyle} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=H';
+import {resolveNodeStyle} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=I';
 import {VIEWPORT_WIDTHS,normalizeViewportWidths} from './viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=H';
+import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=I';
 import {legacyImageSource,legacyImagePresentation,legacyPlayableSource} from './legacy-media-source.js?v=20261222-res013-font-registry-v2&image-ratio=v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=H';
+import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=I';
 import {normalizePageInteractions} from './page-interactions.js?v=20261222-res013-font-registry-v2';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=H';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=I';
 import {normalizeCardContent} from './card-content.js?v=20261222-res013-font-registry-v2';
 import {collectPageRouteLinks} from './page-reference-usages.js?v=20261222-edt011-creator-public-routes-v1';
 import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
@@ -286,7 +286,7 @@ export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormRead
   }
   let budgetMask=0,vectorMask=0,filterMask=0;for(let i=0;i<DEVICES.length;i++){if(motionCounters[i].automatic>MOTION_AUDIT_BUDGET[DEVICES[i]])budgetMask|=1<<i;if(motionCounters[i].vector>MOTION_AUDIT_BUDGET.lottie)vectorMask|=1<<i;if(motionCounters[i].filter>MOTION_AUDIT_BUDGET.filters[DEVICES[i]])filterMask|=1<<i;}
   if(budgetMask)add('motion-work-budget','warning',null,budgetMask,'Normál mozgás esetén sok automatikus animációs réteg indulhat ezen a nézeten. Ellenőrizd a tényleges egyidejű mozgást; ez tervezési ajánlás, nem teljesítménymérés.','animationName');
-  if(filterMask)add('motion-filter-budget','warning',null,filterMask,'Több képi effekt lehet aktív, mint a megjelenítő külön effektkerete (asztali 2, tablet/mobil 1). A többlet statikusan jelenhet meg; ez nem mért teljesítményérték.','motionKeyframes');
+  if(filterMask)add('motion-filter-budget','warning',null,filterMask,'Több dekoratív festési effekt lehet aktív, mint a megjelenítő külön effektkerete (asztali 2, tablet/mobil 1). A többlet statikusan jelenhet meg; ez nem mért teljesítményérték.','motionKeyframes');
   if(vectorMask)add('lottie-render-budget','warning',null,vectorMask,'A megjelenítő legfeljebb '+MOTION_AUDIT_BUDGET.lottie+' Lottie vektorlejátszót indít; ezen a nézeten több ilyen réteg látható. Csökkentsd a számukat vagy oszd több oldalra.','assetId');
   // Aggregate per-node results across devices; DOM order (not CSS visual order)
   // is the relevant reading sequence. Only supported static heading sources

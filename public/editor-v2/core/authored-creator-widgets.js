@@ -1,4 +1,4 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=H';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=I';
 /* Authored, static creator content. Data belongs to the Page Model: these
  * widgets never invent provider statistics, membership status or payment state.
  * Their links open ordinary destinations; transactions and dynamic integrations

@@ -10,7 +10,7 @@ import { execute } from '../../public/editor-v2/core/commands.js';
 import { defaultMotionKeyframes, patchMotionKeyframes, neutralMotionFrame } from '../../public/editor-v2/core/motion-keyframes.js';
 
 const launch = () => chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || (process.env.CI ? undefined : '/usr/bin/chromium'), args: ['--no-sandbox'] });
-async function fixture(t, {multi = false,shared=false,retime=false,named=false,sequence=false,filter=false} = {}) {
+async function fixture(t, {multi = false,shared=false,retime=false,named=false,sequence=false,filter=false,gradient=false} = {}) {
   const state = createEditorState(createDocument());
   const pageId = state.document.activePageId;
   execute(state, { type: 'element.add', payload: { type: 'heading', parentId: activePage(state).rootId, name: 'Keyframe heading' } });
@@ -31,6 +31,10 @@ async function fixture(t, {multi = false,shared=false,retime=false,named=false,s
     execute(state,{type:'element.add',payload:{type:'icon',parentId:activePage(state).rootId,name:'Filter icon'}});
     targetId=state.selection.primaryId;
     Object.assign(activePage(state).nodes[targetId].responsive.desktop,{width:'90px',height:'70px'});
+  }
+  if(gradient){
+    execute(state,{type:'element.add',payload:{type:'spacer',parentId:activePage(state).rootId,name:'Gradient spacer'}});targetId=state.selection.primaryId;
+    Object.assign(activePage(state).nodes[targetId].responsive.desktop,{width:'120px',height:'64px'});
   }
   const draft = structuredClone(state.document);
   let published = structuredClone(activePage(state));
@@ -990,8 +994,8 @@ test('native compatible SVG outline morph interpolates actual path geometry thro
 test('all four compatible native SVG glyphs morph continuously rather than jumping, and unsupported shapes remain static',async t=>{
  const f=await fixture(t),p=await f.browser.newPage();await p.goto(f.origin+'/editor-v2/index.html');await p.locator('.node').first().waitFor();
  const results=await p.evaluate(async()=>{
-  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=H');
-  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=H');
+  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=I');
+  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=I');
   const style={animationName:'sanci-entry-svg-morph',animationDuration:'800ms',animationTimingFunction:'linear'};
   return ['star','heart','check','play','calendar'].map(icon=>{
    const wrap=document.createElement('div');wrap.innerHTML=renderOutlineIcon(icon,'2');document.body.append(wrap);const surface=wrap.firstElementChild,path=surface.querySelector('path'),rest=getComputedStyle(path).d,plan=svgDrawPlan({type:'icon',props:{icon,iconVariant:'outline'}},style,null);
@@ -1189,4 +1193,20 @@ test('EDT-040 no-code decoration restricts gallery to visual nodes, edits typed 
  await editor.reload();await selectInspector(editor,icon,{layerId:f.targetId});assert.equal(await panel.locator(field('decorationColor')).inputValue(),'#123456');await panel.locator(field('decorationKind')).selectOption('off');assert.equal(await panel.locator(field('strength')).count(),0);await panel.locator(selector('apply')).click();await editor.locator('#undo').click();assert.equal(await panel.locator(field('decorationColor')).inputValue(),'#123456');
  f.publishFixture();const guest=await f.browser.newPage({viewport:{width:390,height:900},reducedMotion:'no-preference'});await guest.addInitScript(id=>{window.filterLog=[];const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);if(this.dataset.nodeId===id)window.filterLog.push(result.effect.getKeyframes());return result};},f.targetId);
  await guest.goto(f.origin+'/p/keyframes');await guest.waitForFunction(()=>window.filterLog.length===1);assert.ok((await guest.evaluate(()=>window.filterLog[0])).some(k=>k.filter?.includes('drop-shadow')));assert.deepEqual(errors,[]);
+});
+
+test('EDT-040 no-code gradient chooses the authored background and axis, previews, saves, undoes and publishes separately',async t=>{
+ const f=await fixture(t,{gradient:true});const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',e=>errors.push(e.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]'),space=editor.locator('.node[data-node-id="'+f.targetId+'"]');
+ const panel=await selectInspector(editor,heading,{layerId:f.headingId});await panel.locator('[data-motion-factory-gallery] summary').click();await panel.locator(field('presetQuery')).fill('gradient');assert.equal(await panel.locator(field('presetChoice')+' option[value="gradient-drift"]').count(),0);
+ await selectInspector(editor,space,{layerId:f.targetId});const background=editor.locator('[data-property-id="background.gradient"]');const title=background.locator('xpath=ancestor::section[1]').locator(':scope > .inspector-group-title');if(await title.getAttribute('aria-expanded')==='false')await title.click();const authored='linear-gradient(135deg, #111827 0%, #475569 100%)';await background.locator('select:not(.property-token-picker)').selectOption(authored);
+ const before=await space.evaluate(el=>getComputedStyle(el).backgroundImage);assert.match(before,/linear-gradient/);
+ await panel.locator('[data-motion-factory-gallery] summary').click();await panel.locator(field('presetQuery')).fill('gradient');assert.equal(await panel.locator(field('presetChoice')+' option[value="gradient-drift"]').count(),1);
+ await panel.locator(selector('preset-preview')).click();await editor.waitForFunction(()=>document.querySelector('[data-motion-preset-sample]')?.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.backgroundSize==='130% 100%')));await panel.locator(selector('preset-stop')).click();await panel.locator(selector('preset-load')).click();
+ await panel.locator(field('gradientAxis')).selectOption('y');await panel.locator(field('strength')).nth(1).fill('2.5');await panel.locator(selector('apply')).click();assert.equal(f.writes.length,0);
+ await editor.locator('[data-motion-preview-action="play"]').click();await editor.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.backgroundSize==='100% 125%')),f.targetId);await editor.locator('[data-motion-preview-action="stop"]').click();assert.equal(await space.evaluate(el=>getComputedStyle(el).backgroundImage),before);
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));const saved=f.draft.pages[f.pageId].nodes[f.targetId];assert.equal(saved.responsive.desktop.backgroundImage,authored);assert.deepEqual(saved.metadata.motionKeyframes.desktop.decoration,{kind:'gradient',axis:'y'});assert.equal(saved.metadata.motionKeyframes.desktop.frames[1].strength,2.5);assert.equal(f.published.nodes[f.targetId].metadata.motionKeyframes,undefined);
+ await editor.reload();await selectInspector(editor,space,{layerId:f.targetId});assert.equal(await panel.locator(field('gradientAxis')).inputValue(),'y');await panel.locator(field('decorationKind')).selectOption('off');await panel.locator(selector('apply')).click();await editor.locator('#undo').click();assert.equal(await panel.locator(field('gradientAxis')).inputValue(),'y');
+ f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:1366,height:900},reducedMotion:'no-preference'});await visitor.addInitScript(id=>{window.gradientLog=[];const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);if(this.dataset.nodeId===id)window.gradientLog.push(result.effect.getKeyframes());return result}},f.targetId);
+ await visitor.goto(f.origin+'/p/keyframes');await visitor.waitForFunction(()=>window.gradientLog.length===1);assert.ok((await visitor.evaluate(()=>window.gradientLog[0])).some(k=>k.backgroundSize==='100% 125%'));const live=visitor.locator('[data-node-id="'+f.targetId+'"]');assert.equal(await live.getAttribute('aria-hidden'),'true');assert.equal(await live.evaluate(el=>getComputedStyle(el).backgroundImage),before);assert.deepEqual(errors,[]);
 });

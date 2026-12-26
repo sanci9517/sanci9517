@@ -1,11 +1,11 @@
 // Advisory, local Page Model review. Counts possible work, not measured FPS,
 // layout-shift scores, actual concurrency, or photosensitivity compliance.
-import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET,MOTION_FILTER_BUDGET,motionCycleDuration} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=H';
-import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=H';
-import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=H';
-import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=H';
-import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=H';
-export const MOTION_AUDIT_BUDGET=Object.freeze({...MOTION_RUNTIME_BUDGET,lottie:LOTTIE_RENDER_LIMIT,filters:MOTION_FILTER_BUDGET});
+import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET,MOTION_PAINT_BUDGET,motionCycleDuration} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=I';
+import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=I';
+import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=I';
+import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=I';
+import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=I';
+export const MOTION_AUDIT_BUDGET=Object.freeze({...MOTION_RUNTIME_BUDGET,lottie:LOTTIE_RENDER_LIMIT,filters:MOTION_PAINT_BUDGET /* shared filter + gradient paint eligibility */});
 const transformNames=new Set(['sanci-entry-rise','sanci-entry-scale','sanci-entry-drop','sanci-entry-left','sanci-entry-right','sanci-entry-shrink','sanci-entry-tilt','sanci-entry-flip','sanci-entry-fold','sanci-entry-pulse','sanci-entry-bounce','sanci-entry-wiggle','sanci-entry-nudge']);
 function rapidOpacity(timeline){
  const frames=timeline.frames,duration=motionCycleDuration(timeline);let changes=0;

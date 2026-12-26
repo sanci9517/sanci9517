@@ -310,3 +310,10 @@ test('finite decoration is rejected outside image/icon or when forged filter dat
  const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId],timeline=node.metadata.motionKeyframes.desktop;edit(node,timeline);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
  check(()=>{},null);for(const edit of [(n,v)=>v.duration=801,(n,v)=>v.delay=1,(n,v)=>v.playback={iterations:1,direction:'normal'},(n,v)=>v.frames[1].strength=4,(n,v)=>v.frames[2].strength=1,(n,v)=>v.decoration.color='url(https://evil.invalid)',(n,v)=>v.decoration.extra=1,(n,v)=>v.trigger='in-view-replay',(n,v)=>v.depth={axis:'x',perspective:1400},(n,v)=>n.type='heading',(n,v)=>n.type='iframe'])check(edit,'INVALID_MOTION_KEYFRAMES');
 });
+
+test('gradient drift passes Save/Publish only for typed versioned passive spacer, rejects forged axis and node conversion',async()=>{
+ const {getMotionTimelinePreset}=await import('../public/editor-v2/core/motion-keyframes.js');const state=createEditorState();execute(state,{type:'element.add',payload:{type:'spacer'}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'desktop',value:getMotionTimelinePreset('gradient-drift')}});
+ const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId],timeline=node.metadata.motionKeyframes.desktop;edit(node,timeline);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);for(const edit of [(n,v)=>v.decoration.axis='url(evil)',(n,v)=>v.decoration.color='#fff',(n,v)=>v.frames[1].strength=4,(n,v)=>v.frames.at(-1).strength=1,(n,v)=>v.delay=100,(n,v)=>v.trigger='on-hover',(n,v)=>n.type='icon',(n,v)=>n.type='divider',(n,v)=>delete n.metadata.spacerVersion])check(edit,'INVALID_MOTION_KEYFRAMES');
+});
