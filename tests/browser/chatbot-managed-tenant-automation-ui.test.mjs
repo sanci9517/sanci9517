@@ -126,6 +126,10 @@ test('tenant automation native mobile Chromium: safe picker and UTC condition, n
  const pair=page.locator('#managed-command-flow-builder');await pair.locator('#managed-command-flow-trigger').fill('community');await pair.locator('#managed-command-flow-yes').fill('Thanks');await pair.locator('#managed-command-flow-add').click();
  const local=JSON.parse(await page.locator('#draft').inputValue());assert.equal(local.flows.length,22);assert.deepEqual(local.flows.slice(0,21),existing);assert.equal(local.commands[0].enabled,false);
  await page.locator('#save').click();await page.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false');assert.equal(s.revision,3);assert.equal(s.draft.flows.length,22);assert.deepEqual(s.requests,['save','save']);assert.deepEqual(errors,[]);
+ const stream=page.locator('#managed-stream-flow-builder');await stream.locator('#managed-stream-flow-message').fill('Üdv az élő adásban!');await stream.locator('#managed-stream-flow-add').click();
+ assert.equal(JSON.parse(await page.locator('#draft').inputValue()).flows.at(-1).trigger.kind,'stream.online');
+ await page.locator('#save').click();await page.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false');assert.equal(s.revision,4);assert.equal(s.draft.flows.at(-1).enabled,false);assert.deepEqual(s.requests,['save','save','save']);assert.deepEqual(errors,[]);
+
 });
 
 test('tenant import DOM contract: actual parser, two tenant drafts, stale preview and delayed file read fencing',async()=>{

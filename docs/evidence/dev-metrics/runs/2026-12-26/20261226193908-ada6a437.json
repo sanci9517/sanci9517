@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226193908-ada6a437",
+  "task": "49.7.C-managed-correlated-stream-automation",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T19:39:08.773Z",
+  "finished_at": "2026-12-26T19:48:10.152Z",
+  "wall_seconds": 541,
+  "paused_seconds": 0,
+  "measured_seconds": 541,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Correlated native stream event to managed one-shot reply; staged review-only receipt migration",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-chatbot-managed-stream-events.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "14919a9a946a14e0a4b777beec9f35098ae7f14d",
+  "finished_revision": "14919a9a946a14e0a4b777beec9f35098ae7f14d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

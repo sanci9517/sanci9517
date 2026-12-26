@@ -165,7 +165,7 @@ export default {
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx,managedWebhookChecked);
     if(pathname==="/api/integrations/twitch/automod-review/webhook")return twitchTenantAutoModReviewAllowed(env,siteId)?twitchAutoModReviewWebhookRoute(request,env,siteId):new Response(null,{status:404});
     if(pathname===CHATBOT_PROVIDER_EVENT_CALLBACK_PATH)return siteId===getCanonicalSiteContext().siteId?chatbotProviderEventsWebhook(request,env,siteId):new Response(null,{status:404});
-    if (pathname === "/api/integrations/twitch/eventsub/webhook") return twitchEventSubWebhookRoute(request, env, siteId);
+    if (pathname === "/api/integrations/twitch/eventsub/webhook") return twitchEventSubWebhookRoute(request, env, siteId,Date.now(),ctx);
     if(!tenantAdministrationAllowed(env,siteId,pathname,request.method,previewSurface,url.searchParams)){
       return previewFailure(new Response("Site feature not yet available", {status:403,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}}));
     }

@@ -2,13 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
-import {createHmac} from 'node:crypto';
+import {createHmac,randomUUID} from 'node:crypto';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {encryptTwitchToken} from '../src/core/twitch-crypto.ts';
 import {prepareInitialManagedBotGrant} from '../src/core/twitch-managed-bot-renewal.ts';
 import {readCurrentManagedRegistration} from '../src/core/twitch-managed-bot-registration-store.ts';
 import {deriveManagedTwitchEventSubSecret} from '../src/core/twitch-managed-bot-eventsub-correlation.ts';
 import {compileDraft,emptyDraft} from '../src/core/chatbot-workspace.ts';
+import {deriveNativeEventSubSecret} from '../src/core/twitch-native-eventsub-correlation.ts';
 import {hashTenantSessionToken} from '../src/core/auth/session.ts';
 
 // Tests use the actual wrangler dry-run Worker artifact and a fresh Workerd
@@ -252,4 +253,68 @@ test('AUT-004 actual signed Worker role-command pairs isolate colliding logical 
  assert.equal((await signed(mf,b,{id:'archived',text:'!ri',badges:['vip']})).status,503);
  assert.deepEqual((await rows(db,'SELECT site_id,command_id,message_id,state FROM twitch_managed_chatbot_command_receipts ORDER BY site_id,message_id')).map(r=>[r.site_id,r.command_id,r.message_id,r.state]),[[a.site,'same','collision','sent'],[a.site,'flow:keyword38','late-keyword','sent'],[b.site,'same','collision','sent'],[b.site,'flow:keyword38','late-keyword','sent']]);
  assert.equal(sends.length,4);assert.equal((await holdRows(db)).length,0);assert.deepEqual(unexpected,[]);
+});
+
+test('AUT-004 actual correlated native stream-to-managed bot, three-ledger quota and tenant isolation',{skip:!bundle,timeout:60000},async t=>{
+ const sends=[],unexpected=[],nativeRoot='native_stream_review_test_root_1234567890';let db,revokeNext=false;
+ const nativeCallback=t=>t.origin+'/api/integrations/twitch/eventsub/webhook';
+ const types=['stream.online','stream.offline'];
+ const subNative=(t,type)=>({id:'native-'+t.suffix+'-'+type.replace('.','-'),type,version:'1',status:'enabled',condition:{broadcaster_user_id:t.channel},transport:{method:'webhook',callback:nativeCallback(t)},created_at:new Date(Date.now()-10000).toISOString(),cost:1});
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const id=u.searchParams.get('subscription_id'),tenant=tenants.find(t=>'sub-'+t.suffix===id);if(tenant)return Response.json({data:[subscription(tenant)]});
+   for(const t of tenants)for(const type of types){const native=subNative(t,type);if(native.id===id){if(revokeNext){revokeNext=false;await db.prepare("UPDATE twitch_native_eventsub_attempts SET state='revoked' WHERE site_id=? AND event_type=?").bind(t.site,type).run();}return Response.json({data:[native],pagination:{}});}}
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected fixture request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_EVENTSUB_DELIVERY_READY:'enabled',TWITCH_EVENTSUB_CORRELATION_READY:'enabled',TWITCH_EVENTSUB_SECRET:nativeRoot,TWITCH_MANAGED_BOT_STREAM_FLOW_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db);
+ // Replace the empty minimal stream-context fixture with the actual retained
+ // native-event schema in this disposable database only.
+ assert.equal((await rows(db,'SELECT * FROM twitch_eventsub_events')).length,0);
+ await db.prepare('DROP TABLE twitch_eventsub_events').run();for(const n of ['0042_twitch_eventsub_delivery_log','0074_twitch_native_eventsub_correlation','0081_twitch_managed_stream_receipts'])await execute(db,migration(n));
+ const nativeAttempts=new Map();
+ for(const t of tenants){
+  for(const type of types){
+   const sub=subNative(t,type),a={siteId:t.site,eventType:type,attemptId:randomUUID(),connectionId:'connection-'+t.suffix,broadcasterId:t.channel,callbackUrl:nativeCallback(t),clientId:'client',submittedAtMs:Date.now()-4000,state:'submitted',createSubscriptionId:sub.id,challengeSubscriptionId:sub.id,challengeDeliveryId:'challenge-'+t.suffix};
+   await db.prepare("INSERT INTO twitch_native_eventsub_attempts VALUES(?,?,?,?,?,?,?,?,'submitted',?,?,?)").bind(a.siteId,a.eventType,a.attemptId,a.connectionId,a.broadcasterId,a.callbackUrl,a.clientId,a.submittedAtMs,a.createSubscriptionId,a.challengeSubscriptionId,a.challengeDeliveryId).run();
+   nativeAttempts.set(t.site+type,a);
+  }
+  const draft={...emptyDraft,commands:[{id:'regular',trigger:'regular',template:'Normal '+t.suffix,enabled:true}],flows:types.map((type,i)=>({schemaVersion:1,id:'stream'+i,enabled:true,trigger:{kind:type},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text:type+' '+t.suffix}}],edges:[]}))};
+  const saved=await responseJson(await admin(mf,t,'save',{revision:1,draft}));assert.equal(saved.data.revision,2);
+  const activated=await responseJson(await admin(mf,t,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}));assert.equal(activated.active,true,JSON.stringify(activated));
+ }
+ async function native(t,type,id,override){
+  const at=new Date().toISOString(),sub=subNative(t,type),event={broadcaster_user_id:t.channel,broadcaster_user_login:'creator',broadcaster_user_name:'Private metadata',...(type==='stream.online'?{id:'actual-stream-'+t.suffix,type:'live',started_at:at}:{})};
+  const raw=JSON.stringify({subscription:sub,event}),secret=override??await deriveNativeEventSubSecret(nativeRoot,nativeAttempts.get(t.site+type)),sig=createHmac('sha256',secret).update(id+at+raw).digest('hex');
+  return mf.dispatchFetch(nativeCallback(t),{method:'POST',headers:{'Twitch-Eventsub-Message-Id':id,'Twitch-Eventsub-Message-Timestamp':at,'Twitch-Eventsub-Message-Signature':'sha256='+sig,'Twitch-Eventsub-Message-Type':'notification','Twitch-Eventsub-Subscription-Type':type,'Twitch-Eventsub-Subscription-Version':'1'},body:raw,redirect:'manual'});
+ }
+ async function streamTerminal(t,id,state){
+  const deadline=Date.now()+10000;let current;
+  while(Date.now()<deadline){current=await db.prepare('SELECT state FROM twitch_managed_stream_receipts WHERE site_id=? AND native_message_id=?').bind(t.site,id).first('state');if(current&&!['reserved','sending'].includes(current))break;await new Promise(r=>setTimeout(r,25));}
+  assert.equal(current,state,t.site+'/'+id);
+ }
+ const [a,b]=tenants;
+ assert.equal((await native(a,'stream.online','forged',nativeRoot)).status,403);
+ assert.equal((await native(a,'stream.online','collision')).status,204);await streamTerminal(a,'collision','sent');
+ assert.equal((await native(b,'stream.offline','collision')).status,204);await streamTerminal(b,'collision','sent');
+ assert.deepEqual(sends,[['100','stream.online a'],['101','stream.offline b']]);
+ // Logical online stream ID replay with a new signed delivery is consumed.
+ assert.equal((await native(a,'stream.online','duplicate-logical')).status,204);
+ revokeNext=true;assert.equal((await native(a,'stream.offline','revoked-before-send')).status,204);await streamTerminal(a,'revoked-before-send','cancelled');assert.equal(sends.length,2);
+ for(let i=0;i<7;i++){const t=tenants[i%2],id='command-'+i;assert.equal((await signed(mf,t,{text:'!regular',id})).status,204);await terminal(db,t.site,id,'sent');}
+ assert.equal(sends.length,9); // cancelled native reservation counts against global budget
+ assert.equal((await signed(mf,b,{text:'!regular',id:'command-budget'})).status,204);await terminal(db,b.site,'command-budget','ignored');
+ assert.equal((await native(b,'stream.online','budget')).status,204);await streamTerminal(b,'budget','ignored');
+ assert.equal(sends.length,9);assert.equal((await rows(db,"SELECT * FROM twitch_managed_stream_receipts WHERE state='sent'")).length,2);
+ assert.equal((await holdRows(db)).length,0);assert.deepEqual(unexpected,[]);
 });

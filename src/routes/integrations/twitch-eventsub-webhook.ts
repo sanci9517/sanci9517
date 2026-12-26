@@ -1,3 +1,4 @@
+import {prepareManagedNativeStreamReply} from "../../core/twitch-managed-bot-stream-runtime.ts";
 import { error } from "../../core/response.ts";
 import { requestHostSiteBinding } from "../../core/site-domain.ts";
 import { projectTwitchEventSubNotification, verifyTwitchEventSubMessage } from "../../core/twitch-eventsub-webhook.ts";
@@ -25,7 +26,7 @@ const GRANT_CURRENT=`c.status='connected' AND c.refresh_lock_token IS NULL
 const validEpoch=(r:GrantEpoch|null):r is GrantEpoch=>!!r&&/^\d{1,32}$/u.test(r.broadcaster_id)&&GRANT_FIELDS.every(k=>typeof r[k]==="string"&&r[k].length>0);
 
 
-export async function twitchEventSubWebhookRoute(request: Request, env: Env, siteId: string, now = Date.now()): Promise<Response> {
+export async function twitchEventSubWebhookRoute(request: Request, env: Env, siteId: string, now = Date.now(),ctx?:Pick<ExecutionContext,"waitUntil">): Promise<Response> {
   if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
   if (!SITE_ID.test(siteId)) return error("TWITCH_EVENTSUB_INVALID_MESSAGE", 400);
   if (env.TWITCH_EVENTSUB_DELIVERY_READY !== "enabled") return error("TWITCH_EVENTSUB_NOT_CONFIGURED", 503);
@@ -139,7 +140,12 @@ export async function twitchEventSubWebhookRoute(request: Request, env: Env, sit
         new Date(now).toISOString(), now + 30 * 24 * 60 * 60 * 1000, eventJson,...provenance,
         siteId,...grantValues(),...registryValues).run();
     const changes = insert.meta?.changes;
-    if (changes === 1) return new Response(null, { status: 204, headers: NO_STORE });
+    if (changes === 1) {
+      // Only a freshly inserted, attempt-HMAC-verified native receipt may
+      // start a managed flow. Do not retry on a replay or legacy global secret.
+      if(attempt&&ctx){const dispatch=await prepareManagedNativeStreamReply(env,attempt,message.messageId,projection,currentTime());if(dispatch)ctx.waitUntil(dispatch());}
+      return new Response(null, { status: 204, headers: NO_STORE });
+    }
     if (changes === 0) {
       const existing = await env.DB.prepare(`SELECT 1 AS accepted FROM twitch_eventsub_events e
         JOIN site_twitch_connections c ON c.site_id=e.site_id AND c.broadcaster_id=e.broadcaster_id

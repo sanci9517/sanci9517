@@ -3,5 +3,10 @@
     "name": "0080_chatbot_provider_power_events.sql",
     "path": "scripts/pending/0080_chatbot_provider_power_events.sql",
     "sha256": "d29a88684ea36279aa9d4d6060bd57cde9f75724f2b8022dd5aa70e29ab621e4"
+  },
+  {
+    "name": "0081_twitch_managed_stream_receipts.sql",
+    "path": "scripts/pending/0081_twitch_managed_stream_receipts.sql",
+    "sha256": "84bc11a3dd10ee47c5a3004948140f5b7b6c4dd3398f9cc8704fafde37f26b8a"
   }
 ]

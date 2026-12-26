@@ -70,7 +70,33 @@
    const remove=button('Pár eltávolítása',()=>{try{const current=draft(),p=inspect(current,c.id);if(!p||focused(current,c.id)!==snapshot)throw Error('A parancspár időközben változott.');if(current.timers.some(t=>t?.rotation?.items?.some(i=>i.kind==='command'&&i.value===c.id))||current.flows.some(f=>f.id!==p.f.id&&f.trigger?.kind==='chat.command'&&f.trigger.reference===c.id))throw Error('Más beállítás hivatkozik a parancsra.');if(!window.confirm('Eltávolítod a parancsot és folyamatát a piszkozatból?'))return;current.commands=current.commands.filter(x=>x.id!==c.id);current.flows=current.flows.filter(x=>x.id!==p.f.id);commit(current,'A pár eltávolítva a helyi piszkozatból.');}catch(err){status.textContent=err.message;}});
    card.append(edit,toggle,remove);list.append(card);
   }}catch(err){fieldset.disabled=true;status.textContent=err.message;}
-  fieldset.append(list);section.append(fieldset,status);host.replaceChildren(section);
+  const streamSection=node('section');streamSection.className='bot-card';streamSection.id='managed-stream-flow-builder';
+  streamSection.append(node('h4','Adásindítási és adászárási üzenetek'),node('p','Egyetlen chatválasz a hiteles Twitch-adásállapothoz. A közös bothoz korrelált natív EventSub-kapcsolat és külön szerveroldali sémakapu szükséges; a piszkozat mentése nem kapcsolja be.'));
+  const streamForm=node('form'),streamList=node('div'),streamStatus=node('p');streamStatus.setAttribute('role','status');
+  const streamType=node('select'),streamTypeLabel=node('label','Adásesemény');streamType.id='managed-stream-flow-type';streamTypeLabel.htmlFor=streamType.id;
+  const streamTypes={'stream.online':'Adás indul','stream.offline':'Adás véget ér'};
+  for(const [v,label] of Object.entries(streamTypes)){const option=node('option',label);option.value=v;streamType.append(option);}
+  const streamText=node('textarea'),streamLabel=node('label','Automatikus chatválasz (egyetlen sor, változó nélkül)');streamText.id='managed-stream-flow-message';streamLabel.htmlFor=streamText.id;streamText.maxLength=500;streamText.rows=2;
+  const streamSubmit=node('button','Letiltott adásfolyamat hozzáadása');streamSubmit.type='submit';streamSubmit.id='managed-stream-flow-add';
+  const streamCancel=button('Mégse',()=>{streamEdit=null;streamForm.reset();streamType.disabled=false;streamSubmit.textContent='Letiltott adásfolyamat hozzáadása';streamCancel.hidden=true;});
+  let streamEdit=null;streamCancel.hidden=true;streamForm.append(streamTypeLabel,streamType,streamLabel,streamText,streamSubmit,streamCancel);
+  const streamLiteral=v=>{const t=clean(v);return t!==null&&!t.includes('{{')?t:null;};
+  const streamPair=f=>f&&Object.hasOwn(streamTypes,f.trigger?.kind)&&f.trigger.reference===undefined&&ident.test(f.id)&&Array.isArray(f.nodes)&&f.nodes.length===1&&Array.isArray(f.edges)&&f.edges.length===0&&f.entry===f.nodes[0].id&&f.nodes[0].kind==='action'&&f.nodes[0].action?.kind==='chat.reply'&&streamLiteral(f.nodes[0].action.text)?f:null;
+  streamForm.onsubmit=e=>{e.preventDefault();try{
+   const d=draft(),type=streamType.value,text=streamLiteral(streamText.value);if(!Object.hasOwn(streamTypes,type)||!text)throw Error('Érvényes, változó nélküli válasz szükséges.');
+   if(streamEdit){const f=streamPair(d.flows.find(f=>f.id===streamEdit.id));if(!f||JSON.stringify(f)!==streamEdit.snapshot||f.trigger.kind!==type)throw Error('A folyamat időközben változott.');f.nodes[0].action.text=text;}
+   else{if(d.flows.length>=FLOW_LIMIT||d.flows.some(f=>f.trigger?.kind===type))throw Error('Nincs szabad folyamathely, vagy már létezik ilyen adásesemény.');const id=crypto.randomUUID();if(d.flows.some(f=>f.id===id)||d.commands.some(c=>c.id==='flow:'+id))throw Error('Azonosítóütközés.');d.flows.push({schemaVersion:1,id,enabled:false,trigger:{kind:type},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text}}],edges:[]});}
+   commit(d,'Az adásesemény-folyamat a helyi piszkozatban van; külön szerveroldali ellenőrzés és aktiválás szükséges.');
+  }catch(err){streamStatus.textContent=err.message;}};
+  try{const d=read();if(shape(d))for(const raw of d.flows){
+   const f=streamPair(raw);if(!f)continue;const snapshot=JSON.stringify(f),card=node('article');card.className='bot-card';
+   card.append(node('strong',streamTypes[f.trigger.kind]+' · '+(f.enabled?'engedélyezve':'letiltva')),node('p',f.nodes[0].action.text));
+   const current=()=>{const d=draft(),now=streamPair(d.flows.find(x=>x.id===f.id));if(!now||JSON.stringify(now)!==snapshot)throw Error('A folyamat időközben változott.');return {d,now};};
+   card.append(button('Adásválasz szerkesztése',()=>{try{const {now}=current();streamEdit={id:now.id,snapshot};streamType.value=now.trigger.kind;streamType.disabled=true;streamText.value=now.nodes[0].action.text;streamSubmit.textContent='Adásválasz módosítása';streamCancel.hidden=false;streamText.focus();}catch(err){streamStatus.textContent=err.message;}}),
+    button(f.enabled?'Adásfolyamat letiltása':'Adásfolyamat engedélyezése a piszkozatban',()=>{try{const {d,now}=current();now.enabled=!now.enabled;commit(d,'Az adásfolyamat állapota a piszkozatban változott.');}catch(err){streamStatus.textContent=err.message;}}),button('Adásfolyamat eltávolítása',()=>{try{const {d,now}=current();if(!window.confirm('Eltávolítod az adásfolyamatot a piszkozatból?'))return;d.flows=d.flows.filter(x=>x.id!==now.id);commit(d,'Az adásfolyamat eltávolítva a helyi piszkozatból.');}catch(err){streamStatus.textContent=err.message;}}));
+   streamList.append(card);
+  }}catch{}
+  streamSection.append(streamForm,streamList,streamStatus);fieldset.append(list,streamSection);section.append(fieldset,status);host.replaceChildren(section);
  }
  window.ChatbotManagedCommandFlow=Object.freeze({mount});
 })();

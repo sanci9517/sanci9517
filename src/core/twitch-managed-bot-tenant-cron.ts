@@ -1,3 +1,4 @@
+import {purgeManagedStreamReceipts} from "./twitch-managed-bot-stream-runtime";
 import type {Env} from "../types/env";
 import {isSiteId,DEFAULT_SITE_ID} from "./site-context";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
@@ -36,6 +37,7 @@ export async function runManagedTenantTimers(env:Env,scheduledTime:number):Promi
 export async function maintainManagedTenantRetention(env:Env,scheduledTime:number):Promise<void>{
  for(const siteId of await managedCronSites(env,"retention",scheduledTime)){
   if(env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled")await purgeManagedCommandReceipts(env.DB,siteId,scheduledTime);
+  await purgeManagedStreamReceipts(env,siteId,scheduledTime);
   if(env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY==="enabled")await purgeManagedTimerReceipts(env.DB,siteId,scheduledTime);
   if(env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled")await purgeManagedTimerActivity(env.DB,siteId,scheduledTime);
   if(env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY==="enabled")await purgeManagedLoyaltyReceipts(env.DB,siteId,scheduledTime);

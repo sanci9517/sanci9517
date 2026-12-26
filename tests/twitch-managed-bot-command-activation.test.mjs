@@ -814,3 +814,15 @@ test("managed command graph requires exact action-only opt-in and rejects confli
  assert.equal(decodeManagedCommandConfig(tampered),null);
  assert.ok(await readManagedCommandActivation(f.env.DB,SITE,now+5000));
 });
+
+test("managed native stream release refuses absent correlation/schema, disabled draft is compatible",async t=>{
+ const f=await ready(t),before=f.calls.length;
+ const stream={schemaVersion:1,id:"online",enabled:true,trigger:{kind:"stream.online"},entry:"reply",nodes:[{id:"reply",kind:"action",action:{kind:"chat.reply",text:"Welcome!"}}],edges:[]};
+ draft(f.sqlite,{...emptyDraft,commands:[command()],flows:[stream]});
+ let s=await readManagedCommandActivationStatus(f.env,SITE,now+3000);assert.equal(s.canActivate,false);assert.ok(s.issues.some(x=>x.reasons.includes("stream_flow_not_ready")));
+ Object.assign(f.env,{TWITCH_MANAGED_BOT_STREAM_FLOW_READY:"enabled",TWITCH_EVENTSUB_DELIVERY_READY:"enabled",TWITCH_EVENTSUB_CORRELATION_READY:"enabled"});
+ s=await readManagedCommandActivationStatus(f.env,SITE,now+3000);assert.equal(s.canActivate,false);assert.ok(s.issues.some(x=>x.reasons.includes("stream_flow_not_ready")));
+ draft(f.sqlite,{...emptyDraft,commands:[command()],flows:[{...stream,enabled:false}]});
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).canActivate,true);
+ assert.equal(f.calls.length,before);
+});

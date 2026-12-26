@@ -346,6 +346,8 @@ EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-managed-cost-holds-ui.test.mjs
 # 2026-12-08 shared synthetic rehearsal and stale-response fencing.
 EXACT_SOURCES['INT-011'] += ['public/admin-chatbot-simulator.js']
 EXACT_SOURCES['INT-011'] += ['public/assets/admin-chatbot-command-flow.js']
+EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-stream-rules.ts','src/core/twitch-managed-bot-stream-runtime.ts','scripts/pending/0081_twitch_managed_stream_receipts.sql']
+EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-global-budget.test.mjs','tests/twitch-native-eventsub-correlation-worker.test.mjs']
 EXACT_TESTS['INT-011'] += ['tests/browser/admin-chatbot-flow.test.js','tests/browser/chatbot-managed-tenant-workspace.test.mjs','tests/twitch-managed-bot-command-runtime.test.mjs','tests/twitch-managed-bot-command-activation.test.mjs','tests/twitch-managed-bot-keyword-flow.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-onboarding-simulator.test.js']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-managed-workspace-lifecycle.test.js']

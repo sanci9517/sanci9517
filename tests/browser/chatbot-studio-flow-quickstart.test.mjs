@@ -184,5 +184,8 @@ test("first Creator with 20 previous enabled flows can add a disabled conditiona
  await pair.locator("#managed-command-flow-no").fill("Welcome");await pair.locator("#managed-command-flow-add").click();
  const saved=JSON.parse(await page.locator("#draft").inputValue());assert.equal(saved.commands.length,1);assert.equal(saved.flows.length,21);assert.deepEqual(saved.flows.slice(0,20),existing);
  assert.equal(saved.flows[20].enabled,false);assert.equal(saved.commands[0].enabled,false);assert.ok(compile(saved).ok);
+ const stream=page.locator('#managed-stream-flow-builder');await stream.locator('#managed-stream-flow-type').selectOption('stream.offline');await stream.locator('#managed-stream-flow-message').fill('Viszlát a következő adásban!');await stream.locator('#managed-stream-flow-add').click();
+ const latest=JSON.parse(await page.locator('#draft').inputValue());assert.equal(latest.flows.length,22);assert.equal(latest.flows[21].trigger.kind,'stream.offline');assert.equal(latest.flows[21].enabled,false);assert.ok(compile(latest).ok);
+
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });

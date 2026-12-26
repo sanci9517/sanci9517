@@ -25,7 +25,7 @@ const commandReceipt=(db,s,id)=>db.prepare("SELECT * FROM "+commandTable+" WHERE
 const timerReceipt=(db,s,id)=>db.prepare("SELECT * FROM "+timerTable+" WHERE site_id=? AND occurrence_key=?").get(s.id,id);
 const sendCount=(db,s)=>db.prepare("SELECT COUNT(*) AS n FROM "+commandTable+" WHERE site_id=? AND command_id IS NOT NULL").get(s.id).n;
 
-function dbFixture(t,{apply=true}={}){
+function dbFixture(t,{apply=true,streamRules=false}={}){
  const db=new DatabaseSync(":memory:");
  t.after(()=>db.close());
  db.exec("PRAGMA foreign_keys=ON");
@@ -51,7 +51,7 @@ function dbFixture(t,{apply=true}={}){
   db.prepare("UPDATE twitch_managed_bot_registrations SET version=4,state='verified',updated_at_ms=? WHERE attempt_id=?").run(base-500,s.attempt);
   db.prepare("INSERT INTO twitch_managed_chatbot_command_activations VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?,?,0,?,?)")
    .run(s.id,s.attempt,s.subscription,s.connection,s.channel,generation,"1","200","client",callback,
-     JSON.stringify({siteId:s.id,channelId:s.channel,botUserId:"200",platform:"twitch",revision:1,enabled:true,commands:[{id:"common-command",enabled:true}]}),base-100,base-100);
+     JSON.stringify({siteId:s.id,channelId:s.channel,botUserId:"200",platform:"twitch",revision:1,enabled:true,commands:[{id:"common-command",enabled:true}],...(streamRules?{managedStreamRulesV1:[{id:"flow:native",type:"stream.online",message:"Greeting"}]}:{})}),base-100,base-100);
   db.prepare("INSERT INTO twitch_managed_chatbot_timer_activations VALUES(?,1,1,1,?,?,?,0,?,?)")
    .run(s.id,s.attempt,s.channel,JSON.stringify([{id:"common-timer",enabled:true}]),base-90,base-90);
  }
@@ -181,5 +181,25 @@ test("provider 429 on timer suppresses both ledgers on other tenant, but never c
  assert.equal(timer(db,b,"after-429",base+2).state,"skipped");
  assert.equal(timer(db,b,"restart",base+60_002).state,"reserved");
  assert.equal(claimTimer(db,b,"restart"),1);
+ assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
+});
+
+test("0081 additive third ledger protects existing command/timer reservations, caps and dispatch throttle",t=>{
+ const db=dbFixture(t,{streamRules:true});db.exec(read('scripts/pending/0074_twitch_native_eventsub_correlation.sql'));
+ const pre=rows(db,'sqlite_master'),priorCommand=command(db,a,'before-stream',base),priorTimer=timer(db,b,'before-stream',base);
+ const migration='scripts/pending/0081_twitch_managed_stream_receipts.sql';
+ for(let i=0;i<2;i++)db.exec(read(migration));
+ for(const old of pre)assert.ok(rows(db,'sqlite_master').some(r=>r.name===old.name&&r.sql===old.sql),old.name);
+ assert.deepEqual(commandReceipt(db,a,'before-stream'),priorCommand);assert.deepEqual(timerReceipt(db,b,'before-stream'),priorTimer);
+ const nat='00000000-0000-4000-8000-000000000001',sub='native-sub',at=new Date(base).toISOString();
+ db.prepare("INSERT INTO twitch_native_eventsub_attempts VALUES(?,'stream.online',?,?,?,?,?,?,'submitted',?,?,?)").run(a.id,nat,a.connection,a.channel,'https://example.test/api/integrations/twitch/eventsub/webhook','client',base-1000,sub,sub,'native-challenge');
+ db.prepare("INSERT INTO twitch_eventsub_events(site_id,message_id,event_type,broadcaster_id,occurred_at,received_at,expires_at,event_json,correlation_attempt_id,correlation_connection_id,correlation_subscription_id) VALUES(?,?,'stream.online',?,?,?,?,?,?,?,?)").run(a.id,'native-event',a.channel,at,at,base+86400000,'{}',nat,a.connection,sub);
+ db.prepare("INSERT INTO twitch_managed_stream_receipts VALUES(?,?,'stream.online',?,?,?,?,?,1,1,'flow:native',?,'reserved',?,?,?,?,NULL)").run(a.id,a.channel,'native-event',nat,sub,key(),a.attempt,key(),base,base,base+30000,base+172800000);
+ // Global quota now includes the third receipt, without modifying applied 0068.
+ for(let i=0;i<7;i++)assert.equal(command(db,sites[i%2],'third-budget-'+i,base).state,'reserved');
+ assert.equal(timer(db,b,'third-capped',base+60_000).state,'skipped');assert.equal(command(db,b,'third-capped',base).state,'ignored');
+ db.prepare("UPDATE twitch_managed_stream_receipts SET state='sending' WHERE site_id=?").run(a.id);
+ db.prepare("UPDATE twitch_managed_stream_receipts SET state='rate_limited',finalized_at_ms=? WHERE site_id=?").run(base+1,a.id);
+ assert.equal(claimCommand(db,a,'before-stream'),0);assert.equal(claimTimer(db,b,'before-stream'),0);
  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
 });

@@ -190,7 +190,8 @@
     {id:'follow-thanks',label:'Követő köszöntése',trigger:'channel.follow',text:'Köszönjük a követést, {{user.display_name}}!',description:'Egy chatköszöntés az igazolt követési esemény alapján. Külön Twitch-eseménykapcsolat szükséges.'},
     {id:'sub-thanks',label:'Feliratkozó köszöntése',trigger:'channel.subscribe',text:'Nagyon köszönjük a feliratkozást, {{user.display_name}}!',description:'Egy chatköszöntés igazolt feliratkozásnál. Külön Twitch-eseménykapcsolat szükséges.'},
     {id:'raid-welcome',label:'Raid üdvözlés és overlay',trigger:'channel.raid',text:'Üdv a raid résztvevőinek! Köszönöm, hogy benéztetek!',overlay:'raid',description:'Chatválasz, majd siker esetén raid overlay-jelzés a main forrásra. Külön Twitch-eseménykapcsolat és overlay beállítás szükséges.'},
-    {id:'stream-online',label:'Adásindítási köszöntő',trigger:'stream.online',text:'Üdv mindenkinek! Köszönöm, hogy itt vagytok a mai adásban.',description:'Egy chatüzenet az igazolt adásindítás után. Külön Twitch-eseménykapcsolat szükséges.'}
+    {id:'stream-online',label:'Adásindítási köszöntő',trigger:'stream.online',text:'Üdv mindenkinek! Köszönöm, hogy itt vagytok a mai adásban.',description:'Egy chatüzenet az igazolt adásindítás után. Külön Twitch-eseménykapcsolat szükséges.'},
+    {id:'stream-offline',label:'Adáslezárási elköszönés',trigger:'stream.offline',text:'Köszönöm, hogy itt voltatok! Találkozunk a következő adásban.',description:'Egy chatüzenet az igazolt adászárás után. A közös botnál külön korrelált EventSub- és sémakapu szükséges.'}
   ];
   let quickId=quickPresets[0].id,quickKeyword=quickPresets[0].keyword,quickText=quickPresets[0].text,quickRole='role.moderator',quickChance=50,quickInvalidate=null;
   const quickPreset=()=>quickPresets.find(p=>p.id===quickId);
@@ -211,7 +212,7 @@
   }
   const quickConflict=(d,candidate)=>d.flows.some(f=>f?.trigger?.kind===candidate.trigger.kind&&(candidate.trigger.kind!=='chat.keyword'||normalizeKeyword(f.trigger.reference)===candidate.trigger.reference));
   function quickStart(d){
-    const box=element('section','cb-flow-quick');box.id='cb-flow-quick-start';box.append(element('h3','','Gyors beállítás · kész automatizációk'),element('p','cb-flow-hint','Válassz teljes használati esetet, személyre szabott választ, majd nézd meg az indítóeseményt és a lépéseket. Csak kikapcsolt folyamatot adunk a piszkozathoz; a kapcsolatok nem jönnek létre automatikusan. A központi bot kulcsszóválaszai egyszerű szerepkörfeltételeket, valószínűséget, leállítást és legfeljebb egy válaszüzenetet is kezelhetnek. Más indítóesemények, késleltetés vagy műveletsor csak a saját botfiók támogatott módjában futtatható. A mentett kiadást mindig külön ellenőrizd.'));
+    const box=element('section','cb-flow-quick');box.id='cb-flow-quick-start';box.append(element('h3','','Gyors beállítás · kész automatizációk'),element('p','cb-flow-hint','Válassz teljes használati esetet, személyre szabott választ, majd nézd meg az indítóeseményt és a lépéseket. Csak kikapcsolt folyamatot adunk a piszkozathoz; a kapcsolatok nem jönnek létre automatikusan. A központi bot kulcsszóválaszai és kapcsolt parancsai egyszerű szerepkörfeltételt, valószínűséget, leállítást és legfeljebb egy választ kezelnek. Adásindítás és adászárás külön korrelált EventSub- és sémakaput igényel. Más indítóesemények, késleltetés vagy műveletsor csak a megfelelő saját botfiók futtatójával használható. A mentett kiadást mindig külön ellenőrizd.'));
     const controls=element('div','cb-flow-config'),description=element('p','cb-flow-hint',quickPreset().description),fields=element('div','cb-flow-quick-fields'),results=element('div','cb-flow-quick-results'),status=element('p','cb-flow-hint');status.id='cb-flow-quick-status';status.setAttribute('role','status');
     let pending=null;
     const invalidate=()=>{pending=null;apply.disabled=true;results.replaceChildren();status.textContent='A folytatáshoz készíts új előnézetet.';};quickInvalidate=invalidate;
@@ -240,6 +241,10 @@
   };
   const managedRoleVariables=new Set(['role.owner','role.moderator','role.vip','role.subscriber']);
   function managedFlowReasons(f){
+    if(f?.trigger?.kind==='stream.online'||f?.trigger?.kind==='stream.offline'){
+      const message=simpleReply(f);
+      return idOk(f.id)&&f.id.length<=123&&f.trigger.reference===undefined&&message!==null&&!!message.trim()&&[...message.trim()].length<=500&&!message.trimStart().startsWith('/')&&!/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(message)?[]:['Közös botnál az adásesemény csak egyetlen változó nélküli chatválasz lehet; külön korrelált EventSub szükséges.'];
+    }
     const d=readDraft(),command=f?.trigger?.kind==='chat.command'?d?.commands.find(c=>c.id===f.trigger.reference):null;
     const bound=command&&command.actionRef==='flow:'+f.id&&command.replyMode==='none'&&command.template===null&&command.pointsCost===0&&command.availability==='always'&&command.argumentPolicy===undefined;
     if(!flowShape(f)||!idOk(f.id)||f.id.length>123||!(f.trigger.kind==='chat.keyword'&&normalizeKeyword(f.trigger.reference)!==null||bound))return ['Közös botnál teljes szavas kulcsszó vagy egy kifejezetten összekapcsolt feltételes parancs szükséges.'];
