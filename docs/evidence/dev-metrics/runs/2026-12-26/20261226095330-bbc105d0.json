@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226095330-bbc105d0",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-26T09:53:30.685Z",
+  "finished_at": "2026-12-26T10:07:47.969Z",
+  "wall_seconds": 857,
+  "paused_seconds": 633,
+  "measured_seconds": 224,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Az izolált Creator/motion regresszió külön Editor CI jobba került; változatlan command mellett a teljes CI 16:10-ről 9:36-ra rövidült",
+  "evidence": [
+    "docs/evidence/editor-ci-creator-interaction-parallelization-2026-12-26.md; Editor Core 18/18; F0 PASS; Twitch PASS; workflow tests 7/7; shard runner tests 6/6"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "7895779016a5b51c325bb266edf8fa15b258ab39",
+  "finished_revision": "86be4ea69cb01cf8d60ba7f3a1f68fd4bd7c3b6a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
