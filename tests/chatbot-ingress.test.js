@@ -11,7 +11,7 @@ const site="site-default",secret="fixture-signature-secret",key="fixture-encrypt
 const sub={subscription_id:"sub-a",broadcaster_id:"100",bot_id:"101",callback,status:"enabled",updated_at:0};
 function request(now,id="message-a",delivery="delivery-a",options={}){
  const stamp=new Date(now).toISOString();
- const obj={subscription:{id:sub.subscription_id,type:"channel.chat.message",version:"1",status:"enabled",condition:{broadcaster_user_id:"100",user_id:"101"},transport:{method:"webhook",callback}},event:{broadcaster_user_id:"100",chatter_user_id:options.user??"102",chatter_user_name:"Fixture",chatter_user_login:"fixture",message_id:id,badges:[],message:{text:"confidential example chat"}}};
+ const obj={subscription:{id:sub.subscription_id,type:"channel.chat.message",version:"1",status:"enabled",condition:{broadcaster_user_id:"100",user_id:"101"},transport:{method:"webhook",callback}},event:{broadcaster_user_id:"100",chatter_user_id:options.user??"102",chatter_user_name:"Fixture",chatter_user_login:Object.hasOwn(options,"login")?options.login:"fixture",message_id:id,badges:[],message:{text:options.text??"confidential example chat"}}};
  const body=JSON.stringify(obj),signature=createHmac("sha256",secret).update(delivery+stamp+body).digest("hex");
  return new Request(callback,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":delivery,"Twitch-Eventsub-Message-Timestamp":stamp,"Twitch-Eventsub-Message-Type":"notification","Twitch-Eventsub-Subscription-Type":"channel.chat.message","Twitch-Eventsub-Subscription-Version":"1","Twitch-Eventsub-Message-Signature":"sha256="+(options.bad?"0".repeat(64):signature)},body});
 }
@@ -105,4 +105,15 @@ test("private inbox queued recovery refuses newly unresolved managed binding and
  let calls=0;const processor=async()=>{calls++;return "done";};
  assert.equal(await processChatbotInbox(env,site,"message-a",processor,()=>now+2),true);assert.equal(calls,0);assert.equal(rows()[0].state,"cancelled");
  assert.equal((await admitChatbotNotification(env,site,await verify(now,"new","new"),{...sub,updated_at:now},now)).status,"inactive");assert.equal(rows().length,1);
+});
+
+test("private signed encrypted inbox preserves login and exact context without using viewer display name",async t=>{
+ const {evaluateChatbotCommand}=await import("../src/core/chatbot-commands.ts"),now=Date.now(),f=fixture(t,now);
+ const config={siteId:site,platform:"twitch",channelId:"100",botUserId:"101",revision:1,enabled:true,prefix:"!",commands:[{id:"hello",trigger:"hello",aliases:["hi"],template:"{{user.login}} · {{user.id}} · {{channel.id}} · {{command.invoked}}"}]};
+ const proc=async evt=>{const out=evaluateChatbotCommand(config,evt,{nowMs:now,liveStatus:"offline",remainingMessageBudget:2});if(evt.messageId==="signed-a"){assert.equal(out.intent.message,"private_login · 102 · 100 · hi");}else {assert.equal(out.reason,"TEMPLATE_VARIABLE_UNAVAILABLE");}assert.equal(f.rows().find(r=>r.message_id===evt.messageId).sealed_text,null);return "done";};
+ for(const [id,login] of [["signed-a","Private_Login"],["signed-b",null]]){
+  const v=await verify(now,id,"d-"+id,{login,text:"!HI"});
+  assert.equal((await admitChatbotNotification(f.env,site,v,{...sub,updated_at:now},now)).status,"queued");
+  assert.ok(!JSON.stringify(f.rows()).includes("Private_Login"));assert.equal(await processChatbotInbox(f.env,site,id,proc,()=>now),true);
+ }
 });

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226181337-640aebec",
+  "task": "INT-011-BR03-signed-identity-variables",
+  "trigger": "manual",
+  "started_at": "2026-12-26T18:13:37.701Z",
+  "finished_at": "2026-12-26T18:16:44.848Z",
+  "wall_seconds": 187,
+  "paused_seconds": 0,
+  "measured_seconds": 187,
+  "status": "partial",
+  "kind": "code",
+  "summary": "Four signed event-local command variables implemented and locally verified; release pending",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-chatbot-identity-context.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "e305d342e831e14e6981b0f0db9c742fc5e22cf9",
+  "finished_revision": "e305d342e831e14e6981b0f0db9c742fc5e22cf9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

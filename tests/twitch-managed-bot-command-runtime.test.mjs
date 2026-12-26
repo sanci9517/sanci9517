@@ -63,9 +63,9 @@ async function setup({active=true,command={},moderation=emptyDraft.moderation,ti
   const registration=(await readCurrentManagedRegistration(DB,"site-default")).record;
   return {sqlite,env,registration,reads,writes};
 }
-async function request(registration,{messageId="msg-a",deliveryId="delivery-a",text="!hello world",userId="300",displayName="Viewer",when=now,sourceChannelId,callbackUrl=callback,sub=registration.subscriptionId,secretOverride,badges=[]}={}){
+async function request(registration,{messageId="msg-a",deliveryId="delivery-a",text="!hello world",userId="300",displayName="Viewer",login="viewer",when=now,sourceChannelId,callbackUrl=callback,sub=registration.subscriptionId,secretOverride,badges=[]}={}){
   const secret=secretOverride??await deriveManagedTwitchEventSubSecret(root,registration),timestamp=new Date(when).toISOString();
-  const body=JSON.stringify({subscription:{...subscription,id:sub,condition:{broadcaster_user_id:registration.channelUserId,user_id:registration.botUserId}},event:{broadcaster_user_id:registration.channelUserId,chatter_user_id:userId,chatter_user_name:displayName,chatter_user_login:"viewer",message_id:messageId,message:{text},badges:badges.map(set_id=>({set_id,id:"1",info:""})),...(sourceChannelId===undefined?{}:{source_broadcaster_user_id:sourceChannelId})}});
+  const body=JSON.stringify({subscription:{...subscription,id:sub,condition:{broadcaster_user_id:registration.channelUserId,user_id:registration.botUserId}},event:{broadcaster_user_id:registration.channelUserId,chatter_user_id:userId,chatter_user_name:displayName,chatter_user_login:login,message_id:messageId,message:{text},badges:badges.map(set_id=>({set_id,id:"1",info:""})),...(sourceChannelId===undefined?{}:{source_broadcaster_user_id:sourceChannelId})}});
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const sig=Buffer.from(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(deliveryId+timestamp+body))).toString("hex");
   return new Request(callbackUrl,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":deliveryId,"Twitch-Eventsub-Message-Timestamp":timestamp,"Twitch-Eventsub-Message-Signature":"sha256="+sig,"Twitch-Eventsub-Message-Type":"notification","Twitch-Eventsub-Subscription-Type":"channel.chat.message","Twitch-Eventsub-Subscription-Version":"1"},body});
@@ -473,7 +473,7 @@ test("same-account OAuth reconnect fences prior dispatch, pauses release, requir
 });
 
 test("two verified tenants admit colliding logical message/delivery/command IDs, authenticate independently and send to their own channel only",async t=>{
- const f=await setup({command:{template:"Hello {{user.display_name}} {{args[0]}} {{site.url}} | {{user.roles}} | {{args.count}}"}});
+ const f=await setup({command:{template:"Hello {{user.display_name}} {{args[0]}} {{site.url}} | {{user.roles}} | {{args.count}} | {{user.login}} | {{channel.id}} | {{user.id}} | {{command.invoked}}"}});
  const {sqlite,env,registration}=f,site="site-other",channel="101",attempt="b".repeat(32);
  Object.assign(env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
  const cipher=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_other");
@@ -484,7 +484,7 @@ test("two verified tenants admit colliding logical message/delivery/command IDs,
  sqlite.prepare("INSERT INTO twitch_managed_registration_challenge_proofs VALUES(?,?,?,?,?,?,?)").run(attempt,site,"sub-2","challenge-delivery-other",2,baseTime+2,baseTime+2);
  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=3,state='pending_verification',subscription_id='sub-2',updated_at_ms=? WHERE attempt_id=?").run(baseTime+3,attempt);
  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=4,state='verified',updated_at_ms=? WHERE attempt_id=?").run(baseTime+4,attempt);
- const compiled=compileDraft({...emptyDraft,commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Other {{user.display_name}} {{args[0]}} {{site.url}} | {{user.roles}} | {{args.count}}",replyMode:"reply"}]},{siteId:site,channelId:channel,botUserId:"200"},1);
+ const compiled=compileDraft({...emptyDraft,commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Other {{user.display_name}} {{args[0]}} {{site.url}} | {{user.roles}} | {{args.count}} | {{user.login}} | {{channel.id}} | {{user.id}} | {{command.invoked}}",replyMode:"reply"}]},{siteId:site,channelId:channel,botUserId:"200"},1);
  assert.equal(compiled.ok,true);
  sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)").run(site,JSON.stringify(compiled.draft),baseTime);
  sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run(site,attempt,"sub-2","connection-b",channel,generation,"1","200","client",callback,serializeManagedCommandConfig(compiled.commands,[],null),activatedAt,activatedAt);
@@ -492,11 +492,11 @@ test("two verified tenants admit colliding logical message/delivery/command IDs,
  const calls=stub(t,{onRead:id=>Response.json({data:[id==="sub-2"?{...subscription,id:"sub-2",condition:{broadcaster_user_id:channel,user_id:"200"}}:subscription]})});
  assert.equal((await prepareManagedBotCommandNotification(env,site,await request(registration),now)).code,"invalid");
  assert.equal((await prepareManagedBotCommandNotification(env,"site-default",await request(other),now)).code,"invalid");
- const a=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{badges:["moderator"]}),now);
- const b=await prepareManagedBotCommandNotification(env,site,await request(other,{badges:["subscriber"],text:"!hello world extra"}),now);
+ const a=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{badges:["moderator"],login:"AlphaLogin"}),now);
+ const b=await prepareManagedBotCommandNotification(env,site,await request(other,{badges:["subscriber"],text:"!hi world extra",login:"BetaLogin"}),now);
  assert.equal(a.code,"reserved");assert.equal(b.code,"reserved");assert.equal(calls.length,0);
  await a.dispatch();await b.dispatch();
- assert.deepEqual(calls.filter(c=>c.kind==="send").map(c=>[c.body.broadcaster_id,c.body.sender_id,c.body.message]),[["100","200","Hello Viewer world https://example.test/ | viewer, moderator | 1"],["101","200","Other Viewer world https://other.test/ | viewer, subscriber | 2"]]);
+ assert.deepEqual(calls.filter(c=>c.kind==="send").map(c=>[c.body.broadcaster_id,c.body.sender_id,c.body.message]),[["100","200","Hello Viewer world https://example.test/ | viewer, moderator | 1 | alphalogin | 100 | 300 | hello"],["101","200","Other Viewer world https://other.test/ | viewer, subscriber | 2 | betalogin | 101 | 300 | hi"]]);
  assert.deepEqual(sqlite.prepare("SELECT site_id,command_id,message_id,delivery_id,state FROM twitch_managed_chatbot_command_receipts ORDER BY site_id").all().map(row=>({...row})),[
  {site_id:"site-default",command_id:"greet",message_id:"msg-a",delivery_id:"delivery-a",state:"sent"},
  {site_id:site,command_id:"greet",message_id:"msg-a",delivery_id:"delivery-a",state:"sent"}]);
@@ -598,4 +598,12 @@ test("managed title and category ID are verified after durable reservation and f
  const rejected=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration,{messageId:"conflict",deliveryId:"conflict-delivery",when:now+1000}),now+1000);assert.equal(rejected.code,"reserved");
  const db=f.env.DB;f.env.DB={...db,prepare(sql){if(sql.startsWith("UPDATE twitch_managed_chatbot_command_receipts SET state='sending'")&&sql.includes("twitch_eventsub_events"))addStreamEvent(f.sqlite,"channel.update","site-default","100",now+1000,{title:"Changed",category_id:"123"});return db.prepare(sql);}};
  await rejected.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(f.sqlite).find(x=>x.message_id==='conflict').state,'cancelled');
+});
+
+test("managed identity variable requires the signed login, never a display-name or caller-provided fallback",async t=>{
+ const f=await setup({command:{template:"{{user.login}} · {{channel.id}}",globalCooldownSeconds:0,userCooldownSeconds:0}});t.after(()=>f.sqlite.close());const calls=stub(t);
+ const absent=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration,{login:null,displayName:"PretendLogin"}),now);
+ assert.notEqual(absent.code,"reserved");assert.deepEqual(calls,[]);assert.equal(receipts(f.sqlite).length,0);
+ const fresh=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration,{login:"Actual_Login",displayName:"different",deliveryId:"new-delivery",messageId:"new-msg",when:now+1000}),now+1000);
+ assert.equal(fresh.code,"reserved");await fresh.dispatch();assert.equal(calls.find(x=>x.kind==="send").body.message,"actual_login · 100");
 });

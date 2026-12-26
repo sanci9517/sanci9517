@@ -257,3 +257,15 @@ test('INT-011 BR-03 safe sender roles, full argument count and ASCII mention are
  invalid(config({template:'{{args.mention}}',argumentPolicy:{fields:[{kind:'word',required:false,maxLength:26}]}}),'INVALID_ARGUMENT_POLICY');
  assert.equal(decide({template:'{{args.mention}}',argumentPolicy:{fields:[{kind:'word',required:true,maxLength:26}]}},{text:'!help @VIEWER'}).intent.message,'viewer');
 });
+
+test('signed identity variables preserve exact decimal IDs, canonical login and actual invoked alias or subcommand',()=>{
+ const template='{{user.login}} | {{user.id}} | {{channel.id}} | {{command.invoked}}';
+ const good=decide({template},{text:'!H',login:'Mixed_Name',userId:'900719925474099300001'},{variables:{'user.login':'forged','user.id':'1','channel.id':'2','command.invoked':'forged'}});
+ assert.equal(good.intent.message,'mixed_name | 900719925474099300001 | 123 | h');
+ for(const login of [undefined,'','@name','K','wrong name','x'.repeat(26)])assert.equal(decide({template},{login}).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
+ assert.equal(decide({template},{login:'viewer',userId:'000102'}).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
+ assert.notEqual(decide({template},{login:'viewer',verified:false}).status,'ready');
+ assert.notEqual(decide({template},{login:'viewer',channelId:'999'}).status,'ready');
+ const sub=decide({template,trigger:'info rules',aliases:[]},{text:'!INFO RULES',login:'viewer'});
+ assert.equal(sub.intent.message,'viewer | 789 | 123 | info rules');
+});

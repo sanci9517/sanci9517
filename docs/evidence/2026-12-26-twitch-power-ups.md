@@ -15,3 +15,7 @@ Agent base `fb8dd64c9018774cdbf2375290e9be7418f442bc`; frozen patch SHA256 `3885
 - Integrated focused `twitch-tenant-account-catalog`, `twitch-permission-state/catalog`, `twitch-discovery`, `web013-tenant-admin-stage`, `integrations-admin-contract` tests: 119/119 PASS (7.836s). Real Worker dispatcher exact staged grant, two tenants, colliding IDs, connection generation, independent authorized effects and denial pre-effect; scope, forged/current actor, stale context, unconfirmed, malformed, not-app target and no retry; audit without private content. Provider mock only.
 - Full `npm run test:integrations`: backend 1,112/1,112 PASS; Chromium 76/76 PASS (62.71s); both real admin HTML entries and v7 picker covered, zero skip/fail. Integrated WEB013 168/168 PASS. Canonical plan 22/22, trace 396, TypeScript, migration gate, Wrangler dry run, readiness/preflight 13/13, git diff pass. No production deployment or real provider acceptance claimed until final release gates.
 - Future event integration: signed `channel.custom_power_up_redemption.add` v1 and `channel.bits.use` v1 are distinct; broadcaster's free redemption is not revenue and events must not double count. No EventSub subscription, mutation or monetary behavior is added by this tranche.
+
+## Release closure
+
+The local candidate above was integrated with the other tested slice and deployed in exact runtime `ffcda8700a3a512f53aad138f8ebc74e5c84ddf2`. [Joint exact production and 6/6 CI evidence](2026-12-26-twitch-chatbot-coordinated-release.md). Provider acceptance remains OPEN.
