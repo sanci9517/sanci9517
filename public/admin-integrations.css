@@ -99,3 +99,5 @@
 
 /* TikTok Display Library: bounded, readable, keyboard-friendly native controls. */
 .tiktok-video-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:.75rem;list-style:none;padding:0;margin:0}.tiktok-video-row{display:flex;flex-direction:column;gap:.45rem;min-width:0;padding:1rem;border:1px solid var(--line);border-radius:12px}.tiktok-video-row code{overflow-wrap:anywhere;user-select:all}.tiktok-video-row .action{min-height:44px}.tiktok-video-library [hidden]{display:none!important}
+
+.eventsub-confirmation{display:grid;gap:.65rem;min-width:0;margin:0;padding:.8rem;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.eventsub-confirmation[hidden]{display:none}.eventsub-confirmation legend{font-weight:700;padding:0 .25rem}.eventsub-confirmation-text{margin:0;overflow-wrap:anywhere}.eventsub-confirmation-actions{display:flex;flex-wrap:wrap;gap:.5rem}.eventsub-confirmation-actions button{white-space:normal;max-width:100%;text-align:left}

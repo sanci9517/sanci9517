@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226203229-e889d080",
+  "task": "INT-011-native-eventsub-safe-inline-confirmation",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T20:32:29.171Z",
+  "finished_at": "2026-12-26T20:33:43.377Z",
+  "wall_seconds": 74,
+  "paused_seconds": 0,
+  "measured_seconds": 74,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Native EventSub exact inline confirmation, uncertainty and stale proof guards",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-native-eventsub-inline-confirmation.md"
+  ],
+  "checks": "57 browser; 3 final integration; 4 contract; WEB013 168; tsc; dryrun; plan22/396",
+  "started_revision": "a107ed0e1a6e45118528c5ba4cdcf142815cc956",
+  "finished_revision": "a107ed0e1a6e45118528c5ba4cdcf142815cc956",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
