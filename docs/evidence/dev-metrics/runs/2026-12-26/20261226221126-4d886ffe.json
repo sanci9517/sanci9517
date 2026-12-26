@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226221126-4d886ffe",
+  "task": "BR04-named-counter-command-read",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T22:11:26.705Z",
+  "finished_at": "2026-12-26T22:17:39.887Z",
+  "wall_seconds": 373,
+  "paused_seconds": 0,
+  "measured_seconds": 373,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Explicit named counter command read only, tenant-safe managed signed admission/final fence and no-code disabled draft binding; separate readiness.",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-named-counter-command-read.md"
+  ],
+  "checks": "backend801; Workerd12; browser161+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "started_revision": "3b4a7cd3c4d3a4094970a8ea955a5d86d6d0b3cd",
+  "finished_revision": "3b4a7cd3c4d3a4094970a8ea955a5d86d6d0b3cd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

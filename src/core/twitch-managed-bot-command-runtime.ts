@@ -1,3 +1,4 @@
+import {namedCounterCommandReady,namedCounterCommandTarget,namedCounterCommandEvidenceValid,readNamedCounterCommandEvidence} from "./chatbot-counter-command-context";
 import {readChatbotPublicAggregates,chatbotPublicAggregateEvidenceFresh} from "./chatbot-public-aggregate-context";
 import {chatbotPublicAggregateVariables} from "./chatbot-commands";
 /** Gated, command-only managed chatbot runtime.
@@ -138,6 +139,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   const queue=managedCommunityQueueTarget(command),communityEnv=env as Env&ManagedCommunityFlags;
   if(queue&&(!managedCommunityQueueFlag(communityEnv,queue.operation)||queue.channelId!==event.channelId||parsed.argsText!==""||event.userId===registration.channelUserId||queue.operation!=="position"&&!event.login))return blocked("ignored");
   const paid=command.pointsCost>0;
+  const needsNamedCounter=!!command.counterBinding;
+  if(needsNamedCounter&&(!namedCounterCommandReady(env,siteId)||!namedCounterCommandTarget(command)))return blocked("ignored");
   if(!managedCommandSupported(command,!!active.loyalty&&managedLoyaltyReady(env),active.costCommands)||paid&&(!active.costCommands||!managedCostCommandEpochOriginal(active)||!await managedCostCommandsReady(env)))return blocked("ignored");
   // This adapter is only the existing read-only context function's identity
   // input; it is derived from the verified managed binding, not a private
@@ -151,6 +154,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   let context:Awaited<ReturnType<typeof readChatbotCommandContext>>;
   try{
     context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferStream:needsStream,deferPublicAggregates:true});
+    if(needsNamedCounter)context.variables["counter.value"]=0;
     const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream?(command.availability==="offline"?"offline":"live"):context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.title":"x","stream.category_id":"1","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(paid||context.names.has("points.balance")?{pointsBalance:command.pointsCost}:{})});
     if(preliminary.status!=="ready"||!preliminary.intent.message||(queue?preliminary.intent.actionRef!==command.actionRef:!!preliminary.intent.actionRef)||preliminary.intent.pointsCost!==command.pointsCost)return blocked("ignored");
   }catch{return blocked("ignored");}
@@ -178,6 +182,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const verifiedContext=needsStream?await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferPublicAggregates:true}):context;
       if(!fresh())return;
       const variables={...verifiedContext.variables};
+      const namedCounterEvidence=needsNamedCounter?await readNamedCounterCommandEvidence(env,siteId,command):undefined;
+      if(needsNamedCounter){if(!namedCounterEvidence||!fresh())return;variables["counter.value"]=namedCounterEvidence.value;}
       const needsPublicAggregates=chatbotPublicAggregateVariables(context.names).length>0;
       const publicAggregateEvidence=needsPublicAggregates?await readChatbotPublicAggregates(env,siteId,event.channelId,context.names,actualNow()):undefined;
       if(needsPublicAggregates){if(!publicAggregateEvidence||!fresh())return;Object.assign(variables,publicAggregateEvidence.values);}
@@ -224,8 +230,9 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
         message=formatManagedCommunityQueue({operation:queue.operation,state});
       }else{
         if(queueProof)message=formatManagedCommunityQueue(queueProof);
-        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined,publicAggregateEvidence))return;
+        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined,publicAggregateEvidence,namedCounterEvidence))return;
       }
+      if(needsNamedCounter&&(!namedCounterCommandReady(env,siteId)||!namedCounterCommandEvidenceValid(namedCounterEvidence,siteId,command)))return;
       if(!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh())||!chatbotPublicAggregateEvidenceFresh(publicAggregateEvidence,context.names,siteId,event.channelId,actualNow()))return;
       status="uncertain";
       const sent=await sendTwitchChatbotMessage({clientId:registration.clientId,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,

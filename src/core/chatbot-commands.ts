@@ -57,6 +57,8 @@ export type ChatbotCommand = {
   argumentPolicy?: CommandArgumentPolicy;
   /** Explicit opt-in; absent or false is private. Published only from a separately activated release. */
   publicListed?: true;
+  /** Explicit command-local disclosure of a single tenant-owned integer; never inferred from chat input. */
+  counterBinding?: {counterId:string;discloseToChat:true};
 };
 export type ChatbotConfig = {
   siteId: string;
@@ -100,7 +102,7 @@ export function chatbotPublicAggregateVariables(names:ReadonlySet<string>):Chatb
 
 type ProvidedVariableName =
   | "channel.name" | "stream.game" | "stream.title" | "stream.category_id" | "stream.uptime" | "site.url"
-  | "command.count" | "schedule.next" | "random.choice" | "random.dice" | "random.number" | ChatbotPublicAggregateVariable;
+  | "command.count" | "schedule.next" | "random.choice" | "random.dice" | "random.number" | ChatbotPublicAggregateVariable | "counter.value";
 export type ChatbotTemplateVariables = Partial<Record<ProvidedVariableName, string | number>>;
 
 export type ChatbotDecisionContext = {
@@ -144,7 +146,7 @@ export type ChatbotDecision =
 const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
-  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES, ...CHATBOT_PUBLIC_AGGREGATE_VARIABLES,
+  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES, ...CHATBOT_PUBLIC_AGGREGATE_VARIABLES, "counter.value",
   "user.display_name", "user.roles", "user.login", "user.id", "channel.id", "command.invoked", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human",
   "site.url", "points.balance", "command.count", "commands.public", "schedule.next", "random.choice", "random.dice"
 ]);
@@ -313,7 +315,7 @@ export function sampleChatbotEntertainmentVariables(parsed:ChatbotParsedCommand,
 }
 /** A deterministic, explicitly synthetic preview. Never pass these examples to live commands. */
 export function simulationChatbotVariables(liveStatus: ChatbotDecisionContext["liveStatus"]): ChatbotTemplateVariables {
-  return { "channel.name": "TesztCsatorna", "channel.followers": 1234, "channel.subscribers": 56, "site.url": "https://example.test/", "command.count": 3, "schedule.next": "2030. 01. 05. 18:00 (Budapest) · Tesztadás",
+  return { "channel.name": "TesztCsatorna", "channel.followers": 1234, "channel.subscribers": 56, "counter.value": 7, "site.url": "https://example.test/", "command.count": 3, "schedule.next": "2030. 01. 05. 18:00 (Budapest) · Tesztadás",
     ...(liveStatus === "live" ? { "stream.game": "Tesztjáték", "stream.title": "Tesztadás címe", "stream.category_id": "123", "stream.uptime": 5400 } : {}) };
 }
 
@@ -340,7 +342,7 @@ function readTags(value: unknown): string[] | null {
 const CONFIG_KEYS = ["siteId", "platform", "channelId", "botUserId", "revision", "enabled", "prefix", "automationUserIds", "commands"];
 const COMMAND_KEYS = [
   "id", "trigger", "aliases", "category", "tags", "enabled", "availability", "roles",
-  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed"
+  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed", "counterBinding"
 ];
 
 /**
@@ -440,6 +442,13 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
     // A subcommand is an exact free reply. The selector token is never
     // interpreted as an argument, points action or executable dependency.
     if(trigger&&chatbotSubcommand(trigger)&&(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.argumentPolicy!==undefined||[...chatbotTemplateVariableNames(template)].some(n=>n.startsWith("args.")||n.startsWith("args[")||n==="random.choice"||isChatbotCalculationVariable(n))))fail("INVALID_SUBCOMMAND",path+".trigger");
+    const counterNames=chatbotTemplateVariableNames(template);
+    let counterBinding:ChatbotCommand["counterBinding"];
+    if(counterNames.has("counter.value")||item.counterBinding!==undefined){
+      const b=item.counterBinding;
+      if(!isRecord(b)||Object.keys(b).length!==2||!hasOnlyKeys(b,["counterId","discloseToChat"])||typeof b.counterId!=="string"||!(/^[a-z][a-z0-9_-]{0,39}$/u.test(b.counterId))||["constructor","prototype","__proto__"].includes(b.counterId)||b.discloseToChat!==true||!counterNames.has("counter.value")||counterNames.size!==1||pointsCost!==0||actionRef!==null||replyMode==="none"||availability!=="always"||item.publicListed===true||item.argumentPolicy!==undefined||!trigger||chatbotSubcommand(trigger))fail("INVALID_COUNTER_DISCLOSURE",path+".counterBinding");
+      else counterBinding={counterId:b.counterId,discloseToChat:true};
+    }
     if (item.publicListed !== undefined && typeof item.publicListed !== "boolean") fail("INVALID_PUBLIC_LISTING", path + ".publicListed");
     const locale = item.locale === undefined ? "hu" : item.locale;
     if (typeof locale !== "string" || !LOCALE.test(locale)) fail("INVALID_LOCALE", path + ".locale");
@@ -449,7 +458,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         id: id!, trigger: trigger!, aliases, category: category!, tags: tags!, enabled: item.enabled !== false,
         availability: availability as ChatbotAvailability, roles: roles!,
         globalCooldownSeconds: globalCooldownSeconds!, userCooldownSeconds: userCooldownSeconds!, pointsCost: pointsCost!,
-        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{})
+        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{}), ...(counterBinding?{counterBinding}:{})
       });
     }
   }
@@ -514,6 +523,7 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
   if (name === "random.dice") return intInRange(value,1,6) ? String(value) : null;
   if (name === "random.number") {const range=chatbotRandomRange(parsed.argsText);return range&&intInRange(value,range.min,range.max)?String(value):null;}
   if(isChatbotCalculationVariable(name))return renderChatbotCalculation(name,parsed.argsText);
+  if(name==="counter.value")return intInRange(value,-1000000000,1000000000)?String(value):null;
   if(name==="channel.followers"||name==="channel.subscribers")return intInRange(value,0,Number.MAX_SAFE_INTEGER)?String(value):null;
   if (name === "command.count" || name === "stream.uptime") {
     return intInRange(value, 0, Number.MAX_SAFE_INTEGER) ? String(value) : null;

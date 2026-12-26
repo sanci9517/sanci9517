@@ -16,6 +16,7 @@ async function launch(t){
   if(path.startsWith("/api/admin/chatbot/")){
    calls.push(path.split("/").at(-1));
    if(path.endsWith("/status"))return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft:{prefix:"?",commands:initial,timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+   if(path.endsWith("/named-counters"))return route.fulfill({status:200,json:{code:"ok",counters:[{counterId:"wins",revision:1,value:77,archived:false,updatedAtMs:1},{counterId:"hidden",revision:2,value:99,archived:true,updatedAtMs:1}]}});
    return route.fulfill({status:500,json:{ok:false,error:"unexpected"}});
   }
   const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
@@ -44,4 +45,18 @@ test("command search supports actual prefix, alias, group and enabled draft filt
  const {page,calls,errors}=await launch(t);const search=page.locator("#command-search"),filter=page.locator("#command-enabled-filter"),count=page.locator("#command-search-count");
  assert.match(await count.textContent(),/2 \/ 2/);await search.fill("?HELLO");assert.match(await count.textContent(),/1 \/ 2/);
  await search.fill("Adás");assert.match(await count.textContent(),/1 \/ 2/);await filter.selectOption("true");assert.match(await count.textContent(),/Nincs találat/);await search.fill("");assert.match(await count.textContent(),/1 \/ 2/);await filter.selectOption("false");assert.match(await count.textContent(),/1 \/ 2/);await page.locator(".command-card:visible .v3-command-open").click();await page.locator(".command-card:visible").getByRole("checkbox",{name:"Engedélyezett"}).click();assert.match(await count.textContent(),/0 \/ 2/);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+
+test("primary counter disclosure is explicit, per-command, no current value preview or automatic save",async t=>{
+ const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const card=page.locator(".command-card").first();await card.locator(".v3-command-open").click();
+ const panel=card.locator(".command-counter-binding");await panel.locator("summary").click();
+ assert.deepEqual(calls,["status"]);await panel.getByRole("button",{name:"Saját számlálók kiválasztása"}).click();
+ const sel=panel.getByLabel("Parancshoz kötött számláló");await sel.locator("option[value=wins]").waitFor({state:"attached"});
+ assert.equal(await sel.locator("option").count(),2);assert.ok(!(await panel.textContent()).includes("77"));await sel.selectOption("wins");
+ const apply=panel.getByRole("button",{name:"Kötés alkalmazása a piszkozatban"});assert.equal(await apply.isDisabled(),true);
+ await panel.getByLabel("Engedélyezem a számláló értékének megjelenítését a Twitch chatben").check();await apply.click();
+ const d=await parse();assert.deepEqual(d.commands[0].counterBinding,{counterId:"wins",discloseToChat:true});assert.equal(d.commands[0].enabled,false);assert.equal(d.commands[0].template,"Számláló: {{counter.value}}");assert.deepEqual(d.commands[1],initial[1]);
+ assert.equal(await card.getByRole("checkbox",{name:"Nyilvános parancslistában szerepelhet"}).isDisabled(),true);
+ assert.deepEqual(calls,["status","named-counters"]);assert.deepEqual(errors,[]);
 });

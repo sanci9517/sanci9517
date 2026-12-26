@@ -552,3 +552,15 @@ test('public aggregate variables survive portable disabled draft, no stored coun
  const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.deepEqual(appended.commands[0],before.commands[0]);
  assert.doesNotMatch(out.text,/observedAt|validUntil|automaticConsent|scopesJson|generation|connectionId/);
 });
+
+test('named counter command bindings and disclosure do not cross site portable bundle boundaries',async()=>{
+ const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const {createChatbotPortableBundle,previewChatbotPortableImport}=await import('../public/admin-chatbot-import.js');
+ const source={...structuredClone(emptyDraft),commands:[{id:'bound',trigger:'wins',template:'{{counter.value}}',enabled:true,counterBinding:{counterId:'private_wins',discloseToChat:true}},{id:'free',trigger:'hello',template:'Szia!',enabled:true}]};
+ for(const version of [1,2,3]){
+  const result=createChatbotPortableBundle(source,{version});assert.equal(result.ok,true);assert.equal(result.bundle.commands.length,1);assert.equal(result.bundle.commands[0].trigger,'hello');
+  assert.doesNotMatch(JSON.stringify(result.bundle),/private_wins|discloseToChat|counter\.value/);
+  const forged={...result.bundle,commands:[{...result.bundle.commands[0],template:'{{counter.value}}',counterBinding:{counterId:'private_wins',discloseToChat:true}}]};
+  const preview=previewChatbotPortableImport(JSON.stringify(forged),structuredClone(emptyDraft));assert.equal(preview.ok,true);assert.equal(preview.commands?.length??preview.additions?.commands?.length,0);
+ }
+});

@@ -17,6 +17,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
     const action=path.split('/').at(-1);requests.push({origin:url.origin,action,method,body:method==='POST'?route.request().postDataJSON():null});
     if(action==='status'&&state.revoked)return route.fulfill({status:403,json:{ok:false,error:{code:'SITE_ACCESS_DENIED'}}});
     if(action==='status')return route.fulfill({status:200,json:{ok:true,data:{draftRevision:state.revision,draft:state.draft,broadcaster:null,managedBot:{code:'tenant_disconnected'},tenantOAuthRedirectConfigured:state.oauth,tenantOAuthRedirect:state.host+'/api/integrations/twitch/callback',tenantOAuthScopeExpansionSupported:true,managedPointsReadAvailable:state.pointsReady,channelBotScopeRecorded:false,moderatorScopeRecorded:false}}});
+    if(action==='named-counters')return route.fulfill({status:200,json:{code:'ok',counters:[{counterId:state===a?'alice_wins':'bob_wins',revision:1,value:state===a?77:99,archived:false,updatedAtMs:1}]}});
     if(action==='managed-registration')return route.fulfill({status:200,json:{code:'not_registered',phase:'none',active:false}});
     if(action==='managed-command-runtime')return route.fulfill({status:200,json:{status:'paused',code:'ready',eligibilityCode:'ready',active:false,paused:true,activationVersion:state.activationVersion,draftRevision:state.revision,activeRevision:null,canActivate:true}});
     if(action==='save'){const body=route.request().postDataJSON();assert.equal(body.revision,state.revision);assert.equal(Object.hasOwn(body,'siteId'),false);state.draft=body.draft;state.revision++;return route.fulfill({status:200,json:{ok:true,data:{revision:state.revision,draft:state.draft}}});}
@@ -61,6 +62,19 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  assert.equal(await pageA.locator('#tenant-connect').isVisible(),true);assert.equal(await pageB.locator('#tenant-connect').isVisible(),false);
  assert.equal(await pageB.locator('#tenant-redirect').inputValue(),b.host+'/api/integrations/twitch/callback');
  assert.equal(await pageA.locator('a[href^="/admin/integrations"]').count(),0);
+ // The counter binding uses only an explicit, same-origin name selection.
+ const counterPanel=pageA.locator('.command-counter-binding').first(),counterPanelB=pageB.locator('.command-counter-binding').first();
+ await counterPanel.locator('summary').click();await counterPanelB.locator('summary').click();
+ const counterBefore=requests.length;
+ await counterPanel.getByRole('button',{name:'Saját számlálók kiválasztása'}).click();await counterPanelB.getByRole('button',{name:'Saját számlálók kiválasztása'}).click();
+ const selA=counterPanel.getByLabel('Parancshoz kötött számláló'),selB=counterPanelB.getByLabel('Parancshoz kötött számláló');
+ await selA.locator('option[value=alice_wins]').waitFor({state:'attached'});await selB.locator('option[value=bob_wins]').waitFor({state:'attached'});
+ assert.equal(await selA.locator('option[value=bob_wins]').count(),0);assert.equal(await selB.locator('option[value=alice_wins]').count(),0);
+ await selA.selectOption('alice_wins');const bind=counterPanel.getByRole('button',{name:'Kötés alkalmazása a piszkozatban'});assert.equal(await bind.isDisabled(),true);
+ await counterPanel.getByLabel('Engedélyezem a számláló értékének megjelenítését a Twitch chatben').check();await bind.click();
+ const bound=JSON.parse(await pageA.locator('#draft').inputValue()).commands[0];assert.deepEqual(bound.counterBinding,{counterId:'alice_wins',discloseToChat:true});assert.equal(bound.enabled,false);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].counterBinding,undefined);
+ assert.ok(requests.slice(counterBefore).every(r=>r.action==='named-counters'&&r.method==='GET'));assert.equal(a.draft.commands[0].counterBinding,undefined);
+ await pageA.locator('#reload').click();await pageA.waitForFunction(()=>!document.getElementById('save').disabled&&JSON.parse(document.getElementById('draft').value).commands[0].template==='Alice private');
  const optInA=pageA.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'}),optInB=pageB.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'});
  assert.equal(await optInA.isChecked(),false);assert.equal(await optInB.isChecked(),false);
  const beforePublic=requests.length;await optInA.click();assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,true);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].publicListed,undefined);

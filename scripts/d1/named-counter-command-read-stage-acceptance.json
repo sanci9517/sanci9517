@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-12-26T22:11:00Z",
+  "exact0082LedgerEntries": 1,
+  "counterRows": 0,
+  "quotaRows": 0,
+  "draftBindings": 0,
+  "legacyActiveBindings": 0,
+  "managedActiveBindings": 0,
+  "productionD1Writes": 0,
+  "explicitCounterDisclosureRequired": true,
+  "managedOnly": true,
+  "readOnly": true,
+  "isolatedSignedWorkerPass": true,
+  "actualDisclosureActivated": false
+}

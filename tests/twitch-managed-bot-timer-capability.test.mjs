@@ -90,3 +90,10 @@ test('exact title timer admission requires fresh lossless live sample and uses a
  const both=managedTimerStreamFinalFence(timer({titleEquals:title,gameIds:['123']}),'{{stream.game}}',{...stream,titleExact:title},'site-default','100',now);
  assert.match(both.sql,/\$\.title/);assert.match(both.sql,/\$\.category_id/);assert.deepEqual(both.args.slice(-2),[title,'123']);assert.equal(both.args.length,7);
 });
+
+test("named counter disclosure is command-only and timer reference fails closed",()=>{
+ const c=config({template:"{{counter.value}}",counterBinding:{counterId:"wins",discloseToChat:true}});
+ assert.equal(managedTimerSupported(reference(),c),false);
+ assert.equal(managedTimerSupported(timer(text("{{counter.value}}"))),false);
+ assert.equal(resolveManagedTimerRotationItem(reference(),reference().rotation.items[0],c),null);
+});

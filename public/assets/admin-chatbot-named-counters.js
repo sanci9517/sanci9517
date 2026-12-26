@@ -107,5 +107,41 @@ function mount(){
  window.addEventListener("pagehide",()=>lock("Az állapothoz új ellenőrzés szükséges."));
  sync();
 }
+// Command binding is intentionally a separate, explicit local draft action.
+// Fetch only after a click, project names (never values/history) into the
+// selector, invalidate on replaced card, changed command or role/workspace.
+function mountCounterBinding(command,options){
+ const panel=el("details",undefined,"bot-panel command-counter-binding");
+ panel.append(el("summary","Saját számláló használata a chatben"),el("p","A kiválasztott saját számláló aktuális értéke megjelenhet a Twitch chatben. A kötés kikapcsolt piszkozatot készít; a mentés és az éles aktiválás külön lépés."));
+ const buttonRead=button("Saját számlálók kiválasztása"),picker=el("select"),template=el("textarea"),confirm=el("input"),status=el("p","","note"),apply=button("Kötés alkalmazása a piszkozatban"),remove=button("Kötés eltávolítása");
+ picker.setAttribute("aria-label","Parancshoz kötött számláló");picker.disabled=true;template.setAttribute("aria-label","Számláló chatválasza");template.maxLength=500;template.value=command.counterBinding?String(command.template??""):"Számláló: {{counter.value}}";
+ confirm.type="checkbox";confirm.setAttribute("aria-label","Engedélyezem a számláló értékének megjelenítését a Twitch chatben");const labelNode=el("label");labelNode.className="bot-check";labelNode.append(confirm,el("span","Engedélyezem a számláló értékének megjelenítését a Twitch chatben"));
+ status.setAttribute("role","status");apply.disabled=true;remove.hidden=!command.counterBinding;panel.append(buttonRead,picker,template,labelNode,apply,remove,status);
+ const initial=JSON.stringify(command);let allowed=[],generation=0,loaded=false;
+ const current=()=>panel.isConnected&&panel.open&&!panel.closest("[hidden]")&&options.current()===initial;
+ const lock=()=>{generation++;loaded=false;allowed=[];picker.replaceChildren();picker.disabled=true;confirm.checked=false;apply.disabled=true;};
+ const refresh=()=>{apply.disabled=!loaded||!current()||!allowed.includes(picker.value)||!confirm.checked;};
+ buttonRead.onclick=async()=>{if(!current())return;lock();const g=generation;buttonRead.disabled=true;status.textContent="Számlálólista ellenőrzése…";
+  try{
+   const response=await fetch(PATH,{credentials:"same-origin",cache:"no-store"}),result=await response.json();
+   if(g!==generation||!current())return;
+   if(!response.ok||result?.code!=="ok"||!Array.isArray(result.counters)||result.counters.length>50||result.counters.some(r=>!r||!validId(r.counterId)||typeof r.archived!=="boolean")||new Set(result.counters.map(r=>r.counterId)).size!==result.counters.length)throw Error("A számlálólista nem ellenőrizhető.");
+   allowed=result.counters.filter(r=>!r.archived).map(r=>r.counterId);
+   const empty=el("option","Válassz saját aktív számlálót");empty.value="";picker.append(empty);
+   for(const name of allowed){const o=el("option",name);o.value=name;picker.append(o);}
+   if(command.counterBinding&&allowed.includes(command.counterBinding.counterId))picker.value=command.counterBinding.counterId;
+   loaded=true;picker.disabled=!allowed.length;status.textContent=allowed.length?"Válassz számlálót, és külön engedélyezd a chatbeli megjelenítést.":"Nincs aktív saját számláló. Előbb a számlálókezelőben hozz létre egyet.";refresh();
+  }catch{if(g===generation){lock();status.textContent="A számlálólista vagy a jogosultság nem ellenőrizhető.";}}finally{buttonRead.disabled=false;}
+ };
+ picker.onchange=()=>{confirm.checked=false;refresh();};confirm.onchange=refresh;
+ apply.onclick=()=>{if(!current()||!loaded||!allowed.includes(picker.value)||!confirm.checked)return;
+  const text=template.value.normalize("NFC").trim(),names=[...text.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/gu)].map(m=>m[1]);const remainder=text.replace(/\{\{\s*counter\.value\s*\}\}/gu,"");
+  if(!text||[...text].length>500||!names.length||names.some(n=>n!=="counter.value")||/[{}\p{Cc}]/u.test(remainder)||names.length>24){status.textContent="Csak a {{counter.value}} változó és rövid szöveg használható.";return;}
+  if(!current())return;try{options.apply(initial,{counterId:picker.value,discloseToChat:true},text);lock();}catch(e){status.textContent=e.message||"A kötés nem alkalmazható.";}
+ };
+ remove.onclick=()=>{if(!current()||!command.counterBinding)return;try{options.apply(initial,null,"A számláló nincs beállítva.");lock();}catch(e){status.textContent=e.message||"A kötés nem távolítható el.";}};
+ panel.addEventListener("toggle",()=>{if(!panel.open)lock();});return panel;
+}
+window.SanciNamedCounterBindingUI=Object.freeze({mount:mountCounterBinding});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount,{once:true});else mount();
 })();

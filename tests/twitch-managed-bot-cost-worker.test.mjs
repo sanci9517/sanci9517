@@ -537,3 +537,38 @@ test('BR-03 actual signed Worker public aggregate variables use exact opt-in sna
  assert.equal(calls.some(c=>/helix\/channels\/followers|helix\/subscriptions|helix\/streams|helix\/schedule/u.test(c)),false);
  assert.equal((await holdRows(db)).length,0);
 });
+
+test('BR-04 actual signed Worker named counter read after admission, exact tenant and revision fence',{skip:!bundle,timeout:60000},async t=>{
+ const calls=[],sends=[];let db,change=false;const [a,b]=tenants;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant){if(change&&tenant.site===a.site){change=false;await db.prepare("INSERT INTO chatbot_named_counter_history VALUES(?,'wins',2,?,'admin-a','set',0,0,0,0,?)").bind(a.site,randomUUID(),Date.now()).run();}return Response.json({data:[subscription(tenant)]});}
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_MANAGED_BOT_NAMED_COUNTER_READY:'enabled',TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_READ_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db);await execute(db,migration('0082_chatbot_named_integer_counters'));
+ const makeDraft=(counterId='wins')=>({...emptyDraft,commands:[{id:'wins',trigger:'wins',template:'Számláló: {{counter.value}}',enabled:true,counterBinding:{counterId,discloseToChat:true}}]});
+ for(const [i,tenant] of tenants.entries()){
+  assert.equal((await responseJson(await admin(mf,tenant,'named-counters',{confirm:true,operation:'create',counterId:'wins',expectedRevision:0,requestId:randomUUID(),value:i?-3:0}))).counter.value,i?-3:0);
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:makeDraft()}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ }
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:'!wins',id:'counter-collision'})).status,204);await terminal(db,tenant.site,'counter-collision','sent');}
+ assert.deepEqual(sends,[['100','Számláló: 0'],['101','Számláló: -3']]);
+ change=true;assert.equal((await signed(mf,a,{text:'!wins',id:'counter-revision-change'})).status,204);await terminal(db,a.site,'counter-revision-change','cancelled');assert.equal(change,false);assert.equal(sends.length,2);
+ assert.equal((await responseJson(await admin(mf,b,'named-counters',{confirm:true,operation:'archive',counterId:'wins',expectedRevision:1,requestId:randomUUID()}))).counter.archived,true);
+ assert.equal((await signed(mf,b,{text:'!wins',id:'counter-archived'})).status,204);await terminal(db,b.site,'counter-archived','cancelled');assert.equal(sends.length,2);
+ assert.equal((await rows(db,'SELECT * FROM chatbot_named_counter_history')).length,4);
+ assert.equal((await holdRows(db)).length,0);
+ assert.equal(calls.some(c=>/helix\/channels\/followers|helix\/subscriptions|helix\/streams|helix\/schedule/u.test(c)),false);
+});
