@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226213934-3ed31353",
+  "task": "BR04-counter-admin-readiness",
+  "trigger": "manual",
+  "started_at": "2026-12-26T21:39:34.188Z",
+  "finished_at": "2026-12-26T21:44:51.340Z",
+  "wall_seconds": 317,
+  "paused_seconds": 0,
+  "measured_seconds": 317,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "0082 approved manual counter admin readiness release validation",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-named-counter-readiness.md"
+  ],
+  "checks": "backend791, chromium160+5, workerd10, WEB013169, plan22/396, typecheck, dryrun, exact D1 schema5 ledger83",
+  "started_revision": "d0a4fe6911f3d916fb86607d060647fe61ca4bd0",
+  "finished_revision": "d0a4fe6911f3d916fb86607d060647fe61ca4bd0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

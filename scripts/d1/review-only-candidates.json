@@ -3,10 +3,5 @@
     "name": "0080_chatbot_provider_power_events.sql",
     "path": "scripts/pending/0080_chatbot_provider_power_events.sql",
     "sha256": "d29a88684ea36279aa9d4d6060bd57cde9f75724f2b8022dd5aa70e29ab621e4"
-  },
-  {
-    "name": "0082_chatbot_named_integer_counters.sql",
-    "path": "scripts/pending/0082_chatbot_named_integer_counters.sql",
-    "sha256": "8f3c16c2772ec8e0c6688341b7e4d9afbad4a28fddf8796c78c05ea53de828ff"
   }
 ]

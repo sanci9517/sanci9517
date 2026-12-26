@@ -351,6 +351,7 @@ EXACT_SOURCES['INT-011'] += ['scripts/d1/native-eventsub-stage-acceptance.json',
 EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-studio-command-builder.test.mjs']
 EXACT_SOURCES['INT-011'] += ['src/core/chatbot-calculations.ts','src/core/chatbot-scalar-transforms.ts']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-calculations.test.js','tests/chatbot-scalar-transforms.test.js']
+EXACT_SOURCES['INT-011'] += ['scripts/d1/named-counter-stage-acceptance.json','scripts/d1/named-counter-stage-proof.mjs']
 EXACT_SOURCES['INT-011'] += ['scripts/pending/0082_chatbot_named_integer_counters.sql','src/core/chatbot-named-counters.ts','src/routes/admin/chatbot-named-counters.ts','public/assets/admin-chatbot-named-counters.js','public/assets/admin-chatbot-named-counters.css']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-named-counters.test.js','tests/browser/chatbot-named-counters.test.mjs']
 EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-global-budget.test.mjs','tests/twitch-native-eventsub-correlation-worker.test.mjs']

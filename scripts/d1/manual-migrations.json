@@ -243,5 +243,10 @@
     "name": "0081_twitch_managed_stream_receipts.sql",
     "path": "scripts/pending/0081_twitch_managed_stream_receipts.sql",
     "sha256": "84bc11a3dd10ee47c5a3004948140f5b7b6c4dd3398f9cc8704fafde37f26b8a"
+  },
+  {
+    "name": "0082_chatbot_named_integer_counters.sql",
+    "path": "scripts/pending/0082_chatbot_named_integer_counters.sql",
+    "sha256": "8f3c16c2772ec8e0c6688341b7e4d9afbad4a28fddf8796c78c05ea53de828ff"
   }
 ]

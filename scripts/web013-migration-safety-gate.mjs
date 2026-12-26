@@ -11,6 +11,7 @@
  * This script is read-only: it inspects repository files, not D1.
  */
 import { createHash } from "node:crypto";
+import { validNamedCounterStageProof } from "./d1/named-counter-stage-proof.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve, dirname } from "node:path";
@@ -273,8 +274,16 @@ if(activityConfig.vars?.TWITCH_MANAGED_BOT_STREAM_FLOW_READY==="enabled"){
 }
 const namedCounterCandidate={"name":"0082_chatbot_named_integer_counters.sql","path":"scripts/pending/0082_chatbot_named_integer_counters.sql","sha256":"8f3c16c2772ec8e0c6688341b7e4d9afbad4a28fddf8796c78c05ea53de828ff"};
 const namedCounterSql=readFileSync(resolve(root,namedCounterCandidate.path),"utf8");
-if(createHash("sha256").update(namedCounterSql).digest("hex")!==namedCounterCandidate.sha256||migrations.includes(namedCounterCandidate.name)||manualManifest.some(e=>e.name===namedCounterCandidate.name)||JSON.stringify(candidateManifest.find(e=>e.name===namedCounterCandidate.name))!==JSON.stringify(namedCounterCandidate)||activityConfig.vars?.TWITCH_MANAGED_BOT_NAMED_COUNTER_READY==="enabled"||!namedCounterSql.includes("DELETE FROM chatbot_named_counter_history")||!namedCounterSql.includes("DELETE FROM chatbot_named_counter_quota")||/\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX|VIEW)|ALTER\s+TABLE|TRUNCATE)\b/i.test(namedCounterSql))throw new Error("0082 named counter ledger must stay exact review-only with runtime off; retention is only in the new ledger");
-const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[]),...(!mediaRightsApplied?[mediaRightsCandidate]:[]),...(!mediaRightsLifecycleApplied?[mediaRightsLifecycleCandidate]:[]),...(!mediaCaptionApplied?[mediaCaptionCandidate]:[]),...(!fontFaceApplied?[fontFaceCandidate]:[]),...(!powerEventsApplied?[powerEventsCandidate]:[]),...(!streamFlowApplied?[streamFlowCandidate]:[]),namedCounterCandidate];
+const namedCounterApplied=manualManifest.some(e=>e.name===namedCounterCandidate.name);
+if(createHash("sha256").update(namedCounterSql).digest("hex")!==namedCounterCandidate.sha256||migrations.includes(namedCounterCandidate.name)||!namedCounterSql.includes("DELETE FROM chatbot_named_counter_history")||!namedCounterSql.includes("DELETE FROM chatbot_named_counter_quota")||/\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX|VIEW)|ALTER\s+TABLE|TRUNCATE)\b/i.test(namedCounterSql))throw new Error("0082 exact additive named counter schema required; retention is only in new tables");
+if(namedCounterApplied){
+ expectedNames.push(namedCounterCandidate.name);expectedPaths.set(namedCounterCandidate.name,namedCounterCandidate.path);
+ if(candidateManifest.some(e=>e.name===namedCounterCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===namedCounterCandidate.name))!==JSON.stringify(namedCounterCandidate))throw new Error("0082 verified manual migration registry mismatch");
+ const proof=JSON.parse(readFileSync(resolve(root,"scripts/d1/named-counter-stage-acceptance.json"),"utf8"));
+ if(!validNamedCounterStageProof(proof)||proof.migrationSha256!==namedCounterCandidate.sha256)throw new Error("0082 exact owner-approved manual schema acceptance evidence missing or invalid");
+}else if(JSON.stringify(candidateManifest.find(e=>e.name===namedCounterCandidate.name))!==JSON.stringify(namedCounterCandidate))throw new Error("0082 must remain exact review-only until verified manual apply");
+if(activityConfig.vars?.TWITCH_MANAGED_BOT_NAMED_COUNTER_READY==="enabled"&&(!namedCounterApplied||activityConfig.vars?.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled"||activityConfig.vars?.SITE_SCOPED_SETTINGS_ENABLED!=="enabled"||activityConfig.vars?.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY!=="enabled"))throw new Error("0082 named counter admin must remain gated until exact manual acceptance and scoped membership authorization are enabled; secondary tenant gate remains independent");
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[]),...(!mediaRightsApplied?[mediaRightsCandidate]:[]),...(!mediaRightsLifecycleApplied?[mediaRightsLifecycleCandidate]:[]),...(!mediaCaptionApplied?[mediaCaptionCandidate]:[]),...(!fontFaceApplied?[fontFaceCandidate]:[]),...(!powerEventsApplied?[powerEventsCandidate]:[]),...(!streamFlowApplied?[streamFlowCandidate]:[]),...(!namedCounterApplied?[namedCounterCandidate]:[])];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
@@ -409,7 +418,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
 if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073, 0075-0079 stay hash-pinned; 0071-0072 and 0074 are verified manual-only; review administration and explicit opt-in virtual-point commands enabled, native correlation requires independent acceptance; 0081 verified manual-only, managed stream capability requires exact acceptance and separate Creator activation. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073, 0075-0079 stay hash-pinned; 0071-0072 and 0074 are verified manual-only; review administration and explicit opt-in virtual-point commands enabled, native correlation requires independent acceptance; 0081 and 0082 verified manual-only; managed stream capability and counter admin require exact acceptance and tenant authorization. Retention stays manual-only.");
 // Chatbot schema is additive and manually installed; deploy:safe never replays it.
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {namedCounterStageExpected,validNamedCounterStageProof} from '../scripts/d1/named-counter-stage-proof.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url));
 test('0054, 0055, 0056, 0057, 0058, 0059, 0060 and 0061 stay exact hash-pinned applied manual and absent from review/automatic chains',()=>{
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
@@ -89,10 +90,17 @@ test('0081 managed stream receipt is hash-pinned applied manual-only and readine
  assert.doesNotMatch(read(path).toString(),/DROP\s+(?:TABLE|INDEX|VIEW|TRIGGER)|DELETE\s+FROM|ALTER\s+TABLE/i);
 });
 
-test('0082 exact additive named counter schema remains review-only and explicitly gated',()=>{
+test('0082 exact additive named counter schema is verified manual-only; admin readiness pins direct proof',()=>{
  const name='0082_chatbot_named_integer_counters.sql',path='scripts/pending/'+name;
  const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=JSON.parse(read('wrangler.jsonc'));
- assert.deepEqual(review.filter(e=>e.name===name),[{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')}]);
- assert.ok(!manual.some(e=>e.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.notEqual(config.vars.TWITCH_MANAGED_BOT_NAMED_COUNTER_READY,'enabled');
- const sql=read(path).toString();assert.doesNotMatch(sql,/DROP\s+(?:TABLE|TRIGGER|INDEX)|ALTER\s+TABLE|TRUNCATE/i);assert.equal((sql.match(/DELETE FROM chatbot_named_counter_history/g)||[]).length,1);assert.match(sql,/revision<NEW.revision-99/);
+ assert.deepEqual(manual.filter(e=>e.name===name),[{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')}]);
+ assert.ok(!review.some(e=>e.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));
+ const proof=JSON.parse(read('scripts/d1/named-counter-stage-acceptance.json'));assert.ok(validNamedCounterStageProof(proof));assert.equal(proof.migrationSha256,createHash('sha256').update(read(path)).digest('hex'));
+ assert.deepEqual(proof,namedCounterStageExpected);
+ for(const field of Object.keys(proof)){const missing={...proof};delete missing[field];assert.equal(validNamedCounterStageProof(missing),false,field);const corrupt={...proof,[field]:null};assert.equal(validNamedCounterStageProof(corrupt),false,field);}
+ assert.equal(validNamedCounterStageProof({...proof,unverified:true}),false);assert.equal(validNamedCounterStageProof(null),false);assert.equal(validNamedCounterStageProof({...proof,chatMutationReady:true}),false);
+ if(config.vars.TWITCH_MANAGED_BOT_NAMED_COUNTER_READY==='enabled'){
+  assert.equal(config.vars.SITE_MEMBERSHIP_ENFORCEMENT,'enabled');assert.equal(config.vars.SITE_SCOPED_SETTINGS_ENABLED,'enabled');assert.equal(config.vars.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY,'enabled');
+ }
+ const sql=read(path).toString();assert.doesNotMatch(sql,/DROP\s+(?:TABLE|TRIGGER|INDEX)|ALTER\s+TABLE|TRUNCATE/i);assert.equal((sql.match(/DELETE FROM chatbot_named_counter_history/g)||[]).length,1);assert.equal((sql.match(/DELETE FROM chatbot_named_counter_quota/g)||[]).length,1);assert.match(sql,/revision<NEW.revision-99/);
 });

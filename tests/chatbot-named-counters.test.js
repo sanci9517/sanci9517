@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {hashTenantSessionToken,generateTenantSessionToken} from '../src/core/auth/session.ts';
 import {namedCounterRoute,NAMED_COUNTER_ADMIN_PATH as path} from '../src/routes/admin/chatbot-named-counters.ts';
-import {mutateNamedCounter,readNamedCounters,validNamedCounterMutation} from '../src/core/chatbot-named-counters.ts';
+import {mutateNamedCounter,readNamedCounters,validNamedCounterMutation,namedCounterCapability} from '../src/core/chatbot-named-counters.ts';
 const migration=readFileSync(new URL('../scripts/pending/0082_chatbot_named_integer_counters.sql',import.meta.url),'utf8');
 const A='site-default',B='creator_b',AO='https://a.test',BO='https://b.test';
 async function fixture(t,schema=true){
@@ -101,4 +101,18 @@ test('BR-04 quota survives trimmed history and limits per-site minute/day and sh
  f.db.prepare("UPDATE chatbot_named_counter_quota SET used=5000 WHERE scope_id='global' AND bucket_kind='day' AND bucket=?").run(day);
  assert.equal((await m(B,b,mutation('add','quota',1,1),next)).code,'limit_reached');
  assert.equal(f.db.prepare("SELECT count(*) n FROM chatbot_named_counter_history WHERE site_id=?").get(A).n,21);
+});
+
+
+test('approved 0082 production readiness enables first-site admin without widening the independent secondary tenant gate',()=>{
+ const vars=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8')).vars;
+ assert.equal(vars.TWITCH_MANAGED_BOT_NAMED_COUNTER_READY,'enabled');
+ assert.equal(namedCounterCapability(vars,A),true);
+ assert.equal(namedCounterCapability({...vars,SITE_TENANT_ADMIN_ENABLED:undefined},B),false);
+ assert.equal(namedCounterCapability({...vars,SITE_TENANT_ADMIN_ENABLED:'enabled'},B),true);
+ for(const field of ['SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_MANAGED_BOT_NAMED_COUNTER_READY']){
+  assert.equal(namedCounterCapability({...vars,[field]:'disabled'},A),false);
+  assert.equal(namedCounterCapability({...vars,SITE_TENANT_ADMIN_ENABLED:'enabled',[field]:'disabled'},B),false);
+ }
+ assert.equal(namedCounterCapability({...vars,SITE_TENANT_ADMIN_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'disabled'},B),false);
 });
