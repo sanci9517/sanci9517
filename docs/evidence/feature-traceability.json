@@ -134,7 +134,7 @@
     "public/editor-v2/core/motion-audit.js": "d9a9b31c1f2be419fdb76173f46c2fbc3b3e8bb967e40706e937f2e280a0c464",
     "public/editor-v2/core/motion-batch.js": "8b79f61ebcecd54a2d01a7134346cf6b131eb64a2c0d5acf1e47d240d81cbea3",
     "public/editor-v2/core/motion-keyframes.d.ts": "b19298af6cde4d1882bf5f843a3826ff0b317a05d5a11e8d4acde5a5fbd56fb2",
-    "public/editor-v2/core/motion-keyframes.js": "99317495f02045e7117b9c11ce1483e479dbb67046b9750042ba3eb9d86ba1e3",
+    "public/editor-v2/core/motion-keyframes.js": "52d1e47dce2c28e79c68a9222625e805ff3e54455363bcc4a1343e379e15e861",
     "public/editor-v2/core/motion-style.js": "2d9acce84de4a5a1de1c31f586a5aaa2fd02ea2927af78cdc8c7e624629d8a0f",
     "public/editor-v2/core/named-motion-presets.js": "1d9f6ecf5aaf2abd4cca81dee9ff58025f02b9a09765c6904aa56de2e3c9624a",
     "public/editor-v2/core/node-clipboard.js": "f594d01126c082d1139f43c590ebce6cc1b19cc80127d626ebab124099ac4371",

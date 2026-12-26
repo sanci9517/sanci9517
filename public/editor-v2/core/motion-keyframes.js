@@ -95,6 +95,7 @@ export function setMotionTimelineDecoration(timeline,kind){
 }
 export const isDepthMotionNode=node=>['heading','text','image','icon','badge','quote','card'].includes(node?.type);
 // Explicit animation-only pivot: nine finite anchors, never raw CSS.
+// Eligibility is intentionally conservative: the public effect never changes a pre-existing transform pivot.
 export const isOriginMotionNode=isDepthMotionNode;
 export const isOriginMotionTrigger=trigger=>['on-load','in-view'].includes(trigger);
 const validOrigin=value=>exact(value,['x','y'])&&[0,50,100].includes(value.x)&&[0,50,100].includes(value.y);
