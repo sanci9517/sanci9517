@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226165123-9a4eeea3",
+  "task": "INT-011-BR-03-LIVE-CONTEXT",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T16:51:23.978Z",
+  "finished_at": "2026-12-26T16:54:33.400Z",
+  "wall_seconds": 189,
+  "paused_seconds": 0,
+  "measured_seconds": 189,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "BR-03 live title/category context candidate and actual two-creator Workerd tests, release pending",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-chatbot-live-context.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "de1a86f925e504441a3f50bf21a39c1358c62520",
+  "finished_revision": "de1a86f925e504441a3f50bf21a39c1358c62520",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

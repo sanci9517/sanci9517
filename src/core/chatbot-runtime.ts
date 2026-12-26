@@ -7,7 +7,7 @@ import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import {CHATBOT_POINTS_BALANCE_LIMIT,prepareChatbotCommandSpend,refundChatbotPoints,awardChatbotActivity} from "./chatbot-loyalty";
 import {managedCostHoldStoragePresent,managedSpendableBalanceSql,managedSpendableBalanceArgs} from "./twitch-managed-bot-cost-command-capability";
 import {creatorLiveReader,type LiveReading} from "./creator-live";
-import {readChatbotStreamContext,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
+import {readChatbotStreamContext,isFreshChatbotStreamContext,chatbotCommandStreamFinalFence,type ChatbotStreamContext} from "./chatbot-stream-context";
 import {readManagedCommandSiteUrl,readCommandChannelName,readNextTwitchSchedule} from "./chatbot-tenant-context";
 import {resolveRequestSite} from "./site-domain";
 import type {Env} from "../types/env";
@@ -66,12 +66,15 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
  if(!subscriptionMatchesChatEvent(evt,sub)||!command.enabled)return {variables,liveStatus,names};
  if(options.parsed&&(options.parsed.trigger===command.trigger||command.aliases.includes(options.parsed.trigger)))Object.assign(variables,sampleChatbotEntertainmentVariables(options.parsed,names));
  const requiresUptime=names.has("stream.uptime")||names.has("stream.uptime_human");
- const requiresStream=command.availability!=="always"||names.has("stream.game")||requiresUptime;
+ const requiresTitle=names.has("stream.title"),requiresCategoryId=names.has("stream.category_id");
+ const requiresStream=command.availability!=="always"||names.has("stream.game")||requiresUptime||requiresTitle||requiresCategoryId;
  if(requiresStream&&!options.deferStream){
-  liveEvidence=await readChatbotStreamContext(env,evt.siteId,sub.broadcaster_id,{now:clock,verifyCategory:true,read:async(...args)=>{sample=await read(...args);return sample;}});
+  liveEvidence=await readChatbotStreamContext(env,evt.siteId,sub.broadcaster_id,{now:clock,verifyCategory:true,verifyTitle:requiresTitle,read:async(...args)=>{sample=await read(...args);return sample;}});
   liveStatus=liveEvidence.liveState;
   if(liveStatus==="live"&&isFreshChatbotStreamContext(liveEvidence,clock())){
    if(names.has("stream.game")&&liveEvidence.gameName)variables["stream.game"]=liveEvidence.gameName;
+   if(requiresTitle&&liveEvidence.titleExact)variables["stream.title"]=liveEvidence.titleExact;
+   if(requiresCategoryId&&liveEvidence.gameId)variables["stream.category_id"]=liveEvidence.gameId;
    if(requiresUptime&&liveEvidence.startedAt){const seconds=Math.floor((clock()-Date.parse(liveEvidence.startedAt))/1000);if(Number.isSafeInteger(seconds)&&seconds>=0)variables["stream.uptime"]=seconds;}
   }
  }
@@ -84,9 +87,11 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
  const stillValid=async()=>{
   if(requiresStream){
    if(!sample||!liveEvidence||!isFreshChatbotStreamContext(liveEvidence,clock()))return false;
-   const fresh=await readChatbotStreamContext(env,evt.siteId,sub.broadcaster_id,{now:clock,verifyCategory:true,read:async()=>sample!});
+   const fresh=await readChatbotStreamContext(env,evt.siteId,sub.broadcaster_id,{now:clock,verifyCategory:true,verifyTitle:requiresTitle,read:async()=>sample!});
    if(fresh.liveState!==liveEvidence.liveState||!isFreshChatbotStreamContext(fresh,clock())||
      (names.has("stream.game")&&fresh.gameName!==liveEvidence.gameName)||
+     (requiresCategoryId&&fresh.gameId!==liveEvidence.gameId)||
+     (requiresTitle&&fresh.titleExact!==liveEvidence.titleExact)||
      (requiresUptime&&fresh.startedAt!==liveEvidence.startedAt))return false;
   }
   if(names.has("channel.name")&&await readCommandChannelName(env,evt.siteId,sub.broadcaster_id,clock())!==variables["channel.name"])return false;
@@ -166,10 +171,13 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
  let attempted=false;
  const ready=async()=>{
   const f=privateExecutionFence(binding);
-  return !!await env.DB.prepare(`SELECT 1 WHERE ${f.sql}
+  // For the new exact provider variables the latest signed contradiction must
+  // be absent in the same final D1 eligibility read, not only an earlier sample.
+  const strictStream=context.names.has("stream.title")||context.names.has("stream.category_id")?chatbotCommandStreamFinalFence(context.streamEvidence,command,evt.siteId,sub.broadcaster_id,Date.now()):{sql:"1",args:[]};
+  return !!await env.DB.prepare(`SELECT 1 WHERE ${f.sql} AND (${strictStream.sql})
    AND EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND message_id=? AND revision=? AND command_id=? AND user_id=? AND created_at=? AND status='reserved')
    AND EXISTS(SELECT 1 FROM chatbot_receipts WHERE site_id=? AND message_id=? AND nonce=? AND received_at=?)`)
-   .bind(...f.args,evt.siteId,evt.messageId,intent.revision,intent.commandId,evt.userId,now,evt.siteId,evt.messageId,nonce,now).first();
+   .bind(...f.args,...strictStream.args,evt.siteId,evt.messageId,intent.revision,intent.commandId,evt.userId,now,evt.siteId,evt.messageId,nonce,now).first();
  };
  return async()=>{
  if(attempted)return;attempted=true;

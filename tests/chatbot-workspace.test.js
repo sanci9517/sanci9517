@@ -224,3 +224,19 @@ test('private runtime and synthetic preview resolve only exact free subcommands,
  assert.equal(db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,0);assert.equal(typeof await handleChatbotCommand(env,evt,'delivery-sub',sub),'function');assert.deepEqual({...db.prepare('SELECT command_id,status FROM chatbot_outbox').get()},{command_id:'rules',status:'reserved'});
  assert.equal(await handleChatbotCommand(env,evt,'repeat-sub',sub),undefined);assert.equal(db.prepare("SELECT count(*) n FROM chatbot_loyalty_ledger WHERE kind='spend'").get().n,0);
 });
+
+
+test('private exact live title/category commands send scoped values for two creators, cancel on a late final-fence contradiction',async t=>{
+ const f=fixture(t),{db,env}=f,at=Date.now();tenantBindings(db,at);await grantFixture(f,at);
+ db.exec('CREATE TABLE twitch_eventsub_events(site_id TEXT,broadcaster_id TEXT,event_type TEXT,event_json TEXT,occurred_at TEXT,received_at TEXT)');
+ for(const site of [siteId,'other']){const c=compileDraft({...draft,commands:[{id:'live',trigger:'live',template:'{{stream.title}} · {{stream.category_id}}',enabled:true,globalCooldownSeconds:0,userCooldownSeconds:0}]},{siteId:site,channelId:'100',botUserId:'101'},1);assert.ok(c.ok);db.prepare('UPDATE chatbot_configs SET active_json=?,draft_json=? WHERE site_id=?').run(JSON.stringify(c.draft),JSON.stringify(c.draft),site);}
+ const {creatorLiveReader}=await import('../src/core/creator-live.ts');const reader=creatorLiveReader.read;creatorLiveReader.read=async (_env,site,broadcaster)=>{assert.equal(broadcaster,'100');return {state:'fresh',streamStatus:'live',observedAt:new Date(at-100).toISOString(),streamGameId:site===siteId?'9':'8',streamTitleExact:site===siteId?'First Creator':'Second Creator'};};t.after(()=>creatorLiveReader.read=reader);
+ const original=globalThis.fetch,messages=[];t.after(()=>globalThis.fetch=original);globalThis.fetch=async (input,init)=>{if(String(input)==='https://id.twitch.tv/oauth2/token')return Response.json({access_token:'fixture-app-token',expires_in:3600,token_type:'bearer'});assert.equal(String(input),'https://api.twitch.tv/helix/chat/messages');messages.push(JSON.parse(init.body).message);return Response.json({data:[{is_sent:true,message_id:'sent-message',drop_reason:null}]});};
+ const a=await readSubscription(env,siteId),b=await readSubscription(env,'other');const evt=(site,id)=>({...tenantEvent(site,id),text:'!live'});
+ assert.equal(await handleChatbotCommand(env,evt('other','foreign'),'foreign',a,1),undefined);
+ for(const [site,subscription] of [[siteId,a],['other',b]]){const send=await handleChatbotCommand(env,evt(site,'same-message'),'same-delivery',subscription,1);assert.equal(typeof send,'function');await send();}
+ assert.deepEqual(messages,['First Creator · 9','Second Creator · 8']);
+ const send=await handleChatbotCommand(env,evt(siteId,'raced'),'raced',a,1);assert.equal(typeof send,'function');
+ const prepare=env.DB.prepare.bind(env.DB);let finalReads=0;env.DB.prepare=(sql)=>{if(sql.startsWith('SELECT 1 WHERE')&&sql.includes('twitch_eventsub_events')&&++finalReads===2)db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)').run(siteId,'100','channel.update',JSON.stringify({title:'Modified',category_id:'9'}),new Date(at-1000).toISOString(),new Date().toISOString());return prepare(sql);};
+ await send();assert.equal(finalReads,2);assert.equal(messages.length,2);assert.equal(db.prepare("SELECT status FROM chatbot_outbox WHERE site_id=? AND message_id='raced'").get(siteId).status,'cancelled');
+});

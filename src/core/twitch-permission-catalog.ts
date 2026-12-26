@@ -1,6 +1,6 @@
 // 49.7.A: versioned catalog of existing requested scopes, not an authorization grant.
 // Targeted OAuth binds selection and connection generation to one-time state.
-export const TWITCH_PERMISSION_CATALOG_VERSION = 6;
+export const TWITCH_PERMISSION_CATALOG_VERSION = 7;
 export const TWITCH_PERMISSION_GROUPS = [
   {
     "id": "insights",
@@ -145,6 +145,13 @@ export const TWITCH_PERMISSION_GROUPS = [
       "channel:manage:extensions",
       "user:manage:whispers"
     ]
+  },
+  {
+    "id": "power-ups",
+    "label": "Bits Power-upok kezelése (béta)",
+    "description": "A saját csatornán az alkalmazással kezelhető Bits Power-upok létrehozása, módosítása és törlése; kizárólag jogosult monetizált csatornán, külön választással.",
+    "module": "interactions",
+    "scopes": ["channel:manage:power_ups"]
   },
   {
     "id": "read-tools",

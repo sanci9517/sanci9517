@@ -249,7 +249,7 @@
     card.append(scopes);
 
     const actions = element("div", "card-actions");
-    const selectable = !pending && provider === "twitch" && !isTwitchAdmin && configured && schemaReady && [1, 2, 3, 4, 5, 6].includes(permissionCatalog?.version) && Array.isArray(permissionCatalog.groups);
+    const selectable = !pending && provider === "twitch" && !isTwitchAdmin && configured && schemaReady && [1, 2, 3, 4, 5, 6, 7].includes(permissionCatalog?.version) && Array.isArray(permissionCatalog.groups);
     if (selectable) {
       if (permissionCatalog.groups.some(group => group.id === "managed-bot" && group.scopes?.includes("channel:bot"))) {
         const channel = element("div", "account");
@@ -507,7 +507,7 @@
     twitchModuleNavigationController?.abort();
     twitchModuleNavigationController = new AbortController();
     const movable = new Map();
-    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-audience", ".twitch-bits-leaderboard", ".twitch-insights", ".twitch-eventsub", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-automod-review", ".twitch-discovery", ".twitch-live-directory", ".twitch-public-catalog", ".twitch-public-media", ".twitch-content-library", ".twitch-account-extra-read", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write", ".twitch-user-extra-read", ".twitch-user-extra-write", ".twitch-whisper-write", ".twitch-developer-analytics"]) {
+    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-audience", ".twitch-bits-leaderboard", ".twitch-power-up-management", ".twitch-insights", ".twitch-eventsub", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-automod-review", ".twitch-discovery", ".twitch-live-directory", ".twitch-public-catalog", ".twitch-public-media", ".twitch-content-library", ".twitch-account-extra-read", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write", ".twitch-user-extra-read", ".twitch-user-extra-write", ".twitch-whisper-write", ".twitch-developer-analytics"]) {
       const node = card.querySelector(selector);
       if (node) movable.set(selector, node);
     }
@@ -522,7 +522,7 @@
       { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-content-library", ".twitch-public-media", ".twitch-insights", ".twitch-live-directory", ".twitch-public-catalog", ".twitch-discovery", ".twitch-account-extra-read"] },
       { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-whisper-write"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi Twitch-műveletek és a külön botfiók automatizációi külön jogosultságokat használnak. A bot parancsai és időzítői a Chatbot munkaterületen szerkeszthetők." },
       { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-automod-review"], description: "A tiltások, AutoMod, Shield Mode, figyelmeztetések, tiltott kifejezések, feloldási kérelmek és csatornaszerepkörök közvetlenül a Twitchre hatnak. Minden módosításhoz célzott scope és megerősítés kell; bizonytalan eredménynél frissíts, ne ismételd meg." },
-      { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-audience", ".twitch-bits-leaderboard", ".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját SANCI hűségpontok és jutalombolt a Chatbot munkaterületen kezelhetők; a két egyenleg nem keverhető." },
+      { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-audience", ".twitch-bits-leaderboard", ".twitch-channel-points", ".twitch-power-up-management"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját SANCI hűségpontok és jutalombolt a Chatbot munkaterületen kezelhetők; a két egyenleg nem keverhető." },
       { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
       { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", description: "A SANCI közösségi játéktér, jelentkezés, várólista és nyereményjáték külön kezelőfelületen érhető el. Csatornafeltétel csak igazolható jogosultsággal alkalmazható." },
       { id: "schedule", label: "Menetrend", title: "Twitch-menetrend", selectors: [".twitch-schedule"] },
@@ -2381,6 +2381,7 @@
     renderTwitchPublicCatalog(card);
     renderTwitchAudience(card, granted);
     renderTwitchBitsLeaderboard(card, granted);
+    if(typeof window.mountTwitchPowerUpManagement==="function"){const host=element("section","twitch-power-up-management twitch-insights");card.append(host);window.mountTwitchPowerUpManagement(host,{enabled:true,initialScope:granted.includes("channel:manage:power_ups"),initialAccountId:verifiedNativeSource(source)});}
     renderTwitchDeveloperAnalytics(card, granted);
     const readablePins = ["moderator:read:chat_messages","moderator:manage:chat_messages"];
     const message = {key:"messageId",label:"Twitch üzenetazonosító"};
@@ -2407,7 +2408,7 @@
       {kind:"followed-channels",label:"Követett csatornák",scopes:["user:read:follows"]},{kind:"followed-streams",label:"Követett élő adások",scopes:["user:read:follows"]},
       {kind:"charity",label:"Jótékonysági kampány",scopes:["channel:read:charity"]},{kind:"charity-donations",label:"Jótékonysági adományok",scopes:["channel:read:charity"]},
       {kind:"hype-train",label:"Hype Train állapot",scopes:["channel:read:hype_train"]},
-      {kind:"custom-power-ups",label:"Egyéni Power-up (béta)",scopes:["bits:read"]},
+      {kind:"custom-power-ups",label:"Egyéni Power-up (béta)",scopes:["bits:read","channel:manage:power_ups"]},
       {kind:"streams",label:"Élő adás keresése",query:"Twitch felhasználónév (üres = saját)",queryOptional:true},{kind:"users",label:"Nyilvános Twitch-profil keresése",query:"Felhasználónév"},
       {kind:"check-subscription",label:"Saját előfizetés ellenőrzése",query:"Célcsatorna Twitch ID-ja",scopes:["user:read:subscriptions"]},
       {kind:"content-labels",label:"Tartalombesorolási címkék"},{kind:"released-extension",label:"Kiadott Twitch Extension adatai",query:"Extension ID"},{kind:"extension-live-channels",label:"Extensiont használó élő csatornák",query:"Extension ID"}

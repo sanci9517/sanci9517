@@ -482,3 +482,12 @@ test('event-local command variables survive disabled-only portable import and do
  const preview=previewChatbotPortableImport(out.text,target,Date.UTC(2030,0,1));assert.ok(preview.ok);assert.equal(preview.additions.commands[0].template,template);assert.equal(preview.additions.commands[0].enabled,false);
  const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.deepEqual(appended.commands[0],before.commands[0]);
 });
+
+
+test('new fresh live-context variables round trip through portable disabled draft, no invented live value',async()=>{
+ const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const template='{{stream.title}} · {{stream.category_id}}';const out=createChatbotPortableBundle({...structuredClone(emptyDraft),commands:[{id:'source',trigger:'stream',template,availability:'live',enabled:true}]});assert.ok(out.ok);assert.equal(out.bundle.commands.length,1);
+ const target={...structuredClone(emptyDraft),commands:[{id:'owner',trigger:'private',template:'Private response',enabled:true}]},before=structuredClone(target);
+ const preview=previewChatbotPortableImport(out.text,target,Date.UTC(2030,0,1));assert.ok(preview.ok);assert.equal(preview.additions.commands[0].template,template);assert.equal(preview.additions.commands[0].enabled,false);assert.equal(preview.additions.commands[0].availability,'live');
+ const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.deepEqual(appended.commands[0],before.commands[0]);
+});

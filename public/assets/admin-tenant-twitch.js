@@ -49,7 +49,7 @@
     'followed-channels':['catalog-read?kind=followed-channels',['user:read:follows'],true],
     'followed-streams':['catalog-read?kind=followed-streams',['user:read:follows'],true],
     'bits-leaderboard':['community-insights?kind=bits-leaderboard',['bits:read']],
-    'custom-power-ups':['community-insights?kind=custom-power-ups',['bits:read']],
+    'custom-power-ups':['community-insights?kind=custom-power-ups',['bits:read','channel:manage:power_ups']],
     charity:['community-insights?kind=charity',['channel:read:charity']],
     'charity-donations':['community-insights?kind=charity-donations',['channel:read:charity'],true],
     'hype-train':['community-insights?kind=hype-train',['channel:read:hype_train']]
@@ -1557,7 +1557,7 @@
   if(extraReadEnabled)consentOptions.push(['moderator:read:chat_messages','Kitűzött chatüzenet olvasása'],['channel:read:editors','Csatornaszerkesztők listája'],['user:read:emotes','Saját fiók emote-jai'],['user:read:broadcast','Saját adásmarkerek és telepített bővítmények (csak olvasás)'],['channel:read:guest_star','Saját Stream Together beállítások, munkamenet és meghívások (csak olvasás, béta)'],['user:read:blocked_users','Saját fiók blokklistája (csak olvasás)'],['user:read:follows','Követett csatornák és élő adások (csak olvasás)'],['user:read:moderated_channels','Moderátori csatornák (csak olvasás)'],['bits:read','Bits ranglista és Power-upok'],['channel:read:charity','Aktív jótékonysági kampány és adományösszegek'],['channel:read:hype_train','Hype Train állapot']);
   if(interactionWriteEnabled)consentOptions.push([pollScope,'Szavazás kezelése (írási jogosultság)'],[predictionScope,'Tippek kezelése (írási jogosultság)']);
   if(pointsWriteEnabled)consentOptions.push([pointsScope,'Csatornapontos jutalmak és beváltások kezelése (írási jogosultság)']);
-  if(nativeWriteEnabled)consentOptions.push(['channel:manage:extensions','Aktív saját bővítmény cseréje vagy kikapcsolása (írási jogosultság)'],[guestWriteScope,'Saját Stream Together beállítások és munkamenet kezelése (írási jogosultság, béta)']);
+  if(nativeWriteEnabled)consentOptions.push(['channel:manage:power_ups','Saját Bits Power-upok kezelése (írási jogosultság, béta)'],['channel:manage:extensions','Aktív saját bővítmény cseréje vagy kikapcsolása (írási jogosultság)'],[guestWriteScope,'Saját Stream Together beállítások és munkamenet kezelése (írási jogosultság, béta)']);
   if(nativeSettingsEnabled)consentOptions.push([scheduleScope,'Műsorrend módosítása (írási jogosultság)'],[chatSettingsScope,'Chatbeállítás módosítása (írási jogosultság)']);
   if(moderationWriteEnabled)consentOptions.push([modScopes.ban,'Tiltások kezelése'],[modScopes.automod,'AutoMod módosítása'],[modScopes.shield,'Shield Mode módosítása'],[modScopes.warn,'Figyelmeztetések küldése'],[modScopes.terms,'Letiltott kifejezések kezelése'],[modScopes.unban,'Feloldási kérelmek elbírálása'],[modScopes.moderators,'Moderátorok kezelése'],[modScopes.vips,'VIP-tagok kezelése']);
   if(reviewEnabled)consentOptions.push([reviewScope,'Visszatartott AutoMod-üzenetek kézi elbírálása (privát szöveg és írási jogosultság)']);
@@ -1587,6 +1587,7 @@
     const url=new URL('/api/integrations/twitch/connect',window.location.origin);url.searchParams.set('preset','custom');url.searchParams.set('purpose','management');for(const scope of selected)url.searchParams.append('scope',scope);
     const observedEpoch=begin();clear();try{window.location.assign(url.pathname+url.search);}catch{finish(observedEpoch);setState('twitch-oauth-state','Az engedélyezési oldal nem nyitható meg. Kérj új kapcsolatellenőrzést.','error');}
   }
+  if(typeof window.mountTwitchPowerUpManagement==='function')window.mountTwitchPowerUpManagement($('power-up-management'),{enabled:nativeWriteEnabled});
   $('extra-read-tab').hidden=!extraReadEnabled;$('pinned-write-panel').hidden=!pinnedWriteEnabled;for(const [id,action] of [['pinned-update','update-pin'],['pinned-unpin','unpin'],['pinned-delete','delete-message']])$(id).addEventListener('click',()=>pinnedWrite(action));
   const tabs=[...document.querySelectorAll('[role="tab"]')].filter(tab=>tab.getAttribute('aria-controls')!=='extra-read-panel'||extraReadEnabled);
   function select(index,focus=false){for(const [id] of createDialogs)if($(id+'-dialog').open)dismissCreate(id,true);if(extraReadEnabled&&tabs[index].getAttribute('aria-controls')!=='extra-read-panel'&&$('extra-read-tab').getAttribute('aria-selected')==='true')closeNativeReads();if(tabs[index].getAttribute('aria-controls')!=='moderation-panel'){if(reviewEnabled){resetAutoModReview('A privát nézet bezárva. Kérj új lekérést.');syncAutoModReviewControls();}if(suspiciousEnabled){resetSuspicious();syncSuspiciousControls();}}tabs.forEach((tab,i)=>{const current=i===index;tab.setAttribute('aria-selected',String(current));tab.tabIndex=current?0:-1;$(tab.getAttribute('aria-controls')).hidden=!current;});if(focus)tabs[index].focus();syncNativeWrites();}

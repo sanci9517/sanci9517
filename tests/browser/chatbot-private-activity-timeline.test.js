@@ -159,7 +159,7 @@ test("current 401/403 from either diagnostic revokes both reports without readin
 });
 
 test("unified activity native mobile Chromium: labeled controls, local combined facets and two isolated shell projections",async t=>{
- const {chromium}=await import("playwright");const browser=await chromium.launch();t.after(()=>browser.close());
+ const {chromium}=await import("playwright");const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const snapshots=[mount(false).snapshot,mount(true).snapshot];
  snapshots[0].managedTimeline=managedSample([managedReceipt("moderation","moderation_delete_confirmed",1),managedReceipt("timer","skipped",2*hour,{reason:"activity_condition"})]);
  snapshots[1].managedTimeline=managedSample([managedReceipt("command","rejected",2,{raw:"SECRET_PEER"})]);
@@ -191,7 +191,7 @@ test("unified activity native mobile Chromium: labeled controls, local combined 
 });
 
 test("native mobile Chromium support summary: two distinct shell modes, readonly copy, fallback selection and lifecycle",async t=>{
- const {chromium}=await import("playwright");const browser=await chromium.launch();t.after(()=>browser.close());
+ const {chromium}=await import("playwright");const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const commonCss=await readFile(new URL("../../public/admin-chatbot.css",import.meta.url),"utf8");
  const bases=await Promise.all(["admin-integrations.css","assets/admin-tenant-home.css"].map(name=>readFile(new URL("../../public/"+name,import.meta.url),"utf8")));
  const pages=[];

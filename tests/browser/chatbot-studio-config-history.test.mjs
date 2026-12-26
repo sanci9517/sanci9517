@@ -23,7 +23,7 @@ async function launch(t,hasActive=true){
   if(!allowed.test(file))return route.fulfill({status:404});
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
- await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);
+ await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-overview-tab").click();
  return {page,calls,errors,confirm(){approve=true;},defer(){let started,release;const sent=new Promise(r=>started=r),released=new Promise(r=>release=r);deferred={started,released};return {sent,release};}};
 }
 test("saved-active diff is user-requested, restore is confirm-gated and refreshes saved state without activation",async t=>{

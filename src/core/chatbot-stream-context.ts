@@ -36,14 +36,14 @@ const CATEGORY_CHANGED = `event_type='channel.update' AND
  * have arrived between the cached stream recheck and the final D1 gate.
  * Future-dated contradictions are also unsafe; do not treat them as proof.
  */
-export function chatbotCategoryFinalFence(context: ChatbotStreamContext, siteId: string, broadcasterId: string, now: number):
+export function chatbotCategoryFinalFence(context: ChatbotStreamContext, siteId: string, broadcasterId: string, now: number, strictReceipt = false):
   { sql: string; args: string[] } {
   if (!isFreshChatbotStreamContext(context, now) || context.liveState !== "live" || context.observedAt === null ||
       typeof context.gameId !== "string" || !gameIdPattern.test(context.gameId)) return { sql: "0", args: [] };
   return {
-    sql: `NOT EXISTS(SELECT 1 FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND received_at>=? AND occurred_at>=?
+    sql: `NOT EXISTS(SELECT 1 FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND received_at>=? AND ${strictReceipt?"(occurred_at>=? OR received_at>=?)":"occurred_at>=?"}
       AND (event_type IN ('stream.online','stream.offline') OR (${CATEGORY_CHANGED})))`,
-    args: [siteId, broadcasterId, new Date(now - LIVE_FRESH_MS).toISOString(), new Date(context.observedAt).toISOString(), context.gameId],
+    args: [siteId, broadcasterId, new Date(now - LIVE_FRESH_MS).toISOString(), new Date(context.observedAt).toISOString(), ...(strictReceipt?[new Date(context.observedAt).toISOString()]:[]), context.gameId],
   };
 }
 
@@ -72,10 +72,10 @@ export function chatbotCommandStreamFinalFence(context: ChatbotStreamContext|und
   const requiresUptime=names.has("stream.uptime")||names.has("stream.uptime_human");
   if(command.availability!=="always"&&context.liveState!==command.availability)return deny;
   if(requiresUptime&&(context.liveState!=="live"||!context.startedAt||!safeLiveStartedAt(context.startedAt,context.observedAt)))return deny;
-  if(names.has("stream.game")){
-    if(!context.gameName)return deny;
-    return chatbotCategoryFinalFence(context,siteId,broadcasterId,now);
-  }
+  const requireCategory=names.has("stream.game")||names.has("stream.category_id");
+  if(names.has("stream.game")&&!context.gameName)return deny;
+  if(names.has("stream.title"))return chatbotTitleFinalFence(context,siteId,broadcasterId,now,requireCategory);
+  if(requireCategory)return chatbotCategoryFinalFence(context,siteId,broadcasterId,now,names.has("stream.category_id"));
   if(context.liveState!=="live"&&context.liveState!=="offline")return deny;
   // The offline proof itself must still exist. Any contradictory online
   // event including an ambiguous timestamp tie blocks it.

@@ -119,3 +119,18 @@ test('live entertainment uses parsed command, verified event and no provider or 
  const rejected=await readChatbotCommandContext(f.env,{...event,verified:false},sub,c.commands[0],1,{parsed,read:noRead,now:()=>fixed});
  assert.deepEqual(rejected.variables,{});
 });
+
+
+test('current title and category ID are exact bounded live variables, with a combined signed contradiction fence',async t=>{
+ const {chatbotCommandStreamFinalFence}=await import('../src/core/chatbot-stream-context.ts');
+ const f=fixture(t),c=config('Adás: {{stream.title}} · {{stream.category_id}}');const live=sample({streamTitleExact:'Fortnite • élő'});
+ const ctx=await read(f,c,{read:async()=>live});assert.equal(evaluate(c,ctx).intent.message,'Adás: Fortnite • élő · 9');assert.equal(await ctx.stillValid(),true);
+ const check=()=>{const fence=chatbotCommandStreamFinalFence(ctx.streamEvidence,c.commands[0],siteId,'100',fixed);assert.ok(fence.args.length<=7);return !!f.db.prepare('SELECT 1 WHERE '+fence.sql).get(...fence.args);};assert.equal(check(),true);
+ f.db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)').run('other','100','channel.update',JSON.stringify({title:'Foreign',category_id:'99'}),iso(fixed-500),iso(fixed-500));assert.equal(check(),true);
+ f.db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)').run(siteId,'100','channel.update',JSON.stringify({title:'Changed',category_id:'9'}),iso(fixed-10000),iso(fixed-100));assert.equal(check(),false,'late received title change is fenced');
+ for(const r of [sample({streamTitleExact:undefined}),sample({streamTitleExact:'bad\nline'}),sample({streamTitleExact:'ok',streamGameId:'0'}),sample({streamTitleExact:'ok',state:'stale'}),sample({streamTitleExact:'ok',streamStatus:'not_listed'})])assert.equal(evaluate(c,await read(f,c,{read:async()=>r})).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
+ assert.equal(evaluate(c,{variables:{'stream.title':'fake','stream.category_id':'9'},liveStatus:'offline'}).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
+ assert.equal(evaluate(c,{variables:simulationChatbotVariables('live'),liveStatus:'live'}).intent.message,'Adás: Tesztadás címe · 123');
+ const category=config('{{stream.category_id}}'),categoryContext=await read(f,category,{read:async()=>live});const fence=chatbotCommandStreamFinalFence(categoryContext.streamEvidence,category.commands[0],siteId,'100',fixed);assert.ok(f.db.prepare('SELECT 1 WHERE '+fence.sql).get(...fence.args));
+ f.db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)').run(siteId,'100','channel.update',JSON.stringify({title:'Fortnite • élő',category_id:'10'}),iso(fixed-10000),iso(fixed-100));assert.equal(f.db.prepare('SELECT 1 WHERE '+fence.sql).get(...fence.args),undefined);
+});

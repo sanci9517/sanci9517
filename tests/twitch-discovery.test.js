@@ -1,3 +1,4 @@
+import {normalizePowerUpAction,normalizePowerUpSettings,readManageablePowerUps,executePowerUpAction} from "../src/core/twitch-power-ups.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readTwitchTenantCatalog, normalizeTwitchTenantCatalogQuery, TWITCH_TENANT_CATALOG_SCOPES, readTwitchDiscovery, readTwitchLiveDirectory, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind, readTwitchCommunityInsight, normalizeTwitchCommunityInsightQuery, TWITCH_COMMUNITY_INSIGHTS_SCOPES } from "../src/core/twitch-discovery.ts";
@@ -557,4 +558,29 @@ test("tenant catalog omits Cheermote assets/internal types, follows are bounded 
     globalThis.fetch=async()=>Response.json({data:kind==="followed-channels"?[followed]:[followedStream],pagination:{cursor:"same"}});
     await assert.rejects(readTwitchTenantCatalog({...input,kind,cursor:"same"}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
   }
+});
+
+const manageableSettings={title:'Own',bits:100,prompt:'',backgroundColor:'#9147ff',enabled:false,userInputRequired:false,maxPerStream:null,maxPerUserPerStream:null,cooldownSeconds:null,paused:false};
+const manageableRow={broadcaster_id:input.broadcasterId,id:'same-power',title:'Own',bits:100,prompt:'',background_color:'#9147FF',is_enabled:false,is_user_input_required:false,max_per_stream_setting:{is_enabled:false,max_per_stream:0},max_per_user_per_stream_setting:{is_enabled:false,max_per_user_per_stream:0},global_cooldown_setting:{is_enabled:false,global_cooldown_seconds:0},is_paused:false,private:'SECRET'};
+test('Power-up request normalization has exact typed keys and distinct Bits limits, not local or channel points',()=>{
+ assert.deepEqual(normalizePowerUpSettings(manageableSettings),manageableSettings);for(const n of [10,10000])assert.ok(normalizePowerUpSettings({...manageableSettings,bits:n}));for(const n of [9,10001,1.1,'100'])assert.equal(normalizePowerUpSettings({...manageableSettings,bits:n}),null);
+ for(const patch of [{title:' '},{title:'a'.repeat(46)},{title:'\u0000'},{prompt:'x'.repeat(201)},{backgroundColor:'red'},{maxPerStream:0},{maxPerUserPerStream:-1},{cooldownSeconds:604801},{enabled:'true'},{userInputRequired:true},{extra:'unsafe'}])assert.equal(normalizePowerUpSettings({...manageableSettings,...patch}),null);
+ assert.equal(normalizePowerUpAction({action:'create',settings:{...manageableSettings,paused:true}}),null);
+ assert.equal(normalizePowerUpAction({action:'update',id:'same-power',expected:manageableSettings,settings:manageableSettings}),null);
+ assert.equal(normalizePowerUpAction({action:'delete',id:'x?broadcaster_id=evil',expected:manageableSettings}),null);
+ assert.equal(normalizePowerUpAction({action:'create',settings:manageableSettings,broadcasterId:'other'}),null);
+});
+test('Power-up helper performs exact own manageable GET and denies foreign, duplicate, malformed and oversized results',async t=>{
+ const calls=mock(t,{data:[manageableRow]});let fenced=0;assert.deepEqual(await readManageablePowerUps({...input,beforeProviderRead:async()=>{fenced++;}}),{items:[{id:'same-power',...manageableSettings}]});assert.equal(fenced,1);assert.equal(calls[0].url.pathname,'/helix/bits/custom_power_ups');assert.deepEqual(Object.fromEntries(calls[0].url.searchParams),{broadcaster_id:input.broadcasterId,only_manageable_rewards:'true'});assert.equal(calls[0].options.redirect,'manual');
+ for(const data of [[{...manageableRow,broadcaster_id:'999'}],[manageableRow,manageableRow],[{...manageableRow,bits:99999}],[{...manageableRow,is_enabled:1}],Array.from({length:51},(_,i)=>({...manageableRow,id:'id-'+i})),[{...manageableRow,max_per_stream_setting:{is_enabled:true,max_per_stream:0}}]]){globalThis.fetch=async()=>Response.json({data});await assert.rejects(readManageablePowerUps(input),/TWITCH_POWER_UPS_INVALID_RESPONSE/);}
+ globalThis.fetch=async()=>Response.json({data:[{...manageableRow,private:'x'.repeat(600000)}]});await assert.rejects(readManageablePowerUps(input),/TWITCH_POWER_UPS_INVALID_RESPONSE/);
+ globalThis.fetch=async()=>Response.json({data:[manageableRow],pagination:{cursor:'x'}});await assert.rejects(readManageablePowerUps(input),/TWITCH_POWER_UPS_INVALID_RESPONSE/);
+});
+test('Power-up write helper requires capability and provider confirms exact changed field payload; no retry on ambiguous response',async t=>{
+ t.after(()=>{globalThis.fetch=originalFetch});const calls=[];let beforeReads=0,beforeWrites=0;const changed={...manageableSettings,prompt:'Say hello',userInputRequired:true};const action={action:'update',id:'same-power',expected:manageableSettings,settings:changed};
+ globalThis.fetch=async(target,options)=>{calls.push({url:new URL(target),options});if(options.method==='GET')return Response.json({data:[manageableRow]});return Response.json({data:[{...manageableRow,prompt:changed.prompt,is_user_input_required:true}]});};
+ await assert.rejects(executePowerUpAction(input,action),/TWITCH_POWER_UPS_INVALID_REQUEST/);assert.equal(calls.length,0);
+ const ctx={...input,beforeProviderRead:async()=>{beforeReads++;},beforeProviderWrite:async()=>{beforeWrites++;}};assert.deepEqual(await executePowerUpAction(ctx,action),{ok:true,item:{id:'same-power',...changed}});assert.equal(beforeReads,1);assert.equal(beforeWrites,1);assert.deepEqual(JSON.parse(calls[1].options.body),{prompt:'Say hello',is_user_input_required:true});assert.deepEqual(Object.fromEntries(calls[1].url.searchParams),{broadcaster_id:input.broadcasterId,id:'same-power'});
+ let attempts=0;globalThis.fetch=async(_target,opts)=>{if(opts.method==='GET')return Response.json({data:[manageableRow]});attempts++;return Response.json({data:[{...manageableRow,id:'foreign',prompt:'private'}]});};await assert.rejects(executePowerUpAction(ctx,action),/TWITCH_POWER_UPS_RESULT_UNCONFIRMED/);assert.equal(attempts,1);
+ globalThis.fetch=async()=>Response.json({data:Array.from({length:50},(_,i)=>({...manageableRow,id:'id-'+i,title:'title-'+i}))});await assert.rejects(executePowerUpAction(ctx,{action:'create',settings:manageableSettings}),/TWITCH_POWER_UPS_CONFLICT/);assert.equal(beforeWrites,2);
 });

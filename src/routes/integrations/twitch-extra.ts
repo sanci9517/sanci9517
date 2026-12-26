@@ -1,3 +1,4 @@
+import { executePowerUpAction, normalizePowerUpAction, readManageablePowerUps, TWITCH_POWER_UP_MANAGE_SCOPE } from "../../core/twitch-power-ups.ts";
 import { normalizeTwitchContentLibraryQuery, readTwitchContentLibrary, normalizeTwitchPublicMediaQuery, readTwitchPublicMedia, TWITCH_PUBLIC_MEDIA_KEYS } from "../../core/twitch-content-library.ts";
 import { normalizeTwitchDeveloperAnalyticsQuery, readTwitchDeveloperAnalytics, TWITCH_DEVELOPER_ANALYTICS_SCOPES } from "../../core/twitch-developer-analytics.ts";
 import { normalizeTwitchAudienceQuery, readTwitchAudience, TWITCH_AUDIENCE_SCOPES } from "../../core/twitch-audience.ts";
@@ -20,7 +21,7 @@ import { twitchTenantManagementMediaWriteAllowed, twitchTenantManagementChatWrit
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'account-update', 'catalog-read', 'moderated-channels', 'guest-star', 'guest-star-read', 'extension-read', 'extension-update', 'guest-star-update', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'account-update', 'catalog-read', 'moderated-channels', 'guest-star', 'guest-star-read', 'extension-read', 'extension-update', 'guest-star-update', 'power-up-read', 'power-up-update', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -151,11 +152,11 @@ export async function fencedTwitchRead(
 // Only endpoint-specific inputs are accepted; the server controls all actor IDs.
 export async function twitchExtraRoute(request: Request, env: Env, access: { siteId: string; user: { id: string } }, route: TwitchExtraRoute, readJson: (request: Request) => Promise<{ok:true;value:unknown}|{ok:false;status:400|413}>): Promise<Response> {
   const method = request.method;
-  const stagedOwnRead = route === 'guest-star-read' || route === 'extension-read';
-  const stagedOwnWrite = route === 'guest-star-update' || route === 'extension-update';
+  const stagedOwnRead = route === 'guest-star-read' || route === 'extension-read' || route === 'power-up-read';
+  const stagedOwnWrite = route === 'guest-star-update' || route === 'extension-update' || route === 'power-up-update';
   const ownWriteStage = () => twitchTenantManagementExtraReadAllowed(env,access.siteId)&&twitchTenantManagementNativeSettingsWriteAllowed(env,access.siteId);
   const requireOwnWriteStage = () => {if(stagedOwnWrite&&!ownWriteStage())throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
-  const requireOwnReadStage = () => {if(stagedOwnRead&&!twitchTenantManagementExtraReadAllowed(env,access.siteId))throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
+  const requireOwnReadStage = () => {if(stagedOwnRead&&(!twitchTenantManagementExtraReadAllowed(env,access.siteId)||route==='power-up-read'&&!ownWriteStage()))throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
   if (stagedOwnRead && method !== 'GET') return error('METHOD_NOT_ALLOWED',405);
   if (stagedOwnWrite && method !== 'POST') return error('METHOD_NOT_ALLOWED',405);
   if (method !== 'GET' && method !== 'POST') return error('METHOD_NOT_ALLOWED', 405);
@@ -187,12 +188,13 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
   }
   const query = url.searchParams.get('query') ?? undefined;
   const cursor = url.searchParams.get('after') ?? undefined;
-  type Context = { clientId: string; clientSecret: string; accessToken: string; broadcasterId: string; siteScopes:readonly string[]; beforeProviderRead?:()=>Promise<void>; beforeProviderWrite?:()=>Promise<void> };
+  type Context = { clientId: string; clientSecret: string; accessToken: string; broadcasterId: string; connectionId: string; siteScopes:readonly string[]; beforeProviderRead?:()=>Promise<void>; beforeProviderWrite?:()=>Promise<void> };
   let invoke: (ctx: Context) => Promise<unknown>;
   let scopes: readonly string[] = [];
   let intent: string | null = null;
   // This is a stale-page guard, never a caller-controlled source identity.
   let expectedBroadcasterId: string | undefined;
+  let expectedConnectionId: string | undefined;
   function removeExpectedBroadcaster(input: Record<string, unknown>): boolean {
     if (!hasOwn(input, 'expectedBroadcasterId')) return true;
     if (typeof input.action !== 'string'  || typeof input.expectedBroadcasterId !== 'string' || !/^\d{1,32}$/u.test(input.expectedBroadcasterId)) return false;
@@ -201,7 +203,23 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     return true;
   }
   if(body&&!removeExpectedBroadcaster(body))return error('TWITCH_EXTRA_INVALID_REQUEST',400);
-  if (route === 'automod-check') {
+  if (route === 'power-up-read') {
+    if(!ownWriteStage())return error('SITE_FEATURE_UNAVAILABLE',403);
+    if(kind!=='manageable'||url.searchParams.size!==1)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    scopes=[TWITCH_POWER_UP_MANAGE_SCOPE];
+    const check=()=>{if(!ownWriteStage())throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
+    invoke=async ctx=>{const out=await readManageablePowerUps({...ctx,beforeProviderRead:async()=>{check();await ctx.beforeProviderRead?.();check();}});check();return {...out,broadcasterId:ctx.broadcasterId,connectionId:ctx.connectionId};};
+  } else if (route === 'power-up-update') {
+    if(!ownWriteStage())return error('SITE_FEATURE_UNAVAILABLE',403);
+    if(body!.confirmed!==true)return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED',400);
+    const {confirmed:_confirmed,expectedConnectionId:expectedConnection,...input}=body!;
+    const action=normalizePowerUpAction(input);
+    if(typeof expectedConnection!=='string'||!/^[A-Za-z0-9_-]{1,120}$/u.test(expectedConnection))return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    expectedConnectionId=expectedConnection;
+    if(!expectedBroadcasterId||!action)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    scopes=[TWITCH_POWER_UP_MANAGE_SCOPE];intent='power_up.'+action.action;
+    invoke=ctx=>executePowerUpAction(ctx,action);
+  } else if (route === 'automod-check') {
     // POST is the documented Helix simulation, not a provider mutation.
     // Keep it separate from the legacy broad moderation-extra POST surface.
     if (!twitchTenantManagementExtraReadAllowed(env,access.siteId)) return error('SITE_FEATURE_UNAVAILABLE',403);
@@ -371,7 +389,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     if(query!==undefined)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
     const selected=normalizeTwitchCommunityInsightQuery(kind,cursor);
     if(!selected)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
-    scopes=[TWITCH_COMMUNITY_INSIGHTS_SCOPES[selected.kind]];
+    scopes=selected.kind==='custom-power-ups'?[TWITCH_COMMUNITY_INSIGHTS_SCOPES[selected.kind],TWITCH_POWER_UP_MANAGE_SCOPE]:[TWITCH_COMMUNITY_INSIGHTS_SCOPES[selected.kind]];
     invoke=ctx=>readTwitchCommunityInsight({...ctx,...selected});
   } else if (route === 'discovery') {
     if (method !== 'GET') return error('METHOD_NOT_ALLOWED', 405);
@@ -396,7 +414,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     } else {
       if (!hasOwn(TWITCH_DISCOVERY_SCOPES, kind)) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       const selected = kind as keyof typeof TWITCH_DISCOVERY_SCOPES;
-      scopes = required(TWITCH_DISCOVERY_SCOPES[selected]);
+      scopes = selected==='custom-power-ups'?['bits:read',TWITCH_POWER_UP_MANAGE_SCOPE]:required(TWITCH_DISCOVERY_SCOPES[selected]);
       if (selected === 'bits-leaderboard' && leaderboardFilterKeys.some(key=>url.searchParams.has(key))) {
         const leaderboard = normalizeTwitchLeaderboardQuery(Object.fromEntries(leaderboardFilterKeys.filter(key=>url.searchParams.has(key)).map(key=>[key,url.searchParams.get(key)])));
         if (!leaderboard) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
@@ -685,7 +703,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     if (!owned || owned.status !== 'connected' || !await assertTwitchConnectionOwnership(env,siteId,user.id,owned.id)) return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
     const connection = await getTwitchConnection(env,user.id,siteId);
     if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== 'connected') return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
-    if (expectedBroadcasterId !== undefined && connection.broadcasterId !== expectedBroadcasterId) return error('TWITCH_EXTRA_CONNECTION_CHANGED',409);
+    if (expectedBroadcasterId !== undefined && connection.broadcasterId !== expectedBroadcasterId || expectedConnectionId !== undefined && connection.id!==expectedConnectionId) return error('TWITCH_EXTRA_CONNECTION_CHANGED',409);
     let granted: unknown;
     try { granted = JSON.parse(connection.scopesJson); } catch { granted = []; }
     if (scopes.length && (!Array.isArray(granted) || !scopes.some(scope => granted.includes(scope)))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
@@ -696,7 +714,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     requireOwnReadStage();
     requireOwnWriteStage();
     if((env.TWITCH_CLIENT_ID??'')!==clientId||(env.TWITCH_CLIENT_SECRET??'')!==clientSecret)return error('TWITCH_CONNECTION_CHANGED',409);
-    const context={clientId,clientSecret,accessToken,broadcasterId:connection.broadcasterId,siteScopes:strictScopes(connection.scopesJson)??[]};
+    const context={clientId,clientSecret,accessToken,broadcasterId:connection.broadcasterId,connectionId:connection.id,siteScopes:strictScopes(connection.scopesJson)??[]};
     if(!intent){
       const response=await fencedTwitchRead(request,env,access,connection,accessToken,beforeProviderRead=>invoke({...context,beforeProviderRead}),undefined,scopes);
       requireOwnReadStage();return response;
@@ -741,7 +759,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     return ok(result);
   } catch (cause) {
     if(cause instanceof ExtraWriteDenied)return cause.response;
-    if(stagedOwnRead&&!twitchTenantManagementExtraReadAllowed(env,access.siteId))return error('SITE_FEATURE_UNAVAILABLE',403);
+    if(stagedOwnRead&&(!twitchTenantManagementExtraReadAllowed(env,access.siteId)||route==='power-up-read'&&!ownWriteStage()))return error('SITE_FEATURE_UNAVAILABLE',403);
     if(stagedOwnWrite&&!ownWriteStage())return error('SITE_FEATURE_UNAVAILABLE',403);
     const code = cause instanceof Error ? cause.message : '';
     if(code==='TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED')return error(code,409);
@@ -754,7 +772,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     if(code==='TWITCH_CONNECTION_CHANGED')return error('TWITCH_CONNECTION_CHANGED',409);
     if (['TWITCH_CONNECTION_NOT_FOUND','INTEGRATION_CONNECTION_NOT_FOUND'].includes(code)) return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
     if (['TWITCH_ACCESS_TOKEN_INVALID','TWITCH_REAUTHORIZATION_REQUIRED'].includes(code) || /^TWITCH_[A-Z_]+_AUTHORIZATION_FAILED$/.test(code)) return error('TWITCH_REAUTHORIZATION_REQUIRED',401);
-    const normalized = /^TWITCH_(?:CHAT_ACTIONS|MODERATION_EXTRA|DISCOVERY|ACCOUNT_TOOLS|GUEST_STAR|CHANNEL_POLICY|USER_EXTRAS|AUDIENCE|DEVELOPER_ANALYTICS|CONTENT_LIBRARY)_([A-Z_]+)$/.exec(code)?.[1];
+    const normalized = /^TWITCH_(?:CHAT_ACTIONS|MODERATION_EXTRA|DISCOVERY|ACCOUNT_TOOLS|GUEST_STAR|CHANNEL_POLICY|USER_EXTRAS|AUDIENCE|DEVELOPER_ANALYTICS|CONTENT_LIBRARY|POWER_UPS)_([A-Z_]+)$/.exec(code)?.[1];
     const statuses: Record<string,number> = {INVALID_REQUEST:400,PROVIDER_REJECTED:400,FORBIDDEN:403,NOT_FOUND:404,CONFLICT:409,RATE_LIMITED:429,RESULT_UNCONFIRMED:502,INVALID_RESPONSE:502,UNAVAILABLE:502,TIMEOUT:504};
     // Never echo arbitrary provider or database exception strings.
     if (normalized && Object.hasOwn(statuses,normalized)) return error(`TWITCH_EXTRA_${normalized}`,statuses[normalized]);

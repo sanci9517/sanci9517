@@ -1,0 +1,9 @@
+/* Keep the shared management form bounded on desktop and phone. */
+.creator-power-up-panel { min-width: 0; overflow-wrap: anywhere; }
+.creator-power-up-panel fieldset { display: grid; gap: .75rem; min-width: 0; margin: .75rem 0 0; padding: .8rem; border: 1px solid var(--admin-border, #555); border-radius: .5rem; }
+.creator-power-up-panel .native-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: .7rem; min-width: 0; }
+.creator-power-up-panel label { display: grid; gap: .3rem; min-width: 0; }
+.creator-power-up-panel .native-checkbox { display: flex; align-items: center; gap: .5rem; }
+.creator-power-up-panel input:not([type=checkbox]), .creator-power-up-panel select { width: 100%; min-width: 0; box-sizing: border-box; }
+.creator-power-up-panel input[type=checkbox] { width: auto; }
+.creator-power-up-panel button { max-width: 100%; white-space: normal; }

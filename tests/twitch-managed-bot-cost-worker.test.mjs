@@ -178,3 +178,34 @@ for(const [label,candidateNames,override] of [
  assert.equal(await balance(db,tenants[0].site),100);assert.equal(await balance(db,tenants[1].site),50);
  assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(await db.prepare('PRAGMA quick_check').raw(),[['ok']]);
 });
+
+test('INT-011 actual signed Worker and disposable D1: live title/category commands bind creator, including virtual-point send claim',{skip:!bundle,timeout:60000},async t=>{
+ const sends=[],unexpected=[];let db,conflict=false;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/streams'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>t.channel===u.searchParams.get('user_id'));if(tenant)return Response.json({data:[{user_id:tenant.channel,type:'live',title:'Live '+tenant.suffix,game_id:tenant.channel==='100'?'9':'8',game_name:'Fixture game',viewer_count:4,started_at:new Date(Date.now()-60000).toISOString()}]});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant){if(conflict&&tenant.suffix==='a'){
+    const stamp=new Date().toISOString();await db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)').bind(tenant.site,tenant.channel,'channel.update',JSON.stringify({title:'Different title',category_id:'9'}),stamp,stamp).run();
+   }return Response.json({data:[subscription(tenant)]});}
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-live',drop_reason:null}]});}
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected fixture request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db);
+ for(const tenant of tenants){const compiled=compileDraft({...emptyDraft,loyalty:{enabled:true,award:5,dailyCap:5,minIntervalSeconds:3600},commands:[{id:'live',trigger:'liveinfo',enabled:true,template:'{{stream.title}} | {{stream.category_id}} | {{site.url}}',pointsCost:1,globalCooldownSeconds:0,userCooldownSeconds:0}]},{siteId:tenant.site,channelId:tenant.channel,botUserId:'200'},1);assert.ok(compiled.ok);await db.prepare('UPDATE chatbot_configs SET draft_json=? WHERE site_id=?').bind(JSON.stringify(compiled.draft),tenant.site).run();const r=await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0}));assert.equal(r.active,true,JSON.stringify(r));}
+ const [a,b]=tenants;
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:'!liveinfo'})).status,204);await terminal(db,tenant.site,'collision','sent');}
+ assert.deepEqual(sends,[['100','Live a | 9 | https://cost-a.test/'],['101','Live b | 8 | https://cost-b.test/']]);
+ assert.deepEqual((await holdRows(db)).map(x=>[x.site_id,x.cost,x.state]),[[a.site,1,'settled'],[b.site,1,'settled']]);
+ conflict=true;assert.equal((await signed(mf,a,{id:'contradiction',text:'!liveinfo'})).status,204);await terminal(db,a.site,'contradiction','cancelled');
+ assert.equal(sends.length,2);assert.equal((await holdRows(db)).length,2);assert.deepEqual(unexpected,[]);
+});

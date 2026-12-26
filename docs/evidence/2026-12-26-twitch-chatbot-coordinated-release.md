@@ -1,0 +1,9 @@
+# Twitch Management and Chatbot — coordinated release candidate
+
+Owner approved simultaneous Editor (Codex) and Twitch/Chatbot (Aszi) work on 2026-12-26 at 18:57 CET. Shared integration and production rollout remain serialized; independent tests may run concurrently on exact commits. Coordination/verified first command context closure: `334f6bf1e18b7c92599f77de1822b72c8160b663`. This candidate combines the separately tested Power-up CRUD and live stream title/category variable slices. No Editor runtime files, schema migration or live Twitch mutation; no new paid service. External Twitch beta eligibility and actual account consent remain unverified.
+
+## Combined local gates, 2026-12-26
+- Fresh combined source base `f084ca0741368ab4546caa1e6e25769a167baa30`, both patches applied without conflict; previous docs-only commit preserved.
+- `npm run test:integrations` solo: 1113/1113 backend and 76/76 browser, including both Creator shells and Power-up confirmed own CRUD. Initially running multiple heavy suites concurrently gave a 0061 recovery test failure; isolated recovery passed and the entire integration rerun passed, with no assertion relaxation.
+- `npm run test:chatbot` backend: 360/360; broad browser run interrupted following failures, not claimed as a full pass. Changed chatbot browser suites: 18/18. Actual Workerd+D1 cost runtime tests: 4/4 (signed two-Creator live title/category commands, claim fences). The private-activity and saved/active history browser fixtures had environment/navigation defects—use the existing configurable Chromium executable and open the actual Overview tab; no assertions removed. Re-run both corrected suites: 11/11.
+- TypeScript, WEB013 168/168 and migration safety gate, Wrangler dry run, canonical plan 22 tests / 396 mappings passed. Full hosted exact-SHA CI and production build/readback remain pending.

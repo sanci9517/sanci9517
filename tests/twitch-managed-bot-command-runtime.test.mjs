@@ -278,14 +278,14 @@ test("managed command.count storage failure after ACK cancels rather than invent
  await reserved.dispatch();assert.equal(receipts(sqlite)[0].state,"cancelled");assert.equal(sendCount(calls),0);
 });
 
-function streamReader(t,{live=true,wrongBroadcaster=false,unavailable=false}={}){
+function streamReader(t,{live=true,wrongBroadcaster=false,unavailable=false,title="Arena – live"}={}){
  const calls=[],original=creatorLiveReader.read;
  const reader=createCreatorLiveReader({now:()=>now,fetchImpl:async(url,input)=>{
   const u=new URL(url);calls.push(u.pathname);assert.equal(input.redirect,"manual");
   if(u.hostname==="id.twitch.tv")return Response.json({access_token:"stream-app-token",expires_in:3600,token_type:"bearer"});
   assert.equal(u.pathname,"/helix/streams");assert.equal(u.searchParams.get("user_id"),"100");assert.equal(input.headers.Authorization,"Bearer stream-app-token");
   if(unavailable)return new Response("private failure",{status:503});
-  return Response.json({data:live?[{user_id:wrongBroadcaster?"999":"100",type:"live",game_id:"123",game_name:"Fortnite",viewer_count:4,started_at:new Date(now-5400000).toISOString()}]:[]});
+  return Response.json({data:live?[{user_id:wrongBroadcaster?"999":"100",type:"live",game_id:"123",game_name:"Fortnite",title,viewer_count:4,started_at:new Date(now-5400000).toISOString()}]:[]});
  }});
  creatorLiveReader.read=reader.read;t.after(()=>{creatorLiveReader.read=original;});return calls;
 }
@@ -588,4 +588,14 @@ test("managed signed command sends a literal ASCII mention and fails closed for 
  assert.equal(good.code,"reserved");await good.dispatch();assert.equal(sendCount(calls),1);assert.equal(calls.find(x=>x.kind==="send").body.message,"Target mixedcase / 2");
  const bad=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration,{text:"!hello @K",messageId:"bad-mention",deliveryId:"bad-mention-delivery",when:now+60000}),now+60000);
  assert.notEqual(bad.code,"reserved");assert.equal(sendCount(calls),1);
+});
+
+
+test("managed title and category ID are verified after durable reservation and final signed contradiction vetoes a send",async t=>{
+ const f=await setup({command:{template:"{{stream.title}} · {{stream.category_id}}",globalCooldownSeconds:0,userCooldownSeconds:0}});t.after(()=>f.sqlite.close());
+ const live=streamReader(t),calls=stub(t);const good=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration),now);
+ assert.equal(good.code,"reserved");assert.deepEqual(live,[]);await good.dispatch();assert.equal(sendCount(calls),1);assert.equal(calls.find(x=>x.kind==="send").body.message,"Arena – live · 123");
+ const rejected=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration,{messageId:"conflict",deliveryId:"conflict-delivery",when:now+1000}),now+1000);assert.equal(rejected.code,"reserved");
+ const db=f.env.DB;f.env.DB={...db,prepare(sql){if(sql.startsWith("UPDATE twitch_managed_chatbot_command_receipts SET state='sending'")&&sql.includes("twitch_eventsub_events"))addStreamEvent(f.sqlite,"channel.update","site-default","100",now+1000,{title:"Changed",category_id:"123"});return db.prepare(sql);}};
+ await rejected.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(f.sqlite).find(x=>x.message_id==='conflict').state,'cancelled');
 });

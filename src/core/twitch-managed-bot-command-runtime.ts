@@ -141,7 +141,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   let context:Awaited<ReturnType<typeof readChatbotCommandContext>>;
   try{
     context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferStream:needsStream});
-    const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream&&command.availability!=="always"?command.availability:context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(paid||context.names.has("points.balance")?{pointsBalance:command.pointsCost}:{})});
+    const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream?(command.availability==="offline"?"offline":"live"):context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.title":"x","stream.category_id":"1","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(paid||context.names.has("points.balance")?{pointsBalance:command.pointsCost}:{})});
     if(preliminary.status!=="ready"||!preliminary.intent.message||(queue?preliminary.intent.actionRef!==command.actionRef:!!preliminary.intent.actionRef)||preliminary.intent.pointsCost!==command.pointsCost)return blocked("ignored");
   }catch{return blocked("ignored");}
   const reservedAt=actualNow();

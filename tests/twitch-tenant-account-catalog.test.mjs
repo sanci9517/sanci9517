@@ -40,6 +40,7 @@ async function fixture(t){
   slots:{panel:{'1':{active:true,id:'same-extension',version:'1.0',name:'Name '+ch},'2':{active:false},'3':{active:false}},overlay:{'1':{active:false}},component:{'1':{active:true,id:'same-component',version:'1.0',name:'Component '+ch,x:12,y:34},'2':{active:false}}},
   settings:{is_moderator_send_live_enabled:ch==='100',slot_count:4,is_browser_source_audio_enabled:ch==='101',group_layout:'TILED',browser_source_token:'PRIVATE_BROWSER_SOURCE'},session:'same-session'
  }]));
+ const powerRows=Object.fromEntries(['100','101'].map(ch=>[ch,[powerProvider(ch,'same-power','Power '+ch),powerProvider(ch,'external-power','External '+ch)]]));
  const sessionRow=(ch,id)=>{const media={is_host_enabled:true,is_guest_enabled:ch==='100',is_available:true};return{id,guests:[{slot_id:'0',user_id:mode==='foreign-host'||mode==='foreign-write'?'999':ch,is_live:ch==='100',volume:100,assigned_at:'2026-01-01T10:00:00Z',audio:media,video:media,private_join_url:'PRIVATE_JOIN_URL'}],private_token:'PRIVATE_SESSION_TOKEN'};};
  const DB={prepare(sql){const stmt=db.prepare(sql);let params=[];return{bind(...v){params=v;return this;},async first(){const row=stmt.get(...params)??null;if(sql.includes(' AS sessionValid')){const h=epochHook;epochHook=null;h?.();}return row;},async run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(statements){if(mode==='audit-fail')throw Error('private db failure');const r=await Promise.all(statements.map(s=>s.run()));const h=auditHook;auditHook=null;h?.();return r;}};
  const env={...enabled,DB,SITE_HOST_BINDINGS:JSON.stringify({'creator.test':A,'other.test':B}),TWITCH_CLIENT_ID:CLIENT,TWITCH_CLIENT_SECRET:SECRET,TWITCH_TOKEN_ENCRYPTION_KEY:KEY};
@@ -50,6 +51,10 @@ async function fixture(t){
   if(method!=='GET'){
    assert.ok(db.prepare('SELECT count(*) n FROM audit_log WHERE entity_id=?').get((ch==='100'?A:B)+':'+ch).n,'audit before effect');
    const h=writeHook;writeHook=null;h?.();if(mode==='lost')throw Error('private network');
+   if(u.pathname==='/helix/bits/custom_power_ups'){
+    const rows=powerRows[ch];assert.equal(q.broadcaster_id,ch);assert.equal(q.only_manageable_rewards,undefined);if(method==='POST'){assert.deepEqual(q,{broadcaster_id:ch});const created=powerProvider(ch,'new-power',payload.title);applyPower(created,payload);rows.push(created);return Response.json({data:[mode==='foreign-write'?{...created,broadcaster_id:'999'}:created]});}
+    const i=rows.findIndex(r=>r.id===q.id);assert.ok(i>=0&&q.id!=='external-power');assert.deepEqual(q,{broadcaster_id:ch,id:rows[i].id});if(method==='PATCH'){applyPower(rows[i],payload);return Response.json({data:[mode==='foreign-write'?{...rows[i],broadcaster_id:'999'}:rows[i]]});}assert.equal(method,'DELETE');rows.splice(i,1);return new Response(null,{status:204});
+   }
    if(u.pathname==='/helix/users/extensions'){
     assert.equal(native,true);assert.equal(method,'PUT');assert.deepEqual(q,{});assert.deepEqual(Object.keys(payload),['data']);const [[kind,group]]=Object.entries(payload.data);assert.equal(Object.keys(payload.data).length,1);const [[slot,detail]]=Object.entries(group);assert.equal(Object.keys(group).length,1);
     const state=nativeState[ch];assert.equal(state.slots[kind][slot].active,true);state.slots[kind][slot]={...detail,...(detail.active?{name:title}:{})};
@@ -72,6 +77,10 @@ async function fixture(t){
   }
   assert.equal(method,'GET');const h=readHook;readHook=null;h?.();
   switch(u.pathname){
+   case '/helix/bits/custom_power_ups':{
+    assert.equal(q.broadcaster_id,ch);assert.equal(Object.keys(q).length,1+(q.only_manageable_rewards?1:0)+(q.id?1:0));if(q.only_manageable_rewards)assert.equal(q.only_manageable_rewards,'true');
+    if(mode==='power-denied')return Response.json({message:'PRIVATE_POWER_TOKEN'},{status:403});let rows=powerRows[ch].filter(r=>(!q.only_manageable_rewards||r.id!=='external-power')&&(!q.id||r.id===q.id));if(q.id&&!rows.length)return Response.json({message:'PRIVATE_POWER_TOKEN'},{status:404});if(mode==='foreign')rows=rows.map(r=>({...r,broadcaster_id:'999'}));if(mode==='duplicate-power')rows=[rows[0],rows[0]];return Response.json({data:rows});
+   }
    case '/helix/chat/color':assert.deepEqual(q,{user_id:ch});return Response.json({data:[{user_id:mode==='foreign'?'999':ch,user_name:title,color:colors[ch]}]});
    case '/helix/users':assert.deepEqual(q,{id:ch});return Response.json({data:[{id:mode==='foreign'?'999':ch,display_name:title,description:descriptions[ch],email:'PRIVATE_EMAIL',profile_image_url:'https://evil.test/image'}]});
    case '/helix/chat/emotes/set':assert.deepEqual(q,{emote_set_id:'set-opaque:1'});return Response.json({data:[{id:'emote-1',name:title,emote_set_id:mode==='foreign'?'other':'set-opaque:1',emote_type:'subscriptions',format:['static'],theme_mode:['dark'],scale:['1.0'],owner_id:ch}]});
@@ -107,7 +116,7 @@ async function fixture(t){
   return socialProviderRoute(req,env,'twitch',path.split('?')[0],site);
  };
  const write=(action,body,opts={})=>route('account-update',{...opts,method:'POST',body:{confirmed:true,expectedBroadcasterId:opts.site===A?'100':'101',action,...body}});
- return{db,env,calls,route,write,colors,descriptions,nativeState,native(){native=true;},mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
+ return{db,env,calls,route,write,colors,descriptions,nativeState,powerRows,native(){native=true;},mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
 }
 const result=async(r,status,code)=>{const body=await r.json();assert.equal(r.status,status,JSON.stringify(body));if(code)assert.equal(body.error?.code,code);assert.equal(r.headers.get('Cache-Control'),'no-store');return body;};
 const reads=['chat-color','own-profile','emote-sets&query=set-opaque%3A1','games&query=20','top-games','search-channels&query=friend%20query','channel-teams','team&query=30','check-subscription&query='+TARGET];
@@ -325,4 +334,47 @@ test('native write races: each provider hop rechecks current actor, grant, stage
  reset();f.mode('malformed-write');await result(await nativeWrite(f,'extension-update',ext),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,++effects);
  reset();f.mode('malformed-write');await result(await nativeWrite(f,'guest-star-update',end),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,++effects);
  reset();f.nativeState['101'].session=null;f.mode('foreign-write');await result(await nativeWrite(f,'guest-star-update',nativeCreate()),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,++effects);
+});
+
+const powerScope='channel:manage:power_ups';
+function powerProvider(ch,id,title){return {broadcaster_id:ch,id,title,bits:100,prompt:'',background_color:'#9147FF',is_enabled:false,is_user_input_required:false,max_per_stream_setting:{is_enabled:false,max_per_stream:0},max_per_user_per_stream_setting:{is_enabled:false,max_per_user_per_stream:0},global_cooldown_setting:{is_enabled:false,global_cooldown_seconds:0},is_paused:false,image:null,default_image:{url_2x:'https://static-cdn.jtvnw.net/power.png'},is_in_stock:true,redemptions_redeemed_current_stream:null,cooldown_expires_at:null,private:'PRIVATE_POWER_TOKEN'};}
+function applyPower(r,p){for(const k of ['title','bits','prompt','background_color','is_enabled','is_user_input_required','is_paused'])if(Object.hasOwn(p,k))r[k]=p[k];for(const [flag,key,setting] of [['is_max_per_stream_enabled','max_per_stream','max_per_stream_setting'],['is_max_per_user_per_stream_enabled','max_per_user_per_stream','max_per_user_per_stream_setting'],['is_global_cooldown_enabled','global_cooldown_seconds','global_cooldown_setting']])if(Object.hasOwn(p,flag)){r[setting].is_enabled=p[flag];r[setting][key]=p[flag]?p[key]:0;}}
+const powerSettings=(title,bits=100)=>({title,bits,prompt:'',backgroundColor:'#9147ff',enabled:false,userInputRequired:false,maxPerStream:null,maxPerUserPerStream:null,cooldownSeconds:null,paused:false});
+const powerWrite=(f,body,opts={})=>f.route('power-up-update',{...opts,method:'POST',body:{confirmed:true,expectedBroadcasterId:opts.site===A?'100':'101',expectedConnectionId:opts.site===A?'link-100':'link-101',...body}});
+const powerRead='power-up-read?kind=manageable';
+test('creator-owned Bits Power-ups manage actual own app subset for two tenants with colliding IDs; no provider secrets',async t=>{
+ const f=await fixture(t);for(const site of [A,B])setOwnReadScopes(f,[powerScope],site);
+ assert.equal(tenantTwitchOAuthScopesAllowed({...f.env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'},B,[powerScope],true),true);
+ assert.equal(tenantTwitchOAuthScopesAllowed({...f.env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'},B,[powerScope],false),false);
+ for(const [site,ch,other] of [[A,'100','101'],[B,'101','100']]){
+  const otherBefore=structuredClone(f.powerRows[other]);const projected=(await result(await f.route(powerRead,{site}),200)).data;
+  assert.deepEqual(projected,{items:[{id:'same-power',...powerSettings('Power '+ch)}],broadcasterId:ch,connectionId:'link-'+ch});
+  const publicRead=(await result(await f.route('community-insights?kind=custom-power-ups',{site}),200)).data;assert.equal(publicRead.items.length,2);assert.ok(publicRead.items.every(r=>!Object.hasOwn(r,'id')));assert.doesNotMatch(JSON.stringify(publicRead),/PRIVATE_POWER_TOKEN/);
+  const existing=powerSettings('Power '+ch);const changed={...existing,bits:375,enabled:true,maxPerStream:5,cooldownSeconds:61};
+  assert.deepEqual((await result(await powerWrite(f,{action:'update',id:'same-power',expected:existing,settings:changed},{site}),200)).data,{ok:true,item:{id:'same-power',...changed}});
+  assert.deepEqual(f.effects().at(-1).payload,{bits:375,is_enabled:true,is_max_per_stream_enabled:true,max_per_stream:5,is_global_cooldown_enabled:true,global_cooldown_seconds:61});
+  const created=powerSettings('New '+ch,200);assert.deepEqual((await result(await powerWrite(f,{action:'create',settings:created},{site}),200)).data,{ok:true,item:{id:'new-power',...created}});
+  assert.equal(f.effects().at(-1).payload.is_enabled,false);assert.equal(f.effects().at(-1).payload.bits,200);
+  assert.deepEqual((await result(await powerWrite(f,{action:'delete',id:'new-power',expected:created},{site}),200)).data,{ok:true});
+  assert.deepEqual(f.powerRows[other],otherBefore);assert.deepEqual(f.powerRows[ch].map(r=>r.id),['same-power','external-power']);
+ }
+ assert.equal(f.effects().length,6);assert.equal(f.audit().length,6);assert.equal(f.calls.filter(c=>c.method==='GET').length,10);for(const a of f.audit()){assert.equal(a.metadata_json,'{}');assert.equal(a.entity_id,a.user_id==='a'?A+':100':B+':101');assert.match(a.action,/^integration\.twitch\.power_up\.(create|update|delete)_requested$/)}assert.doesNotMatch(JSON.stringify(f.audit()),/Power |New |PRIVATE|same-power/);
+});
+test('Power-up routes reject ungranted, forged, stale, unconfirmed, malformed and non-app targets before write; no retries',async t=>{
+ const f=await fixture(t);setOwnReadScopes(f,[powerScope]);const input={action:'update',id:'same-power',expected:powerSettings('Power 101'),settings:powerSettings('Power 101',500)};
+ const ingress=(path,method,env=f.env)=>{const u=new URL(OB+'/api/integrations/twitch/'+path);return tenantAdministrationAllowed(env,B,u.pathname,method,false,u.searchParams);};
+ assert.ok(ingress(powerRead,'GET'));assert.ok(ingress('power-up-update','POST'));assert.equal(ingress(powerRead,'POST'),false);assert.equal(ingress('power-up-read?kind=manageable&id=x','GET'),false);assert.equal(ingress('power-up-update?kind=manageable','POST'),false);
+ for(const flag of ['TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY']){assert.equal(ingress(powerRead,'GET',{...f.env,[flag]:'disabled'}),false);assert.equal(ingress('power-up-update','POST',{...f.env,[flag]:'disabled'}),false);assert.equal(tenantTwitchOAuthScopesAllowed({...f.env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled',[flag]:'disabled'},B,[powerScope],true),false);}
+ await result(await f.route('power-up-read?kind=manageable&query=x'),400,'TWITCH_EXTRA_INVALID_REQUEST');
+ await result(await powerWrite(f,{...input,confirmed:false}),400,'TWITCH_EXTRA_CONFIRMATION_REQUIRED');await result(await powerWrite(f,{...input,expectedBroadcasterId:'100'}),409,'TWITCH_EXTRA_CONNECTION_CHANGED');await result(await powerWrite(f,{...input,expectedConnectionId:'link-100'}),409,'TWITCH_EXTRA_CONNECTION_CHANGED');await result(await powerWrite(f,{...input,expectedConnectionId:null}),400,'TWITCH_EXTRA_INVALID_REQUEST');
+ for(const key of ['broadcaster_id','siteId','userId','appId'])await result(await powerWrite(f,{...input,[key]:'100'}),400,'TWITCH_EXTRA_INVALID_REQUEST');
+ for(const bad of [{...input,settings:{...input.settings,bits:9}},{...input,settings:{...input.settings,title:'a'.repeat(46)}},{...input,settings:{...input.settings,prompt:'a'.repeat(201)}},{...input,settings:{...input.settings,backgroundColor:'https://evil'}},{...input,settings:{...input.settings,cooldownSeconds:604801}},{...input,settings:{...input.settings,userInputRequired:true}},{...input,settings:input.expected}])await result(await powerWrite(f,bad),400,'TWITCH_EXTRA_INVALID_REQUEST');
+ await result(await powerWrite(f,input,{headers:{Origin:OA}}),403);await result(await powerWrite(f,input,{actor:'a'}),401);await result(await powerWrite(f,input,{actor:'viewer'}),403);await result(await powerWrite(f,input,{origin:OA}),401);
+ setOwnReadScopes(f,['bits:read']);await result(await powerWrite(f,input),403,'TWITCH_EXTRA_SCOPE_REQUIRED');await result(await f.route(powerRead),403,'TWITCH_EXTRA_SCOPE_REQUIRED');setOwnReadScopes(f,[powerScope]);
+ assert.equal(f.calls.length,0);assert.equal(f.audit().length,0);
+ await result(await powerWrite(f,{...input,expected:powerSettings('stale')}),409,'TWITCH_EXTRA_CONFLICT');await result(await powerWrite(f,{...input,id:'external-power'}),404,'TWITCH_EXTRA_NOT_FOUND');
+ await result(await powerWrite(f,{action:'create',settings:powerSettings('external 101')}),409,'TWITCH_EXTRA_CONFLICT');
+ f.mode('duplicate-power');await result(await f.route(powerRead),502,'TWITCH_EXTRA_INVALID_RESPONSE');f.mode('foreign');await result(await f.route(powerRead),502,'TWITCH_EXTRA_INVALID_RESPONSE');f.mode('power-denied');assert.doesNotMatch(JSON.stringify(await result(await f.route(powerRead),403,'TWITCH_EXTRA_FORBIDDEN')),/PRIVATE_POWER_TOKEN/);f.mode('ok');
+ f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await powerWrite(f,input),403);f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");f.auditHook(()=>{f.env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='disabled';});await result(await powerWrite(f,input),403,'SITE_FEATURE_UNAVAILABLE');f.env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='enabled';assert.equal(f.effects().length,0);
+ f.mode('lost');await result(await powerWrite(f,input),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,1);f.mode('ok');f.writeHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await powerWrite(f,input),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,2);
 });

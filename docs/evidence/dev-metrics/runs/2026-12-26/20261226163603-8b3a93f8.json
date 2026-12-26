@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226163603-8b3a93f8",
+  "task": "INT-011-TWITCH-POWER-UPS",
+  "trigger": "manual",
+  "started_at": "2026-12-26T16:36:03.527Z",
+  "finished_at": "2026-12-26T16:37:46.000Z",
+  "wall_seconds": 102,
+  "paused_seconds": 0,
+  "measured_seconds": 102,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Power-ups integration candidate, full local tests passed; release pending",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-power-ups.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "ea0cb7a2407a670a1df517e7c53f320787e55f02",
+  "finished_revision": "ea0cb7a2407a670a1df517e7c53f320787e55f02",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

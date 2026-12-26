@@ -42,7 +42,7 @@ export function managedCommandBindingMatches(env:ManagedCommandEnv,r:Pick<Manage
 }
 /** One allowlist for activation, durable decoding and dispatch. Stream
  * evidence is resolved only after durable admission and fenced before send. */
-const MANAGED_COMMAND_VARIABLES=new Set(["user.display_name","user.roles","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.uptime","stream.uptime_human"]);
+const MANAGED_COMMAND_VARIABLES=new Set(["user.display_name","user.roles","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human"]);
 export type ManagedDraftIssue=Readonly<{kind:"command"|"timer"|"flow"|"configuration";id?:string;reasons:readonly string[]}>;
 function commandReasons(command:ChatbotCommand,loyaltyEnabled=false,costCommands=false):string[]{
  if(!command.enabled)return [];
@@ -57,7 +57,7 @@ function commandReasons(command:ChatbotCommand,loyaltyEnabled=false,costCommands
 export function managedCommandSupported(command:ChatbotCommand,loyaltyEnabled=false,costCommands=false):boolean{return commandReasons(command,loyaltyEnabled,costCommands).length===0;}
 export function managedCommandNeedsStream(command:ChatbotCommand):boolean{
  const names=chatbotTemplateVariableNames(command.template);
- return command.availability!=="always"||names.has("stream.game")||names.has("stream.uptime")||names.has("stream.uptime_human");
+ return command.availability!=="always"||names.has("stream.game")||names.has("stream.title")||names.has("stream.category_id")||names.has("stream.uptime")||names.has("stream.uptime_human");
 }
 /** One shared policy for the read-only compatibility report and the write gate.
  * Return only draft item IDs and fixed reason codes, never response text, tokens

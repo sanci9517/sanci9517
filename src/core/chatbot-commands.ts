@@ -7,6 +7,7 @@
  * recheck the active revision, deduplication, cooldown, budget, kill switch and
  * point reservation before creating an outbox entry.
  */
+import {exactChatbotStreamTitle} from "./chatbot-stream-title";
 import {normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,checkCommandArgumentPolicy,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
 const MAX_COMMANDS = 200;
 const MAX_ALIASES = 10;
@@ -87,7 +88,7 @@ export type ChatbotCommandEvent = {
 };
 
 type ProvidedVariableName =
-  | "channel.name" | "stream.game" | "stream.uptime" | "site.url"
+  | "channel.name" | "stream.game" | "stream.title" | "stream.category_id" | "stream.uptime" | "site.url"
   | "command.count" | "schedule.next" | "random.choice" | "random.dice";
 export type ChatbotTemplateVariables = Partial<Record<ProvidedVariableName, string | number>>;
 
@@ -132,7 +133,7 @@ export type ChatbotDecision =
 const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
-  "user.display_name", "user.roles", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.uptime", "stream.uptime_human",
+  "user.display_name", "user.roles", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human",
   "site.url", "points.balance", "command.count", "schedule.next", "random.choice", "random.dice"
 ]);
 
@@ -271,7 +272,7 @@ export function sampleChatbotEntertainmentVariables(parsed:ChatbotParsedCommand,
 /** A deterministic, explicitly synthetic preview. Never pass these examples to live commands. */
 export function simulationChatbotVariables(liveStatus: ChatbotDecisionContext["liveStatus"]): ChatbotTemplateVariables {
   return { "channel.name": "TesztCsatorna", "site.url": "https://example.test/", "command.count": 3, "schedule.next": "2030. 01. 05. 18:00 (Budapest) · Tesztadás",
-    ...(liveStatus === "live" ? { "stream.game": "Tesztjáték", "stream.uptime": 5400 } : {}) };
+    ...(liveStatus === "live" ? { "stream.game": "Tesztjáték", "stream.title": "Tesztadás címe", "stream.category_id": "123", "stream.uptime": 5400 } : {}) };
 }
 
 function readRoleList(value: unknown): ChatbotRole[] | null {
@@ -459,6 +460,8 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
     return [hours?hours+" óra":"",minutes?minutes+" perc":"",seconds||!hours&&!minutes?seconds+" mp":""].filter(Boolean).join(" ");
   }
   const value = variables && Object.hasOwn(variables, name) ? variables[name as ProvidedVariableName] : undefined;
+  if (name === "stream.title") return ctx.liveStatus === "live" ? exactChatbotStreamTitle(value) : null;
+  if (name === "stream.category_id") return ctx.liveStatus === "live" && typeof value === "string" && /^[1-9]\d{0,31}$/u.test(value) ? value : null;
   if (name === "random.dice") return intInRange(value,1,6) ? String(value) : null;
   if (name === "command.count" || name === "stream.uptime") {
     return intInRange(value, 0, Number.MAX_SAFE_INTEGER) ? String(value) : null;
