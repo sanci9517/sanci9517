@@ -403,7 +403,7 @@
     "src/core/twitch-managed-bot-registration-store.ts": "9a2db06dd6557ca12b719d0b677368bc38bdf5c69c658d7cb05dd8cf6e6fc69a",
     "src/core/twitch-managed-bot-renewal.ts": "09ffca771dcbb29e6793eefc7c4297c93bfc88dbd04aa11a72ee6ba741f39bd1",
     "src/core/twitch-managed-bot-stream-rules.ts": "263c7167cb04d448ff6937f4b364bf3dfcf37ee3e695fab2edb6bcd8ec8e0b9e",
-    "src/core/twitch-managed-bot-stream-runtime.ts": "59fd981c71d26135de1891f77842077937a6ba5c2e88bca870406c3e14fae10f",
+    "src/core/twitch-managed-bot-stream-runtime.ts": "67349da1f17aab7156534fb98b55147a199d70f06a32dfe7ba72d0c3605c5302",
     "src/core/twitch-managed-bot-tenant-cron.ts": "a27077f81f2fc602ec99824ee556574c717441a877ce8417aa5f3d835a71442b",
     "src/core/twitch-managed-bot-tenant-policy.ts": "cb46a12cb73d882b7920ebddb843e89582141ab11367b650436d6b8efa40fb88",
     "src/core/twitch-managed-bot-timer-activity.ts": "f809eaffffb430ac477671a6ca7077744799c555289adcaba1d561a88a11e09e",
