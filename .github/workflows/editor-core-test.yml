@@ -156,10 +156,6 @@ jobs:
         timeout-minutes: 18
         run: python3 .github/workflows/scripts/run-editor-layout-shard-part.py --shard ${{ matrix.shard }}
 
-      - name: Test native and provider interaction states with isolated Creator accounts
-        if: matrix.shard == 11
-        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/creator-native-interaction-states.test.mjs tests/browser/creator-native-live-states.test.mjs tests/browser/creator-native-youtube-states.test.mjs tests/browser/creator-page-view-transition.test.mjs tests/browser/creator-container-responsive.test.mjs tests/browser/creator-site-motion-policy.test.mjs tests/browser/sanci-route-arrival.test.mjs tests/browser/creator-overlay-motion.test.mjs tests/browser/creator-lottie-vector.test.mjs tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs tests/browser/editor-sticky-motion-release.test.js tests/browser/creator-sticky-release.test.mjs tests/browser/editor-native-motion-budget.test.js tests/browser/preview-performance-runtime.test.js
-
       - name: Install additional motion acceptance browsers
         if: matrix.shard == 14
         run: npx playwright install --with-deps firefox webkit
@@ -183,6 +179,54 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: editor-layout-screenshots-shard-${{ matrix.shard }}
+          path: |
+            /tmp/editor-issue42-*.png
+            /tmp/editor-general-fields-ime-*.png
+            /tmp/creator-ux-p0-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  creator-interaction-regressions:
+    name: Creator interaction and motion regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify the Workerd Linux package lock integrity
+        run: node tests/workerd-linux-optional-lock.test.js
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chromium for browser regressions
+        run: |
+          npx playwright install chromium
+          node --input-type=module -e "import {chromium} from 'playwright'; const browser=await chromium.launch({headless:true,args:['--no-sandbox']}); const page=await browser.newPage(); await page.goto('data:text/html,<title>ok</title>'); if(await page.title()!=='ok')process.exitCode=1; await browser.close();"
+
+      - name: Test native and provider interaction states with isolated Creator accounts
+        timeout-minutes: 18
+        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/creator-native-interaction-states.test.mjs tests/browser/creator-native-live-states.test.mjs tests/browser/creator-native-youtube-states.test.mjs tests/browser/creator-page-view-transition.test.mjs tests/browser/creator-container-responsive.test.mjs tests/browser/creator-site-motion-policy.test.mjs tests/browser/sanci-route-arrival.test.mjs tests/browser/creator-overlay-motion.test.mjs tests/browser/creator-lottie-vector.test.mjs tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs tests/browser/editor-sticky-motion-release.test.js tests/browser/creator-sticky-release.test.mjs tests/browser/editor-native-motion-budget.test.js tests/browser/preview-performance-runtime.test.js
+
+      - name: Upload Creator interaction screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: creator-interaction-screenshots
           path: |
             /tmp/editor-issue42-*.png
             /tmp/editor-general-fields-ime-*.png

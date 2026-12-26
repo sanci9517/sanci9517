@@ -32,6 +32,23 @@ test("Editor layout browser coverage runs in sixteen coverage-checked parallel s
   assert.match(uploadStep, /if: failure\(\)/);
   assert.match(uploadStep, /name: editor-layout-screenshots-shard-\$\{\{ matrix\.shard \}\}/);
   assert.match(uploadStep, /retention-days: 7/);
+  assert.doesNotMatch(matrixJob, /Test native and provider interaction states with isolated Creator accounts/,
+    "the long independent Creator suite no longer serializes behind a layout shard");
+});
+
+test("the isolated Creator interaction suite runs in its own bounded parallel job", () => {
+  const job = editorWorkflow.match(/  creator-interaction-regressions:\n([\s\S]*?)(?=\n  [a-z0-9_-]+:\n|$)/)?.[1];
+
+  assert.ok(job, "the isolated Creator browser suite has an independent runner");
+  assert.match(job, /timeout-minutes: 25/);
+  assert.match(job, /- name: Test native and provider interaction states with isolated Creator accounts/);
+  assert.match(job, /timeout-minutes: 18/);
+  assert.match(job, /tests\/browser\/creator-native-interaction-states\.test\.mjs/);
+  assert.match(job, /tests\/browser\/rive-vector-runtime\.test\.mjs/);
+  assert.match(job, /tests\/browser\/preview-performance-runtime\.test\.js/);
+  assert.match(job, /if: failure\(\)/);
+  assert.match(job, /name: creator-interaction-screenshots/);
+  assert.match(job, /retention-days: 7/);
 });
 
 test("the exhaustive PARTIAL Inspector matrix partitions every eligible type exactly once", () => {
@@ -47,7 +64,7 @@ test("the exhaustive PARTIAL Inspector matrix partitions every eligible type exa
 });
 
 test("Editor CI caches npm packages and the lockfile-matched Playwright Chromium", () => {
-  for (const jobName of ["editor-core", "editor-layout"]) {
+  for (const jobName of ["editor-core", "editor-layout", "creator-interaction-regressions"]) {
     const job = editorWorkflow.match(new RegExp(`  ${jobName}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9_-]+:\\n|$)`))?.[1];
     assert.ok(job, `${jobName} remains a workflow job`);
 
