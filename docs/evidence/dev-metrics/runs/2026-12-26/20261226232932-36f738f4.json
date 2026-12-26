@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226232932-36f738f4",
+  "task": "chatbot-self-followage",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T23:29:32.147Z",
+  "finished_at": "2026-12-26T23:31:58.365Z",
+  "wall_seconds": 146,
+  "paused_seconds": 0,
+  "measured_seconds": 146,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Initial exact candidate backend green; three legacy DOM fake tests exposed unsupported prepend; corrected label composition and targeted tests passed. Full exact rerun follows.",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-self-followage.md"
+  ],
+  "checks": "backend831 pass; initial browser 3 failed; focused corrected DOM3 pass",
+  "started_revision": "54d0557d838ea5186398b582d9ebd035acaa1223",
+  "finished_revision": "46fdd2a55680249a37341924f93156369ecdd44c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

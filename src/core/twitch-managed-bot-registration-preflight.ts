@@ -12,6 +12,7 @@ import { createManagedBotOperatorGrantStore } from "./twitch-managed-bot-operato
 import { verifyStoredManagedBotGrant } from "./twitch-managed-bot-renewal.ts";
 import type { ManagedRegistrationSnapshot, ManagedRegistrationGrant } from "./twitch-managed-bot-registration.ts";
 
+import {FOLLOW_AGE_SCOPE} from "./chatbot-followage";
 export type ManagedRegistrationPreflightEnv = Pick<Env,"DB"|"TWITCH_CLIENT_ID"|"TWITCH_CLIENT_SECRET"|"TWITCH_TOKEN_ENCRYPTION_KEY"|"TWITCH_MANAGED_BOT_ENABLED"|"TWITCH_MANAGED_BOT_SCHEMA_READY"|"TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE"|"TWITCH_MANAGED_BOT_USER_ID"|"TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY"> & {
   TWITCH_MANAGED_BOT_REGISTRATION_READY?:string;
   TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL?:string;
@@ -76,7 +77,7 @@ async function boundedJSON(response:Response):Promise<unknown>{
   finally{reader.releaseLock();}
   return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(data.subarray(0,length)));
 }
-type TenantValidation={code:"verified";scopes:readonly string[];roleScopes:readonly string[];expiresAt:number}|{code:"channel_grant_invalid"|"provider_unavailable"};
+type TenantValidation={code:"verified";scopes:readonly string[];roleScopes:readonly string[];followerScope:boolean;expiresAt:number}|{code:"channel_grant_invalid"|"provider_unavailable"};
 async function validateTenant(token:string,clientId:string,channelId:string,fetcher:typeof fetch,now:number):Promise<TenantValidation>{
   if(!TOKEN.test(token))return {code:"channel_grant_invalid"};
   try{
@@ -89,7 +90,7 @@ async function validateTenant(token:string,clientId:string,channelId:string,fetc
       typeof p.expires_in!=="number"||!Number.isSafeInteger(p.expires_in)||p.expires_in<=60||p.expires_in>MAX_TTL_SECONDS)return {code:"channel_grant_invalid"};
     // Only the relevant granted scope goes into this registration proof;
     // unrelated channel permissions are not required or copied.
-    return {code:"verified",scopes:Object.freeze([TWITCH_CHATBOT_CHANNEL_SCOPE]),roleScopes:Object.freeze(grants.filter(s=>s===TWITCH_MODERATOR_MANAGE_SCOPE||s===TWITCH_MODERATOR_READ_SCOPE)),expiresAt:now+p.expires_in*1000};
+    return {code:"verified",scopes:Object.freeze([TWITCH_CHATBOT_CHANNEL_SCOPE]),roleScopes:Object.freeze(grants.filter(s=>s===TWITCH_MODERATOR_MANAGE_SCOPE||s===TWITCH_MODERATOR_READ_SCOPE)),followerScope:grants.includes(FOLLOW_AGE_SCOPE),expiresAt:now+p.expires_in*1000};
   }catch{return {code:"provider_unavailable"};}
 }
 /** Snapshot + short-lived provider proof for the current trusted generations.
@@ -97,7 +98,10 @@ async function validateTenant(token:string,clientId:string,channelId:string,fetc
  * No browser-provided origin, identity, generation, token or scope is used.
  */
 type ManagedModeratorProof=Readonly<{clientId:string;channelId:string;botId:string;accessToken:string;canRead:boolean;canGrant:boolean;stillCurrent:()=>Promise<boolean>}>;
-async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch,now:number,onModeratorProof?:(proof:ManagedModeratorProof)=>void):Promise<ManagedRegistrationPreflightResult>{
+export type ManagedFollowerProof=Readonly<{siteId:string;clientId:string;channelId:string;connectionId:string;accessToken:string;stillCurrent:()=>Promise<boolean>}>;
+const trustedFollowerProofs=new WeakSet<ManagedFollowerProof>();
+export const isManagedFollowerProof=(proof:unknown):proof is ManagedFollowerProof=>!!proof&&typeof proof==="object"&&trustedFollowerProofs.has(proof as ManagedFollowerProof);
+async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch,now:number,onModeratorProof?:(proof:ManagedModeratorProof)=>void,onFollowerProof?:(proof:ManagedFollowerProof)=>void):Promise<ManagedRegistrationPreflightResult>{
   const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
   if(env.TWITCH_MANAGED_BOT_ENABLED!=="enabled"||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE!=="d1"||env.TWITCH_MANAGED_BOT_REGISTRATION_READY!=="enabled")return failure("disabled");
   if(!clock(now)||!id(siteId,SITE)||!id(env.TWITCH_CLIENT_ID,SITE)||!id(env.TWITCH_CLIENT_SECRET,TOKEN)||!id(env.TWITCH_MANAGED_BOT_USER_ID,USER)||
@@ -140,7 +144,7 @@ async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPrefl
   const fence=Object.freeze({siteId,channelConnectionId:channel.connectionId,channelUserId:channel.channelUserId,channelGeneration:channel.generation,operatorGeneration:op.generation,botUserId,clientId,callback:canonicalCallback});
   const snapshot:ManagedRegistrationSnapshot=Object.freeze({...fence,enabled:true,channelConnected:true,conflict:false});
   const grant:ManagedRegistrationGrant=Object.freeze({...fence,validatedAtMs,expiresAtMs,channelScopes:tenant.scopes,botScopes:op.botScopes});
-  if(onModeratorProof){
+  if(onModeratorProof||onFollowerProof){
     const checkOperatorCurrent=operator.checkCurrent;
     const local=localScopes(row.scopesJson)??[];
     const has=(scope:string)=>local.includes(scope)&&tenant.roleScopes.includes(scope);
@@ -153,7 +157,11 @@ async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPrefl
         return Boolean(latestRow&&rowEquals(row,latestRow)&&validTenant(latestRow,at)&&await checkOperatorCurrent()==="current");
       }catch{return false;}
     };
-    onModeratorProof(Object.freeze({clientId,channelId:channel.channelUserId,botId:botUserId,accessToken:tenantToken,canRead,canGrant,stillCurrent}));
+    onModeratorProof?.(Object.freeze({clientId,channelId:channel.channelUserId,botId:botUserId,accessToken:tenantToken,canRead,canGrant,stillCurrent}));
+    if(onFollowerProof&&local.includes(FOLLOW_AGE_SCOPE)&&tenant.followerScope){
+      const proof=Object.freeze({siteId,clientId,channelId:channel.channelUserId,connectionId:channel.connectionId,accessToken:tenantToken,stillCurrent});
+      trustedFollowerProofs.add(proof);onFollowerProof(proof);
+    }
   }
   return Object.freeze({ok:true,active:false,snapshot,grant});
 }
@@ -170,4 +178,14 @@ export async function readManagedModeratorProof(env:ManagedRegistrationPreflight
   const result=await assembleManagedRegistrationPreflight(env,siteId,fetcher,now,value=>{proof=value;});
   if(!result.ok)return result;
   return proof?Object.freeze({ok:true,proof}):Object.freeze({ok:false,code:"storage_unavailable"});
+}
+
+/** Separate narrowly scoped, server-only broadcaster proof for a signed
+ * viewer's self-followage command. No unrelated scopes/token exported by
+ * ordinary preflight; both local and provider follower grant must match. */
+export async function readManagedFollowerProof(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch=fetch,now=Date.now()):Promise<Readonly<{ok:false;code:FailureCode}>|Readonly<{ok:true;preflight:Extract<ManagedRegistrationPreflightResult,{ok:true}>;proof:ManagedFollowerProof}>>{
+ let proof:ManagedFollowerProof|undefined;
+ const result=await assembleManagedRegistrationPreflight(env,siteId,fetcher,now,undefined,value=>{proof=value;});
+ if(!result.ok)return result;
+ return proof?Object.freeze({ok:true,preflight:result,proof}):Object.freeze({ok:false,code:"channel_grant_invalid"});
 }

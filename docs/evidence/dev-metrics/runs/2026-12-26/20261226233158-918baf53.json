@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226233158-918baf53",
+  "task": "chatbot-self-followage-final",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T23:31:58.499Z",
+  "finished_at": "2026-12-26T23:41:06.791Z",
+  "wall_seconds": 548,
+  "paused_seconds": 0,
+  "measured_seconds": 548,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Corrected self-followage exact source passed all local tests; independent Editor advanced branch, coordinate before publication.",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-self-followage.md"
+  ],
+  "checks": "backend831; Workerd18; Chromium168+5; WEB013169; TypeScript; gate; dryrun; plan22; trace396 PASS",
+  "started_revision": "46fdd2a55680249a37341924f93156369ecdd44c",
+  "finished_revision": "46fdd2a55680249a37341924f93156369ecdd44c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

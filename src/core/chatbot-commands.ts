@@ -10,6 +10,7 @@
 import {CHATBOT_COMMAND_CLOCK_VARIABLES,chatbotCommandClockVariable,resolveChatbotCommandClock} from "./chatbot-command-clock";
 import {CHATBOT_CALCULATION_VARIABLES,isChatbotCalculationVariable,chatbotRandomRange,renderChatbotCalculation} from "./chatbot-calculations";
 import {exactChatbotStreamTitle} from "./chatbot-stream-title";
+import {SELF_FOLLOW_AGE_VARIABLE,formatSelfFollowAge} from "./chatbot-followage";
 import {CHATBOT_TEMPORAL_VARIABLES,normalizeChatbotTimeTarget,renderChatbotTemporal,commandPositionalDefault,normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,checkCommandArgumentPolicy,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
 const MAX_COMMANDS = 200;
 const MAX_ALIASES = 10;
@@ -63,6 +64,8 @@ export type ChatbotCommand = {
   counterMutation?: {counterId:string;operation:"add"|"sub"|"set"|"reset";argument:number|null;confirmed:true};
   /** Optional canonical UTC target for event-local time.until/time.since. */
   timeTarget?:string;
+  /** Explicit self-only follow duration disclosure on an individually configured reply. */
+  followAgeDisclosure?:true;
 };
 export type ChatbotConfig = {
   siteId: string;
@@ -106,7 +109,7 @@ export function chatbotPublicAggregateVariables(names:ReadonlySet<string>):Chatb
 
 type ProvidedVariableName =
   | "channel.name" | "stream.game" | "stream.title" | "stream.category_id" | "stream.uptime" | "site.url"
-  | "command.count" | "schedule.next" | "random.choice" | "random.dice" | "random.number" | ChatbotPublicAggregateVariable | "counter.value";
+  | "command.count" | "schedule.next" | "random.choice" | "random.dice" | "random.number" | ChatbotPublicAggregateVariable | "counter.value" | "user.follow_age";
 export type ChatbotTemplateVariables = Partial<Record<ProvidedVariableName, string | number>>;
 
 export type ChatbotDecisionContext = {
@@ -123,7 +126,7 @@ export type ChatbotParsedCommand = { trigger: string; args: string[]; argsText: 
 /** The policy is rechecked in canonical evaluation; callers can reject an
  * invalid input earlier without resolving any provider-dependent variables. */
 export function checkChatbotCommandArgumentPolicy(command:ChatbotCommand,parsed:ChatbotParsedCommand):boolean{
- return command.argumentPolicy===undefined||checkCommandArgumentPolicy(command.argumentPolicy,parsed.argsText).ok;
+ return (!command.followAgeDisclosure||parsed.argsText==="")&&(command.argumentPolicy===undefined||checkCommandArgumentPolicy(command.argumentPolicy,parsed.argsText).ok);
 }
 
 
@@ -150,7 +153,7 @@ export type ChatbotDecision =
 const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
-  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES, ...CHATBOT_TEMPORAL_VARIABLES, ...CHATBOT_PUBLIC_AGGREGATE_VARIABLES, "counter.value",
+  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES, ...CHATBOT_TEMPORAL_VARIABLES, ...CHATBOT_PUBLIC_AGGREGATE_VARIABLES, "counter.value",SELF_FOLLOW_AGE_VARIABLE,
   "user.display_name", "user.roles", "user.login", "user.id", "channel.id", "command.invoked", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human",
   "site.url", "points.balance", "command.count", "commands.public", "schedule.next", "random.choice", "random.dice"
 ]);
@@ -159,7 +162,7 @@ const KNOWN_VARIABLES = new Set([
  * tags, action bindings, roles, points data, provider credentials or drafts. */
 export function projectPublicChatbotCommands(config:ChatbotConfig){
  if(!config.enabled)return [];
- return config.commands.filter(c=>c.publicListed===true&&c.enabled&&c.pointsCost===0&&c.actionRef===null&&
+ return config.commands.filter(c=>c.publicListed===true&&!c.followAgeDisclosure&&c.enabled&&c.pointsCost===0&&c.actionRef===null&&
   c.template!==null&&(c.replyMode==="chat"||c.replyMode==="reply")&&!c.roles.ownerBypass&&
   !c.roles.anyOf.length&&!c.roles.allOf.length&&!c.roles.noneOf.length)
   .map(c=>({name:config.prefix+c.trigger,aliases:c.aliases.map(a=>config.prefix+a),
@@ -319,7 +322,7 @@ export function sampleChatbotEntertainmentVariables(parsed:ChatbotParsedCommand,
 }
 /** A deterministic, explicitly synthetic preview. Never pass these examples to live commands. */
 export function simulationChatbotVariables(liveStatus: ChatbotDecisionContext["liveStatus"]): ChatbotTemplateVariables {
-  return { "channel.name": "TesztCsatorna", "channel.followers": 1234, "channel.subscribers": 56, "counter.value": 7, "site.url": "https://example.test/", "command.count": 3, "schedule.next": "2030. 01. 05. 18:00 (Budapest) · Tesztadás",
+  return { "channel.name": "TesztCsatorna", "channel.followers": 1234, "channel.subscribers": 56, "counter.value": 7, "user.follow_age":259200, "site.url": "https://example.test/", "command.count": 3, "schedule.next": "2030. 01. 05. 18:00 (Budapest) · Tesztadás",
     ...(liveStatus === "live" ? { "stream.game": "Tesztjáték", "stream.title": "Tesztadás címe", "stream.category_id": "123", "stream.uptime": 5400 } : {}) };
 }
 
@@ -346,7 +349,7 @@ function readTags(value: unknown): string[] | null {
 const CONFIG_KEYS = ["siteId", "platform", "channelId", "botUserId", "revision", "enabled", "prefix", "automationUserIds", "commands"];
 const COMMAND_KEYS = [
   "id", "trigger", "aliases", "category", "tags", "enabled", "availability", "roles",
-  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed", "counterBinding", "counterMutation", "timeTarget"
+  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed", "counterBinding", "counterMutation", "timeTarget", "followAgeDisclosure"
 ];
 
 /**
@@ -464,6 +467,8 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         aliases.length!==0||!trigger||chatbotSubcommand(trigger)||!roles||roles.ownerBypass||roles.anyOf.length!==1||roles.anyOf[0]!=="owner"||roles.allOf.length||roles.noneOf.length)fail("INVALID_COUNTER_MUTATION",path+".counterMutation");
       else counterMutation={counterId:m.counterId as string,operation:m.operation as "add"|"sub"|"set"|"reset",argument:m.argument as number|null,confirmed:true};
     }
+    const followNames=chatbotTemplateVariableNames(template),followAge=followNames.has(SELF_FOLLOW_AGE_VARIABLE);
+    if((followAge||item.followAgeDisclosure!==undefined)&&(!followAge||item.followAgeDisclosure!==true||followNames.size!==1||pointsCost!==0||actionRef!==null||replyMode!=="reply"||availability!=="always"||item.publicListed===true||item.argumentPolicy!==undefined||counterBinding||counterMutation||item.timeTarget!==undefined||!trigger||chatbotSubcommand(trigger)||aliases.length!==0||globalCooldownSeconds===null||globalCooldownSeconds<10||userCooldownSeconds===null||userCooldownSeconds<60))fail("INVALID_SELF_FOLLOWAGE_DISCLOSURE",path+".followAgeDisclosure");
     const temporalNames=chatbotTemplateVariableNames(template);
     const needsTemporal=CHATBOT_TEMPORAL_VARIABLES.some(name=>temporalNames.has(name));
     const timeTarget=item.timeTarget===undefined?undefined:normalizeChatbotTimeTarget(item.timeTarget);
@@ -477,7 +482,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         id: id!, trigger: trigger!, aliases, category: category!, tags: tags!, enabled: item.enabled !== false,
         availability: availability as ChatbotAvailability, roles: roles!,
         globalCooldownSeconds: globalCooldownSeconds!, userCooldownSeconds: userCooldownSeconds!, pointsCost: pointsCost!,
-        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{}), ...(counterBinding?{counterBinding}:{}), ...(counterMutation?{counterMutation}:{}), ...(timeTarget?{timeTarget}:{})
+        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{}), ...(counterBinding?{counterBinding}:{}), ...(counterMutation?{counterMutation}:{}), ...(timeTarget?{timeTarget}:{}), ...(followAge?{followAgeDisclosure:true as const}:{})
       });
     }
   }
@@ -543,6 +548,7 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
   if (name === "random.dice") return intInRange(value,1,6) ? String(value) : null;
   if (name === "random.number") {const range=chatbotRandomRange(parsed.argsText);return range&&intInRange(value,range.min,range.max)?String(value):null;}
   if(isChatbotCalculationVariable(name))return renderChatbotCalculation(name,parsed.argsText);
+  if(name===SELF_FOLLOW_AGE_VARIABLE)return formatSelfFollowAge(value);
   if(name==="counter.value")return intInRange(value,-1000000000,1000000000)?String(value):null;
   if(name==="channel.followers"||name==="channel.subscribers")return intInRange(value,0,Number.MAX_SAFE_INTEGER)?String(value):null;
   if (name === "command.count" || name === "stream.uptime") {

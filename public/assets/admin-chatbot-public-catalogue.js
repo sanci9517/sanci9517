@@ -4,7 +4,7 @@
  "use strict";
  const name=/^[A-Za-z0-9_-]{1,32}(?: [A-Za-z0-9_-]{1,32})?$/u, id=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u;
  const rolesEmpty=r=>r==null||typeof r==="object"&&!Array.isArray(r)&&r.ownerBypass!==true&&["anyOf","allOf","noneOf"].every(k=>r[k]===undefined||Array.isArray(r[k])&&r[k].length===0);
- function eligible(c){return c&&typeof c.id==="string"&&id.test(c.id)&&typeof c.trigger==="string"&&name.test(c.trigger)&&c.enabled===true&&!c.counterBinding&&(c.pointsCost??0)===0&&c.actionRef==null&&["chat","reply"].includes(c.replyMode??"chat")&&typeof c.template==="string"&&rolesEmpty(c.roles);}
+ function eligible(c){return c&&typeof c.id==="string"&&id.test(c.id)&&typeof c.trigger==="string"&&name.test(c.trigger)&&c.enabled===true&&!c.counterBinding&&!c.counterMutation&&!c.followAgeDisclosure&&(c.pointsCost??0)===0&&c.actionRef==null&&["chat","reply"].includes(c.replyMode??"chat")&&typeof c.template==="string"&&rolesEmpty(c.roles);}
  function mount(host,{context,readDraft,apply,notify}){
   if(!host)return null;
   const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};

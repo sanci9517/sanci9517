@@ -29,7 +29,7 @@ test("variable picker inserts at remembered selection, keeps other commands unto
  const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
  const card=page.locator(".command-card").first(),reply=card.getByLabel("Válasz",{exact:true}),picker=card.locator(".command-variables");
  assert.equal(await page.locator("#named-counter-panel").count(),1);assert.equal(calls.includes("named-counters"),false);
- await card.locator(".v3-command-open").click();await picker.locator("summary").click();assert.equal(await picker.getByLabel("Válaszba illeszthető adat").locator("option").count(),51);
+ await card.locator(".v3-command-open").click();await picker.locator("summary").click();assert.equal(await picker.getByLabel("Válaszba illeszthető adat").locator("option").count(),52);
  await reply.focus();await reply.evaluate(el=>el.setSelectionRange(6,9));await picker.getByRole("button",{name:"Beillesztés a kurzorhoz"}).click();
  assert.equal(await reply.inputValue(),"Szia, {{user.display_name}}!");assert.equal((await parse()).commands[0].template,"Szia, {{user.display_name}}!");assert.deepEqual((await parse()).commands[1],initial[1]);assert.match(await picker.locator(".command-variable-example").textContent(),/Szia, TesztNéző!/);
  await reply.fill("Most: ");await picker.getByLabel("Válaszba illeszthető adat").selectOption("stream.game");await picker.getByRole("button",{name:"Beillesztés a kurzorhoz"}).click();assert.equal((await parse()).commands[0].template,"Most: {{stream.game}}");assert.match(await picker.locator(".command-variable-example").textContent(),/Tesztjáték/);
@@ -83,5 +83,19 @@ test("fixed UTC countdown target is a disabled local draft with exact event-cloc
  await panel.locator("summary").click();await panel.getByLabel("Rögzített célidő UTC").fill("2026-03-30T01:30");
  await panel.getByRole("button",{name:"Célidő alkalmazása a piszkozatban"}).click();
  const d=await parse();assert.equal(d.commands[1].timeTarget,"2026-03-30T01:30:00Z");assert.equal(d.commands[1].enabled,false);assert.equal(d.commands[1].template,"Hátra: {{time.until}}");assert.deepEqual(d.commands[0],initial[0]);
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+
+test("self-followage panel requires explicit disclosure, creates disabled local draft, cannot duplicate or list",async t=>{
+ const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const card=page.locator(".command-card").last();await card.locator(".v3-command-open").click();
+ const panel=card.locator(".command-follow-age");await panel.evaluate(n=>n.addEventListener("toggle",e=>e.stopImmediatePropagation(),true));await panel.locator("summary").click();
+ const apply=panel.getByRole("button",{name:"Saját követési idő parancs alkalmazása"});assert.equal(await apply.isDisabled(),true);
+ await panel.getByLabel("Engedélyezem a kérdező saját követési időtartamának chatbeli megjelenítését.").check();
+ await apply.click();const d=await parse();assert.equal(d.commands[1].followAgeDisclosure,true);assert.equal(d.commands[1].enabled,false);assert.equal(d.commands[1].template,"Követési időd: {{user.follow_age}}");assert.equal(d.commands[1].replyMode,"reply");assert.deepEqual(d.commands[0],initial[0]);
+ assert.equal(await card.getByRole("checkbox",{name:"Nyilvános parancslistában szerepelhet"}).isDisabled(),true);
+ await card.locator(".command-duplicate").click();assert.equal((await parse()).commands.length,2);
+ await panel.locator("summary").click();await panel.getByRole("button",{name:"Követési idő engedély eltávolítása"}).click();
+ const cleared=await parse();assert.equal(cleared.commands[1].followAgeDisclosure,undefined);assert.equal(cleared.commands[1].enabled,false);
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });

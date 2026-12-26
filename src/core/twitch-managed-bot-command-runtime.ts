@@ -9,6 +9,8 @@ import {chatbotPublicAggregateVariables} from "./chatbot-commands";
  * At-most-once deliberately means a crash before or during dispatch may
  * lose a reply; no raw message inbox, private bot row or automatic replay.
  */
+import {readManagedSelfFollowAge,selfFollowAgeLocalReady,selfFollowAgeEvidenceValid} from "./twitch-managed-bot-followage";
+import {readManagedFollowerProof} from "./twitch-managed-bot-registration-preflight";
 import {resolveManagedWelcome,MANAGED_WELCOME_RECEIPT_ID,MANAGED_WELCOME_GLOBAL_COOLDOWN_SECONDS,MANAGED_WELCOME_USER_COOLDOWN_SECONDS} from "./twitch-managed-bot-welcome";
 import {managedCommunityQueueFlag,managedCommunityQueueTarget,formatManagedCommunityQueue,type ManagedCommunityFlags} from "./twitch-managed-bot-community-capability";
 import {readTargetedCommunityQueue} from "./community-participation";
@@ -149,6 +151,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   if(command.counterMutation&&(!mutationTarget||!namedCounterMutationFlag(env,siteId)||event.userId!==event.channelId||parsed.argsText!==""))return blocked("ignored");
   const paid=command.pointsCost>0;
   const needsNamedCounter=!!command.counterBinding;
+  const needsFollowAge=command.followAgeDisclosure===true;
+  if(needsFollowAge&&(parsed.argsText!==""||!await selfFollowAgeLocalReady(env,siteId,event.channelId,registration.channelConnectionId,actualNow())))return blocked("ignored");
   if(needsNamedCounter&&(!namedCounterCommandReady(env,siteId)||!namedCounterCommandTarget(command)))return blocked("ignored");
   if(!managedCommandSupported(command,!!active.loyalty&&managedLoyaltyReady(env),active.costCommands)||paid&&(!active.costCommands||!managedCostCommandEpochOriginal(active)||!await managedCostCommandsReady(env)))return blocked("ignored");
   // This adapter is only the existing read-only context function's identity
@@ -164,6 +168,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   try{
     context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferStream:needsStream,deferPublicAggregates:true});
     if(needsNamedCounter)context.variables["counter.value"]=0;
+    if(needsFollowAge)context.variables["user.follow_age"]=0;
     const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream?(command.availability==="offline"?"offline":"live"):context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.title":"x","stream.category_id":"1","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(paid||context.names.has("points.balance")?{pointsBalance:command.pointsCost}:{})});
     if(preliminary.status!=="ready"||!preliminary.intent.message||(queue||mutationTarget?preliminary.intent.actionRef!==command.actionRef:!!preliminary.intent.actionRef)||preliminary.intent.pointsCost!==command.pointsCost)return blocked("ignored");
   }catch{return blocked("ignored");}
@@ -195,6 +200,10 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       if(mutationTarget&&(!mutationProof||!fresh()))return;
       const namedCounterEvidence=needsNamedCounter?await readNamedCounterCommandEvidence(env,siteId,command):undefined;
       if(needsNamedCounter){if(!namedCounterEvidence||!fresh())return;variables["counter.value"]=namedCounterEvidence.value;}
+      const followAgeProof=needsFollowAge?await readManagedFollowerProof(env,siteId,fetch,actualNow()):undefined;
+      if(needsFollowAge&&(!followAgeProof?.ok||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,followAgeProof.preflight.snapshot,followAgeProof.preflight.grant,actualNow())||!fresh()))return;
+      const followAgeEvidence=followAgeProof?.ok?await readManagedSelfFollowAge(followAgeProof.proof,event,command,fresh):undefined;
+      if(needsFollowAge){if(!selfFollowAgeEvidenceValid(followAgeEvidence,siteId,event.channelId,event.userId,event.messageId,registration.channelConnectionId)||!fresh())return;variables["user.follow_age"]=followAgeEvidence.seconds;}
       const needsPublicAggregates=chatbotPublicAggregateVariables(context.names).length>0;
       const publicAggregateEvidence=needsPublicAggregates?await readChatbotPublicAggregates(env,siteId,event.channelId,context.names,actualNow()):undefined;
       if(needsPublicAggregates){if(!publicAggregateEvidence||!fresh())return;Object.assign(variables,publicAggregateEvidence.values);}
@@ -217,7 +226,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const intent=decision.intent;let message=decision.intent.message;
       // No app token, provider validation or chat send on admission. The
       // exact current operator and tenant grants are checked after ACK.
-      const proof=await readManagedRegistrationPreflight(env,siteId,fetch,actualNow());
+      const proof=followAgeProof?.ok?followAgeProof.preflight:await readManagedRegistrationPreflight(env,siteId,fetch,actualNow());
       if(!proof.ok||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
       const appToken=await getTwitchBotAppToken(env);
       if(!fresh())return;
@@ -246,8 +255,9 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
         message=formatManagedCommunityQueue({operation:queue.operation,state});
       }else{
         if(queueProof)message=formatManagedCommunityQueue(queueProof);
-        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined,publicAggregateEvidence,namedCounterEvidence))return;
+        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined,publicAggregateEvidence,namedCounterEvidence,followAgeEvidence))return;
       }
+      if(needsFollowAge&&(!followAgeEvidence||!await followAgeEvidence.stillCurrent()))return;
       if(needsNamedCounter&&(!namedCounterCommandReady(env,siteId)||!namedCounterCommandEvidenceValid(namedCounterEvidence,siteId,command)))return;
       if(!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh())||!chatbotPublicAggregateEvidenceFresh(publicAggregateEvidence,context.names,siteId,event.channelId,actualNow()))return;
       status="uncertain";

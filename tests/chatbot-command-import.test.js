@@ -589,7 +589,7 @@ test('temporal literal-argument command portable disabled, fixed UTC target excl
 test('portable module loads the same argument-policy dialect as both admin shells',async()=>{
  const fs=await import('node:fs/promises');
  const sources=await Promise.all(['public/admin-chatbot-import.js','public/admin-chatbot.js','public/assets/admin-tenant-chatbot.js'].map(x=>fs.readFile(new URL('../'+x,import.meta.url),'utf8')));
- for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=12-welcome-temporal-fence/);
+ for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=13-self-followage/);
 });
 
 test('portable v2/v3 preserve explicit bounded typed fallback and reject malformed defaults',async()=>{

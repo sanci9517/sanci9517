@@ -82,7 +82,7 @@ export function commandArgumentSummary(raw){
  if(!p.fields.length)return 'Nem fogad paramétert.';
  return p.fields.map((f,i)=>'#'+(i+1)+' '+labels[f.kind]+' ('+(f.required?'kötelező':Object.hasOwn(f,'defaultValue')?'opcionális, alapérték: '+f.defaultValue:'opcionális')+')').join(' · ');
 }
-const knownTemplateNames=new Set(['clock.utc_date','clock.utc_time','clock.utc_iso','clock.unix_seconds','clock.budapest_date','clock.budapest_time','time.until','time.since','user.display_name','user.roles','user.login','user.id','channel.id','command.invoked','commands.public','channel.name','channel.followers','channel.subscribers','args.text','args.count','args.mention','stream.game','stream.title','stream.category_id','stream.uptime','stream.uptime_human','site.url','points.balance','command.count','schedule.next','random.choice','random.dice','random.number','math.add','math.sub','math.mul','math.div','text.repeat','math.round','text.url_encode','text.url_decode']);
+const knownTemplateNames=new Set(['clock.utc_date','clock.utc_time','clock.utc_iso','clock.unix_seconds','clock.budapest_date','clock.budapest_time','time.until','time.since','user.display_name','user.follow_age','user.roles','user.login','user.id','channel.id','command.invoked','commands.public','channel.name','channel.followers','channel.subscribers','args.text','args.count','args.mention','stream.game','stream.title','stream.category_id','stream.uptime','stream.uptime_human','site.url','points.balance','command.count','schedule.next','random.choice','random.dice','random.number','math.add','math.sub','math.mul','math.div','text.repeat','math.round','text.url_encode','text.url_decode']);
 const namesForTemplate=text=>{
  if(typeof text!=='string'||text.length>4000||CONTROL.test(text)||!text.trim())return null;
  text=text.normalize('NFC');if([...text].length>2000)return null;
@@ -226,4 +226,30 @@ export function mountCommandTimeTargetEditor(doc,{context,apply,notify}){
  }
  set.onclick=()=>{const normalized=normalizeChatbotTimeTarget(input.value+"Z");if(!normalized){state.textContent="Érvényes UTC dátum és idő szükséges.";return;}change(normalized);};clear.onclick=()=>change(null);
  return root;
+}
+
+/** Explicit command-local disclosure; entirely local draft authoring. */
+export function mountCommandFollowAgeEditor(doc,{context,apply,notify}){
+ const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const root=el("details");root.className="bot-panel command-follow-age";
+ const title=el("summary","Saját követési idő (Twitch)");
+ const note=el("p","Csak a parancsot saját maga beíró néző követési időtartama válaszolható meg a nyilvános chatben. Másik néző nem adható meg. A csatorna saját, ellenőrzött követőolvasási joga szükséges. Ha nincs igazolt adat, nem válaszol. A piszkozat mentése nem aktiválja.");
+ const label=el("label");label.className="bot-check";
+ const check=el("input");check.type="checkbox";label.append(check,el("span","Engedélyezem a kérdező saját követési időtartamának chatbeli megjelenítését."));
+ const set=el("button","Saját követési idő parancs alkalmazása");set.type="button";
+ const clear=el("button","Követési idő engedély eltávolítása");clear.type="button";
+ const state=el("p");state.setAttribute("role","status");root.append(title,note,label,set,clear,state);
+ let original=null;
+ const refresh=()=>{set.disabled=!original||!check.checked;clear.disabled=!original||!original.disclosed;};
+ function reset(){original=null;check.checked=false;refresh();}
+ function initialize(){original=context();check.checked=original?.disclosed===true;refresh();state.textContent=original?"A változtatás csak a helyi, kikapcsolt piszkozatot érinti.":"A piszkozat nem érhető el.";}
+ title.addEventListener("click",()=>{if(!root.open)initialize();else reset();});
+ root.addEventListener("toggle",()=>{if(!root.open)reset();else if(!original)initialize();});check.addEventListener("change",refresh);reset();
+ function change(enable){
+  try{const current=context();if(!root.open||!original||!current||current.snapshot!==original.snapshot)throw Error("A parancs megváltozott. Nyisd meg újra.");
+   if(enable&&!check.checked||!enable&&!original.disclosed)throw Error("A kifejezett engedély szükséges.");
+   apply(original,enable);notify("A saját követési idő beállítása a kikapcsolt piszkozatban módosult. Még nincs mentve.");
+  }catch(e){state.textContent=e.message||"A beállítás nem módosítható.";}
+ }
+ set.onclick=()=>change(true);clear.onclick=()=>change(false);return root;
 }

@@ -789,3 +789,68 @@ test('BR05 actual signed Worker grouped literal aliases preserve rule order, one
  assert.equal(sends.length,3);assert.equal((await holdRows(db)).length,0);
  assert.ok(calls.every(path=>['GET /oauth2/validate','POST /oauth2/token','GET /helix/eventsub/subscriptions','POST /helix/chat/messages'].includes(path)),calls.join(','));
 });
+
+test('INT-011 actual signed Worker self-followage: scoped positive evidence only, no supplied target or revoked grant',{skip:!bundle,timeout:60000},async t=>{
+ const scoped=tenants.map(x=>({...x,scopes:['channel:bot','moderator:read:followers']})),[a,b]=scoped;
+ const lookups=[],sends=[],unexpected=[];let db;
+ let timestamp,followedAt;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=scoped.find(t=>'OAuth tenant_access_'+t.suffix===auth);
+   if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:tenant.scopes,expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=scoped.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/channels/followers'&&request.method==='GET'){
+   const tenant=scoped.find(t=>'Bearer tenant_access_'+t.suffix===auth);assert.ok(tenant);
+   const user=u.searchParams.get('user_id');assert.deepEqual([...u.searchParams.keys()],['broadcaster_id','user_id','first']);assert.equal(u.searchParams.get('broadcaster_id'),tenant.channel);assert.equal(u.searchParams.get('first'),'1');
+   assert.equal(request.headers.get('Client-Id'),'client');
+   const receipt=await db.prepare("SELECT count(*) AS n FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND user_id=? AND state='reserved'").bind(tenant.site,user).first('n');
+   assert.equal(receipt,1);
+   lookups.push([tenant.channel,user]);
+   if(user==='301')return Response.json({data:[],pagination:{},total:0});
+   if(user==='302')return Response.json({data:[{user_id:'999',followed_at:followedAt}],pagination:{}});
+   if(user==='303')await db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?").bind(JSON.stringify(['channel:bot']),tenant.site).run();
+   return Response.json({data:[{user_id:user,followed_at:followedAt}],pagination:{},total:1});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message,body.reply_parent_message_id]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,scoped);
+ const command=id=>({id,trigger:id,template:'Követési időd: {{user.follow_age}}',followAgeDisclosure:true,replyMode:'reply',globalCooldownSeconds:10,userCooldownSeconds:60,enabled:true});
+ for(const tenant of scoped){
+  const draft={...emptyDraft,commands:['followage','empty','wrong','revoke','missing'].map(command)};
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ }
+ timestamp=new Date().toISOString();followedAt=new Date(Date.parse(timestamp)-3*86400000-600000).toISOString();
+ for(const tenant of scoped){
+  assert.equal((await signed(mf,tenant,{id:'argument',text:'!followage @other'})).status,204);
+  assert.equal((await signed(mf,tenant,{id:'external',text:'!followage',source:'999'})).status,204);
+  assert.equal((await signed(mf,tenant,{id:'same-followage',text:'!followage',timestamp})).status,204);
+  await terminal(db,tenant.site,'same-followage','sent');
+  assert.equal((await signed(mf,tenant,{id:'same-followage',text:'!followage',timestamp})).status,204);
+ }
+ assert.deepEqual(lookups,[[a.channel,'300'],[b.channel,'300']]);
+ assert.deepEqual(sends,[[a.channel,'Követési időd: 3 nap 10 perc','same-followage'],[b.channel,'Követési időd: 3 nap 10 perc','same-followage']]);
+ for(const [cmd,user] of [['empty','301'],['wrong','302'],['revoke','303']]){
+  assert.equal((await signed(mf,a,{id:cmd,text:'!'+cmd,user,timestamp})).status,204);await terminal(db,a.site,cmd,'cancelled');
+ }
+ const prior=lookups.length;
+ assert.equal((await signed(mf,a,{id:'missing',text:'!missing',user:'304',timestamp})).status,204);
+ assert.equal(lookups.length,prior);
+ b.scopes=['channel:bot'];
+ assert.equal((await signed(mf,b,{id:'provider-denied',text:'!missing',user:'304',timestamp})).status,204);await terminal(db,b.site,'provider-denied','cancelled');
+ assert.equal(lookups.length,prior);
+ assert.equal(sends.length,2);assert.equal((await holdRows(db)).length,0);assert.deepEqual(unexpected,[]);
+ const receipts=await rows(db,"SELECT * FROM twitch_managed_chatbot_command_receipts");
+ assert.doesNotMatch(JSON.stringify(receipts),/followed_at|Követési időd/);
+ assert.ok(!receipts.some(r=>['argument','external','missing'].includes(r.message_id)));
+});

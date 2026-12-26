@@ -49,7 +49,8 @@ export function managedCommandBindingMatches(env:ManagedCommandEnv,r:Pick<Manage
 }
 /** One allowlist for activation, durable decoding and dispatch. Stream
  * evidence is resolved only after durable admission and fenced before send. */
-const MANAGED_COMMAND_VARIABLES=new Set(["time.until","time.since",...CHATBOT_COMMAND_CLOCK_VARIABLES,...CHATBOT_CALCULATION_VARIABLES,...CHATBOT_PUBLIC_AGGREGATE_VARIABLES,"counter.value","user.display_name","user.roles","user.login","user.id","channel.id","command.invoked","commands.public","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human"]);
+const MANAGED_COMMAND_VARIABLES=new Set(["user.follow_age","time.until","time.since",...CHATBOT_COMMAND_CLOCK_VARIABLES,...CHATBOT_CALCULATION_VARIABLES,...CHATBOT_PUBLIC_AGGREGATE_VARIABLES,"counter.value","user.display_name","user.roles","user.login","user.id","channel.id","command.invoked","commands.public","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human"]);
+import {selfFollowAgeLocalReady,selfFollowAgeEvidenceValid,type SelfFollowAgeEvidence} from "./twitch-managed-bot-followage";
 import {compileManagedWelcomeRule,MANAGED_WELCOME_RECEIPT_ID,MANAGED_WELCOME_GLOBAL_COOLDOWN_SECONDS,MANAGED_WELCOME_USER_COOLDOWN_SECONDS,type ManagedWelcomeRule} from "./twitch-managed-bot-welcome";
 export type ManagedDraftIssue=Readonly<{kind:"command"|"timer"|"flow"|"configuration";id?:string;reasons:readonly string[]}>;
 function commandReasons(command:ChatbotCommand,loyaltyEnabled=false,costCommands=false):string[]{
@@ -95,6 +96,7 @@ async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revi
  for(const c of compiled.commands.commands){const reasons=managedCommandFlowTarget(c,commandFlows)?[]:commandReasons(c,d.loyalty.enabled&&managedLoyaltyReady(env),costCommands);const queue=c.enabled?managedCommunityQueueTarget(c):null;
   if(queue&&(compiled.commands.prefix!=="!"||queue.channelId!==r.channelUserId||!await managedCommunityQueueReady(env,r.siteId,queue.channelId,queue.roundId,now,queue.operation)))reasons.push("community_queue_not_ready");
   if(c.enabled&&c.counterMutation&&(!namedCounterMutationFlag(env,r.siteId)||!await readCounterMutationProof(env,r.siteId,r.channelUserId,c)))reasons.push("named_counter_mutation_not_ready");
+  if(c.enabled&&c.followAgeDisclosure&&!await selfFollowAgeLocalReady(env,r.siteId,r.channelUserId,r.channelConnectionId,now))reasons.push("self_followage_scope_not_ready");
   if(c.enabled&&c.counterBinding&&(!namedCounterCommandReady(env,r.siteId)||!await readNamedCounterCommandEvidence(env,r.siteId,c)))reasons.push("named_counter_not_ready");
   if(reasons.length)issues.push({kind:"command",id:c.id,reasons});}
  let moderation=compiled.moderation.mode==="dry-run"&&compiled.moderation.rules.some(r=>r.enabled)?compiled.moderation:null;
@@ -482,7 +484,7 @@ const exactReservation=`site_id=? AND channel_user_id=? AND message_id=? AND del
 const reservationValues=(r:ManagedCommandSendReservation)=>[r.siteId,r.channelUserId,r.messageId,r.deliveryId,r.attemptId,r.activationVersion,r.draftRevision,r.commandId,r.userId,r.nonce,r.reservedAtMs,r.leaseUntilMs] as const;
 /** Claim exactly once, immediately before dispatch. A crash after claim
  * leaves a terminally ambiguous receipt; no lease takeover/retry. */
-export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandActivation,r:ManagedCommandSendReservation,now=Date.now(),stream?:ChatbotStreamContext,siteHostname?:string,pointsBalance?:number,paidEnv?:ManagedCommandEnv,queueProof?:TargetedCommunityQueueProof,publicAggregateEvidence?:PublicAggregateEvidence,namedCounterEvidence?:NamedCounterCommandEvidence):Promise<boolean>{
+export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandActivation,r:ManagedCommandSendReservation,now=Date.now(),stream?:ChatbotStreamContext,siteHostname?:string,pointsBalance?:number,paidEnv?:ManagedCommandEnv,queueProof?:TargetedCommunityQueueProof,publicAggregateEvidence?:PublicAggregateEvidence,namedCounterEvidence?:NamedCounterCommandEvidence,followAgeEvidence?:SelfFollowAgeEvidence):Promise<boolean>{
  if(!trusted.has(a)||reservations.get(r)!==a||!clock(now)||now<r.reservedAtMs||now>=r.leaseUntilMs)return false;
  try{
   const command=a.config.commands.find(c=>c.id===r.commandId);
@@ -491,6 +493,9 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
   const welcome=a.welcomeRule&&r.commandId===MANAGED_WELCOME_RECEIPT_ID&&r.userId!==a.registration.channelUserId;
   if(!command&&!keyword&&!builtin&&!welcome)return false;
   if(command?.counterMutation)return false; // only the dedicated atomic effect path may claim this command
+  const needsFollowAge=command?.followAgeDisclosure===true;
+  if(needsFollowAge?(!selfFollowAgeEvidenceValid(followAgeEvidence,r.siteId,r.channelUserId,r.userId,r.messageId,a.registration.channelConnectionId)||!await followAgeEvidence.stillCurrent()):followAgeEvidence!==undefined)return false;
+  const followAgeFence=needsFollowAge?{sql:" AND EXISTS(SELECT 1 FROM site_twitch_connections tf WHERE tf.site_id=? AND tf.id=? AND tf.broadcaster_id=? AND tf.status='connected' AND tf.refresh_lock_token IS NULL AND json_valid(tf.scopes_json) AND EXISTS(SELECT 1 FROM json_each(tf.scopes_json) WHERE value='moderator:read:followers'))",args:[r.siteId,a.registration.channelConnectionId,r.channelUserId]}:{sql:"",args:[]};
   const queue=command?managedCommunityQueueTarget(command):null;
   if(queue?(queue.operation!=="position"||!queueProof||queueProof.operation!=="position"||!paidEnv||paidEnv.DB!==db||!managedCommunityQueueFlag(paidEnv)||!managedTenantRuntimeAllowed(paidEnv,r.siteId)||!managedCommandBindingMatches(paidEnv,a.registration)||
      queueProof.siteId!==r.siteId||queueProof.channelId!==r.channelUserId||queue.channelId!==r.channelUserId||queueProof.userId!==r.userId||queueProof.roundId!==queue.roundId):queueProof!==undefined)return false;
@@ -520,8 +525,8 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
   const holds=needsBalance?await managedCostHoldStoragePresent(db):false;
   if(holds===undefined)return false;
   const balanceCte=needsBalance?"WITH balanceEligibility AS MATERIALIZED(SELECT 1 WHERE ("+managedSpendableBalanceSql(holds)+")=?) ":"";
-  const result=await db.prepare(balanceCte+"UPDATE twitch_managed_chatbot_command_receipts SET state='sending'"+(needsBalance?" FROM balanceEligibility":"")+" WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation+" AND "+fence.sql+(needsPublicAggregate?" AND ("+publicAggregateFence.sql+")":"")+(needsCounter?" AND ("+counterFence.sql+")":"")+siteFence+(queueProof?" AND "+queueFence.sql:"")+" RETURNING nonce,state")
-   .bind(...(needsBalance?[...managedSpendableBalanceArgs(holds,r.siteId,r.userId),pointsBalance!]:[]),...reservationValues(r),now,...exactActivationValues(a,now),...fence.args,...publicAggregateFence.args,...counterFence.args,...(needsSite?[siteHostname!,a.registration.siteId]:[]),...queueFence.args).first<{nonce:string;state:string}>();
+  const result=await db.prepare(balanceCte+"UPDATE twitch_managed_chatbot_command_receipts SET state='sending'"+(needsBalance?" FROM balanceEligibility":"")+" WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation+" AND "+fence.sql+(needsPublicAggregate?" AND ("+publicAggregateFence.sql+")":"")+(needsCounter?" AND ("+counterFence.sql+")":"")+siteFence+followAgeFence.sql+(queueProof?" AND "+queueFence.sql:"")+" RETURNING nonce,state")
+   .bind(...(needsBalance?[...managedSpendableBalanceArgs(holds,r.siteId,r.userId),pointsBalance!]:[]),...reservationValues(r),now,...exactActivationValues(a,now),...fence.args,...publicAggregateFence.args,...counterFence.args,...(needsSite?[siteHostname!,a.registration.siteId]:[]),...followAgeFence.args,...queueFence.args).first<{nonce:string;state:string}>();
   // A paid hold is a trigger write; use the exact primary claim row rather
   // than D1 total_changes (which differs from SQLite stmt.run().changes).
   if(result?.nonce!==r.nonce||result.state!=="sending")return false;

@@ -91,6 +91,15 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await timePanel.getByLabel('Rögzített célidő UTC').fill('2026-12-31T23:59');await timePanel.getByRole('button',{name:'Célidő alkalmazása a piszkozatban'}).click();
  const temporal=JSON.parse(await pageA.locator('#draft').inputValue()).commands.at(-1);assert.equal(temporal.timeTarget,'2026-12-31T23:59:00Z');assert.equal(temporal.enabled,false);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands.length,1);assert.equal(a.draft.commands.length,1);
  await pageA.locator('#reload').click();await pageA.waitForFunction(()=>!document.getElementById('save').disabled&&JSON.parse(document.getElementById('draft').value).commands.length===1);
+ // Self followage disclosure remains a disabled local draft on Alice, with no network or other tenant effect.
+ const followBefore=requests.length,followCard=pageA.locator('#tenant-command-list article').first(),followPanel=followCard.locator('.command-follow-age');
+ await followPanel.evaluate(n=>n.addEventListener('toggle',e=>e.stopImmediatePropagation(),true));await followPanel.locator('summary').click();
+ const followApply=followPanel.getByRole('button',{name:'Saját követési idő parancs alkalmazása'});assert.equal(await followApply.isDisabled(),true);
+ await followPanel.getByLabel('Engedélyezem a kérdező saját követési időtartamának chatbeli megjelenítését.').check();await followApply.click();
+ const followed=JSON.parse(await pageA.locator('#draft').inputValue()).commands[0];assert.equal(followed.followAgeDisclosure,true);assert.equal(followed.enabled,false);assert.equal(followed.replyMode,'reply');
+ assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].followAgeDisclosure,undefined);assert.equal(a.draft.commands[0].followAgeDisclosure,undefined);assert.equal(requests.length,followBefore);
+ assert.equal(await followCard.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'}).isDisabled(),true);
+ await pageA.locator('#reload').click();await pageA.waitForFunction(()=>!document.getElementById('save').disabled&&JSON.parse(document.getElementById('draft').value).commands.length===1);
  const optInA=pageA.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'}),optInB=pageB.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'});
  assert.equal(await optInA.isChecked(),false);assert.equal(await optInB.isChecked(),false);
  const beforePublic=requests.length;await optInA.click();assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,true);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].publicListed,undefined);
