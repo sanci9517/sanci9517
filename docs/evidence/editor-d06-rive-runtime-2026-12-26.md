@@ -36,10 +36,17 @@ The vendored runtime package includes its MIT license at `public/assets/vendor/r
 - Pre-deploy production D1 check used only Cloudflare D1 `SELECT`s: 81 applied migrations, 2 sites, 45 pages, 47 media records; all four statements reported `changed_db=false`, `rows_written=0`, and database size 27,197,440 bytes. The table-name check also reported zero writes. D1 Insights showed 132,468 rows read and 760 rows written since 2026-12-25 00:00 UTC, below the included 5M-read/100k-write daily limits. No migration is part of this release.
 - `git diff --check`: PASS.
 
-## Remaining release and acceptance gates
+## Release status
 
-1. Green exact-SHA GitHub CI, including Editor, media, Chromium, Firefox, and WebKit.
-2. Safe Worker deployment and verification that the runtime source, Editor entrypoint, public renderer, local Rive script/WASM, and health route match the committed source at 100% traffic.
-3. Current-source manual Creator acceptance for create/upload/select/save/reload, draft isolation, publish gating, accessible controls, reduced motion, desktop/mobile frame ratio, and a second tenant's denial. Keep Save and Publish separate.
+## Release and CI follow-up
+
+- The Rive runtime commit `6b4f4b0f5d3bf8f85b45428a3f173a89ed199122` is deployed at 100% as Worker version `4ac0934f-c243-4e09-bde2-33c3781beabe`, deployment `34765f33-861a-4a49-b1e5-da4b30494274` (2026-12-26 08:39:20 UTC). The exact-source Worker smoke workflow `51922949087` passed health HTTP 200 and all changed public source SHA-256 checks.
+- Test-only follow-up `d35f26946c3efc075cc6a96ac2e93096731d4b45` seeds the Rive media row in the broad authored-widget publication fixture. `dcb5728e5e79ad45282092f17670f650e1008dec` also updates the Media palette count to 11 and asserts the Rive palette entry is enabled. Targeted `tests/f0-3-route-integration.test.js` is **46/46 PASS** and `tests/browser/editor-element-insertion.test.js` is **12/12 PASS** locally.
+- Exact-source CI on `dcb5728e5e79ad45282092f17670f650e1008dec`: Editor Core run `51925533837` **17/17 jobs PASS**, including Creator interaction states, Rive runtime in Chromium/Firefox/WebKit, and real Worker media upload using isolated D1/R2. F0 baseline `51925533841`, Twitch Integration `51925533846`, canonical plan `51925533848`, and active-point audit `51925533810` all **PASS**.
+- D1 preflight above remains SELECT-only; this release has no schema migration or production data write.
+
+## Remaining acceptance gates
+
+1. Current-source manual Creator acceptance for create/upload/select/save/reload, draft isolation, publish gating, accessible controls, reduced motion, desktop/mobile frame ratio, and a second tenant's denial. Keep Save and Publish separate. The owner deferred this manual Rive acceptance to a later turn.
 
 Until those checks pass, D-06 remains OPEN / NOT CERTIFIED.
