@@ -104,3 +104,16 @@ test('in-flight dry run never labels a newer draft as simulated',async t=>{
  await flow.locator('#cb-flow-simulate').click();await page.waitForFunction(()=>document.querySelector('#cb-flow-trace')?.textContent.includes('Szimulált'));
  assert.deepEqual(errors,[]);
 });
+test('Power-up flow authoring exposes separate typed triggers and custom reward references without activation',async t=>{
+ const {page,calls,errors,readDraft}=await fixture(t);const editor=page.locator('#chatbot-flow-editor');
+ await editor.locator('#cb-flow-template').selectOption('role');await editor.locator('#cb-flow-add').click();
+ await editor.locator('#cb-flow-trigger').selectOption('channel.custom_power_up_redemption.add');
+ await editor.locator('#cb-flow-reference').fill('reward-demo');await editor.locator('#cb-flow-reference').blur();
+ await editor.locator('#cb-flow-variable').selectOption('event.is_free');
+ assert.equal(await editor.locator('#cb-flow-condition-value').inputValue(),'true');
+ let f=(await readDraft()).flows[0];assert.equal(f.trigger.reference,'reward-demo');assert.equal(f.nodes[0].variable,'event.is_free');assert.equal(f.enabled,false);
+ await editor.locator('#cb-flow-trigger').selectOption('channel.bits.use');assert.equal(await editor.locator('#cb-flow-reference').count(),0);
+ await editor.locator('#cb-flow-variable').selectOption('event.power_up_type');
+ f=(await readDraft()).flows[0];assert.deepEqual(f.trigger,{kind:'channel.bits.use'});assert.equal(f.nodes[0].variable,'event.power_up_type');assert.equal(f.enabled,false);
+ assert.equal(server('save',{revision:0,draft:await readDraft()}).ok,true);assert.ok(!calls.includes('activate'));assert.deepEqual(errors,[]);
+});

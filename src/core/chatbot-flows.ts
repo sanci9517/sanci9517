@@ -15,14 +15,14 @@ export const CHATBOT_FLOW_LIMITS = Object.freeze({
 export const CHATBOT_FLOW_TRIGGERS = [
   "chat.command", "chat.keyword", "timer", "stream.online", "stream.offline",
   "channel.follow", "channel.subscribe", "channel.subscription.message", "channel.raid",
-  "channel.cheer", "channel.subscription.gift", "channel.hype_train.begin", "channel.hype_train.end", "channel.channel_points_custom_reward_redemption.add",
+  "channel.cheer", "channel.subscription.gift", "channel.hype_train.begin", "channel.hype_train.end", "channel.channel_points_custom_reward_redemption.add", "channel.bits.use", "channel.custom_power_up_redemption.add",
   "community.queue.join", "community.giveaway.close", "admin.manual",
 ] as const;
 export type FlowTriggerKind = typeof CHATBOT_FLOW_TRIGGERS[number];
 type Trigger = { kind: FlowTriggerKind; reference?: string };
 
 const requiredReferences = new Set(["chat.command", "chat.keyword", "timer"]);
-const optionalReferences = new Set(["channel.channel_points_custom_reward_redemption.add", "community.queue.join", "community.giveaway.close"]);
+const optionalReferences = new Set(["channel.channel_points_custom_reward_redemption.add","channel.custom_power_up_redemption.add", "community.queue.join", "community.giveaway.close"]);
 
 export const CHATBOT_FLOW_VARIABLES = Object.freeze({
   "user.id": "string", "user.display_name": "string", "channel.id": "string",
@@ -30,7 +30,7 @@ export const CHATBOT_FLOW_VARIABLES = Object.freeze({
   "stream.category_id": "string", "stream.uptime_seconds": "number", "stream.live": "boolean",
   "site.url": "string", "points.balance": "number", "command.count": "number",
   "schedule.next": "string", "event.viewer_count": "number", "event.source_channel_id": "string",
-  "event.source_user_id": "string", "event.reward_id": "string", "event.amount": "number", "event.level": "number",
+  "event.source_user_id": "string", "event.reward_id": "string", "event.amount": "number", "event.level": "number", "event.is_free":"boolean", "event.power_up_type":"string",
   "message.text": "string", "clock.minute": "number", "role.owner": "boolean",
   "role.moderator": "boolean", "role.vip": "boolean", "role.subscriber": "boolean",
   "role.regular": "boolean", "cooldown.ready": "boolean", "platform": "string",

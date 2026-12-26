@@ -1,0 +1,74 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {createHmac} from 'node:crypto';
+import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
+import {deriveChatbotProviderEventSecret} from '../src/core/chatbot-provider-events.ts';
+
+const bundle=process.env.POWER_EVENTSUB_WORKER_BUNDLE;
+const root='isolated_power_eventsub_root_123456789';
+const canonical='https://power-a.test',peer='https://power-b.test';
+const path='/api/integrations/twitch/chatbot/events/webhook',generation='00000000-0000-4000-8000-000000000001';
+const callback=origin=>origin+path+'?generation='+generation;
+const types=['channel.bits.use','channel.custom_power_up_redemption.add'];
+const binding={TWITCH_CHATBOT_EVENTSUB_SECRET:root,SITE_HOST_BINDINGS:JSON.stringify({'power-a.test':'site-default','power-b.test':'site-other'})};
+function statements(sql){return JSON.parse(execFileSync('python3',['-c',`import sqlite3,json,sys\nb='';out=[]\nfor line in sys.stdin.read().splitlines(True):\n b+=line\n if sqlite3.complete_statement(b):out.append(b);b=''\nassert not b.strip()\nprint(json.dumps(out))`],{input:sql+'\n',encoding:'utf8'}));}
+async function exec(db,sql){for(const stmt of statements(sql))await db.prepare(stmt).run();}
+const migration=name=>readFileSync(new URL('../scripts/pending/'+name+'.sql',import.meta.url),'utf8');
+const read=async(db,sql,...params)=>(await db.prepare(sql).bind(...params).all()).results;
+const write=async(db,sql,...params)=>db.prepare(sql).bind(...params).run();
+const flow=(id,type,vars)=>({id,schemaVersion:1,revision:1,enabled:true,trigger:{kind:type},entry:'chat',nodes:[{id:'chat',kind:'action',action:{kind:'chat.reply',text:vars.map(v=>'{{'+v+'}}').join(' ')}}],edges:[]});
+const rows=[{site:'site-default',origin:canonical,broadcaster:'100',bot:'101'},{site:'site-other',origin:peer,broadcaster:'200',bot:'201'}];
+async function signed(mf,t,type,event,delivery,kind='notification',origin=t.origin){
+ const timestamp=new Date().toISOString();
+ const subscription={id:t.site+'-'+type.replaceAll('.','-'),type,version:'1',status:kind==='revocation'?'authorization_revoked':'enabled',condition:{broadcaster_user_id:t.broadcaster},transport:{method:'webhook',callback:callback(t.origin)}};
+ const raw=JSON.stringify(kind==='revocation'?{subscription}:{subscription,event});
+ const secret=await deriveChatbotProviderEventSecret(binding,t.site,type,generation);
+ const signature='sha256='+createHmac('sha256',secret).update(delivery+timestamp+raw).digest('hex');
+ return mf.dispatchFetch(callback(origin),{method:'POST',headers:{'Twitch-Eventsub-Message-Id':delivery,'Twitch-Eventsub-Message-Timestamp':timestamp,'Twitch-Eventsub-Message-Signature':signature,'Twitch-Eventsub-Message-Type':kind,'Twitch-Eventsub-Subscription-Type':type,'Twitch-Eventsub-Subscription-Version':'1'},body:raw});
+}
+test('0080 actual Worker and isolated D1: absent-schema fence, legacy preservation, signed Power-ups, overlap and peer-host fence',{skip:!bundle,timeout:60000},async t=>{
+ let outbound=0;
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:binding,outboundService:()=>{outbound++;return new Response('Unexpected provider request',{status:500});},serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB'),at=Date.now()-10000;
+ await exec(db,`CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT NOT NULL,status TEXT NOT NULL);
+ CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT NOT NULL REFERENCES sites(id),status TEXT NOT NULL,verified_at TEXT);
+ CREATE TABLE users(id TEXT PRIMARY KEY);
+ CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE,broadcaster_id TEXT NOT NULL,broadcaster_login TEXT NOT NULL,scopes_json TEXT,status TEXT);`);
+ for(const name of ['0043_chatbot_foundation','0044_chatbot_automation','0046_chatbot_provider_events','0051_chatbot_provider_redemptions','0053_chatbot_provider_aggregates'])await exec(db,migration(name));
+ for(const x of rows){
+  await write(db,"INSERT INTO sites VALUES(?,?,'active')",x.site,x.site);
+  await write(db,"INSERT INTO site_domains VALUES(?,?,'verified','now')",new URL(x.origin).hostname,x.site);
+  await write(db,"INSERT INTO site_twitch_connections VALUES(?,?,?,'channel',?,'connected')",'owner-'+x.site,x.site,x.broadcaster,JSON.stringify(['bits:read']));
+  await write(db,`INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at)
+  VALUES(?,?,?,?,?,'bot','encrypted','iv','encrypted','iv','[]','2099-01-01','connected','now')`,'bot-'+x.site,x.site,'owner',x.broadcaster,x.bot);
+  await write(db,"INSERT INTO chatbot_subscriptions(site_id,broadcaster_id,bot_id,callback,status,updated_at) VALUES(?,?,?,'https://chat.test','enabled',?)",x.site,x.broadcaster,x.bot,at);
+  const draft=JSON.stringify({flows:[flow('built',types[0],['event.amount','event.power_up_type']),flow('custom',types[1],['event.amount','event.is_free','event.reward_id'])]});
+  await write(db,"INSERT INTO chatbot_configs(site_id,draft_revision,draft_json,active_revision,active_json,paused,updated_at) VALUES(?,1,?,1,?,0,?)",x.site,draft,draft,at);
+  await write(db,"INSERT INTO chatbot_provider_event_subscriptions(site_id,event_type,provider_subscription_id,connection_id,broadcaster_id,callback,generation,status,updated_at,enabled_at) VALUES(?,'channel.raid',?,?,?,?,?,'enabled',?,?)",x.site,'legacy-'+x.site,'owner-'+x.site,x.broadcaster,callback(x.origin),generation,at,at);
+ }
+ const [a,b]=rows,power={broadcaster_user_id:a.broadcaster,user_id:'101010',bits:25,type:'power_up',power_up:{type:'celebration'},custom_power_up:null,message:{text:'PRIVATE_CHAT'}};
+ assert.equal((await signed(mf,a,types[0],power,'missing')).status,503);
+ for(let i=0;i<2;i++)await exec(db,migration('0080_chatbot_provider_power_events'));
+ assert.equal((await read(db,'SELECT * FROM chatbot_provider_event_subscriptions')).length,2);
+ for(const x of rows)for(const type of types)await write(db,"INSERT INTO chatbot_provider_power_subscriptions(site_id,event_type,provider_subscription_id,connection_id,broadcaster_id,callback,generation,status,updated_at,enabled_at) VALUES(?,?,?,?,?,?,?,'enabled',?,?)",x.site,type,x.site+'-'+type.replaceAll('.','-'),'owner-'+x.site,x.broadcaster,callback(x.origin),generation,at,at);
+ const custom={id:'private-redemption',broadcaster_user_id:a.broadcaster,user_id:a.broadcaster,status:'fulfilled',redeemed_at:new Date(Date.now()-100).toISOString(),custom_power_up:{id:'custom-1',bits:100,title:'PRIVATE_TITLE'},user_input:'PRIVATE_INPUT'};
+ assert.equal((await signed(mf,a,types[0],{...power,type:'cheer',user_id:null},'cheer')).status,204);
+ assert.equal((await signed(mf,a,types[0],power,'builtin')).status,204);
+ assert.equal((await signed(mf,a,types[0],power,'builtin')).status,204);
+ assert.equal((await signed(mf,a,types[1],custom,'free')).status,204);
+ assert.equal((await signed(mf,a,types[1],custom,'free-redelivery')).status,204);
+ assert.equal((await signed(mf,b,types[0],{...power,broadcaster_user_id:b.broadcaster},'builtin')).status,404);
+ assert.equal((await signed(mf,b,types[0],{...power,broadcaster_user_id:b.broadcaster},'wrong-host','notification',a.origin)).status,403);
+ const result=await read(db,'SELECT site_id,flow_id,variables_json,status FROM chatbot_flow_runs ORDER BY flow_id');assert.equal(result.length,2);
+ assert.deepEqual(result.map(r=>[r.site_id,r.flow_id,JSON.parse(r.variables_json)]),[['site-default','built',{'event.amount':25,'event.power_up_type':'celebration'}],['site-default','custom',{'event.amount':0,'event.is_free':true,'event.reward_id':'custom-1'}]]);
+ assert.doesNotMatch(JSON.stringify(await read(db,'SELECT * FROM chatbot_provider_power_receipts')),/PRIVATE|101010|private-redemption/);
+ await assert.rejects(write(db,'UPDATE chatbot_provider_power_receipts SET amount=999 WHERE amount>0'),/POWER_EVENT_RECEIPT_IMMUTABLE/);
+ await write(db,"UPDATE site_twitch_connections SET scopes_json='[]' WHERE site_id=?",a.site);
+ assert.equal((await signed(mf,a,types[0],power,'scope-removed')).status,204);
+ assert.equal((await read(db,'SELECT * FROM chatbot_flow_runs')).length,2);
+ assert.equal((await signed(mf,a,types[1],custom,'revoked','revocation')).status,204);
+ assert.deepEqual((await read(db,'SELECT status FROM chatbot_flow_runs ORDER BY flow_id')).map(r=>r.status),['active','cancelled']);
+ assert.equal(outbound,0);assert.deepEqual(await read(db,'PRAGMA foreign_key_check'),[]);
+});

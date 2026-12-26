@@ -15,6 +15,7 @@
     'channel.raid': 'Raid fogadása', 'channel.cheer': 'Cheer',
     'channel.subscription.gift':'Ajándék feliratkozás', 'channel.hype_train.begin':'Hype Train indul', 'channel.hype_train.end':'Hype Train véget ér',
     'channel.channel_points_custom_reward_redemption.add': 'Twitch csatornapont-beváltás',
+    'channel.bits.use':'Beépített Power-up (Bits)', 'channel.custom_power_up_redemption.add':'Egyéni Power-up (Bits, ingyenes beváltásnál 0)',
     'community.queue.join': 'Jelentkezés közös játékra', 'community.giveaway.close': 'Nyereményjáték lezárása',
     'admin.manual': 'Kézi próba',
   };
@@ -31,11 +32,11 @@
     'args.text':'string','stream.game':'string','stream.category_id':'string','stream.uptime_seconds':'number',
     'stream.live':'boolean','site.url':'string','points.balance':'number','command.count':'number',
     'schedule.next':'string','event.viewer_count':'number','event.source_channel_id':'string','event.source_user_id':'string',
-    'event.reward_id':'string','event.amount':'number','event.level':'number','message.text':'string','clock.minute':'number',
+    'event.reward_id':'string','event.amount':'number','event.level':'number','event.is_free':'boolean','event.power_up_type':'string','message.text':'string','clock.minute':'number',
     'role.owner':'boolean','role.moderator':'boolean','role.vip':'boolean','role.subscriber':'boolean',
     'role.regular':'boolean','cooldown.ready':'boolean',platform:'string',
   };
-  const providerTriggers = new Set(['channel.raid','channel.follow','channel.subscribe','channel.subscription.message','stream.online','stream.offline','channel.cheer','channel.subscription.gift','channel.hype_train.begin','channel.hype_train.end','channel.channel_points_custom_reward_redemption.add']);
+  const providerTriggers = new Set(['channel.raid','channel.follow','channel.subscribe','channel.subscription.message','stream.online','stream.offline','channel.cheer','channel.subscription.gift','channel.hype_train.begin','channel.hype_train.end','channel.channel_points_custom_reward_redemption.add','channel.bits.use','channel.custom_power_up_redemption.add']);
   const commonVariables = ['channel.id','platform'];
   const eventVariables = {
     'chat.keyword':['user.id','role.owner','role.moderator','role.vip','role.subscriber'],
@@ -43,7 +44,7 @@
     'channel.raid':['event.source_channel_id','event.source_user_id','event.viewer_count','user.id','user.display_name'],
     'channel.follow':['user.id','user.display_name'], 'channel.subscribe':['user.id','user.display_name'],
     'channel.subscription.message':['user.id','user.display_name','event.amount'],
-    'channel.cheer':['event.amount'], 'channel.subscription.gift':['event.amount'], 'channel.hype_train.begin':['event.amount','event.level'], 'channel.hype_train.end':['event.amount','event.level'], 'channel.channel_points_custom_reward_redemption.add':['event.reward_id','event.amount'], 'stream.online':['stream.live'], 'stream.offline':['stream.live'],
+    'channel.bits.use':['event.amount','event.is_free','event.power_up_type'],'channel.custom_power_up_redemption.add':['event.amount','event.is_free','event.reward_id'], 'channel.cheer':['event.amount'], 'channel.subscription.gift':['event.amount'], 'channel.hype_train.begin':['event.amount','event.level'], 'channel.hype_train.end':['event.amount','event.level'], 'channel.channel_points_custom_reward_redemption.add':['event.reward_id','event.amount'], 'stream.online':['stream.live'], 'stream.offline':['stream.live'],
   };
   const liveVariables = trigger => new Set([...commonVariables,...(Object.hasOwn(eventVariables,trigger)?eventVariables[trigger]:[])]);
   // Draft-only mirror of the authoritative bounded literal phrase contract.
@@ -73,7 +74,7 @@
   const overlayEvents = {custom:'Egyedi',raid:'Raid',follow:'Követés',sub:'Feliratkozás',resub:'Újrafeliratkozás',cheer:'Cheer',online:'Adás indul',offline:'Adás véget ér',reward:'Jutalom',milestone:'Mérföldkő'};
   const targets = {'event.source_channel_id':'Forráscsatorna','event.source_user_id':'Forrásfelhasználó','user.id':'Érintett felhasználó'};
   const requiredReferences = new Set(['chat.command','chat.keyword','timer']);
-  const optionalReferences = new Set(['channel.channel_points_custom_reward_redemption.add','community.queue.join','community.giveaway.close']);
+  const optionalReferences = new Set(['channel.channel_points_custom_reward_redemption.add','channel.custom_power_up_redemption.add','community.queue.join','community.giveaway.close']);
   const colors = {primary:'Alapértelmezett',blue:'Kék',green:'Zöld',orange:'Narancs',purple:'Lila'};
   const max = {flows:20,nodes:32,actions:10,edges:64,branches:8};
   const idOk = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value) && !['__proto__','prototype','constructor'].includes(value);

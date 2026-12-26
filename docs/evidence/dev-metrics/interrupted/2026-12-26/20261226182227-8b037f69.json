@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261226182227-8b037f69",
+  "task": "INT-011-C-power-eventsub",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T18:22:27.494Z",
+  "abandoned_at": "2026-12-26T18:51:07.126Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Interrupted by account login/desktop connection; actual measurement end time missing",
+  "started_revision": "d2c5801f67b933c3198515eaac18270489df63d4",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

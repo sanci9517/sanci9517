@@ -17,12 +17,13 @@ import {getValidTwitchAccessToken} from "./twitch-oauth";
 import {getTwitchBotAppToken,ensureValidTwitchBotConnection} from "./twitch-chatbot-oauth";
 import {createChatbotFlowRun,type FlowRuntimeIdentity} from "./chatbot-flow-runtime";
 import {compileChatbotFlow,type FlowVariable,type ChatbotFlowConfig} from "./chatbot-flows";
+import {CHATBOT_POWER_EVENT_TYPES,TWITCH_BITS_USE,TWITCH_CUSTOM_POWER_REDEMPTION,powerEventType,powerEventSchemaReady,powerEventSchemaState,projectPowerEvent,powerEventVariables,type PowerEventProjection} from "./chatbot-provider-power-events";
 
 export const CHATBOT_PROVIDER_EVENT_CALLBACK_PATH="/api/integrations/twitch/chatbot/events/webhook";
 export const TWITCH_NATIVE_REDEMPTION_TRIGGER="channel.channel_points_custom_reward_redemption.add" as const;
 export const CHATBOT_AGGREGATE_EVENT_TYPES=["channel.subscription.gift","channel.hype_train.begin","channel.hype_train.end"] as const;
 type AggregateEventType=typeof CHATBOT_AGGREGATE_EVENT_TYPES[number];
-export const CHATBOT_PROVIDER_EVENT_TYPES=["channel.raid","channel.follow","channel.subscribe","channel.subscription.message","channel.cheer","stream.online","stream.offline",TWITCH_NATIVE_REDEMPTION_TRIGGER,...CHATBOT_AGGREGATE_EVENT_TYPES] as const;
+export const CHATBOT_PROVIDER_EVENT_TYPES=["channel.raid","channel.follow","channel.subscribe","channel.subscription.message","channel.cheer","stream.online","stream.offline",TWITCH_NATIVE_REDEMPTION_TRIGGER,...CHATBOT_AGGREGATE_EVENT_TYPES,...CHATBOT_POWER_EVENT_TYPES] as const;
 export type ProviderEventType=typeof CHATBOT_PROVIDER_EVENT_TYPES[number];
 export const CHATBOT_PROVIDER_EVENT_MAX_FLOWS=4;
 const DEFINITIONS:Record<ProviderEventType,{version:string;requiredScope:string|null}>={
@@ -37,6 +38,8 @@ const DEFINITIONS:Record<ProviderEventType,{version:string;requiredScope:string|
  "channel.subscription.gift":{version:"1",requiredScope:"channel:read:subscriptions"},
  "channel.hype_train.begin":{version:"2",requiredScope:"channel:read:hype_train"},
  "channel.hype_train.end":{version:"2",requiredScope:"channel:read:hype_train"},
+ [TWITCH_BITS_USE]:{version:"1",requiredScope:"bits:read"},
+ [TWITCH_CUSTOM_POWER_REDEMPTION]:{version:"1",requiredScope:"bits:read"},
 };
 const MAX_AGE=600_000,MAX_FUTURE=30_000,MAX_BODY=64*1024,REGISTRATION_TTL=120_000,DAY=86_400_000;
 const LIMIT_DAY=500,LIMIT_MINUTE=50,MAX_PAGES=5,HELIX="https://api.twitch.tv/helix/eventsub/subscriptions";
@@ -46,12 +49,12 @@ type Status="not_subscribed"|"registering"|"webhook_callback_verification_pendin
 type StoredStatus=Exclude<Status,"not_subscribed">;
 type Row={site_id:string;event_type:ProviderEventType;provider_subscription_id:string|null;connection_id:string;broadcaster_id:string;callback:string;generation:string;status:StoredStatus;updated_at:number;enabled_at:number|null};
 type Owner={id:string;broadcaster_id:string;status:string;scopes_json:string};
-export type ProviderEventStatus={type:ProviderEventType;version:string;requiredScope:string|null;status:Status;scopeAvailable:boolean;updatedAt:number|null};
+export type ProviderEventStatus={type:ProviderEventType;version:string;requiredScope:string|null;status:Status;scopeAvailable:boolean;updatedAt:number|null;schemaAvailable?:boolean;alternateScope?:string};
 type Obj=Record<string,unknown>;
 type Vars=Partial<Record<FlowVariable,string|number|boolean>>;
 type NativeRedemption={occurrenceId:string;rewardId:string;amount:number;actionable:boolean};
 type AggregateEvent={occurrenceId:string;amount:number;level:number|null};
-type Envelope={deliveryId:string;occurredAtMs:number;fingerprint:string;type:ProviderEventType;providerSubscriptionId:string;broadcasterId:string;callback:string}&({kind:"challenge";challenge:string}|{kind:"revocation"}|{kind:"event";variables:Vars;nativeRedemption?:Readonly<NativeRedemption>;aggregateEvent?:Readonly<AggregateEvent>});
+type Envelope={deliveryId:string;occurredAtMs:number;fingerprint:string;type:ProviderEventType;providerSubscriptionId:string;broadcasterId:string;callback:string}&({kind:"challenge";challenge:string}|{kind:"revocation"}|{kind:"event";variables:Vars;nativeRedemption?:Readonly<NativeRedemption>;aggregateEvent?:Readonly<AggregateEvent>;powerEvent?:PowerEventProjection});
 const trusted=new WeakSet<Envelope>();
 function fail(suffix:string):never {throw new Error("CHATBOT_PROVIDER_EVENT_"+suffix);}
 function typeOf(value:unknown):ProviderEventType{if(typeof value!=="string"||!CHATBOT_PROVIDER_EVENT_TYPES.includes(value as ProviderEventType))fail("TYPE_UNSUPPORTED");return value as ProviderEventType;}
@@ -69,24 +72,26 @@ function callbackOf(v:unknown,withGeneration=false):string{
 function generatedCallback(base:string,generation:string):string{const u=new URL(base);u.searchParams.set("generation",generation);return callbackOf(u.toString(),true);}
 function scopeOf(owner:Owner|null,type:ProviderEventType):boolean{
  if(!owner||owner.status!=="connected")return false;
- const scope=DEFINITIONS[type].requiredScope;
+ const scope=DEFINITIONS[type].requiredScope,alt=alternateScope(type);
  if(scope===null)return true;
- try{const scopes:unknown=JSON.parse(owner.scopes_json);return Array.isArray(scopes)&&scopes.every(x=>typeof x==="string")&&(scopes.includes(scope)||(type===TWITCH_NATIVE_REDEMPTION_TRIGGER&&scopes.includes("channel:manage:redemptions")));}
+ try{const scopes:unknown=JSON.parse(owner.scopes_json);return Array.isArray(scopes)&&scopes.every(x=>typeof x==="string")&&(scopes.includes(scope)||(alt!==null&&scopes.includes(alt)));}
  catch{return false;}
 }
 const ownerRow=(env:Env,siteId:string)=>env.DB.prepare("SELECT id,broadcaster_id,status,scopes_json FROM site_twitch_connections WHERE site_id=? LIMIT 1").bind(siteId).first<Owner>();
 // Only this closed enum selects a storage table. The original deployed CHECK
 // constraint remains untouched; the additive native table shares read shape.
-const subscriptionTable=(type:ProviderEventType)=>aggregateType(type)?"chatbot_provider_aggregate_subscriptions":type===TWITCH_NATIVE_REDEMPTION_TRIGGER?"chatbot_provider_redemption_subscriptions":"chatbot_provider_event_subscriptions";
-const alternateScope=(type:ProviderEventType)=>type===TWITCH_NATIVE_REDEMPTION_TRIGGER?"channel:manage:redemptions":null;
+const subscriptionUnion=(type:ProviderEventType)=>powerEventType(type)?"chatbot_provider_event_subscriptions_v3":"chatbot_provider_event_subscriptions_v2";
+const subscriptionTable=(type:ProviderEventType)=>powerEventType(type)?"chatbot_provider_power_subscriptions":aggregateType(type)?"chatbot_provider_aggregate_subscriptions":type===TWITCH_NATIVE_REDEMPTION_TRIGGER?"chatbot_provider_redemption_subscriptions":"chatbot_provider_event_subscriptions";
+const alternateScope=(type:ProviderEventType)=>type===TWITCH_NATIVE_REDEMPTION_TRIGGER?"channel:manage:redemptions":type===TWITCH_CUSTOM_POWER_REDEMPTION?"channel:manage:power_ups":null;
 const getRow=(env:Env,siteId:string,type:ProviderEventType)=>env.DB.prepare(`SELECT * FROM ${subscriptionTable(type)} WHERE site_id=? AND event_type=?`).bind(siteId,type).first<Row>();
-function publicStatus(type:ProviderEventType,row:Row|null,owner:Owner|null):ProviderEventStatus{
- return {type,...DEFINITIONS[type],status:row?.status??"not_subscribed",scopeAvailable:scopeOf(owner,type),updatedAt:row?.updated_at??null};
+function publicStatus(type:ProviderEventType,row:Row|null,owner:Owner|null,schemaAvailable=true):ProviderEventStatus{
+ return {type,...DEFINITIONS[type],status:row?.status??"not_subscribed",scopeAvailable:schemaAvailable&&scopeOf(owner,type),updatedAt:row?.updated_at??null,...(powerEventType(type)?{schemaAvailable,...(alternateScope(type)?{alternateScope:alternateScope(type)!}:{})}:{})};
 }
 export async function readChatbotProviderEvents(env:Env,siteId:string):Promise<ProviderEventStatus[]>{
  if(!ID.test(siteId))fail("SITE_INVALID");
- const [owner,{results}]=await Promise.all([ownerRow(env,siteId),env.DB.prepare("SELECT * FROM chatbot_provider_event_subscriptions_v2 WHERE site_id=? ORDER BY event_type").bind(siteId).all<Row>()]);
- return CHATBOT_PROVIDER_EVENT_TYPES.map(type=>publicStatus(type,results.find(r=>r.event_type===type)??null,owner));
+ const powerState=await powerEventSchemaState(env),powerReady=powerState==="ready";
+ const [owner,{results}]=await Promise.all([ownerRow(env,siteId),env.DB.prepare(`SELECT * FROM ${powerReady?"chatbot_provider_event_subscriptions_v3":"chatbot_provider_event_subscriptions_v2"} WHERE site_id=? ORDER BY event_type`).bind(siteId).all<Row>()]);
+ return CHATBOT_PROVIDER_EVENT_TYPES.map(type=>{const status=publicStatus(type,results.find(r=>r.event_type===type)??null,owner,!powerEventType(type)||powerReady);return powerEventType(type)&&powerState==="partial"?{...status,status:"uncertain"}:status;});
 }
 function condition(type:ProviderEventType,channel:string):Record<string,string>{
  if(type==="channel.raid")return {to_broadcaster_user_id:channel};
@@ -99,8 +104,8 @@ function conditionChannel(type:ProviderEventType,input:unknown):string{
  // Twitch returns reward_id="" for an unrestricted custom-reward subscription.
  // Only all-reward scope is supported; reward-specific routing happens in our
  // verified graph reference, never on a client-supplied callback condition.
- if(type===TWITCH_NATIVE_REDEMPTION_TRIGGER&&Object.hasOwn(got,"reward_id")){
-  if(got.reward_id!==""||Object.keys(got).length!==2)fail("CONDITION_MISMATCH");
+ if((type===TWITCH_NATIVE_REDEMPTION_TRIGGER||type===TWITCH_CUSTOM_POWER_REDEMPTION)&&Object.hasOwn(got,"reward_id")){
+  if((got.reward_id!==""&&!(type===TWITCH_CUSTOM_POWER_REDEMPTION&&got.reward_id===null))||Object.keys(got).length!==2)fail("CONDITION_MISMATCH");
   return channel;
  }
  if(Object.keys(got).length!==Object.keys(expected).length||Object.entries(expected).some(([k,v])=>got[k]!==v))fail("CONDITION_MISMATCH");
@@ -178,7 +183,9 @@ async function readExact(env:Env,row:Row):Promise<{id:string;status:string}|null
  return list[0]??null;
 }
 export async function subscribeChatbotProviderEvent(env:Env,siteId:string,eventType:unknown,callbackInput:string,connectionId:string):Promise<ProviderEventStatus>{
- const type=typeOf(eventType),baseCallback=callbackOf(callbackInput),owner=await owned(env,siteId,connectionId);
+ const type=typeOf(eventType),baseCallback=callbackOf(callbackInput);
+ if(powerEventType(type)&&!await powerEventSchemaReady(env))fail("SCHEMA_UNAVAILABLE");
+ const owner=await owned(env,siteId,connectionId);
  if(!scopeOf(owner,type))fail("SCOPE_REQUIRED");
  if(await getRow(env,siteId,type))fail("SUBSCRIPTION_EXISTS");
  // Freshly verify broadcaster and bot identities; no app-token grant is inferred
@@ -217,7 +224,9 @@ export async function subscribeChatbotProviderEvent(env:Env,siteId:string,eventT
  return publicStatus(type,await getRow(env,siteId,type),fresh);
 }
 export async function reconcileChatbotProviderEvent(env:Env,siteId:string,eventType:unknown,callbackInput:string,connectionId:string):Promise<ProviderEventStatus>{
- const type=typeOf(eventType),callback=callbackOf(callbackInput),owner=await owned(env,siteId,connectionId),row=await getRow(env,siteId,type);
+ const type=typeOf(eventType),callback=callbackOf(callbackInput);
+ if(powerEventType(type)&&!await powerEventSchemaReady(env))fail("SCHEMA_UNAVAILABLE");
+ const owner=await owned(env,siteId,connectionId),row=await getRow(env,siteId,type);
  if(!row)return publicStatus(type,null,owner);
  assertRow(row,owner,callback);
  if((row.status==="registering"||row.status==="uncertain"||row.status==="deleting")&&Date.now()-row.updated_at<REGISTRATION_TTL)fail("RECONCILE_WAIT");
@@ -232,7 +241,9 @@ export async function reconcileChatbotProviderEvent(env:Env,siteId:string,eventT
  return publicStatus(type,await getRow(env,siteId,type),owner);
 }
 export async function unsubscribeChatbotProviderEvent(env:Env,siteId:string,eventType:unknown,callbackInput:string,connectionId:string):Promise<ProviderEventStatus>{
- const type=typeOf(eventType),callback=callbackOf(callbackInput),owner=await owned(env,siteId,connectionId),row=await getRow(env,siteId,type);
+ const type=typeOf(eventType),callback=callbackOf(callbackInput);
+ if(powerEventType(type)&&!await powerEventSchemaReady(env))fail("SCHEMA_UNAVAILABLE");
+ const owner=await owned(env,siteId,connectionId),row=await getRow(env,siteId,type);
  if(!row)return publicStatus(type,null,owner);
  assertRow(row,owner,callback);
  if((row.status==="registering"||row.status==="uncertain"||row.status==="deleting")&&Date.now()-row.updated_at<REGISTRATION_TTL)fail("RECONCILE_WAIT");
@@ -263,6 +274,7 @@ function payloadVariables(type:ProviderEventType,event:Obj,channel:string):Vars{
  }
  if(event.broadcaster_user_id!==channel)fail("BROADCASTER_MISMATCH");
  switch(type){
+  case TWITCH_BITS_USE:case TWITCH_CUSTOM_POWER_REDEMPTION:return fail("INVALID_PAYLOAD");
   case "channel.follow":return user();
   case "channel.subscribe":return user();
   case "channel.subscription.message":return {...user(),"event.amount":count(event.cumulative_months)};
@@ -347,7 +359,14 @@ export async function verifyChatbotProviderEvent(request:Request,env:Env,siteId:
   envelope={...base,kind:"revocation"};
  }else{
   if(sub.status!=="enabled"||"challenge" in body)fail("INVALID_PAYLOAD");
-  const event=rec(body.event),variables=Object.freeze(payloadVariables(type,event,broadcasterId));
+  const event=rec(body.event);
+  if(powerEventType(type)){
+   const powerEvent=await projectPowerEvent(siteId,broadcasterId,type,event,deliveryId);
+   const occurred=type===TWITCH_CUSTOM_POWER_REDEMPTION?parseProviderTimestamp(event.redeemed_at):occurredAtMs;
+   if(occurred>occurredAtMs+MAX_FUTURE)fail("INVALID_PAYLOAD");
+   envelope={...base,occurredAtMs:occurred,kind:"event",variables:powerEventVariables(powerEvent) as Vars,powerEvent};
+  }else {
+  const variables=Object.freeze(payloadVariables(type,event,broadcasterId));
   if(type===TWITCH_NATIVE_REDEMPTION_TRIGGER){
    const redeemedAt=parseProviderTimestamp(event.redeemed_at);
    const nativeRedemption=await nativeRedemptionIdentity(siteId,broadcasterId,event,variables);
@@ -367,6 +386,7 @@ export async function verifyChatbotProviderEvent(request:Request,env:Env,siteId:
    const aggregateEvent=await aggregateIdentity(siteId,broadcasterId,type,event,variables,deliveryId);
    envelope={...base,occurredAtMs:occurred,kind:"event",variables,aggregateEvent};
   }else envelope={...base,kind:"event",variables};
+  }
  }
  trusted.add(envelope);return Object.freeze(envelope);
 }
@@ -379,25 +399,26 @@ type Admission={revision:number;bot_user_id:string;active_json:string;updated_at
  * not any browser input. Missing, revoked, reconnected or cross-tenant
  * subscription/grant fails closed before dispatch. */
 export async function providerEventFlowAuthorized(env:Env,identity:FlowRuntimeIdentity):Promise<boolean>{
- const found=await env.DB.prepare("SELECT trigger_json FROM chatbot_flow_runs WHERE site_id=? AND run_id=? AND flow_id=? AND occurrence_id=? AND revision=? AND channel_id=? AND bot_user_id=? AND status='active'").bind(identity.siteId,identity.runId,identity.flowId,identity.occurrenceId,identity.revision,identity.channelId,identity.botUserId).first<{trigger_json:string}>();
+ const found=await env.DB.prepare("SELECT trigger_json,variables_json FROM chatbot_flow_runs WHERE site_id=? AND run_id=? AND flow_id=? AND occurrence_id=? AND revision=? AND channel_id=? AND bot_user_id=? AND status='active'").bind(identity.siteId,identity.runId,identity.flowId,identity.occurrenceId,identity.revision,identity.channelId,identity.botUserId).first<{trigger_json:string;variables_json:string}>();
  if(!found)return false;
  let kind:unknown,reference:unknown;try{const trigger=rec(JSON.parse(found.trigger_json));kind=trigger.kind;reference=trigger.reference;}catch{return false;}
  if(!CHATBOT_PROVIDER_EVENT_TYPES.includes(kind as ProviderEventType))return true;
  const type=typeOf(kind);
- if(type===TWITCH_NATIVE_REDEMPTION_TRIGGER&&reference!==undefined&&(typeof reference!=="string"||!ID.test(reference)))return false;
- if(aggregateType(type)&&reference!==undefined)return false;
+ if(powerEventType(type)&&!await powerEventSchemaReady(env))return false;
+ if((type===TWITCH_NATIVE_REDEMPTION_TRIGGER||type===TWITCH_CUSTOM_POWER_REDEMPTION)&&reference!==undefined&&(typeof reference!=="string"||!ID.test(reference)))return false;
+ if((aggregateType(type)||type===TWITCH_BITS_USE)&&reference!==undefined)return false;
  const current=await env.DB.prepare(`SELECT t.id,t.broadcaster_id,t.status,t.scopes_json
-  FROM chatbot_provider_event_receipts r JOIN chatbot_provider_event_subscriptions_v2 p ON p.site_id=r.site_id AND p.event_type=r.event_type AND p.provider_subscription_id=r.provider_subscription_id
+  FROM chatbot_provider_event_receipts r JOIN ${subscriptionUnion(type)} p ON p.site_id=r.site_id AND p.event_type=r.event_type AND p.provider_subscription_id=r.provider_subscription_id
   JOIN site_twitch_connections t ON t.site_id=p.site_id AND t.id=p.connection_id AND t.broadcaster_id=p.broadcaster_id
   JOIN chatbot_subscriptions s ON s.site_id=r.site_id AND s.broadcaster_id=r.broadcaster_id AND s.bot_id=r.bot_user_id
   WHERE r.site_id=? AND r.delivery_id=? AND r.revision=? AND r.broadcaster_id=? AND r.bot_user_id=? AND r.event_type=? AND p.status='enabled' AND s.status='enabled'
-  ${type===TWITCH_NATIVE_REDEMPTION_TRIGGER?"AND EXISTS(SELECT 1 FROM chatbot_provider_redemption_receipts n WHERE n.site_id=r.site_id AND n.delivery_id=r.delivery_id AND (? IS NULL OR n.reward_id=?))":aggregateType(type)?"AND EXISTS(SELECT 1 FROM chatbot_provider_aggregate_receipts n WHERE n.site_id=r.site_id AND n.delivery_id=r.delivery_id)":""}`)
+  ${type===TWITCH_NATIVE_REDEMPTION_TRIGGER?"AND EXISTS(SELECT 1 FROM chatbot_provider_redemption_receipts n WHERE n.site_id=r.site_id AND n.delivery_id=r.delivery_id AND (? IS NULL OR n.reward_id=?))":aggregateType(type)?"AND EXISTS(SELECT 1 FROM chatbot_provider_aggregate_receipts n WHERE n.site_id=r.site_id AND n.delivery_id=r.delivery_id)":powerEventType(type)?`AND EXISTS(SELECT 1 FROM chatbot_provider_power_receipts n WHERE n.site_id=r.site_id AND n.delivery_id=r.delivery_id AND (? IS NULL OR n.reward_id=?) AND json_type(CASE WHEN json_valid(?) THEN ? ELSE 'null' END)='object' AND NOT EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(?) THEN ? ELSE '{}' END) WHERE NOT ((key='event.amount' AND type='integer' AND value=n.amount) OR (key='event.is_free' AND type=CASE n.is_free WHEN 1 THEN 'true' ELSE 'false' END) OR (key='event.reward_id' AND n.reward_id IS NOT NULL AND type='text' AND value=n.reward_id) OR (key='event.power_up_type' AND n.power_type IS NOT NULL AND type='text' AND value=n.power_type))))`:""}`)
   .bind(identity.siteId,identity.occurrenceId,identity.revision,identity.channelId,identity.botUserId,type,
-   ...(type===TWITCH_NATIVE_REDEMPTION_TRIGGER?[reference??null,reference??null]:[])).first<Owner>();
+   ...((type===TWITCH_NATIVE_REDEMPTION_TRIGGER||powerEventType(type))?[reference??null,reference??null]:[]),...(powerEventType(type)?Array(4).fill(found.variables_json):[])).first<Owner>();
  return scopeOf(current,type);
 }
 async function ingest(env:Env,siteId:string,row:Row,evt:Extract<Envelope,{kind:"event"}>,now:number):Promise<void>{
- if(!trusted.has(evt)||evt.occurredAtMs>now||now-evt.occurredAtMs>MAX_AGE||evt.nativeRedemption?.actionable===false||row.status!=="enabled"||row.enabled_at===null||evt.occurredAtMs<row.enabled_at)return;
+ if(!trusted.has(evt)||evt.occurredAtMs>now||now-evt.occurredAtMs>MAX_AGE||evt.nativeRedemption?.actionable===false||evt.powerEvent?.actionable===false||row.status!=="enabled"||row.enabled_at===null||evt.occurredAtMs<row.enabled_at)return;
  const active=await env.DB.prepare(`SELECT c.active_revision AS revision,c.active_json,c.updated_at,b.bot_user_id FROM chatbot_configs c
   JOIN bot_connections b USING(site_id) JOIN chatbot_subscriptions s USING(site_id)
   WHERE c.site_id=? AND c.paused=0 AND c.active_revision IS NOT NULL AND c.active_json IS NOT NULL
@@ -414,16 +435,16 @@ async function ingest(env:Env,siteId:string,row:Row,evt:Extract<Envelope,{kind:"
   if(!rawFlow||typeof rawFlow!=="object"||Array.isArray(rawFlow))continue;
   const compiled=compileChatbotFlow({...rawFlow,siteId,channelId:row.broadcaster_id,platform:"twitch",revision:active.revision});
   if(compiled.ok&&compiled.config.enabled&&compiled.config.trigger.kind===evt.type&&
-     (compiled.config.trigger.reference===undefined||compiled.config.trigger.reference===evt.nativeRedemption?.rewardId))matches.push(compiled.config);
+     (compiled.config.trigger.reference===undefined||compiled.config.trigger.reference===(evt.nativeRedemption?.rewardId??evt.powerEvent?.rewardId)))matches.push(compiled.config);
  }
  if(!matches.length||matches.length>CHATBOT_PROVIDER_EVENT_MAX_FLOWS||new Set(matches.map(f=>f.id)).size!==matches.length)return;
- const scope=DEFINITIONS[evt.type].requiredScope,occurrenceId=evt.nativeRedemption?.occurrenceId??evt.aggregateEvent?.occurrenceId??evt.deliveryId;
- const detailsTable=evt.nativeRedemption?"chatbot_provider_redemption_receipts":evt.aggregateEvent?"chatbot_provider_aggregate_receipts":null;
+ const scope=DEFINITIONS[evt.type].requiredScope,occurrenceId=evt.nativeRedemption?.occurrenceId??evt.aggregateEvent?.occurrenceId??evt.powerEvent?.occurrenceId??evt.deliveryId;
+ const detailsTable=evt.nativeRedemption?"chatbot_provider_redemption_receipts":evt.aggregateEvent?"chatbot_provider_aggregate_receipts":evt.powerEvent?"chatbot_provider_power_receipts":null;
  // Receipt records only immutable identity, revision and keyed signature.
  // Re-delivery can safely finish missing reservations from the same revision.
  const insert=env.DB.prepare(`INSERT INTO chatbot_provider_event_receipts(site_id,delivery_id,provider_subscription_id,broadcaster_id,bot_user_id,event_type,revision,occurred_at,received_at,fingerprint)
   SELECT ?,?,?,?,?,?,?,?,?,?
-  WHERE EXISTS(SELECT 1 FROM chatbot_configs c JOIN chatbot_provider_event_subscriptions_v2 p USING(site_id)
+  WHERE EXISTS(SELECT 1 FROM chatbot_configs c JOIN ${subscriptionUnion(evt.type)} p USING(site_id)
    JOIN site_twitch_connections t ON t.site_id=p.site_id AND t.id=p.connection_id AND t.broadcaster_id=p.broadcaster_id
    JOIN bot_connections b ON b.site_id=c.site_id AND b.channel_id=t.broadcaster_id
    JOIN chatbot_subscriptions s ON s.site_id=c.site_id AND s.broadcaster_id=b.channel_id AND s.bot_id=b.bot_user_id
@@ -453,6 +474,12 @@ async function ingest(env:Env,siteId:string,row:Row,evt:Extract<Envelope,{kind:"
    WHERE site_id=? AND delivery_id=? AND provider_subscription_id=? AND broadcaster_id=? AND bot_user_id=? AND event_type=? AND revision=? AND occurred_at=? AND fingerprint=?
    ON CONFLICT DO NOTHING`).bind(evt.deliveryId,aggregate.amount,aggregate.level,siteId,occurrenceId,evt.providerSubscriptionId,evt.broadcasterId,active.bot_user_id,evt.type,active.revision,evt.occurredAtMs,evt.fingerprint);
   await env.DB.batch([insert,details]);
+ }else if(evt.powerEvent){
+  const power=evt.powerEvent,details=env.DB.prepare(`INSERT INTO chatbot_provider_power_receipts(site_id,delivery_id,provider_message_id,amount,reward_id,power_type,is_free)
+   SELECT site_id,delivery_id,?,?,?,?,? FROM chatbot_provider_event_receipts
+   WHERE site_id=? AND delivery_id=? AND provider_subscription_id=? AND broadcaster_id=? AND bot_user_id=? AND event_type=? AND revision=? AND occurred_at=? AND fingerprint=?
+   ON CONFLICT DO NOTHING`).bind(evt.deliveryId,power.amount,power.rewardId,power.powerType,power.free?1:0,siteId,occurrenceId,evt.providerSubscriptionId,evt.broadcasterId,active.bot_user_id,evt.type,active.revision,evt.occurredAtMs,evt.fingerprint);
+  await env.DB.batch([insert,details]);
  }else await insert.run();
  const receipt=await env.DB.prepare(`SELECT 1 FROM chatbot_provider_event_receipts WHERE site_id=? AND delivery_id=? AND provider_subscription_id=? AND broadcaster_id=? AND bot_user_id=? AND event_type=? AND revision=? AND occurred_at=? AND fingerprint=?`)
  .bind(siteId,occurrenceId,evt.providerSubscriptionId,evt.broadcasterId,active.bot_user_id,evt.type,active.revision,evt.occurredAtMs,evt.fingerprint).first();
@@ -470,6 +497,7 @@ export async function chatbotProviderEventsWebhook(request:Request,env:Env,siteI
   return response(code.endsWith("SECRET_UNAVAILABLE")?503:code.endsWith("BODY_TOO_LARGE")?413:403);
  }
  try{
+  if(powerEventType(evt.type)&&!await powerEventSchemaReady(env))return response(503);
   const row=await getRow(env,siteId,evt.type);
   if(!row||row.callback!==evt.callback||row.broadcaster_id!==evt.broadcasterId)return response(403);
   const registering=(row.status==="registering"||row.status==="uncertain")&&now>=row.updated_at&&now-row.updated_at<=REGISTRATION_TTL;

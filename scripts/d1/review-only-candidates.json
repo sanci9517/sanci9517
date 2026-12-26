@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "name": "0080_chatbot_provider_power_events.sql",
+    "path": "scripts/pending/0080_chatbot_provider_power_events.sql",
+    "sha256": "d29a88684ea36279aa9d4d6060bd57cde9f75724f2b8022dd5aa70e29ab621e4"
+  }
+]

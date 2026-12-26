@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226185107-01058c6a",
+  "task": "chatbot-power-eventsub-verification",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T18:51:07.242Z",
+  "finished_at": "2026-12-26T18:55:22.509Z",
+  "wall_seconds": 255,
+  "paused_seconds": 0,
+  "measured_seconds": 255,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Power-up EventSub review-only candidate final backend, browser, Workerd and plan gates passed; hosted CI and deployed runtime pending, schema remains absent",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-chatbot-power-eventsub.md"
+  ],
+  "checks": "762 backend / 20 browser / 1 Workerd / WEB013 168 / typecheck / dryrun / plan 22-396 PASS",
+  "started_revision": "d2c5801f67b933c3198515eaac18270489df63d4",
+  "finished_revision": "b3d7048a8581225b3179168138cae32d54543522",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
