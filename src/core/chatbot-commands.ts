@@ -8,6 +8,7 @@
  * point reservation before creating an outbox entry.
  */
 import {CHATBOT_COMMAND_CLOCK_VARIABLES,chatbotCommandClockVariable,resolveChatbotCommandClock} from "./chatbot-command-clock";
+import {CHATBOT_CALCULATION_VARIABLES,isChatbotCalculationVariable,chatbotRandomRange,renderChatbotCalculation} from "./chatbot-calculations";
 import {exactChatbotStreamTitle} from "./chatbot-stream-title";
 import {normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,checkCommandArgumentPolicy,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
 const MAX_COMMANDS = 200;
@@ -94,7 +95,7 @@ export type ChatbotCommandEvent = {
 
 type ProvidedVariableName =
   | "channel.name" | "stream.game" | "stream.title" | "stream.category_id" | "stream.uptime" | "site.url"
-  | "command.count" | "schedule.next" | "random.choice" | "random.dice";
+  | "command.count" | "schedule.next" | "random.choice" | "random.dice" | "random.number";
 export type ChatbotTemplateVariables = Partial<Record<ProvidedVariableName, string | number>>;
 
 export type ChatbotDecisionContext = {
@@ -138,7 +139,7 @@ export type ChatbotDecision =
 const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
-  ...CHATBOT_COMMAND_CLOCK_VARIABLES,
+  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES,
   "user.display_name", "user.roles", "user.login", "user.id", "channel.id", "command.invoked", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human",
   "site.url", "points.balance", "command.count", "commands.public", "schedule.next", "random.choice", "random.dice"
 ]);
@@ -301,6 +302,7 @@ export function sampleChatbotEntertainmentVariables(parsed:ChatbotParsedCommand,
   try{
     if(names.has("random.choice")){const options=chatbotChoiceOptions(parsed.argsText);if(options){const i=sample(options.length);if(i!==undefined)values["random.choice"]=options[i];}}
     if(names.has("random.dice")){const i=sample(6);if(i!==undefined)values["random.dice"]=i+1;}
+    if(names.has("random.number")){const range=chatbotRandomRange(parsed.argsText);if(range){const i=sample(range.size);if(i!==undefined)values["random.number"]=range.min+i;}}
   }catch{return {};}
   return values;
 }
@@ -431,7 +433,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         !argumentPolicyTemplateCompatible(argumentPolicy,chatbotTemplateVariableNames(template))))fail("INVALID_ARGUMENT_POLICY",path+".argumentPolicy");
     // A subcommand is an exact free reply. The selector token is never
     // interpreted as an argument, points action or executable dependency.
-    if(trigger&&chatbotSubcommand(trigger)&&(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.argumentPolicy!==undefined||[...chatbotTemplateVariableNames(template)].some(n=>n.startsWith("args.")||n.startsWith("args[")||n==="random.choice")))fail("INVALID_SUBCOMMAND",path+".trigger");
+    if(trigger&&chatbotSubcommand(trigger)&&(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.argumentPolicy!==undefined||[...chatbotTemplateVariableNames(template)].some(n=>n.startsWith("args.")||n.startsWith("args[")||n==="random.choice"||isChatbotCalculationVariable(n))))fail("INVALID_SUBCOMMAND",path+".trigger");
     if (item.publicListed !== undefined && typeof item.publicListed !== "boolean") fail("INVALID_PUBLIC_LISTING", path + ".publicListed");
     const locale = item.locale === undefined ? "hu" : item.locale;
     if (typeof locale !== "string" || !LOCALE.test(locale)) fail("INVALID_LOCALE", path + ".locale");
@@ -504,6 +506,8 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
   if (name === "stream.title") return ctx.liveStatus === "live" ? exactChatbotStreamTitle(value) : null;
   if (name === "stream.category_id") return ctx.liveStatus === "live" && typeof value === "string" && /^[1-9]\d{0,31}$/u.test(value) ? value : null;
   if (name === "random.dice") return intInRange(value,1,6) ? String(value) : null;
+  if (name === "random.number") {const range=chatbotRandomRange(parsed.argsText);return range&&intInRange(value,range.min,range.max)?String(value):null;}
+  if(isChatbotCalculationVariable(name))return renderChatbotCalculation(name,parsed.argsText);
   if (name === "command.count" || name === "stream.uptime") {
     return intInRange(value, 0, Number.MAX_SAFE_INTEGER) ? String(value) : null;
   }

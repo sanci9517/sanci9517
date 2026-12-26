@@ -22,3 +22,11 @@ test('dice and choice render typed, nonrecursive and bounded values; simulation 
  assert.equal(r.command.intent.message,'x / 4');assert.equal(r.simulationOnly,true);
  assert.equal(simulateDraft(draft,'site-default',1,'!choose x',[],'unknown',1700000000000).command.status,'blocked');
 });
+
+test('calculation simulation is explicitly synthetic, deterministic, and never invents missing args',()=>{
+ const draft={...emptyDraft,commands:[{id:'calc',trigger:'calc',template:'{{random.number}} {{math.div}}',enabled:true},{id:'repeat',trigger:'repeat',template:'{{text.repeat}}',enabled:true}]};
+ for(let i=0;i<5;i++){const r=simulateDraft(draft,'site-default',1,'!calc 2 4',[],'unknown',1700000000000);assert.equal(r.command.intent.message,'2 0.5');assert.equal(r.simulationOnly,true);}
+ assert.equal(simulateDraft(draft,'site-default',1,'!calc 4 2',[],'unknown',1700000000000).command.status,'blocked');
+ assert.equal(simulateDraft(draft,'site-default',1,'!calc 2',[],'unknown',1700000000000).command.status,'blocked');
+ assert.equal(simulateDraft(draft,'site-default',1,'!repeat 2 a',[],'unknown',1700000000000).command.intent.message,'aa');
+});

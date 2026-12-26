@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226211504-9147a423",
+  "task": "BR03-calculations-final-validation",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T21:15:04.918Z",
+  "finished_at": "2026-12-26T21:30:14.179Z",
+  "wall_seconds": 909,
+  "paused_seconds": 0,
+  "measured_seconds": 909,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR-03 local calculations final validation including corrected cache fixture",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-local-calculation-variables.md"
+  ],
+  "checks": "backend786, chromium160+5, workerd9, WEB013169, plan22/396, typecheck, dryrun",
+  "started_revision": "abfccfcc51ece66d34cba5a86ab3ec95b8457dff",
+  "finished_revision": "0aaa245d90031e03343f154fd6d21a71e8a05b75",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

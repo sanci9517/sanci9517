@@ -180,6 +180,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       if(needsStream){
         if(context.names.has("random.choice"))variables["random.choice"]=context.variables["random.choice"];
         if(context.names.has("random.dice"))variables["random.dice"]=context.variables["random.dice"];
+        if(context.names.has("random.number"))variables["random.number"]=context.variables["random.number"];
       }
       if(context.names.has("command.count")){
         const count=await readManagedCommandCount(env.DB,active,command.id,actualNow());

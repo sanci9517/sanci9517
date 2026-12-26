@@ -1,3 +1,4 @@
+import {CHATBOT_CALCULATION_VARIABLES} from "./chatbot-calculations";
 import {compileManagedStreamRule,managedStreamRuleReady,type ManagedStreamFlags,type ManagedStreamRule} from "./twitch-managed-bot-stream-rules";
 import {managedKeywordReplyFromFlow,serializeManagedCommandConfig,decodeManagedCommandConfig,MANAGED_KEYWORD_COOLDOWN_SECONDS} from "./twitch-managed-bot-keyword-replies";
 import { MANAGED_VERIFIED_EPOCH_MATCH,type ManagedRegistrationEpochPair } from "./twitch-managed-bot-registration-recovery.ts";
@@ -44,7 +45,7 @@ export function managedCommandBindingMatches(env:ManagedCommandEnv,r:Pick<Manage
 }
 /** One allowlist for activation, durable decoding and dispatch. Stream
  * evidence is resolved only after durable admission and fenced before send. */
-const MANAGED_COMMAND_VARIABLES=new Set([...CHATBOT_COMMAND_CLOCK_VARIABLES,"user.display_name","user.roles","user.login","user.id","channel.id","command.invoked","commands.public","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human"]);
+const MANAGED_COMMAND_VARIABLES=new Set([...CHATBOT_COMMAND_CLOCK_VARIABLES,...CHATBOT_CALCULATION_VARIABLES,"user.display_name","user.roles","user.login","user.id","channel.id","command.invoked","commands.public","args.text","args.count","args.mention","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.title","stream.category_id","stream.uptime","stream.uptime_human"]);
 export type ManagedDraftIssue=Readonly<{kind:"command"|"timer"|"flow"|"configuration";id?:string;reasons:readonly string[]}>;
 function commandReasons(command:ChatbotCommand,loyaltyEnabled=false,costCommands=false):string[]{
  if(!command.enabled)return [];

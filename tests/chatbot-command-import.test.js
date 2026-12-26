@@ -517,3 +517,15 @@ test('portable bundles never transfer public-list consent into another tenant',a
   const target=structuredClone(emptyDraft),p=previewChatbotPortableImport(out.text,target,Date.UTC(2030,0,1));assert.ok(p.ok);assert.equal(p.additions.commands[0].enabled,false);assert.equal(Object.hasOwn(p.additions.commands[0],'publicListed'),false);
  }
 });
+
+
+test('BR-03 local calculation variable templates and typed input survive disabled portable import',async()=>{
+ const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const names=['random.number','math.add','math.sub','math.mul','math.div','text.repeat'];
+ const commands=names.map((name,i)=>({id:'calc'+i,trigger:'calc'+i,template:'{{'+name+'}}',enabled:true,...(name==='text.repeat'?{}:{argumentPolicy:{fields:[{kind:'integer',required:true,min:-100,max:100},{kind:'integer',required:true,min:-100,max:100}]}})}));
+ const source={...structuredClone(emptyDraft),commands};const out=createChatbotPortableBundle(source,{version:2});assert.ok(out.ok);assert.equal(out.bundle.commands.length,6);
+ const target={...structuredClone(emptyDraft),commands:[{id:'owner',trigger:'private',template:'Private response',enabled:true}]},before=structuredClone(target);
+ const preview=previewChatbotPortableImport(out.text,target,Date.UTC(2030,0,1));assert.ok(preview.ok);assert.equal(preview.additions.commands.length,6);assert.ok(preview.additions.commands.every(c=>!c.enabled));
+ assert.deepEqual(preview.additions.commands.map(c=>c.template),commands.map(c=>c.template));assert.deepEqual(preview.additions.commands[0].argumentPolicy,commands[0].argumentPolicy);
+ const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.deepEqual(appended.commands[0],before.commands[0]);
+});

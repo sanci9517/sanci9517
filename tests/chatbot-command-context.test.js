@@ -134,3 +134,14 @@ test('current title and category ID are exact bounded live variables, with a com
  const category=config('{{stream.category_id}}'),categoryContext=await read(f,category,{read:async()=>live});const fence=chatbotCommandStreamFinalFence(categoryContext.streamEvidence,category.commands[0],siteId,'100',fixed);assert.ok(f.db.prepare('SELECT 1 WHERE '+fence.sql).get(...fence.args));
  f.db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)').run(siteId,'100','channel.update',JSON.stringify({title:'Fortnite • élő',category_id:'10'}),iso(fixed-10000),iso(fixed-100));assert.equal(f.db.prepare('SELECT 1 WHERE '+fence.sql).get(...fence.args),undefined);
 });
+
+
+test('BR-03 local calculation context uses signed private input only without database or provider reads',async t=>{
+ const f=fixture(t),c=config('{{random.number}} {{random.number}} {{math.add}} {{math.sub}} {{math.mul}} {{math.div}}');
+ const parsed={trigger:'hello',args:['2','4'],argsText:'2 4'},event={...evt,text:'!hello 2 4'};
+ const noRead=()=>assert.fail('local computation must not query provider');const before=f.statements();
+ const ctx=await readChatbotCommandContext(f.env,event,sub,c.commands[0],1,{parsed,read:noRead,now:()=>fixed});
+ const result=evaluateChatbotCommand(c,event,{nowMs:fixed,remainingMessageBudget:1,...ctx});assert.equal(result.status,'ready');
+ assert.match(result.intent.message,/^([2-4]) \1 6 -2 8 0\.5$/u);assert.equal(f.statements(),before);
+ const rejected=await readChatbotCommandContext(f.env,{...event,verified:false},sub,c.commands[0],1,{parsed,read:noRead,now:()=>fixed});assert.deepEqual(rejected.variables,{});
+});

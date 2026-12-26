@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   compileChatbotConfig, evaluateChatbotCommand, normalizeChatbotPrefix,
-  normalizeChatbotTrigger, parseChatbotCommand, renderChatbotTemplate
+  normalizeChatbotTrigger, parseChatbotCommand, renderChatbotTemplate, sampleChatbotEntertainmentVariables
 } from '../src/core/chatbot-commands.ts';
 
 const now = 1_800_000_000_000;
@@ -314,4 +314,23 @@ test('dynamic public command names derive from exact evaluated opt-in config, no
  assert.equal(renderChatbotTemplate('{{commands.public}}',event(),{trigger:'help',argsText:'',args:[]},state({variables:{'commands.public':'FORGED'}})).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
  const long=Array.from({length:80},(_,i)=>mk('name_'+String(i).padStart(3,'0')+'_'+('x'.repeat(20))));
  const bounded=evaluateChatbotCommand(config({},{commands:[commands[0],...long]}),event(),state());assert.equal(bounded.status,'ready');assert.ok([...bounded.intent.message].length<=500);assert.match(bounded.intent.message,/… \(\+\d+\)$/u);assert.ok(!bounded.intent.message.includes('SECRET'));
+});
+
+
+test('BR-03 calculations bind actual argument data, reject injected values and keep random inclusive',()=>{
+ const vars={"math.add":"999","math.div":"99","text.repeat":"fake","random.number":2};
+ let d=decide({template:'{{math.add}} {{math.sub}} {{math.mul}} {{math.div}}'},{text:'!help 5 2'},{variables:vars});
+ assert.equal(d.status,'ready');assert.equal(d.intent.message,'7 3 10 2.5');
+ d=decide({template:'{{text.repeat}}'},{text:'!help 3 abc'},{variables:vars});assert.equal(d.intent.message,'abcabcabc');
+ d=decide({template:'{{text.repeat}}'},{text:'!help 2 {{math.add}}'},{variables:vars});assert.equal(d.intent.message,'{{math.add}}{{math.add}}');
+ d=decide({template:'{{random.number}} {{random.number}}'},{text:'!help -2 2'},{variables:vars});assert.equal(d.intent.message,'2 2');
+ for(const [template,text,value] of [['{{math.div}}','!help 5 0',0],['{{random.number}}','!help 1 5',6],['{{random.number}}','!help 1 1000001',3],['{{text.repeat}}','!help 6 a',1],['{{math.mul}}','!help 1000000000 2',1]])assert.notEqual(decide({template},{text},{variables:{'random.number':value}}).status,'ready');
+ const parsed=parseChatbotCommand('!help 5 7'),names=new Set(['random.number']);let words=[4294967295,2];assert.deepEqual(sampleChatbotEntertainmentVariables(parsed,names,()=>words.shift()),{'random.number':7});
+ assert.deepEqual(sampleChatbotEntertainmentVariables(parsed,names,()=>4294967295),{});
+ assert.deepEqual(sampleChatbotEntertainmentVariables(parseChatbotCommand('!help -2 -2'),names,()=>0),{'random.number':-2});
+ for(const template of ['{{random.number}}','{{math.add}}','{{text.repeat}}'])invalid(config({trigger:'help calc',aliases:[],template}), 'INVALID_SUBCOMMAND');
+ const integer={kind:'integer',required:true,min:-100,max:100};
+ assert.equal(compileChatbotConfig(config({template:'{{math.add}}',argumentPolicy:{fields:[integer,integer]}})).ok,true);
+ invalid(config({template:'{{math.add}}',argumentPolicy:{fields:[integer]}}),'INVALID_ARGUMENT_POLICY');
+ invalid(config({template:'{{text.repeat}}',argumentPolicy:{fields:[integer,integer]}}),'INVALID_ARGUMENT_POLICY');
 });
