@@ -1,7 +1,7 @@
 import {parseInspectorGradient} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
-import {parseInspectorShadows,parseInspectorFluidDimension,formatInspectorFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=K';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=K';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=K';
+import {parseInspectorShadows,parseInspectorFluidDimension,formatInspectorFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 /*
  * A deliberately narrow, versioned appearance snapshot. Content, element
  * size, position and container layout are not part of this clipboard: applying

@@ -332,3 +332,10 @@ test('animation pivot passes Save/Publish only for typed visual anchors and real
  check(()=>{},null);check((n,v)=>v.origin={x:100,y:50},null);
  for(const edit of [(n,v)=>v.origin.x=25,(n,v)=>v.origin.y='0',(n,v)=>v.origin.css='center',(n,v)=>v.origin=null,(n,v)=>v.trigger='on-hover',(n,v)=>v.trigger='in-view-replay',(n,v)=>{for(const f of v.frames){f.rotate=0;f.scale=1}},(n,v)=>n.type='button',(n,v)=>n.type='iframe'])check(edit,'INVALID_MOTION_KEYFRAMES');
 });
+
+test('horizontal scroll validates both Save/Publish and denies forged bounds or nonvisual controls',async()=>{
+ const {getMotionTimelinePreset}=await import('../public/editor-v2/core/motion-keyframes.js');const state=createEditorState();execute(state,{type:'element.add',payload:{type:'heading'}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'desktop',value:getMotionTimelinePreset('horizontal-drift')}});
+ const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId],timeline=node.metadata.motionKeyframes.desktop;edit(node,timeline);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);for(const edit of [(n,v)=>v.scrollRange.start=10,(n,v)=>v.delay=50,(n,v)=>v.frames[0].opacity=0,(n,v)=>v.playback={iterations:2,direction:'normal'},(n,v)=>n.type='button',(n,v)=>n.type='iframe'])check(edit,'INVALID_MOTION_KEYFRAMES');
+});

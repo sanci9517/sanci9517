@@ -1,10 +1,10 @@
 // Advisory, local Page Model review. Counts possible work, not measured FPS,
 // layout-shift scores, actual concurrency, or photosensitivity compliance.
-import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET,MOTION_PAINT_BUDGET,motionCycleDuration} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=K';
-import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=K';
-import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=K';
-import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=K';
-import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=K';
+import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET,MOTION_PAINT_BUDGET,motionCycleDuration} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=L';
+import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=L';
+import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L';
+import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=L';
 export const MOTION_AUDIT_BUDGET=Object.freeze({...MOTION_RUNTIME_BUDGET,lottie:LOTTIE_RENDER_LIMIT,filters:MOTION_PAINT_BUDGET /* shared filter + gradient + color paint eligibility */});
 const transformNames=new Set(['sanci-entry-rise','sanci-entry-scale','sanci-entry-drop','sanci-entry-left','sanci-entry-right','sanci-entry-shrink','sanci-entry-tilt','sanci-entry-flip','sanci-entry-fold','sanci-entry-pulse','sanci-entry-bounce','sanci-entry-wiggle','sanci-entry-nudge']);
 function rapidOpacity(timeline){
@@ -26,5 +26,5 @@ export function motionAuditFacts(node,device,style){
  // A source-driven video with no authored frame reserve may reflow after
  // metadata; this flags a possibility, not a measured CLS score.
  const reserved=typeof style.height==='string'&&/^[1-9]\d*(?:\.\d+)?(?:px|rem|vh|dvh|svh)$/.test(style.height)||typeof style.aspectRatio==='string'&&/^\d+(?:\.\d+)?\s*\/\s*\d+(?:\.\d+)?$/.test(style.aspectRatio);
- return {automatic:Boolean(automatic),outer:Boolean(outer),vector,filter:Boolean(autoTimeline&&timeline?.decoration&&timeline.frames.some(f=>f.strength>0)),rapid:Boolean(autoTimeline&&!['scroll-progress','sticky-release'].includes(timeline.trigger)&&rapidOpacity(timeline)),layoutRisk:video&&!reserved};
+ return {automatic:Boolean(automatic),outer:Boolean(outer),vector,filter:Boolean(autoTimeline&&timeline?.decoration&&timeline.frames.some(f=>f.strength>0)),rapid:Boolean(autoTimeline&&!['scroll-progress','horizontal-progress','sticky-release'].includes(timeline.trigger)&&rapidOpacity(timeline)),layoutRisk:video&&!reserved};
 }

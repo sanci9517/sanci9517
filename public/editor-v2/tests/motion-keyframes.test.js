@@ -822,9 +822,9 @@ test('EDT-040 M4 Inspector portable transfer edits the current local responsive 
 
 test('EDT-040 M1/M2 factory preset catalog is typed, bounded, accent-insensitive and detached',async()=>{
   const {listMotionTimelinePresets,getMotionTimelinePreset,MOTION_TIMELINE_PRESET_CATEGORIES,motionActiveDuration}=await import('../core/motion-keyframes.js');
-  const all=listMotionTimelinePresets();assert.equal(all.length,20);assert.equal(new Set(all.map(p=>p.id)).size,20);
+  const all=listMotionTimelinePresets();assert.equal(all.length,21);assert.equal(new Set(all.map(p=>p.id)).size,21);
   assert.deepEqual(MOTION_TIMELINE_PRESET_CATEGORIES.map(c=>c.id),['entrance','attention','scroll']);
-  assert.equal(listMotionTimelinePresets({category:'entrance'}).length,7);assert.equal(listMotionTimelinePresets({category:'attention'}).length,11);assert.equal(listMotionTimelinePresets({category:'scroll'}).length,2);
+  assert.equal(listMotionTimelinePresets({category:'entrance'}).length,7);assert.equal(listMotionTimelinePresets({category:'attention'}).length,11);assert.equal(listMotionTimelinePresets({category:'scroll'}).length,3);
   assert.deepEqual(listMotionTimelinePresets({query:'  GORGETETT Kozelites  '}).map(p=>p.id),['scroll-zoom']);
   assert.deepEqual(listMotionTimelinePresets({category:'attention',query:'KETTŐS PULZUS'}).map(p=>p.id),['double-pulse']);
   assert.deepEqual(listMotionTimelinePresets({category:'entrance',query:'slide left'}).map(p=>p.id),['slide-left']);
@@ -868,7 +868,7 @@ test('EDT-040 M1/M2 native gallery filtering and local loading preserve lock, re
   const walk=(el,fn,out=[])=>{if(fn(el))out.push(el);for(const child of el.children)walk(child,fn,out);return out;},one=(root,key,value)=>walk(root,e=>e.dataset?.[key]===value)[0];
   const action=key=>one(panel,'motionKeyframesAction',key),field=key=>one(panel,'motionKeyframeField',key),status=one(panel,'motionPresetStatus','1');
   const query=field('presetQuery'),category=field('presetCategory'),choice=field('presetChoice');
-  assert.equal(choice.children.length,16);assert.equal(choice.value,'fade-in');assert.equal(action('preset-load').disabled,false);
+  assert.equal(choice.children.length,17);assert.equal(choice.value,'fade-in');assert.equal(action('preset-load').disabled,false);
   category.value='attention';category.onchange();assert.equal(choice.children.length,8);query.value='kettoS pulzus';query.oninput();assert.equal(choice.children.length,1);assert.equal(choice.value,'double-pulse');
   assert.match(one(panel,'motionPresetInfo','1').textContent,/1000 ms, 3 kulcskocka/);assert.equal(action('preset-stop').disabled,true);
   query.value='no such preset';query.oninput();assert.equal(action('preset-load').disabled,true);assert.equal(action('preset-preview').disabled,true);assert.match(one(panel,'motionPresetInfo','1').textContent,/Nincs/);
@@ -1049,4 +1049,13 @@ test('EDT-040 typed animation pivot is transferable, responsive and rejects unsu
  assert.throws(()=>validateMotionTimeline({...getMotionTimelinePreset('glow-pulse'),origin:t.origin}),/forgáspont/);
  assert.throws(()=>validateMotionTimeline({...getMotionTimelinePreset('fade-in'),origin:t.origin}),/forgáspont/);
  assert.ok(motionAnimationFrames(getMotionTimelinePreset('zoom-in')).every(frame=>!Object.hasOwn(frame,'transformOrigin')));
+});
+
+test('EDT-040 typed horizontal scroll uses the bounded scroll model and restricts eligible visual nodes',async()=>{
+ const {getMotionTimelinePreset,validateMotionTimeline,patchMotionKeyframes,resolveMotionKeyframes,exportMotionTimelinePreset,importMotionTimelinePreset,motionScrollProgress}=await import('../core/motion-keyframes.js');
+ const t=getMotionTimelinePreset('horizontal-drift');assert.equal(t.trigger,'horizontal-progress');assert.deepEqual(importMotionTimelinePreset(exportMotionTimelinePreset(t)),t);
+ assert.equal(motionScrollProgress(220,400,{start:90,end:20}),.5);
+ const n={type:'heading',metadata:{}},next={...n,metadata:patchMotionKeyframes(n,'desktop',t)};assert.deepEqual(resolveMotionKeyframes(next,'tablet').timeline,t);assert.equal(resolveMotionKeyframes({...next,metadata:patchMotionKeyframes(next,'mobile',null)},'mobile').timeline,null);
+ for(const type of ['root','button','link','iframe','form','sticky'])assert.throws(()=>patchMotionKeyframes({type,metadata:{}},'desktop',t));
+ for(const edit of [v=>v.delay=1,v=>v.playback={iterations:2,direction:'normal'},v=>v.scrollRange.extra='x',v=>v.scrollRange={start:50,end:45},v=>v.frames[0].opacity=.1,v=>v.origin={x:0,y:0},v=>v.depth={axis:'x',perspective:1400},v=>v.decoration={kind:'blur'}]){const v=structuredClone(t);edit(v);assert.throws(()=>validateMotionTimeline(v));}
 });

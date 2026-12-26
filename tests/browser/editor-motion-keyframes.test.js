@@ -771,7 +771,7 @@ test('EDT-040 M1/M2 real factory gallery searches, previews only a miniature, th
   const gallery=()=>panel.locator('[data-motion-factory-gallery]'),status=()=>panel.locator('[data-motion-preset-status]'),sample=()=>panel.locator('[data-motion-preset-sample]'),choice=()=>panel.locator(field('presetChoice'));
   const openGallery=async()=>{if(!await gallery().evaluate(el=>el.open))await gallery().locator('summary').click();};
   const preview=()=>panel.locator(selector('preset-preview')),stop=()=>panel.locator(selector('preset-stop')),load=()=>panel.locator(selector('preset-load'));
-  await openGallery();assert.equal(await choice().locator('option').count(),16);assert.equal(await choice().locator('option[value="corner-pivot"]').count(),1);assert.equal(await choice().inputValue(),'fade-in');assert.equal(await stop().isDisabled(),true);
+  await openGallery();assert.equal(await choice().locator('option').count(),17);assert.equal(await choice().locator('option[value="horizontal-drift"]').count(),1);assert.equal(await choice().locator('option[value="corner-pivot"]').count(),1);assert.equal(await choice().inputValue(),'fade-in');assert.equal(await stop().isDisabled(),true);
   await panel.locator(field('presetCategory')).selectOption('attention');assert.equal(await choice().locator('option').count(),8);assert.equal(await choice().locator('option[value="corner-pivot"]').count(),1);
   await panel.locator(field('presetQuery')).fill('kettoS pulzus');assert.equal(await choice().inputValue(),'double-pulse');assert.equal(await choice().locator('option').count(),1);
   assert.match(await panel.locator('[data-motion-preset-info]').textContent(),/1000 ms, 3 kulcskocka/);
@@ -994,8 +994,8 @@ test('native compatible SVG outline morph interpolates actual path geometry thro
 test('all four compatible native SVG glyphs morph continuously rather than jumping, and unsupported shapes remain static',async t=>{
  const f=await fixture(t),p=await f.browser.newPage();await p.goto(f.origin+'/editor-v2/index.html');await p.locator('.node').first().waitFor();
  const results=await p.evaluate(async()=>{
-  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=K');
-  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=K');
+  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=L');
+  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=L');
   const style={animationName:'sanci-entry-svg-morph',animationDuration:'800ms',animationTimingFunction:'linear'};
   return ['star','heart','check','play','calendar'].map(icon=>{
    const wrap=document.createElement('div');wrap.innerHTML=renderOutlineIcon(icon,'2');document.body.append(wrap);const surface=wrap.firstElementChild,path=surface.querySelector('path'),rest=getComputedStyle(path).d,plan=svgDrawPlan({type:'icon',props:{icon,iconVariant:'outline'}},style,null);
