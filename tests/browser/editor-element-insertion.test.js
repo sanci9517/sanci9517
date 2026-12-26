@@ -131,11 +131,14 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   await category.selectOption('Média');
   assert.equal(await tab.locator('#elementList .element-group-title').count(),1,'only the selected category is displayed');
   assert.equal(await tab.locator('#elementList .element-group-title').getAttribute('aria-expanded'),'true');
-  assert.equal(await tab.locator('#elementList .element').count(),10);
-  assert.match(await tab.locator('#elementFilterSummary').textContent(),/10 elem/);
+  assert.equal(await tab.locator('#elementList .element').count(),11);
+  assert.match(await tab.locator('#elementFilterSummary').textContent(),/11 elem/);
   const lottie = tab.locator('#elementList [data-palette-add-type="lottie"]');
   assert.equal(await lottie.count(),1,'Lottie has its own media palette entry');
   assert.equal(await lottie.isEnabled(),true);
+  const rive = tab.locator('#elementList [data-palette-add-type="rive"]');
+  assert.equal(await rive.count(),1,'Rive has its own media palette entry');
+  assert.equal(await rive.isEnabled(),true);
   await paletteSearch.fill('szoveg');assert.equal(await tab.locator('#elementList .element').count(),0,'search intersects category selection');
   await tab.locator('#clearElementFilters').click();assert.equal(await category.inputValue(),'all');assert.equal(await paletteSearch.inputValue(),'');
   await category.selectOption('Sanci9517');
