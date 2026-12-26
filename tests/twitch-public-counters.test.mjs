@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {validPublicCounterAutoStageProof} from '../scripts/d1/public-counter-auto-stage-proof.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {generateTenantSessionToken,hashTenantSessionToken} from '../src/core/auth/session.ts';
@@ -204,6 +205,24 @@ function aged(f,site,now,age=245_000){
 async function cron(f,now){f.setClock(now);return runPublicTwitchCounterRefresh(f.env,minuteFloor(now),f.reader,()=>now);}
 const queued=(f,site)=>Boolean(f.db.prepare('SELECT key FROM site_settings WHERE key=?').get(counterAutoQueueKey(site)));
 const cursor=(f)=>JSON.parse(f.db.prepare('SELECT value_json FROM site_settings WHERE key=?').get(PUBLIC_COUNTER_CRON_STATE_KEY)?.value_json??'null');
+
+test('production readiness exposes optional automatic refresh but empty or manual-only namespaces do not write or call Twitch',async t=>{
+ const proof=JSON.parse(readFileSync(new URL('../scripts/d1/public-counter-auto-stage-acceptance.json',import.meta.url),'utf8'));
+ assert.equal(validPublicCounterAutoStageProof(proof),true);
+ for(const bad of [{automaticConsents:1},{queueMarkers:1},{coordinatorRows:1},{automaticOptInPerformed:true},{providerWritesAllowed:true},{accountRowsWritten:100000},{dailySampleLimit:721},{extra:true}])assert.equal(validPublicCounterAutoStageProof({...proof,...bad}),false);
+ const config=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
+ assert.match(config,/"TWITCH_PUBLIC_COUNTER_AUTO_REFRESH_READY": "enabled"/);
+ const f=await fixture(t);cronReady(f);const now=Date.now(),before=f.queries.length;
+ assert.deepEqual(await cron(f,now),{scanned:0,attempted:0,published:0});
+ assert.equal(f.calls.length,0);assert.equal(cursor(f),null);
+ assert.ok(f.queries.slice(before).every(q=>/^SELECT/.test(q)));f.setClock(null);
+ const admin=await response(await f.admin(B),200);assert.equal(admin.data.automaticRefreshAvailable,true);assert.equal(admin.data.automaticRefresh,false);
+ await response(await f.admin(B,{method:'PUT'}),200);
+ const manual=JSON.parse(f.stored(B)),calls=f.calls.length,queries=f.queries.length;
+ assert.deepEqual(await cron(f,now+60000),{scanned:0,attempted:0,published:0});
+ assert.equal(f.calls.length,calls);assert.equal(cursor(f),null);assert.equal(queued(f,B),false);
+ assert.deepEqual(JSON.parse(f.stored(B)),manual);assert.ok(f.queries.slice(queries).every(q=>/^SELECT/.test(q)));
+});
 
 test('automatic opt-in is separate selection-bound metadata; disabled by default, unconditional withdrawal preserves current sample and never performs provider I/O',async t=>{
  const f=await fixture(t);const q0=f.queries.length;

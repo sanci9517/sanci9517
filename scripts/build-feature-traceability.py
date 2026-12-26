@@ -470,7 +470,7 @@ add_editor_scope(['EDT-019','WEB-020'],
     ['src/core/forms-contract.ts','public/editor-v2/ui/forms-inspector.js'],
     ['tests/forms-palette-contract.test.js','tests/forms-routes.test.js','tests/browser/editor-form-field-palette.test.js'])
 add_editor_scope(['EDT-020','DYN-002','INT-007','WEB-013'],
-    ['src/core/twitch-public-counter-cron.ts','src/core/twitch-public-counters.ts','src/routes/admin/twitch-public-counters.ts','src/index.ts','src/types/env.ts','public/assets/admin-twitch-public-counters.js','public/assets/admin-twitch-public-counters.css','public/admin-integrations.html','public/admin-tenant-twitch.html'],
+    ['src/core/twitch-public-counter-cron.ts','src/core/twitch-public-counters.ts','scripts/d1/public-counter-auto-stage-proof.mjs','scripts/d1/public-counter-auto-stage-acceptance.json','scripts/web013-migration-safety-gate.mjs','wrangler.jsonc','src/routes/admin/twitch-public-counters.ts','src/index.ts','src/types/env.ts','public/assets/admin-twitch-public-counters.js','public/assets/admin-twitch-public-counters.css','public/admin-integrations.html','public/admin-tenant-twitch.html'],
     ['tests/twitch-public-counters.test.mjs','tests/browser/twitch-tenant-management.test.mjs','tests/integrations-admin-contract.test.js'])
 add_editor_scope(['EDT-041','DSN-015','WEB-013'],
     ['public/editor-v2/core/component-instances.js','public/editor-v2/core/component-instances.d.ts','public/editor-v2/app.js','src/routes/admin/editor-templates.ts'],

@@ -11,6 +11,7 @@
  * This script is read-only: it inspects repository files, not D1.
  */
 import { createHash } from "node:crypto";
+import { validPublicCounterAutoStageProof } from "./d1/public-counter-auto-stage-proof.mjs";
 import { validNamedCounterStageProof } from "./d1/named-counter-stage-proof.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -283,6 +284,10 @@ if(namedCounterApplied){
  if(!validNamedCounterStageProof(proof)||proof.migrationSha256!==namedCounterCandidate.sha256)throw new Error("0082 exact owner-approved manual schema acceptance evidence missing or invalid");
 }else if(JSON.stringify(candidateManifest.find(e=>e.name===namedCounterCandidate.name))!==JSON.stringify(namedCounterCandidate))throw new Error("0082 must remain exact review-only until verified manual apply");
 if(activityConfig.vars?.TWITCH_MANAGED_BOT_NAMED_COUNTER_READY==="enabled"&&(!namedCounterApplied||activityConfig.vars?.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled"||activityConfig.vars?.SITE_SCOPED_SETTINGS_ENABLED!=="enabled"||activityConfig.vars?.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY!=="enabled"))throw new Error("0082 named counter admin must remain gated until exact manual acceptance and scoped membership authorization are enabled; secondary tenant gate remains independent");
+if(activityConfig.vars?.TWITCH_PUBLIC_COUNTER_AUTO_REFRESH_READY==="enabled"){
+ const proof=JSON.parse(readFileSync(resolve(root,"scripts/d1/public-counter-auto-stage-acceptance.json"),"utf8"));
+ if(!validPublicCounterAutoStageProof(proof)||activityConfig.vars?.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled"||activityConfig.vars?.SITE_SCOPED_SETTINGS_ENABLED!=="enabled"||!activityConfig.triggers?.crons?.includes("* * * * *"))throw new Error("Public aggregate automatic refresh readiness requires verified empty opt-in namespace, existing bounded minute cron and scoped membership gates");
+}
 const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[]),...(!mediaRightsApplied?[mediaRightsCandidate]:[]),...(!mediaRightsLifecycleApplied?[mediaRightsLifecycleCandidate]:[]),...(!mediaCaptionApplied?[mediaCaptionCandidate]:[]),...(!fontFaceApplied?[fontFaceCandidate]:[]),...(!powerEventsApplied?[powerEventsCandidate]:[]),...(!streamFlowApplied?[streamFlowCandidate]:[]),...(!namedCounterApplied?[namedCounterCandidate]:[])];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(

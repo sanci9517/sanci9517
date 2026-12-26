@@ -1,0 +1,18 @@
+{
+  "checkedAt": "2026-12-26T21:57:00Z",
+  "counterRecords": 1,
+  "automaticConsents": 0,
+  "queueMarkers": 0,
+  "coordinatorRows": 0,
+  "productionD1Writes": 0,
+  "freeDailyRowsReadLimit": 5000000,
+  "freeDailyRowsWrittenLimit": 100000,
+  "accountRowsRead": 376636,
+  "accountRowsWritten": 6897,
+  "existingMinuteCron": true,
+  "dailySampleLimit": 720,
+  "maxProviderReadsPerSample": 3,
+  "explicitSelectionBoundConsentRequired": true,
+  "providerWritesAllowed": false,
+  "automaticOptInPerformed": false
+}
