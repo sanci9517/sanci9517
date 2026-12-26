@@ -355,8 +355,8 @@ function pTemplate(value,variables,limit=24){
 }
 function pCommand(raw,prefix,source,version){
   const keys=version>=2?[...PORTABLE_COMMAND_KEYS,"argumentPolicy"]:PORTABLE_COMMAND_KEYS;
-  if(source?!pOwn(raw,[...keys,"id","enabled","pointsCost","actionRef"]):!pExact(raw,keys))return null;
-  if(source&&(typeof raw.id!=="string"||!SAFE_ID.test(raw.id)||raw.enabled!==undefined&&typeof raw.enabled!=="boolean"||raw.pointsCost!==undefined&&raw.pointsCost!==0||raw.actionRef!=null))return null;
+  if(source?!pOwn(raw,[...keys,"id","enabled","pointsCost","actionRef","publicListed"]):!pExact(raw,keys))return null;
+  if(source&&(typeof raw.id!=="string"||!SAFE_ID.test(raw.id)||raw.enabled!==undefined&&typeof raw.enabled!=="boolean"||raw.pointsCost!==undefined&&raw.pointsCost!==0||raw.actionRef!=null||raw.publicListed!==undefined&&typeof raw.publicListed!=="boolean"))return null;
   const trigger=token(raw.trigger,prefix),aliases=raw.aliases===undefined?[]:Array.isArray(raw.aliases)&&raw.aliases.length<=10?raw.aliases.map(t=>token(t,prefix)):null;
   if(!trigger||!aliases||aliases.some(x=>!x)||new Set([trigger,...aliases]).size!==aliases.length+1||prefix==="!"&&[trigger,...aliases].some(n=>RESERVED.has(n)))return null;
   const category=pText(raw.category===undefined?"":raw.category,0,64)?.trim(), tags=raw.tags===undefined?[]:raw.tags;

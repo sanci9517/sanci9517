@@ -101,3 +101,14 @@ test("compact V3 rows make draft data readable and reveal only the selected edit
  assert.equal(await toggle.evaluate(el=>el===document.activeElement),true);
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
+
+test("public command selection is explicit draft-only; duplicate never inherits publishing opt-in",async t=>{
+ const {page,calls,errors,dialogs,confirm}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const one=page.locator('[data-command-id="one"]');await one.locator(".v3-command-open").click();
+ const checkbox=one.getByRole("checkbox",{name:"Nyilvános parancslistában szerepelhet"});assert.equal(await checkbox.isChecked(),false);
+ await checkbox.check().catch(()=>{});assert.match(dialogs.at(-1),/nyilvánosak/);assert.equal((await parse()).commands[0].publicListed,undefined);
+ confirm();await checkbox.click();assert.equal((await parse()).commands[0].publicListed,true);
+ await one.getByRole("button",{name:"Duplikálás piszkozatba"}).click();
+ const d=await parse();assert.equal(d.commands[0].publicListed,true);assert.equal(d.commands.at(-1).publicListed,undefined);assert.equal(d.commands.at(-1).enabled,false);
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});

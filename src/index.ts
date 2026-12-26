@@ -1,3 +1,4 @@
+import {publicChatbotCommands} from "./routes/public/chatbot-commands";
 import {tiktokProfileWidget} from "./core/tiktok-profile-widget";
 import { pageLifecycleAccess } from "./core/auth/page-lifecycle-access";
 import {isYoutubeStudioStatic,youtubeStudioReadAllowed,isManagedChatbotStatic,tenantAdministrationAllowed,isTenantAdministrationSurface,twitchTenantManagementWriteAllowed,twitchTenantManagementExtraReadAllowed,twitchTenantManagementPinnedWriteAllowed,twitchTenantManagementNativeSettingsWriteAllowed,twitchTenantManagementInteractionsWriteAllowed,twitchTenantManagementPointsWriteAllowed,twitchTenantManagementModerationWriteAllowed,twitchTenantManagementChatWriteAllowed,twitchTenantManagementMediaWriteAllowed,twitchTenantManagementOAuthAllowed,twitchTenantAutoModReviewAllowed} from "./core/tenant-admin-boundary";
@@ -159,6 +160,7 @@ export default {
     const { siteId } = site;
     if(pathname==="/widgets/tiktok-profile")return tiktokProfileWidget(request);
     if (env.CREATOR_SIGNUP_ORIGIN && (pathname === "/creator" || pathname.startsWith("/creator/"))) return creatorWorkspace(request,env,siteId);
+    if (pathname === "/api/public/chatbot-commands/v1" || pathname === "/chatbot/commands") return publicChatbotCommands(request,env,siteId);
     if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy');
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     // The registered provider callback lives on the platform host; signed managed routing selects the actual registered tenant.

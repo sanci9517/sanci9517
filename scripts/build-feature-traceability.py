@@ -360,6 +360,12 @@ EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-community-lifecycle.ts
 EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-community-lifecycle.test.mjs','tests/twitch-tenant-account-catalog.test.mjs','tests/twitch-managed-bot-moderation-delete.test.mjs','tests/twitch-managed-bot-moderation-delete-worker.test.mjs']
 
 
+# BR-02/BR-16 opt-in command catalogue: narrow public versioned read.
+EXACT_SOURCES['INT-011'] += ['src/routes/public/chatbot-commands.ts','src/routes/auth/creator-workspace.ts','public/assets/admin-tenant-chatbot.js','public/admin-tenant-chatbot.html','public/admin-chatbot-import.js']
+EXACT_TESTS['INT-011'] += ['tests/chatbot-commands.test.js','tests/chatbot-command-import.test.js','tests/browser/chatbot-studio-command-library.test.mjs','tests/browser/chatbot-managed-tenant-workspace.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs']
+EXACT_SOURCES.setdefault('DEV-001',[]).extend(['src/routes/public/chatbot-commands.ts','src/routes/auth/creator-workspace.ts'])
+EXACT_TESTS.setdefault('DEV-001',[]).append('tests/twitch-managed-bot-cost-worker.test.mjs')
+
 # Shared Twitch chat transport regression coverage.
 EXACT_TESTS['INT-011'] += ['tests/twitch-chat-transport-hardening.test.mjs']
 

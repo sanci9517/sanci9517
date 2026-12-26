@@ -31,7 +31,7 @@ async function execute(db,sql){for(const stmt of statements(sql))await db.prepar
 async function rows(db,sql,...args){return (await db.prepare(sql).bind(...args).all()).results;}
 async function balance(db,site){return await db.prepare("SELECT balance FROM chatbot_loyalty_balances WHERE site_id=? AND platform='twitch' AND user_id='300'").bind(site).first('balance');}
 async function holdRows(db){return rows(db,'SELECT site_id,receipt_nonce,cost,state,updated_at_ms FROM twitch_managed_chatbot_cost_holds ORDER BY site_id,created_at_ms,receipt_nonce');}
-async function seed(db,candidateNames=candidates){
+async function seed(db,candidateNames=candidates,tenantList=tenants){
  const now=Date.now()-4000,expiry=new Date(now+7200000).toISOString(),stamp=new Date(now).toISOString();
  await execute(db,`CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);
  CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -40,12 +40,12 @@ async function seed(db,candidateNames=candidates){
  CREATE TABLE schedule_items(id TEXT,site_id TEXT,title TEXT,platform TEXT,starts_at TEXT,status TEXT);
  CREATE TABLE twitch_eventsub_events(site_id TEXT,broadcaster_id TEXT,event_type TEXT,event_json TEXT,received_at TEXT,occurred_at TEXT);
  CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE REFERENCES sites(id),broadcaster_id TEXT,status TEXT,scopes_json TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,access_token_expires_at TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,broadcaster_login TEXT);
- INSERT INTO sites VALUES('site-default','Test A','active'),('site-other','Test B','active');
  INSERT INTO users VALUES('admin-a','a@example.invalid','A','admin',1),('admin-b','b@example.invalid','B','admin',1);`);
+ for(const tenant of tenantList)await db.prepare("INSERT INTO sites VALUES(?,?,'active')").bind(tenant.site,'Test '+tenant.suffix).run();
  for(const name of baseMigrations)await execute(db,migration(name));
  await db.prepare("DELETE FROM site_memberships WHERE site_id='site-default' AND user_id='admin-b'").run();
- await db.prepare("INSERT INTO site_memberships(site_id,user_id,role,status) VALUES('site-other','admin-b','admin','active')").run();
- for(const tenant of tenants){
+ await db.prepare("INSERT INTO site_memberships(site_id,user_id,role,status) VALUES(?,'admin-b','admin','active')").bind(tenantList[1].site).run();
+ for(const tenant of tenantList){
   const {site,suffix,channel,origin:tenantOrigin,token}=tenant;
   const hash=await hashTenantSessionToken(token,site,new Request(tenantOrigin));assert.ok(hash);
   await db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind('admin-'+suffix,hash,expiry).run();
@@ -65,7 +65,7 @@ async function seed(db,candidateNames=candidates){
  const initial=await prepareInitialManagedBotGrant(bindings,'operator_access','operator_refresh',async()=>Response.json(operator),now);
  assert.equal(initial.code,'prepared');const r=initial.row;
  await db.prepare('INSERT INTO twitch_managed_bot_operator_grant VALUES(1,?,?,?,?,?,?,?,?,?,?)').bind(r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv).run();
- for(const tenant of tenants){
+ for(const tenant of tenantList){
   const {site,suffix,channel}=tenant,attempt=suffix.repeat(32),subId='sub-'+suffix;
   const generation=await db.prepare('SELECT generation FROM twitch_managed_channel_generations WHERE site_id=?').bind(site).first('generation');assert.ok(generation);
   await db.prepare("INSERT INTO twitch_managed_bot_registrations(attempt_id,site_id,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,version,state,created_at_ms,expires_at_ms,updated_at_ms,subscription_id) VALUES(?,?,?,?,?,?,?,?,?,1,'reserved',?,?,?,NULL)").bind(attempt,site,'connection-'+suffix,channel,generation,'1','200','client',callback,now,now+120000,now).run();
@@ -317,4 +317,54 @@ test('AUT-004 actual correlated native stream-to-managed bot, three-ledger quota
  assert.equal((await native(b,'stream.online','budget')).status,204);await streamTerminal(b,'budget','ignored');
  assert.equal(sends.length,9);assert.equal((await rows(db,"SELECT * FROM twitch_managed_stream_receipts WHERE state='sent'")).length,2);
  assert.equal((await holdRows(db)).length,0);assert.deepEqual(unexpected,[]);
+});
+
+test('BR-02/16 actual bundled Worker exposes only opted-in free viewer command metadata of current tenant activation',{skip:!bundle,timeout:60000},async t=>{
+ const calls=[],publicTenants=[{...tenants[0]},{...tenants[1],site:"creator_public_b"}],publicBindings={...bindings,CREATOR_SIGNUP_ORIGIN:origin,SITE_HOST_BINDINGS:JSON.stringify({"cost-a.test":"site-default","cost-b.test":"creator_public_b"})};
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);
+   if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:publicBindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db,candidates,publicTenants);await execute(db,"ALTER TABLE sites ADD COLUMN slug TEXT; CREATE TABLE audit_log(entity_id TEXT,action TEXT); UPDATE sites SET slug='public-b' WHERE id='creator_public_b'; INSERT INTO audit_log VALUES('creator_public_b','creator.register');");
+ const [a,b]=publicTenants,path='/api/public/chatbot-commands/v1',read=(tenant,options={})=>mf.dispatchFetch(tenant.origin+path,options);
+ for(const tenant of publicTenants){
+  const cmd=(id,trigger,fields={})=>({id,trigger,template:'PRIVATE_TEMPLATE_'+tenant.suffix,enabled:true,...fields});
+  const draft={...emptyDraft,commands:[cmd('same','public'+tenant.suffix,{publicListed:true,aliases:['alias'+tenant.suffix]}),cmd('not-opted','secret'+tenant.suffix),cmd('disabled','disabled',{enabled:false,publicListed:true}),cmd('moderator','mod',{publicListed:true,roles:{anyOf:['moderator']}})]};
+  assert.equal((await read(tenant)).status,404);
+  const saved=await responseJson(await admin(mf,tenant,'save',{revision:1,draft}));assert.equal(saved.data.revision,2);
+  assert.equal((await read(tenant)).status,404);
+  const activated=await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}));assert.equal(activated.active,true,JSON.stringify(activated));
+ }
+ const before=calls.length;
+ for(const tenant of publicTenants){
+  const response=await read(tenant),json=await responseJson(response);
+  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  assert.deepEqual(json,{ok:true,data:{version:1,commands:[{name:'!public'+tenant.suffix,aliases:['!alias'+tenant.suffix],availability:'always',globalCooldownSeconds:0,userCooldownSeconds:0}]}});
+  const html=await mf.dispatchFetch(tenant.origin+'/chatbot/commands');assert.equal(html.status,200);assert.match(html.headers.get('Content-Security-Policy'),/default-src 'none'/);const body=await html.text();assert.match(body,new RegExp('!public'+tenant.suffix));assert.doesNotMatch(body,/PRIVATE_TEMPLATE|secret[ab]|disabled|!mod/);assert.doesNotMatch(body,new RegExp('!public'+(tenant===a?'b':'a')));
+ }
+ const slugRead=await responseJson(await mf.dispatchFetch(a.origin+'/creator/public-b/published-chatbot-commands'));assert.deepEqual(slugRead.data.commands.map(c=>c.name),['!publicb']);
+ assert.equal((await mf.dispatchFetch(a.origin+'/creator/public-b/chatbot-commands')).status,200);assert.equal((await mf.dispatchFetch(b.origin+'/creator/public-b/published-chatbot-commands')).status,404);
+ assert.equal(calls.length,before,'anonymous read never calls Twitch');
+ assert.equal((await mf.dispatchFetch(a.origin+path+'?siteId='+b.site)).status,404);
+ assert.equal((await read(a,{method:'POST'})).status,405);
+ assert.equal((await mf.dispatchFetch('https://forged.test'+path)).status,421);
+ const savedA=await db.prepare("SELECT draft_json FROM chatbot_configs WHERE site_id=?").bind(a.site).first('draft_json'),newDraft=JSON.parse(savedA);delete newDraft.commands[0].publicListed;
+ assert.equal((await responseJson(await admin(mf,a,'save',{revision:2,draft:newDraft}))).data.revision,3);
+ assert.equal((await read(a)).status,200,'draft change does not publish');
+ const activatedA=await responseJson(await admin(mf,a,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:3,expectedActivationVersion:1}));assert.equal(activatedA.active,true,JSON.stringify(activatedA));assert.equal((await read(a)).status,404);
+ assert.equal((await read(b)).status,200);
+ await db.prepare("UPDATE site_twitch_connections SET status='revoked' WHERE site_id=?").bind(b.site).run();assert.equal((await read(b)).status,404);assert.equal((await mf.dispatchFetch(a.origin+'/creator/public-b/published-chatbot-commands')).status,404);
+ await db.prepare("UPDATE site_domains SET status='pending' WHERE hostname=?").bind(new URL(b.origin).hostname).run();assert.equal((await read(b)).status,421);
+ assert.equal((await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts')).length,0);
+ assert.equal((await holdRows(db)).length,0);
 });

@@ -60,6 +60,10 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  assert.equal(await pageA.locator('#tenant-connect').isVisible(),true);assert.equal(await pageB.locator('#tenant-connect').isVisible(),false);
  assert.equal(await pageB.locator('#tenant-redirect').inputValue(),b.host+'/api/integrations/twitch/callback');
  assert.equal(await pageA.locator('a[href^="/admin/integrations"]').count(),0);
+ const optInA=pageA.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'}),optInB=pageB.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'});
+ assert.equal(await optInA.isChecked(),false);assert.equal(await optInB.isChecked(),false);
+ const beforePublic=requests.length;await optInA.click();assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,true);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].publicListed,undefined);
+ await optInA.click();assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,undefined);assert.equal(requests.length,beforePublic);
  assert.equal(await pageA.locator('#tenant-command-dialog').isVisible(),false);
  await pageA.locator('#tenant-command-open').click();
  assert.equal(await pageA.locator('#tenant-command-dialog').isVisible(),true);

@@ -287,3 +287,19 @@ test('signed command clock uses exact occurrence timestamp, UTC and Budapest DST
  assert.notEqual(decide({template},{occurredAtMs:at,sourceChannelId:'999'},{nowMs:at}).status,'ready');
  invalid(config({template:'{{clock.time[arbitrary]}}'}),'INVALID_TEMPLATE');
 });
+
+test('BR-02 public command visibility is explicit, strict, and private by default',()=>{
+  assert.equal(compileChatbotConfig(config()).config.commands[0].publicListed,undefined);
+  assert.equal(compileChatbotConfig(config({publicListed:false})).config.commands[0].publicListed,undefined);
+  const a=compileChatbotConfig(config({publicListed:true}));assert.equal(a.config.commands[0].publicListed,true);
+  assert.deepEqual(compileChatbotConfig(JSON.parse(JSON.stringify(a.config))),a);
+  invalid(config({publicListed:'true'}),'INVALID_PUBLIC_LISTING');
+});
+
+test('public projection excludes hidden, restricted, paid, action-only and paused configuration; never exposes template or ID',async()=>{
+ const {projectPublicChatbotCommands}=await import('../src/routes/public/chatbot-commands.ts');
+ const mk=(id,fields={})=>({id,trigger:id,template:'SECRET_'+id,publicListed:true,...fields});
+ const c=compileChatbotConfig(config({}, {commands:[mk('open',{aliases:['alias']}),mk('hidden',{publicListed:false}),mk('paid',{pointsCost:1}),mk('restricted',{roles:{anyOf:['moderator']}}),mk('disabled',{enabled:false}),mk('action',{template:null,replyMode:'none',actionRef:'flow:private'}),mk('bypass',{roles:{ownerBypass:true}})]}));assert.equal(c.ok,true,JSON.stringify(c));
+ assert.deepEqual(projectPublicChatbotCommands(c.config),[{name:'!open',aliases:['!alias'],availability:'always',globalCooldownSeconds:0,userCooldownSeconds:0}]);
+ assert.deepEqual(projectPublicChatbotCommands({...c.config,enabled:false}),[]);
+});

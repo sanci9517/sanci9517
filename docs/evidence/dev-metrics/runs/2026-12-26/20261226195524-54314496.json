@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226195524-54314496",
+  "task": "chatbot-public-command-catalogue",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T19:55:24.342Z",
+  "finished_at": "2026-12-26T20:01:52.219Z",
+  "wall_seconds": 388,
+  "paused_seconds": 0,
+  "measured_seconds": 388,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Opt-in public managed command metadata API and utility page, both Creator admins, exact isolated release gates; production pending.",
+  "evidence": [
+    "docs/evidence/2026-12-26-twitch-chatbot-public-command-catalogue.md"
+  ],
+  "checks": "774 backend, 21 browser, 7 Workerd + 1 revocation, WEB013 168, TS, dryrun, migration, plan22/396",
+  "started_revision": "7207d0fdf10864e9d3bc6a3a24c4a9a3e0a11649",
+  "finished_revision": "7207d0fdf10864e9d3bc6a3a24c4a9a3e0a11649",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -54,6 +54,8 @@ export type ChatbotCommand = {
   locale: string;
   /** Optional, exact positional policy. Absence preserves legacy free-form input. */
   argumentPolicy?: CommandArgumentPolicy;
+  /** Explicit opt-in; absent or false is private. Published only from a separately activated release. */
+  publicListed?: true;
 };
 export type ChatbotConfig = {
   siteId: string;
@@ -302,7 +304,7 @@ function readTags(value: unknown): string[] | null {
 const CONFIG_KEYS = ["siteId", "platform", "channelId", "botUserId", "revision", "enabled", "prefix", "automationUserIds", "commands"];
 const COMMAND_KEYS = [
   "id", "trigger", "aliases", "category", "tags", "enabled", "availability", "roles",
-  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy"
+  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed"
 ];
 
 /**
@@ -401,6 +403,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
     // A subcommand is an exact free reply. The selector token is never
     // interpreted as an argument, points action or executable dependency.
     if(trigger&&chatbotSubcommand(trigger)&&(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.argumentPolicy!==undefined||[...chatbotTemplateVariableNames(template)].some(n=>n.startsWith("args.")||n.startsWith("args[")||n==="random.choice")))fail("INVALID_SUBCOMMAND",path+".trigger");
+    if (item.publicListed !== undefined && typeof item.publicListed !== "boolean") fail("INVALID_PUBLIC_LISTING", path + ".publicListed");
     const locale = item.locale === undefined ? "hu" : item.locale;
     if (typeof locale !== "string" || !LOCALE.test(locale)) fail("INVALID_LOCALE", path + ".locale");
 
@@ -409,7 +412,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         id: id!, trigger: trigger!, aliases, category: category!, tags: tags!, enabled: item.enabled !== false,
         availability: availability as ChatbotAvailability, roles: roles!,
         globalCooldownSeconds: globalCooldownSeconds!, userCooldownSeconds: userCooldownSeconds!, pointsCost: pointsCost!,
-        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{})
+        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{})
       });
     }
   }

@@ -507,3 +507,13 @@ test("forty-flow workspace and portable capacity preserve existing 20, accept 40
   const overflow=previewChatbotPortableImport(createChatbotPortableBundle({...full,flows:[make(50)]},{version}).text,appended,Date.UTC(2030,0,1));assert.ok(overflow.ok);assert.equal(overflow.counts.ready,0);
  }
 });
+
+test('portable bundles never transfer public-list consent into another tenant',async()=>{
+ const {createChatbotPortableBundle,previewChatbotPortableImport}=await import('../public/admin-chatbot-import.js');
+ const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const source={...structuredClone(emptyDraft),commands:[{id:'source',trigger:'help',template:'Hello',enabled:true,publicListed:true}]};
+ for(const version of [1,2,3]){
+  const out=createChatbotPortableBundle(source,{version});assert.ok(out.ok);assert.equal(out.bundle.commands.length,1);assert.equal(Object.hasOwn(out.bundle.commands[0],'publicListed'),false);
+  const target=structuredClone(emptyDraft),p=previewChatbotPortableImport(out.text,target,Date.UTC(2030,0,1));assert.ok(p.ok);assert.equal(p.additions.commands[0].enabled,false);assert.equal(Object.hasOwn(p.additions.commands[0],'publicListed'),false);
+ }
+});

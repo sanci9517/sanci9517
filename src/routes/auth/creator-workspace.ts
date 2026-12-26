@@ -1,3 +1,4 @@
+import {publicChatbotCommands} from "../public/chatbot-commands";
 import {creatorSchedulePublication} from './creator-schedule-publication';
 import {publicScheduleRoute} from "../public/schedule";
 import {publicYoutubeFeed} from "../public/youtube-feed";
@@ -738,6 +739,12 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
+  const publicCommands=path.match(/^\/creator\/([a-z0-9-]+)\/(published-chatbot-commands|chatbot-commands)$/);
+  if(publicCommands&&handle(publicCommands[1])){
+   const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicCommands[1]).first<{id:string}>();
+   if(!site)return unavailable();
+   return publicChatbotCommands(request,env,site.id,{creatorSlug:publicCommands[1]});
+  }
   const publicYoutube=path.match(/^\/creator\/([a-z0-9-]+)\/published-youtube-feed$/);
   if(publicYoutube&&handle(publicYoutube[1])){
    const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicYoutube[1]).first<{id:string}>();

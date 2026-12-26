@@ -67,7 +67,7 @@
     $('tenant-connect-moderator').hidden=!expansion;
     $('tenant-connect-moderator').disabled=busy||!expansion;
     $('tenant-verify').disabled=busy||!loaded||state?.managedBot?.code!=='verification_required';
-    for(const b of document.querySelectorAll('#tenant-command-list button,#tenant-timer-list button,#tenant-faq-list button,#tenant-mod-list button'))b.disabled=busy||!loaded;
+    for(const b of document.querySelectorAll('#tenant-command-list button,#tenant-command-list .tenant-public-command-opt-in,#tenant-timer-list button,#tenant-faq-list button,#tenant-mod-list button'))b.disabled=busy||!loaded;
   }
   const element=(tag,content)=>{const n=document.createElement(tag);if(content!==undefined)n.textContent=content;return n;};
   const button=(label,fn)=>{const b=element('button',label);b.type='button';b.addEventListener('click',()=>{if(busy||!loaded)return;try{fn();}catch(e){notice(e.message,true);}});return b;};
@@ -105,7 +105,7 @@
     const epoch=importEpoch,selected={kind:'export',source:$('tenant-import-source').value,file:$('tenant-import-file').files?.[0],draft:editor.value,revision};
     importReading=true;syncImport();importNotice('Helyi export előnézete…');
     try{
-      const module=await import('/admin-chatbot-import.js?v=11-flow-capacity');
+      const module=await import('/admin-chatbot-import.js?v=12-public-list');
       if(epoch!==importEpoch)return;
       if(busy||!sameImportContext(selected)){clearImport('A munkaterület vagy piszkozat megváltozott.');syncImport();return;}
       const local=readDraft();const r=module.createChatbotPortableBundle(local,{version:module.chatbotPortableExportVersion(local)});if(!r.ok){importNotice(r.message,true);return;}
@@ -146,7 +146,7 @@
     importReading=true;syncImport();importNotice('Helyi előnézet készítése…');
     try{
       if(file.size>65536)throw Error('Legfeljebb 64 KiB méretű JSON-fájl használható.');
-      const [text,module]=await Promise.all([file.text(),import('/admin-chatbot-import.js?v=11-flow-capacity')]);
+      const [text,module]=await Promise.all([file.text(),import('/admin-chatbot-import.js?v=12-public-list')]);
       if(epoch!==importEpoch)return;
       if(busy||!sameImportContext(selected)){clearImport('A munkaterület vagy piszkozat megváltozott. Készíts új előnézetet.');syncImport();return;}
       const d=readDraft();
@@ -366,7 +366,7 @@
     for(let i=1;i<=200;i++){const suffix=i===1?'-masolat':'-masolat-'+i,parts=projection.trigger.split(' '),candidate=(parts.length===2?parts[0]+' ':'')+parts.at(-1).slice(0,32-suffix.length)+suffix;if(![...occupied].some(n=>commandConflict(n,candidate))){trigger=candidate;break;}}
     if(!trigger)throw Error('Nem található szabad másolatnév.');
     const newId=crypto.randomUUID();if(d.commands.some(item=>item.id===newId)||d.flows?.some(f=>'flow:'+f?.id===newId))throw Error('Az új azonosító ütközik. Próbáld újra.');
-    d.commands.push({...c,id:newId,trigger,aliases:[],enabled:false});updateDraft(d);notice('Letiltott parancsmásolat a helyi piszkozatban, új névvel és aliasok nélkül. Az éles kiadás változatlan.');
+    const copied={...c,id:newId,trigger,aliases:[],enabled:false};delete copied.publicListed;d.commands.push(copied);updateDraft(d);notice('Letiltott parancsmásolat a helyi piszkozatban, új névvel és aliasok nélkül. Az éles kiadás változatlan.');
   }
   function drawVariableNote(kind){
     const name=$('tenant-'+kind+'-variable').value;
@@ -831,6 +831,7 @@
         if(c.argumentPolicy!==undefined)card.append(element('p',commandArgumentUi.commandArgumentSummary(c.argumentPolicy)));
         card.append(commandArgumentUi.mountCommandArgumentEditor(document,{context:()=>argumentContext(c.id),apply:(initial,policy)=>applyArgumentPolicy(c.id,initial,policy),notify:notice}));
       }
+      const publicLabel=element('label'),publicCheck=element('input');publicLabel.className='bot-check';publicCheck.type='checkbox';publicCheck.checked=c.publicListed===true;publicCheck.className='tenant-public-command-opt-in';publicCheck.disabled=!loaded||busy;publicLabel.append(publicCheck,element('span','Nyilvános parancslistában szerepelhet'));publicCheck.onchange=()=>{if(!loaded||busy){publicCheck.checked=c.publicListed===true;return;}if(publicCheck.checked&&!window.confirm('A parancs neve és aliasai a külön aktivált kiadásban nyilvánosak lehetnek. Engedélyezed a piszkozatban?')){publicCheck.checked=false;return;}mutate('commands',c.id,(rows,i)=>{if(publicCheck.checked)rows[i].publicListed=true;else delete rows[i].publicListed;});};card.append(publicLabel,element('p','Csak az éles, ingyenes, szerepkör nélküli szöveges parancsok láthatók. Mentés önmagában nem teszi közzé.'));
       card.append(actions);list.append(card);
     }
     showCount('command',shown,d.commands.length,'Még nincs parancs.');
