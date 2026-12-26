@@ -12,8 +12,8 @@ import {execute} from '../../public/editor-v2/core/commands.js';
 test('page revision comparison shows a read-only diff against the current draft',async t=>{
  const model=createEditorState(createDocument(createPage({id:'revision-page',name:'Revision compare',slug:'revision-compare'}))),pageId=model.document.activePageId,rootId=model.document.pages[pageId].rootId;
  execute(model,{type:'element.add',payload:{type:'text',parentId:rootId,name:'Történet',props:{text:'Mostani szöveg'}}});
- const nodeId=model.selection.primaryId,current=structuredClone(model.document);current.siteId='site-a';current.revision=2;current.pages[pageId].revision=2;
- const historical=structuredClone(current);historical.revision=1;historical.pages[pageId].revision=1;historical.pages[pageId].nodes[nodeId].props.text='Régi szöveg';
+ const nodeId=model.selection.primaryId,current=structuredClone(model.document);current.siteId='site-a';current.revision=2;current.pages[pageId].revision=2;current.pages[pageId].metadata={title:'Draft metadata'};current.themeTokens={primary:'#222'};
+ const historical=structuredClone(current);historical.revision=1;historical.pages[pageId].revision=1;historical.pages[pageId].nodes[nodeId].props.text='Régi szöveg';historical.pages[pageId].metadata={title:'Published metadata'};historical.themeTokens={primary:'#111'};
  const writes=[],reads=[],root=resolve(import.meta.dirname,'../../public');let published=structuredClone(current);
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'),json=(data,status=200)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data))};
@@ -42,6 +42,7 @@ test('page revision comparison shows a read-only diff against the current draft'
  const history=editor.locator('#revisionList');await history.getByRole('button',{name:'v1 összehasonlítása a jelenlegi piszkozattal'}).click();
  const comparison=editor.locator('#revisionCompare');await comparison.getByText('Módosított rétegek (1)',{exact:true}).waitFor();
  assert.match(await comparison.innerText(),/v1 mentés.*jelenlegi piszkozat \(v2\)/u);
+ assert.match(await comparison.innerText(),/Oldal\/dokumentum eltérések \(2\)/u);assert.match(await comparison.innerText(),/Oldal beállításai · tartalom/u);assert.match(await comparison.innerText(),/Dokumentum beállításai · stílus/u);
  assert.match(await comparison.innerText(),/text · Történet.*tartalom/u);
  assert.match(await comparison.innerText(),/nem ment, nem állít vissza és nem publikál/u);
  await editor.getByRole('button',{name:'A jelenlegi piszkozat összehasonlítása a publikált oldallal'}).click();await comparison.getByText('Módosított rétegek (1)',{exact:true}).waitFor();

@@ -9,24 +9,28 @@ function nodeLabel(node,id){
  return `${node?.type||'elem'}${name?` · ${name.replace(/\s+/g,' ').trim().slice(0,64)}`:''} (${id.slice(0,8)})`;
 }
 
-function categoriesFor(before,after){
+function categoryForKey(key){
+ if(key==='parentId'||key==='children'||key==='rootId')return 'rétegszerkezet';
+ if(/^(geometry|layout|position|size|container|grid|flex)/i.test(key))return 'elrendezés';
+ if(/^(responsive|visibility|breakpoint|desktop|tablet|mobile)/i.test(key))return 'reszponzív';
+ if(/^(style|styles|typography|appearance|theme|tokens|color|background|border|shadow|font|spacing|radius|opacity)/i.test(key))return 'stílus';
+ if(/^(motion|animation|interaction|action|link|href|target|trigger|state|event)/i.test(key))return 'viselkedés';
+ if(/^(text|richText|html|content|caption|label|title|value|items|description|slug|metadata|seo)/i.test(key))return 'tartalom';
+ return 'beállítás';
+}
+
+function categoriesFor(before,after,excluded=new Set()){
  const categories=new Set();
  for(const key of new Set([...Object.keys(before||{}),...Object.keys(after||{})])){
+  if(excluded.has(key))continue;
   if(encode(before?.[key])===encode(after?.[key]))continue;
-  if(key==='parentId'||key==='children'||key==='rootId')categories.add('rétegszerkezet');
-  else if(key==='geometry'||key==='layout'||key==='position'||key==='size'||key==='responsive')categories.add('elrendezés');
-  else if(key==='style'||key==='styles'||key==='typography'||key==='appearance')categories.add('stílus');
-  else if(key==='props'){
+  if(key==='props'){
    const oldProps=before?.props||{},newProps=after?.props||{};
    for(const prop of new Set([...Object.keys(oldProps),...Object.keys(newProps)]))if(encode(oldProps[prop])!==encode(newProps[prop])){
-    if(/^(text|richText|html|content|caption|label|title|value|items|description)/i.test(prop))categories.add('tartalom');
-    else if(/(style|color|background|border|shadow|font|spacing|radius|opacity)/i.test(prop))categories.add('stílus');
-    else if(/(layout|position|width|height|align|gap|margin|padding|responsive|geometry|size)/i.test(prop))categories.add('elrendezés');
-    else if(/(motion|animation|interaction|action|link|href|target|trigger|state)/i.test(prop))categories.add('viselkedés');
-    else categories.add('beállítás');
+    categories.add(categoryForKey(prop));
    }
   }else if(key==='type')categories.add('elemtípus');
-  else categories.add('beállítás');
+  else categories.add(categoryForKey(key));
  }
  return [...categories];
 }
@@ -42,5 +46,7 @@ export function comparePageRevisionDocuments(currentDocument,historicalDocument)
  const removed=priorIds.filter(id=>!currentSet.has(id)).map(id=>nodeLabel(prior[id],id));
  const changed=[];
  for(const id of currentIds){if(!priorSet.has(id))continue;const categories=categoriesFor(prior[id],current[id]);if(categories.length)changed.push({label:nodeLabel(current[id],id),categories});}
- return {currentCount:currentIds.length,historicalCount:priorIds.length,added,removed,changed};
+ const pageChanges=categoriesFor(currentDocument.pages[pageId],historicalDocument.pages[pageId],new Set(['id','revision','nodes']));
+ const documentChanges=categoriesFor(currentDocument,historicalDocument,new Set(['type','schemaVersion','siteId','activePageId','revision','pages']));
+ return {currentCount:currentIds.length,historicalCount:priorIds.length,added,removed,changed,pageChanges:pageChanges.length?[{label:'Oldal beállításai',categories:pageChanges}]:[],documentChanges:documentChanges.length?[{label:'Dokumentum beállításai',categories:documentChanges}]:[]};
 }
