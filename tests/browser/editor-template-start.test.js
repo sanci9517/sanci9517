@@ -26,6 +26,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const pages = new Map([[originalId, { id: originalId, slug: 'existing-home', title: 'Meglévő oldal', revision: 1, isPublished: true, publishedRevisionVersion: 1 }]]);
   const archivedPages=[];
   const pageCreates = [], pageDeletes = [], editorWrites = [], templateWrites = [], templateResponses=[], preferenceWrites=[];
+  const editorPageReads=[];let sessionUserId='alice';
   const editorPreferences={templateFavoriteIds:[],recentTemplateIds:[],revisions:{paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0}};
   const savedTemplates = new Map(), savedTemplateDocuments = new Map();
   let failArchivedTemplateList=false;
@@ -35,7 +36,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const json = (data, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
-    if (url.pathname === '/api/auth/session') return json({ok:true,data:{authenticated:true,user:{id:'alice'}}});
+    if (url.pathname === '/api/auth/session') return json({ok:true,data:{authenticated:true,user:{id:sessionUserId}}});
     if(url.pathname==='/api/admin/editor/preferences'&&req.method==='GET')return json({ok:true,data:structuredClone(editorPreferences)});
     if(url.pathname==='/api/admin/editor/preferences'&&req.method==='PUT'){
       let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);preferenceWrites.push(body);
@@ -108,7 +109,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
       return json({ ok: true, data: { id: body.id, deleted: true } });
     }
     if (url.pathname === '/api/admin/editor' && req.method === 'GET') {
-      const id = url.searchParams.get('pageId'), document = documents.get(id);
+      const id = url.searchParams.get('pageId'), document = documents.get(id);editorPageReads.push(id);
       return document ? json({ ok: true, data: { page: { id, document, publishedRevisionId: id === originalId ? 'published-1' : null }, revisions: [{ id: 'revision-1', version: 1 }] } }) : json({ ok: false, error: { message: 'Page not found' } }, 404);
     }
     if (url.pathname === '/api/admin/editor' && req.method === 'POST') {
@@ -492,5 +493,24 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(pageCreates.length,5,'the owner can create a new draft above the Creator cap');
   assert.equal(pageCreates[4].isPublished,false);
   assert.equal(JSON.stringify(publishedDocuments.get(originalId)),originalPublishedBytes);
+  // A second tab can switch the shared browser account after the scoped create
+  // request is accepted but before its response is delivered. The former
+  // tenant's new draft must never be opened by the newly authenticated Editor.
+  await editor.locator('#newPage').click();
+  await editor.locator('#newPageName').fill('Fiókváltás közben létrehozott piszkozat');
+  await editor.locator('#newPageSlug').fill('fiokvaltas-kozben-letrehozott-piszkozat');
+  blockNextPageCreate=true;
+  const switchedCreateCaptured=new Promise(resolve=>{onPageCreateCaptured=resolve});
+  await editor.locator('#createNewPage').click();
+  await switchedCreateCaptured;
+  const switchedPageId=pageCreates.at(-1).id;
+  sessionUserId='bob';releasePageCreate?.();
+  await editor.waitForFunction(()=>document.querySelector('#revisionConflictTitle')?.textContent==='Fiók megváltozott');
+  assert.equal(pageCreates.length,6);
+  assert.ok(pages.has(switchedPageId),'the original request may already have created its draft for its original tenant');
+  assert.equal(editorPageReads.includes(switchedPageId),false,'the response from the former account is not opened after a session change');
+  assert.equal(await editor.locator('.editor-app').evaluate(element=>element.classList.contains('account-context-changed')),true);
+  assert.equal(JSON.stringify(publishedDocuments.get(originalId)),originalPublishedBytes,'the account-change fence does not publish or alter the existing live page');
+  assert.equal(editorWrites.length,0,'the account-change fence never merges Save or Publish');
   assert.deepEqual(errors, [], `no browser errors: ${errors.join('; ')}`);
 });
