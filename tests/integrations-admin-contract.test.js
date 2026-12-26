@@ -252,7 +252,8 @@ test("admin navigation and Editor command palette open one separate integration-
   assert.doesNotMatch(editorApp, /loadTwitchConnection|api\('\/api\/integrations\//);
   // The dedicated Editor asset-cache contract pins the exact currently released token.
   // This integration-navigation contract only requires the versioned module and is independent of parallel Editor releases.
-  assert.match(editor, /<script\s+type="module"\s+src="\/editor-v2\/app\.js\?v=\d{8}-[a-z0-9-]+(?:&[a-z0-9-]+=[a-z0-9-]+)*"/);
+  // Compact cache generations are case-sensitive URL values; uppercase letters are valid.
+  assert.match(editor, /<script\s+type="module"\s+src="\/editor-v2\/app\.js\?v=\d{8}-[a-z0-9-]+(?:&[a-z0-9-]+=[A-Za-z0-9-]+)*"/);
   for (const file of ["ui/shell.js", "ui/action-help.js", "ui/command-palette.js"]) {
     const source = readFileSync(new URL(`../public/editor-v2/${file}`, import.meta.url), "utf8");
     assert.match(source, /action-catalog\.js\?v=\d{8}-[a-z0-9-]+/, `${file} requests a versioned Editor action catalog`);
