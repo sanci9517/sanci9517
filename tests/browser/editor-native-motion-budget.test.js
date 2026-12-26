@@ -11,10 +11,10 @@ const publicDir=resolve(import.meta.dirname,'../../public');
 test('native published motion shares a bounded document lease across independent roots, clicks and scroll',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}section>div{height:20px}#gap{height:1100px}#target{height:120px}#tail{height:900px}</style><section id="one"></section><section id="two"></section><section id="decorations"><div class="visual-editor-node" data-node-id="word">Word</div><div class="visual-editor-node" data-node-id="outline"></div></section><div id="gap"></div><section id="three"><div id="target" class="visual-editor-node" data-node-id="target">scroll target</div></section><div id="tail"></div><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=E';
- import {mountPublishedTextReveal} from '/editor-v2/core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=E';
- import {mountPublishedSvgDraw} from '/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=E';
- import {renderOutlineIcon} from '/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=E';
+ import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=F';
+ import {mountPublishedTextReveal} from '/editor-v2/core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=F';
+ import {mountPublishedSvgDraw} from '/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=F';
+ import {renderOutlineIcon} from '/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=F';
  const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
  const releases=[],normal=defaultMotionKeyframes(),metadata=timeline=>({motionKeyframes:{version:1,desktop:timeline}});
  for(const id of ['one','two']){
@@ -60,7 +60,7 @@ test('native published motion shares a bounded document lease across independent
 test('causal native chain requires admitted natural completion and never queues a saturated, hidden, detached or malformed successor',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>section>div{height:25px}#gap{height:1200px}</style><section id="fill"></section><div id="gap"></div><section id="chain"></section><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,defaultMotionKeyframes} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=E';
+ import {mountPublishedMotionKeyframes,defaultMotionKeyframes} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=F';
  const fill=document.getElementById('fill'),chain=document.getElementById('chain'),native=Element.prototype.animate;
  window.log=[];Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();window.log.push(this.dataset.nodeId);return result};
  const node=(id,trigger='on-load')=>({id,type:'heading',metadata:{motionKeyframes:{version:1,desktop:{...defaultMotionKeyframes(),trigger}}}});
@@ -85,4 +85,22 @@ test('causal native chain requires admitted natural completion and never queues 
  await page.evaluate(()=>{window.mount();window.detachFinish('a')});await page.waitForTimeout(50);assert.deepEqual(await page.evaluate(()=>window.log),['a']);
  await page.evaluate(()=>window.mount('invalid'));assert.deepEqual(await page.evaluate(()=>window.log),[]);assert.equal(await page.locator('#chain').innerText(),'a\nb\nc');
  assert.deepEqual(errors,[]);
+});
+
+test('native perspective tilt uses bounded WAAPI, preserves layout and falls back on size, focus and reduced motion',async t=>{
+ const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}.visual-editor-node{width:300px;height:80px}#fixed{position:fixed;top:0;left:310px}#wide{width:1700px}#baseline{transform:rotateY(2deg)}#focus{height:80px}</style><section id="root"><div class="visual-editor-node" data-node-id="small">Readable</div><div class="visual-editor-node" data-node-id="wide" id="wide">Wide</div><div class="visual-editor-node" data-node-id="fixed" id="fixed">Fixed</div><div class="visual-editor-node" data-node-id="baseline" id="baseline">Baseline</div><div class="visual-editor-node" data-node-id="focus" id="focus" tabindex="0">Focusable</div></section><script type="module" src="/boot.js"></script>';
+ const bootstrap=`import {mountPublishedMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=F';
+ const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
+ const timeline=getMotionTimelinePreset('depth-tilt');const ids=['small','wide','fixed','baseline','focus'];const nodes=Object.fromEntries(ids.map(id=>[id,{id,type:'heading',metadata:{motionKeyframes:{version:1,desktop:timeline}}}]));window.before=Object.fromEntries(ids.map(id=>{const el=document.querySelector('[data-node-id='+id+']');return [id,[el.offsetWidth,el.offsetHeight,el.offsetTop]]}));window.cleanup=mountPublishedMotionKeyframes(document.getElementById('root'),{nodes},'desktop');window.ready=true;`;
+ const server=createServer(async(req,res)=>{const path=new URL(req.url,'http://127.0.0.1').pathname;if(path==='/')return res.writeHead(200,{'Content-Type':'text/html','Content-Security-Policy':"default-src 'self';script-src 'self';style-src 'unsafe-inline'"}).end(fixture);if(path==='/boot.js')return res.writeHead(200,{'Content-Type':'text/javascript'}).end(bootstrap);if(!path.startsWith('/editor-v2/core/'))return res.writeHead(404).end();try{res.writeHead(200,{'Content-Type':'text/javascript'}).end(await readFile(resolve(publicDir,'.'+path)))}catch{return res.writeHead(404).end()}});
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));let browser;t.after(async()=>{try{await browser?.close()}finally{server.closeAllConnections();await new Promise(done=>server.close(done))}});
+ browser=await engines[selected].launch(selected==='chromium'?{executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']}:{headless:true});
+ const page=await browser.newPage({viewport:{width:720,height:600},reducedMotion:'no-preference'});page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ await page.goto('http://127.0.0.1:'+server.address().port);await page.waitForFunction(()=>window.ready);
+ const small=page.locator('[data-node-id=small]');assert.equal(await small.evaluate(el=>el.getAnimations().length),1);
+ for(const id of ['wide','fixed','baseline'])assert.equal(await page.locator('#'+id).evaluate(el=>el.getAnimations().length),0,id+' stays static');
+ const actual=await small.evaluate(el=>{const animation=el.getAnimations()[0];animation.currentTime=animation.effect.getTiming().duration*.45;return {keyframes:animation.effect.getKeyframes().map(k=>k.transform),style:getComputedStyle(el).transform,layout:[el.offsetWidth,el.offsetHeight,el.offsetTop],before:window.before.small}});
+ assert.ok(actual.keyframes.some(k=>k.includes('perspective(1400px)')&&k.includes('rotateY(10deg)')));assert.match(actual.style,/matrix3d/);assert.deepEqual(actual.layout,actual.before);assert.equal(await small.innerText(),'Readable');
+ await page.locator('#focus').focus();await page.waitForFunction(()=>document.getElementById('focus').getAnimations().length===0);await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>document.getAnimations().length===0);assert.equal(await small.evaluate(el=>getComputedStyle(el).transform),'none');
+ await page.evaluate(()=>window.cleanup());assert.deepEqual(errors,[]);
 });

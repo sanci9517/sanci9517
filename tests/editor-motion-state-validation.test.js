@@ -288,3 +288,10 @@ test('page-local causal chains reject missing foreign references, duplicate or u
  execute(state,{type:'element.delete',payload:{nodeId:ids[1]}});
  assert.equal(validateDraftStructure(state.document,pageId),null);
 });
+
+test('finite perspective and tilt passes shared Save/Publish validation on supported visual nodes only',async()=>{
+ const {getMotionTimelinePreset}=await import('../public/editor-v2/core/motion-keyframes.js');const state=createEditorState();execute(state,{type:'element.add',payload:{type:'heading'}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'tablet',value:getMotionTimelinePreset('depth-tilt')}});
+ const check=(edit,expected)=>{const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId],timeline=node.metadata.motionKeyframes.tablet;edit(node,timeline);const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);};
+ check(()=>{},null);for(const edit of [(n,v)=>v.depth.perspective=999,(n,v)=>v.depth.axis='z',(n,v)=>v.depth.extra='url(x)',(n,v)=>v.frames[1].tilt=90,(n,v)=>v.frames.at(-1).tilt=1,(n,v)=>delete v.frames[0].tilt,(n,v)=>v.trigger='on-click',(n,v)=>{v.trigger='scroll-progress';v.scrollRange={start:90,end:20}},(n,v)=>delete v.depth])check(edit,'INVALID_MOTION_KEYFRAMES');
+});

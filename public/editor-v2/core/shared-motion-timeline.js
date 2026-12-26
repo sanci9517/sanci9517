@@ -1,6 +1,6 @@
 // EDT-040: a finite editor-only multi-node timeline. No model or persistence
 // writes; existing validated responsive keyframes and native WAAPI are reused.
-import {MOTION_KEYFRAME_LIMITS,MOTION_KEYFRAME_TRACKS,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers,patchPageMotionChain,resolvePageMotionChain,MOTION_CHAIN_LIMITS} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=E';
+import {MOTION_KEYFRAME_LIMITS,motionTimelineTracks,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers,patchPageMotionChain,resolvePageMotionChain,MOTION_CHAIN_LIMITS} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=F';
 
 export const SHARED_MOTION_ZOOMS=Object.freeze([1,2,4,8]);
 const MAX_TOTAL=MOTION_KEYFRAME_LIMITS.maxDelay+MOTION_KEYFRAME_LIMITS.maxDuration;
@@ -33,7 +33,7 @@ export function deriveSharedMotionTimeline({page,selection,device,isVisible=()=>
     if(!isVisible(id))return fail('A közös előnézethez minden kijelölt elemnek láthatónak kell lennie az aktuális nézetben.');
     const {timeline,source,inherited}=resolveMotionKeyframes(node,device);
     if(!timeline)return fail('Minden kijelölt elemhez szükséges egy alkalmazott, érvényes egyéni idővonal.');
-    const copied=structuredClone(timeline),activeTracks=MOTION_KEYFRAME_TRACKS.filter(track=>copied.frames.some(frame=>frame[track.key]!==track.neutral)).map(track=>track.label);
+    const copied=structuredClone(timeline),activeTracks=motionTimelineTracks(copied).filter(track=>copied.frames.some(frame=>frame[track.key]!==track.neutral)).map(track=>track.label);
     rows.push({id,label:typeof node.name==='string'&&node.name.trim()?node.name:id,path,timeline:copied,source,inherited,activeTracks,
       start:copied.delay,end:copied.delay+motionActiveDuration(copied),
       markers:motionTimelineMarkers(copied)});
@@ -135,7 +135,7 @@ function validModel(model){
     return Number.isInteger(model.duration)&&model.duration===Math.max(...model.rows.map(row=>row.timeline.delay+motionActiveDuration(row.timeline)))&&model.duration<=MAX_TOTAL;
   }catch{return false;}
 }
-const hasEffect=timeline=>MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
+const hasEffect=timeline=>motionTimelineTracks(timeline).some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
 
 /** One shared clock drives paused native animations, so every node observes
  * the exact same absolute currentTime. Each native effect keeps its own

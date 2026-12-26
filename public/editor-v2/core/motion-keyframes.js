@@ -1,4 +1,4 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=E';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=F';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
 // this implementation deliberately has no dependency, retained fill or unbounded repeats.
@@ -54,6 +54,24 @@ export const MOTION_KEYFRAME_TRACKS = Object.freeze([
   Object.freeze({ key: 'scale', label: 'Méret ×', min: 0.8, max: 1.2, step: 0.01, neutral: 1 }),
   Object.freeze({ key: 'rotate', label: 'Forgatás · °', min: -15, max: 15, step: 1, neutral: 0 })
 ]);
+// Optional v1 extension: existing 2D timelines and their neutral frames stay
+// byte-for-byte unchanged. No arbitrary transform functions or perspective CSS.
+export const MOTION_DEPTH_LIMITS=Object.freeze({minPerspective:1000,maxPerspective:1800,maxAngle:12,maxDimension:1600});
+const DEPTH_TRACK=Object.freeze({key:'tilt',label:'Térbeli billenés · °',min:-MOTION_DEPTH_LIMITS.maxAngle,max:MOTION_DEPTH_LIMITS.maxAngle,step:1,neutral:0});
+const DEPTH_TRACKS=Object.freeze([...MOTION_KEYFRAME_TRACKS,DEPTH_TRACK]);
+export const motionTimelineTracks=timeline=>record(timeline)&&own(timeline,'depth')?DEPTH_TRACKS:MOTION_KEYFRAME_TRACKS;
+export const isDepthMotionNode=node=>['heading','text','image','icon','badge','quote','card'].includes(node?.type);
+export const isDepthMotionTrigger=trigger=>['on-load','in-view','in-view-replay'].includes(trigger);
+const validDepth=value=>exact(value,['axis','perspective'])&&['x','y'].includes(value.axis)&&integer(value.perspective,MOTION_DEPTH_LIMITS.minPerspective,MOTION_DEPTH_LIMITS.maxPerspective);
+export function setMotionTimelineDepth(timeline,enabled){
+  validateMotionTimeline(timeline);
+  const next=clone(timeline);
+  if(enabled){
+    if(!isDepthMotionTrigger(next.trigger))fail('térbeli billenés csak időalapú megjelenéshez választható.');
+    if(!own(next,'depth')){next.depth={axis:'y',perspective:1400};for(const frame of next.frames)frame.tilt=0;}
+  }else{delete next.depth;for(const frame of next.frames)delete frame.tilt;}
+  validateMotionTimeline(next);return next;
+}
 const FRAME_KEYS = ['offset', ...MOTION_KEYFRAME_TRACKS.map(track => track.key)];
 const TIMELINE_KEYS = ['trigger', 'duration', 'delay', 'easing', 'frames'];
 const CURVE_KEYS = ['x1','y1','x2','y2'];
@@ -101,10 +119,12 @@ export function validateMotionTimeline(timeline) {
   // Inspect the data descriptor rather than invoking an untrusted accessor.
   const scroll = record(timeline) && isScrollMotionTrigger(Object.getOwnPropertyDescriptor(timeline,'trigger')?.value);
   const custom = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'easing')?.value === 'custom';
-  const playback = record(timeline)&&own(timeline,'playback');
-  const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[]), ...(playback?['playback']:[])];
+  const playback = record(timeline)&&own(timeline,'playback'),depth=record(timeline)&&own(timeline,'depth');
+  const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[]), ...(playback?['playback']:[]),...(depth?['depth']:[])];
   if (!exact(timeline, expected)) fail('ismeretlen idővonalmező.');
   if (!MOTION_KEYFRAME_TRIGGERS.includes(timeline.trigger)) fail('ismeretlen indítás.');
+  if(depth&&(!isDepthMotionTrigger(timeline.trigger)||!validDepth(timeline.depth)))fail('térbeli billenés: X vagy Y tengely, 1000–1800 px perspektíva, csak időalapú megjelenés.');
+  const tracks=motionTimelineTracks(timeline);
   if (!MOTION_KEYFRAME_EASINGS.includes(timeline.easing)) fail('ismeretlen időzítési görbe.');
   if (custom && !validCurve(timeline.curve)) fail('az egyéni Bézier-görbe négy 0–1 közötti véges számból álljon.');
   if (!integer(timeline.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration) ||
@@ -121,12 +141,12 @@ export function validateMotionTimeline(timeline) {
   let previous = -1;
   for (const [index, frame] of frames.entries()) {
     const segment=record(frame)&&own(frame,'segment'),cue=record(frame)&&own(frame,'label');
-    if (!exact(frame,[...FRAME_KEYS,...(segment?['segment']:[]),...(cue?['label']:[])]) || !integer(frame.offset, 0, 100) || frame.offset <= previous) fail('a százalékos pozíciók legyenek egyediek és növekvők.');
+    if (!exact(frame,[...FRAME_KEYS,...(depth?['tilt']:[]),...(segment?['segment']:[]),...(cue?['label']:[])]) || !integer(frame.offset, 0, 100) || frame.offset <= previous) fail('a százalékos pozíciók legyenek egyediek és növekvők.');
     if(cue&&!validCue(frame.label))fail('a kulcskocka címkéje 1–40 karakteres egyszerű szöveg legyen, vezérlőkarakter és HTML nélkül.');
     if (segment&&(index===frames.length-1||!validSegment(frame.segment))) fail('a szegmensgörbe csak egy következő kulcskockához tartozhat, és csak ellenőrzött időzítésből állhat.');
     previous = frame.offset;
     if ((index === 0 && frame.offset !== 0) || (index === frames.length - 1 && frame.offset !== 100)) fail('0% és 100% végpont szükséges.');
-    for (const track of MOTION_KEYFRAME_TRACKS) {
+    for (const track of tracks) {
       const min=scroll&&track.key==='opacity'?MOTION_SCROLL_MIN_OPACITY:track.min;
       if (!number(frame[track.key], min, track.max)) fail(`${track.label}: tartományon kívüli érték.`);
       if (index === frames.length - 1 && frame[track.key] !== track.neutral) fail('a 100%-os végpont maradjon semleges.');
@@ -137,7 +157,7 @@ export function validateMotionTimeline(timeline) {
   // No reversed final iteration may end at a non-neutral first frame.
   // This avoids a visible jump to the authored style when the no-fill effect ends.
   const {iterations,direction}=playbackOf(timeline);
-  if(reversedIteration(direction,iterations-1)&&MOTION_KEYFRAME_TRACKS.some(track=>frames[0][track.key]!==track.neutral))
+  if(reversedIteration(direction,iterations-1)&&tracks.some(track=>frames[0][track.key]!==track.neutral))
     fail('a visszafelé befejeződő lejátszáshoz a 0%-os kezdő állapotnak is semlegesnek kell lennie.');
   return true;
 }
@@ -151,7 +171,7 @@ export const MOTION_TIMELINE_PRESET_CATEGORIES=Object.freeze([
   Object.freeze({id:'scroll',label:'Görgetés'})
 ]);
 const factoryTimeline=(duration,frames,options={})=>({trigger:'on-load',duration,delay:0,easing:'ease-out',...options,
-  frames:frames.map(([offset,values={}])=>({...neutralMotionFrame(offset),...values}))});
+  frames:frames.map(([offset,values={}])=>({...neutralMotionFrame(offset),...(options.depth?{tilt:0}:{}),...values}))});
 const FACTORY_TIMELINE_PRESETS=Object.freeze([
   {id:'fade-in',category:'entrance',title:'Lágy megjelenés',description:'Finom áttűnés az eredeti átlátszóságig.',keywords:'fade opacity focus',timeline:factoryTimeline(500,[[0,{opacity:.35}],[100]])},
   {id:'rise-in',category:'entrance',title:'Finom felúszás',description:'Lágy áttűnés és felfelé mozgás.',keywords:'rise slide up y',timeline:factoryTimeline(650,[[0,{opacity:.45,y:24}],[100]])},
@@ -162,6 +182,7 @@ const FACTORY_TIMELINE_PRESETS=Object.freeze([
   {id:'pulse',category:'attention',title:'Egyszeri pulzus',description:'Rövid méretkiemelés, változatlan végállapot.',keywords:'pulse scale',timeline:factoryTimeline(700,[[0],[45,{scale:1.07}],[100]],{easing:'ease-in-out'})},
   {id:'float',category:'attention',title:'Lebegés',description:'Egy finom fel-le mozdulat.',keywords:'float y hover',timeline:factoryTimeline(900,[[0],[50,{y:-12}],[100]],{easing:'ease-in-out'})},
   {id:'sway',category:'attention',title:'Enyhe billenés',description:'Kis szögű fordulás, majd eredeti állás.',keywords:'sway rotate tilt',timeline:factoryTimeline(900,[[0],[30,{rotate:-4}],[70,{rotate:4}],[100]],{easing:'ease-in-out'})},
+  {id:'depth-tilt',category:'attention',title:'Térhatású billenés',description:'Enyhe Y tengelyű térbeli billenés, eredeti végállapottal.',keywords:'3d perspektíva depth tilt',timeline:factoryTimeline(850,[[0],[45,{tilt:10}],[100]],{easing:'ease-in-out',depth:{axis:'y',perspective:1400}})},
   {id:'double-pulse',category:'attention',title:'Kettős pulzus',description:'Két véges, enyhe kiemelés; nincs folyamatos villogás.',keywords:'pulse repeat finite',timeline:factoryTimeline(500,[[0],[50,{scale:1.04}],[100]],{easing:'ease-in-out',playback:{iterations:2,direction:'normal'}})},
   {id:'scroll-drift',category:'scroll',title:'Görgetett lebegés',description:'A nézethez kötött finom függőleges elmozdulás.',keywords:'scroll parallax drift y',timeline:factoryTimeline(900,[[0,{y:18,opacity:.75}],[50,{y:-10}],[100]],{trigger:'scroll-progress',easing:'linear',scrollRange:{...MOTION_SCROLL_RANGE_DEFAULTS}})},
   {id:'scroll-zoom',category:'scroll',title:'Görgetett közelítés',description:'A görgetési tartományon belül az eredeti méretre igazodik.',keywords:'scroll zoom parallax scale',timeline:factoryTimeline(900,[[0,{scale:.92,opacity:.8}],[65,{scale:1.02}],[100]],{trigger:'scroll-progress',easing:'linear',scrollRange:{...MOTION_SCROLL_RANGE_DEFAULTS}})}
@@ -247,7 +268,7 @@ export function editMotionFrame(timeline, operation, index) {
   if (operation === 'insert-after' || operation === 'duplicate-after') {
     const left = frames[index], right = frames[index + 1], offset = Math.floor((left.offset + right.offset) / 2);
     const frame = neutralMotionFrame(offset);
-    for (const track of MOTION_KEYFRAME_TRACKS) frame[track.key] = operation === 'duplicate-after' ? left[track.key] :
+    for (const track of motionTimelineTracks(next)) frame[track.key] = operation === 'duplicate-after' ? left[track.key] :
       Math.round((left[track.key] + (right[track.key] - left[track.key]) * ((offset - left.offset) / (right.offset - left.offset))) * 100) / 100;
     // The curve is attached to the outgoing segment of a frame, rather than
     // a mutable array index. Both resulting outgoing segments inherit the
@@ -365,13 +386,14 @@ export function validateMotionKeyframes(node) {
   if (!node?.metadata || !own(node.metadata, 'motionKeyframes')) return;
   if (node.type === 'root') fail('az oldal gyökere nem animálható.');
   validateScopes(node.metadata.motionKeyframes);
+  if(!isDepthMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.depth))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');
   if(!isStickyMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='sticky-release'))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');
   if(!isClickMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-click'))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
 }
 // A single finite, explicit page-local causal chain per device. Keep IDs
 // outside transferable node timelines/presets; complete page copies remap them.
 export const MOTION_CHAIN_LIMITS=Object.freeze({maxNodes:8,maxTotal:8000});
-const chainEffect=timeline=>MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
+const chainEffect=timeline=>motionTimelineTracks(timeline).some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
 function validateChainMembers(page,device,ids){
   if(!Array.isArray(ids)||ids.length<2||ids.length>MOTION_CHAIN_LIMITS.maxNodes||
     Reflect.ownKeys(ids).length!==ids.length+1||Array.from({length:ids.length},(_,i)=>String(i)).some(k=>!own(Object.getOwnPropertyDescriptor(ids,k)||{},'value'))||
@@ -448,7 +470,7 @@ export function resolveMotionKeyframes(node, device = 'desktop') {
 // explicitly turn custom timeline off, including inherited desktop motion.
 export function patchMotionKeyframes(node, device, value) {
   if (!DEVICES.includes(device) || node?.type === 'root') fail('nem támogatott elem/eszköz.');
-  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');}
+  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.depth&&!isDepthMotionNode(node))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');}
   const metadata = { ...(node?.metadata || {}) };
   let scopes = { version: 1 };
   if (own(metadata, 'motionKeyframes')) {
@@ -466,7 +488,8 @@ export function motionAnimationFrames(timeline, baseline = {}) {
   validateMotionTimeline(timeline);
   const intensity=baseline.intensity===0.5?0.5:1;
   const hasOpacity = timeline.frames.some(frame => frame.opacity !== 1);
-  const hasTransform = timeline.frames.some(frame => frame.x !== 0 || frame.y !== 0 || frame.scale !== 1 || frame.rotate !== 0);
+  const hasDepth=Boolean(timeline.depth&&timeline.frames.some(frame=>frame.tilt!==0));
+  const hasTransform = hasDepth||timeline.frames.some(frame => frame.x !== 0 || frame.y !== 0 || frame.scale !== 1 || frame.rotate !== 0);
   const baseOpacity = number(baseline.opacity, 0, 1) ? baseline.opacity : 1;
   // Computed transform comes from the UA, never from persisted metadata. Only
   // accept computed 2D/3D matrices; individual CSS translate/rotate/scale remain
@@ -480,7 +503,7 @@ export function motionAnimationFrames(timeline, baseline = {}) {
     // and each segment receives exactly one (override or default) easing.
     if(perSegment&&index<timeline.frames.length-1)out.easing=easingCss(own(frame,'segment')?frame.segment:timeline);
     if (hasOpacity) out.opacity = baseOpacity * (intensity===1?frame.opacity:1+(frame.opacity-1)*intensity);
-    if (hasTransform) out.transform = `${baseTransform}translate(${frame.x*intensity}px, ${frame.y*intensity}px) rotate(${frame.rotate*intensity}deg) scale(${intensity===1?frame.scale:1+(frame.scale-1)*intensity})`;
+    if (hasTransform) out.transform = `${baseTransform}translate(${frame.x*intensity}px, ${frame.y*intensity}px) rotate(${frame.rotate*intensity}deg) scale(${intensity===1?frame.scale:1+(frame.scale-1)*intensity})${hasDepth?` perspective(${timeline.depth.perspective}px) rotate${timeline.depth.axis.toUpperCase()}(${frame.tilt*intensity}deg)`:''}`;
     return out;
   });
 }
@@ -538,8 +561,16 @@ const mediaQuery = element => element?.ownerDocument?.defaultView?.matchMedia?.(
 export function playMotionKeyframes(element, timeline) {
   if (!element?.isConnected || typeof element.animate !== 'function' || authorReducedMotion(element)||mediaQuery(element)?.matches) return null;
   try {
+    validateMotionTimeline(timeline);
     const style = element.ownerDocument.defaultView.getComputedStyle(element);
     if (style.display === 'none' || style.visibility === 'hidden') return null;
+    if(timeline?.depth&&timeline.frames?.some(frame=>frame.tilt!==0)){
+      // A one-time layout-size gate prevents projection near the perspective
+      // plane. Fixed/sticky and existing 3D compositions remain static.
+      if(!['static','relative','absolute'].includes(style.position)||style.transform.startsWith('matrix3d(')||
+        !number(element.offsetWidth,1,MOTION_DEPTH_LIMITS.maxDimension)||!number(element.offsetHeight,1,MOTION_DEPTH_LIMITS.maxDimension)||
+        Math.max(element.offsetWidth,element.offsetHeight)>timeline.depth.perspective*1.25)return null;
+    }
     const frames = motionAnimationFrames(timeline, { opacity: Number(style.opacity), transform: style.transform,intensity:siteMotionFactor(element) });
     if (frames.every(frame => !own(frame, 'opacity') && !own(frame, 'transform'))) return null;
     const {iterations,direction}=playbackOf(timeline);
@@ -826,14 +857,14 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     }
     if(timeline.trigger==='on-click'){
       if(isClickMotionNode(node)&&node.accessibility?.decorative!==true&&element.matches('button,a[href]')&&
-        MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral)))clickEntries.set(element,timeline);
+        motionTimelineTracks(timeline).some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral)))clickEntries.set(element,timeline);
     }else if(isScrollMotionTrigger(timeline.trigger)){
-      const effect=MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
+      const effect=motionTimelineTracks(timeline).some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
       if(effect)scrollEntries.set(element,{timeline:clone(timeline),animation:null,failed:false});
     }else if(timeline.trigger==='in-view-replay'){
       // Without a native observer, leave replay targets static; no scroll
       // polling or implicit on-load substitute.
-      if(observer&&MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral))){
+      if(observer&&motionTimelineTracks(timeline).some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral))){
         replayEntries.set(element,{timeline:clone(timeline),inside:false,starts:0,lastStart:-Infinity});observer.observe(element);
       }
     }else if(runnable()){

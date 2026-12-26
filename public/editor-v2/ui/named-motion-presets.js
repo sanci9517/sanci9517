@@ -1,4 +1,4 @@
-import {NAMED_MOTION_PRESET_LIMITS,isValidNamedMotionPresets,normalizeNamedMotionPresets,exportNamedMotionPresetLibrary,importNamedMotionPresetLibrary,planNamedMotionPresetImport,NAMED_MOTION_PRESET_TRANSFER_MAX_BYTES} from '../core/named-motion-presets.js?v=20261222-res013-font-registry-v2&yts=E';
+import {NAMED_MOTION_PRESET_LIMITS,isValidNamedMotionPresets,normalizeNamedMotionPresets,exportNamedMotionPresetLibrary,importNamedMotionPresetLibrary,planNamedMotionPresetImport,NAMED_MOTION_PRESET_TRANSFER_MAX_BYTES} from '../core/named-motion-presets.js?v=20261222-res013-font-registry-v2&yts=F';
 
 // A lazy account-scoped library; no browser storage or automatic publication.
 export function renderNamedMotionPresetLibrary({api,expectedOwner,onOwnerChanged,isCurrent,readDraft,onLoad,disabled=false}){

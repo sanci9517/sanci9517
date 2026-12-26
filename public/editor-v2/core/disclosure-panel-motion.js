@@ -1,5 +1,5 @@
-import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=E';
-import {isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=E';
+import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=F';
+import {isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=F';
 
 // A details element owns its native open state. Motion observes that state;
 // it never intercepts Summary, changes `open`, or creates hidden copies.

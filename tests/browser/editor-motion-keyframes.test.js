@@ -762,8 +762,8 @@ test('EDT-040 M1/M2 real factory gallery searches, previews only a miniature, th
   const gallery=()=>panel.locator('[data-motion-factory-gallery]'),status=()=>panel.locator('[data-motion-preset-status]'),sample=()=>panel.locator('[data-motion-preset-sample]'),choice=()=>panel.locator(field('presetChoice'));
   const openGallery=async()=>{if(!await gallery().evaluate(el=>el.open))await gallery().locator('summary').click();};
   const preview=()=>panel.locator(selector('preset-preview')),stop=()=>panel.locator(selector('preset-stop')),load=()=>panel.locator(selector('preset-load'));
-  await openGallery();assert.equal(await choice().locator('option').count(),12);assert.equal(await choice().inputValue(),'fade-in');assert.equal(await stop().isDisabled(),true);
-  await panel.locator(field('presetCategory')).selectOption('attention');assert.equal(await choice().locator('option').count(),4);
+  await openGallery();assert.equal(await choice().locator('option').count(),13);assert.equal(await choice().inputValue(),'fade-in');assert.equal(await stop().isDisabled(),true);
+  await panel.locator(field('presetCategory')).selectOption('attention');assert.equal(await choice().locator('option').count(),5);
   await panel.locator(field('presetQuery')).fill('kettoS pulzus');assert.equal(await choice().inputValue(),'double-pulse');assert.equal(await choice().locator('option').count(),1);
   assert.match(await panel.locator('[data-motion-preset-info]').textContent(),/1000 ms, 3 kulcskocka/);
   await panel.locator(field('presetCategory')).selectOption('entrance');assert.equal(await load().isDisabled(),true);assert.equal(await preview().isDisabled(),true);
@@ -985,8 +985,8 @@ test('native compatible SVG outline morph interpolates actual path geometry thro
 test('all four compatible native SVG glyphs morph continuously rather than jumping, and unsupported shapes remain static',async t=>{
  const f=await fixture(t),p=await f.browser.newPage();await p.goto(f.origin+'/editor-v2/index.html');await p.locator('.node').first().waitFor();
  const results=await p.evaluate(async()=>{
-  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=E');
-  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=E');
+  const {renderOutlineIcon}=await import('/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=F');
+  const {svgDrawPlan,playSvgLineDraw}=await import('/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=F');
   const style={animationName:'sanci-entry-svg-morph',animationDuration:'800ms',animationTimingFunction:'linear'};
   return ['star','heart','check','play','calendar'].map(icon=>{
    const wrap=document.createElement('div');wrap.innerHTML=renderOutlineIcon(icon,'2');document.body.append(wrap);const surface=wrap.firstElementChild,path=surface.querySelector('path'),rest=getComputedStyle(path).d,plan=svgDrawPlan({type:'icon',props:{icon,iconVariant:'outline'}},style,null);
@@ -1144,4 +1144,16 @@ test('EDT-040 no-code causal event chain uses native finish, scope, undo, save, 
  await visitor.reload();await visitor.waitForFunction(()=>window.chainLog.length===1);await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForTimeout(800);
  assert.equal(await visitor.evaluate(id=>window.chainLog.some(x=>x.id===id),f.targetId),false);
  assert.deepEqual(errors,[]);
+});
+
+test('EDT-040 no-code perspective track toggles locally, validates, previews native 3D and persists without changing legacy timing',async t=>{
+ const f=await fixture(t);const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',e=>errors.push(e.message));
+ await editor.goto(f.origin+'/editor-v2/index.html');const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]'),panel=await selectInspector(editor,heading,{layerId:f.headingId});
+ await panel.locator(selector('new')).click();await panel.locator(selector('depth-add')).click();assert.equal(await panel.locator(field('perspective')).inputValue(),'1400');assert.equal(await panel.locator(field('trigger')+' option[value="scroll-progress"]').count(),0);
+ await panel.locator(field('depthAxis')).selectOption('x');await panel.locator(field('perspective')).fill('900');await panel.locator(field('tilt')).first().fill('9');await panel.locator(selector('apply')).click();assert.match(await panel.locator('.motion-keyframes-status.property-validation').textContent(),/1000–1800 px/);
+ await panel.locator(field('perspective')).fill('1500');await panel.locator(selector('apply')).click();assert.equal(f.writes.length,0);assert.equal(await heading.evaluate(el=>el.getAnimations().length),0);
+ const play=editor.locator('[data-motion-preview-action="play"]'),stop=editor.locator('[data-motion-preview-action="stop"]');await play.click();await editor.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.transform?.includes('perspective(1500px)'))),f.headingId);assert.ok((await heading.evaluate(el=>el.getAnimations()[0].effect.getKeyframes().map(k=>k.transform))).some(k=>k.includes('rotateX(9deg)')));await stop.click();
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));const saved=f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop;assert.deepEqual(saved.depth,{axis:'x',perspective:1500});assert.equal(saved.frames[0].tilt,9);assert.equal(f.published.nodes[f.headingId].metadata.motionKeyframes,undefined);
+ await editor.reload();await selectInspector(editor,heading,{layerId:f.headingId});assert.equal(await panel.locator(field('perspective')).inputValue(),'1500');await panel.locator(selector('depth-remove')).click();assert.equal(await panel.locator(field('tilt')).count(),0);assert.equal(await panel.locator(field('trigger')+' option[value="scroll-progress"]').count(),1);await panel.locator(selector('apply')).click();await editor.locator('#undo').click();assert.equal(await panel.locator(field('perspective')).inputValue(),'1500');
+ f.publishFixture();const guest=await f.browser.newPage({viewport:{width:390,height:900},reducedMotion:'no-preference'});await guest.goto(f.origin+'/p/keyframes');const publicNode=guest.locator('[data-node-id="'+f.headingId+'"]');await publicNode.waitFor();await guest.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.transform?.includes('perspective(1500px)'))),f.headingId);assert.equal(await publicNode.innerText(),'Readable keyframes');await guest.emulateMedia({reducedMotion:'reduce'});await guest.waitForFunction(id=>document.querySelector('[data-node-id="'+id+'"]')?.getAnimations().length===0,f.headingId);assert.deepEqual(errors,[]);
 });

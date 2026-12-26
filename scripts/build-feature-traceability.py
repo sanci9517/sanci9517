@@ -638,6 +638,10 @@ add_editor_scope(['EDT-040'],
 add_editor_scope(['EDT-040','EDT-041','QA-005'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/shared-motion-timeline.js','public/editor-v2/ui/shared-motion-timeline.js','public/editor-v2/core/commands.js','public/editor-v2/core/component-instances.js','public/editor-v2/core/editor-templates.js','src/routes/admin/pages.ts','src/routes/public/pages.ts'],
     ['public/editor-v2/tests/shared-motion-timeline.test.js','public/editor-v2/tests/editor-templates.test.js','tests/editor-motion-state-validation.test.js','tests/browser/editor-motion-keyframes.test.js','tests/browser/editor-native-motion-budget.test.js','tests/browser/creator-native-interaction-states.test.mjs','tests/web013-tenant-pages-editor.test.js','tests/public-page-catalog.test.js'])
+# D-06 optional typed 3D perspective/tilt track; native bounded geometry gate.
+add_editor_scope(['EDT-040','QA-005'],
+    ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/motion-keyframes.d.ts','public/editor-v2/core/shared-motion-timeline.js','public/editor-v2/core/motion-audit.js','public/editor-v2/ui/motion-keyframes.js'],
+    ['public/editor-v2/tests/motion-keyframes.test.js','public/editor-v2/tests/shared-motion-timeline.test.js','tests/editor-motion-state-validation.test.js','tests/browser/editor-motion-keyframes.test.js','tests/browser/editor-native-motion-budget.test.js','tests/browser/creator-native-interaction-states.test.mjs','.github/workflows/editor-core-test.yml'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():
