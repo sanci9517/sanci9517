@@ -60,3 +60,15 @@ test("primary counter disclosure is explicit, per-command, no current value prev
  assert.equal(await card.getByRole("checkbox",{name:"Nyilvános parancslistában szerepelhet"}).isDisabled(),true);
  assert.deepEqual(calls,["status","named-counters"]);assert.deepEqual(errors,[]);
 });
+
+test("owner-only fixed counter mutation requires separate explicit confirmation and saves no draft automatically",async t=>{
+ const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const card=page.locator(".command-card").last();await card.locator(".v3-command-open").click();
+ const panel=card.locator(".command-counter-mutation");await panel.locator("summary").click();assert.deepEqual(calls,["status"]);
+ await panel.getByRole("button",{name:"Saját módosítható számlálók lekérése"}).click();
+ const sel=panel.getByLabel("Módosítandó saját számláló");await sel.locator("option[value=wins]").waitFor({state:"attached"});await sel.selectOption("wins");
+ const op=panel.getByLabel("Fix számlálóművelet"),amount=panel.getByLabel("Fix számlálómennyiség"),confirm=panel.getByLabel("Engedélyezem a tulajdonosi parancs fix számlálómódosítását"),apply=panel.getByRole("button",{name:"Tulajdonosi művelet alkalmazása a piszkozatban"});
+ await op.selectOption("add");await amount.fill("0");await confirm.check();assert.equal(await apply.isDisabled(),true);
+ await amount.fill("2");assert.equal(await confirm.isChecked(),false);await confirm.check();assert.equal(await apply.isDisabled(),false);await apply.click();
+ const d=await parse();assert.deepEqual(d.commands[1].counterMutation,{counterId:"wins",operation:"add",argument:2,confirmed:true});assert.deepEqual(d.commands[1].roles,{anyOf:["owner"],allOf:[],noneOf:[],ownerBypass:false});assert.equal(d.commands[1].enabled,false);assert.equal(d.commands[1].actionRef,"named-counter:mutate");assert.deepEqual(d.commands[0],initial[0]);assert.deepEqual(calls,["status","named-counters"]);assert.deepEqual(errors,[]);
+});

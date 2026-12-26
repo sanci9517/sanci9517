@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226222731-9f987c1e",
+  "task": "BR04-counter-mutation-review",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T22:27:31.136Z",
+  "finished_at": "2026-12-26T22:33:14.885Z",
+  "wall_seconds": 344,
+  "paused_seconds": 0,
+  "measured_seconds": 344,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Review-only 0083 named counter owner command atomic effect, exact receipt and revision fences, disabled no-code authoring. Corrected predecessor trace.",
+  "evidence": [
+    "docs/evidence/2026-12-26-chatbot-named-counter-command-mutation.md"
+  ],
+  "checks": "backend808; Workerd13; browser163+5; WEB013169; plan22/396 exact successor repair; typecheck; migration gate; dryrun",
+  "started_revision": "c6821bb136d3c41da1578817c75037f0b3c6edb2",
+  "finished_revision": "c6821bb136d3c41da1578817c75037f0b3c6edb2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

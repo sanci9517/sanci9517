@@ -564,3 +564,14 @@ test('named counter command bindings and disclosure do not cross site portable b
   const preview=previewChatbotPortableImport(JSON.stringify(forged),structuredClone(emptyDraft));assert.equal(preview.ok,true);assert.equal(preview.commands?.length??preview.additions?.commands?.length,0);
  }
 });
+
+test('owner-only named counter mutation cannot be exported or imported across sites',async()=>{
+ const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const {createChatbotPortableBundle,previewChatbotPortableImport}=await import('../public/admin-chatbot-import.js');
+ const command={id:'mut',trigger:'wins',template:'Számláló módosítva.',enabled:false,actionRef:'named-counter:mutate',roles:{anyOf:['owner'],allOf:[],noneOf:[],ownerBypass:false},counterMutation:{counterId:'private_wins',operation:'add',argument:2,confirmed:true}};
+ const source={...structuredClone(emptyDraft),commands:[command,{id:'free',trigger:'hello',template:'Szia!',enabled:true}]};
+ for(const version of [1,2,3]){
+  const result=createChatbotPortableBundle(source,{version});assert.equal(result.ok,true);assert.equal(result.bundle.commands.length,1);assert.doesNotMatch(JSON.stringify(result.bundle),/private_wins|counterMutation|named-counter:mutate/);
+  const forged={...result.bundle,commands:[{...result.bundle.commands[0],counterMutation:command.counterMutation}]};const preview=previewChatbotPortableImport(JSON.stringify(forged),structuredClone(emptyDraft));assert.equal(preview.ok,true);assert.equal(preview.additions.commands.length,0);
+ }
+});

@@ -59,6 +59,8 @@ export type ChatbotCommand = {
   publicListed?: true;
   /** Explicit command-local disclosure of a single tenant-owned integer; never inferred from chat input. */
   counterBinding?: {counterId:string;discloseToChat:true};
+  /** Explicit owner-only fixed operation; the signed managed runtime is separately gated. */
+  counterMutation?: {counterId:string;operation:"add"|"sub"|"set"|"reset";argument:number|null;confirmed:true};
 };
 export type ChatbotConfig = {
   siteId: string;
@@ -342,7 +344,7 @@ function readTags(value: unknown): string[] | null {
 const CONFIG_KEYS = ["siteId", "platform", "channelId", "botUserId", "revision", "enabled", "prefix", "automationUserIds", "commands"];
 const COMMAND_KEYS = [
   "id", "trigger", "aliases", "category", "tags", "enabled", "availability", "roles",
-  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed", "counterBinding"
+  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed", "counterBinding", "counterMutation"
 ];
 
 /**
@@ -449,6 +451,17 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
       if(!isRecord(b)||Object.keys(b).length!==2||!hasOnlyKeys(b,["counterId","discloseToChat"])||typeof b.counterId!=="string"||!(/^[a-z][a-z0-9_-]{0,39}$/u.test(b.counterId))||["constructor","prototype","__proto__"].includes(b.counterId)||b.discloseToChat!==true||!counterNames.has("counter.value")||counterNames.size!==1||pointsCost!==0||actionRef!==null||replyMode==="none"||availability!=="always"||item.publicListed===true||item.argumentPolicy!==undefined||!trigger||chatbotSubcommand(trigger))fail("INVALID_COUNTER_DISCLOSURE",path+".counterBinding");
       else counterBinding={counterId:b.counterId,discloseToChat:true};
     }
+    let counterMutation:ChatbotCommand["counterMutation"];
+    if(item.counterMutation!==undefined||actionRef==="named-counter:mutate"){
+      const m=item.counterMutation;
+      const validId=isRecord(m)&&typeof m.counterId==="string"&&/^[a-z][a-z0-9_-]{0,39}$/u.test(m.counterId)&&!["constructor","prototype","__proto__"].includes(m.counterId);
+      const validOp=isRecord(m)&&(m.operation==="add"||m.operation==="sub"||m.operation==="set"||m.operation==="reset");
+      const validArg=isRecord(m)&&(m.operation==="reset"?m.argument===null:m.operation==="set"?intInRange(m.argument,-1000000000,1000000000):intInRange(m.argument,1,1000000));
+      if(!isRecord(m)||Object.keys(m).length!==4||!hasOnlyKeys(m,["counterId","operation","argument","confirmed"])||!validId||!validOp||!validArg||m.confirmed!==true||
+        actionRef!=="named-counter:mutate"||template!=="Számláló módosítva."||replyMode!=="chat"||availability!=="always"||pointsCost!==0||counterBinding||item.publicListed===true||item.argumentPolicy!==undefined||
+        aliases.length!==0||!trigger||chatbotSubcommand(trigger)||!roles||roles.ownerBypass||roles.anyOf.length!==1||roles.anyOf[0]!=="owner"||roles.allOf.length||roles.noneOf.length)fail("INVALID_COUNTER_MUTATION",path+".counterMutation");
+      else counterMutation={counterId:m.counterId as string,operation:m.operation as "add"|"sub"|"set"|"reset",argument:m.argument as number|null,confirmed:true};
+    }
     if (item.publicListed !== undefined && typeof item.publicListed !== "boolean") fail("INVALID_PUBLIC_LISTING", path + ".publicListed");
     const locale = item.locale === undefined ? "hu" : item.locale;
     if (typeof locale !== "string" || !LOCALE.test(locale)) fail("INVALID_LOCALE", path + ".locale");
@@ -458,7 +471,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         id: id!, trigger: trigger!, aliases, category: category!, tags: tags!, enabled: item.enabled !== false,
         availability: availability as ChatbotAvailability, roles: roles!,
         globalCooldownSeconds: globalCooldownSeconds!, userCooldownSeconds: userCooldownSeconds!, pointsCost: pointsCost!,
-        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{}), ...(counterBinding?{counterBinding}:{})
+        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{}), ...(counterBinding?{counterBinding}:{}), ...(counterMutation?{counterMutation}:{})
       });
     }
   }

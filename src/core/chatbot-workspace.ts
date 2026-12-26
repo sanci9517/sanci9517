@@ -38,7 +38,7 @@ export function compileDraft(raw:unknown,identity:BotIdentity,revision:number):{
  if(viewerRewards.enabled&&command.config.prefix==="!"&&command.config.commands.some(c=>[c.trigger,...c.aliases].some(x=>(CHATBOT_VIEWER_REWARD_TRIGGERS as readonly string[]).includes(chatbotCommandRoot(x)))))return {ok:false,errors:["VIEWER_REWARD_COMMAND_COLLISION"]};
  const subcommandIds=new Set(command.config.commands.filter(c=>chatbotSubcommand(c.trigger)).map(c=>c.id));
  if(timers.some(t=>t?.rotation.items.some(i=>i.kind==="command"&&subcommandIds.has(i.value)))||compiledFlows.some(f=>f?.ok&&f.config.trigger.kind==="chat.command"&&!!f.config.trigger.reference&&subcommandIds.has(f.config.trigger.reference)))return {ok:false,errors:["SUBCOMMAND_DEPENDENCY_UNSUPPORTED"]};
- const namedCounterIds=new Set(command.config.commands.filter(c=>c.counterBinding).map(c=>c.id));
+ const namedCounterIds=new Set(command.config.commands.filter(c=>c.counterBinding||c.counterMutation).map(c=>c.id));
  if(timers.some(t=>t?.rotation.items.some(i=>i.kind==="command"&&namedCounterIds.has(i.value)))||compiledFlows.some(f=>f?.ok&&f.config.trigger.kind==="chat.command"&&!!f.config.trigger.reference&&namedCounterIds.has(f.config.trigger.reference)))return {ok:false,errors:["COUNTER_DISCLOSURE_DEPENDENCY_UNSUPPORTED"]};
  const draft:Draft={loyalty,viewerRewards,prefix:command.config.prefix,commands:command.config.commands,timers:timers.map(t=>({...t!,channelId:null})),moderation:{mode:moderation.mode,allowUserIds:moderation.allowUserIds,...(moderation.regularUserIds?{regularUserIds:moderation.regularUserIds}:{}),rules:moderation.rules},flows};
  if(JSON.stringify(draft).length>65536)return {ok:false,errors:["DRAFT_TOO_LARGE"]};

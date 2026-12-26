@@ -1,3 +1,4 @@
+import {counterMutationTarget,namedCounterMutationFlag,namedCounterMutationReady,readCounterMutationProof,counterMutationProofMatches,counterMutationFence,counterMutationHistoryRequestId,type CounterMutationProof} from "./chatbot-counter-command-mutation";
 import {namedCounterCommandReady,namedCounterCommandTarget,readNamedCounterCommandEvidence,namedCounterCommandFinalFence,type NamedCounterCommandEvidence} from "./chatbot-counter-command-context";
 import {chatbotPublicAggregateFinalFence,type PublicAggregateEvidence} from "./chatbot-public-aggregate-context";
 import {CHATBOT_PUBLIC_AGGREGATE_VARIABLES,chatbotPublicAggregateVariables} from "./chatbot-commands";
@@ -32,7 +33,7 @@ import {managedModerationDeleteAllowed,managedModerationDeletePolicy,normalizeMa
 import {inspectManagedBotGrantProfile} from "./twitch-managed-bot-renewal";
 import {createManagedBotOperatorGrantStore} from "./twitch-managed-bot-operator-store";
 type DB=Env["DB"];
-export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & ManagedViewerRewardFlags & ManagedCostCommandFlags & ManagedCommunityFlags & ManagedModerationDeleteFlags & ManagedStreamFlags & Pick<Env,"TWITCH_MANAGED_BOT_NAMED_COUNTER_READY"|"TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_READ_READY"|"SITE_HOST_BINDINGS"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
+export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & ManagedViewerRewardFlags & ManagedCostCommandFlags & ManagedCommunityFlags & ManagedModerationDeleteFlags & ManagedStreamFlags & Pick<Env,"TWITCH_MANAGED_BOT_NAMED_COUNTER_READY"|"TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_READ_READY"|"TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_MUTATION_READY"|"SITE_HOST_BINDINGS"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
 const ID=/^[A-Za-z0-9_-]{1,128}$/u, USER=/^\d{1,32}$/u;
 const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=30000;
 const id=(value:unknown,re=ID):value is string=>typeof value==="string"&&re.test(value);
@@ -54,7 +55,7 @@ function commandReasons(command:ChatbotCommand,loyaltyEnabled=false,costCommands
  if(!command.enabled)return [];
  const reasons:string[]=[];
  if(command.pointsCost!==0&&(!costCommands||!loyaltyEnabled||chatbotTemplateVariableNames(command.template).has("points.balance")))reasons.push("points_cost");
- if(command.actionRef!==null&&!managedCommunityQueueTarget(command))reasons.push("special_action");
+ if(command.actionRef!==null&&!managedCommunityQueueTarget(command)&&!counterMutationTarget(command))reasons.push("special_action");
  if(chatbotPublicAggregateVariables(chatbotTemplateVariableNames(command.template)).length&&(command.pointsCost!==0||command.actionRef!==null))reasons.push("unsupported_variable");
  if(chatbotTemplateVariableNames(command.template).has("counter.value")&&!namedCounterCommandTarget(command))reasons.push("unsupported_variable");
  if(command.replyMode!=="chat"&&command.replyMode!=="reply")reasons.push("reply_mode");
@@ -91,6 +92,7 @@ async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revi
  }}
  for(const c of compiled.commands.commands){const reasons=managedCommandFlowTarget(c,commandFlows)?[]:commandReasons(c,d.loyalty.enabled&&managedLoyaltyReady(env),costCommands);const queue=c.enabled?managedCommunityQueueTarget(c):null;
   if(queue&&(compiled.commands.prefix!=="!"||queue.channelId!==r.channelUserId||!await managedCommunityQueueReady(env,r.siteId,queue.channelId,queue.roundId,now,queue.operation)))reasons.push("community_queue_not_ready");
+  if(c.enabled&&c.counterMutation&&(!namedCounterMutationFlag(env,r.siteId)||!await readCounterMutationProof(env,r.siteId,r.channelUserId,c)))reasons.push("named_counter_mutation_not_ready");
   if(c.enabled&&c.counterBinding&&(!namedCounterCommandReady(env,r.siteId)||!await readNamedCounterCommandEvidence(env,r.siteId,c)))reasons.push("named_counter_not_ready");
   if(reasons.length)issues.push({kind:"command",id:c.id,reasons});}
  let moderation=compiled.moderation.mode==="dry-run"&&compiled.moderation.rules.some(r=>r.enabled)?compiled.moderation:null;
@@ -478,6 +480,7 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
   const keyword=a.keywordReplies.find(k=>k.id===r.commandId);
   const builtin=a.viewerRewards&&!!a.loyalty&&managedViewerRewardCommandId(r.commandId);
   if(!command&&!keyword&&!builtin)return false;
+  if(command?.counterMutation)return false; // only the dedicated atomic effect path may claim this command
   const queue=command?managedCommunityQueueTarget(command):null;
   if(queue?(queue.operation!=="position"||!queueProof||queueProof.operation!=="position"||!paidEnv||paidEnv.DB!==db||!managedCommunityQueueFlag(paidEnv)||!managedTenantRuntimeAllowed(paidEnv,r.siteId)||!managedCommandBindingMatches(paidEnv,a.registration)||
      queueProof.siteId!==r.siteId||queueProof.channelId!==r.channelUserId||queue.channelId!==r.channelUserId||queueProof.userId!==r.userId||queueProof.roundId!==queue.roundId):queueProof!==undefined)return false;
@@ -548,6 +551,27 @@ export async function confirmManagedCommunityMutationSendCurrent(env:ManagedComm
   return mutation.project(result[3]);
  }catch{return null;}
 }
+/** One exact reviewed effect INSERT. The 0083 trigger owns the receipt
+ * transition and history write; a partial/failed statement never sends. */
+export async function confirmManagedCounterMutationSendCurrent(env:ManagedCommandEnv,a:ManagedCommandActivation,r:ManagedCommandSendReservation,proof:CounterMutationProof,now=Date.now()):Promise<number|null>{
+ const db=env.DB;
+ if(!trusted.has(a)||reservations.get(r)!==a||!clock(now)||now<r.reservedAtMs||now>=r.leaseUntilMs||r.userId!==r.channelUserId||!managedTenantRuntimeAllowed(env,r.siteId)||!managedCommandBindingMatches(env,a.registration)||!namedCounterMutationFlag(env,r.siteId))return null;
+ const command=a.config.commands.find(c=>c.id===r.commandId&&c.enabled);
+ if(!counterMutationProofMatches(proof,r.siteId,r.channelUserId,command))return null;
+ try{
+  const fence=counterMutationFence(proof);
+  const fields="receipt_nonce,site_id,channel_user_id,attempt_id,activation_version,draft_revision,command_id,counter_id,operation,argument,previous_revision,previous_value,result_revision,result_value,applied_at_ms";
+  const result=await db.prepare("INSERT INTO chatbot_named_counter_command_effects("+fields+") SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE "+exactActivation+" AND EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>?) AND ("+fence.sql+") RETURNING receipt_nonce,result_revision,result_value")
+   .bind(r.nonce,r.siteId,r.channelUserId,r.attemptId,r.activationVersion,r.draftRevision,r.commandId,proof.target.counterId,proof.target.operation,proof.target.argument,proof.previousRevision,proof.previousValue,proof.resultRevision,proof.resultValue,now,...exactActivationValues(a,now),...reservationValues(r),now,...fence.args).first<{receipt_nonce:string;result_revision:number;result_value:number}>();
+  if(!result||result.receipt_nonce!==r.nonce||result.result_revision!==proof.resultRevision||result.result_value!==proof.resultValue)return null;
+  // Independently verify the exact trigger-derived history and receipt state.
+  // A malformed partial schema cannot present a successful reply.
+  const verified=await db.prepare("SELECT 1 AS verified WHERE EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE "+exactReservation+" AND state='sending') AND EXISTS(SELECT 1 FROM chatbot_named_counter_history WHERE site_id=? AND counter_id=? AND request_id=? AND revision=? AND value=? AND archived=0 AND operation=? AND argument IS ? AND previous_value=? AND actor_id=?)")
+   .bind(...reservationValues(r),r.siteId,proof.target.counterId,counterMutationHistoryRequestId(r.nonce),proof.resultRevision,proof.resultValue,proof.target.operation,proof.target.argument,proof.previousValue,"twitch_owner:"+r.channelUserId).first<{verified:number}>();
+  return verified?.verified===1?proof.resultValue:null;
+ }catch{return null;}
+}
+
 export async function finalizeManagedCommandSend(db:DB,r:ManagedCommandSendReservation,state:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled",now=Date.now()):Promise<boolean>{
  if(!reservations.has(r)||!clock(now)||now<r.reservedAtMs||!["sent","dropped","rejected","rate_limited","uncertain","cancelled"].includes(state))return false;
  try{

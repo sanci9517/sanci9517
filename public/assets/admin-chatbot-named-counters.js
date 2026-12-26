@@ -142,6 +142,31 @@ function mountCounterBinding(command,options){
  remove.onclick=()=>{if(!current()||!command.counterBinding)return;try{options.apply(initial,null,"A számláló nincs beállítva.");lock();}catch(e){status.textContent=e.message||"A kötés nem távolítható el.";}};
  panel.addEventListener("toggle",()=>{if(!panel.open)lock();});return panel;
 }
-window.SanciNamedCounterBindingUI=Object.freeze({mount:mountCounterBinding});
+function mountCounterMutation(command,options){
+ const panel=el("details",undefined,"bot-panel command-counter-mutation");
+ panel.append(el("summary","Saját számláló módosítása tulajdonosi paranccsal"),el("p","Előkészíthető kikapcsolt piszkozatban. Csak a saját csatornatulajdonos indíthatja; a fix művelet a Twitch chatből nem változtatható meg. A futtatási kapu külön, ellenőrzött séma után lesz elérhető."));
+ const read=button("Saját módosítható számlálók lekérése"),picker=el("select"),operation=el("select"),value=el("input"),confirm=el("input"),status=el("p","","note"),apply=button("Tulajdonosi művelet alkalmazása a piszkozatban"),remove=button("Tulajdonosi művelet eltávolítása");
+ picker.setAttribute("aria-label","Módosítandó saját számláló");picker.disabled=true;operation.setAttribute("aria-label","Fix számlálóművelet");
+ for(const op of ["add","sub","set","reset"]){const option=el("option",label[op]);option.value=op;operation.append(option);}
+ operation.value=command.counterMutation?.operation??"add";value.setAttribute("aria-label","Fix számlálómennyiség");value.type="number";value.step="1";value.value=String(command.counterMutation?.argument??1);
+ confirm.type="checkbox";confirm.setAttribute("aria-label","Engedélyezem a tulajdonosi parancs fix számlálómódosítását");const consent=el("label");consent.className="bot-check";consent.append(confirm,el("span","Engedélyezem, hogy ez a saját tulajdonosi parancs a kijelölt számlálót a pontos fix művelettel módosítsa."));
+ const selectionText=el("p","");selectionText.setAttribute("role","status");status.setAttribute("role","status");apply.disabled=true;remove.hidden=!command.counterMutation;panel.append(read,picker,operation,value,selectionText,consent,apply,remove,status);
+ const initial=JSON.stringify(command);let allowed=[],generation=0,loaded=false;
+ const current=()=>panel.isConnected&&panel.open&&!panel.closest("[hidden]")&&options.current()===initial;
+ function refresh(){const delta=operation.value==="add"||operation.value==="sub";value.disabled=operation.value==="reset";value.min=delta?"1":"-1000000000";value.max=delta?"1000000":"1000000000";const n=Number(value.value),valid=operation.value==="reset"||!!value.value.trim()&&int(n,delta?1:-MAX,delta?1000000:MAX);selectionText.textContent=allowed.includes(picker.value)&&valid?picker.value+" · "+label[operation.value]+(operation.value==="reset"?"":" "+n):"Válassz számlálót és ellenőrzött egész műveletet.";apply.disabled=!loaded||!current()||!allowed.includes(picker.value)||!confirm.checked||!valid;}
+ function lock(){generation++;loaded=false;allowed=[];picker.replaceChildren();picker.disabled=true;confirm.checked=false;refresh();}
+ read.onclick=async()=>{if(!current())return;lock();const g=generation;read.disabled=true;status.textContent="A saját számlálók ellenőrzése…";
+  try{const response=await fetch(PATH,{credentials:"same-origin",cache:"no-store"}),result=await response.json();if(g!==generation||!current())return;
+   if(!response.ok||result?.code!=="ok"||!Array.isArray(result.counters)||result.counters.length>50||result.counters.some(r=>!r||!validId(r.counterId)||typeof r.archived!=="boolean")||new Set(result.counters.map(r=>r.counterId)).size!==result.counters.length)throw Error();
+   allowed=result.counters.filter(r=>!r.archived).map(r=>r.counterId);const blank=el("option","Válassz saját aktív számlálót");blank.value="";picker.append(blank);for(const n of allowed){const o=el("option",n);o.value=n;picker.append(o);}
+   if(command.counterMutation&&allowed.includes(command.counterMutation.counterId))picker.value=command.counterMutation.counterId;loaded=true;picker.disabled=!allowed.length;status.textContent=allowed.length?"Ellenőrizd a fix célt, műveletet és mennyiséget.":"Nincs aktív saját számláló.";refresh();
+  }catch{if(g===generation){lock();status.textContent="A számlálólista vagy a jogosultság nem ellenőrizhető.";}}finally{read.disabled=false;}
+ };
+ for(const control of [picker,operation,value])control.addEventListener(control===value?"input":"change",()=>{confirm.checked=false;refresh();});confirm.onchange=refresh;
+ apply.onclick=()=>{refresh();if(apply.disabled||!current())return;try{options.apply(initial,{counterId:picker.value,operation:operation.value,argument:operation.value==="reset"?null:Number(value.value),confirmed:true});lock();}catch(e){status.textContent=e.message||"A művelet nem alkalmazható.";}};
+ remove.onclick=()=>{if(!current()||!command.counterMutation)return;try{options.apply(initial,null);lock();}catch(e){status.textContent=e.message||"A művelet nem távolítható el.";}};
+ panel.addEventListener("toggle",()=>{if(!panel.open)lock();});refresh();return panel;
+}
+window.SanciNamedCounterBindingUI=Object.freeze({mount:mountCounterBinding,mountMutation:mountCounterMutation});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount,{once:true});else mount();
 })();

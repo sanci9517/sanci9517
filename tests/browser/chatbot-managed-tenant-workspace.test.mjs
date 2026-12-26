@@ -75,6 +75,16 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  const bound=JSON.parse(await pageA.locator('#draft').inputValue()).commands[0];assert.deepEqual(bound.counterBinding,{counterId:'alice_wins',discloseToChat:true});assert.equal(bound.enabled,false);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].counterBinding,undefined);
  assert.ok(requests.slice(counterBefore).every(r=>r.action==='named-counters'&&r.method==='GET'));assert.equal(a.draft.commands[0].counterBinding,undefined);
  await pageA.locator('#reload').click();await pageA.waitForFunction(()=>!document.getElementById('save').disabled&&JSON.parse(document.getElementById('draft').value).commands[0].template==='Alice private');
+ const mutationPanel=pageA.locator('.command-counter-mutation').first();await mutationPanel.locator('summary').click();const mutationBefore=requests.length;
+ await mutationPanel.getByRole('button',{name:'Saját módosítható számlálók lekérése'}).click();const mutationSelector=mutationPanel.getByLabel('Módosítandó saját számláló');
+ await mutationSelector.locator('option[value=alice_wins]').waitFor({state:'attached'});assert.equal(await mutationSelector.locator('option[value=bob_wins]').count(),0);
+ await mutationSelector.selectOption('alice_wins');await mutationPanel.getByLabel('Fix számlálóművelet').selectOption('reset');
+ const mutationApply=mutationPanel.getByRole('button',{name:'Tulajdonosi művelet alkalmazása a piszkozatban'});assert.equal(await mutationApply.isDisabled(),true);
+ await mutationPanel.getByLabel('Engedélyezem a tulajdonosi parancs fix számlálómódosítását').check();await mutationApply.click();
+ const mutation=JSON.parse(await pageA.locator('#draft').inputValue()).commands[0];assert.deepEqual(mutation.counterMutation,{counterId:'alice_wins',operation:'reset',argument:null,confirmed:true});assert.deepEqual(mutation.roles,{anyOf:['owner'],allOf:[],noneOf:[],ownerBypass:false});assert.equal(mutation.enabled,false);
+ assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].counterMutation,undefined);assert.ok(requests.slice(mutationBefore).every(r=>r.action==='named-counters'&&r.method==='GET'));assert.equal(a.draft.commands[0].counterMutation,undefined);
+ await pageA.locator('#reload').click();await pageA.waitForFunction(()=>!document.getElementById('save').disabled&&JSON.parse(document.getElementById('draft').value).commands[0].template==='Alice private');
+
  const optInA=pageA.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'}),optInB=pageB.getByRole('checkbox',{name:'Nyilvános parancslistában szerepelhet'});
  assert.equal(await optInA.isChecked(),false);assert.equal(await optInB.isChecked(),false);
  const beforePublic=requests.length;await optInA.click();assert.equal(JSON.parse(await pageA.locator('#draft').inputValue()).commands[0].publicListed,true);assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].publicListed,undefined);

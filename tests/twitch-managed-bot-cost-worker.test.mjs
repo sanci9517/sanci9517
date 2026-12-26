@@ -572,3 +572,47 @@ test('BR-04 actual signed Worker named counter read after admission, exact tenan
  assert.equal((await holdRows(db)).length,0);
  assert.equal(calls.some(c=>/helix\/channels\/followers|helix\/subscriptions|helix\/streams|helix\/schedule/u.test(c)),false);
 });
+
+test('BR-04 actual signed Worker owner-only counter mutation, atomic effect and separate uncertain reply',{skip:!bundle,timeout:60000},async t=>{
+ const calls=[],sends=[];let db,change=false,uncertain=false;const [a,b]=tenants;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant){if(change&&tenant.site===a.site){change=false;await db.prepare("INSERT INTO chatbot_named_counter_history VALUES(?,'wins',3,?,'admin-a','set',2,2,2,0,?)").bind(a.site,randomUUID(),Date.now()).run();}return Response.json({data:[subscription(tenant)]});}
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);
+   const effect=await db.prepare('SELECT result_value FROM chatbot_named_counter_command_effects WHERE channel_user_id=? ORDER BY applied_at_ms DESC LIMIT 1').bind(body.broadcaster_id).first('result_value');assert.equal(body.message,'Számláló módosítva: '+effect);
+   if(uncertain&&body.broadcaster_id===b.channel){uncertain=false;return new Response('uncertain',{status:500});}
+   return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_MANAGED_BOT_NAMED_COUNTER_READY:'enabled',TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_MUTATION_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db);await execute(db,migration('0082_chatbot_named_integer_counters'));
+ const makeDraft=()=>({...emptyDraft,commands:[{id:'wins',trigger:'wins',template:'Számláló módosítva.',enabled:true,actionRef:'named-counter:mutate',roles:{anyOf:['owner'],allOf:[],noneOf:[],ownerBypass:false},counterMutation:{counterId:'wins',operation:'add',argument:2,confirmed:true}}]});
+ for(const [i,tenant] of tenants.entries()){
+  assert.equal((await responseJson(await admin(mf,tenant,'named-counters',{confirm:true,operation:'create',counterId:'wins',expectedRevision:0,requestId:randomUUID(),value:i?20:0}))).counter.value,i?20:0);
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:makeDraft()}))).data.revision,2);
+ }
+ const denied=await admin(mf,a,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0});
+ assert.equal(denied.status,409,'missing review-only effect schema cannot activate');
+ await execute(db,migration('0083_chatbot_named_counter_command_effects'));
+ for(const tenant of tenants)assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ // A false owner badge and user-supplied amount cannot authorize effects.
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:'!wins',id:'viewer-badge',user:'300',badges:['broadcaster']})).status,204);assert.equal((await signed(mf,tenant,{text:'!wins 500',id:'owner-args',user:tenant.channel,badges:['broadcaster']})).status,204);}
+ assert.equal((await rows(db,'SELECT * FROM chatbot_named_counter_command_effects')).length,0);
+ assert.equal((await signed(mf,a,{text:'!wins',id:'owner-collision',user:a.channel,badges:['broadcaster']})).status,204);await terminal(db,a.site,'owner-collision','sent');
+ uncertain=true;assert.equal((await signed(mf,b,{text:'!wins',id:'owner-collision',user:b.channel,badges:['broadcaster']})).status,204);await terminal(db,b.site,'owner-collision','uncertain');
+ assert.deepEqual(sends,[['100','Számláló módosítva: 2'],['101','Számláló módosítva: 22']]);
+ assert.equal((await signed(mf,b,{text:'!wins',id:'owner-collision',user:b.channel,badges:['broadcaster']})).status,204);
+ change=true;assert.equal((await signed(mf,a,{text:'!wins',id:'owner-stale',user:a.channel,badges:['broadcaster']})).status,204);await terminal(db,a.site,'owner-stale','cancelled');assert.equal(change,false);assert.equal(sends.length,2);
+ assert.equal((await rows(db,'SELECT * FROM chatbot_named_counter_command_effects')).length,2);
+ assert.deepEqual((await rows(db,"SELECT site_id,value FROM chatbot_named_counter_history WHERE operation='add' ORDER BY site_id")).map(r=>[r.site_id,r.value]),[[a.site,2],[b.site,22]]);
+ assert.equal((await holdRows(db)).length,0);
+});

@@ -8,13 +8,13 @@
   "wall_seconds": 326,
   "paused_seconds": 0,
   "measured_seconds": 326,
-  "status": "pass",
+  "status": "partial",
   "kind": "mixed",
-  "summary": "Public Twitch counter exact inline explicit confirmation, stale and server-state fences, no provider retry or account setup.",
+  "summary": "Inline public counter confirmation runtime and functional tests passed; the exact canonical plan fingerprint check failed (HTML crosswalk not regenerated). Corrected in successor source release.",
   "evidence": [
     "docs/evidence/2026-12-26-twitch-public-counter-inline-confirmation.md"
   ],
-  "checks": "backend801; creator-live26; Workerd12; browser162+5; WEB013169; plan22/396; typecheck; migration gate; dryrun",
+  "checks": "backend801; creator-live26; Workerd12; browser162+5; WEB013169; plan22 FAILED stale source fingerprint; typecheck; migration gate; dryrun; successor crosswalk repair pending",
   "started_revision": "1ef13fcac5782bd9376a87a0579568be2c60034b",
   "finished_revision": "1ef13fcac5782bd9376a87a0579568be2c60034b",
   "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",

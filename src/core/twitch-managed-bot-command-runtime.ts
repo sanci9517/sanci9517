@@ -1,3 +1,4 @@
+import {counterMutationTarget,namedCounterMutationFlag,readCounterMutationProof} from "./chatbot-counter-command-mutation";
 import {namedCounterCommandReady,namedCounterCommandTarget,namedCounterCommandEvidenceValid,readNamedCounterCommandEvidence} from "./chatbot-counter-command-context";
 import {readChatbotPublicAggregates,chatbotPublicAggregateEvidenceFresh} from "./chatbot-public-aggregate-context";
 import {chatbotPublicAggregateVariables} from "./chatbot-commands";
@@ -38,7 +39,7 @@ import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registrat
 import { getTwitchBotAppToken,readTwitchBotChatSubscription } from "./twitch-chatbot-oauth.ts";
 import { sendTwitchChatbotMessage } from "./twitch-chatbot-sender.ts";
 import {
-  type ManagedCommandActivation,managedCostCommandEpochOriginal,managedCommandBindingMatches,managedCommandSupported,managedCommandNeedsStream,readManagedCommandActivation,readManagedCommandCount,reserveManagedCommandSend,confirmManagedCommandSendCurrent,confirmManagedCommunityMutationSendCurrent,finalizeManagedCommandSend
+  type ManagedCommandActivation,managedCostCommandEpochOriginal,managedCommandBindingMatches,managedCommandSupported,managedCommandNeedsStream,readManagedCommandActivation,readManagedCommandCount,reserveManagedCommandSend,confirmManagedCommandSendCurrent,confirmManagedCounterMutationSendCurrent,confirmManagedCommunityMutationSendCurrent,finalizeManagedCommandSend
 } from "./twitch-managed-bot-command-activation.ts";
 
 export type ManagedCommandAdmissionCode="disabled"|"inactive"|"invalid"|"ignored"|"duplicate_or_capped"|"storage_unavailable";
@@ -138,6 +139,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   }
   const queue=managedCommunityQueueTarget(command),communityEnv=env as Env&ManagedCommunityFlags;
   if(queue&&(!managedCommunityQueueFlag(communityEnv,queue.operation)||queue.channelId!==event.channelId||parsed.argsText!==""||event.userId===registration.channelUserId||queue.operation!=="position"&&!event.login))return blocked("ignored");
+  const mutationTarget=counterMutationTarget(command);
+  if(command.counterMutation&&(!mutationTarget||!namedCounterMutationFlag(env,siteId)||event.userId!==event.channelId||parsed.argsText!==""))return blocked("ignored");
   const paid=command.pointsCost>0;
   const needsNamedCounter=!!command.counterBinding;
   if(needsNamedCounter&&(!namedCounterCommandReady(env,siteId)||!namedCounterCommandTarget(command)))return blocked("ignored");
@@ -156,7 +159,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferStream:needsStream,deferPublicAggregates:true});
     if(needsNamedCounter)context.variables["counter.value"]=0;
     const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream?(command.availability==="offline"?"offline":"live"):context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.title":"x","stream.category_id":"1","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(paid||context.names.has("points.balance")?{pointsBalance:command.pointsCost}:{})});
-    if(preliminary.status!=="ready"||!preliminary.intent.message||(queue?preliminary.intent.actionRef!==command.actionRef:!!preliminary.intent.actionRef)||preliminary.intent.pointsCost!==command.pointsCost)return blocked("ignored");
+    if(preliminary.status!=="ready"||!preliminary.intent.message||(queue||mutationTarget?preliminary.intent.actionRef!==command.actionRef:!!preliminary.intent.actionRef)||preliminary.intent.pointsCost!==command.pointsCost)return blocked("ignored");
   }catch{return blocked("ignored");}
   const reservedAt=actualNow();
   let reserved:Awaited<ReturnType<typeof reserveManagedCommandSend>>;
@@ -173,7 +176,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     if(used)return;used=true;
     let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
     try{
-      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&(!queue||managedCommunityQueueFlag(communityEnv,queue.operation))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
+      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&(!queue||managedCommunityQueueFlag(communityEnv,queue.operation))&&(!mutationTarget||namedCounterMutationFlag(env,siteId))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
       if(!fresh()||paid&&!await managedCostCommandsReady(env))return;
       // Re-evaluate the exact in-memory local context after admission.
       // A placeholder of zero at admission only validates template structure.
@@ -182,6 +185,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const verifiedContext=needsStream?await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferPublicAggregates:true}):context;
       if(!fresh())return;
       const variables={...verifiedContext.variables};
+      const mutationProof=mutationTarget?await readCounterMutationProof(env,siteId,event.channelId,command):undefined;
+      if(mutationTarget&&(!mutationProof||!fresh()))return;
       const namedCounterEvidence=needsNamedCounter?await readNamedCounterCommandEvidence(env,siteId,command):undefined;
       if(needsNamedCounter){if(!namedCounterEvidence||!fresh())return;variables["counter.value"]=namedCounterEvidence.value;}
       const needsPublicAggregates=chatbotPublicAggregateVariables(context.names).length>0;
@@ -202,7 +207,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const pointsBalance=needsBalance?await readManagedLoyaltyBalance(env,active,event,actualNow()):undefined;
       if(needsBalance&&(pointsBalance===undefined||!fresh()))return;
       const decision=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:verifiedContext.liveStatus,variables,remainingMessageBudget:1,pointsBalance});
-      if(decision.status!=="ready"||!decision.intent.message||(queue?decision.intent.actionRef!==command.actionRef:!!decision.intent.actionRef)||decision.intent.pointsCost!==command.pointsCost||decision.intent.commandId!==command.id)return;
+      if(decision.status!=="ready"||!decision.intent.message||(queue||mutationTarget?decision.intent.actionRef!==command.actionRef:!!decision.intent.actionRef)||decision.intent.pointsCost!==command.pointsCost||decision.intent.commandId!==command.id)return;
       const intent=decision.intent;let message=decision.intent.message;
       // No app token, provider validation or chat send on admission. The
       // exact current operator and tenant grants are checked after ACK.
@@ -223,7 +228,12 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const queueProof=queue?await readTargetedCommunityQueue(env.DB,siteId,event.channelId,queue.roundId,event.userId,event.badges,actualNow(),queue.operation):undefined;
       if(queue&&!queueProof)return;
       if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
-      if(queue&&queue.operation!=="position"){
+      if(mutationTarget){
+        if(!mutationProof)return;
+        const value=await confirmManagedCounterMutationSendCurrent(env,active,reservation,mutationProof,actualNow());
+        if(value===null)return;
+        message="Számláló módosítva: "+value;
+      }else if(queue&&queue.operation!=="position"){
         if(!queueProof||!event.login)return;
         const state=await confirmManagedCommunityMutationSendCurrent(communityEnv,active,reservation,queueProof,event.login,event.occurredAtMs,actualNow());
         if(!state)return;

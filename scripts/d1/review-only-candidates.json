@@ -3,5 +3,10 @@
     "name": "0080_chatbot_provider_power_events.sql",
     "path": "scripts/pending/0080_chatbot_provider_power_events.sql",
     "sha256": "d29a88684ea36279aa9d4d6060bd57cde9f75724f2b8022dd5aa70e29ab621e4"
+  },
+  {
+    "name": "0083_chatbot_named_counter_command_effects.sql",
+    "path": "scripts/pending/0083_chatbot_named_counter_command_effects.sql",
+    "sha256": "3ad7d98a714e24c500e209b5c8c42178bfa39d86653011195caf758dde166efe"
   }
 ]
