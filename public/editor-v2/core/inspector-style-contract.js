@@ -1,6 +1,6 @@
-import {isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261205-motion-components-v1&yts=J';
-import { listProperties, STRICT_DESIGN_STYLE_KEYS, isAllowlistedDesignControlStyle } from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=J';
-import { normalizeInspectorValue } from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=J';
+import {isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261205-motion-components-v1&yts=K';
+import { listProperties, STRICT_DESIGN_STYLE_KEYS, isAllowlistedDesignControlStyle } from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=K';
+import { normalizeInspectorValue } from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=K';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';

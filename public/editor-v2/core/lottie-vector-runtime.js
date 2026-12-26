@@ -1,7 +1,7 @@
-import {reserveMotionSlot} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=J';
+import {reserveMotionSlot} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=K';
 import {parseLottieVector,LOTTIE_VECTOR_LIMITS} from './lottie-vector.js?v=20261225-vector-v1';
 import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=J';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=K';
 const ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const LOTTIE_RENDER_LIMIT=4;
 const PLAYER_PATH='/assets/vendor/lottie-light-5.13.0/lottie.min.js';

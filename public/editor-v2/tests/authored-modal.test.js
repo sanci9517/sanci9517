@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {modalFields,modalDefaults,modalIssue,modalHtml} from '../core/authored-modal.js?v=20261202-editor-widgets-v1';
-import {validateElementContent} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=J';
+import {validateElementContent} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=K';
 import {validatedLinkHref} from '../core/richtext-links.js?v=20261202-editor-advanced-v1';
 
 const field=(key,label,type='text',extra={})=>({key,label,type,...extra});

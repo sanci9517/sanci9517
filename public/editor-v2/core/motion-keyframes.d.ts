@@ -9,9 +9,10 @@ export type MotionSegment = {easing:Exclude<MotionEasing,'custom'>;curve?:never}
 export type MotionDirection = 'normal'|'reverse'|'alternate'|'alternate-reverse';
 export type MotionPlaybackSpeed=0.5|0.75|1|1.25|1.5|2;
 export type MotionPlayback = {iterations:number;direction:MotionDirection;speed?:MotionPlaybackSpeed};
+export type MotionOrigin={x:0|50|100;y:0|50|100};
 export type MotionDepth={axis:'x'|'y';perspective:number};
 export type MotionDecoration={kind:'blur'}|{kind:'glow';color:string}|{kind:'gradient';axis:'x'|'y'}|{kind:'color';color:string};
-export type MotionTimeline = {duration:number;delay:number;frames:MotionFrame[];depth?:MotionDepth;decoration?:MotionDecoration} & MotionSegment &
+export type MotionTimeline = {duration:number;delay:number;frames:MotionFrame[];depth?:MotionDepth;origin?:MotionOrigin;decoration?:MotionDecoration} & MotionSegment &
   ({trigger:'on-load'|'in-view'|'in-view-replay';scrollRange?:never;playback?:MotionPlayback}|{trigger:'scroll-progress'|'sticky-release';scrollRange:MotionScrollRange;playback?:never}|{trigger:'on-click'|'on-hover';delay:0;scrollRange?:never;playback?:never});
 export type MotionKeyframeScopes = {version:1; desktop?:MotionTimeline|null; tablet?:MotionTimeline|null; mobile?:MotionTimeline|null};
 export const MOTION_KEYFRAME_LIMITS:Readonly<{minFrames:number;maxFrames:number;maxNodes:number;minDuration:number;maxDuration:number;maxDelay:number}>;
@@ -42,6 +43,8 @@ export function isDecorationMotionNode(node:unknown,kind?:MotionDecoration["kind
 export function isDecorationMotionTrigger(trigger:unknown):boolean;
 export function setMotionTimelineDecoration(timeline:MotionTimeline,kind:MotionDecoration["kind"]|null):MotionTimeline;
 export function motionTimelineTracks(timeline:MotionTimeline):typeof MOTION_KEYFRAME_TRACKS;
+export function isOriginMotionNode(node:unknown):boolean;
+export function isOriginMotionTrigger(trigger:unknown):boolean;
 export function isDepthMotionNode(node:unknown):boolean;
 export function isDepthMotionTrigger(trigger:unknown):boolean;
 export function setMotionTimelineDepth(timeline:MotionTimeline,enabled:boolean):MotionTimeline;
@@ -67,7 +70,7 @@ export function patchPageMotionChain(page:unknown,device:MotionDevice,ids:string
 export function remapPageMotionChains(page:unknown,idMap:Map<string,string>):MotionChainScopes|undefined;
 export function resolveMotionKeyframes(node:unknown,device?:MotionDevice):{timeline:MotionTimeline|null;source:MotionDevice|null;inherited:boolean};
 export function patchMotionKeyframes(node:unknown,device:MotionDevice,value:MotionTimeline|null|undefined):Record<string,unknown>;
-export type NativeMotionFrame = {offset:number;opacity?:number;transform?:string;filter?:string;backgroundSize?:string;backgroundPosition?:string;backgroundColor?:string;easing?:string};
+export type NativeMotionFrame = {offset:number;opacity?:number;transform?:string;transformOrigin?:string;filter?:string;backgroundSize?:string;backgroundPosition?:string;backgroundColor?:string;easing?:string};
 export type NativeMotionAnimation = {playState:string;currentTime:number|null;finished:Promise<unknown>;play():void;pause():void;cancel():void};
 export function motionAnimationFrames(timeline:MotionTimeline,baseline?:{opacity?:number;transform?:string;intensity?:0.5|1;gradientPosition?:number[]|null;backgroundRgb?:number[]|null}):NativeMotionFrame[];
 export function motionCycleDuration(timeline:MotionTimeline):number;

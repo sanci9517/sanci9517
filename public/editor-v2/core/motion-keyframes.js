@@ -1,4 +1,4 @@
-import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=J';
+import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=K';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
 // this implementation deliberately has no dependency, retained fill or unbounded repeats.
@@ -87,13 +87,17 @@ export function setMotionTimelineDecoration(timeline,kind){
   const next=clone(timeline);
   if(kind===null){delete next.decoration;for(const frame of next.frames)delete frame.strength;}
   else{
-    if(!['blur','glow','gradient','color'].includes(kind)||next.depth||!isDecorationMotionTrigger(next.trigger)||next.duration>MOTION_DECORATION_LIMITS.maxDuration||next.delay!==0||own(next,'playback'))fail('képi effekt csak egyszeri, legfeljebb 800 ms-os megjelenéshez, késleltetés, ismétlés és térhatás nélkül választható.');
+    if(!['blur','glow','gradient','color'].includes(kind)||next.depth||next.origin||!isDecorationMotionTrigger(next.trigger)||next.duration>MOTION_DECORATION_LIMITS.maxDuration||next.delay!==0||own(next,'playback'))fail('képi effekt csak egyszeri, legfeljebb 800 ms-os megjelenéshez, késleltetés, ismétlés és térhatás nélkül választható.');
     next.decoration=kind==='blur'?{kind}:kind==='gradient'?{kind,axis:next.decoration?.axis??'x'}:{kind,color:next.decoration?.color??'#ff4545'};
     for(const frame of next.frames)if(!own(frame,'strength'))frame.strength=0;
   }
   validateMotionTimeline(next);return next;
 }
 export const isDepthMotionNode=node=>['heading','text','image','icon','badge','quote','card'].includes(node?.type);
+// Explicit animation-only pivot: nine finite anchors, never raw CSS.
+export const isOriginMotionNode=isDepthMotionNode;
+export const isOriginMotionTrigger=trigger=>['on-load','in-view'].includes(trigger);
+const validOrigin=value=>exact(value,['x','y'])&&[0,50,100].includes(value.x)&&[0,50,100].includes(value.y);
 export const isDepthMotionTrigger=trigger=>['on-load','in-view','in-view-replay','on-hover'].includes(trigger);
 const validDepth=value=>exact(value,['axis','perspective'])&&['x','y'].includes(value.axis)&&integer(value.perspective,MOTION_DEPTH_LIMITS.minPerspective,MOTION_DEPTH_LIMITS.maxPerspective);
 export function setMotionTimelineDepth(timeline,enabled){
@@ -156,11 +160,12 @@ export function validateMotionTimeline(timeline) {
   // Inspect the data descriptor rather than invoking an untrusted accessor.
   const scroll = record(timeline) && isScrollMotionTrigger(Object.getOwnPropertyDescriptor(timeline,'trigger')?.value);
   const custom = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'easing')?.value === 'custom';
-  const playback = record(timeline)&&own(timeline,'playback'),depth=record(timeline)&&own(timeline,'depth'),decoration=record(timeline)&&own(timeline,'decoration');
-  const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[]), ...(playback?['playback']:[]),...(depth?['depth']:[]),...(decoration?['decoration']:[])];
+  const playback = record(timeline)&&own(timeline,'playback'),depth=record(timeline)&&own(timeline,'depth'),decoration=record(timeline)&&own(timeline,'decoration'),origin=record(timeline)&&own(timeline,'origin');
+  const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[]), ...(playback?['playback']:[]),...(depth?['depth']:[]),...(decoration?['decoration']:[]),...(origin?['origin']:[])];
   if (!exact(timeline, expected)) fail('ismeretlen idővonalmező.');
   if (!MOTION_KEYFRAME_TRIGGERS.includes(timeline.trigger)) fail('ismeretlen indítás.');
   if(depth&&(!isDepthMotionTrigger(timeline.trigger)||!validDepth(timeline.depth)))fail('térbeli billenés: X vagy Y tengely, 1000–1800 px perspektíva, csak időalapú megjelenés vagy egér föléhúzása.');
+  if(origin&&(!validOrigin(timeline.origin)||!isOriginMotionTrigger(timeline.trigger)||decoration))fail('animációs forgáspont: kilenc rögzített pozíció, csak egyszeri megjelenéshez, dekoratív effekt nélkül.');
   if(decoration&&(depth||!validDecoration(timeline.decoration)||!isDecorationMotionTrigger(timeline.trigger)||timeline.duration>MOTION_DECORATION_LIMITS.maxDuration||timeline.delay!==0||playback))fail('dekoratív effekt: elmosás, fény, színátmenet vagy színváltás, csak egyszeri, legfeljebb 800 ms-os megjelenéshez, késleltetés, lejátszásmód és térhatás nélkül.');
   const tracks=motionTimelineTracks(timeline);
   if (!MOTION_KEYFRAME_EASINGS.includes(timeline.easing)) fail('ismeretlen időzítési görbe.');
@@ -193,6 +198,7 @@ export function validateMotionTimeline(timeline) {
       fail('mutatós visszajelzésnél az elem végig látható; X/Y ±16 px, méret 0,9–1,1, forgatás ±5°.');
     if(hover&&((index===0&&tracks.some(track=>frame[track.key]!==track.neutral))||(depth&&Math.abs(frame.tilt)>MOTION_HOVER_LIMITS.maxTilt)))fail('egér föléhúzásánál a kezdőpont semleges és a térbeli szög legfeljebb ±8°.');
   }
+  if(origin&&!frames.some(frame=>frame.rotate!==0||frame.scale!==1||depth&&frame.tilt!==0))fail('az animációs forgáspont forgatást, méretezést vagy térbeli billenést igényel.');
   if(timeline.decoration?.kind==='color'){
     // One gentle color excursion, no repeated oscillation or opacity flashes.
     let falling=false;if(timeline.duration<400||frames[0].strength!==0||frames.some(frame=>frame.opacity!==1))fail('színváltás: 400–800 ms, semleges kezdő- és végpont, teljes átlátszatlanság.');
@@ -230,6 +236,7 @@ const FACTORY_TIMELINE_PRESETS=Object.freeze([
   {id:'color-pulse',category:'attention',title:'Háttér finom színváltása',description:'Egyszeri színkiemelés az eredeti dekoratív háttérhez visszatérve.',keywords:'color pulse színváltás háttér',timeline:factoryTimeline(700,[[0],[50,{strength:3}],[100]],{easing:'ease-in-out',decoration:{kind:'color',color:'#ff4545'}})},
   {id:'gradient-drift',category:'attention',title:'Színátmenet mozgása',description:'Finom egyszeri háttérmozgás a dekoratív üres térben.',keywords:'gradient drift színátmenet háttér',timeline:factoryTimeline(700,[[0],[50,{strength:3}],[100]],{easing:'ease-in-out',decoration:{kind:'gradient',axis:'x'}})},
   {id:'glow-pulse',category:'attention',title:'Képi fénykiemelés',description:'Rövid, színes fényudvar, eredeti végállapot.',keywords:'glow fény shadow',timeline:factoryTimeline(600,[[0],[50,{strength:3}],[100]],{easing:'ease-in-out',decoration:{kind:'glow',color:'#ff4545'}})},
+  {id:'corner-pivot',category:'attention',title:'Sarokponti billenés',description:'Finom forgatás a bal felső sarok körül.',keywords:'pivot origin forgáspont sarok',timeline:factoryTimeline(700,[[0],[50,{rotate:8,scale:1.04}],[100]],{easing:'ease-in-out',origin:{x:0,y:0}})},
   {id:'depth-tilt',category:'attention',title:'Térhatású billenés',description:'Enyhe Y tengelyű térbeli billenés, eredeti végállapottal.',keywords:'3d perspektíva depth tilt',timeline:factoryTimeline(850,[[0],[45,{tilt:10}],[100]],{easing:'ease-in-out',depth:{axis:'y',perspective:1400}})},
   {id:'hover-pulse',category:'attention',title:'Egér föléhúzás – pulzus',description:'Finom visszajelzés egérrel, érintésnél statikus.',keywords:'hover mouse pulse',timeline:defaultHoverMotionKeyframes()},
   {id:'hover-tilt',category:'attention',title:'Egér föléhúzás – térhatás',description:'Rövid térbeli billenés, érintésnél statikus.',keywords:'hover mouse 3d tilt',timeline:defaultHoverMotionKeyframes(true)},
@@ -437,6 +444,7 @@ export function validateMotionKeyframes(node) {
   if (node.type === 'root') fail('az oldal gyökere nem animálható.');
   validateScopes(node.metadata.motionKeyframes);
   if(DEVICES.some(device=>{const effect=node.metadata.motionKeyframes[device]?.decoration;return effect&&!isDecorationMotionNode(node,effect.kind)}))fail('képi effekt csak képhez vagy ikonhoz, színátmenet és színváltás csak dekoratív üres térhez tartozhat.');
+  if(!isOriginMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.origin))fail('animációs forgáspont csak támogatott vizuális elemhez tartozhat.');
   if(!isDepthMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.depth))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');
   if(!isStickyMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='sticky-release'))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');
   if(!isClickMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-click'))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
@@ -522,7 +530,7 @@ export function resolveMotionKeyframes(node, device = 'desktop') {
 // explicitly turn custom timeline off, including inherited desktop motion.
 export function patchMotionKeyframes(node, device, value) {
   if (!DEVICES.includes(device) || node?.type === 'root') fail('nem támogatott elem/eszköz.');
-  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.decoration&&!isDecorationMotionNode(node,value.decoration.kind))fail('képi effekt csak képhez vagy ikonhoz, színátmenet és színváltás csak dekoratív üres térhez tartozhat.');if(value.depth&&!isDepthMotionNode(node))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(value.trigger==='on-hover'&&!isHoverMotionNode(node))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');}
+  if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.decoration&&!isDecorationMotionNode(node,value.decoration.kind))fail('képi effekt csak képhez vagy ikonhoz, színátmenet és színváltás csak dekoratív üres térhez tartozhat.');if(value.origin&&!isOriginMotionNode(node))fail('animációs forgáspont csak támogatott vizuális elemhez tartozhat.');if(value.depth&&!isDepthMotionNode(node))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(value.trigger==='on-hover'&&!isHoverMotionNode(node))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');}
   const metadata = { ...(node?.metadata || {}) };
   let scopes = { version: 1 };
   if (own(metadata, 'motionKeyframes')) {
@@ -580,6 +588,7 @@ export function motionAnimationFrames(timeline, baseline = {}) {
       }
     }
     if (hasOpacity) out.opacity = baseOpacity * (intensity===1?frame.opacity:1+(frame.opacity-1)*intensity);
+    if(timeline.origin)out.transformOrigin=timeline.origin.x+'% '+timeline.origin.y+'%';
     if (hasTransform) out.transform = `${baseTransform}translate(${frame.x*intensity}px, ${frame.y*intensity}px) rotate(${frame.rotate*intensity}deg) scale(${intensity===1?frame.scale:1+(frame.scale-1)*intensity})${hasDepth?` perspective(${timeline.depth.perspective}px) rotate${timeline.depth.axis.toUpperCase()}(${frame.tilt*intensity}deg)`:''}`;
     return out;
   });
@@ -673,6 +682,15 @@ export function playMotionKeyframes(element, timeline, device='mobile') {
     const doc=element.ownerDocument,win=doc.defaultView;
     const style = win.getComputedStyle(element);
     if (style.display === 'none' || style.visibility === 'hidden') return null;
+    if(timeline.origin){
+      // Changing the pivot of an existing transform would shift the resting
+      // appearance. Admit only genuinely untransformed, bounded visual boxes.
+      // No style mutation; the authored origin returns with the no-fill effect.
+      if(style.transform!=='none'||[style.rotate,style.scale,style.translate].some(value=>value&&value!=='none')||
+        !['static','relative','absolute'].includes(style.position)||doc.hidden||element.contains(doc.activeElement)||
+        !number(element.offsetWidth,1,MOTION_DEPTH_LIMITS.maxDimension)||!number(element.offsetHeight,1,MOTION_DEPTH_LIMITS.maxDimension)||
+        !win.CSS?.supports?.('transform-origin',timeline.origin.x+'% '+timeline.origin.y+'%'))return null;
+    }
     if(timeline?.depth&&timeline.frames?.some(frame=>frame.tilt!==0)){
       // A one-time layout-size gate prevents projection near the perspective
       // plane. Fixed/sticky and existing 3D compositions remain static.
@@ -698,15 +716,15 @@ export function playMotionKeyframes(element, timeline, device='mobile') {
     const {iterations,direction}=playbackOf(timeline);
     const animation = element.animate(frames, { duration:cycleDuration(timeline), delay: timeline.delay,
       easing: motionTimelineEasing(timeline),iterations,direction,fill: 'none' });
-    if(paintSlot){
-      paintSlot.attach(animation);
+    if(paintSlot||timeline.origin){
+      paintSlot?.attach(animation);
       // The admitted surface must not grow while painted. Observe only the
       // at-most-two admitted elements, not the document or animation frames.
       const media=mediaQuery(element),width=element.offsetWidth,height=element.offsetHeight;
       let observer=null;
       const stop=()=>{try{animation.cancel()}catch{}};
       const hidden=()=>{if(doc.hidden)stop();},focused=event=>{if(element.contains(event.target))stop();},reduced=event=>{if(event.matches)stop();};
-      const release=()=>{paintSlot.release();observer?.disconnect();win.removeEventListener('resize',stop);win.removeEventListener('pagehide',stop);doc.removeEventListener('visibilitychange',hidden);element.removeEventListener('focusin',focused);media?.removeEventListener?.('change',reduced);};
+      const release=()=>{paintSlot?.release();observer?.disconnect();win.removeEventListener('resize',stop);win.removeEventListener('pagehide',stop);doc.removeEventListener('visibilitychange',hidden);element.removeEventListener('focusin',focused);media?.removeEventListener?.('change',reduced);};
       try{
         animation.finished.then(release,release);
         win.addEventListener('resize',stop,{passive:true});win.addEventListener('pagehide',stop);
