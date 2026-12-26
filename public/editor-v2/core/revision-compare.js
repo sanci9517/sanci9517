@@ -13,8 +13,10 @@ function categoryForKey(key){
  if(key==='parentId'||key==='children'||key==='rootId')return 'rétegszerkezet';
  if(/^(geometry|layout|position|size|container|grid|flex)/i.test(key))return 'elrendezés';
  if(/^(responsive|visibility|breakpoint|desktop|tablet|mobile)/i.test(key))return 'reszponzív';
+ if(/^(motion|animation|transition|keyframes|duration|easing|delay|iterations|fillMode|direction|timing)/i.test(key))return 'mozgás';
+ if(/^(interaction|action|link|href|target|trigger|state|event)/i.test(key))return 'viselkedés';
+ if(/^(source|src|media|asset|upload|resource|poster|thumbnail|video|audio|url|fontAsset|fontSource)/i.test(key))return 'forrás';
  if(/^(style|styles|typography|appearance|theme|tokens|color|background|border|shadow|font|spacing|radius|opacity)/i.test(key))return 'stílus';
- if(/^(motion|animation|interaction|action|link|href|target|trigger|state|event)/i.test(key))return 'viselkedés';
  if(/^(text|richText|html|content|caption|label|title|value|items|description|slug|metadata|seo)/i.test(key))return 'tartalom';
  return 'beállítás';
 }

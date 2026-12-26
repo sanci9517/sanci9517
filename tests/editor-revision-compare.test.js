@@ -32,3 +32,11 @@ test('page revision comparison reports page and document settings without exposi
  assert.deepEqual(result.documentChanges,[{label:'Dokumentum beállításai',categories:['stílus']}]);
  assert.equal(JSON.stringify(result).includes('Private detail'),false);assert.equal(JSON.stringify(result).includes('#111'),false);
 });
+
+test('page revision comparison separates responsive, motion, interaction and asset-source categories without exposing values',()=>{
+ const before=doc({root:{id:'root',type:'root',children:['item']},item:{id:'item',type:'image',name:'Illustration',parentId:'root',children:[],props:{responsiveLayout:{mobile:{columns:1}},motionSettings:{duration:200},interaction:{event:'click'},mediaSourceId:'old-private-ref'}}});
+ const after=structuredClone(before),props=after.pages['page-a'].nodes.item.props;props.responsiveLayout.mobile.columns=2;props.motionSettings.duration=400;props.interaction.event='hover';props.mediaSourceId='new-private-ref';
+ const result=comparePageRevisionDocuments(after,before),changed=result.changed.find(item=>item.id==='item');
+ assert.deepEqual(changed.categories,['reszponzív','mozgás','viselkedés','forrás']);
+ for(const privateValue of ['old-private-ref','new-private-ref'])assert.equal(JSON.stringify(result).includes(privateValue),false);
+});
