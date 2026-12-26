@@ -1,11 +1,11 @@
-## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-25
+## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-26
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**D-06 current runtime:** `98d36ed` / Worker version `374a65f5-51a4-454c-9390-27a8bcb96fd6` 100%; health + changed-asset SHA PASS; Editor 798/798, media 151/151; exact-SHA CI PASS. [Evidence](evidence/editor-d06-canvas-pointer-capture-loss-2026-12-24.json).
-**D-06 browser slices:** SVG/preview/X-ray/clipboard and 320px mobile keyboard PASS. EDT-044 isolation rerun 10/10; one broad-suite failure not reproduced. Broad suite incomplete. [Evidence](evidence/editor-d06-workspace-account-isolation-rerun-2026-12-25.json).
+**D-06 runtime:** `108260a4` / Worker `1e099fca…` 100%; health 200, nine asset hashes, D1 zero writes. [Evidence](evidence/editor-d06-horizontal-2026-12-26.md).
+**D-06 exact CI:** Editor 861/861 (17 jobs), WEB-013 167/167, guard 77/77, media 161/161, F0 17/17, admin 3/3, integration 4/4, loopback 24/24; cross-engine PASS. D-06 OPEN: Rive state-machine support and exact-source manual acceptance remain uncertified. [Evidence](evidence/editor-d06-horizontal-2026-12-26.md).
 **2026-12-25 — RES-013 WOFF2:** desktop + két-Creator kiadás 6/6 CI, 100% Worker; széles Creator recheck 1/1. Tiltott font bináris lekérés nélkül fallback, valós tesztek PASS; új kiadás függő. [Evidence](evidence/editor-d06-res013-authorized-font-fallback-2026-12-25.md). D-06 OPEN.
 **12/24 kézi lista:** a tulajdonos minden sort PASS-nak jelentett; a lista korábbi source-verziót nevez meg, Aszi éles adminbelépése UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
 **2026-12-24 — EDT-006 mobile hardware Escape:** 390 px és 320 px mobil nézetben a nyitott rétegdokk bezárása után a Canvas-fókusz Escape-re törli a kijelölést; érintős hosszan nyomásnál Escape az eredeti kijelölést állítja vissza. Browser 2/2 + 1/1 PASS. Teszt és crosswalk frissítés; runtime/deploy nem változott. [Evidence](evidence/editor-d06-mobile-selection-escape-2026-12-24.json). D-06 OPEN.

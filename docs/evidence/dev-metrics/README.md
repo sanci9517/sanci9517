@@ -1,13 +1,13 @@
 # SANCI9517 fejlesztési munkaidőmérés (v1)
 
-A mérőprogram kizárólag fejlesztési munkameneteket naplóz, **nem** a weboldal runtime része. Nincs új függőség, hálózati hívás, GitHub Actions futtatás, D1/R2 művelet vagy Worker-deploy. A Visual Editor aktuális terve és a `77.44.6.1.C` OPEN állapota változatlan.
+A mérőprogram kizárólag fejlesztési munkameneteket naplóz, **nem** a weboldal runtime része. Nincs új függőség, hálózati hívás, GitHub Actions futtatás, D1/R2 művelet vagy Worker-deploy. A Visual Editor aktuális terve és a `77.44.7.D` OPEN állapota változatlan.
 
 ## Használat minden Codex-fejlesztési blokkban
 
 A kötelező `AGENTS.md`, a teljes kanonikus MASTER és a munkafa/branch állapotának ellenőrzése után:
 
 ```sh
-node tests/dev-metrics.mjs start --task=77.44.6.1.C --trigger=scheduled
+node tests/dev-metrics.mjs start --task=77.44.7.D --trigger=scheduled
 ```
 
 A válaszban szereplő `id` a munkamenet azonosítója. Kézi fejlesztésnél `--trigger=manual`. Ha az ügynök valóban félreteszi a munkát vagy felhasználói döntésre vár, használhatja:
