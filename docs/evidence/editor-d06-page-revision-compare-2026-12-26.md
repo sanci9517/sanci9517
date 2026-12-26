@@ -28,3 +28,13 @@ This slice implements read-only comparison of one saved page revision with the c
 ## Remaining acceptance
 
 No new signed-in manual Creator acceptance was performed in this slice. The previously deferred two-account and full Editor manual acceptance remains outstanding, including the owner's deferred Rive interaction check. D-06 and `77.44.7.D` remain **OPEN / NOT CERTIFIED**.
+
+## 2026-12-26 follow-up — adjacent saved revisions
+
+Commit `459a47ca6f19c632329e4f25ebf489368493dee8` adds a direct, read-only comparison button between each adjacent pair in the loaded revision history. The Editor performs two exact-version GETs for the active page and rejects either snapshot if page ID, revision number, owner scope, site scope, or canonical document validation differs. A browser regression simulates a foreign owner on the newer snapshot and confirms no diff is rendered. The comparison stays data-only; Save, Restore and Publish are untouched. A dedicated `revision-pair-compare=v1` entry cache key ensures the updated Editor shell is requested.
+
+- Local checks on the follow-up: `npm run test:editor` **863/863 PASS**; three-revision regression plus comparison tests **4/4 PASS**; asset-cache tests **30/30 PASS**; publish guard **79/79 PASS**; typecheck, WEB-013 migration gate, rebuilt traceability, canonical-plan, plan contract (**22/22**), JS syntax and Wrangler dry-run **PASS**. The previously failing structural-parity browser test also **PASS** (1/1; 156.7 s) against the corrected label.
+- Production preflight was SELECT-only: 45 `pages`, 706 `editor_revisions`, 81 `d1_migrations`; every query reported zero rows written. No migration or R2 mutation was performed.
+- GitHub exact-SHA runs for `459a47ca6f19c632329e4f25ebf489368493dee8`: Canonical Plan `51979234255`, F0 `51979234203`, Active Point Audit `51979234287`, Twitch `51979234243` and Production Worker source smoke `51979234326` **PASS**. Editor Core `51979234215` **FAILED** in layout shard 6 because the adjacent-pair button's visible `v3 ↔ v2` text made the v3 row match the v2 selector. The correction changes its visible label to `Előzővel`, retains exact versions in its accessible name, and adds a three-revision browser regression. Corrective exact-SHA CI is pending.
+- Cloudflare deployment `b59fd3ee-1e1b-43a2-b132-215bd2385c77`, Worker version `5d69da25-e4ab-419f-a416-4c613bc4911b`, **100%**. Production `/api/health` returned HTTP 200; exact-SHA source smoke verified changed public asset bytes.
+- This does not implement the planned side-by-side/overlay visual diff across every 38.14 category and does not complete the entire Editor. Manual acceptance remains deferred as requested. D-06 and `77.44.7.D` remain **OPEN / NOT CERTIFIED**.

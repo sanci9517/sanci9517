@@ -4,7 +4,7 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**2026-12-26 — Page revision compare:** tenant-scope diff; Editor 863/863; exact-SHA CI és Worker health/hash PASS. [Evidence](evidence/editor-d06-page-revision-compare-2026-12-26.md). D-06/77.44.7.D OPEN / NOT CERTIFIED.
+**2026-12-26 — Revisions:** read-only tenant diff; Editor 863, browser 4/4, cache 30/30, guard 79/79. Core fix pending CI. Worker 100%, health 200. [Evidence](evidence/editor-d06-page-revision-compare-2026-12-26.md). D-06 OPEN.
 
 **2026-12-26 — Rive candidate:** [Evidence](evidence/editor-d06-rive-runtime-2026-12-26.md). Exact CI/deploy and manual acceptance pending; D-06 OPEN / NOT CERTIFIED.
 **2026-12-25 — RES-013 WOFF2:** desktop + két-Creator kiadás 6/6 CI, 100% Worker; széles Creator recheck 1/1. Tiltott font bináris lekérés nélkül fallback, valós tesztek PASS; új kiadás függő. [Evidence](evidence/editor-d06-res013-authorized-font-fallback-2026-12-25.md). D-06 OPEN.
