@@ -58,5 +58,10 @@
     "name": "0093_community_point_drop_chat_controls.sql",
     "path": "scripts/pending/0093_community_point_drop_chat_controls.sql",
     "sha256": "1a9f628dcb0e34dfe075cec05ab824cc7ed8e59554098c330e4dce653187e46a"
+  },
+  {
+    "name": "0094_community_reward_web_grants.sql",
+    "path": "scripts/pending/0094_community_reward_web_grants.sql",
+    "sha256": "05dd09876a96005e3b65a0070265787e276dcdf994e570e441172dd2829a7121"
   }
 ]

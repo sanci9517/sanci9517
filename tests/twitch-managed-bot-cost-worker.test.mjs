@@ -1410,3 +1410,49 @@ test('BR08 signed managed point-drop status disclosure: owner/mod, exact tenant 
  assert.equal((await rows(db,"SELECT count(*) n FROM chatbot_loyalty_ledger"))[0].n,ledgerBefore,'status commands do not earn, spend or mutate loyalty');
  assert.equal(calls.some(c=>/helix\/channels\/followers|helix\/streams/u.test(c)),false);
 });
+
+test('BR09 reward web catalogue exact revision independent consent, safe aggregate stock and two Creator domain/slug scope',{skip:!bundle,timeout:60000},async t=>{
+ const webTenants=[{...tenants[0]},{...tenants[1],site:"creator_public_b"}],[a,b]=webTenants,calls=[],sends=[];
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_REWARD_WEB_READY:'enabled',CREATOR_SIGNUP_ORIGIN:origin,SITE_HOST_BINDINGS:JSON.stringify({'cost-a.test':'site-default','cost-b.test':'creator_public_b'})},outboundService:async request=>{const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=webTenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'){const tenant=webTenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});}
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'){sends.push(await request.json());return Response.json({data:[{is_sent:true,message_id:'mock-reward',drop_reason:null}]});}
+  return new Response('Unexpected provider request',{status:500});
+ },serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db,candidates,webTenants);await execute(db,migration('0094_community_reward_web_grants'));await execute(db,"ALTER TABLE sites ADD COLUMN slug TEXT; CREATE TABLE audit_log(entity_id TEXT,action TEXT); UPDATE sites SET slug='public-b' WHERE id='creator_public_b'; INSERT INTO audit_log VALUES('creator_public_b','creator.register');");
+ const route=(tenant,action)=>mf.dispatchFetch(tenant.origin+'/api/admin/community/reward-web',{method:action===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+tenant.token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(action===undefined?{}:{body:JSON.stringify(action)}),redirect:'manual'});
+ const api='/api/public/reward-shop/v1',pub=(tenant,options={})=>mf.dispatchFetch(tenant.origin+api,options),views=new Map();
+ const reward=(tenant,expectedRevision=0)=>({rewardId:'coffee',expectedRevision,title:tenant===a?'Alpha':'Beta',description:'Private detail '+tenant.suffix,cost:tenant===a?3:4,enabled:true,stock:tenant===a?2:null,cooldownSeconds:60,startsAtMs:null,endsAtMs:null,confirm:true});
+ for(const tenant of webTenants){
+  const plan={...emptyDraft,loyalty:{enabled:true,award:5,dailyCap:5,minIntervalSeconds:3600},viewerRewards:{enabled:true},commands:[]};
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:plan}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+  const created=await responseJson(await admin(mf,tenant,'reward-save',reward(tenant)));assert.equal(created.data.entry.revision,1);
+  const v=await responseJson(await route(tenant));assert.ok(v.publish);assert.equal(v.catalog[0].state,'hidden');views.set(tenant.site,v);
+  assert.equal((await pub(tenant)).status,404);
+ }
+ const action=(tenant,grant=0,revision=1,desc=tenant===b)=>({confirm:true,context:views.get(tenant.site).context,operation:'publish',rewardId:'coffee',expectedRevision:revision,expectedGrantVersion:grant,expectedActivationVersion:views.get(tenant.site).publish.activationVersion,expectedActivationDraftRevision:views.get(tenant.site).publish.activationDraftRevision,showDescription:desc,requestId:randomUUID()});
+ assert.equal((await route(a,action(b))).status,403);
+ for(const tenant of webTenants){const v=await responseJson(await route(tenant,action(tenant)));assert.equal(v.catalog[0].state,'visible');assert.equal(v.catalog[0].showDescription,tenant===b);}
+ const before=calls.length;
+ const pa=(await responseJson(await pub(a))).data.items[0],pb=(await responseJson(await pub(b))).data.items[0];
+ assert.deepEqual(pa,{rewardId:'coffee',title:'Alpha',description:null,cost:3,remaining:2,cooldownSeconds:60,available:true});assert.deepEqual(pb,{rewardId:'coffee',title:'Beta',description:'Private detail b',cost:4,remaining:null,cooldownSeconds:60,available:true});
+ const html=await mf.dispatchFetch(a.origin+'/community/rewards');assert.equal(html.status,200);assert.match(html.headers.get('Cache-Control'),/no-store/);const body=await html.text();assert.match(body,/!bevalt coffee/);assert.doesNotMatch(body,/Private detail|admin-a|Beta/);
+ assert.equal((await responseJson(await mf.dispatchFetch(a.origin+'/creator/public-b/published-reward-shop'))).data.items[0].title,'Beta');assert.equal((await mf.dispatchFetch(b.origin+'/creator/public-b/published-reward-shop')).status,404);
+ await db.prepare("UPDATE site_domains SET status='pending' WHERE hostname=?").bind(new URL(b.origin).hostname).run();assert.equal((await pub(b)).status,421);assert.equal((await mf.dispatchFetch(a.origin+'/creator/public-b/published-reward-shop')).status,200);
+ await db.prepare("UPDATE site_domains SET status='verified' WHERE hostname=?").bind(new URL(b.origin).hostname).run();await db.prepare("UPDATE audit_log SET action='creator.disabled' WHERE entity_id=?").bind(b.site).run();assert.equal((await mf.dispatchFetch(a.origin+'/creator/public-b/published-reward-shop')).status,404);await db.prepare("UPDATE audit_log SET action='creator.register' WHERE entity_id=?").bind(b.site).run();
+
+ assert.equal((await mf.dispatchFetch(a.origin+api+'?siteId='+b.site)).status,404);assert.equal((await pub(a,{method:'POST'})).status,405);assert.equal(calls.length,before);
+ assert.equal((await signed(mf,a,{id:'reward-stock',user:'300',text:'!bevalt coffee'})).status,204);await terminal(db,a.site,'reward-stock','sent');assert.equal((await responseJson(await pub(a))).data.items[0].remaining,1);
+ const revoke={confirm:true,context:views.get(a.site).context,operation:'revoke',rewardId:'coffee',expectedRevision:1,expectedGrantVersion:1,requestId:randomUUID()};
+ assert.equal((await responseJson(await route(a,revoke))).catalog[0].state,'revoked');assert.equal((await pub(a)).status,404);assert.equal((await pub(b)).status,200);
+ assert.equal((await route(a,action(a,1))).status,409);assert.equal((await responseJson(await route(a,action(a,2,1,true)))).catalog[0].grantVersion,3);
+ assert.equal((await responseJson(await pub(a))).data.items[0].description,'Private detail a');
+ await responseJson(await admin(mf,a,'reward-save',{...reward(a,1),title:'Alpha revised'}));assert.equal((await pub(a)).status,404);assert.equal((await route(a,action(a,3,1))).status,409);assert.equal((await responseJson(await route(a,action(a,0,2,false)))).catalog[0].visible,true);
+ assert.equal((await responseJson(await pub(a))).data.items[0].title,'Alpha revised');assert.equal(sends.length,1,'only isolated viewer redeem uses provider mock; catalogue no effect');
+ assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
+});

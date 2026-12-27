@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227041227-8b7addf3",
+  "task": "BR09-public-reward-catalogue",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T04:12:27.243Z",
+  "finished_at": "2026-12-27T04:26:10.008Z",
+  "wall_seconds": 823,
+  "paused_seconds": 0,
+  "measured_seconds": 823,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR09 explicit public virtual reward catalogue revision grants and host/tenant-safe aggregate selection; no real settings or schema changes.",
+  "evidence": [
+    "docs/evidence/2026-12-27-community-reward-web-catalogue.md"
+  ],
+  "checks": "871 backend; 288 Helix; 38 transport/readiness; 170 WEB013; 201 Chromium; 53 actual Worker/D1; tsc; 22 plan; 396 trace; dry-run PASS",
+  "started_revision": "3c3ecd1b189815b4c4cbf81d886e6a5f72975cfc",
+  "finished_revision": "3fed66edd09d28f2cbbf0bb639f8d736a44486d5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -57,6 +57,8 @@ import { readChatbotCommunityOverlay } from "./core/chatbot-community";
 import { readChatbotOverlay } from "./core/chatbot-overlay";
 import {readPointDropOverlay} from "./core/community-point-drop-runtime";
 import {publicPointDropRoute} from "./routes/public/point-drop";
+import {rewardWebPublicRoute} from "./routes/public/reward-web";
+import {communityRewardWebRoute,REWARD_WEB_ADMIN_PATH} from "./routes/admin/community-reward-web";
 import { twitchChatbotCallback,twitchChatbotWebhook } from "./routes/integrations/twitch-chatbot";
 import {routeManagedTwitchChatbotWebhook} from "./routes/integrations/twitch-managed-bot-webhook";
 import { validateDueTwitchBotConnections } from "./core/twitch-chatbot-oauth";
@@ -169,6 +171,7 @@ export default {
     if (env.CREATOR_SIGNUP_ORIGIN && (pathname === "/creator" || pathname.startsWith("/creator/"))) return creatorWorkspace(request,env,siteId);
     if (pathname === "/api/public/chatbot-commands/v1" || pathname === "/chatbot/commands") return publicChatbotCommands(request,env,siteId);
     if(pathname==="/api/public/point-drop/v1"||pathname==="/community/point-drop")return publicPointDropRoute(request,env,siteId);
+    if(pathname==="/api/public/reward-shop/v1"||pathname==="/community/rewards")return rewardWebPublicRoute(request,env,siteId);
     if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined);
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     // The registered provider callback lives on the platform host; signed managed routing selects the actual registered tenant.
@@ -230,6 +233,7 @@ export default {
     if(pathname===MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH)return managedBotCommandDiagnosticsRoute(request,env,siteId);
     if(pathname===POINT_DROP_SESSION_ADMIN_PATH)return communityPointDropSessionRoute(request,env,siteId);
     if(pathname===POINT_DROP_CHAT_CONTROL_ADMIN_PATH)return communityPointDropChatControlRoute(request,env,siteId);
+    if(pathname===REWARD_WEB_ADMIN_PATH)return communityRewardWebRoute(request,env,siteId);
     if(pathname===POINT_DROP_DRAFT_ADMIN_PATH)return communityPointDropDraftRoute(request,env,siteId);
     if(pathname===QUOTE_LIBRARY_ADMIN_PATH)return communityQuotesRoute(request,env,siteId);
     if(pathname===NAMED_COUNTER_ADMIN_PATH)return namedCounterRoute(request,env,siteId);
