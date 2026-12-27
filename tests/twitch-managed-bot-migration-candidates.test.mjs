@@ -1,3 +1,4 @@
+import {expandPrivateAdminReadyPack} from '../src/core/private-admin-ready-pack.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
@@ -6,8 +7,9 @@ import {validNamedCounterMutationStageProof} from '../scripts/d1/named-counter-c
 import {validAdminOnlyCommunityStageProof,expectedAdminOnlyCommunitySchema} from '../scripts/d1/admin-only-community-stage-proof.mjs';
 import {namedCounterStageExpected,validNamedCounterStageProof} from '../scripts/d1/named-counter-stage-proof.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url));
+const readConfig=()=>{const c=JSON.parse(read('wrangler.jsonc'));return {...c,vars:expandPrivateAdminReadyPack(c.vars)};};
 function assertPrivateAdminStage(name,path,review,manual,flag){
- const entry={name,path,sha256:createHash('sha256').update(read(path)).digest('hex')};const applied=manual.find(e=>e.name===name),candidate=review.find(e=>e.name===name),config=JSON.parse(read('wrangler.jsonc'));
+ const entry={name,path,sha256:createHash('sha256').update(read(path)).digest('hex')};const applied=manual.find(e=>e.name===name),candidate=review.find(e=>e.name===name),config=readConfig();
  assert.equal(entry.sha256,expectedAdminOnlyCommunitySchema(name).migrationSha256);
  if(applied){assert.deepEqual(applied,entry);assert.equal(candidate,undefined);const proof=JSON.parse(read('scripts/d1/admin-only-stage-'+name.slice(0,4)+'-acceptance.json'));assert.ok(validAdminOnlyCommunityStageProof(name,proof));if(Object.hasOwn(config.vars,flag))assert.equal(config.vars[flag],'enabled');}
  else {assert.deepEqual(candidate,entry);assert.ok(!Object.hasOwn(config.vars,flag));}
@@ -29,7 +31,7 @@ test('0054, 0055, 0056, 0057, 0058, 0059, 0060 and 0061 stay exact hash-pinned a
 
  test('0064 activity schema stays exact, additive and manual-only; reviewed candidates cannot enable runtime',()=>{
  const name='0064_twitch_managed_chatbot_timer_activity_v2.sql',path='scripts/pending/'+name;
- const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=JSON.parse(read('wrangler.jsonc'));
+ const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=readConfig();
  const candidate=review.find(x=>x.name===name),applied=manual.find(x=>x.name===name);
  assert.notEqual(Boolean(candidate),Boolean(applied));assert.deepEqual(candidate??applied,{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
  assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));
@@ -39,7 +41,7 @@ test('0054, 0055, 0056, 0057, 0058, 0059, 0060 and 0061 stay exact hash-pinned a
 
 test('0065 loyalty schema stays exact, additive and manual-only; reviewed candidates cannot enable runtime',()=>{
  const name='0065_twitch_managed_chatbot_loyalty.sql',path='scripts/pending/'+name;
- const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=JSON.parse(read('wrangler.jsonc'));
+ const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=readConfig();
  const candidate=review.find(x=>x.name===name),applied=manual.find(x=>x.name===name);
  assert.notEqual(Boolean(candidate),Boolean(applied));
  assert.deepEqual(candidate??applied,{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
@@ -54,14 +56,14 @@ test("0069 exact manual-only trigger replacement is hash-pinned; no data deletio
 
  test('0070 managed viewer rewards is exact manual-only; readiness requires applied ledger',()=>{
  const name='0070_twitch_managed_viewer_rewards.sql',path='scripts/pending/'+name,sql=read(path).toString();
- const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=JSON.parse(read('wrangler.jsonc'));
+ const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=readConfig();
  const candidate=review.find(x=>x.name===name),applied=manual.find(x=>x.name===name);assert.notEqual(Boolean(candidate),Boolean(applied));assert.deepEqual(candidate??applied,{name,path,sha256:createHash('sha256').update(sql).digest('hex')});if(candidate)assert.notEqual(config.vars.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY,'enabled');else assert.equal(config.vars.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY,'enabled');assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));
  assert.equal((sql.match(/DROP TRIGGER/g)||[]).length,1);assert.match(sql,/DROP TRIGGER IF EXISTS chatbot_reward_reservation_guard;/);assert.ok(sql.indexOf('CREATE TRIGGER IF NOT EXISTS chatbot_reward_reservation_guard_v2')<sql.indexOf('DROP TRIGGER'));assert.doesNotMatch(sql,/DROP\s+(?:TABLE|INDEX)|DELETE\s+FROM|TRUNCATE/i);
  });
 
 test('0071 escrow primitive is verified manual-only, exact and absent from runtime/automatic chains',()=>{
  const name='0071_twitch_managed_cost_command_escrow.sql',path='scripts/pending/'+name,sql=read(path).toString();
- const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=JSON.parse(read('wrangler.jsonc'));
+ const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=readConfig();
  assert.deepEqual(manual.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(sql).digest('hex')});
  assert.ok(!review.some(x=>x.name===name));assert.notEqual(config.vars.TWITCH_MANAGED_BOT_COST_COMMANDS_SCHEMA_READY,'enabled');
  assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.doesNotMatch(sql,/DROP\s+(?:TABLE|INDEX|TRIGGER)|DELETE\s+FROM|TRUNCATE/i);
@@ -70,7 +72,7 @@ test('0071 escrow primitive is verified manual-only, exact and absent from runti
 
 test('0072 audited cost hold review stays exact verified manual-only, fail-closed and outside automatic migration chain',()=>{
  const name='0072_twitch_managed_cost_hold_review.sql',path='scripts/pending/'+name,sql=read(path).toString();
- const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=JSON.parse(read('wrangler.jsonc'));
+ const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=readConfig();
  assert.deepEqual(manual.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(sql).digest('hex')});
  assert.ok(!review.some(x=>x.name===name));assert.equal(config.vars.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY,'enabled');assert.equal(config.vars.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY,'enabled');for(const flag of ['SITE_MEMBERSHIP_ENFORCEMENT','TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY','TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY'])assert.equal(config.vars[flag],'enabled');
  assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));
@@ -89,7 +91,7 @@ test('0072 audited cost hold review stays exact verified manual-only, fail-close
 
 test('0081 managed stream receipt is hash-pinned applied manual-only and readiness requires exact stage evidence',()=>{
  const name='0081_twitch_managed_stream_receipts.sql',path='scripts/pending/'+name;
- const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=JSON.parse(read('wrangler.jsonc'));
+ const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=readConfig();
  assert.deepEqual(manual.filter(e=>e.name===name),[{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')}]);
  assert.ok(!review.some(e=>e.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));if(config.vars.TWITCH_MANAGED_BOT_STREAM_FLOW_READY==='enabled'){
  const proof=JSON.parse(read('scripts/d1/managed-stream-stage-acceptance.json'));
@@ -102,7 +104,7 @@ test('0081 managed stream receipt is hash-pinned applied manual-only and readine
 
 test('0082 exact additive named counter schema is verified manual-only; admin readiness pins direct proof',()=>{
  const name='0082_chatbot_named_integer_counters.sql',path='scripts/pending/'+name;
- const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=JSON.parse(read('wrangler.jsonc'));
+ const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=readConfig();
  assert.deepEqual(manual.filter(e=>e.name===name),[{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')}]);
  assert.ok(!review.some(e=>e.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));
  const proof=JSON.parse(read('scripts/d1/named-counter-stage-acceptance.json'));assert.ok(validNamedCounterStageProof(proof));assert.equal(proof.migrationSha256,createHash('sha256').update(read(path)).digest('hex'));
@@ -117,7 +119,7 @@ test('0082 exact additive named counter schema is verified manual-only; admin re
 
 test('0083 exact named counter effects manually verified; stage proof and owner-only gate independent',()=>{
  const name='0083_chatbot_named_counter_command_effects.sql',path='scripts/pending/'+name;
- const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=JSON.parse(read('wrangler.jsonc')),sql=read(path).toString();
+ const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=readConfig(),sql=read(path).toString();
  assert.deepEqual(manual.filter(e=>e.name===name),[{name,path,sha256:createHash('sha256').update(sql).digest('hex')}]);
  assert.equal(review.some(e=>e.name===name),false);assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).includes(name),false);
  const proof=JSON.parse(read('scripts/d1/named-counter-command-mutation-stage-acceptance.json'));assert.ok(validNamedCounterMutationStageProof(proof));
@@ -348,7 +350,7 @@ test('0111 local poll sessions review-only and absent readiness',()=>{
  const name='0111_community_poll_sessions.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_POLL_SESSION_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_POLL_SESSION_READY'));
  assert.doesNotMatch(sql,/correct_index|INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
  assert.match(sql,/community_poll_session_one_open/);
 });
@@ -357,7 +359,7 @@ test('0112 local signed poll votes review-only and absent readiness',()=>{
  const name='0112_community_poll_votes.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_POLL_VOTE_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_POLL_VOTE_READY'));
  assert.doesNotMatch(sql,/correct_index|INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
  assert.match(sql,/community_poll_vote_claim/);
 });
@@ -366,7 +368,7 @@ for(const [kind,id] of [['public','0113'],['overlay','0114']])test(id+' local po
  const name=id+'_community_poll_'+kind+'_grants.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_POLL_'+kind.toUpperCase()+'_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_POLL_'+kind.toUpperCase()+'_READY'));
  assert.doesNotMatch(sql,/correct_index|INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
  assert.match(sql,new RegExp('community_poll_'+kind+'_grant_guard'));
 });
@@ -383,7 +385,7 @@ test('0116 private rights-gated media catalogue review-only and absent readiness
  const name='0116_community_media_request_catalog.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_REQUEST_CATALOG_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_REQUEST_CATALOG_READY'));
  assert.match(sql,/m.source_url=''/);assert.match(sql,/media_catalog_immutable/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
 });
 
@@ -391,7 +393,7 @@ test('0117 private signed rights-gated requests review-only and absent readiness
  const name='0117_community_media_requests.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_REQUEST_CHAT_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_REQUEST_CHAT_READY'));
  assert.match(sql,/media_request_claim/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
 });
 
@@ -399,7 +401,7 @@ test('0118 private media review audit review-only and absent readiness',()=>{
  const name='0118_community_media_request_reviews.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_REQUEST_REVIEW_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_REQUEST_REVIEW_READY'));
  assert.match(sql,/media_review_immutable/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
 });
 
@@ -407,7 +409,7 @@ test('0119 private exact media playback preparation review-only and absent readi
  const name='0119_community_media_playback_grants.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_PLAYBACK_GRANT_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_PLAYBACK_GRANT_READY'));
  assert.match(sql,/media_playback_immutable/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
 });
 
@@ -415,7 +417,7 @@ test('0120 bounded private playback usage review-only and absent readiness',()=>
  const name='0120_community_media_playback_usage.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_PLAYBACK_STREAM_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_PLAYBACK_STREAM_READY'));
  assert.match(sql,/media_playback_usage_or_grant/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
 });
 
@@ -423,7 +425,7 @@ test('0121 separate exact OBS media preparation review-only and absent readiness
  const name='0121_community_media_obs_grants.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_OBS_GRANT_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_OBS_GRANT_READY'));
  assert.match(sql,/media_obs_private_or_token/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 
@@ -431,7 +433,7 @@ test('0122 desired OBS transport review-only and absent readiness',()=>{
  const name='0122_community_media_obs_transport.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_OBS_TRANSPORT_READY'));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_OBS_STREAM_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_OBS_TRANSPORT_READY'));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_OBS_STREAM_READY'));
  assert.match(sql,/media_transport_transition/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 
@@ -440,7 +442,7 @@ test('0123 approved media priority review-only and absent readiness',()=>{
  const name='0123_community_media_queue_priorities.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_QUEUE_PRIORITY_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_QUEUE_PRIORITY_READY'));
  assert.match(sql,/media_priority_revision_or_quota/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 
@@ -449,7 +451,7 @@ test('0124 selected queue metadata review-only and absent readiness',()=>{
  const name='0124_community_media_queue_public_grants.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_QUEUE_PUBLIC_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_QUEUE_PUBLIC_READY'));
  assert.match(sql,/media_queue_public_selection/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 
@@ -458,7 +460,7 @@ test('0125 exact OBS browser observation review-only and absent readiness',()=>{
  const name='0125_community_media_obs_reports.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_OBS_REPORT_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_OBS_REPORT_READY'));
  assert.match(sql,/media_report_grant_or_quota/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 
@@ -467,7 +469,7 @@ test('0126 exact now-playing title consent review-only and absent readiness',()=
  const name='0126_community_media_now_playing_grants.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_MEDIA_NOW_PLAYING_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_MEDIA_NOW_PLAYING_READY'));
  assert.match(sql,/media_now_playing_grant/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 
@@ -485,7 +487,7 @@ test('0128 TTS reviewed admission grant remains review-only with readiness absen
  const name='0128_community_tts_admission_grants.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_TTS_ADMISSION_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_TTS_ADMISSION_READY'));
  assert.match(sql,/tts_admission_grant/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 
@@ -493,7 +495,7 @@ test('0129 TTS signed candidates review-only and absent readiness',()=>{
  const name='0129_community_tts_candidates.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_TTS_COMMAND_CANDIDATE_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_TTS_COMMAND_CANDIDATE_READY'));
  assert.match(sql,/tts_candidate_admission_or_quota/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 
@@ -502,7 +504,7 @@ test('0130 TTS candidate review remains review-only with readiness absent',()=>{
  const name='0130_community_tts_candidate_reviews.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_TTS_REVIEW_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_TTS_REVIEW_READY'));
  assert.match(sql,/tts_review_revision_or_quota/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 
@@ -511,7 +513,7 @@ test('0131 exact reviewed TTS speech preparation remains review-only and absent 
  const name='0131_community_tts_speech_grants.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_TTS_SPEECH_GRANT_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_TTS_SPEECH_GRANT_READY'));
  assert.match(sql,/tts_speech_grant/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 
@@ -520,15 +522,15 @@ test('0132 one-shot private TTS claim remains review-only and absent readiness',
  const name='0132_community_tts_speech_claims.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_TTS_SPEECH_CLAIM_READY'));
+ assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_TTS_SPEECH_CLAIM_READY'));
  assert.match(sql,/tts_claim_grant_or_quota/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 test('0133 TTS desired pause/resume is review-only and absent readiness',()=>{
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
- const name='0133_community_tts_speech_transport.sql',path='scripts/pending/'+name,sql=read(path).toString();const entry=review.find(x=>x.name===name);assert.equal(entry?.sha256,createHash('sha256').update(sql).digest('hex'));assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_TTS_SPEECH_TRANSPORT_READY'));assert.match(sql,/community_tts_speech_claims/);assert.match(sql,/tts_transport_grant_or_quota/);
+ const name='0133_community_tts_speech_transport.sql',path='scripts/pending/'+name,sql=read(path).toString();const entry=review.find(x=>x.name===name);assert.equal(entry?.sha256,createHash('sha256').update(sql).digest('hex'));assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(readConfig().vars,'CREATOR_TTS_SPEECH_TRANSPORT_READY'));assert.match(sql,/community_tts_speech_claims/);assert.match(sql,/tts_transport_grant_or_quota/);
 });
 
-test('0134 exact private subathon clock remains manual review-only and not enabled',()=>{const name='0134_community_subathon_clock.sql',path='scripts/pending/'+name;const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=JSON.parse(read('wrangler.jsonc'));assert.deepEqual(review.find(e=>e.name===name),{name,path,sha256:'b7efe53a529bf2ced4f1e23295e81392b828034ac6f99d203927aafdc5067bf3'});assert.equal(createHash('sha256').update(read(path)).digest('hex'),review.find(e=>e.name===name).sha256);assert.ok(!manual.some(e=>e.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.equal(config.vars.CREATOR_SUBATHON_CLOCK_READY,undefined);});
+test('0134 exact private subathon clock remains manual review-only and not enabled',()=>{const name='0134_community_subathon_clock.sql',path='scripts/pending/'+name;const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=readConfig();assert.deepEqual(review.find(e=>e.name===name),{name,path,sha256:'b7efe53a529bf2ced4f1e23295e81392b828034ac6f99d203927aafdc5067bf3'});assert.equal(createHash('sha256').update(read(path)).digest('hex'),review.find(e=>e.name===name).sha256);assert.ok(!manual.some(e=>e.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.equal(config.vars.CREATOR_SUBATHON_CLOCK_READY,undefined);});
 test('0135 exact subathon OBS consent remains review-only and not enabled',()=>{const name='0135_community_subathon_obs_grants.sql',path='scripts/pending/'+name;const manual=JSON.parse(readFileSync(new URL('../scripts/d1/manual-migrations.json',import.meta.url),'utf8')),review=JSON.parse(readFileSync(new URL('../scripts/d1/review-only-candidates.json',import.meta.url),'utf8'));assert.equal(manual.some(x=>x.name===name),false);const row=review.find(x=>x.name===name);assert.equal(row.path,path);assert.equal(createHash('sha256').update(readFileSync(new URL('../'+path,import.meta.url))).digest('hex'),row.sha256);const cfg=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');assert.doesNotMatch(cfg,/"CREATOR_SUBATHON_OBS_READY"\s*:/);});
 
 test("0136/0137 exact subathon provider time rules remain review-only and not enabled",()=>{const manual=JSON.parse(readFileSync(new URL("../scripts/d1/manual-migrations.json",import.meta.url),"utf8")),review=JSON.parse(readFileSync(new URL("../scripts/d1/review-only-candidates.json",import.meta.url),"utf8"));for(const name of ["0136_community_subathon_event_grants.sql","0137_community_subathon_event_receipts.sql"]){const path="scripts/pending/"+name;assert(!manual.some(x=>x.name===name));const row=review.find(x=>x.name===name);assert.equal(row.path,path);assert.equal(createHash("sha256").update(readFileSync(new URL("../"+path,import.meta.url))).digest("hex"),row.sha256);}assert.doesNotMatch(readFileSync(new URL("../wrangler.jsonc",import.meta.url),"utf8"),/"CREATOR_SUBATHON_EVENT_READY"\s*:/);});

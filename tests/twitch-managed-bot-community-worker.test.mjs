@@ -1,3 +1,4 @@
+import {PRIVATE_ADMIN_READY_PACK_VALUE} from '../src/core/private-admin-ready-pack.mjs';
 import {createChatbotOverlayToken} from "../src/core/chatbot-overlay.ts";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -1028,17 +1029,18 @@ test('BR13 managed OBS settings separate readiness blocks own active token witho
 
 test('six approved private admin capabilities coexist with exact two Creators, no downstream runtime or public action',{skip:!bundle,timeout:60000},async t=>{
  const outbound=[];const mf=worker(async r=>{outbound.push(r.url);return new Response(null,{status:500});},{
-  CREATOR_QUOTE_LIBRARY_READY:'enabled',CREATOR_POINT_DROP_DRAFT_READY:'enabled',CREATOR_QUIZ_DRAFT_READY:'enabled',
-  CREATOR_POLL_DRAFT_READY:'enabled',CREATOR_VISUAL_CHOICE_READY:'enabled',CREATOR_TTS_DRAFT_READY:'enabled'
+  CREATOR_PRIVATE_ADMIN_READY_PACK:PRIVATE_ADMIN_READY_PACK_VALUE
  });t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
- for(const n of ['0088_community_quote_library','0089_community_point_drop_drafts','0101_community_quiz_drafts','0110_community_poll_drafts','0115_community_visual_choice_audit','0127_community_tts_profile_drafts'])await execute(db,migration(n));
+ for(const n of ['0082_chatbot_named_integer_counters','0088_community_quote_library','0089_community_point_drop_drafts','0101_community_quiz_drafts','0110_community_poll_drafts','0115_community_visual_choice_audit','0127_community_tts_profile_drafts'])await execute(db,migration(n));
  const req=(tenant,path,token=tenant.token)=>mf.dispatchFetch(tenant.origin+path,{headers:{Cookie:'sanci9517_session='+token},redirect:'manual'});
  for(const feature of ['quotes','point-drop-drafts','quiz-drafts','poll-drafts','visual-choice','tts-draft']){
   const path='/api/admin/community/'+feature;
   for(const tenant of [a,b])assert.equal((await req(tenant,path)).status,200,feature);
   assert.ok([401,403].includes((await req(a,path,b.token)).status));
  }
+ for(const tenant of [a,b])assert.equal((await req(tenant,'/api/admin/chatbot/named-counters')).status,200,'existing named counter admin');
+ assert.ok([401,403].includes((await req(a,'/api/admin/chatbot/named-counters',b.token)).status));
  for(const feature of ['point-drop-sessions','quiz-sessions','poll-sessions','tts-admission','tts-speech-grant']){
   const path='/api/admin/community/'+feature;
   for(const tenant of [a,b])assert.ok((await req(tenant,path)).status>=400,feature);

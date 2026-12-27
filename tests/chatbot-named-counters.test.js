@@ -1,3 +1,4 @@
+import {expandPrivateAdminReadyPack} from '../src/core/private-admin-ready-pack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -105,7 +106,7 @@ test('BR-04 quota survives trimmed history and limits per-site minute/day and sh
 
 
 test('approved 0082 production readiness enables first-site admin without widening the independent secondary tenant gate',()=>{
- const vars=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8')).vars;
+ const vars=expandPrivateAdminReadyPack(JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8')).vars);
  assert.equal(vars.TWITCH_MANAGED_BOT_NAMED_COUNTER_READY,'enabled');
  assert.equal(namedCounterCapability(vars,A),true);
  assert.equal(namedCounterCapability({...vars,SITE_TENANT_ADMIN_ENABLED:undefined},B),false);

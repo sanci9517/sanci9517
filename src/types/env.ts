@@ -1,4 +1,5 @@
 export interface Env {
+  CREATOR_PRIVATE_ADMIN_READY_PACK?: string;
   ASSETS: Fetcher;
   DB: D1Database;
   MEDIA: R2Bucket;

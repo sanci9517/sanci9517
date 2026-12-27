@@ -1,3 +1,4 @@
+import {expandPrivateAdminReadyPack,validPrivateAdminReadyPack,PRIVATE_ADMIN_READY_LOGICAL_FLAGS,PRIVATE_ADMIN_READY_PACK_KEY,PRIVATE_ADMIN_READY_PACK_VALUE} from "../src/core/private-admin-ready-pack.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -7,7 +8,8 @@ import {adminOnlyCommunityStageNames,validAdminOnlyCommunityStageProof} from "..
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("production tenant flags are enabled only for existing server-side guards", () => {
-  const config = JSON.parse(read("../wrangler.jsonc"));
+  const raw = JSON.parse(read("../wrangler.jsonc"));
+  const config = {...raw,vars:expandPrivateAdminReadyPack(raw.vars)};
   assert.equal(config.vars?.SITE_MEMBERSHIP_ENFORCEMENT, "enabled");
   assert.equal(config.vars?.SITE_SCOPED_SETTINGS_ENABLED, "enabled");
   assert.equal(config.d1_databases?.[0]?.database_name, "sanci9517-db");
@@ -24,7 +26,8 @@ test("production tenant flags are enabled only for existing server-side guards",
 });
 
 test("manual schema migrations stay out of the auto-applied folder and secrets do not enter config", () => {
-  const config = JSON.parse(read("../wrangler.jsonc"));
+  const raw = JSON.parse(read("../wrangler.jsonc"));
+  const config = {...raw,vars:expandPrivateAdminReadyPack(raw.vars)};
   const manualForStage=JSON.parse(read("../scripts/d1/manual-migrations.json"));
   const stageFlags=["CREATOR_QUOTE_LIBRARY_READY","CREATOR_POINT_DROP_DRAFT_READY","CREATOR_QUIZ_DRAFT_READY","CREATOR_POLL_DRAFT_READY","CREATOR_VISUAL_CHOICE_READY","CREATOR_TTS_DRAFT_READY"];
   const verifiedStageFlags=[];
@@ -167,4 +170,29 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   assert.ok(manual.some(entry => entry.name === "0032_forms_service.sql"));
   assert.deepEqual(manual.find(entry=>entry.name===uploadName), { name: uploadName, path: uploadPath, sha256: createHash("sha256").update(uploadSql).digest("hex") });
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(uploadName), false);
+});
+
+test("private admin pack is exact, finite, conflict-safe and preserves other binding identities",()=>{
+  const raw=JSON.parse(read("../wrangler.jsonc")).vars;
+  assert.equal(raw[PRIVATE_ADMIN_READY_PACK_KEY],PRIVATE_ADMIN_READY_PACK_VALUE);
+  assert.ok(validPrivateAdminReadyPack(raw));
+  assert.equal(Object.keys(raw).length, Object.keys(expandPrivateAdminReadyPack(raw)).length-6);
+  assert.equal(Object.keys(raw).length,52);
+  for(const key of PRIVATE_ADMIN_READY_LOGICAL_FLAGS) assert.ok(!Object.hasOwn(raw,key));
+  const db={}, legacy={DB:db,TWITCH_MANAGED_BOT_NAMED_COUNTER_READY:"enabled"};
+  assert.equal(expandPrivateAdminReadyPack(legacy),legacy);
+  const env={DB:db,OTHER:"enabled",[PRIVATE_ADMIN_READY_PACK_KEY]:PRIVATE_ADMIN_READY_PACK_VALUE};
+  const expanded=expandPrivateAdminReadyPack(env);
+  assert.equal(expanded.DB,db);
+  assert.equal(expanded.OTHER,"enabled");
+  assert.deepEqual(Object.keys(expanded).sort(),["DB","OTHER",...PRIVATE_ADMIN_READY_LOGICAL_FLAGS].sort());
+  for(const key of PRIVATE_ADMIN_READY_LOGICAL_FLAGS) assert.equal(expanded[key],"enabled");
+  assert.equal(Object.keys(env).length,3);
+  for(const bad of [{...env,[PRIVATE_ADMIN_READY_PACK_KEY]:"v2:unknown"},{...env,[PRIVATE_ADMIN_READY_PACK_KEY]:PRIVATE_ADMIN_READY_PACK_VALUE+",tts-speech"},{...env,TWITCH_MANAGED_BOT_NAMED_COUNTER_READY:"enabled"}]){
+    assert.equal(validPrivateAdminReadyPack(bad),false);
+    assert.deepEqual(expandPrivateAdminReadyPack(bad),{DB:db,OTHER:"enabled"});
+  }
+  const index=read("../src/index.ts");
+  assert.match(index,/async fetch[^\n]*\n    env = expandPrivateAdminReadyPack\(env\);/);
+  assert.match(index,/async scheduled[^\n]*\n    env = expandPrivateAdminReadyPack\(env\);/);
 });

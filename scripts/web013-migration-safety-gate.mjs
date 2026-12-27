@@ -10,6 +10,7 @@
  *
  * This script is read-only: it inspects repository files, not D1.
  */
+import {expandPrivateAdminReadyPack,validPrivateAdminReadyPack} from "../src/core/private-admin-ready-pack.mjs";
 import { createHash } from "node:crypto";
 import { validAdminOnlyCommunityStageProof } from "./d1/admin-only-community-stage-proof.mjs";
 import { validPublicCounterAutoStageProof } from "./d1/public-counter-auto-stage-proof.mjs";
@@ -136,7 +137,9 @@ const timerActivityMigration = {
   "sha256": "3c96a8a6bd6c1017aef0e720d9335e08aa3f43b78be01e5a0ae36108940a4652"
 };
 const activityApplied=manualManifest.some(e=>e.name===timerActivityMigration.name);
-const activityConfig=JSON.parse(readFileSync(resolve(root,"wrangler.jsonc"),"utf8"));
+const rawActivityConfig=JSON.parse(readFileSync(resolve(root,"wrangler.jsonc"),"utf8"));
+if (!validPrivateAdminReadyPack(rawActivityConfig.vars ?? {})) throw new Error("Invalid or conflicting private admin readiness pack");
+const activityConfig={...rawActivityConfig,vars:expandPrivateAdminReadyPack(rawActivityConfig.vars ?? {})};
 if(createHash("sha256").update(readFileSync(resolve(root,timerActivityMigration.path))).digest("hex")!==timerActivityMigration.sha256||migrations.includes(timerActivityMigration.name))throw new Error("0064 exact hash or migration isolation mismatch");
 if(activityApplied){
  expectedNames.push(timerActivityMigration.name);expectedPaths.set(timerActivityMigration.name,timerActivityMigration.path);

@@ -1,3 +1,4 @@
+import {expandPrivateAdminReadyPack} from "./core/private-admin-ready-pack.mjs";
 import {readGiveawayOverlay} from "./core/community-giveaway-public";
 import {communityGiveawayOverlayRoute,GIVEAWAY_OVERLAY_ADMIN_PATH} from "./routes/admin/community-giveaway-overlay";
 import {publicGiveawayRoute} from "./routes/public/giveaway";
@@ -172,6 +173,7 @@ import type { Env } from "./types/env";
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    env = expandPrivateAdminReadyPack(env);
     if(env.TWITCH_VIEWER_AUTH_READY==="enabled")ctx.waitUntil(purgeExpiredViewerSessions(env));
     if(_controller.cron==="* * * * *"){if(env.YOUTUBE_PUBLIC_COUNTER_READY==="enabled")ctx.waitUntil(runYoutubeCounterCron(env,_controller.scheduledTime).catch(()=>console.error("Public YouTube counter refresh unavailable")));if(env.TWITCH_PUBLIC_COUNTER_AUTO_REFRESH_READY==="enabled")ctx.waitUntil(runPublicTwitchCounterRefresh(env,_controller.scheduledTime).catch(()=>console.error("Public Twitch counter refresh unavailable")));if(managedTimerFeatureReady(env))ctx.waitUntil(runManagedTenantTimers(env,_controller.scheduledTime).catch(()=>console.error("Managed timer runner unavailable")));ctx.waitUntil((async()=>{const recovered=await maintainChatbotInbox(env,getCanonicalSiteContext().siteId,chatbotInboxProcessor(env)).catch(()=>false);if(!recovered)await runDueChatbotTimers(env);})().catch(()=>console.error("Chatbot minute runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0){ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));if(env.TWITCH_MANAGED_BOT_MAINTENANCE_READY==="enabled"&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==="d1")ctx.waitUntil(runScheduledManagedOperatorMaintenance(env,_controller.scheduledTime).then(code=>{if(["storage_uncertain","storage_unavailable","provider_uncertain","reauthorization_required","operator_recovery_required"].includes(code))console.warn("Managed operator maintenance requires attention:",code);}).catch(()=>console.error("Managed operator maintenance unavailable")));}return;}
     if(_controller.cron==="*/2 * * * *"){ctx.waitUntil(runDueChatbotFlows(env).catch(()=>console.error("Chatbot flow runner unavailable")));return;}
@@ -205,6 +207,7 @@ export default {
     if(env.TWITCH_EVENTSUB_DELIVERY_READY === "enabled" && env.TWITCH_EVENTSUB_SECRET){ctx.waitUntil(purgeExpiredTwitchEventSubEvents(env).then(count=>{if(count)console.log("Expired Twitch EventSub events purged",count);}).catch(()=>{console.error("Twitch EventSub retention purge failed");}));}
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    env = expandPrivateAdminReadyPack(env);
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
     if (pathname === "/api/health") return healthRoute();
