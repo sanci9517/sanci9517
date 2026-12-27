@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227013104-3a2d98ef",
+  "task": "INT-011",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T01:31:04.975Z",
+  "finished_at": "2026-12-27T01:37:54.365Z",
+  "wall_seconds": 409,
+  "paused_seconds": 0,
+  "measured_seconds": 409,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Exact private free trial metadata in creator Twitch read APIs",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-subscription-trials.md"
+  ],
+  "checks": "backend843 Helix288 extra143 Workerd43 Chromium178+5 WEB013170 typecheck safety dryrun plan22 trace396 PASS",
+  "started_revision": "326a5b25f97e40175c8fcf9bfb6c06b83152aad0",
+  "finished_revision": "830deb4353cec40921ef0e2bf74fbb741d6d7a3f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

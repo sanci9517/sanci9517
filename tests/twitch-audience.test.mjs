@@ -159,3 +159,14 @@ test("exact subscriber batch supports up to 100 repeated user IDs without exposi
   f.setRespond(()=>{f.connect([]);return Response.json({data:[subscriber("123")]});});
   await expectStatus(await route("?kind=subscribers&query=123,456,789"),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
 });
+
+test("official 2026-12-11 free trial flag is typed and legacy absence is not paid evidence",async()=>{
+ const base={clientId:CLIENT,accessToken:ACCESS,broadcasterId:BROADCASTER,kind:"subscribers",userId:TARGET};
+ const row={broadcaster_id:BROADCASTER,user_id:TARGET,user_login:"viewer_user",user_name:"Viewer",is_gift:false,tier:"1000",gifter_name:"PRIVATE_GIFTER"};
+ const read=r=>readTwitchAudience(base,async()=>Response.json({data:[r]}));
+ assert.equal(Object.hasOwn((await read(row)).items[0],"isFreeTrial"),false);
+ for(const value of [true,false]){
+  const r=await read({...row,is_free_trial:value});assert.equal(r.items[0].isFreeTrial,value);assert.doesNotMatch(JSON.stringify(r),/PRIVATE_GIFTER/);
+ }
+ for(const v of ["true",null,1,{}])await assert.rejects(read({...row,is_free_trial:v}),/INVALID_RESPONSE/);
+});

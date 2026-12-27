@@ -110,7 +110,7 @@ test("subscriber batch validates input, sends one opt-in read, reports partial r
   await page.route("https://subscriber.test/**",r=>{
     const url=new URL(r.request().url());
     if(url.pathname==="/api/integrations")return r.fulfill({json:{ok:true,data:{schemaReady:true,providers:[{provider:"twitch",configured:true,connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes:["channel:read:subscriptions"],accessTokenExpiresAt:"2099-01-01"}}]}}});
-    if(url.pathname==="/api/integrations/twitch/audience"){calls.push({method:r.request().method(),params:Object.fromEntries(url.searchParams)});return r.fulfill({json:{ok:true,data:{items:[{userName:"<img src=x onerror=alert(1)>",userLogin:"test_user",userId:"234",tier:2,isGift:false}],total:null,points:null,nextCursor:null}}});}
+    if(url.pathname==="/api/integrations/twitch/audience"){calls.push({method:r.request().method(),params:Object.fromEntries(url.searchParams)});return r.fulfill({json:{ok:true,data:{items:[{userName:"<img src=x onerror=alert(1)>",userLogin:"test_user",userId:"234",tier:2,isGift:false,isFreeTrial:true}],total:null,points:null,nextCursor:null}}});}
     if(url.pathname.startsWith("/api/"))return r.fulfill({status:404,json:{ok:false,error:{code:"NOT_FOUND"}}});
     return r.fulfill({status:200,contentType:"text/html",body:html});
   });
@@ -125,8 +125,32 @@ test("subscriber batch validates input, sends one opt-in read, reports partial r
   assert.equal(await section.locator("img").count(),0);
   assert.equal(await section.getByRole("button",{name:"Következő oldal"}).isVisible(),false);
   assert.doesNotMatch(await section.innerText(),/Feliratkozók összesen|Feliratkozói pontok/);
+  assert.match(await section.innerText(),/Ingyenes próbaidőszak aktív/);
   assert.deepEqual(calls,[{method:"GET",params:{kind:"subscribers",query:"234,345"}}]);
   await section.getByLabel("Közönség típusa").selectOption("followers");
   await viewer.fill("123,456");assert.ok(await submit.isDisabled());
   assert.equal(await section.locator(".extra-twitch-record").count(),0);
+});
+
+test('own subscription trial read uses exact selected channel and never infers payment from missing legacy field',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:375,height:812}});
+ const html=(await readFile(resolve(root,"admin-integrations.html"),"utf8")).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,"").replace(/<link rel="stylesheet"[^>]*>/gu,"");
+ let calls=[],trial=true;
+ await page.route("https://trial.test/**",r=>{
+  const url=new URL(r.request().url());
+  if(url.pathname==="/api/integrations")return r.fulfill({json:{ok:true,data:{schemaReady:true,providers:[{provider:"twitch",configured:true,connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes:["user:read:subscriptions"],accessTokenExpiresAt:"2099-01-01"}}]}}});
+  if(url.pathname==="/api/integrations/twitch/discovery"&&url.searchParams.get("kind")==="check-subscription"){calls.push({method:r.request().method(),params:Object.fromEntries(url.searchParams)});return r.fulfill({json:{ok:true,data:{items:[{subscribed:true,broadcasterId:"234",name:"<img src=x>",login:"trial_user",tier:"1000",isGift:false,...(trial===undefined?{}:{isFreeTrial:trial})}],nextCursor:null}}});}
+  if(url.pathname.startsWith("/api/"))return r.fulfill({status:404,json:{ok:false,error:{code:"NOT_FOUND"}}});
+  return r.fulfill({status:200,contentType:"text/html",body:html});
+ });
+ await page.goto("https://trial.test/admin/twitch#twitch-content");await page.addStyleTag({path:resolve(root,"admin-integrations.css")});await page.addScriptTag({path:resolve(root,"admin-integrations.js")});
+ const section=page.locator(".twitch-discovery"),query=section.locator("input"),submit=section.getByRole("button",{name:"Lekérdezés",exact:true});
+ await section.locator("select").selectOption("check-subscription");
+ await query.fill("234");assert.deepEqual(calls,[]);await submit.click();
+ await section.getByText("Ingyenes próbaidőszak aktív",{exact:true}).waitFor();assert.equal(await section.locator("img").count(),0);
+ trial=false;await submit.click();await section.getByText("Nem próbaidőszak",{exact:true}).waitFor();
+ trial=undefined;await submit.click();await section.getByText("Próbaidőszak: nincs adat",{exact:true}).waitFor();
+ assert.equal(calls.length,3);assert.ok(calls.every(call=>call.method==="GET"&&call.params.kind==="check-subscription"&&call.params.query==="234"));
+ assert.doesNotMatch(await section.innerText(),/fizetett/);
 });

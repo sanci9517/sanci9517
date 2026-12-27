@@ -9,7 +9,7 @@ export const TWITCH_AUDIENCE_SCOPES = Object.freeze({
 } as const);
 export type TwitchAudienceKind = keyof typeof TWITCH_AUDIENCE_SCOPES;
 type Follower = { userId: string; userLogin: string; userName: string; followedAt: string };
-type Subscriber = { userId: string; userLogin: string; userName: string; tier: 1 | 2 | 3; isGift: boolean };
+type Subscriber = { userId: string; userLogin: string; userName: string; tier: 1 | 2 | 3; isGift: boolean; isFreeTrial?: boolean };
 export type TwitchAudiencePage = {
   items: Array<Follower | Subscriber>; total: number | null; points: number | null; nextCursor: string | null;
 };
@@ -103,7 +103,10 @@ export async function readTwitchAudience(input: { clientId: string; accessToken:
     }
     if (row.broadcaster_id !== input.broadcasterId || typeof row.is_gift !== "boolean" || !["1000","2000","3000"].includes(String(row.tier)) || typeof row.tier !== "string") throw malformed();
     // Gifter identity and plan names are not required for this view; do not project them.
-    return {...base,tier:Number(row.tier)/1000 as 1|2|3,isGift:row.is_gift};
+    // Twitch added is_free_trial on 2026-12-11. A missing legacy field
+    // remains unknown; false does not mean a subscriber personally paid.
+    if(Object.hasOwn(row,"is_free_trial")&&typeof row.is_free_trial!=="boolean")throw malformed();
+    return {...base,tier:Number(row.tier)/1000 as 1|2|3,isGift:row.is_gift,...(typeof row.is_free_trial==="boolean"?{isFreeTrial:row.is_free_trial}:{})};
   });
   const count = exact && !followers ? null : total(body.total);
   const points = followers || exact ? null : total(body.points);

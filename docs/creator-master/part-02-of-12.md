@@ -1381,8 +1381,8 @@ A [hivatalos Helix reference](https://dev.twitch.tv/docs/api/reference/) 2026-12
 | Get Stream Markers | [x] | T | `twitch-account-tools.ts`; saját legutóbbi VOD; markerolvasás és VOD-ownership, `account-read` GET, külön `user:read:broadcast` vagy meglévő `channel:manage:broadcast`; idegen/video-ID filter F. [Lokális evidence](../evidence/2026-12-08-twitch-chatbot-parallel-next.md); élő acceptance [ ]. |
 | Create Stream Marker | [x] | T | `twitch-broadcast.ts` |
 | **Subscriptions** | | | |
-| Get Broadcaster Subscriptions | [x] | T | `twitch-audience.ts`; saját csatorna |
-| Check User Subscription | [x] | T | `twitch-discovery.ts` / `catalog-read` exact own/public bounded; [Evidence](../evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md) |
+| Get Broadcaster Subscriptions | [x] | T | `twitch-audience.ts`; saját csatorna; 2026-12-11 free trial typed optional flag, both private admin shells, missing ≠ paid, [Evidence](../evidence/2026-12-27-twitch-subscription-trials.md) |
+| Check User Subscription | [x] | T | `twitch-discovery.ts` / `catalog-read` exact own/public bounded; typed optional free trial, private own result only; [Evidence](../evidence/2026-12-27-twitch-subscription-trials.md) |
 | **Teams** | | | |
 | Get Teams | [x] | T | `twitch-discovery.ts` / `catalog-read` exact own/public bounded; [Evidence](../evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md) |
 | Get Channel Teams | [x] | T | `twitch-discovery.ts` / `catalog-read` exact own/public bounded; [Evidence](../evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md) |

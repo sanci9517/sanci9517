@@ -406,7 +406,7 @@
       case 'followers-directory':case 'subscribers-directory':{
         if(!validCount(data?.total)||!Array.isArray(data.items)||data.total<data.items.length)invalid();
         const followers=key==='followers-directory';
-        listPage(host,data.items,50,data.nextCursor,item=>{if(!present(item.userName)||!present(item.userLogin))invalid();const lines=['@'+text(item.userLogin,128)];if(followers)lines.push('Követés: '+date(item.followedAt));else{if(![1,2,3].includes(item.tier)||typeof item.isGift!=='boolean')invalid();lines.push('Feliratkozói szint: '+item.tier,item.isGift?'Ajándék feliratkozás':'Nem ajándék feliratkozás');}card(host,text(item.userName,128),lines);},50);
+        listPage(host,data.items,50,data.nextCursor,item=>{if(!present(item.userName)||!present(item.userLogin))invalid();const lines=['@'+text(item.userLogin,128)];if(followers)lines.push('Követés: '+date(item.followedAt));else{if(![1,2,3].includes(item.tier)||typeof item.isGift!=='boolean'||Object.hasOwn(item,'isFreeTrial')&&typeof item.isFreeTrial!=='boolean')invalid();lines.push('Feliratkozói szint: '+item.tier,item.isGift?'Ajándék feliratkozás':'Nem ajándék feliratkozás',item.isFreeTrial===true?'Ingyenes próbaidőszak aktív':item.isFreeTrial===false?'Nem próbaidőszak':'Próbaidőszak: nincs adat');}card(host,text(item.userName,128),lines);},50);
         host.append(node('p','Twitch által visszaadott összes elem: '+count(data.total),'note'));break;
       }
       case 'own-videos':case 'own-clips':{
@@ -555,8 +555,8 @@
       case 'check-subscription':{
         if(data?.nextCursor!==null||!Array.isArray(data.items)||data.items.length!==1||typeof data.items[0]?.subscribed!=='boolean')invalid();const item=data.items[0];
         if(!item.subscribed){note(host,'A saját fiókhoz nincs Twitch-feliratkozás ezen a csatornán.');break;}
-        if(item.broadcasterId!==catalogPageQuery.get(key)||!present(item.name)||! /^[A-Za-z0-9_]{1,25}$/u.test(item.login)||!['1000','2000','3000'].includes(item.tier)||typeof item.isGift!=='boolean')invalid();
-        card(host,item.name,['@'+item.login,'Saját fiók feliratkozása: '+({1000:'1. szint',2000:'2. szint',3000:'3. szint'})[item.tier],item.isGift?'Ajándék feliratkozás':'Nem ajándék feliratkozás']);break;
+        if(item.broadcasterId!==catalogPageQuery.get(key)||!present(item.name)||! /^[A-Za-z0-9_]{1,25}$/u.test(item.login)||!['1000','2000','3000'].includes(item.tier)||typeof item.isGift!=='boolean'||Object.hasOwn(item,'isFreeTrial')&&typeof item.isFreeTrial!=='boolean')invalid();
+        card(host,item.name,['@'+item.login,'Saját fiók feliratkozása: '+({1000:'1. szint',2000:'2. szint',3000:'3. szint'})[item.tier],item.isGift?'Ajándék feliratkozás':'Nem ajándék feliratkozás',item.isFreeTrial===true?'Ingyenes próbaidőszak aktív':item.isFreeTrial===false?'Nem próbaidőszak':'Próbaidőszak: nincs adat']);break;
       }
       case 'emote-sets':if(data?.nextCursor!==null)invalid();
       case 'global-emotes':if(data?.nextCursor!==null)invalid();

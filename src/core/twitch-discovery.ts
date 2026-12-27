@@ -220,7 +220,7 @@ function mapRow(kind: TwitchDiscoveryKind, value: unknown, broadcasterId: string
     }
     case "check-subscription": {
       own(row.broadcaster_id, query);
-      return { subscribed: true, broadcasterId: id(row.broadcaster_id), login: id(row.broadcaster_login, LOGIN), name: str(row.broadcaster_name, 100), tier: id(row.tier, /^(1000|2000|3000)$/u), isGift: bool(row.is_gift) };
+      return { subscribed: true, broadcasterId: id(row.broadcaster_id), login: id(row.broadcaster_login, LOGIN), name: str(row.broadcaster_name, 100), tier: id(row.tier, /^(1000|2000|3000)$/u), isGift: bool(row.is_gift), ...(Object.hasOwn(row,"is_free_trial")?{isFreeTrial:bool(row.is_free_trial)}:{}) };
     }
     case "released-extension": {
       own(id(row.id, EXTENSION_ID), query);

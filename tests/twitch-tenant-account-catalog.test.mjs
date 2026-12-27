@@ -131,7 +131,7 @@ async function fixture(t){
    }
    case '/helix/teams/channel':assert.deepEqual(q,{broadcaster_id:ch});return Response.json({data:[{broadcaster_id:mode==='foreign'?'999':ch,id:'30',team_name:'team',team_display_name:title,created_at:null,thumbnail_url:'https://evil.test/team',info:'PRIVATE_HTML'}]});
    case '/helix/teams':assert.deepEqual(q,{id:'30'});return Response.json({data:[{id:mode==='foreign'?'99':'30',team_name:'team',team_display_name:title,created_at:null,thumbnail_url:'https://evil.test/team',info:'PRIVATE_HTML',users:[]}]});
-   case '/helix/subscriptions/user':assert.deepEqual(q,{broadcaster_id:TARGET,user_id:ch});if(mode==='no-sub')return Response.json({message:'private'}, {status:404});if(mode==='no-access')return Response.json({message:'private'}, {status:403});return Response.json({data:[{broadcaster_id:mode==='foreign'?'999':TARGET,broadcaster_login:'friend',broadcaster_name:title,tier:ch==='100'?'1000':'3000',is_gift:ch==='100'}]});
+   case '/helix/subscriptions/user':assert.deepEqual(q,{broadcaster_id:TARGET,user_id:ch});if(mode==='no-sub')return Response.json({message:'private'}, {status:404});if(mode==='no-access')return Response.json({message:'private'}, {status:403});return Response.json({data:[{broadcaster_id:mode==='foreign'?'999':TARGET,broadcaster_login:'friend',broadcaster_name:title,tier:ch==='100'?'1000':'3000',is_gift:ch==='100',is_free_trial:ch==='100'}]});
    case '/helix/users/extensions/list':{
     assert.deepEqual(q,{});const ext={id:'same-extension',version:'1.0',name:title,can_activate:ch==='100',type:['panel'],private:'PRIVATE_EXTENSION'};
     if(mode==='malformed')return Response.json({data:[ext,ext]});if(mode==='provider-denied')return Response.json({message:'PRIVATE_EXTENSION'},{status:403});
@@ -166,7 +166,7 @@ const p=kind=>'catalog-read?kind='+kind;
 test('all nine tenant catalog views fence exact actor and bounded public target across two current grants',async t=>{
  const f=await fixture(t);
  for(const [site,ch] of [[A,'100'],[B,'101']]){
-  for(const kind of reads){const response=(await result(await f.route(p(kind),{site}),200)).data;assert.equal(response.items.length,1);const row=response.items[0];assert.match(JSON.stringify(row),new RegExp('Name '+ch));assert.doesNotMatch(JSON.stringify(row),/PRIVATE_EMAIL|PRIVATE_HTML|https:\/\/evil|imageUrl|ownerId/);}
+  for(const kind of reads){const response=(await result(await f.route(p(kind),{site}),200)).data;assert.equal(response.items.length,1);const row=response.items[0];assert.match(JSON.stringify(row),new RegExp('Name '+ch));if(kind.startsWith('check-subscription'))assert.equal(row.isFreeTrial,ch==='100');assert.doesNotMatch(JSON.stringify(row),/PRIVATE_EMAIL|PRIVATE_HTML|https:\/\/evil|imageUrl|ownerId/);}
   for(const kind of ['top-games','search-channels&query=friend%20query']){const first=(await result(await f.route(p(kind),{site}),200)).data;assert.equal(first.nextCursor,'opaque/'+ch+'==');assert.equal((await result(await f.route(p(kind)+'&after='+encodeURIComponent(first.nextCursor),{site}),200)).data.nextCursor,null);}
  }
  let n=f.calls.length;for(const kind of reads){await result(await f.route(p(kind),{actor:'a'}),401);await result(await f.route(p(kind),{actor:'viewer'}),403);}assert.equal(f.calls.length,n);

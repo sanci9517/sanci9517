@@ -1682,7 +1682,15 @@
         result.replaceChildren(); for (const item of items.slice(0,200)) { const row = element("article", "extra-twitch-record");
           if(downloads)renderTwitchClipDownload(row,item);
           else if(route==="account-tools"&&choice.kind==="markers"){if(!/^\d{1,32}$/u.test(item?.videoId)||!Number.isSafeInteger(item.positionSeconds)||item.positionSeconds<0)throw Error("TWITCH_EXTRA_INVALID_RESPONSE");renderTwitchMarker(row,item,card,granted);}
-          else extraValue(row,item); result.append(row); }
+          else if(route==="discovery"&&choice.kind==="check-subscription"){
+            if(item?.subscribed===false)row.append(element("p","card-help","Nincs igazolt saját feliratkozás ezen a csatornán."));
+            else{
+              if(item?.subscribed!==true||item.broadcasterId!==value||typeof item.name!=="string"||typeof item.login!=="string"||!["1000","2000","3000"].includes(item.tier)||typeof item.isGift!=="boolean"||Object.hasOwn(item,"isFreeTrial")&&typeof item.isFreeTrial!=="boolean")throw Error("TWITCH_EXTRA_INVALID_RESPONSE");
+              row.append(element("strong","",item.name),element("p","card-help","@"+item.login+" · "+Number(item.tier)/1000+". szint"),
+                element("p","card-help",item.isGift?"Ajándék feliratkozás":"Nem ajándék feliratkozás"),
+                element("p","card-help",item.isFreeTrial===true?"Ingyenes próbaidőszak aktív":item.isFreeTrial===false?"Nem próbaidőszak":"Próbaidőszak: nincs adat"));
+            }
+          }else extraValue(row,item); result.append(row); }
         cursor = typeof data?.nextCursor === "string" && data.nextCursor ? data.nextCursor : null; lastKind = choice.kind; lastQuery = value; more.hidden = !cursor;
         state.textContent = downloads ? `${items.length}/${ids.length} klip elérhető. ${ids.length-items.length ? "A hiányzó klipek nem találhatók vagy nem hozzáférhetők." : "A Twitch-linkek ideiglenesek."}` : items.length ? `${items.length} találat ezen az oldalon.${items.length > 200 ? " Az első 200 jelenik meg." : ""}` : "Nincs elérhető adat.";
       } catch (cause) { state.textContent = extraError(cause); result.replaceChildren(); cursor = null; more.hidden = true; }
@@ -1967,6 +1975,7 @@
         const data = await extraApi("audience", selectedKind, query, next ? cursor : null);
         const items = data?.items,expected=query?query.split(","):null;
         if(!Array.isArray(items)||items.length>(expected?expected.length:50)||items.some(item=>typeof item?.userId!=="string"||!/^\d{1,32}$/u.test(item.userId)||expected&&!expected.includes(item.userId)||typeof item.userName!=="string"||typeof item.userLogin!=="string")||new Set(items.map(item=>item.userId)).size!==items.length||expected&&data.nextCursor!==null)throw Error("TWITCH_EXTRA_INVALID_RESPONSE");
+        if(selectedKind==="subscribers"&&items.some(item=>![1,2,3].includes(item.tier)||typeof item.isGift!=="boolean"||Object.hasOwn(item,"isFreeTrial")&&typeof item.isFreeTrial!=="boolean"))throw Error("TWITCH_EXTRA_INVALID_RESPONSE");
         if (!(selectedKind==="subscribers"&&expected) && typeof data?.total === "number") summary.append(element("strong", "", choices[selectedKind].label + " összesen: " + data.total.toLocaleString("hu-HU")));
         if (!expected && typeof data?.points === "number") summary.append(element("p", "card-help", "Feliratkozói pontok: " + data.points.toLocaleString("hu-HU")));
         for (const item of items) {
@@ -1975,7 +1984,10 @@
           if (selectedKind === "followers") {
             const followed = new Date(item.followedAt);
             if (Number.isFinite(followed.valueOf())) row.append(element("p", "card-help", "Követi a csatornát: " + new Intl.DateTimeFormat("hu-HU",{dateStyle:"medium",timeStyle:"short"}).format(followed)));
-          } else row.append(element("p", "card-help", item.tier + ". szint · " + (item.isGift ? "Ajándék feliratkozás" : "Nem ajándék feliratkozás")));
+          } else {
+            row.append(element("p", "card-help", item.tier + ". szint · " + (item.isGift ? "Ajándék feliratkozás" : "Nem ajándék feliratkozás")),
+              element("p","card-help",item.isFreeTrial===true?"Ingyenes próbaidőszak aktív":item.isFreeTrial===false?"Nem próbaidőszak":"Próbaidőszak: nincs adat"));
+          }
           records.append(row);
         }
         page = next ? page + 1 : 1; lastKind = selectedKind; lastQuery = query;

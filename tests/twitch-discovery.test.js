@@ -589,3 +589,18 @@ test('Power-up write helper requires capability and provider confirms exact chan
  let attempts=0;globalThis.fetch=async(_target,opts)=>{if(opts.method==='GET')return Response.json({data:[manageableRow]});attempts++;return Response.json({data:[{...manageableRow,id:'foreign',prompt:'private'}]});};await assert.rejects(executePowerUpAction(ctx,action),/TWITCH_POWER_UPS_RESULT_UNCONFIRMED/);assert.equal(attempts,1);
  globalThis.fetch=async()=>Response.json({data:Array.from({length:50},(_,i)=>({...manageableRow,id:'id-'+i,title:'title-'+i}))});await assert.rejects(executePowerUpAction(ctx,{action:'create',settings:manageableSettings}),/TWITCH_POWER_UPS_CONFLICT/);assert.equal(beforeWrites,2);
 });
+
+test("own subscription check distinguishes active free trial, non-trial and legacy unknown without gifter identity",async t=>{
+ t.after(()=>{globalThis.fetch=originalFetch;});
+ const options={...input,kind:"check-subscription",query:"15"};
+ for(const value of [true,false]){
+  globalThis.fetch=async()=>Response.json({data:[{...subscription,is_free_trial:value}],pagination:{}});
+  const result=await readTwitchDiscovery(options);assert.equal(result.items[0].isFreeTrial,value);assert.doesNotMatch(JSON.stringify(result),/SECRET_GIFTER/);
+ }
+ globalThis.fetch=async()=>Response.json({data:[subscription],pagination:{}});
+ assert.equal(Object.hasOwn((await readTwitchDiscovery(options)).items[0],"isFreeTrial"),false);
+ for(const v of ["false",null,1]){
+  globalThis.fetch=async()=>Response.json({data:[{...subscription,is_free_trial:v}],pagination:{}});
+  await assert.rejects(readTwitchDiscovery(options),/INVALID_RESPONSE/);
+ }
+});
