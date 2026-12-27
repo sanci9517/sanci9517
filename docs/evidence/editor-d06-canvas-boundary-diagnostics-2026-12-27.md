@@ -13,12 +13,12 @@ A Szerkezetnézet/X-ray most külön méri a réteg saját tartalmának túlcsor
 - `npm run typecheck` — PASS.
 - `python3 scripts/build-feature-traceability.py --check` — 396 forrás-hozzárendelés PASS; `python3 scripts/plan_contract.py` és `python3 scripts/audit-active-plan-point.py` PASS; aktuális kurzor `77.44 / WEB-011 → 77.44.7.D`, elfogadás továbbra is `NOT_CERTIFIED`.
 - `npx wrangler deploy --dry-run` — PASS.
-- Production Worker source smoke #1216 (`52084574163`) — PASS. Az élő `app.js` és `core/structure-diagnostics.js` SHA-256 egyezik a forrással; `/api/health` és `/editor-v2/` HTTP 200.
+- Production Worker source smoke #1216 (`52084574163`) a `3517dff8` forrásra és #1217 (`52085074387`) a következő `2bca1cb3` forrásra — mindkettő PASS. A későbbi rollout után a live `app.js` SHA-256 `84cc78ab0b64fbb0556f7e9505971b36fea10f7bfce048802fee38f233b591d2`, a helper `28783d0ec3a615201dfad93ea553ad07631f7e1d472cda9a27a8a33bc06ffbd8`, az Editor index `7cdad4513bae95d5e82a71bed0f27a91e6a2e07176b5ae56d19e0a18375325ba`; mindhárom egyezik a jelenlegi ági forrással. `/api/health` és `/editor-v2/` HTTP 200.
 - Production D1 preflight kizárólag read-only SELECT volt: a `d1_migrations` tábla létezik, utolsó ellenőrzött migration `0082_chatbot_named_integer_counters.sql`; ehhez a változáshoz nem készült D1-módosítás.
 
 ## Éles állapot
 
-Cloudflare Worker API: deployment `734e9734-c90e-4a1e-bf92-d7b14543a9d4`, verzió `59afc73f-f2ad-46ce-bc7b-87e1b79c059f`, forgalom 100%. A verzió utáni production source smoke az exact publikus forrásokat és health útvonalat ellenőrizte.
+Cloudflare Worker API legfrissebb readback: deployment `ea0cfc4c-0bb8-4964-abf6-dce5fec6f421`, verzió `ef910f44-9760-4dd7-98c1-7bdcf74a534c`, forgalom 100%. A korábbi `734e9734-c90e-4a1e-bf92-d7b14543a9d4` rolloutot ez váltotta. A későbbi `2bca1cb3` exact source smoke és a közvetlen live SHA-256 egyezés igazolja, hogy a Canvas-határ diagnosztika továbbra is az éles Worker assetje.
 
 Exact-SHA futások: Editor Core #4783 (`52084574155`), F0 #3056 (`52084574159`), Canonical Plan #1999 (`52084574205`), Active Point Audit #1535 (`52084574157`), Twitch Integration #4153 (`52084574143`) és Production Worker source smoke #1216 (`52084574163`) mind PASS.
 
