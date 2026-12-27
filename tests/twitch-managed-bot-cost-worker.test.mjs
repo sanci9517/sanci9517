@@ -1525,3 +1525,62 @@ test('BR09 signed self reward status: separate opt-in, exact own bounded snapsho
  assert.doesNotMatch(JSON.stringify(sends.slice(countBefore)),/Private title|Private detail|fixture private reason/);
  assert.equal(calls.some(p=>/helix\/streams|helix\/channels\/followers/.test(p)),false);
 });
+
+test('BR09 viewer OAuth exact separate creator grant and browser-bound identity on custom and hosted routes',{skip:!bundle,timeout:60000},async t=>{
+ const webTenants=[{...tenants[0]},{...tenants[1],site:"creator_public_b"}],[a,b]=webTenants,calls=[],viewerCalls=[];
+ const viewerBindings={TWITCH_VIEWER_AUTH_READY:'enabled',TWITCH_VIEWER_CLIENT_ID:'viewer_client',TWITCH_VIEWER_CLIENT_SECRET:'fixture_viewer_secret_not_real',TWITCH_VIEWER_SESSION_KEY:'fixture_key_distinct_from_admin_12345',TWITCH_VIEWER_REDIRECTS:JSON.stringify([origin,peerOrigin].map(x=>x+'/api/public/viewer/twitch/callback'))};
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,...viewerBindings,TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_REWARD_WEB_READY:'enabled',CREATOR_SIGNUP_ORIGIN:origin,SITE_HOST_BINDINGS:JSON.stringify({'cost-a.test':'site-default','cost-b.test':'creator_public_b'})},outboundService:async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=webTenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+   if(auth?.startsWith('OAuth viewer_access_')){viewerCalls.push(['validate',auth]);return Response.json({client_id:'viewer_client',user_id:auth.endsWith('_a')?'300':'301',login:'private-login',scopes:['openid'],expires_in:600});}
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'){
+   const body=new URLSearchParams(await request.text());if(body.get('client_id')==='viewer_client'){viewerCalls.push(['exchange',body.get('code'),body.get('redirect_uri')]);assert.equal(body.get('client_secret'),viewerBindings.TWITCH_VIEWER_CLIENT_SECRET);assert.match(body.get('code_verifier'),/^[a-zA-Z0-9_-]{43}$/u);return Response.json({access_token:'viewer_access_'+body.get('code').split('-').at(-1),token_type:'bearer',expires_in:3600,refresh_token:'never_store',id_token:'never_use'});}
+   return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'){const tenant=webTenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});}
+  return new Response('Unexpected provider request',{status:500});
+ },serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db,candidates,webTenants);await execute(db,migration('0094_community_reward_web_grants'));await execute(db,migration('0097_twitch_viewer_identity_sessions'));
+ await execute(db,"ALTER TABLE sites ADD COLUMN slug TEXT; CREATE TABLE audit_log(entity_id TEXT,action TEXT); UPDATE sites SET slug='public-b' WHERE id='creator_public_b'; INSERT INTO audit_log VALUES('creator_public_b','creator.register');");
+ const adminRoute=(tenant,path,action)=>mf.dispatchFetch(tenant.origin+path,{method:action===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+tenant.token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(action===undefined?{}:{body:JSON.stringify(action)}),redirect:'manual'});
+ const shop='/api/admin/community/reward-web',grant='/api/admin/community/viewer-auth',grantViews=new Map();
+ for(const tenant of webTenants){
+  const plan={...emptyDraft,loyalty:{enabled:true,award:5,dailyCap:5,minIntervalSeconds:3600},viewerRewards:{enabled:true},commands:[]};
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:plan}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+  assert.equal((await responseJson(await admin(mf,tenant,'reward-save',{rewardId:'coffee',expectedRevision:0,title:'Private title '+tenant.suffix,description:'Private detail',cost:3,enabled:true,stock:2,cooldownSeconds:60,startsAtMs:null,endsAtMs:null,confirm:true}))).data.entry.revision,1);
+  const old=await responseJson(await adminRoute(tenant,shop));assert.equal((await responseJson(await adminRoute(tenant,shop,{confirm:true,context:old.context,operation:'publish',rewardId:'coffee',expectedRevision:1,expectedGrantVersion:0,expectedActivationVersion:old.publish.activationVersion,expectedActivationDraftRevision:old.publish.activationDraftRevision,showDescription:false,requestId:randomUUID()}))).catalog[0].visible,true);
+  const v=await responseJson(await adminRoute(tenant,grant));assert.equal(v.grantVersion,0);assert.equal(v.current,false);assert.ok(v.enable);grantViews.set(tenant.site,v);
+ }
+ const custom='/api/public/viewer/twitch/',hosted='/creator/public-b/viewer-twitch-',callback='/api/public/viewer/twitch/callback';
+ const start=(base,prefix,originHeader=base)=>mf.dispatchFetch(base+prefix+'start',{method:'POST',headers:{Origin:originHeader,'Sec-Fetch-Site':'same-origin','Content-Type':'application/x-www-form-urlencoded'},body:'confirm=true',redirect:'manual'});
+ assert.equal((await start(a.origin,custom)).status,404);assert.equal(viewerCalls.length,0);
+ const enableAction=tenant=>{const v=grantViews.get(tenant.site);return {confirm:true,context:v.context,operation:'enable',expectedGrantVersion:0,expectedActivationVersion:v.enable.activationVersion,expectedActivationDraftRevision:v.enable.activationDraftRevision,requestId:randomUUID()};};
+ assert.equal((await adminRoute(a,grant,enableAction(b))).status,403);
+ for(const tenant of webTenants){const v=await responseJson(await adminRoute(tenant,grant,enableAction(tenant)));assert.equal(v.current,true);assert.equal(v.grantVersion,1);grantViews.set(tenant.site,v);}
+ const publicHtml=await mf.dispatchFetch(a.origin+'/community/rewards');assert.match(await publicHtml.text(),/data-viewer-login/);assert.match(publicHtml.headers.get('Content-Security-Policy'),/form-action 'self'/);
+ assert.equal((await start(a.origin,custom,'https://foreign.test')).status,403);
+ const cookieValue=(response,name)=>{const all=typeof response.headers.getSetCookie==='function'?response.headers.getSetCookie():[response.headers.get('Set-Cookie')??''];const match=all.join(',').match(new RegExp(name+'=([a-zA-Z0-9_-]{43})'));assert.ok(match,JSON.stringify(all));return name+'='+match[1];};
+ const attempt=await start(a.origin,custom);assert.equal(attempt.status,303);const authUrl=new URL(attempt.headers.get('Location'));assert.equal(authUrl.origin,'https://id.twitch.tv');assert.equal(authUrl.searchParams.get('client_id'),'viewer_client');assert.equal(authUrl.searchParams.get('scope'),'openid');assert.equal(authUrl.searchParams.get('redirect_uri'),a.origin+callback);
+ const state=authUrl.searchParams.get('state'),attemptCookie=cookieValue(attempt,'__Host-yf-viewer-attempt');
+ const finish=(base,state,cookie,code)=>mf.dispatchFetch(base+callback+'?'+new URLSearchParams({state,code}),{headers:{Cookie:cookie},redirect:'manual'});
+ assert.equal((await finish(b.origin,state,attemptCookie,'code-a')).status,400);assert.equal((await finish(a.origin,state,'__Host-yf-viewer-attempt='+'x'.repeat(43),'code-a')).status,400);assert.equal(viewerCalls.length,0);
+ const completed=await finish(a.origin,state,attemptCookie,'code-a');assert.equal(completed.status,303);assert.equal(completed.headers.get('Location'),'/community/rewards');const sessionA=cookieValue(completed,'__Host-yf-viewer-session');assert.equal(viewerCalls.length,2);
+ assert.equal((await finish(a.origin,state,attemptCookie,'code-a')).status,400);assert.equal(viewerCalls.length,2);
+ const status=(base,prefix,cookie)=>mf.dispatchFetch(base+prefix+'session',{headers:{Cookie:cookie,'Sec-Fetch-Site':'same-origin'},redirect:'manual'});
+ assert.equal((await responseJson(await status(b.origin,custom,sessionA))).authenticated,false);assert.equal(viewerCalls.length,2);
+ assert.equal((await responseJson(await status(a.origin,custom,sessionA))).authenticated,true);assert.equal(viewerCalls.length,3);
+ assert.equal((await mf.dispatchFetch(a.origin+'/api/admin/chatbot/status',{headers:{Cookie:sessionA}})).status,401);
+ const second=await start(a.origin,hosted);assert.equal(second.status,303);const secondUrl=new URL(second.headers.get('Location'));const secondCookie=cookieValue(second,'__Host-yf-viewer-attempt');
+ const done=await finish(a.origin,secondUrl.searchParams.get('state'),secondCookie,'code-b');assert.equal(done.status,303);assert.equal(done.headers.get('Location'),'/creator/public-b/reward-shop');const sessionB=cookieValue(done,'__Host-yf-viewer-session');
+ assert.equal((await responseJson(await status(a.origin,custom,sessionB))).authenticated,false);assert.equal((await responseJson(await status(a.origin,hosted,sessionB))).authenticated,true);assert.equal(viewerCalls.length,6);
+ const current=grantViews.get(b.site);assert.equal((await responseJson(await adminRoute(b,grant,{confirm:true,context:current.context,operation:'revoke',expectedGrantVersion:1,requestId:randomUUID()}))).state,'revoked');
+ assert.equal((await status(a.origin,hosted,sessionB)).status,404);assert.equal(viewerCalls.length,6);
+ const logout=await mf.dispatchFetch(a.origin+hosted+'logout',{method:'POST',headers:{Cookie:sessionB,Origin:a.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/x-www-form-urlencoded'},body:'confirm=true',redirect:'manual'});assert.equal(logout.status,303);
+ const rowsStored=await rows(db,"SELECT site_id,viewer_id,access_ciphertext,access_iv FROM twitch_viewer_web_sessions");assert.equal(rowsStored.length,1);assert.equal(rowsStored[0].site_id,a.site);assert.doesNotMatch(JSON.stringify(rowsStored),/viewer_access|never_store|private-login/);
+ assert.equal((await rows(db,'SELECT count(*) n FROM chatbot_reward_redemptions'))[0].n,0);assert.equal((await rows(db,'SELECT count(*) n FROM chatbot_loyalty_ledger'))[0].n,2);
+ assert.equal(calls.some(p=>/helix\/chat\/messages/.test(p)),false);
+});

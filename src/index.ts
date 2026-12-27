@@ -57,6 +57,9 @@ import { readChatbotCommunityOverlay } from "./core/chatbot-community";
 import { readChatbotOverlay } from "./core/chatbot-overlay";
 import {readPointDropOverlay} from "./core/community-point-drop-runtime";
 import {publicPointDropRoute} from "./routes/public/point-drop";
+import {purgeExpiredViewerSessions} from "./core/twitch-viewer-session";
+import {viewerAuthRoute,viewerAuthCallback,VIEWER_CALLBACK_PATH} from "./routes/public/viewer-auth";
+import {viewerGrantAdminRoute,VIEWER_GRANT_ADMIN_PATH} from "./routes/admin/viewer-auth";
 import {rewardWebPublicRoute} from "./routes/public/reward-web";
 import {communityRewardWebRoute,REWARD_WEB_ADMIN_PATH} from "./routes/admin/community-reward-web";
 import {communityRewardCoverRoute,REWARD_COVER_ADMIN_PATH} from "./routes/admin/community-reward-web-cover";
@@ -114,6 +117,7 @@ import type { Env } from "./types/env";
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if(env.TWITCH_VIEWER_AUTH_READY==="enabled")ctx.waitUntil(purgeExpiredViewerSessions(env));
     if(_controller.cron==="* * * * *"){if(env.YOUTUBE_PUBLIC_COUNTER_READY==="enabled")ctx.waitUntil(runYoutubeCounterCron(env,_controller.scheduledTime).catch(()=>console.error("Public YouTube counter refresh unavailable")));if(env.TWITCH_PUBLIC_COUNTER_AUTO_REFRESH_READY==="enabled")ctx.waitUntil(runPublicTwitchCounterRefresh(env,_controller.scheduledTime).catch(()=>console.error("Public Twitch counter refresh unavailable")));if(managedTimerFeatureReady(env))ctx.waitUntil(runManagedTenantTimers(env,_controller.scheduledTime).catch(()=>console.error("Managed timer runner unavailable")));ctx.waitUntil((async()=>{const recovered=await maintainChatbotInbox(env,getCanonicalSiteContext().siteId,chatbotInboxProcessor(env)).catch(()=>false);if(!recovered)await runDueChatbotTimers(env);})().catch(()=>console.error("Chatbot minute runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0){ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));if(env.TWITCH_MANAGED_BOT_MAINTENANCE_READY==="enabled"&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==="d1")ctx.waitUntil(runScheduledManagedOperatorMaintenance(env,_controller.scheduledTime).then(code=>{if(["storage_uncertain","storage_unavailable","provider_uncertain","reauthorization_required","operator_recovery_required"].includes(code))console.warn("Managed operator maintenance requires attention:",code);}).catch(()=>console.error("Managed operator maintenance unavailable")));}return;}
     if(_controller.cron==="*/2 * * * *"){ctx.waitUntil(runDueChatbotFlows(env).catch(()=>console.error("Chatbot flow runner unavailable")));return;}
     if(_controller.cron==="*/30 * * * *"){
@@ -172,6 +176,8 @@ export default {
     if (env.CREATOR_SIGNUP_ORIGIN && (pathname === "/creator" || pathname.startsWith("/creator/"))) return creatorWorkspace(request,env,siteId);
     if (pathname === "/api/public/chatbot-commands/v1" || pathname === "/chatbot/commands") return publicChatbotCommands(request,env,siteId);
     if(pathname==="/api/public/point-drop/v1"||pathname==="/community/point-drop")return publicPointDropRoute(request,env,siteId);
+    if(pathname===VIEWER_CALLBACK_PATH)return viewerAuthCallback(request,env);
+    if(["/api/public/viewer/twitch/start","/api/public/viewer/twitch/session","/api/public/viewer/twitch/logout"].includes(pathname))return viewerAuthRoute(request,env,siteId);
     if(pathname==="/api/public/reward-shop/v1"||pathname==="/community/rewards")return rewardWebPublicRoute(request,env,siteId);
     if(pathname.startsWith("/api/public/reward-shop/v1/cover/"))return rewardWebPublicRoute(request,env,siteId);
     if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined);
@@ -236,6 +242,7 @@ export default {
     if(pathname===POINT_DROP_SESSION_ADMIN_PATH)return communityPointDropSessionRoute(request,env,siteId);
     if(pathname===POINT_DROP_CHAT_CONTROL_ADMIN_PATH)return communityPointDropChatControlRoute(request,env,siteId);
     if(pathname===REWARD_WEB_ADMIN_PATH)return communityRewardWebRoute(request,env,siteId);
+    if(pathname===VIEWER_GRANT_ADMIN_PATH)return viewerGrantAdminRoute(request,env,siteId);
     if(pathname===REWARD_COVER_ADMIN_PATH)return communityRewardCoverRoute(request,env,siteId);
     if(pathname===POINT_DROP_DRAFT_ADMIN_PATH)return communityPointDropDraftRoute(request,env,siteId);
     if(pathname===QUOTE_LIBRARY_ADMIN_PATH)return communityQuotesRoute(request,env,siteId);

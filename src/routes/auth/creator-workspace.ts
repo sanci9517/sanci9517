@@ -1,5 +1,6 @@
 import {publicChatbotCommands} from "../public/chatbot-commands";
 import {publicPointDropRoute} from "../public/point-drop";
+import {viewerAuthRoute} from "../public/viewer-auth";
 import {rewardWebPublicRoute} from "../public/reward-web";
 import {creatorSchedulePublication} from './creator-schedule-publication';
 import {publicScheduleRoute} from "../public/schedule";
@@ -752,6 +753,12 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
    const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicDrop[1]).first<{id:string}>();
    if(!site)return unavailable();
    return publicPointDropRoute(request,env,site.id,{creatorSlug:publicDrop[1]});
+  }
+  const viewerRoute=path.match(/^\/creator\/([a-z0-9-]+)\/viewer-twitch-(start|session|logout)$/);
+  if(viewerRoute&&handle(viewerRoute[1])){
+   const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(viewerRoute[1]).first<{id:string}>();
+   if(!site)return unavailable();
+   return viewerAuthRoute(request,env,site.id,viewerRoute[1]);
   }
   const publicRewardShop=path.match(/^\/creator\/([a-z0-9-]+)\/(published-reward-shop|reward-shop|reward-cover\/[A-Za-z0-9][A-Za-z0-9_-]{0,79})$/);
   if(publicRewardShop&&handle(publicRewardShop[1])){

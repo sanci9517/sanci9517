@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227045005-525f70ba",
+  "task": "BR09-viewer-identity",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T04:50:05.127Z",
+  "finished_at": "2026-12-27T05:10:24.306Z",
+  "wall_seconds": 1219,
+  "paused_seconds": 0,
+  "measured_seconds": 1219,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR09 separately consented viewer Twitch sessions; exact full local validation PASS",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-viewer-identity-draft.md"
+  ],
+  "checks": "plan22,trace396,typecheck,backend880,helix288,extra38,WEB013-170,Chromium206,Workerd55,Wrangler dry-run",
+  "started_revision": "2ce1aeba5b09cc76c843966c27266209b78bd1c4",
+  "finished_revision": "6412e82cd2fb444ed4e941e7da1d77c1eb7654e1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

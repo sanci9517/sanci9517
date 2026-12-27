@@ -73,5 +73,10 @@
     "name": "0096_chatbot_reward_self_status_index.sql",
     "path": "scripts/pending/0096_chatbot_reward_self_status_index.sql",
     "sha256": "0823497a0ee8a2d59052c81ec7fa7644a295c510a629e3f3e71af2531e98c674"
+  },
+  {
+    "name": "0097_twitch_viewer_identity_sessions.sql",
+    "path": "scripts/pending/0097_twitch_viewer_identity_sessions.sql",
+    "sha256": "0cfe5ca82b98787e58aa9e4882f037ce2a84b5f0d7a3480c77e2a65d9fba0417"
   }
 ]

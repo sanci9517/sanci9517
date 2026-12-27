@@ -23,3 +23,18 @@ test('viewer reward catalogue refreshes bounded stock and authorized cover, clea
  poll=page.waitForResponse(r=>r.url().endsWith(api));await page.clock.runFor(30100);await poll;await page.getByText(/Jelenleg elfogyott/u).waitFor();assert.equal(await page.locator('img').count(),0);assert.equal(await page.locator('code').count(),0);
  poll=page.waitForResponse(r=>r.url().endsWith(api));await page.clock.runFor(30100);await poll;await page.locator('[data-catalogue-grid]').waitFor({state:'hidden'});assert.match(await page.locator('[data-catalogue-status]').textContent(),/nem elérhető/u);assert.ok(calls.every(c=>c.method==='GET'&&!c.headers.authorization&&!c.headers.cookie));
 });
+
+test('viewer identity controls use same-origin status, optional normal forms and no token exposure or repeated provider request',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:375,height:812}}),origin='https://reward.test',prefix='/api/public/viewer/twitch/',calls=[];let authenticated=true;
+ await page.route('**/*',async route=>{
+  const req=route.request(),u=new URL(req.url());assert.equal(u.origin,origin);
+  if(u.pathname==='/community/rewards')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<aside data-viewer-login data-session="${prefix}session"><form data-viewer-start method="post" action="${prefix}start"><input type="hidden" name="confirm" value="true"><button>Belépés Twitch-csel</button></form><button data-viewer-check>Ellenőrzés</button><form hidden data-viewer-logout method="post" action="${prefix}logout"><input type="hidden" name="confirm" value="true"><button>Kijelentkezés</button></form><p data-viewer-message role="status"></p></aside>`});
+  if(u.pathname===prefix+'session'){calls.push([u.pathname,req.method()]);return route.fulfill({json:{ok:true,authenticated}});}
+  if(u.pathname===prefix+'logout'){calls.push([u.pathname,req.method(),req.postData()]);authenticated=false;return route.fulfill({status:303,headers:{Location:'/community/rewards'}});}
+  return route.fulfill({status:404});
+ });
+ await page.goto(origin+'/community/rewards');await page.addScriptTag({content:script,type:'module'});await page.getByText('Twitch-azonosítás sikeres.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Kijelentkezés'}).isVisible(),true);assert.equal(await page.getByRole('button',{name:'Belépés Twitch-csel'}).isVisible(),false);assert.equal(calls.length,1);
+ authenticated=false;await page.getByRole('button',{name:'Ellenőrzés'}).click();await page.getByText('Nincs megerősített nézői munkamenet.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Belépés Twitch-csel'}).isVisible(),true);assert.equal(await page.getByRole('button',{name:'Kijelentkezés'}).isVisible(),false);assert.equal(calls.length,2);
+ assert.equal(await page.locator('[data-viewer-start]').getAttribute('action'),prefix+'start');assert.equal(await page.locator('[data-viewer-start] input').getAttribute('value'),'true');
+});

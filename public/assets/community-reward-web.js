@@ -14,3 +14,15 @@ if(root){
  if(!apiPattern.test(api??'')||!coverPattern.test(coverBase??''))clear();else timer=setTimeout(poll,30000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stopped&&!busy){clearTimeout(timer);void poll();}});addEventListener('pagehide',()=>{stopped=true;clearTimeout(timer);},{once:true});
 }
+const viewer=document.querySelector('[data-viewer-login]');
+if(viewer){
+ const path=viewer.dataset.session,check=viewer.querySelector('[data-viewer-check]'),start=viewer.querySelector('[data-viewer-start]'),logout=viewer.querySelector('[data-viewer-logout]'),message=viewer.querySelector('[data-viewer-message]');
+ const allowed=/^(?:\/api\/public\/viewer\/twitch\/session|\/creator\/[a-z0-9]+(?:-[a-z0-9]+)*\/viewer-twitch-session)$/u.test(path??"");let busy=false,stopped=false;
+ const clear=()=>{logout.hidden=true;start.hidden=false;};
+ async function verify(){if(!allowed||busy||stopped||document.hidden)return;busy=true;check.disabled=true;const c=new AbortController(),timer=setTimeout(()=>c.abort(),7000);try{const r=await fetch(path,{credentials:"same-origin",cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",signal:c.signal});const v=await r.json();if(stopped||!r.ok||v?.ok!==true||typeof v.authenticated!=="boolean")throw Error();logout.hidden=!v.authenticated;start.hidden=v.authenticated;message.textContent=v.authenticated?"Twitch-azonosítás sikeres.":"Nincs megerősített nézői munkamenet.";}catch{clear();message.textContent="A Twitch-belépés nem ellenőrizhető.";}finally{clearTimeout(timer);busy=false;check.disabled=false;}}
+ check.disabled=!allowed;check.onclick=verify;
+ // One initial check, never periodic; server verifies only when a valid
+ // HttpOnly session cookie exists, and a per-session quota guards repeats.
+ if(allowed&&!document.hidden)void verify();
+ addEventListener("pagehide",()=>{stopped=true;clear();},{once:true});
+}

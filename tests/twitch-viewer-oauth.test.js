@@ -1,0 +1,17 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {viewerOAuthConfig,makeViewerOAuthAuthorizeUrl,validateViewerAccess,exchangeViewerOAuthCode} from '../src/core/twitch-viewer-oauth.ts';
+const origin='https://viewer.example.test',env={TWITCH_VIEWER_AUTH_READY:'enabled',TWITCH_VIEWER_CLIENT_ID:'viewer_client',TWITCH_VIEWER_CLIENT_SECRET:'fixture_client_secret_not_real',TWITCH_VIEWER_REDIRECTS:JSON.stringify([origin+'/api/public/viewer/twitch/callback']),TWITCH_CLIENT_ID:'creator_client'};
+const state='a'.repeat(43),nonce='b'.repeat(43),verifier='c'.repeat(43),c=viewerOAuthConfig(env,origin);
+test('viewer identity requires separate registered app, exact origin, state, nonce and PKCE without admin scope',async()=>{
+ assert.ok(c);assert.equal(viewerOAuthConfig({...env,TWITCH_VIEWER_AUTH_READY:undefined},origin),undefined);assert.equal(viewerOAuthConfig({...env,TWITCH_VIEWER_CLIENT_ID:'creator_client'},origin),undefined);assert.equal(viewerOAuthConfig(env,'https://foreign.example.test'),undefined);assert.equal(viewerOAuthConfig(env,origin+'/'),undefined);assert.equal(viewerOAuthConfig(env,'http://viewer.example.test'),undefined);
+ const url=new URL(await makeViewerOAuthAuthorizeUrl(c,state,nonce,verifier));assert.equal(url.origin,'https://id.twitch.tv');assert.equal(url.searchParams.get('scope'),'openid');assert.equal(url.searchParams.get('state'),state);assert.equal(url.searchParams.get('nonce'),nonce);assert.equal(url.searchParams.get('code_challenge_method'),'S256');assert.match(url.searchParams.get('code_challenge'),/^[a-zA-Z0-9_-]{43}$/);assert.equal(url.searchParams.has('client_secret'),false);
+ assert.equal(await makeViewerOAuthAuthorizeUrl(c,state,state,verifier),undefined);assert.equal(await makeViewerOAuthAuthorizeUrl({...c},state,nonce,verifier),undefined);
+});
+test('token exchange and provider validation allow only current exact own viewer; no refresh or identity claims projected',async()=>{
+ const calls=[];const fake=async (url,opt)=>{calls.push([url,opt]);return Response.json(url.endsWith('/token')?{access_token:'fixture_access',token_type:'bearer',expires_in:3600,refresh_token:'never_retained',id_token:'never_used'}:{client_id:'viewer_client',user_id:'300',login:'private',scopes:['openid'],expires_in:300});};
+ const x=await exchangeViewerOAuthCode(c,'example-code',verifier,fake);assert.deepEqual(x,{identity:{userId:'300',expiresIn:300},accessToken:'fixture_access',maxSessionSeconds:300});assert.equal(calls.length,2);assert.equal(calls[0][1].body.get('code_verifier'),verifier);assert.equal(calls[0][1].redirect,'manual');assert.equal(calls[1][1].headers.Authorization,'OAuth fixture_access');
+ for(const bad of [{client_id:'creator_client'},{user_id:'0'},{scopes:['openid','user:read:email']},{expires_in:0}])assert.equal(await validateViewerAccess(c,'fixture_access',async()=>Response.json({client_id:'viewer_client',user_id:'300',scopes:['openid'],expires_in:100,...bad})),undefined);
+ assert.equal(await validateViewerAccess(c,'fixture_access',async()=>new Response('revoked',{status:401})),undefined);assert.equal(await validateViewerAccess(c,'fixture_access',async()=>new Response(null,{status:302,headers:{Location:'https://wrong.test'}})),undefined);
+ let checked=0;const guard=async()=>++checked===1;const prior=calls.length;assert.equal(await exchangeViewerOAuthCode(c,'example-code',verifier,fake,guard),undefined);assert.equal(calls.length,prior+1);
+});
