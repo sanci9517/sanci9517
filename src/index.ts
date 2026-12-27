@@ -11,6 +11,7 @@ import { runScheduledManagedOperatorMaintenance } from "./core/twitch-managed-bo
 import { adminChatbotHistoryRoute } from "./routes/admin/chatbot-history";
 import { managedBotCommandRuntimeRoute, MANAGED_COMMAND_RUNTIME_ADMIN_PATH } from "./routes/admin/managed-bot-command-runtime";
 import { managedBotCommandDiagnosticsRoute, MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH } from "./routes/admin/managed-bot-command-diagnostics";
+import {communityQuotesRoute,QUOTE_LIBRARY_ADMIN_PATH} from "./routes/admin/community-quotes";
 import { namedCounterRoute, NAMED_COUNTER_ADMIN_PATH } from "./routes/admin/chatbot-named-counters";
 import { managedBotModerationDiagnosticsRoute, MANAGED_MODERATION_DIAGNOSTICS_ADMIN_PATH } from "./routes/admin/managed-bot-moderation-diagnostics";
 import { managedBotTimerRuntimeRoute, MANAGED_TIMER_RUNTIME_ADMIN_PATH } from "./routes/admin/managed-bot-timer-runtime";
@@ -221,6 +222,7 @@ export default {
     if(pathname==="/api/admin/chatbot/config-diff"||pathname==="/api/admin/chatbot/restore-active")return adminChatbotHistoryRoute(request,env,siteId,pathname.slice("/api/admin/chatbot/".length));
     if(pathname===MANAGED_COMMAND_RUNTIME_ADMIN_PATH)return managedBotCommandRuntimeRoute(request,env,siteId);
     if(pathname===MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH)return managedBotCommandDiagnosticsRoute(request,env,siteId);
+    if(pathname===QUOTE_LIBRARY_ADMIN_PATH)return communityQuotesRoute(request,env,siteId);
     if(pathname===NAMED_COUNTER_ADMIN_PATH)return namedCounterRoute(request,env,siteId);
     if(pathname===MANAGED_MODERATION_DIAGNOSTICS_ADMIN_PATH)return managedBotModerationDiagnosticsRoute(request,env,siteId);
     if(pathname===MANAGED_TIMER_RUNTIME_ADMIN_PATH)return managedBotTimerRuntimeRoute(request,env,siteId);

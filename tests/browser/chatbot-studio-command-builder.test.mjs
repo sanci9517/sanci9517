@@ -27,7 +27,7 @@ async function launch(t,options={}){
    return route.fulfill({status:500,json:{ok:false,error:"unexpected"}});
   }
   const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
-  if(!allowed.test(file)&&!["assets/admin-chatbot-named-counters.js","assets/admin-chatbot-named-counters.css"].includes(file))return route.fulfill({status:404});
+  if(!allowed.test(file)&&!["assets/admin-chatbot-named-counters.js","assets/admin-chatbot-named-counters.css","assets/admin-community-quote-library.js","assets/admin-community-quote-library.css"].includes(file))return route.fulfill({status:404});
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-commands-tab").click();return {page,calls,errors};
@@ -35,7 +35,7 @@ async function launch(t,options={}){
 test("variable picker inserts at remembered selection, keeps other commands untouched, and previews synthetic/live-only data",async t=>{
  const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
  const card=page.locator(".command-card").first(),reply=card.getByLabel("Válasz",{exact:true}),picker=card.locator(".command-variables");
- assert.equal(await page.locator("#named-counter-panel").count(),1);assert.equal(calls.includes("named-counters"),false);
+ assert.equal(await page.locator("#named-counter-panel").count(),1);assert.equal(await page.locator("#commands + [data-quote-library]").count(),1);assert.equal(calls.includes("named-counters"),false);
  await card.locator(".v3-command-open").click();await picker.locator("summary").click();assert.equal(await picker.getByLabel("Válaszba illeszthető adat").locator("option").count(),52);
  await reply.focus();await reply.evaluate(el=>el.setSelectionRange(6,9));await picker.getByRole("button",{name:"Beillesztés a kurzorhoz"}).click();
  assert.equal(await reply.inputValue(),"Szia, {{user.display_name}}!");assert.equal((await parse()).commands[0].template,"Szia, {{user.display_name}}!");assert.deepEqual((await parse()).commands[1],initial[1]);assert.match(await picker.locator(".command-variable-example").textContent(),/Szia, TesztNéző!/);

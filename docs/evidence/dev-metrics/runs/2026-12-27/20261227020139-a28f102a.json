@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227020139-a28f102a",
+  "task": "P2.1-community-quote-library-validation",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T02:01:39.145Z",
+  "finished_at": "2026-12-27T02:10:24.321Z",
+  "wall_seconds": 525,
+  "paused_seconds": 0,
+  "measured_seconds": 525,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "P2.1 shared Creator quote library source and final validation",
+  "evidence": [
+    "docs/evidence/2026-12-27-community-quote-library.md"
+  ],
+  "checks": "852 backend, 288 Helix, 38 extra, 46 Workerd, 181+5 Chromium, 170 WEB013, 22 plan, 396 trace PASS",
+  "started_revision": "6edc5b992ca06aa83f0d0ddf789ad1036f7b215f",
+  "finished_revision": "c5bc4712f6855c18a2a09575c50d1b99034cc616",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

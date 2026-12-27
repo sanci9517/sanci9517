@@ -7,7 +7,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url));
 test('0054, 0055, 0056, 0057, 0058, 0059, 0060 and 0061 stay exact hash-pinned applied manual and absent from review/automatic chains',()=>{
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  const names=['0054_twitch_managed_bot_registration.sql','0055_twitch_managed_bot_operator_grant.sql','0056_twitch_managed_bot_operator_oauth.sql','0057_twitch_managed_bot_registration_correlation.sql','0058_twitch_managed_chatbot_commands.sql','0059_twitch_managed_chatbot_timers.sql','0060_twitch_managed_registration_recovery.sql','0061_twitch_managed_registration_paired_recovery.sql'];
- assert.ok(review.every(x=>['0064_twitch_managed_chatbot_timer_activity_v2.sql','0065_twitch_managed_chatbot_loyalty.sql','0066_editor_site_template_library.sql','0067_twitch_managed_registration_reconnect_recovery.sql','0068_twitch_managed_global_send_budget.sql','0069_twitch_managed_operator_same_epoch_refresh.sql','0070_twitch_managed_viewer_rewards.sql','0071_twitch_managed_cost_command_escrow.sql','0072_twitch_managed_cost_hold_review.sql','0073_editor_component_revision_history.sql','0074_twitch_native_eventsub_correlation.sql','0076_media_rights_metadata.sql','0077_media_rights_lifecycle.sql','0078_media_asset_caption.sql','0080_chatbot_provider_power_events.sql','0081_twitch_managed_stream_receipts.sql','0082_chatbot_named_integer_counters.sql','0083_chatbot_named_counter_command_effects.sql','0084_chatbot_provider_ad_break.sql','0085_chatbot_provider_shoutouts.sql','0086_chatbot_provider_hype_progress.sql','0087_chatbot_provider_goals.sql'].includes(x.name)));
+ assert.ok(review.every(x=>['0064_twitch_managed_chatbot_timer_activity_v2.sql','0065_twitch_managed_chatbot_loyalty.sql','0066_editor_site_template_library.sql','0067_twitch_managed_registration_reconnect_recovery.sql','0068_twitch_managed_global_send_budget.sql','0069_twitch_managed_operator_same_epoch_refresh.sql','0070_twitch_managed_viewer_rewards.sql','0071_twitch_managed_cost_command_escrow.sql','0072_twitch_managed_cost_hold_review.sql','0073_editor_component_revision_history.sql','0074_twitch_native_eventsub_correlation.sql','0076_media_rights_metadata.sql','0077_media_rights_lifecycle.sql','0078_media_asset_caption.sql','0080_chatbot_provider_power_events.sql','0081_twitch_managed_stream_receipts.sql','0082_chatbot_named_integer_counters.sql','0083_chatbot_named_counter_command_effects.sql','0084_chatbot_provider_ad_break.sql','0085_chatbot_provider_shoutouts.sql','0086_chatbot_provider_hype_progress.sql','0087_chatbot_provider_goals.sql','0088_community_quote_library.sql'].includes(x.name)));
  const entries=manual.filter(x=>names.includes(x.name));assert.deepEqual(entries.map(x=>x.name),names);
  for(const entry of entries){
   assert.equal(entry.path,'scripts/pending/'+entry.name);
@@ -149,4 +149,15 @@ test("0087 Creator Goal observation remains additive review-only and absent from
  assert.ok(!manual.some(x=>x.name===name));
  assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(name));
  assert.doesNotMatch(read(path).toString(),/\bDROP\s|ALTER\s+TABLE|INSERT\s+INTO/i);
+});
+
+test("0088 quote library and quota stay hash-pinned review-only and readiness absent",()=>{
+ const name="0088_community_quote_library.sql",path="scripts/pending/"+name,sql=read(path).toString();
+ const review=JSON.parse(read("scripts/d1/review-only-candidates.json")),manual=JSON.parse(read("scripts/d1/manual-migrations.json"));
+ assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash("sha256").update(read(path)).digest("hex")});
+ assert.ok(!manual.some(x=>x.name===name));
+ assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(name));
+ assert.equal((sql.match(/DELETE FROM community_quote_quota WHERE[^;]*;/g)||[]).length,2);
+ assert.doesNotMatch(sql.replace(/DELETE FROM community_quote_quota WHERE[^;]*;/g,""),/\bDROP\s|ALTER\s+TABLE|DELETE\s+FROM|TRUNCATE/i);
+ assert.ok(!Object.hasOwn(JSON.parse(read("wrangler.jsonc")).vars,"CREATOR_QUOTE_LIBRARY_READY"));
 });
