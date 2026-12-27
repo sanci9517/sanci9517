@@ -63,5 +63,10 @@
     "name": "0094_community_reward_web_grants.sql",
     "path": "scripts/pending/0094_community_reward_web_grants.sql",
     "sha256": "05dd09876a96005e3b65a0070265787e276dcdf994e570e441172dd2829a7121"
+  },
+  {
+    "name": "0095_community_reward_web_covers.sql",
+    "path": "scripts/pending/0095_community_reward_web_covers.sql",
+    "sha256": "9536d59c331ee9a1372587d91917c23e11f5087be8f3b1d4bd2181635b847b1d"
   }
 ]

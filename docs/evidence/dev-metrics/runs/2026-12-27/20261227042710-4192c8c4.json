@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227042710-4192c8c4",
+  "task": "BR09-public-reward-cover-live-catalogue",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T04:27:10.663Z",
+  "finished_at": "2026-12-27T04:42:19.047Z",
+  "wall_seconds": 908,
+  "paused_seconds": 0,
+  "measured_seconds": 908,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR09 rights-bound reward covers; exact local full validation PASS",
+  "evidence": [
+    "docs/evidence/2026-12-27-community-reward-web-covers.md"
+  ],
+  "checks": "plan22,trace396,typecheck,backend873,helix288,extra38,WEB013-170,Chromium203,Workerd53,Wrangler dry-run",
+  "started_revision": "5f555a9f983347f1246e723a47dad247aa778458",
+  "finished_revision": "4c0d0decbd56e502736e59b737552ab620ab485d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

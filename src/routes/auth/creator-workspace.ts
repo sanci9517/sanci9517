@@ -753,7 +753,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
    if(!site)return unavailable();
    return publicPointDropRoute(request,env,site.id,{creatorSlug:publicDrop[1]});
   }
-  const publicRewardShop=path.match(/^\/creator\/([a-z0-9-]+)\/(published-reward-shop|reward-shop)$/);
+  const publicRewardShop=path.match(/^\/creator\/([a-z0-9-]+)\/(published-reward-shop|reward-shop|reward-cover\/[A-Za-z0-9][A-Za-z0-9_-]{0,79})$/);
   if(publicRewardShop&&handle(publicRewardShop[1])){
    const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicRewardShop[1]).first<{id:string}>();
    if(!site)return unavailable();
