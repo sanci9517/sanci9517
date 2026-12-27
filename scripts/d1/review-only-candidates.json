@@ -23,5 +23,10 @@
     "name": "0086_chatbot_provider_hype_progress.sql",
     "path": "scripts/pending/0086_chatbot_provider_hype_progress.sql",
     "sha256": "7bd19d415349e619eeebdb1e16f03d5cadfbc87283f2d9674e1a7b72a0f25e1f"
+  },
+  {
+    "name": "0087_chatbot_provider_goals.sql",
+    "path": "scripts/pending/0087_chatbot_provider_goals.sql",
+    "sha256": "e5a937d259c34ff6f0568677ad288c892e896af7bf6cfb3fdd666b38c3c4a0d3"
   }
 ]

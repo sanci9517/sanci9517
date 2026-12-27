@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227015337-4811fd6a",
+  "task": "INT-011",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T01:53:37.809Z",
+  "finished_at": "2026-12-27T01:59:20.939Z",
+  "wall_seconds": 343,
+  "paused_seconds": 0,
+  "measured_seconds": 343,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "INT-011 three signed Creator Goal observations source and isolated validation",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-creator-goals.md"
+  ],
+  "checks": "849 backend, 288 Helix, 143 additional, 45 Workerd, 180+5 Chromium, 170 WEB013, types, trace, plan PASS",
+  "started_revision": "45d0b4ceeedfa07d409c03a7c57608c843b46ac4",
+  "finished_revision": "c51039e77c87be10d2c656af9806204b2b2040c9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

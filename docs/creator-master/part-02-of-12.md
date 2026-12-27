@@ -1480,9 +1480,9 @@ A [hivatalos EventSub reference](https://dev.twitch.tv/docs/eventsub/reference/)
 | **Extension** | | | |
 | Extension Bits Transaction Create | [ ] | OPEN | Külön opt-in: app/developer jogosultság |
 | **Goal** | | | |
-| Goal Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
-| Goal End | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
-| Goal Progress | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Goal Begin | [x] | v1 / F | 0087 review-only signed aggregate goal observation, exact own grant and receipt; no goal write. [Evidence](../evidence/2026-12-27-chatbot-creator-goals.md). Production/managed acceptance OPEN |
+| Goal End | [x] | v1 / F | 0087 review-only signed aggregate goal observation, exact own grant and receipt; no goal write. [Evidence](../evidence/2026-12-27-chatbot-creator-goals.md). Production/managed acceptance OPEN |
+| Goal Progress | [x] | v1 / F | 0087 review-only signed aggregate goal observation, exact own grant and receipt; no goal write. [Evidence](../evidence/2026-12-27-chatbot-creator-goals.md). Production/managed acceptance OPEN |
 | **Guest Star** | | | |
 | Channel Guest Star Guest Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
 | Channel Guest Star Session Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
