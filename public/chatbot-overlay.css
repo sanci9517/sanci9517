@@ -25,9 +25,11 @@ strong{font-size:clamp(19px,4.7vw,28px);line-height:1.2}
 /* A poll can coexist with queue, quiz, point-drop and giveaway cards.
    Only multi-widget canvases switch to collision-free flow; solo overlays
    retain the established anchor positions and alert rendering. */
-body:has(#poll-state:not([hidden])):has(aside:not(#poll-state):not([hidden])){
+:is(body:has(:is(#poll-state,#media-obs-state):not([hidden])):has(aside:not(#poll-state):not(#media-obs-state):not([hidden])),body:has(#poll-state:not([hidden])):has(#media-obs-state:not([hidden]))){
  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;align-content:start;align-items:start;box-sizing:border-box;padding:2%;min-height:100vh;max-height:100vh;overflow-y:auto
 }
-body:has(#poll-state:not([hidden])):has(aside:not(#poll-state):not([hidden]))>aside:not([hidden]),
-body:has(#poll-state:not([hidden])):has(aside:not(#poll-state):not([hidden]))>main:not([hidden]){position:relative;inset:auto;min-width:0;width:100%;max-width:100%;margin:0;box-sizing:border-box}
-@media(max-width:600px){body:has(#poll-state:not([hidden])):has(aside:not(#poll-state):not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:2%}body:has(#poll-state:not([hidden])):has(aside:not(#poll-state):not([hidden]))>aside{font-size:clamp(12px,3vw,15px);padding:8px;overflow-wrap:anywhere}body:has(#poll-state:not([hidden])):has(aside:not(#poll-state):not([hidden]))>main:not([hidden]){grid-column:1/-1}}
+:is(body:has(:is(#poll-state,#media-obs-state):not([hidden])):has(aside:not(#poll-state):not(#media-obs-state):not([hidden])),body:has(#poll-state:not([hidden])):has(#media-obs-state:not([hidden])))>aside:not([hidden]),
+:is(body:has(:is(#poll-state,#media-obs-state):not([hidden])):has(aside:not(#poll-state):not(#media-obs-state):not([hidden])),body:has(#poll-state:not([hidden])):has(#media-obs-state:not([hidden])))>main:not([hidden]){position:relative;inset:auto;min-width:0;width:100%;max-width:100%;margin:0;box-sizing:border-box}
+@media(max-width:600px){:is(body:has(:is(#poll-state,#media-obs-state):not([hidden])):has(aside:not(#poll-state):not(#media-obs-state):not([hidden])),body:has(#poll-state:not([hidden])):has(#media-obs-state:not([hidden]))){grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:2%}:is(body:has(:is(#poll-state,#media-obs-state):not([hidden])):has(aside:not(#poll-state):not(#media-obs-state):not([hidden])),body:has(#poll-state:not([hidden])):has(#media-obs-state:not([hidden])))>aside{font-size:clamp(12px,3vw,15px);padding:8px;overflow-wrap:anywhere}:is(body:has(:is(#poll-state,#media-obs-state):not([hidden])):has(aside:not(#poll-state):not(#media-obs-state):not([hidden])),body:has(#poll-state:not([hidden])):has(#media-obs-state:not([hidden])))>main:not([hidden]){grid-column:1/-1}}
+
+#media-obs-state{position:fixed;right:2%;bottom:3%;max-width:96%;box-sizing:border-box;background:#17161bef;border:2px solid #8bd1ff;border-radius:12px;padding:12px 16px;color:#fff;font:650 clamp(14px,2vw,24px)/1.35 system-ui,sans-serif;pointer-events:none;overflow-wrap:anywhere}#media-obs-state[hidden]{display:none}

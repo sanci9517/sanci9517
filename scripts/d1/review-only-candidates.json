@@ -183,5 +183,25 @@
     "name": "0118_community_media_request_reviews.sql",
     "path": "scripts/pending/0118_community_media_request_reviews.sql",
     "sha256": "b85cd242c108bc8ae0010e7aadc055a4affd228d82582adf3032527837078990"
+  },
+  {
+    "name": "0119_community_media_playback_grants.sql",
+    "path": "scripts/pending/0119_community_media_playback_grants.sql",
+    "sha256": "0f451de89834ba37d4734a418044ba9ce7c7069204078cccbec6a5c132683813"
+  },
+  {
+    "name": "0120_community_media_playback_usage.sql",
+    "path": "scripts/pending/0120_community_media_playback_usage.sql",
+    "sha256": "303ecedc65d23e2992e19d88440b2ca91b844eed98e0cf5de09e46421fae7a6a"
+  },
+  {
+    "name": "0121_community_media_obs_grants.sql",
+    "path": "scripts/pending/0121_community_media_obs_grants.sql",
+    "sha256": "c9e1274fd91cfed114dd57a9b0b8eb72f69968f8b419438406b1d98b3d6c63b8"
+  },
+  {
+    "name": "0122_community_media_obs_transport.sql",
+    "path": "scripts/pending/0122_community_media_obs_transport.sql",
+    "sha256": "a788e456eb18290f52c7e0f90e9625c2e7ec537a7f326df08e2f56fbf2bbdb75"
   }
 ]

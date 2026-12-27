@@ -20,7 +20,7 @@ const profile=[
  ["index","community_media_review_site_time","c4a2b9965328c771a0fc12a5ca4c241c3cf61774e803c293e177363ad093b851"]
 ] as const;
 const hashText=async(v:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v))),b=>b.toString(16).padStart(2,"0")).join("");
-async function schemas(env:Env){
+export async function readMediaReviewSchemas(env:Env){
  try{const base=await readMediaRequestSchemas(env);if(!base)return null;const r=await env.DB.prepare("SELECT type,name,sql FROM sqlite_master WHERE name IN (?,?,?,?,?,?) ORDER BY name").bind(...profile.map(x=>x[1])).all<QuizSchemaObject>();if(r.results.length!==profile.length)return null;
  for(let i=0;i<profile.length;i++){const p=profile[i],s=r.results[i];if(s.type!==p[0]||s.name!==p[1]||typeof s.sql!=="string"||await hashText(s.sql.trim().replace(/\s+/gu," ").replace(" IF NOT EXISTS",""))!==p[2])return null;}return [...base,...r.results];}catch{return null;}
 }
@@ -34,7 +34,7 @@ function project(r:Row,now:number){
 }
 export async function readMediaReviews(env:Env,site:string,actor:ManagedLifecycleActor,now=Date.now()){
  if(!mediaReviewReady(env,site))return {code:"disabled"};if(!actor.host||!actor.userId||!actor.sessionHash)return {code:"authorization_changed"};
- try{const s=await schemas(env);if(!s)return {code:"schema_unavailable"};const f=managedLifecycleRequestFence(env,site,actor,now),sf=sfence(s);
+ try{const s=await readMediaReviewSchemas(env);if(!s)return {code:"schema_unavailable"};const f=managedLifecycleRequestFence(env,site,actor,now),sf=sfence(s);
  const q=await env.DB.prepare(rowSelect+` WHERE r.site_id=? AND ${f.sql} AND ${sf.sql} ORDER BY (v.state IS NULL AND r.expires_at_ms>?) DESC,(v.state='approved' AND r.expires_at_ms>?) DESC,r.recorded_at_ms,r.request_id LIMIT 100`).bind(day(now),site,...f.values,...sf.args,now,now).all<Row>();const rows=q.results.map(r=>project(r,now));if(rows.some(r=>r===null))return {code:"storage_unavailable"};return {code:"ok",requests:rows};
  }catch{return {code:"storage_unavailable"};}
 }
@@ -45,7 +45,7 @@ function assetQuery(env:Env,site:string,actor:ManagedLifecycleActor,id:string,no
 }
 export async function mutateMediaReview(env:Env,site:string,actor:ManagedLifecycleActor,a:MediaReviewAction,now=Date.now()){
  if(!mediaReviewReady(env,site))return {code:"disabled"};if(!actor.host||!actor.userId||actor.userId.length>128||!actor.sessionHash||!validMediaReviewAction(a)||!integer(now,0,Number.MAX_SAFE_INTEGER))return {code:"invalid"};
- try{const s=await schemas(env);if(!s)return {code:"schema_unavailable"};let exact={sql:"1",args:[] as readonly unknown[]};
+ try{const s=await readMediaReviewSchemas(env);if(!s)return {code:"schema_unavailable"};let exact={sql:"1",args:[] as readonly unknown[]};
  if(a.action==="approve"){const q=assetQuery(env,site,actor,a.requestId,now,s),m=await env.DB.prepare(q.sql).bind(...q.args).first<ExactAsset>();if(!m||!validOwnMedia(m,site,now)||await mediaRightsHash(m)!==m.rights_hash)return {code:"conflict"};
  const obj=await env.MEDIA.head(m.bound_key);if(!obj||obj.etag!==m.object_etag||obj.size!==m.size_bytes||obj.httpMetadata?.contentType!==m.mime_type)return {code:"conflict"};
  const commit=Date.now();if(commit<now||commit>=m.expires_at_ms||!mediaReviewReady(env,site))return {code:"conflict"};now=commit;const fresh=assetQuery(env,site,actor,a.requestId,now,s);const keys=["asset_id","object_key","mime_type","size_bytes","original_name","rights_consent_status","rights_expires_on","source_url","license","rights_holder","bound_key","object_etag","rights_hash","catalog_version","expires_at_ms","channel_id"] as const satisfies readonly(keyof ExactAsset)[];

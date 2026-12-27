@@ -230,6 +230,9 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     v.options.forEach((op,i)=>{const li=document.createElement("li");li.textContent=String.fromCharCode(65+i)+": "+op+(v.mode==="results"?" · "+v.counts[i]:"");list.append(li);});
     pollState.append(title,list,clock);pollState.hidden=false;const received=performance.now(),tick=()=>{const elapsed=performance.now()-received;if(elapsed>=v.validForMs){clearPoll();return;}clock.textContent=v.voteCount+" szavazat"+(v.mode==="question"?" · "+Math.ceil(Math.max(0,v.remainingMs-elapsed)/1000)+" mp":"");};tick();pollDisplayTimer=setInterval(tick,250);
   }
+  const mediaOBSState=document.getElementById("media-obs-state");let mediaOBSTimer=0;
+  function clearMediaOBS(){clearTimeout(mediaOBSTimer);mediaOBSTimer=0;if(mediaOBSState){mediaOBSState.hidden=true;mediaOBSState.replaceChildren();}}
+  function renderMediaOBS(v){clearMediaOBS();if(!mediaOBSState||!isRecord(v)||!integer(v.version,1,1000)||!integer(v.expiresInMs,1,15000))return;if(v.state==="prepared"&&Object.keys(v).length===3)mediaOBSState.textContent="Saját média előkészítve";else if(["playing","paused"].includes(v.state)&&Object.keys(v).length===7&&integer(v.transportVersion,1,1000)&&integer(v.positionMs,0,600000)&&integer(v.volume,0,100)&&["audio","video"].includes(v.mediaKind))mediaOBSState.textContent=v.state==="playing"?"Saját média · indítás kért":"Saját média · szünet kért";else return;mediaOBSState.hidden=false;mediaOBSTimer=setTimeout(clearMediaOBS,v.expiresInMs);}
   const giveawayResult=document.getElementById("giveaway-result-state");let giveawayTimer=0;
   function clearGiveawayResult(){clearTimeout(giveawayTimer);giveawayTimer=0;if(giveawayResult){giveawayResult.hidden=true;giveawayResult.replaceChildren();}}
   function renderGiveawayResult(v){
@@ -237,7 +240,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     const title=document.createElement("strong"),line=document.createElement("span");title.textContent=v.title;line.textContent=v.drawNumber+". húzás · "+v.eligibleCount+" jelentkező · "+v.remainingCount+" még nem kiválasztott";giveawayResult.append(title,line);giveawayResult.hidden=false;giveawayTimer=setTimeout(clearGiveawayResult,v.validForMs);
   }
   function stop() {
-    stopped = true; clearTimeout(pollTimer); queue.length = 0; finish();clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearGiveawayResult();
+    stopped = true; clearTimeout(pollTimer); queue.length = 0; finish();clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearMediaOBS();clearGiveawayResult();
     if (audio) { try { void audio.close().catch(() => {}); } catch {} audio = null; }
   }
   async function poll() {
@@ -255,7 +258,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
         if (stopped) return;
         if ([401, 403, 404, 410].includes(result.status)) { stop(); return; }
         if (result.status === 429) {
-          clearPointDrop();clearQuiz();clearPoll();clearGiveawayResult();
+          clearPointDrop();clearQuiz();clearPoll();clearMediaOBS();clearGiveawayResult();
           const retry = Number(result.headers.get("Retry-After"));
           delay = integer(retry, 1, 120) ? Math.min(120000, Math.max(3000, retry * 1000)) : 10000;
           failures = 0;
@@ -269,6 +272,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
           if(Object.hasOwn(body,"pointDrop"))renderPointDrop(body.pointDrop);
           if(Object.hasOwn(body,"quiz"))renderQuiz(body.quiz);
           if(Object.hasOwn(body,"poll"))renderPoll(body.poll);
+          if(Object.hasOwn(body,"mediaOBS"))renderMediaOBS(body.mediaOBS);
           if(Object.hasOwn(body,"giveawayResult"))renderGiveawayResult(body.giveawayResult);
           receive(body.events);
           failures = 0;
@@ -277,7 +281,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
         }
       } finally { clearTimeout(timeout); }
     } catch {
-      clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearGiveawayResult();failures++;
+      clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearMediaOBS();clearGiveawayResult();failures++;
       delay = Math.min(60000, 3000 * 2 ** Math.min(failures, 5));
     }
     if (!stopped) pollTimer = setTimeout(poll, delay);

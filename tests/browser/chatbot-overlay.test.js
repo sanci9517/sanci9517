@@ -295,3 +295,19 @@ test("OBS simultaneous poll and community widgets are collision-free at desktop 
  }
  assert.deepEqual(errors,[]);
 });
+
+test("OBS media preparation only shows bounded status, no native player; expiry and revoke clear",async t=>{
+ const {page,errors,calls,navigate,respond}=await browserFixture(t);await page.clock.install({time:new Date()});
+ const q={state:"prepared",version:1,expiresInMs:9000};respond(async n=>({status:200,json:{...payload([]),...(n===1?{mediaOBS:q}:n===2?{}:n===3?{mediaOBS:{...q,token:"private"}}:n===4?{mediaOBS:{...q,expiresInMs:1000}}:{mediaOBS:null})}}));
+ await navigate();const card=page.locator("#media-obs-state");await card.waitFor({state:"visible"});assert.equal(await card.textContent(),"Saját média előkészítve");assert.equal(await page.locator("audio,video").count(),0);
+ const poll=async(ms)=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(ms);await wait;};
+ await poll(3100);assert.ok(await card.isVisible());await poll(3100);await card.waitFor({state:"hidden"});await poll(3100);await card.waitFor({state:"visible"});await page.clock.runFor(1300);assert.equal(await card.isVisible(),false);assert.ok(calls.every(c=>c.method==="GET"&&c.headers.authorization==="Bearer "+token));assert.deepEqual(errors,[]);
+});
+
+test("OBS desired transport status is separate from actual playback and expires",async t=>{
+ const {page,errors,calls,navigate,respond}=await browserFixture(t);await page.clock.install({time:new Date()});
+ const q={state:"playing",version:1,transportVersion:1,positionMs:0,volume:35,mediaKind:"audio",expiresInMs:7000};respond(async n=>({status:200,json:{...payload([]),...(n===1?{mediaOBS:q}:n===2?{mediaOBS:{...q,state:"paused",transportVersion:2}}:n===3?{mediaOBS:{...q,private:"forbidden"}}:{mediaOBS:null})}}));
+ await navigate();const card=page.locator("#media-obs-state");await card.waitFor({state:"visible"});assert.equal(await card.textContent(),"Saját média · indítás kért");assert.equal(await page.locator("audio,video").count(),0);
+ const poll=async(ms)=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(ms);await wait;};
+ await poll(3100);assert.equal(await card.textContent(),"Saját média · szünet kért");await poll(3100);await card.waitFor({state:"hidden"});assert.deepEqual(errors,[]);
+});
