@@ -1,3 +1,4 @@
+import {maybeClaimPointDrop} from "./community-point-drop-runtime";
 import {quoteCommandReady,quoteCommandTarget,readQuoteCommandEvidence,quoteCommandEvidenceValid} from "./chatbot-quote-command-context";
 import {counterMutationTarget,namedCounterMutationFlag,readCounterMutationProof} from "./chatbot-counter-command-mutation";
 import {namedCounterCommandReady,namedCounterCommandTarget,namedCounterCommandEvidenceValid,readNamedCounterCommandEvidence} from "./chatbot-counter-command-context";
@@ -105,6 +106,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   if(env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled"){
     try{await recordManagedTimerActivity(env,active,event,deliveryId,actualNow());}catch{/* Activity observation must never block command handling. */}
   }
+  if(env.TWITCH_MANAGED_BOT_POINT_DROP_READY==="enabled"){try{const drop=await maybeClaimPointDrop(env,active,event,deliveryId,actualNow());if(drop.handled)return blocked("ignored");}catch{return blocked("storage_unavailable");}}
   if(active.loyalty&&managedLoyaltyReady(env)){
     try{await awardManagedBotLoyaltyActivity(env,active,event,deliveryId,actualNow());}catch{/* Point earning must never block command handling. */}
   }
