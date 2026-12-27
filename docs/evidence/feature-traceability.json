@@ -750,7 +750,7 @@
     "tests/browser/chatbot-media-request-catalog.test.mjs": "4ebf5e271ed4c01010942c5b5cdd3f5bf03842e3a7b622dd583bdb0ff2fb0a80",
     "tests/browser/chatbot-media-request-review.test.mjs": "94793c3a8418daebedff9ab3cf61f4dcb0e9cf4dc365a7ec30627e4891fc5fce",
     "tests/browser/chatbot-media-transport.test.mjs": "38e7765293217b31d5564058b3b2eaffe6189de974493d4320c40d2f7c40dc01",
-    "tests/browser/chatbot-overlay.test.js": "6bdf2704107c1571731ea9987ba221633c2ce4417412a0e4c5c79f15f33fdec7",
+    "tests/browser/chatbot-overlay.test.js": "1ffe00d81b538d661228a2af4e820a9966e752183ce175519415e0592b73d617",
     "tests/browser/chatbot-poll-drafts.test.mjs": "f3d53ffcbed101a1359bb71575dfc3b2ce26deaef3e5e6b29b88a55dba7e763d",
     "tests/browser/chatbot-poll-public.test.mjs": "e2540dbb47cfefccaec2be4f376cff79d6a37b21a0a82be0293f77003472c0f1",
     "tests/browser/chatbot-poll-sessions.test.mjs": "774a5e55d20615b867fc156790e5d4d9c05ad00390400827a762095628f09b2e",

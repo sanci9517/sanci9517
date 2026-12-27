@@ -349,7 +349,10 @@ test("OBS media malformed stream is not retried on repeated or volume-only snaps
 
 
 test("OBS browser observations are separately ready, native-event driven, exact and stopped on withdrawal",async t=>{
- const {page,errors,others,reportCalls,navigate,respond,respondMedia}=await browserFixture(t);await page.clock.install({time:new Date()});
+ const {page,errors,others,reportCalls,navigate,respond,respondMedia}=await browserFixture(t);
+ // Explicit polling steps must own the observation clock; real CI wall
+ // time between three 3.1s poll steps must not consume the 12s heartbeat.
+ const now=Date.now();await page.clock.install({time:new Date(now)});await page.clock.pauseAt(new Date(now+1000));
  const wav=Buffer.alloc(44+16000*2);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(wav.length-44,40);
  await page.addInitScript(()=>{HTMLMediaElement.prototype.play=function(){this.dispatchEvent(new Event('playing'));return Promise.resolve()};HTMLMediaElement.prototype.pause=function(){this.dispatchEvent(new Event('pause'))};});respondMedia(async()=>({status:200,body:wav,headers:{"Content-Type":"audio/wav","Content-Length":String(wav.length)}}));
  const q={state:"playing",version:1,transportVersion:1,positionMs:0,volume:35,mediaKind:"audio",expiresInMs:7000,streamReady:true,action:"start",reportReady:true};
