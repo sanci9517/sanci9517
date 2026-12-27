@@ -48,5 +48,10 @@
     "name": "0091_community_point_drop_overlay_grants.sql",
     "path": "scripts/pending/0091_community_point_drop_overlay_grants.sql",
     "sha256": "3b52cfc00b2b917de84f67b52969dd34cfabdde59e352f2439730b5fa200f687"
+  },
+  {
+    "name": "0092_community_point_drop_public_grants.sql",
+    "path": "scripts/pending/0092_community_point_drop_public_grants.sql",
+    "sha256": "733e87819173f21fab2ec03ae1301af4c2d69cc1a655eea0ab73cc1052870bc2"
   }
 ]

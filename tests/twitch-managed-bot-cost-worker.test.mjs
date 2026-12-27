@@ -1212,25 +1212,25 @@ test('BR08 point-drop draft actual Worker: two creators, original connection, ex
 });
 
 test('BR08 actual signed managed point drop: two Creator sessions, one eligible account once, quota and expiry, explicit stop, no chat send',{skip:!bundle,timeout:60000},async t=>{
- const [a,b]=tenants,calls=[],sends=[];
- const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,CREATOR_POINT_DROP_DRAFT_READY:'enabled',TWITCH_MANAGED_BOT_POINT_DROP_READY:'enabled',TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY:'enabled'},outboundService:async request=>{const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+ const dropTenants=[{...tenants[0]},{...tenants[1],site:"creator_public_b"}],[a,b]=dropTenants,calls=[],sends=[];
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,CREATOR_POINT_DROP_DRAFT_READY:'enabled',TWITCH_MANAGED_BOT_POINT_DROP_READY:'enabled',TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY:'enabled',TWITCH_MANAGED_BOT_POINT_DROP_PUBLIC_READY:'enabled',CREATOR_SIGNUP_ORIGIN:origin,SITE_HOST_BINDINGS:JSON.stringify({'cost-a.test':'site-default','cost-b.test':'creator_public_b'})},outboundService:async request=>{const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
   if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
    if(auth==='OAuth operator_access')return Response.json(operator);
-   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+   const tenant=dropTenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
   }
   if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
-  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'){const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});}
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'){const tenant=dropTenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});}
   if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'){sends.push(await request.json());return Response.json({data:[{is_sent:true,message_id:'unexpected',drop_reason:null}]});}
   return new Response('Unexpected provider request',{status:500});
  },serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
- t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);await execute(db,migration('0089_community_point_drop_drafts'));await execute(db,migration('0090_community_point_drop_sessions'));await execute(db,migration('0091_community_point_drop_overlay_grants'));await execute(db,migration('0049_chatbot_overlay_alerts'));await execute(db,"CREATE TABLE IF NOT EXISTS site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,PRIMARY KEY(site_id,key));");
- const tokens=new Map();for(const tenant of tenants){const token=await createChatbotOverlayToken();tokens.set(tenant.site,token.token);await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,token.tokenHash,token.expiresAtMs).run();}
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db,candidates,dropTenants);await execute(db,"ALTER TABLE sites ADD COLUMN slug TEXT; CREATE TABLE audit_log(entity_id TEXT,action TEXT); UPDATE sites SET slug='public-b' WHERE id='creator_public_b'; INSERT INTO audit_log VALUES('creator_public_b','creator.register');");await execute(db,migration('0089_community_point_drop_drafts'));await execute(db,migration('0090_community_point_drop_sessions'));await execute(db,migration('0091_community_point_drop_overlay_grants'));await execute(db,migration('0092_community_point_drop_public_grants'));await execute(db,migration('0049_chatbot_overlay_alerts'));await execute(db,"CREATE TABLE IF NOT EXISTS site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,PRIMARY KEY(site_id,key));");
+ const tokens=new Map();for(const tenant of dropTenants){const token=await createChatbotOverlayToken();tokens.set(tenant.site,token.token);await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,token.tokenHash,token.expiresAtMs).run();}
  const obs=async(tenant,token=tokens.get(tenant.site),status=200)=>{await db.prepare("UPDATE chatbot_overlay_tokens SET rate_window_start_ms=0,rate_count=0 WHERE site_id=?").bind(tenant.site).run();return responseJson(await mf.dispatchFetch(tenant.origin+"/api/public/chatbot-overlay",{headers:{Authorization:"Bearer "+token}}),status);};
  const route=(tenant,kind,action)=>mf.dispatchFetch(tenant.origin+'/api/admin/community/point-drop-'+kind,{method:action===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+tenant.token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(action===undefined?{}:{body:JSON.stringify(action)}),redirect:'manual'});
  const draftId=randomUUID(),sessionId=randomUUID();
  const plan={title:'Virtual drop',claimTrigger:'ponteso',amount:3,durationSeconds:120,maxClaims:2,audience:'subscriber',scheduledAtMs:null};
  const views=new Map();
- for(const tenant of tenants){
+ for(const tenant of dropTenants){
   assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0}))).active,true);
   const d=await responseJson(await route(tenant,'drafts'));assert.match(d.context,/^[a-f0-9]{64}$/u);
   const created=(await responseJson(await route(tenant,'drafts',{confirm:true,context:d.context,operation:'create',dropId:draftId,expectedRevision:0,requestId:randomUUID(),plan:{...plan,maxClaims:tenant===a?2:3}}))).draft;assert.equal(created.revision,1);
@@ -1241,14 +1241,28 @@ test('BR08 actual signed managed point drop: two Creator sessions, one eligible 
  // No OBS projection before separate consent; both tokens are site-bound.
  assert.equal((await obs(a)).pointDrop,null);assert.equal((await obs(b)).pointDrop,null);
  assert.equal((await obs(b,tokens.get(a.site),404)).code,"OVERLAY_NOT_AVAILABLE");
+ const api='/api/public/point-drop/v1',pub=(tenant,options={})=>mf.dispatchFetch(tenant.origin+api,options);
+ assert.equal((await pub(a)).status,404);assert.equal((await pub(b)).status,404);
  const overlayAction=(tenant,operation,revision=1)=>({confirm:true,context:views.get(tenant.site).s.context,operation,sessionId,requestId:randomUUID(),expectedSessionRevision:revision});
  assert.equal((await route(a,'sessions',overlayAction(b,'showOverlay'))).status,403);
  assert.equal((await responseJson(await route(a,'sessions',overlayAction(a,'showOverlay')))).session.overlayState,'visible');
  assert.equal((await route(a,'sessions',overlayAction(a,'showOverlay'))).status,409);
  const first=(await obs(a)).pointDrop;assert.deepEqual(Object.keys(first).sort(),['amount','audience','claimed','command','maxClaims','remainingMs']);assert.equal(first.command,'!ponteso');assert.equal(first.claimed,0);assert.equal(first.amount,3);assert.ok(first.remainingMs>0&&first.remainingMs<=120000);
- assert.equal((await obs(b)).pointDrop,null);
+ assert.equal((await obs(b)).pointDrop,null);assert.equal((await pub(a)).status,404);
+ // OBS consent alone is not public publication. Separate explicit action,
+ // same tenant scope; neither title nor identifiers nor private data escape.
+ assert.equal((await route(a,'sessions',overlayAction(b,'showPublic'))).status,403);
+ assert.equal((await responseJson(await route(a,'sessions',overlayAction(a,'showPublic')))).session.publicState,'visible');assert.equal((await route(a,'sessions',overlayAction(a,'showPublic'))).status,409);
+ const beforePublicCalls=calls.length,pa=await responseJson(await pub(a));assert.deepEqual(Object.keys(pa.data).sort(),['amount','audience','claimed','command','maxClaims','remainingMs']);assert.equal(pa.data.maxClaims,2);assert.equal(pa.data.command,'!ponteso');assert.equal((await pub(b)).status,404);
+ const publicHtml=await mf.dispatchFetch(a.origin+'/community/point-drop');assert.equal(publicHtml.status,200);assert.match(publicHtml.headers.get('Content-Security-Policy'),/default-src 'none'/);assert.match(publicHtml.headers.get('Cache-Control'),/no-store/);const body=await publicHtml.text();assert.match(body,/!ponteso/);assert.doesNotMatch(body,/Virtual drop|admin-a|site-default/);assert.equal(calls.length,beforePublicCalls);
+ assert.equal((await mf.dispatchFetch(a.origin+api+'?siteId='+b.site)).status,404);assert.equal((await pub(a,{method:'POST'})).status,405);assert.equal((await mf.dispatchFetch('https://forged.test'+api)).status,421);
+ assert.equal((await responseJson(await route(b,'sessions',overlayAction(b,'showPublic')))).session.publicState,'visible');assert.equal((await responseJson(await pub(b))).data.maxClaims,3);
+ assert.equal((await responseJson(await mf.dispatchFetch(a.origin+'/creator/public-b/published-point-drop'))).data.maxClaims,3);
+ assert.equal((await mf.dispatchFetch(a.origin+'/creator/public-b/point-drop')).status,200);assert.equal((await mf.dispatchFetch(b.origin+'/creator/public-b/published-point-drop')).status,404);
+ await db.prepare("UPDATE site_domains SET status='pending' WHERE hostname=?").bind(new URL(b.origin).hostname).run();assert.equal((await pub(b)).status,421);assert.equal((await mf.dispatchFetch(a.origin+'/creator/public-b/published-point-drop')).status,200);
+ await db.prepare("UPDATE site_domains SET status='verified' WHERE hostname=?").bind(new URL(b.origin).hostname).run();await db.prepare("UPDATE audit_log SET action='creator.disabled' WHERE entity_id=?").bind(b.site).run();assert.equal((await mf.dispatchFetch(a.origin+'/creator/public-b/published-point-drop')).status,404);await db.prepare("UPDATE audit_log SET action='creator.register' WHERE entity_id=?").bind(b.site).run();
  assert.equal((await responseJson(await route(b,'sessions',overlayAction(b,'showOverlay')))).session.overlayState,'visible');assert.equal((await obs(b)).pointDrop.maxClaims,3);
- assert.equal((await responseJson(await route(b,'sessions',overlayAction(b,'hideOverlay')))).session.overlayState,'revoked');assert.equal((await obs(b)).pointDrop,null);assert.equal((await route(b,'sessions',overlayAction(b,'showOverlay'))).status,409);
+ assert.equal((await responseJson(await route(b,'sessions',overlayAction(b,'hideOverlay')))).session.overlayState,'revoked');assert.equal((await obs(b)).pointDrop,null);assert.equal((await route(b,'sessions',overlayAction(b,'showOverlay'))).status,409);assert.equal((await pub(b)).status,200);assert.equal((await responseJson(await route(b,'sessions',overlayAction(b,'hidePublic')))).session.publicState,'revoked');assert.equal((await pub(b)).status,404);assert.equal((await route(b,'sessions',overlayAction(b,'showPublic'))).status,409);
  // Independent draft edits never rewrite the launched immutable session.
  const av1=views.get(a.site);const revised=(await responseJson(await route(a,'drafts',{confirm:true,context:av1.d.context,operation:'update',dropId:draftId,expectedRevision:1,requestId:randomUUID(),plan:{...plan,amount:1}}))).draft;assert.equal(revised.revision,2);
  assert.equal((await responseJson(await route(a,'sessions'))).sessions[0].amount,3);
@@ -1261,7 +1275,7 @@ test('BR08 actual signed managed point drop: two Creator sessions, one eligible 
  assert.equal((await signed(mf,a,{id:'not-subscriber',user:'301',text:'!ponteso'})).status,204);
  assert.equal((await signed(mf,a,{id:'injected',user:'301',text:'!ponteso 999',badges:['subscriber']})).status,204);
  assert.equal((await rows(db,"SELECT * FROM chatbot_loyalty_ledger WHERE site_id=? AND user_id='301'",a.site)).length,0);
- for(const tenant of tenants){assert.equal((await signed(mf,tenant,{id:'claim-same',user:'300',text:'!ponteso',badges:['subscriber']})).status,204);}
+ for(const tenant of dropTenants){assert.equal((await signed(mf,tenant,{id:'claim-same',user:'300',text:'!ponteso',badges:['subscriber']})).status,204);}
  assert.equal(await balance(db,a.site),103);assert.equal(await balance(db,b.site),53);
  assert.equal((await signed(mf,a,{id:'claim-same',user:'300',text:'!ponteso',badges:['subscriber']})).status,204);
  assert.equal((await signed(mf,a,{id:'retry-different-id',user:'300',text:'!ponteso',badges:['subscriber']})).status,204);
@@ -1270,8 +1284,8 @@ test('BR08 actual signed managed point drop: two Creator sessions, one eligible 
  assert.equal((await rows(db,"SELECT count(*) n FROM community_point_drop_claims WHERE site_id=?",a.site))[0].n,2);
  assert.equal((await signed(mf,a,{id:'cap',user:'302',text:'!ponteso',badges:['subscriber']})).status,204);
  assert.equal((await rows(db,"SELECT count(*) n FROM community_point_drop_claims WHERE site_id=?",a.site))[0].n,2);
- const current=(await responseJson(await route(a,'sessions'))).sessions[0];assert.equal(current.claimed,2);assert.equal((await obs(a)).pointDrop.claimed,2);
- const stopped=(await responseJson(await route(a,'sessions',{confirm:true,context:views.get(a.site).s.context,operation:'stop',sessionId,requestId:randomUUID(),expectedSessionRevision:1}))).session;assert.equal(stopped.state,'stopped');assert.equal((await obs(a)).pointDrop,null);
+ const current=(await responseJson(await route(a,'sessions'))).sessions[0];assert.equal(current.claimed,2);assert.equal((await obs(a)).pointDrop.claimed,2);assert.equal((await responseJson(await pub(a))).data.claimed,2);
+ const stopped=(await responseJson(await route(a,'sessions',{confirm:true,context:views.get(a.site).s.context,operation:'stop',sessionId,requestId:randomUUID(),expectedSessionRevision:1}))).session;assert.equal(stopped.state,'stopped');assert.equal((await obs(a)).pointDrop,null);assert.equal((await pub(a)).status,404);
  assert.equal((await responseJson(await route(b,'sessions'))).sessions[0].state,'open');
  assert.equal((await signed(mf,b,{id:'b-after-stop',user:'301',text:'!ponteso',badges:['subscriber']})).status,204);
  assert.equal((await rows(db,"SELECT count(*) n FROM community_point_drop_claims WHERE site_id=?",b.site))[0].n,2);
@@ -1280,7 +1294,7 @@ test('BR08 actual signed managed point drop: two Creator sessions, one eligible 
  assert.equal((await route(a,'sessions',{confirm:true,context:av.s.context,operation:'launch',sessionId:randomUUID(),requestId:randomUUID(),draftId:collisionId,expectedDraftRevision:1,expectedActivationVersion:av.s.launch.activationVersion,expectedActivationDraftRevision:av.s.launch.activationDraftRevision,expectedPrefix:av.s.launch.prefix})).status,409);
  const futureId=randomUUID(),futureSession=randomUUID(),scheduledAtMs=(Math.floor(Date.now()/60000)+3)*60000;
  await responseJson(await route(a,'drafts',{confirm:true,context:av.d.context,operation:'create',dropId:futureId,expectedRevision:0,requestId:randomUUID(),plan:{...plan,scheduledAtMs}}));
- const future=(await responseJson(await route(a,'sessions',{confirm:true,context:av.s.context,operation:'launch',sessionId:futureSession,requestId:randomUUID(),draftId:futureId,expectedDraftRevision:1,expectedActivationVersion:av.s.launch.activationVersion,expectedActivationDraftRevision:av.s.launch.activationDraftRevision,expectedPrefix:av.s.launch.prefix}))).session;assert.equal(future.state,'scheduled');assert.equal((await responseJson(await route(a,'sessions',{...overlayAction(a,'showOverlay'),sessionId:futureSession}))).session.overlayState,'visible');assert.equal((await obs(a)).pointDrop,null);
+ const future=(await responseJson(await route(a,'sessions',{confirm:true,context:av.s.context,operation:'launch',sessionId:futureSession,requestId:randomUUID(),draftId:futureId,expectedDraftRevision:1,expectedActivationVersion:av.s.launch.activationVersion,expectedActivationDraftRevision:av.s.launch.activationDraftRevision,expectedPrefix:av.s.launch.prefix}))).session;assert.equal(future.state,'scheduled');assert.equal((await responseJson(await route(a,'sessions',{...overlayAction(a,'showPublic'),sessionId:futureSession}))).session.publicState,'visible');assert.equal((await pub(a)).status,404);assert.equal((await responseJson(await route(a,'sessions',{...overlayAction(a,'showOverlay'),sessionId:futureSession}))).session.overlayState,'visible');assert.equal((await obs(a)).pointDrop,null);
  assert.equal((await signed(mf,a,{id:'before-window',user:'303',text:'!ponteso',badges:['subscriber']})).status,204);
  assert.equal((await rows(db,"SELECT count(*) n FROM community_point_drop_claims WHERE site_id=? AND session_id=?",a.site,futureSession))[0].n,0);
  assert.equal((await rows(db,"SELECT count(*) n FROM chatbot_loyalty_ledger WHERE source_key LIKE 'point-drop:%'"))[0].n,4);

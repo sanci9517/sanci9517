@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227032608-006b1734",
+  "task": "BR08-point-drop-public-status",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T03:26:08.464Z",
+  "finished_at": "2026-12-27T03:38:22.021Z",
+  "wall_seconds": 734,
+  "paused_seconds": 0,
+  "measured_seconds": 734,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR08 independent public point drop aggregate and consent, verified domains and hosted slug; no live settings or schema changes.",
+  "evidence": [
+    "docs/evidence/2026-12-27-community-point-drop-public.md"
+  ],
+  "checks": "865 backend; 288 Helix; 38 transport/readiness; 170 WEB013; 198 Chromium; 50 actual Worker/D1; tsc; 22 plan; 396 trace; dry-run PASS",
+  "started_revision": "6db6bd267d481e7115d12fed9e59131f24066016",
+  "finished_revision": "7aecb1bfcf9a81fb49dae72d396f0f89871ab490",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
