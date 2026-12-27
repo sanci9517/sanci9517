@@ -39,6 +39,7 @@ import {communityTtsDraftRoute,TTS_DRAFT_ADMIN_PATH} from "./routes/admin/commun
 import {communityTtsAdmissionRoute,TTS_ADMISSION_ADMIN_PATH} from "./routes/admin/community-tts-admission";
 import {communityTtsCandidatesRoute,TTS_CANDIDATES_ADMIN_PATH} from "./routes/admin/community-tts-candidates";
 import {communityTtsReviewRoute,TTS_REVIEW_ADMIN_PATH} from "./routes/admin/community-tts-review";
+import {communityTtsTransportRoute,TTS_TRANSPORT_ADMIN_PATH} from "./routes/admin/community-tts-speech-transport";
 import {communityTtsSpeechGrantRoute,TTS_SPEECH_ADMIN_PATH} from "./routes/admin/community-tts-speech-grant";
 import {MEDIA_OBS_STREAM_PATH,mediaOBSStreamRoute} from "./core/community-media-obs-stream";
 import {MEDIA_OBS_REPORT_PATH,mediaOBSReportRoute,readMediaOBSReportProjection} from "./core/community-media-obs-report";
@@ -313,6 +314,7 @@ export default {
     if(pathname===TTS_CANDIDATES_ADMIN_PATH)return communityTtsCandidatesRoute(request,env,siteId);
     if(pathname===TTS_REVIEW_ADMIN_PATH)return communityTtsReviewRoute(request,env,siteId);
     if(pathname===TTS_SPEECH_ADMIN_PATH)return communityTtsSpeechGrantRoute(request,env,siteId);
+    if(pathname===TTS_TRANSPORT_ADMIN_PATH)return communityTtsTransportRoute(request,env,siteId);
     if(pathname===MEDIA_PLAYBACK_STREAM_ADMIN_PATH)return communityMediaPlaybackStreamRoute(request,env,siteId);
     if(pathname===QUIZ_SESSION_ADMIN_PATH)return communityQuizSessionRoute(request,env,siteId);
     if(pathname===POLL_SESSION_ADMIN_PATH)return communityPollSessionRoute(request,env,siteId);

@@ -1,7 +1,7 @@
 /** Explicit private admission consent for future reviewed TTS candidates.
  * Does not queue, speak, debit points or call a provider. */
 import type {Env} from "../types/env";
-import {ttsDraftReady,readTtsDraft,readTtsDraftSchemas} from "./community-tts-draft";
+import {ttsDraftReady,readTtsDraft,readTtsDraftSchemas,type TtsDraftProfile} from "./community-tts-draft";
 import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
 import {requestHostSiteBinding} from "./site-domain";
 import type {QuizSchemaObject} from "./community-quiz-drafts";
@@ -10,6 +10,11 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u;
 export type TtsAdmissionAction={action:"admit";expectedVersion:number;draftVersion:number;requestNonce:string;reviewConfirmed:true}|{action:"revoke";expectedVersion:number;requestNonce:string};
 export function validTtsAdmissionAction(v:unknown):v is TtsAdmissionAction{
  if(!v||typeof v!=="object"||Array.isArray(v))return false;const a=v as TtsAdmissionAction;if(typeof a.requestNonce!=="string"||!uuid.test(a.requestNonce)||!int(a.expectedVersion,0,999))return false;const k=Object.keys(v).sort().join(",");return a.action==="admit"?k==="action,draftVersion,expectedVersion,requestNonce,reviewConfirmed"&&int(a.draftVersion,1,1000)&&a.reviewConfirmed===true:a.action==="revoke"&&k==="action,expectedVersion,requestNonce"&&a.expectedVersion>0;
+}
+/** There is no signed reward/event/ordinary-chat ingestion or authoritative
+ * level yet. A draft can describe future sources but cannot confer consent. */
+export function ttsAdmissionBlock(p:TtsDraftProfile):"source_unavailable"|"level_unavailable"|null{
+ return p.sources.length!==1||p.sources[0]!=="command"?"source_unavailable":p.minLevel!==0?"level_unavailable":null;
 }
 export const ttsAdmissionReady=(env:Env,site:string)=>ttsDraftReady(env,site)&&env.CREATOR_TTS_ADMISSION_READY==="enabled";
 const profile=[
@@ -31,14 +36,14 @@ const view=(g:Grant|null,active:boolean)=>g?{version:g.version,draftVersion:g.dr
 async function current(env:Env,site:string,s:QuizSchemaObject[],now:number,a?:ManagedLifecycleActor){const sf=sfence(s),f=a?managedLifecycleRequestFence(env,site,a,now):{sql:"1",values:[] as string[]};return env.DB.prepare("SELECT "+cols+" FROM community_tts_admission_grants g WHERE g.site_id=? AND "+latest+" AND "+f.sql+" AND "+sf.sql).bind(site,...f.values,...sf.args).first<Grant>();}
 export async function readTtsAdmissionAdmin(env:Env,site:string,a:ManagedLifecycleActor,now=Date.now()){
  if(!ttsAdmissionReady(env,site))return {code:"disabled"};if(!a.host||!a.userId||!a.sessionHash)return {code:"authorization_changed"};
- try{const s=await readTtsAdmissionSchemas(env);if(!s)return {code:"schema_unavailable"};const old=await current(env,site,s,now,a),d=await readTtsDraft(env,site,a,now);if(old&&!valid(old)||d.code!=="ok")return {code:"storage_unavailable"};const draft=d.draft,eligible=draft?.bindingCurrent&&draft.profile.sources.length?draft.version:null;
- return {code:"ok",grant:view(old,!!(old&&old.state==="admitted"&&old.expires_at_ms>now&&old.draft_version===eligible&&old.actor_id===a.userId&&old.actor_session_hash===a.sessionHash&&old.actor_origin===a.host.origin)),eligibleDraftVersion:eligible,profile:eligible?draft!.profile:null};
+ try{const s=await readTtsAdmissionSchemas(env);if(!s)return {code:"schema_unavailable"};const old=await current(env,site,s,now,a),d=await readTtsDraft(env,site,a,now);if(old&&!valid(old)||d.code!=="ok")return {code:"storage_unavailable"};const draft=d.draft,admissionBlock=draft?.bindingCurrent?ttsAdmissionBlock(draft.profile):null,eligible=draft?.bindingCurrent&&!admissionBlock?draft.version:null;
+ return {code:"ok",grant:view(old,!!(old&&old.state==="admitted"&&old.expires_at_ms>now&&old.draft_version===eligible&&old.actor_id===a.userId&&old.actor_session_hash===a.sessionHash&&old.actor_origin===a.host.origin)),eligibleDraftVersion:eligible,admissionBlock,profile:eligible?draft!.profile:null};
  }catch{return {code:"storage_unavailable"};}
 }
 export async function mutateTtsAdmission(env:Env,site:string,a:ManagedLifecycleActor,action:TtsAdmissionAction,now=Date.now()){
  if(!ttsAdmissionReady(env,site))return {code:"disabled"};if(!a.host||!a.userId||a.userId.length>128||!a.sessionHash||a.sessionHash.length>128||!validTtsAdmissionAction(action))return {code:"invalid"};
  try{const s=await readTtsAdmissionSchemas(env);if(!s)return {code:"schema_unavailable"};const old=await current(env,site,s,now,a);if(old&&!valid(old)||(old?.version??0)!==action.expectedVersion)return {code:"conflict"};let draftVersion:number,expiry:number,state:Grant["state"];
- if(action.action==="admit"){const d=await readTtsDraft(env,site,a,now);if(d.code!=="ok"||!d.draft?.bindingCurrent||d.draft.version!==action.draftVersion||!d.draft.profile.sources.length)return {code:"conflict"};draftVersion=action.draftVersion;now=Math.max(now,Date.now());expiry=now+43200000;state="admitted";}
+ if(action.action==="admit"){const d=await readTtsDraft(env,site,a,now);if(d.code!=="ok"||!d.draft?.bindingCurrent||d.draft.version!==action.draftVersion||ttsAdmissionBlock(d.draft.profile)!==null)return {code:"conflict"};draftVersion=action.draftVersion;now=Math.max(now,Date.now());expiry=now+43200000;state="admitted";}
  else{if(!old||old.state!=="admitted")return {code:"conflict"};draftVersion=old.draft_version;expiry=old.expires_at_ms;state="revoked";}
  const f=managedLifecycleRequestFence(env,site,a,now),sf=sfence(s),row=await env.DB.prepare(`INSERT INTO community_tts_admission_grants(site_id,version,draft_version,state,actor_id,actor_session_hash,actor_origin,request_nonce,recorded_at_ms,expires_at_ms) SELECT ?,?+1,?,?,?,?,?,?,?,? WHERE coalesce((SELECT max(version) FROM community_tts_admission_grants WHERE site_id=?),0)=? AND ${f.sql} AND ${sf.sql} ON CONFLICT DO NOTHING RETURNING ${cols}`).bind(site,action.expectedVersion,draftVersion,state,a.userId,a.sessionHash,a.host.origin,action.requestNonce,now,expiry,site,action.expectedVersion,...f.values,...sf.args).first<Grant>();if(!row||!valid(row)||row.version!==action.expectedVersion+1)return {code:"conflict"};return {code:"ok",grant:view(row,action.action==="admit")};
  }catch{return {code:"storage_unavailable"};}
@@ -49,7 +54,7 @@ export async function readPermittedTtsAdmission(env:Env,site:string,channelId:st
  if(!ttsAdmissionReady(env,site)||!(/^[1-9]\d{0,31}$/u.test(channelId)))return null;
  try{const s=await readTtsAdmissionSchemas(env);if(!s)return null;const g=await current(env,site,s,now);if(!g||!valid(g)||g.state!=="admitted"||g.recorded_at_ms>now||g.expires_at_ms<=now||g.expires_at_ms!==g.recorded_at_ms+43200000)return null;
  const u=new URL(g.actor_origin);if(u.protocol!=="https:"||u.origin!==g.actor_origin)return null;const h=requestHostSiteBinding(new Request(u),env);if(!h||h.siteId!==site)return null;const a:ManagedLifecycleActor={userId:g.actor_id,sessionHash:g.actor_session_hash,host:{...h,origin:u.origin}};
- const d=await readTtsDraft(env,site,a,now);if(d.code!=="ok"||!d.draft?.bindingCurrent||d.draft.version!==g.draft_version||!d.draft.profile.sources.length)return null;
+ const d=await readTtsDraft(env,site,a,now);if(d.code!=="ok"||!d.draft?.bindingCurrent||d.draft.version!==g.draft_version||ttsAdmissionBlock(d.draft.profile)!==null)return null;
  const f=managedLifecycleRequestFence(env,site,a,now),sf=sfence(s);const b=await env.DB.prepare(`SELECT d.connection_id,d.channel_generation FROM community_tts_profile_drafts d JOIN community_tts_admission_grants g ON g.site_id=d.site_id AND g.draft_version=d.version JOIN site_twitch_connections t ON t.site_id=d.site_id AND t.id=d.connection_id AND t.broadcaster_id=d.channel_id JOIN twitch_managed_channel_generations c ON c.site_id=d.site_id AND c.connection_id=t.id AND c.generation=d.channel_generation WHERE d.site_id=? AND d.channel_id=? AND d.version=? AND g.version=? AND g.state='admitted' AND g.expires_at_ms>? AND ${latest} AND d.version=(SELECT max(x.version) FROM community_tts_profile_drafts x WHERE x.site_id=d.site_id) AND t.status='connected' AND t.refresh_lock_token IS NULL AND length(t.access_token_ciphertext)>0 AND length(t.access_token_iv)>0 AND CAST(strftime('%s',t.access_token_expires_at) AS INTEGER)>? AND EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(t.scopes_json) THEN t.scopes_json ELSE '[]' END) WHERE type='text' AND value='channel:bot') AND ${f.sql} AND ${sf.sql}`).bind(site,channelId,g.draft_version,g.version,now,Math.ceil(now/1000),...f.values,...sf.args).first<{connection_id:string;channel_generation:string}>();if(!b)return null;
  return {version:g.version,draftVersion:g.draft_version,expiresAtMs:g.expires_at_ms,profile:d.draft.profile,connectionId:b.connection_id,channelGeneration:b.channel_generation,actor:a};
  }catch{return null;}

@@ -373,3 +373,14 @@ test("TTS explicit one-shot claim uses only local voice, no repeat, and clears o
 test("TTS grant does not claim when muted or only remote voice is available",async t=>{
  const {page,ttsClaimCalls,navigate,respond}=await browserFixture(t);await page.clock.install({time:new Date()});const q={grantId:randomUUID(),grantVersion:1,claimed:false,validForMs:7000};await page.addInitScript(()=>{window.speechSynthesis.getVoices=()=>[{lang:'hu-HU',name:'remote only',localService:false}];});respond(async n=>({status:200,json:{...payload([],{...defaults,muted:n===1}),ttsSpeech:q}}));await navigate();await page.clock.runFor(10000);assert.equal(ttsClaimCalls.length,0);assert.deepEqual(await page.evaluate(()=>window.__speech),[]);
 });
+test("TTS desired pause and resume affect only the same active local utterance, never replay",async t=>{
+ const {page,errors,others,ttsClaimCalls,navigate,respond,respondTts}=await browserFixture(t);await page.clock.install({time:new Date()});
+ await page.addInitScript(()=>{window.__pauses=0;window.__resumes=0;window.speechSynthesis.pause=()=>{window.__pauses++;};window.speechSynthesis.resume=()=>{window.__resumes++;};});
+ const grantId=randomUUID(),q={grantId,grantVersion:1,claimed:false,validForMs:7000,transportVersion:0,desiredState:'playing'};
+ respond(async n=>({status:200,json:{...payload([]),ttsSpeech:n===1?q:n===2||n===3?{...q,claimed:true,transportVersion:1,desiredState:'paused'}:n===4?{...q,claimed:true,transportVersion:2}:n===5?{...q,claimed:true,transportVersion:1,desiredState:'paused'}:null}}));
+ respondTts(async()=>({status:200,json:{ok:true,grantId,grantVersion:1,text:'Saját jóváhagyott minta',locale:'hu-HU',voiceName:'local hu',rate:100,pitch:100,volume:50,validForMs:30000}}));
+ await navigate();await page.waitForFunction(()=>window.__speech.length===1);const poll=async()=>{const wait=page.waitForResponse(r=>r.url().endsWith('/api/public/chatbot-overlay'));await page.clock.runFor(3100);await wait;};
+ await poll();await page.waitForFunction(()=>window.__pauses===1);await poll();assert.equal(await page.evaluate(()=>window.__pauses),1);
+ await poll();await page.waitForFunction(()=>window.__resumes===1);const before=await page.evaluate(()=>window.__cancels);await poll();await page.waitForFunction(n=>window.__cancels>n,before);await poll();
+ assert.equal(ttsClaimCalls.length,1);assert.equal(await page.evaluate(()=>window.__speech.length),1);assert.equal(await page.evaluate(()=>window.__resumes),1);assert.deepEqual(errors,[]);assert.deepEqual(others,[]);
+});

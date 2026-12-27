@@ -24,3 +24,14 @@ test('TTS speech preparation only exact reviewed candidate, digest and consent',
 
 
 test('TTS claim exact grant UUID/version and nonce, default deployment denies',async()=>{const v={grantVersion:1,grantId:crypto.randomUUID(),claimNonce:crypto.randomUUID()};assert.ok(validTtsClaimAction(v));assert.equal(validTtsClaimAction({...v,text:'injection'}),false);assert.equal(validTtsClaimAction({...v,grantVersion:0}),false);const r=await ttsSpeechClaimRoute(new Request('https://a.test/api/public/chatbot-overlay-tts-claim',{method:'POST',headers:{Origin:'https://a.test','Content-Type':'application/json'},body:JSON.stringify(v)}),{},'site-default');assert.equal(r.status,404);});
+test('TTS desired transport accepts only exact pause and resume for bounded existing claim',async()=>{
+ const {validTtsTransportAction,readTtsTransportAdmin}=await import('../src/core/community-tts-speech-transport.ts');const base={action:'pause',grantId:crypto.randomUUID(),grantVersion:1,expectedVersion:0,requestNonce:crypto.randomUUID()};
+ assert.ok(validTtsTransportAction(base));assert.ok(validTtsTransportAction({...base,action:'resume',expectedVersion:1}));for(const bad of [{...base,action:'start'},{...base,action:'skip'},{...base,expectedVersion:20},{...base,grantVersion:0},{...base,text:'injection'},{...base,grantId:'bad'}])assert.equal(validTtsTransportAction(bad),false);
+ assert.equal((await readTtsTransportAdmin({},'site-default',{})).code,'disabled');
+});
+test('TTS admission does not consent unsupported sources or unverified level',async()=>{
+ const {ttsAdmissionBlock}=await import('../src/core/community-tts-admission.ts');
+ assert.equal(ttsAdmissionBlock({sources:['command'],minLevel:0}),null);
+ for(const sources of [[],['reward'],['chat'],['event'],['command','chat']])assert.equal(ttsAdmissionBlock({sources,minLevel:0}),'source_unavailable');
+ assert.equal(ttsAdmissionBlock({sources:['command'],minLevel:1}),'level_unavailable');
+});

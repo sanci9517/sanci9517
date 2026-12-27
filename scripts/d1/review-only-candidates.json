@@ -253,5 +253,10 @@
     "name": "0132_community_tts_speech_claims.sql",
     "path": "scripts/pending/0132_community_tts_speech_claims.sql",
     "sha256": "6bd5d8cbf60de553c7a43b0270244541e69c3d82ef5db34b4c90b5fe9d205825"
+  },
+  {
+    "name": "0133_community_tts_speech_transport.sql",
+    "path": "scripts/pending/0133_community_tts_speech_transport.sql",
+    "sha256": "186dd138fa3bccaf12704c6054026f91f2af56c6eb9ed4ff4a01d626090b80cd"
   }
 ]

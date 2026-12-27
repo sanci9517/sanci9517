@@ -15,7 +15,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
   const detail = document.getElementById("detail"), amount = document.getElementById("amount");
   let settings = { ...defaultSettings }, active = null, displayTimer = 0, speechTimer = 0, pollTimer = 0;
   let failures = 0, stopped = false, storageKey = "", audio = null, resumePending = null, chimeNodes = [];
-  let ttsGrantState=null,ttsGrantTimer=0,ttsDeadline=0,ttsClaimController=null,ttsSpeechActive=false,ttsUtterance=null;const ttsAttempted=new Set();
+  let ttsGrantState=null,ttsGrantTimer=0,ttsDeadline=0,ttsClaimController=null,ttsSpeechActive=false,ttsUtterance=null,ttsPaused=false;const ttsAttempted=new Set();
   const reducedQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
   let motionPolicy='system',appearanceAnimation=null;
   function cancelAppearance(){try{appearanceAnimation?.cancel()}catch{}appearanceAnimation=null}
@@ -318,23 +318,29 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
   document.addEventListener("visibilitychange",()=>{if(document.hidden)clearMediaOBS();});
   function clearTtsGrant(){
     clearTimeout(ttsGrantTimer);ttsGrantTimer=0;ttsDeadline=0;ttsGrantState=null;if(ttsClaimController){ttsClaimController.abort();ttsClaimController=null;}
-    if(ttsSpeechActive){ttsSpeechActive=false;ttsUtterance=null;try{window.speechSynthesis?.cancel();}catch{}}
+    if(ttsSpeechActive){ttsSpeechActive=false;ttsUtterance=null;ttsPaused=false;try{window.speechSynthesis?.cancel();}catch{}}
   }
-  function ttsCurrent(v){return !stopped&&!document.hidden&&!settings.muted&&settings.volume>0&&Date.now()<ttsDeadline&&ttsGrantState?.grantId===v.grantId&&ttsGrantState?.grantVersion===v.grantVersion;}
+  function ttsCurrent(v){return !stopped&&!document.hidden&&!settings.muted&&settings.volume>0&&Date.now()<ttsDeadline&&ttsGrantState?.desiredState!=="paused"&&ttsGrantState?.grantId===v.grantId&&ttsGrantState?.grantVersion===v.grantVersion;}
   async function claimTts(v){
     if(!ttsCurrent(v)||ttsAttempted.has(v.grantId)||active||ttsSpeechActive)return;
-    try{if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||window.speechSynthesis.speaking||window.speechSynthesis.pending||!window.speechSynthesis.getVoices().some(x=>x.localService===true))return;}catch{return;}
+    try{if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||window.speechSynthesis.speaking||window.speechSynthesis.pending||window.speechSynthesis.paused||!window.speechSynthesis.getVoices().some(x=>x.localService===true))return;}catch{return;}
     ttsAttempted.add(v.grantId);if(ttsAttempted.size>128)ttsAttempted.delete(ttsAttempted.values().next().value);
     const c=new AbortController();ttsClaimController=c;const timeout=setTimeout(()=>c.abort(),3000);
     try{const r=await fetch("/api/public/chatbot-overlay-tts-claim",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({grantVersion:v.grantVersion,grantId:v.grantId,claimNonce:crypto.randomUUID()}),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",signal:c.signal});if(!r.ok||!ttsCurrent(v))return;
       const d=await r.json();if(!ttsCurrent(v)||!isRecord(d)||Object.keys(d).sort().join(",")!=="grantId,grantVersion,locale,ok,pitch,rate,text,validForMs,voiceName,volume"||d.ok!==true||d.grantId!==v.grantId||d.grantVersion!==v.grantVersion||!integer(d.validForMs,1,60000)||typeof d.text!=="string"||[...d.text].length<1||[...d.text].length>160||! /^[\p{L}\p{M}\p{N} .,!?:;()'’–…-]+$/u.test(d.text)||/(?:https?:|www\.|(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}|\d{9,}|(.)\1{6,})/iu.test(d.text)||!["hu-HU","en-US","de-DE","uk-UA"].includes(d.locale)||typeof d.voiceName!=="string"||[...d.voiceName].length>80||/[\p{C}<>@:/\\]/u.test(d.voiceName)||!integer(d.rate,50,150)||!integer(d.pitch,50,150)||!integer(d.volume,1,100)||active||window.speechSynthesis.speaking||window.speechSynthesis.pending)return;
       const lang=d.locale.split("-")[0].toLowerCase(),voice=window.speechSynthesis.getVoices().find(x=>x.localService===true&&typeof x.lang==="string"&&x.lang.toLowerCase().split(/[-_]/)[0]===lang&&(!d.voiceName||x.name===d.voiceName));if(!voice)return;ttsDeadline=Math.min(ttsDeadline,Date.now()+d.validForMs);clearTimeout(ttsGrantTimer);ttsGrantTimer=setTimeout(clearTtsGrant,Math.max(1,ttsDeadline-Date.now()));
-      const u=new SpeechSynthesisUtterance(d.text);u.voice=voice;u.lang=voice.lang;u.rate=d.rate/100;u.pitch=d.pitch/100;u.volume=Math.min(d.volume,settings.volume)/100;const done=()=>{if(ttsUtterance===u){ttsUtterance=null;ttsSpeechActive=false;}};u.onend=done;u.onerror=done;ttsUtterance=u;ttsSpeechActive=true;try{window.speechSynthesis.speak(u);}catch{done();}
+      const u=new SpeechSynthesisUtterance(d.text);u.voice=voice;u.lang=voice.lang;u.rate=d.rate/100;u.pitch=d.pitch/100;u.volume=Math.min(d.volume,settings.volume)/100;const done=()=>{if(ttsUtterance===u){ttsUtterance=null;ttsSpeechActive=false;ttsPaused=false;}};u.onend=done;u.onerror=done;ttsUtterance=u;ttsSpeechActive=true;try{window.speechSynthesis.speak(u);}catch{done();}
     }catch{/* One-shot claim may have been accepted; never retry uncertain delivery. */}finally{clearTimeout(timeout);if(ttsClaimController===c)ttsClaimController=null;}
   }
   function renderTtsGrant(v){
-    if(!isRecord(v)||Object.keys(v).sort().join(",")!=="claimed,grantId,grantVersion,validForMs"||typeof v.grantId!=="string"||!uuid.test(v.grantId)||!integer(v.grantVersion,1,1000)||typeof v.claimed!=="boolean"||!integer(v.validForMs,1,7000)||document.hidden||settings.muted||settings.volume===0){clearTtsGrant();return;}
-    if(ttsGrantState&&(ttsGrantState.grantId!==v.grantId||ttsGrantState.grantVersion!==v.grantVersion))clearTtsGrant();ttsGrantState=v;ttsDeadline=Date.now()+v.validForMs;clearTimeout(ttsGrantTimer);ttsGrantTimer=setTimeout(clearTtsGrant,v.validForMs);if(!v.claimed)void claimTts(v);
+    const keys=isRecord(v)?Object.keys(v).sort().join(","):"",legacy=keys==="claimed,grantId,grantVersion,validForMs",transport=keys==="claimed,desiredState,grantId,grantVersion,transportVersion,validForMs";
+    if(!isRecord(v)||!(legacy||transport)||typeof v.grantId!=="string"||!uuid.test(v.grantId)||!integer(v.grantVersion,1,1000)||typeof v.claimed!=="boolean"||!integer(v.validForMs,1,7000)||transport&&(!integer(v.transportVersion,0,20)||v.desiredState!==(v.transportVersion%2===1?"paused":"playing")||!v.claimed&&v.transportVersion!==0)||document.hidden||settings.muted||settings.volume===0){clearTtsGrant();return;}
+    const same=ttsGrantState?.grantId===v.grantId&&ttsGrantState?.grantVersion===v.grantVersion,previous=ttsGrantState;
+    if(same&&Object.hasOwn(previous,"transportVersion")&&(!transport||v.transportVersion<previous.transportVersion||v.transportVersion===previous.transportVersion&&v.desiredState!==previous.desiredState)){clearTtsGrant();return;}
+    if(ttsGrantState&&!same)clearTtsGrant();ttsGrantState=v;ttsDeadline=Date.now()+v.validForMs;clearTimeout(ttsGrantTimer);ttsGrantTimer=setTimeout(clearTtsGrant,v.validForMs);
+    if(transport&&v.desiredState==="paused"){if(ttsClaimController){ttsClaimController.abort();ttsClaimController=null;}if(ttsSpeechActive&&!ttsPaused){try{if(typeof window.speechSynthesis?.pause!=="function")throw Error();window.speechSynthesis.pause();ttsPaused=true;}catch{clearTtsGrant();}}return;}
+    if(ttsSpeechActive&&ttsPaused){try{if(!same||!transport||v.transportVersion<=previous.transportVersion||typeof window.speechSynthesis?.resume!=="function")throw Error();window.speechSynthesis.resume();ttsPaused=false;}catch{clearTtsGrant();}return;}
+    if(!v.claimed)void claimTts(v);
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTtsGrant();});
   const giveawayResult=document.getElementById("giveaway-result-state");let giveawayTimer=0;
