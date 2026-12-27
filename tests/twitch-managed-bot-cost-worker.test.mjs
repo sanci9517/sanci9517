@@ -1584,3 +1584,56 @@ test('BR09 viewer OAuth exact separate creator grant and browser-bound identity 
  assert.equal((await rows(db,'SELECT count(*) n FROM chatbot_reward_redemptions'))[0].n,0);assert.equal((await rows(db,'SELECT count(*) n FROM chatbot_loyalty_ledger'))[0].n,2);
  assert.equal(calls.some(p=>/helix\/chat\/messages/.test(p)),false);
 });
+
+test('BR09 private viewer balance and history: exact own signed identity, separate revocable grant and no private metadata',{skip:!bundle,timeout:60000},async t=>{
+ const webTenants=[{...tenants[0]},{...tenants[1],site:"creator_public_b"}],[a,b]=webTenants,sends=[],viewerCalls=[];let db,race=false;
+ const viewerBindings={TWITCH_VIEWER_AUTH_READY:'enabled',TWITCH_VIEWER_REWARD_HISTORY_READY:'enabled',TWITCH_VIEWER_CLIENT_ID:'viewer_client',TWITCH_VIEWER_CLIENT_SECRET:'fixture_viewer_secret_not_real',TWITCH_VIEWER_SESSION_KEY:'fixture_key_distinct_from_admin_12345',TWITCH_VIEWER_REDIRECTS:JSON.stringify([origin,peerOrigin].map(x=>x+'/api/public/viewer/twitch/callback'))};
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,...viewerBindings,TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_REWARD_WEB_READY:'enabled',CREATOR_SIGNUP_ORIGIN:origin,SITE_HOST_BINDINGS:JSON.stringify({'cost-a.test':'site-default','cost-b.test':'creator_public_b'})},outboundService:async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=webTenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+   if(auth?.startsWith('OAuth viewer_access_')){viewerCalls.push(['validate',auth]);if(race){race=false;await db.prepare("INSERT INTO twitch_viewer_history_grants VALUES(?,1,2,'revoked','admin-a','fixture-revoke',?)").bind(a.site,Date.now()).run();}return Response.json({client_id:'viewer_client',user_id:auth.split('_').at(-1),login:'private-login',scopes:['openid'],expires_in:600});}
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'){
+   const body=new URLSearchParams(await request.text());if(body.get('client_id')==='viewer_client'){viewerCalls.push(['exchange',body.get('code')]);return Response.json({access_token:'viewer_access_'+body.get('code').split('-').at(-1),token_type:'bearer',expires_in:3600,refresh_token:'never_store'});}
+   return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'){const tenant=webTenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});}
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'){sends.push(await request.json());return Response.json({data:[{is_sent:true,message_id:'mock-private',drop_reason:null}]});}
+  return new Response('Unexpected provider request',{status:500});
+ },serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,webTenants);for(const n of ['0094_community_reward_web_grants','0096_chatbot_reward_self_status_index','0097_twitch_viewer_identity_sessions','0098_twitch_viewer_private_history_grants'])await execute(db,migration(n));
+ await execute(db,"ALTER TABLE sites ADD COLUMN slug TEXT; CREATE TABLE audit_log(entity_id TEXT,action TEXT); UPDATE sites SET slug='public-b' WHERE id='creator_public_b'; INSERT INTO audit_log VALUES('creator_public_b','creator.register');");
+ const adminRoute=(tenant,path,action)=>mf.dispatchFetch(tenant.origin+path,{method:action===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+tenant.token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(action===undefined?{}:{body:JSON.stringify(action)}),redirect:'manual'});
+ const shop='/api/admin/community/reward-web',grant='/api/admin/community/viewer-auth',history='/api/admin/community/viewer-history',views=new Map();
+ for(const tenant of webTenants){
+  const plan={...emptyDraft,loyalty:{enabled:true,award:5,dailyCap:5,minIntervalSeconds:3600},viewerRewards:{enabled:true},commands:[]};
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:plan}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+  assert.equal((await responseJson(await admin(mf,tenant,'reward-save',{rewardId:'coffee',expectedRevision:0,title:'Own reward '+tenant.suffix,description:'Internal detail '+tenant.suffix,cost:3,enabled:true,stock:2,cooldownSeconds:60,startsAtMs:null,endsAtMs:null,confirm:true}))).data.entry.revision,1);
+  const old=await responseJson(await adminRoute(tenant,shop));assert.equal((await responseJson(await adminRoute(tenant,shop,{confirm:true,context:old.context,operation:'publish',rewardId:'coffee',expectedRevision:1,expectedGrantVersion:0,expectedActivationVersion:old.publish.activationVersion,expectedActivationDraftRevision:old.publish.activationDraftRevision,showDescription:false,requestId:randomUUID()}))).catalog[0].visible,true);
+  const g=await responseJson(await adminRoute(tenant,grant));assert.equal((await responseJson(await adminRoute(tenant,grant,{confirm:true,context:g.context,operation:'enable',expectedGrantVersion:0,expectedActivationVersion:g.enable.activationVersion,expectedActivationDraftRevision:g.enable.activationDraftRevision,requestId:randomUUID()}))).current,true);
+  const view=await responseJson(await adminRoute(tenant,history));assert.equal(view.current,false);assert.equal(view.canEnable,true);views.set(tenant.site,view);
+  assert.equal((await signed(mf,tenant,{id:'redeem-own-history',user:'300',text:'!bevalt coffee'})).status,204);await terminal(db,tenant.site,'redeem-own-history','sent');
+ }
+ const red=await db.prepare("SELECT redemption_id FROM chatbot_reward_redemptions WHERE site_id=? AND user_id='300'").bind(b.site).first('redemption_id');assert.ok(red);
+ const resolved=await responseJson(await admin(mf,b,'reward-resolve',{redemptionId:red,expectedStatus:'reserved',decision:'fulfilled',reason:'PRIVATE admin reason',confirm:true}));assert.equal(resolved.data.entry.status,'fulfilled');
+ const before=await rows(db,"SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,source_key"),sendCount=sends.length;
+ const enable=tenant=>{const v=views.get(tenant.site);return {confirm:true,context:v.context,operation:'enable',expectedViewerGrantVersion:v.viewerGrantVersion,expectedHistoryVersion:0,requestId:randomUUID()};};
+ assert.equal((await adminRoute(a,history,enable(b))).status,403);assert.equal((await responseJson(await adminRoute(a,history,enable(a)))).current,true);
+ const prefix='/api/public/viewer/twitch/',hosted='/creator/public-b/viewer-twitch-',callback='/api/public/viewer/twitch/callback';
+ const login=async(base,p,uid)=>{const attempt=await mf.dispatchFetch(base+p+'start',{method:'POST',headers:{Origin:base,'Sec-Fetch-Site':'same-origin','Content-Type':'application/x-www-form-urlencoded'},body:'confirm=true',redirect:'manual'});assert.equal(attempt.status,303);const authUrl=new URL(attempt.headers.get('Location'));const cookie=attempt.headers.get('Set-Cookie').match(/__Host-yf-viewer-attempt=[A-Za-z0-9_-]{43}/u)?.[0];assert.ok(cookie);const done=await mf.dispatchFetch(base+callback+'?'+new URLSearchParams({state:authUrl.searchParams.get('state'),code:'code-'+uid}),{headers:{Cookie:cookie},redirect:'manual'});assert.equal(done.status,303);const session=done.headers.get('Set-Cookie').match(/__Host-yf-viewer-session=[A-Za-z0-9_-]{43}/u)?.[0];assert.ok(session);return session;};
+ const privateRead=(base,p,cookie,suffix='',extra={})=>mf.dispatchFetch(base+p+'rewards'+suffix,{headers:{Cookie:cookie,'Sec-Fetch-Site':'same-origin',...extra},redirect:'manual'});
+ const sa=await login(a.origin,prefix,'300'),sb=await login(a.origin,hosted,'300');
+ const callsBefore=viewerCalls.length;
+ assert.equal((await privateRead(a.origin,hosted,sb)).status,404);assert.equal((await privateRead(a.origin,prefix,sa,'?user=301')).status,404);assert.equal((await privateRead(a.origin,prefix,sa,'',{'Sec-Fetch-Site':'cross-site'})).status,404);assert.equal(viewerCalls.length,callsBefore);
+ const own=await responseJson(await privateRead(a.origin,prefix,sa));assert.equal(own.authenticated,true);assert.equal(own.balance,await balance(db,a.site));assert.deepEqual(own.items.map(x=>[x.title,x.cost,x.status]),[['Own reward a',3,'reserved']]);assert.doesNotMatch(JSON.stringify(own),/Internal detail|PRIVATE|redemption_id|viewer_access|Own reward b/);
+ assert.equal((await responseJson(await adminRoute(b,history,enable(b)))).current,true);
+ const other=await responseJson(await privateRead(a.origin,hosted,sb));assert.equal(other.authenticated,true);assert.equal(other.balance,await balance(db,b.site));assert.deepEqual(other.items.map(x=>[x.title,x.cost,x.status]),[['Own reward b',3,'fulfilled']]);assert.doesNotMatch(JSON.stringify(other),/PRIVATE admin reason|Own reward a/);
+ const foreign=await responseJson(await privateRead(a.origin,prefix,sb));assert.equal(foreign.authenticated,false);
+ const third=await login(a.origin,prefix,'301'),empty=await responseJson(await privateRead(a.origin,prefix,third));assert.deepEqual(empty,{ok:true,authenticated:true,balance:0,items:[]});
+ const fourth=await login(a.origin,prefix,'300');race=true;const denied=await responseJson(await privateRead(a.origin,prefix,fourth));assert.equal(denied.authenticated,false);assert.equal(race,false);
+ assert.equal((await privateRead(a.origin,prefix,fourth)).status,404);
+ assert.deepEqual(await rows(db,"SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,source_key"),before);assert.equal(sends.length,sendCount);
+});

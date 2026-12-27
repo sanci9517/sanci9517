@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {beginViewerOAuth,completeViewerOAuth,abortViewerOAuth,readVerifiedViewerSession,closeViewerSession,lookupViewerOAuthSite,purgeExpiredViewerSessions} from '../src/core/twitch-viewer-session.ts';
+import {beginViewerOAuth,completeViewerOAuth,abortViewerOAuth,readVerifiedViewerSession,readVerifiedViewerSessionEvidence,viewerSessionEvidenceFence,closeViewerSession,lookupViewerOAuthSite,purgeExpiredViewerSessions} from '../src/core/twitch-viewer-session.ts';
 const scope={siteId:'a',grantVersion:1,origin:'https://a.example.test'},peer={siteId:'b',grantVersion:1,origin:'https://b.example.test'};
 test('viewer identity session is browser/site/host bound, single use, encrypted and validated each time',async()=>{
  const sql=new DatabaseSync(':memory:');sql.exec("PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);INSERT INTO sites VALUES('a','active'),('b','active');");
@@ -17,7 +17,7 @@ test('viewer identity session is browser/site/host bound, single use, encrypted 
  assert.equal(await completeViewerOAuth(env,scope,begun.state,begun.browserProof,'code',allowed,fetcher),undefined);assert.equal(calls,2);
  const row=sql.prepare('SELECT * FROM twitch_viewer_web_sessions').get();assert.doesNotMatch(JSON.stringify(row),/fixture_access|never_store/);assert.notEqual(row.session_hash,session.sessionToken);
  assert.equal(await readVerifiedViewerSession(env,peer,session.sessionToken,allowed,fetcher),undefined);assert.equal(calls,2);
- assert.deepEqual(await readVerifiedViewerSession(env,scope,session.sessionToken,allowed,fetcher),{viewerId:session.viewerId,expiresAtMs:session.expiresAtMs});assert.equal(calls,3);
+ const verified=await readVerifiedViewerSessionEvidence(env,scope,session.sessionToken,allowed,fetcher);assert.ok(verified);assert.equal(verified.viewerId,session.viewerId);assert.equal(verified.expiresAtMs,session.expiresAtMs);assert.notEqual(viewerSessionEvidenceFence(verified,scope,verified.observedAtMs).sql,'0');assert.equal(viewerSessionEvidenceFence({...verified},scope,verified.observedAtMs).sql,'0');assert.equal(viewerSessionEvidenceFence(verified,peer,verified.observedAtMs).sql,'0');assert.equal(viewerSessionEvidenceFence(verified,scope,verified.observedAtMs+6000).sql,'0');assert.equal(calls,3);
  permission=false;assert.equal(await readVerifiedViewerSession(env,scope,session.sessionToken,allowed,fetcher),undefined);assert.equal(calls,3);permission=true;
  assert.equal(await readVerifiedViewerSession(env,scope,session.sessionToken,allowed,fetcher),undefined);assert.equal(calls,3);revoked=true;assert.equal(await readVerifiedViewerSession(env,scope,session.sessionToken,allowed,fetcher,Date.now()+11000),undefined);assert.equal(calls,4);
  assert.equal(await closeViewerSession(env,peer,session.sessionToken),false);assert.equal(await closeViewerSession(env,scope,session.sessionToken),true);assert.equal(await closeViewerSession(env,scope,session.sessionToken),false);assert.equal(await readVerifiedViewerSession(env,scope,session.sessionToken,allowed,fetcher),undefined);assert.equal(calls,4);
@@ -26,4 +26,18 @@ test('viewer identity session is browser/site/host bound, single use, encrypted 
  assert.equal(await purgeExpiredViewerSessions(env,old),true);assert.ok(sql.prepare("SELECT count(*) n FROM twitch_viewer_oauth_attempts").get().n>=1);
  assert.equal(await purgeExpiredViewerSessions(env,old+3600000),true);assert.equal(sql.prepare("SELECT count(*) n FROM twitch_viewer_oauth_attempts").get().n,0);
  sql.close();
+});
+
+test('private history schema is append-only, exact latest identity grant and version; revoked history cannot be rewritten',()=>{
+ const db=new DatabaseSync(':memory:');db.exec("PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);INSERT INTO sites VALUES('a','active'),('b','active');");
+ for(const n of ['0097_twitch_viewer_identity_sessions.sql','0098_twitch_viewer_private_history_grants.sql'])db.exec(readFileSync(new URL('../scripts/pending/'+n,import.meta.url),'utf8'));
+ db.exec("INSERT INTO twitch_viewer_auth_grants VALUES('a',1,'enabled','con-a','100','attempt-a',4,1,2,'actor','req-a',1),('b',1,'enabled','con-b','101','attempt-b',4,1,2,'actor','req-b',1);");
+ assert.throws(()=>db.exec("INSERT INTO twitch_viewer_history_grants VALUES('a',1,2,'enabled','actor','bad-v',1)"),/viewer_history_version/);
+ db.exec("INSERT INTO twitch_viewer_history_grants VALUES('a',1,1,'enabled','actor','hist-a',1);");
+ assert.throws(()=>db.exec("UPDATE twitch_viewer_history_grants SET state='revoked' WHERE site_id='a'"),/viewer_history_immutable/);
+ assert.throws(()=>db.exec("DELETE FROM twitch_viewer_history_grants WHERE site_id='a'"),/viewer_history_immutable/);
+ db.exec("INSERT INTO twitch_viewer_history_grants VALUES('a',1,2,'revoked','actor','hist-a-revoke',2);");
+ db.exec("INSERT INTO twitch_viewer_auth_grants VALUES('a',2,'revoked','con-a','100','attempt-a',4,1,2,'actor','req-a-revoke',3);");
+ assert.throws(()=>db.exec("INSERT INTO twitch_viewer_history_grants VALUES('a',1,3,'enabled','actor','old',4)"),/viewer_history_viewer_grant/);
+ assert.equal(db.prepare("SELECT count(*) n FROM twitch_viewer_history_grants WHERE site_id='b'").get().n,0);db.close();
 });

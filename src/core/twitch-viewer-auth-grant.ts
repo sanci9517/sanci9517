@@ -58,8 +58,11 @@ export async function mutateViewerGrant(env:Env,siteId:string,origin:string,acto
 /** Future viewer route must additionally verify the exact host/hosted slug.
  * Revocation, new managed release/connection, no published rewards, missing
  * configuration, or disabled gate all invalidate existing sessions. */
-export async function currentViewerGrant(env:Env,siteId:string,origin:string,now=Date.now()):Promise<number|undefined>{
+export async function currentViewerGrantActivation(env:Env,siteId:string,origin:string,now=Date.now()):Promise<{grantVersion:number;activation:ManagedCommandActivation}|undefined>{
  try{const a=await active(env,siteId,origin,now);if(!a||!await schemaReady(env)||!(await readRewardWebPublic(env,siteId,now))?.length)return;
-  const g=await env.DB.prepare(latest).bind(siteId).first<Grant>();return matches(g,a,now)?g!.grant_version:undefined;
+  const g=await env.DB.prepare(latest).bind(siteId).first<Grant>();return matches(g,a,now)?{grantVersion:g!.grant_version,activation:a}:undefined;
  }catch{return;}
+}
+export async function currentViewerGrant(env:Env,siteId:string,origin:string,now=Date.now()):Promise<number|undefined>{
+ return (await currentViewerGrantActivation(env,siteId,origin,now))?.grantVersion;
 }

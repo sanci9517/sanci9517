@@ -51,7 +51,14 @@ export async function completeViewerOAuth(env:ViewerEnv,scope:Scope,state:string
  }catch{return;}
 }
 type SessionRow={session_hash:string;viewer_id:string;access_ciphertext:string;access_iv:string;expires_at_ms:number};
-export async function readVerifiedViewerSession(env:ViewerEnv,scope:Scope,sessionToken:string,stillAllowed:()=>Promise<boolean>,fetcher:typeof fetch=fetch,now=Date.now()):Promise<Readonly<{viewerId:string;expiresAtMs:number}>|undefined>{
+export type ViewerSessionEvidence=Readonly<{siteId:string;origin:string;grantVersion:number;clientId:string;viewerId:string;sessionHash:string;ciphertext:string;iv:string;expiresAtMs:number;observedAtMs:number}>;
+const verifiedSessions=new WeakSet<object>();
+export function viewerSessionEvidenceFence(proof:ViewerSessionEvidence|undefined,scope:Scope,now:number):{sql:string;args:(string|number)[]}{
+ if(!proof||!verifiedSessions.has(proof)||proof.siteId!==scope.siteId||proof.origin!==scope.origin||proof.grantVersion!==scope.grantVersion||!nowValid(now)||now<proof.observedAtMs||now-proof.observedAtMs>5000||now>=proof.expiresAtMs)return {sql:"0",args:[]};
+ return {sql:"EXISTS(SELECT 1 FROM twitch_viewer_web_sessions WHERE session_hash=? AND site_id=? AND grant_version=? AND origin=? AND client_id=? AND viewer_id=? AND access_ciphertext=? AND access_iv=? AND expires_at_ms=? AND expires_at_ms>?) AND "+grantCurrent,args:[proof.sessionHash,proof.siteId,proof.grantVersion,proof.origin,proof.clientId,proof.viewerId,proof.ciphertext,proof.iv,proof.expiresAtMs,now,proof.siteId,proof.grantVersion]};
+}
+
+export async function readVerifiedViewerSessionEvidence(env:ViewerEnv,scope:Scope,sessionToken:string,stillAllowed:()=>Promise<boolean>,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ViewerSessionEvidence|undefined>{
  const c=configured(env,scope);if(!c||!nowValid(now)||!RANDOM.test(sessionToken))return;
  const initial=Date.now(),clock=()=>now+Math.max(0,Date.now()-initial);
  try{
@@ -67,8 +74,13 @@ export async function readVerifiedViewerSession(env:ViewerEnv,scope:Scope,sessio
   const accessToken=await decryptTwitchToken(key(env,scope,sessionHash),row.access_ciphertext,row.access_iv);
   const checked=await validateViewerAccess(c,accessToken,fetcher);if(!checked||checked.userId!==row.viewer_id||!await stillAllowed())return;
   const latest=await read();if(!latest||Object.keys(row).some(k=>row[k as keyof SessionRow]!==latest[k as keyof SessionRow])||!await stillAllowed()||clock()>=latest.expires_at_ms)return;
-  return Object.freeze({viewerId:row.viewer_id,expiresAtMs:row.expires_at_ms});
+  const proof=Object.freeze({siteId:scope.siteId,origin:scope.origin,grantVersion:scope.grantVersion,clientId:c.clientId,viewerId:row.viewer_id,sessionHash,ciphertext:row.access_ciphertext,iv:row.access_iv,expiresAtMs:row.expires_at_ms,observedAtMs:clock()});verifiedSessions.add(proof);return proof;
  }catch{return;}
+}
+/** Boolean/session UI compatibility: never return proof details to browser. */
+export async function readVerifiedViewerSession(env:ViewerEnv,scope:Scope,sessionToken:string,stillAllowed:()=>Promise<boolean>,fetcher:typeof fetch=fetch,now=Date.now()):Promise<Readonly<{viewerId:string;expiresAtMs:number}>|undefined>{
+ const proof=await readVerifiedViewerSessionEvidence(env,scope,sessionToken,stillAllowed,fetcher,now);
+ return proof?Object.freeze({viewerId:proof.viewerId,expiresAtMs:proof.expiresAtMs}):undefined;
 }
 /** Route must enforce same-origin POST and CSRF before calling. Logout is
  * local only and never revokes the creator/other viewer OAuth grants. */

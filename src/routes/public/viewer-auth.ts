@@ -3,11 +3,13 @@
 import type {Env} from "../../types/env";
 import {DEFAULT_SITE_ID} from "../../core/site-context";
 import {requestHostSiteBinding,resolvedRequestSite} from "../../core/site-domain";
-import {beginViewerOAuth,completeViewerOAuth,abortViewerOAuth,lookupViewerOAuthSite,readVerifiedViewerSession,closeViewerSession,type ViewerSessionScope} from "../../core/twitch-viewer-session";
+import {beginViewerOAuth,completeViewerOAuth,abortViewerOAuth,lookupViewerOAuthSite,readVerifiedViewerSession,readVerifiedViewerSessionEvidence,closeViewerSession,type ViewerSessionScope} from "../../core/twitch-viewer-session";
+import {readPrivateViewerRewardHistory} from "../../core/twitch-viewer-reward-history";
+import {currentViewerHistoryGrant,viewerPrivateHistoryReady} from "../../core/twitch-viewer-history-grant";
 import {currentViewerGrant} from "../../core/twitch-viewer-auth-grant";
 const ATTEMPT="__Host-yf-viewer-attempt",SESSION="__Host-yf-viewer-session",opaque=/^[A-Za-z0-9_-]{43}$/u,slugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 export const VIEWER_CALLBACK_PATH="/api/public/viewer/twitch/callback";
-const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"};
+const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow","X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"};
 const unavailable=(status=404)=>Response.json({ok:false,code:"VIEWER_AUTH_UNAVAILABLE"},{status,headers});
 const cookie=(name:string,value:string,ttl:number)=>name+"="+value+"; Max-Age="+ttl+"; Path=/; Secure; HttpOnly; SameSite=Lax";
 function getCookie(request:Request,name:string){
@@ -17,7 +19,7 @@ function getCookie(request:Request,name:string){
 }
 const postAllowed=(r:Request,u:URL)=>r.method==="POST"&&!u.search&&r.headers.get("Origin")===u.origin&&[null,"same-origin","none"].includes(r.headers.get("Sec-Fetch-Site"))&&/^application\/x-www-form-urlencoded(?:;|$)/i.test(r.headers.get("Content-Type")??"");
 async function confirmed(r:Request){if(!r.body)return false;const reader=r.body.getReader(),data=new Uint8Array(64);let n=0;try{for(;;){const {done,value}=await reader.read();if(done)break;if(value.length>data.length-n){void reader.cancel().catch(()=>undefined);return false;}data.set(value,n);n+=value.length;}return new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(data.subarray(0,n))==="confirm=true";}catch{return false;}finally{reader.releaseLock();}}
-type HostScope={siteId:string;origin:string;creatorSlug?:string;returnPath:string;startPath:string;sessionPath:string;logoutPath:string};
+type HostScope={siteId:string;origin:string;creatorSlug?:string;returnPath:string;startPath:string;sessionPath:string;logoutPath:string;rewardsPath:string};
 export async function resolveViewerHostScope(request:Request,env:Env,siteId:string,creatorSlug?:string):Promise<HostScope|undefined>{
  if(env.TWITCH_VIEWER_AUTH_READY!=="enabled")return;
  const u=new URL(request.url),host=requestHostSiteBinding(request,env),resolved=resolvedRequestSite(request,env);
@@ -27,7 +29,7 @@ export async function resolveViewerHostScope(request:Request,env:Env,siteId:stri
   const row=await env.DB.prepare("SELECT 1 AS allowed FROM sites s WHERE s.id=? AND s.status='active'"+(hosted?" AND s.slug=? AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=s.id AND action='creator.register')":"")+(host.requiresVerifiedDomain?" AND EXISTS(SELECT 1 FROM site_domains d JOIN sites h ON h.id=d.site_id WHERE d.hostname=? AND d.site_id=? AND d.status='verified' AND d.verified_at IS NOT NULL AND h.status='active')":"")).bind(siteId,...(hosted?[creatorSlug!]:[]),...(host.requiresVerifiedDomain?[host.hostname,host.siteId]:[])).first<{allowed:number}>();
   if(row?.allowed!==1)return;
   const prefix=hosted?"/creator/"+creatorSlug+"/viewer-twitch-":"/api/public/viewer/twitch/";
-  return {siteId,origin:u.origin,...(hosted?{creatorSlug}:{}),returnPath:hosted?"/creator/"+creatorSlug+"/reward-shop":"/community/rewards",startPath:prefix+"start",sessionPath:prefix+"session",logoutPath:prefix+"logout"};
+  return {siteId,origin:u.origin,...(hosted?{creatorSlug}:{}),returnPath:hosted?"/creator/"+creatorSlug+"/reward-shop":"/community/rewards",startPath:prefix+"start",sessionPath:prefix+"session",logoutPath:prefix+"logout",rewardsPath:prefix+"rewards"};
  }catch{return;}
 }
 async function scopeFromCallback(request:Request,env:Env,siteId:string):Promise<HostScope|undefined>{
@@ -52,6 +54,18 @@ export async function viewerAuthRoute(request:Request,env:Env,siteId:string,crea
    const version=await currentViewerGrant(env,siteId,s.origin);if(!version||!await allowed(version))return unavailable();
    const attempt=await beginViewerOAuth(env,choose(s,version));if(!attempt||!await allowed(version))return unavailable();
    return redirect(attempt.authorizeUrl,[cookie(ATTEMPT,attempt.browserProof,300),cookie(SESSION,"",0)]);
+  }
+  if(u.pathname===s.rewardsPath&&request.method==="GET"&&!u.search&&[null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))){
+   if(!await viewerPrivateHistoryReady(env))return unavailable();
+   const token=getCookie(request,SESSION);if(!token)return Response.json({ok:true,authenticated:false},{headers});
+   const version=await currentViewerGrant(env,siteId,s.origin);if(!version)return unavailable();
+   const own=choose(s,version),historyVersion=await currentViewerHistoryGrant(env,own);if(!historyVersion)return unavailable();
+   const historyAllowed=async()=>await allowed(version)&&await currentViewerHistoryGrant(env,own)===historyVersion;
+   const proof=await readVerifiedViewerSessionEvidence(env,own,token,historyAllowed);
+   if(!proof)return Response.json({ok:true,authenticated:false},{headers});
+   const history=await readPrivateViewerRewardHistory(env,own,proof);
+   if(!history||!await historyAllowed())return unavailable();
+   return Response.json({ok:true,authenticated:true,balance:history.balance,items:history.items},{headers});
   }
   if(u.pathname===s.sessionPath&&request.method==="GET"&&!u.search&&[null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))){
    const token=getCookie(request,SESSION);if(!token)return Response.json({ok:true,authenticated:false},{headers});

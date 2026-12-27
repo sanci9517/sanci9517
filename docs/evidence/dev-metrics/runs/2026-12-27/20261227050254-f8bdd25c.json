@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227050254-f8bdd25c",
+  "task": "BR09-viewer-private-history",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T05:02:54.523Z",
+  "finished_at": "2026-12-27T05:26:25.055Z",
+  "wall_seconds": 1411,
+  "paused_seconds": 0,
+  "measured_seconds": 1411,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR09 private viewer balance and history; exact full local validation PASS",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-viewer-private-history.md"
+  ],
+  "checks": "backend 882; Helix 288; extra 38; WEB013 170; Chromium 208; isolated Workerd 56; TypeScript; dry-run; plan22; trace396; migration safety",
+  "started_revision": "fb319b838d4db876f392efe9f8d5886d6728c303",
+  "finished_revision": "16649344d59271cc44409a628988468bbab6312b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

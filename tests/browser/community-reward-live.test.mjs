@@ -38,3 +38,17 @@ test('viewer identity controls use same-origin status, optional normal forms and
  authenticated=false;await page.getByRole('button',{name:'Ellenőrzés'}).click();await page.getByText('Nincs megerősített nézői munkamenet.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Belépés Twitch-csel'}).isVisible(),true);assert.equal(await page.getByRole('button',{name:'Kijelentkezés'}).isVisible(),false);assert.equal(calls.length,2);
  assert.equal(await page.locator('[data-viewer-start]').getAttribute('action'),prefix+'start');assert.equal(await page.locator('[data-viewer-start] input').getAttribute('value'),'true');
 });
+
+test('private own reward history is separate from the public catalogue; inert text, own points and stale display clearing',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:375,height:812}}),origin='https://reward.test',prefix='/api/public/viewer/twitch/',calls=[];let authorized=true;await page.clock.install({time:new Date()});
+ await page.route('**/*',async route=>{
+  const req=route.request(),u=new URL(req.url());assert.equal(u.origin,origin);
+  if(u.pathname==='/community/rewards')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<aside data-viewer-login data-session="${prefix}session" data-rewards="${prefix}rewards"><form data-viewer-start method="post" action="${prefix}start"><button>Belépés Twitch-csel</button></form><button data-viewer-check>Saját pontjaim</button><form hidden data-viewer-logout><button>Kijelentkezés</button></form><p data-viewer-message role="status"></p><section hidden data-viewer-history><strong data-viewer-balance></strong><ul data-viewer-items></ul></section></aside>`});
+  if(u.pathname===prefix+'rewards'){calls.push([u.pathname,req.method()]);return route.fulfill({json:authorized?{ok:true,authenticated:true,balance:123,items:[{title:'<img src=x onerror=alert(1)>',cost:3,status:'reserved',createdAtMs:Date.now()-1000,updatedAtMs:Date.now()}]}:{ok:true,authenticated:false}});}
+  return route.fulfill({status:404});
+ });
+ await page.goto(origin+'/community/rewards');await page.addScriptTag({content:script,type:'module'});await page.locator('[data-viewer-history]').waitFor({state:'visible'});assert.match(await page.locator('[data-viewer-balance]').textContent(),/123 pont/);assert.match(await page.locator('[data-viewer-items]').textContent(),/<img src=x onerror=alert\(1\)>.*Függőben/u);assert.equal(await page.locator('img').count(),0);assert.equal(calls.length,1);
+ await page.clock.runFor(60100);assert.equal(await page.locator('[data-viewer-history]').isVisible(),false);assert.equal(await page.locator('[data-viewer-items]').textContent(),'');assert.equal(calls.length,1);
+ authorized=false;await page.getByRole('button',{name:'Saját pontjaim'}).click();await page.getByText('Nincs megerősített nézői munkamenet.',{exact:true}).waitFor();assert.equal(await page.locator('[data-viewer-history]').isVisible(),false);assert.equal(calls.length,2);
+});

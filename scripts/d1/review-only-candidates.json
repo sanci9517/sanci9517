@@ -78,5 +78,10 @@
     "name": "0097_twitch_viewer_identity_sessions.sql",
     "path": "scripts/pending/0097_twitch_viewer_identity_sessions.sql",
     "sha256": "0cfe5ca82b98787e58aa9e4882f037ce2a84b5f0d7a3480c77e2a65d9fba0417"
+  },
+  {
+    "name": "0098_twitch_viewer_private_history_grants.sql",
+    "path": "scripts/pending/0098_twitch_viewer_private_history_grants.sql",
+    "sha256": "83293c04d212eaf8c362d49e1a37e95cb45bf3f0bdc80448109f9673979c68c4"
   }
 ]
