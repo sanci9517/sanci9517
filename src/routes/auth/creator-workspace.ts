@@ -1,3 +1,4 @@
+import {publicQuizRoute} from "../public/quiz";
 import {publicChatbotCommands} from "../public/chatbot-commands";
 import {publicPointDropRoute} from "../public/point-drop";
 import {viewerAuthRoute} from "../public/viewer-auth";
@@ -747,6 +748,12 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
    const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicCommands[1]).first<{id:string}>();
    if(!site)return unavailable();
    return publicChatbotCommands(request,env,site.id,{creatorSlug:publicCommands[1]});
+  }
+  const publicQuiz=path.match(/^\/creator\/([a-z0-9-]+)\/(published-quiz|quiz)$/);
+  if(publicQuiz&&handle(publicQuiz[1])){
+   const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicQuiz[1]).first<{id:string}>();
+   if(!site)return unavailable();
+   return publicQuizRoute(request,env,site.id,{creatorSlug:publicQuiz[1]});
   }
   const publicDrop=path.match(/^\/creator\/([a-z0-9-]+)\/(published-point-drop|point-drop)$/);
   if(publicDrop&&handle(publicDrop[1])){

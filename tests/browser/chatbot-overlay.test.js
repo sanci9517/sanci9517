@@ -246,3 +246,15 @@ test("OBS point drop only renders a bounded aggregate, countdown, revocation and
  poll=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(3100);await poll;await card.waitFor({state:"hidden"});
  assert.ok(calls.every(c=>c.method==="GET"&&c.headers.authorization==="Bearer "+token));assert.deepEqual(errors,[]);
 });
+
+test("OBS quiz question and result projections expire, revoke and reject leaked answer key",async t=>{
+ const {page,errors,calls,navigate,respond}=await browserFixture(t);await page.clock.install({time:new Date()});
+ const q={mode:"question",question:"Melyik?",options:["Piros","Kék"],answerCount:3,correctIndex:null,counts:null,remainingMs:9000,validForMs:9000};
+ const r={...q,mode:"results",correctIndex:1,counts:[1,2],remainingMs:0,validForMs:1000};
+ respond(async n=>({status:200,json:{...payload([]),...(n===1?{quiz:q}:n===2?{}:n===3?{quiz:{...q,correctIndex:1}}:n===4?{quiz:r}:n===5?{quiz:q}:{quiz:null})}}));
+ await navigate();const card=page.locator("#quiz-state");await card.waitFor({state:"visible"});assert.match(await card.textContent(),/Melyik.*Piros.*Kék.*3 válasz/u);assert.doesNotMatch(await card.textContent(),/helyes/);
+ const poll=async(ms)=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(ms);await wait;};
+ await poll(3100);assert.equal(await card.isVisible(),true);await poll(3100);await card.waitFor({state:"hidden"});
+ await poll(3100);await card.waitFor({state:"visible"});assert.match(await card.textContent(),/Kék · 2 · helyes/);await page.clock.runFor(1300);assert.equal(await card.isVisible(),false);
+ await poll(1800);await card.waitFor({state:"visible"});await poll(3100);await card.waitFor({state:"hidden"});assert.ok(calls.every(c=>c.method==="GET"&&c.headers.authorization==="Bearer "+token));assert.deepEqual(errors,[]);
+});

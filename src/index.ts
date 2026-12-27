@@ -1,3 +1,5 @@
+import {readQuizOverlay} from "./core/community-quiz-public";
+import {communityQuizOverlayRoute,QUIZ_OVERLAY_ADMIN_PATH} from "./routes/admin/community-quiz-overlay";
 import {publicChatbotCommands} from "./routes/public/chatbot-commands";
 import {tiktokProfileWidget} from "./core/tiktok-profile-widget";
 import { pageLifecycleAccess } from "./core/auth/page-lifecycle-access";
@@ -14,6 +16,11 @@ import { managedBotCommandDiagnosticsRoute, MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PA
 import {communityPointDropSessionRoute,POINT_DROP_SESSION_ADMIN_PATH} from "./routes/admin/community-point-drop-sessions";
 import {communityPointDropChatControlRoute,POINT_DROP_CHAT_CONTROL_ADMIN_PATH} from "./routes/admin/community-point-drop-chat-controls";
 import {communityPointDropDraftRoute,POINT_DROP_DRAFT_ADMIN_PATH} from "./routes/admin/community-point-drop-drafts";
+import {communityQuizDraftRoute,QUIZ_DRAFT_ADMIN_PATH} from "./routes/admin/community-quiz-drafts";
+import {communityQuizSessionRoute,QUIZ_SESSION_ADMIN_PATH} from "./routes/admin/community-quiz-sessions";
+import {communityQuizResultsRoute,QUIZ_RESULTS_ADMIN_PATH} from "./routes/admin/community-quiz-results";
+import {communityQuizPublicRoute,QUIZ_PUBLIC_ADMIN_PATH} from "./routes/admin/community-quiz-public";
+import {publicQuizRoute} from "./routes/public/quiz";
 import {communityQuotesRoute,QUOTE_LIBRARY_ADMIN_PATH} from "./routes/admin/community-quotes";
 import { namedCounterRoute, NAMED_COUNTER_ADMIN_PATH } from "./routes/admin/chatbot-named-counters";
 import { managedBotModerationDiagnosticsRoute, MANAGED_MODERATION_DIAGNOSTICS_ADMIN_PATH } from "./routes/admin/managed-bot-moderation-diagnostics";
@@ -178,11 +185,12 @@ export default {
     if (env.CREATOR_SIGNUP_ORIGIN && (pathname === "/creator" || pathname.startsWith("/creator/"))) return creatorWorkspace(request,env,siteId);
     if (pathname === "/api/public/chatbot-commands/v1" || pathname === "/chatbot/commands") return publicChatbotCommands(request,env,siteId);
     if(pathname==="/api/public/point-drop/v1"||pathname==="/community/point-drop")return publicPointDropRoute(request,env,siteId);
+    if(pathname==="/api/public/quiz/v1"||pathname==="/community/quiz")return publicQuizRoute(request,env,siteId);
     if(pathname===VIEWER_CALLBACK_PATH)return viewerAuthCallback(request,env);
     if(["/api/public/viewer/twitch/start","/api/public/viewer/twitch/session","/api/public/viewer/twitch/logout","/api/public/viewer/twitch/rewards","/api/public/viewer/twitch/redeem"].includes(pathname))return viewerAuthRoute(request,env,siteId);
     if(pathname==="/api/public/reward-shop/v1"||pathname==="/community/rewards")return rewardWebPublicRoute(request,env,siteId);
     if(pathname.startsWith("/api/public/reward-shop/v1/cover/"))return rewardWebPublicRoute(request,env,siteId);
-    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined);
+    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined,env.CREATOR_QUIZ_OVERLAY_READY==="enabled"?()=>readQuizOverlay(env,siteId):undefined);
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     // The registered provider callback lives on the platform host; signed managed routing selects the actual registered tenant.
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx,managedWebhookChecked);
@@ -249,6 +257,11 @@ export default {
     if(pathname===VIEWER_GRANT_ADMIN_PATH)return viewerGrantAdminRoute(request,env,siteId);
     if(pathname===REWARD_COVER_ADMIN_PATH)return communityRewardCoverRoute(request,env,siteId);
     if(pathname===POINT_DROP_DRAFT_ADMIN_PATH)return communityPointDropDraftRoute(request,env,siteId);
+    if(pathname===QUIZ_DRAFT_ADMIN_PATH)return communityQuizDraftRoute(request,env,siteId);
+    if(pathname===QUIZ_SESSION_ADMIN_PATH)return communityQuizSessionRoute(request,env,siteId);
+    if(pathname===QUIZ_RESULTS_ADMIN_PATH)return communityQuizResultsRoute(request,env,siteId);
+    if(pathname===QUIZ_OVERLAY_ADMIN_PATH)return communityQuizOverlayRoute(request,env,siteId);
+    if(pathname===QUIZ_PUBLIC_ADMIN_PATH)return communityQuizPublicRoute(request,env,siteId);
     if(pathname===QUOTE_LIBRARY_ADMIN_PATH)return communityQuotesRoute(request,env,siteId);
     if(pathname===NAMED_COUNTER_ADMIN_PATH)return namedCounterRoute(request,env,siteId);
     if(pathname===MANAGED_MODERATION_DIAGNOSTICS_ADMIN_PATH)return managedBotModerationDiagnosticsRoute(request,env,siteId);

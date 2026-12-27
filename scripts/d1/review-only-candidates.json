@@ -93,5 +93,30 @@
     "name": "0100_community_queue_maintenance_audit.sql",
     "path": "scripts/pending/0100_community_queue_maintenance_audit.sql",
     "sha256": "31c4eb3b5b573ba2a2178d119d15b105ba05d669fb4301ce73531de3f5c58336"
+  },
+  {
+    "name": "0101_community_quiz_drafts.sql",
+    "path": "scripts/pending/0101_community_quiz_drafts.sql",
+    "sha256": "c9f815bcae656dee3869622d1cd67f2e5d94d12f076d383b2057315d78f17b0a"
+  },
+  {
+    "name": "0102_community_quiz_sessions.sql",
+    "path": "scripts/pending/0102_community_quiz_sessions.sql",
+    "sha256": "4831c037ca8fc7372883be840f13030f81e83982034962cee78c5b76bc4ed337"
+  },
+  {
+    "name": "0103_community_quiz_answers.sql",
+    "path": "scripts/pending/0103_community_quiz_answers.sql",
+    "sha256": "996d1281803778481a22267c90e7d434fc9af326e6115a39a1871a740bdc7122"
+  },
+  {
+    "name": "0104_community_quiz_public_grants.sql",
+    "path": "scripts/pending/0104_community_quiz_public_grants.sql",
+    "sha256": "efd4dbfeb0580e33d0dd49f1b5c6142ba92c339e620d3d3d275f1e32c7ff4b2b"
+  },
+  {
+    "name": "0105_community_quiz_overlay_grants.sql",
+    "path": "scripts/pending/0105_community_quiz_overlay_grants.sql",
+    "sha256": "6f6da1f315f864d623922b4071a3830cd57dcebbb612acd545aff2d4c4fdb678"
   }
 ]

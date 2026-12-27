@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227061342-7422567e",
+  "task": "BR-10",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T06:13:42.258Z",
+  "finished_at": "2026-12-27T06:29:26.857Z",
+  "wall_seconds": 945,
+  "paused_seconds": 0,
+  "measured_seconds": 945,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Six jointly tested risk-free quiz source slices; 1723 local checks PASS",
+  "evidence": [
+    "docs/evidence/2026-12-27-community-quiz-overlay.md"
+  ],
+  "checks": "905 backend, 288 Helix, 79 extra, 170 WEB013, 62 Workerd, 219 Chromium, types, gate, canonical trace PASS",
+  "started_revision": "4c419a9fbf6d500b3afc463c9f5fb7c8ddda74a0",
+  "finished_revision": "1c1889b954d8c11f4e467db00f84ee8f2153f2d5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
