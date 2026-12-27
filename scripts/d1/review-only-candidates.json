@@ -238,5 +238,20 @@
     "name": "0129_community_tts_candidates.sql",
     "path": "scripts/pending/0129_community_tts_candidates.sql",
     "sha256": "87d8c68518e596f66afe06938b04be0e30e543383a6c82077453bb7e0d8f84e1"
+  },
+  {
+    "name": "0130_community_tts_candidate_reviews.sql",
+    "path": "scripts/pending/0130_community_tts_candidate_reviews.sql",
+    "sha256": "b1cdcd667f482895a72406274c25885515a89e47f57739b62ccf337438ca76e1"
+  },
+  {
+    "name": "0131_community_tts_speech_grants.sql",
+    "path": "scripts/pending/0131_community_tts_speech_grants.sql",
+    "sha256": "fc23c47ccbcdb477bfc9ac164ab858dcf7f613527713a27a3b9f540312b6222b"
+  },
+  {
+    "name": "0132_community_tts_speech_claims.sql",
+    "path": "scripts/pending/0132_community_tts_speech_claims.sql",
+    "sha256": "6bd5d8cbf60de553c7a43b0270244541e69c3d82ef5db34b4c90b5fe9d205825"
   }
 ]
