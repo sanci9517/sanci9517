@@ -168,7 +168,7 @@ function projectPointDrop(value:unknown):PointDropOverlayProjection|null{
 }
 
 
-export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>, motionSource?:'scoped'|'legacy',pointDrop?:()=>Promise<PointDropOverlayProjection|null>,quiz?:()=>Promise<QuizPublicProjection|null>,giveaway?:()=>Promise<GiveawayPublicProjection|null>,poll?:()=>Promise<PollPublicProjection|null>,mediaOBS?:()=>Promise<{state:string;version:number;expiresInMs:number}|null>,mediaOBSFaster=false,ttsSpeech?:()=>Promise<{grantId:string;grantVersion:number;claimed:boolean;validForMs:number;transportVersion?:number;desiredState?:"playing"|"paused"}|null>): Promise<Response> {
+export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>, motionSource?:'scoped'|'legacy',pointDrop?:()=>Promise<PointDropOverlayProjection|null>,quiz?:()=>Promise<QuizPublicProjection|null>,giveaway?:()=>Promise<GiveawayPublicProjection|null>,poll?:()=>Promise<PollPublicProjection|null>,mediaOBS?:()=>Promise<{state:string;version:number;expiresInMs:number}|null>,mediaOBSFaster=false,ttsSpeech?:()=>Promise<{grantId:string;grantVersion:number;claimed:boolean;validForMs:number;voiceLocale:string;voiceMatch:string|null;transportVersion?:number;desiredState?:"playing"|"paused"}|null>): Promise<Response> {
   const started=Date.now();
   if (request.method !== "GET") return response({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" });
   // Reject all query parameters, even when valid Authorization is present.

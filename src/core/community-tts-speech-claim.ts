@@ -3,7 +3,7 @@
 import type {Env} from "../types/env";
 import {ttsSpeechGrantReady,readTtsSpeechGrantSchemas,readPermittedTtsSpeech} from "./community-tts-speech-grant";
 import {readTtsTransportSchemas,readTtsTransportState,type TtsTransportState} from "./community-tts-speech-transport";
-import {managedLifecycleRequestFence} from "./twitch-managed-bot-admin-authorization";
+import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
 import type {QuizSchemaObject} from "./community-quiz-drafts";
 import {isSiteId} from "./site-context";
 const int=(n:unknown,min:number,max:number):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=min&&n<=max;
@@ -37,9 +37,37 @@ export async function ttsSpeechClaimRoute(request:Request,env:Env,site:string):P
  return Response.json({ok:true,grantId:g.grant_id,grantVersion:g.version,text:after.candidate.text,locale:p.locale,voiceName:p.voiceName,rate:p.rate,pitch:p.pitch,volume:p.volume,validForMs:Math.min(60000,ttl)},{headers});
  }catch{return deny();}
 }
-/** Sanitized polling projection. No candidate text until one-shot POST. */
-export async function readTtsSpeechClaimProjection(env:Env,site:string,request:Request):Promise<({grantId:string;grantVersion:number;claimed:boolean;validForMs:number}&Partial<TtsTransportState>)|null>{
+/** Per-grant match hint, never a raw configured voice name. The authorized
+ * local OBS client can decide whether it has the selected local voice before
+ * consuming the one-shot text receipt. This is not a voice attestation. */
+export async function ttsVoiceMatch(grantId:string,locale:string,voiceName:string):Promise<string|null>{
+ return voiceName?hashText(JSON.stringify(["tts-voice-v1",grantId,locale,voiceName])):null;
+}
+export type TtsSpeechClaimProjection={grantId:string;grantVersion:number;claimed:boolean;validForMs:number;voiceLocale:string;voiceMatch:string|null}&Partial<TtsTransportState>;
+/** Sanitized private polling projection. No candidate text or voice name until one-shot POST. */
+export async function readTtsSpeechClaimProjection(env:Env,site:string,request:Request):Promise<TtsSpeechClaimProjection|null>{
  if(!ttsSpeechClaimReady(env,site))return null;
- try{const base=await readTtsSpeechClaimSchemas(env);if(!base)return null;const required=env.CREATOR_TTS_SPEECH_TRANSPORT_READY==="enabled",schemas=required?await readTtsTransportSchemas(env):[];if(!schemas)return null;const s=[...base,...schemas];const g=await readPermittedTtsSpeech(env,site,request,Date.now());if(!g)return null;const claimed=await env.DB.prepare("SELECT 1 AS claimed FROM community_tts_speech_claims WHERE site_id=? AND grant_id=? AND grant_version=?").bind(site,g.grant.grant_id,g.grant.version).first<{claimed:number}>();const transport=required?await readTtsTransportState(env,site,g.grant.grant_id,g.grant.version,s):{};if(!transport||required&&!claimed&&"transportVersion" in transport&&transport.transportVersion!==0)return null;const ttl=g.grant.expires_at_ms-Date.now();if(ttl<=0)return null;return {grantId:g.grant.grant_id,grantVersion:g.grant.version,claimed:!!claimed,validForMs:Math.min(7000,ttl),...transport};}
+ try{const base=await readTtsSpeechClaimSchemas(env);if(!base)return null;const required=env.CREATOR_TTS_SPEECH_TRANSPORT_READY==="enabled",schemas=required?await readTtsTransportSchemas(env):[];if(!schemas)return null;const s=[...base,...schemas];const g=await readPermittedTtsSpeech(env,site,request,Date.now());if(!g)return null;const claimed=await env.DB.prepare("SELECT 1 AS claimed FROM community_tts_speech_claims WHERE site_id=? AND grant_id=? AND grant_version=?").bind(site,g.grant.grant_id,g.grant.version).first<{claimed:number}>();const transport=required?await readTtsTransportState(env,site,g.grant.grant_id,g.grant.version,s):{};if(!transport||required&&!claimed&&"transportVersion" in transport&&transport.transportVersion!==0)return null;const voiceMatch=await ttsVoiceMatch(g.grant.grant_id,g.profile.locale,g.profile.voiceName);const ttl=g.grant.expires_at_ms-Date.now();if(ttl<=0)return null;return {grantId:g.grant.grant_id,grantVersion:g.grant.version,claimed:!!claimed,validForMs:Math.min(7000,ttl),voiceLocale:g.profile.locale,voiceMatch,...transport};}
  catch{return null;}
+}
+
+/** Owner's explicit readback of a single still-current receipt; never a
+ * browser speech or audible-output attestation, no voice/text/token/nonce. */
+export type TtsSpeechReceiptState="not_applicable"|"unavailable"|"awaiting_claim"|"claimed";
+export async function readTtsSpeechReceiptAdmin(env:Env,site:string,a:ManagedLifecycleActor,g:{grantId:string;version:number;expiresAtMs:number;active:boolean;state:string}|null|undefined,now=Date.now()):Promise<TtsSpeechReceiptState>{
+ if(!g?.active||g.state!=="prepared"||g.expiresAtMs<=now)return "not_applicable";
+ if(!ttsSpeechClaimReady(env,site)||!a.host||!a.userId||!a.sessionHash||!uuid.test(g.grantId)||!int(g.version,1,1000))return "unavailable";
+ try{
+  const base=await readTtsSpeechClaimSchemas(env);if(!base)return "unavailable";const transport=env.CREATOR_TTS_SPEECH_TRANSPORT_READY==="enabled"?await readTtsTransportSchemas(env):[];if(!transport)return "unavailable";const s=[...base,...transport];
+  now=Math.max(now,Date.now());const f=managedLifecycleRequestFence(env,site,a,now),sf=sfence(s);
+  const row=await env.DB.prepare(`SELECT EXISTS(SELECT 1 FROM community_tts_speech_claims c WHERE c.site_id=g.site_id AND c.grant_id=g.grant_id AND c.grant_version=g.version) AS claimed
+   FROM community_tts_speech_grants g WHERE g.site_id=? AND g.grant_id=? AND g.version=? AND g.state='prepared' AND g.expires_at_ms>? AND g.recorded_at_ms<=? AND g.actor_id=? AND g.actor_session_hash=? AND g.actor_origin=?
+   AND g.version=(SELECT max(x.version) FROM community_tts_speech_grants x WHERE x.site_id=g.site_id)
+   AND EXISTS(SELECT 1 FROM chatbot_overlay_tokens t WHERE t.site_id=g.site_id AND t.overlay_id=g.overlay_id AND t.token_hash=g.token_hash AND t.enabled=1 AND t.revoked_at_ms IS NULL AND t.expires_at_ms>?)
+   AND EXISTS(SELECT 1 FROM community_tts_admission_grants a JOIN community_tts_profile_drafts d ON d.site_id=a.site_id AND d.version=a.draft_version JOIN site_twitch_connections t ON t.site_id=d.site_id AND t.id=d.connection_id AND t.broadcaster_id=d.channel_id JOIN twitch_managed_channel_generations cg ON cg.site_id=t.site_id AND cg.connection_id=t.id AND cg.generation=d.channel_generation WHERE a.site_id=g.site_id AND a.version=g.admission_version AND a.draft_version=g.draft_version AND a.state='admitted' AND a.actor_id=g.actor_id AND a.actor_session_hash=g.actor_session_hash AND a.actor_origin=g.actor_origin AND a.expires_at_ms>? AND t.status='connected' AND t.refresh_lock_token IS NULL AND length(t.access_token_ciphertext)>0 AND length(t.access_token_iv)>0 AND CAST(strftime('%s',t.access_token_expires_at) AS INTEGER)>? AND EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(t.scopes_json) THEN t.scopes_json ELSE '[]' END) WHERE type='text' AND value='channel:bot') AND a.version=(SELECT max(x.version) FROM community_tts_admission_grants x WHERE x.site_id=a.site_id) AND d.version=(SELECT max(x.version) FROM community_tts_profile_drafts x WHERE x.site_id=d.site_id))
+   AND EXISTS(SELECT 1 FROM community_tts_candidates c JOIN community_tts_candidate_reviews r ON r.site_id=c.site_id AND r.candidate_id=c.candidate_id WHERE c.site_id=g.site_id AND c.candidate_id=g.candidate_id AND c.admission_version=g.admission_version AND c.draft_version=g.draft_version AND c.expires_at_ms>? AND r.state='approved' AND r.version=1 AND r.version=(SELECT max(x.version) FROM community_tts_candidate_reviews x WHERE x.site_id=r.site_id AND x.candidate_id=r.candidate_id))
+   AND ${f.sql} AND ${sf.sql}`).bind(site,g.grantId,g.version,now,now,a.userId,a.sessionHash,a.host.origin,now,now,Math.ceil(now/1000),now,...f.values,...sf.args).first<{claimed:number}>();
+  if(!row||g.expiresAtMs<=Date.now()||!ttsSpeechClaimReady(env,site))return "unavailable";
+  return row.claimed===1?"claimed":row.claimed===0?"awaiting_claim":"unavailable";
+ }catch{return "unavailable";}
 }

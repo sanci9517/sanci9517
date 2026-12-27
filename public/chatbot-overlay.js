@@ -320,22 +320,37 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     clearTimeout(ttsGrantTimer);ttsGrantTimer=0;ttsDeadline=0;ttsGrantState=null;if(ttsClaimController){ttsClaimController.abort();ttsClaimController=null;}
     if(ttsSpeechActive){ttsSpeechActive=false;ttsUtterance=null;ttsPaused=false;try{window.speechSynthesis?.cancel();}catch{}}
   }
-  function ttsCurrent(v){return !stopped&&!document.hidden&&!settings.muted&&settings.volume>0&&Date.now()<ttsDeadline&&ttsGrantState?.desiredState!=="paused"&&ttsGrantState?.grantId===v.grantId&&ttsGrantState?.grantVersion===v.grantVersion;}
+  function ttsCurrent(v){return !stopped&&!document.hidden&&!settings.muted&&settings.volume>0&&Date.now()<ttsDeadline&&ttsGrantState?.desiredState!=="paused"&&ttsGrantState?.grantId===v.grantId&&ttsGrantState?.grantVersion===v.grantVersion&&ttsGrantState?.voiceLocale===v.voiceLocale&&ttsGrantState?.voiceMatch===v.voiceMatch;}
+  const ttsVoiceMatch=async(v,name)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(["tts-voice-v1",v.grantId,v.voiceLocale,name])))),b=>b.toString(16).padStart(2,"0")).join("");
+  async function matchingLocalTtsVoice(v){
+    const lang=v.voiceLocale.split("-")[0].toLowerCase(),voices=window.speechSynthesis.getVoices();
+    // Never consume a one-shot receipt when the requested local language or
+    // explicitly selected voice is missing. Do not send the local voice list.
+    for(const voice of Array.from(voices).slice(0,256)){
+      if(voice.localService!==true||typeof voice.lang!=="string"||voice.lang.toLowerCase().split(/[-_]/)[0]!==lang||typeof voice.name!=="string")continue;
+      if(v.voiceMatch===null||await ttsVoiceMatch(v,voice.name)===v.voiceMatch)return voice;
+    }
+    return null;
+  }
   async function claimTts(v){
     if(!ttsCurrent(v)||ttsAttempted.has(v.grantId)||active||ttsSpeechActive)return;
-    try{if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||window.speechSynthesis.speaking||window.speechSynthesis.pending||window.speechSynthesis.paused||!window.speechSynthesis.getVoices().some(x=>x.localService===true))return;}catch{return;}
+    try{if(!window.speechSynthesis||!window.SpeechSynthesisUtterance||window.speechSynthesis.speaking||window.speechSynthesis.pending||window.speechSynthesis.paused||!await matchingLocalTtsVoice(v))return;}catch{return;}
+    // An async digest may finish after another poll, withdrawal, mute or
+    // claim attempt. Recheck exact current metadata before sending anything.
+    if(!ttsCurrent(v)||ttsGrantState.voiceLocale!==v.voiceLocale||ttsGrantState.voiceMatch!==v.voiceMatch||ttsGrantState.claimed||ttsAttempted.has(v.grantId)||active||ttsSpeechActive||window.speechSynthesis.speaking||window.speechSynthesis.pending||window.speechSynthesis.paused)return;
     ttsAttempted.add(v.grantId);if(ttsAttempted.size>128)ttsAttempted.delete(ttsAttempted.values().next().value);
     const c=new AbortController();ttsClaimController=c;const timeout=setTimeout(()=>c.abort(),3000);
     try{const r=await fetch("/api/public/chatbot-overlay-tts-claim",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({grantVersion:v.grantVersion,grantId:v.grantId,claimNonce:crypto.randomUUID()}),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",signal:c.signal});if(!r.ok||!ttsCurrent(v))return;
       const d=await r.json();if(!ttsCurrent(v)||!isRecord(d)||Object.keys(d).sort().join(",")!=="grantId,grantVersion,locale,ok,pitch,rate,text,validForMs,voiceName,volume"||d.ok!==true||d.grantId!==v.grantId||d.grantVersion!==v.grantVersion||!integer(d.validForMs,1,60000)||typeof d.text!=="string"||[...d.text].length<1||[...d.text].length>160||! /^[\p{L}\p{M}\p{N} .,!?:;()'’–…-]+$/u.test(d.text)||/(?:https?:|www\.|(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}|\d{9,}|(.)\1{6,})/iu.test(d.text)||!["hu-HU","en-US","de-DE","uk-UA"].includes(d.locale)||typeof d.voiceName!=="string"||[...d.voiceName].length>80||/[\p{C}<>@:/\\]/u.test(d.voiceName)||!integer(d.rate,50,150)||!integer(d.pitch,50,150)||!integer(d.volume,1,100)||active||window.speechSynthesis.speaking||window.speechSynthesis.pending)return;
-      const lang=d.locale.split("-")[0].toLowerCase(),voice=window.speechSynthesis.getVoices().find(x=>x.localService===true&&typeof x.lang==="string"&&x.lang.toLowerCase().split(/[-_]/)[0]===lang&&(!d.voiceName||x.name===d.voiceName));if(!voice)return;ttsDeadline=Math.min(ttsDeadline,Date.now()+d.validForMs);clearTimeout(ttsGrantTimer);ttsGrantTimer=setTimeout(clearTtsGrant,Math.max(1,ttsDeadline-Date.now()));
+      if(d.locale!==v.voiceLocale||(d.voiceName?await ttsVoiceMatch(v,d.voiceName):null)!==v.voiceMatch||!ttsCurrent(v)||active||ttsSpeechActive||window.speechSynthesis.speaking||window.speechSynthesis.pending||window.speechSynthesis.paused)return;const voice=await matchingLocalTtsVoice(v);if(!voice||!ttsCurrent(v)||active||ttsSpeechActive||window.speechSynthesis.speaking||window.speechSynthesis.pending||window.speechSynthesis.paused)return;ttsDeadline=Math.min(ttsDeadline,Date.now()+d.validForMs);clearTimeout(ttsGrantTimer);ttsGrantTimer=setTimeout(clearTtsGrant,Math.max(1,ttsDeadline-Date.now()));
       const u=new SpeechSynthesisUtterance(d.text);u.voice=voice;u.lang=voice.lang;u.rate=d.rate/100;u.pitch=d.pitch/100;u.volume=Math.min(d.volume,settings.volume)/100;const done=()=>{if(ttsUtterance===u){ttsUtterance=null;ttsSpeechActive=false;ttsPaused=false;}};u.onend=done;u.onerror=done;ttsUtterance=u;ttsSpeechActive=true;try{window.speechSynthesis.speak(u);}catch{done();}
     }catch{/* One-shot claim may have been accepted; never retry uncertain delivery. */}finally{clearTimeout(timeout);if(ttsClaimController===c)ttsClaimController=null;}
   }
   function renderTtsGrant(v){
-    const keys=isRecord(v)?Object.keys(v).sort().join(","):"",legacy=keys==="claimed,grantId,grantVersion,validForMs",transport=keys==="claimed,desiredState,grantId,grantVersion,transportVersion,validForMs";
-    if(!isRecord(v)||!(legacy||transport)||typeof v.grantId!=="string"||!uuid.test(v.grantId)||!integer(v.grantVersion,1,1000)||typeof v.claimed!=="boolean"||!integer(v.validForMs,1,7000)||transport&&(!integer(v.transportVersion,0,20)||v.desiredState!==(v.transportVersion%2===1?"paused":"playing")||!v.claimed&&v.transportVersion!==0)||document.hidden||settings.muted||settings.volume===0){clearTtsGrant();return;}
+    const keys=isRecord(v)?Object.keys(v).sort().join(","):"",legacy=keys==="claimed,grantId,grantVersion,validForMs,voiceLocale,voiceMatch",transport=keys==="claimed,desiredState,grantId,grantVersion,transportVersion,validForMs,voiceLocale,voiceMatch";
+    if(!isRecord(v)||!(legacy||transport)||typeof v.grantId!=="string"||!uuid.test(v.grantId)||!integer(v.grantVersion,1,1000)||typeof v.claimed!=="boolean"||!integer(v.validForMs,1,7000)||!["hu-HU","en-US","de-DE","uk-UA"].includes(v.voiceLocale)||!(v.voiceMatch===null||typeof v.voiceMatch==="string"&&/^[a-f0-9]{64}$/u.test(v.voiceMatch))||transport&&(!integer(v.transportVersion,0,20)||v.desiredState!==(v.transportVersion%2===1?"paused":"playing")||!v.claimed&&v.transportVersion!==0)||document.hidden||settings.muted||settings.volume===0){clearTtsGrant();return;}
     const same=ttsGrantState?.grantId===v.grantId&&ttsGrantState?.grantVersion===v.grantVersion,previous=ttsGrantState;
+    if(same&&(previous.voiceLocale!==v.voiceLocale||previous.voiceMatch!==v.voiceMatch)){clearTtsGrant();return;}
     if(same&&Object.hasOwn(previous,"transportVersion")&&(!transport||v.transportVersion<previous.transportVersion||v.transportVersion===previous.transportVersion&&v.desiredState!==previous.desiredState)){clearTtsGrant();return;}
     if(ttsGrantState&&!same)clearTtsGrant();ttsGrantState=v;ttsDeadline=Date.now()+v.validForMs;clearTimeout(ttsGrantTimer);ttsGrantTimer=setTimeout(clearTtsGrant,v.validForMs);
     if(transport&&v.desiredState==="paused"){if(ttsClaimController){ttsClaimController.abort();ttsClaimController=null;}if(ttsSpeechActive&&!ttsPaused){try{if(typeof window.speechSynthesis?.pause!=="function")throw Error();window.speechSynthesis.pause();ttsPaused=true;}catch{clearTtsGrant();}}return;}

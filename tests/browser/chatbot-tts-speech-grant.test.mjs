@@ -28,3 +28,13 @@ test('Approved speech candidate expires from selection and preview without netwo
  await page.goto('https://a.test/admin/chatbot');await page.addScriptTag({content:script});const p=page.locator('[data-tts-speech-grant]');await p.locator('summary').click();await p.locator('[data-load]').click();await p.getByText('Saját OBS-forrás ellenőrizve.').waitFor();await p.locator('[data-preview]').click();
  assert.ok((await p.textContent()).includes(row.text));await page.clock.fastForward(6000);assert.ok(!(await p.textContent()).includes(row.text));assert.equal(await p.locator('[data-preview]').isDisabled(),true);assert.equal(await p.locator('[data-proof]').isVisible(),false);assert.deepEqual(calls,['GET']);
 });
+
+test('TTS receipt readback separates unclaimed, consumed, unknown and expiry from audible proof',async t=>{
+ const b=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>b.close());const page=await b.newPage(),now=Date.now(),calls=[];
+ await page.clock.install({time:new Date(now)});
+ const grant={version:1,grantId:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',candidateId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',state:'prepared',expiresAtMs:now+60000,active:true};
+ let receiptState='awaiting_claim';await page.route('https://a.test/**',async route=>{const r=route.request(),u=new URL(r.url());if(u.pathname==='/admin/chatbot')return route.fulfill({contentType:'text/html',body:'<main><div id="commands"></div></main>'});calls.push(r.method());assert.equal(r.method(),'GET');return route.fulfill({json:{code:'ok',context:'a'.repeat(64),eligible:[],tokenReady:true,grant,receiptState}});});
+ await page.goto('https://a.test/admin/chatbot');await page.addScriptTag({content:script});const p=page.locator('[data-tts-speech-grant]');await p.locator('summary').click();await p.locator('[data-load]').click();await p.getByText(/átvételi jog a legutóbbi ellenőrzéskor még szabad/).waitFor();
+ receiptState='claimed';await p.locator('[data-load]').click();await p.getByText(/felhasználva; hangkimenet nem igazolt/).waitFor();receiptState='unavailable';await p.locator('[data-load]').click();await p.getByText(/átvételi állapot nem ellenőrizhető/).waitFor();
+ await page.clock.fastForward(61000);await p.getByText(/nem aktív/).waitFor();assert.deepEqual(calls,['GET','GET','GET']);assert.equal(await p.locator('audio,video').count(),0);
+});

@@ -4,6 +4,7 @@ import {managedLifecycleActor,managedLifecycleReadAllowed} from "../../core/twit
 import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
 import {isSiteId} from "../../core/site-context";
 import {readTtsSpeechGrantAdmin,mutateTtsSpeechGrant,validTtsSpeechAction,type TtsSpeechAction} from "../../core/community-tts-speech-grant";
+import {readTtsSpeechReceiptAdmin} from "../../core/community-tts-speech-claim";
 export const TTS_SPEECH_ADMIN_PATH="/api/admin/community/tts-speech-grant";
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow","X-Content-Type-Options":"nosniff"};
 const reject=(status=404)=>new Response(null,{status,headers});
@@ -20,7 +21,7 @@ export async function communityTtsSpeechGrantRoute(request:Request,env:Env,siteI
  const proof=await managedLifecycleActor(request,env,siteId,user.id,true);if(!proof?.host||!await managedLifecycleReadAllowed(env,siteId,proof))return reject(403);
  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(["creator-tts-speech-grant-v1",siteId,proof.userId,proof.sessionHash,u.origin]))),context=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
  let result;
- if(request.method==="GET"){result=await readTtsSpeechGrantAdmin(env,siteId,proof);}
+ if(request.method==="GET"){const read=await readTtsSpeechGrantAdmin(env,siteId,proof);result=read.code==="ok"?{...read,receiptState:await readTtsSpeechReceiptAdmin(env,siteId,proof,read.grant)}:read;}
  else if(request.method==="POST"){
  if(request.headers.get("Origin")!==u.origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
  let parsed:Awaited<ReturnType<typeof parse>>;try{parsed=await parse(request);}catch{return reject(400);}if(!parsed)return reject(400);if(parsed.context!==context)return reject(403);

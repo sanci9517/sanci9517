@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { randomUUID,createHash } from "node:crypto";
 import { chromium } from "playwright";
 
 const origin = "https://creator.test";
@@ -58,6 +58,7 @@ async function browserFixture(t) {
   const navigate = suffix => page.goto(origin + "/overlay/chatbot" + (suffix ?? "#" + token));
   return { page, errors, calls, others, mediaCalls,reportCalls,ttsClaimCalls,navigate, respond: fn => { handle = fn; },respondMedia:fn=>{mediaHandle=fn;},respondTts:fn=>{ttsHandle=fn;} };
 }
+const voiceHint=(grantId,locale,name)=>({voiceLocale:locale,voiceMatch:name?createHash("sha256").update(JSON.stringify(["tts-voice-v1",grantId,locale,name])).digest("hex"):null});
 const event = (kind, occurredAtMs, expiresAtMs, details) => ({ id: randomUUID(), kind, occurredAtMs, expiresAtMs, ...(details ? { details } : {}) });
 
 test("OBS browser source serializes alerts, skips expired and invalid IDs, filters unsafe markup, reconnects and deduplicates including reload", async t => {
@@ -364,23 +365,46 @@ test("OBS browser observations are separately ready, native-event driven, exact 
 
 
 test("TTS explicit one-shot claim uses only local voice, no repeat, and clears on withdrawal",async t=>{
- const {page,errors,others,ttsClaimCalls,navigate,respond,respondTts}=await browserFixture(t);await page.clock.install({time:new Date()});const grantId=randomUUID(),q={grantId,grantVersion:1,claimed:false,validForMs:7000};
+ const {page,errors,others,ttsClaimCalls,navigate,respond,respondTts}=await browserFixture(t);await page.clock.install({time:new Date()});const grantId=randomUUID(),q={grantId,grantVersion:1,claimed:false,validForMs:7000,...voiceHint(grantId,"hu-HU","local hu")};
  respond(async n=>({status:200,json:{...payload([]),ttsSpeech:n===1?q:n===2?{...q,claimed:true}:null}}));respondTts(async()=>({status:200,json:{ok:true,grantId,grantVersion:1,text:'Saját jóváhagyott minta',locale:'hu-HU',voiceName:'local hu',rate:100,pitch:100,volume:50,validForMs:30000}}));
  await navigate();await page.waitForFunction(()=>window.__speech.length===1);assert.deepEqual(await page.evaluate(()=>window.__speech),[{text:'Saját jóváhagyott minta',voice:'local hu',volume:0.35}]);assert.equal(ttsClaimCalls.length,1);const c=ttsClaimCalls[0];assert.equal(c.method,'POST');assert.equal(c.headers.authorization,'Bearer '+token);assert.equal(c.headers.cookie,undefined);assert.deepEqual(Object.keys(c.body).sort(),['claimNonce','grantId','grantVersion']);
  const poll=async()=>{const wait=page.waitForResponse(r=>r.url().endsWith('/api/public/chatbot-overlay'));await page.clock.runFor(3100);await wait;};await poll();assert.equal(ttsClaimCalls.length,1);const before=await page.evaluate(()=>window.__cancels);await poll();await page.waitForFunction(n=>window.__cancels>n,before);await page.clock.runFor(10000);assert.equal(ttsClaimCalls.length,1);assert.deepEqual(errors,[]);assert.deepEqual(others,[]);
 });
 
 test("TTS grant does not claim when muted or only remote voice is available",async t=>{
- const {page,ttsClaimCalls,navigate,respond}=await browserFixture(t);await page.clock.install({time:new Date()});const q={grantId:randomUUID(),grantVersion:1,claimed:false,validForMs:7000};await page.addInitScript(()=>{window.speechSynthesis.getVoices=()=>[{lang:'hu-HU',name:'remote only',localService:false}];});respond(async n=>({status:200,json:{...payload([],{...defaults,muted:n===1}),ttsSpeech:q}}));await navigate();await page.clock.runFor(10000);assert.equal(ttsClaimCalls.length,0);assert.deepEqual(await page.evaluate(()=>window.__speech),[]);
+ const {page,ttsClaimCalls,navigate,respond}=await browserFixture(t);await page.clock.install({time:new Date()});const q={grantId:randomUUID(),grantVersion:1,claimed:false,validForMs:7000,voiceLocale:"hu-HU",voiceMatch:null};await page.addInitScript(()=>{window.speechSynthesis.getVoices=()=>[{lang:'hu-HU',name:'remote only',localService:false}];});respond(async n=>({status:200,json:{...payload([],{...defaults,muted:n===1}),ttsSpeech:q}}));await navigate();await page.clock.runFor(10000);assert.equal(ttsClaimCalls.length,0);assert.deepEqual(await page.evaluate(()=>window.__speech),[]);
 });
 test("TTS desired pause and resume affect only the same active local utterance, never replay",async t=>{
  const {page,errors,others,ttsClaimCalls,navigate,respond,respondTts}=await browserFixture(t);await page.clock.install({time:new Date()});
  await page.addInitScript(()=>{window.__pauses=0;window.__resumes=0;window.speechSynthesis.pause=()=>{window.__pauses++;};window.speechSynthesis.resume=()=>{window.__resumes++;};});
- const grantId=randomUUID(),q={grantId,grantVersion:1,claimed:false,validForMs:7000,transportVersion:0,desiredState:'playing'};
+ const grantId=randomUUID(),q={grantId,grantVersion:1,claimed:false,validForMs:7000,...voiceHint(grantId,"hu-HU","local hu"),transportVersion:0,desiredState:'playing'};
  respond(async n=>({status:200,json:{...payload([]),ttsSpeech:n===1?q:n===2||n===3?{...q,claimed:true,transportVersion:1,desiredState:'paused'}:n===4?{...q,claimed:true,transportVersion:2}:n===5?{...q,claimed:true,transportVersion:1,desiredState:'paused'}:null}}));
  respondTts(async()=>({status:200,json:{ok:true,grantId,grantVersion:1,text:'Saját jóváhagyott minta',locale:'hu-HU',voiceName:'local hu',rate:100,pitch:100,volume:50,validForMs:30000}}));
  await navigate();await page.waitForFunction(()=>window.__speech.length===1);const poll=async()=>{const wait=page.waitForResponse(r=>r.url().endsWith('/api/public/chatbot-overlay'));await page.clock.runFor(3100);await wait;};
  await poll();await page.waitForFunction(()=>window.__pauses===1);await poll();assert.equal(await page.evaluate(()=>window.__pauses),1);
  await poll();await page.waitForFunction(()=>window.__resumes===1);const before=await page.evaluate(()=>window.__cancels);await poll();await page.waitForFunction(n=>window.__cancels>n,before);await poll();
  assert.equal(ttsClaimCalls.length,1);assert.equal(await page.evaluate(()=>window.__speech.length),1);assert.equal(await page.evaluate(()=>window.__resumes),1);assert.deepEqual(errors,[]);assert.deepEqual(others,[]);
+});
+
+test("TTS matching local language and named voice are checked before the one-shot private claim",async t=>{
+ const {page,errors,others,ttsClaimCalls,navigate,respond,respondTts}=await browserFixture(t);await page.clock.install({time:new Date()});
+ const grantId=randomUUID(),q={grantId,grantVersion:1,claimed:false,validForMs:7000,...voiceHint(grantId,"hu-HU","local hu")};
+ await page.addInitScript(()=>{window.__voices=[{lang:"en-US",name:"local hu",localService:true},{lang:"hu-HU",name:"other local hu",localService:true},{lang:"hu-HU",name:"local hu",localService:false}];window.speechSynthesis.getVoices=()=>window.__voices;});
+ respond(async()=>({status:200,json:{...payload([]),ttsSpeech:q}}));respondTts(async()=>({status:200,json:{ok:true,grantId,grantVersion:1,text:"Próba",locale:"hu-HU",voiceName:"local hu",rate:100,pitch:100,volume:50,validForMs:7000}}));
+ await navigate();await page.clock.runFor(6500);assert.equal(ttsClaimCalls.length,0);assert.deepEqual(await page.evaluate(()=>window.__speech),[]);
+ await page.evaluate(()=>window.__voices.push({lang:"hu-HU",name:"local hu",localService:true}));
+ // Advance the virtual clock only until the request starts. A full multi-second
+ // jump can expire the fetch watchdog while real WebCrypto is still resolving.
+ const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay-tts-claim"));
+ for(let i=0;i<20&&ttsClaimCalls.length===0;i++)await page.clock.runFor(200);
+ await wait;
+ for(let i=0;i<100&&!(await page.evaluate(()=>window.__speech.length===1));i++)await new Promise(r=>setTimeout(r,20));
+ assert.equal(await page.evaluate(()=>window.__speech.length),1);
+ assert.deepEqual(await page.evaluate(()=>window.__speech),[{text:"Próba",voice:"local hu",volume:0.35}]);assert.equal(ttsClaimCalls.length,1);assert.deepEqual(Object.keys(ttsClaimCalls[0].body).sort(),["claimNonce","grantId","grantVersion"]);assert.deepEqual(others,[]);assert.deepEqual(errors,[]);
+});
+test("TTS refuses mismatched claim response voice or legacy projection without replay",async t=>{
+ const {page,errors,ttsClaimCalls,navigate,respond,respondTts}=await browserFixture(t);await page.clock.install({time:new Date()});
+ const grantId=randomUUID(),old={grantId,grantVersion:1,claimed:false,validForMs:7000},q={...old,...voiceHint(grantId,"hu-HU","local hu")};
+ respond(async n=>({status:200,json:{...payload([]),ttsSpeech:n===1?old:q}}));respondTts(async()=>({status:200,json:{ok:true,grantId,grantVersion:1,text:"Próba",locale:"hu-HU",voiceName:"",rate:100,pitch:100,volume:50,validForMs:7000}}));
+ await navigate();assert.equal(ttsClaimCalls.length,0);const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay-tts-claim"));await page.clock.runFor(3100);await wait;await page.clock.runFor(10000);assert.equal(ttsClaimCalls.length,1);assert.deepEqual(await page.evaluate(()=>window.__speech),[]);assert.deepEqual(errors,[]);
 });

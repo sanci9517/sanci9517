@@ -1,5 +1,5 @@
 import {test} from 'node:test';
-import {validTtsClaimAction,ttsSpeechClaimRoute} from '../src/core/community-tts-speech-claim.ts';
+import {validTtsClaimAction,ttsSpeechClaimRoute,ttsVoiceMatch} from '../src/core/community-tts-speech-claim.ts';
 import {validTtsSpeechAction} from '../src/core/community-tts-speech-grant.ts';
 import {validTtsReviewAction} from '../src/core/community-tts-review.ts';
 import {validTtsAdmissionAction,readPermittedTtsAdmission} from '../src/core/community-tts-admission.ts';
@@ -35,3 +35,5 @@ test('TTS admission does not consent unsupported sources or unverified level',as
  for(const sources of [[],['reward'],['chat'],['event'],['command','chat']])assert.equal(ttsAdmissionBlock({sources,minLevel:0}),'source_unavailable');
  assert.equal(ttsAdmissionBlock({sources:['command'],minLevel:1}),'level_unavailable');
 });
+
+test('TTS voice hint is per-grant and language/name specific; unnamed voice needs language only',async()=>{const grant=crypto.randomUUID(),hint=await ttsVoiceMatch(grant,'hu-HU','local hu');assert.match(hint,/^[a-f0-9]{64}$/);assert.equal(await ttsVoiceMatch(grant,'hu-HU','local hu'),hint);assert.notEqual(await ttsVoiceMatch(crypto.randomUUID(),'hu-HU','local hu'),hint);assert.notEqual(await ttsVoiceMatch(grant,'en-US','local hu'),hint);assert.notEqual(await ttsVoiceMatch(grant,'hu-HU','other'),hint);assert.equal(await ttsVoiceMatch(grant,'hu-HU',''),null);});
