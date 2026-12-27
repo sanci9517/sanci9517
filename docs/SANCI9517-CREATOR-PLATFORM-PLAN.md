@@ -7,6 +7,7 @@
 **2026-12-26 — Revisions:** Canvas/category split; browser 1/1, exact CI + Worker PASS. Manual/38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 
 **2026-12-26 — Rive:** exact CI/deploy PASS; kézi próba halasztva. [Evidence](evidence/editor-d06-rive-runtime-2026-12-26.md). D-06 OPEN.
+**2026-12-27 — 38.9 X-ray vászonhatár:** belső overflow és vászonkeret-kilógás külön jelölése, teljes Editor 864/864; Worker source smoke és élő bájtegyezés PASS. [Evidence](evidence/editor-d06-canvas-boundary-diagnostics-2026-12-27.md). EDT-025, D-06 és Visual Editor OPEN.
 **2026-12-25 — RES-013 WOFF2:** desktop + két-Creator kiadás 6/6 CI, 100% Worker; széles Creator recheck 1/1. Tiltott font bináris lekérés nélkül fallback, valós tesztek PASS; új kiadás függő. [Evidence](evidence/editor-d06-res013-authorized-font-fallback-2026-12-25.md). D-06 OPEN.
 **12/24 kézi lista:** a tulajdonos minden sort PASS-nak jelentett; a lista korábbi source-verziót nevez meg, Aszi éles adminbelépése UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
 **2026-12-24 — EDT-006 mobile hardware Escape:** 390 px és 320 px mobil nézetben a nyitott rétegdokk bezárása után a Canvas-fókusz Escape-re törli a kijelölést; érintős hosszan nyomásnál Escape az eredeti kijelölést állítja vissza. Browser 2/2 + 1/1 PASS. Teszt és crosswalk frissítés; runtime/deploy nem változott. [Evidence](evidence/editor-d06-mobile-selection-escape-2026-12-24.json). D-06 OPEN.
