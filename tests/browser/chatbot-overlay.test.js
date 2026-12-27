@@ -230,3 +230,19 @@ test("adaptive source resolves only local bounded processor availability and lea
  assert.equal(await page.locator("html").getAttribute("data-creator-motion-policy"),"static");
  assert.equal(await page.evaluate(()=>globalThis.nativeCalls),0);assert.deepEqual(errors,[]);assert.deepEqual(others,[]);
 });
+
+test("OBS point drop only renders a bounded aggregate, countdown, revocation and expiry fail closed",async t=>{
+ const {page,errors,calls,navigate,respond}=await browserFixture(t);
+ await page.clock.install({time:new Date()});
+ const projection={command:"!ponteso",amount:3,maxClaims:10,claimed:2,audience:"subscriber",remainingMs:9000};
+ respond(async n=>({status:200,json:{...payload([]),...(n===1?{pointDrop:projection}:n===2?{}:n===3?{pointDrop:{...projection,command:"<script>"}}:n===4?{pointDrop:{...projection,remainingMs:1200}}:n===5?{pointDrop:{...projection,remainingMs:60000}}:{pointDrop:null})}}));
+ await navigate();const card=page.locator("#point-drop-state");await card.waitFor({state:"visible"});
+ assert.match(await card.textContent(),/!ponteso.*3 pont\/fő.*2\/10.*6 pont.*feliratkozóknak/u);
+ await page.clock.runFor(1500);assert.match(await card.textContent(),/8 mp/u);
+ let poll=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(1800);await poll;assert.equal(await card.isVisible(),true);
+ poll=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(3100);await poll;await card.waitFor({state:"hidden"});
+ poll=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(3100);await poll;await card.waitFor({state:"visible"});await page.clock.runFor(1600);assert.equal(await card.isVisible(),false);
+ poll=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(1600);await poll;await card.waitFor({state:"visible"});
+ poll=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(3100);await poll;await card.waitFor({state:"hidden"});
+ assert.ok(calls.every(c=>c.method==="GET"&&c.headers.authorization==="Bearer "+token));assert.deepEqual(errors,[]);
+});

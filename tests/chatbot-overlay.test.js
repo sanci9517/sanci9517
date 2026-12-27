@@ -261,5 +261,20 @@ test('overlay inherits only its own published typed Brand Kit motion policy in t
 
 test('OBS browser source uses the current module and stylesheet cache version and shared site policy',()=>{
  const html=readFileSync(new URL('../public/chatbot-overlay.html',import.meta.url),'utf8'),js=readFileSync(new URL('../public/chatbot-overlay.js',import.meta.url),'utf8');
- assert.match(html,/chatbot-overlay\.css\?v=4/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=5"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v2/);
+ assert.match(html,/chatbot-overlay\.css\?v=5/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=6"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v2/);
+});
+
+test("point-drop sampled projection is field constrained and rechecks token after callback",async t=>{
+ const {db,sql,provision,enable}=fixture(t);const {token}=await provision();enable();let calls=0;
+ const projection={command:"!ponteso",amount:3,maxClaims:10,claimed:2,audience:"viewer",remainingMs:10000};
+ const get=(credential,callback=async()=>{calls++;return {...projection,title:"private",viewerId:"private"};})=>readChatbotOverlay(request(credential),db,SITE,OVERLAY,NOW,undefined,undefined,callback);
+ assert.equal((await get("bad")).status,404);assert.equal(calls,0);
+ assert.deepEqual((await (await get(token)).json()).pointDrop,projection);
+ for(let i=2;i<=5;i++)assert.equal(Object.hasOwn(await (await get(token)).json(),"pointDrop"),false);
+ assert.equal(calls,1);assert.deepEqual((await (await get(token)).json()).pointDrop,projection);assert.equal(calls,2);
+ for(let i=7;i<=10;i++)await get(token);
+ assert.equal((await (await get(token,async()=>({...projection,command:"<script>"}))).json()).pointDrop,null);
+ for(let i=12;i<=15;i++)await get(token);
+ const revoked=await get(token,async()=>{sql.prepare("UPDATE chatbot_overlay_tokens SET revoked_at_ms=? WHERE site_id=? AND overlay_id=?").run(NOW,SITE,OVERLAY);return projection;});
+ assert.equal(revoked.status,404);assert.equal(Object.hasOwn(await revoked.json(),"pointDrop"),false);
 });

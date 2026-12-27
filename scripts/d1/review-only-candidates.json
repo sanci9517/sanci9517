@@ -43,5 +43,10 @@
     "name": "0090_community_point_drop_sessions.sql",
     "path": "scripts/pending/0090_community_point_drop_sessions.sql",
     "sha256": "700af9e322771838ecc1c0bbb61a3eeac8e17850cf57e71b7f348f17c2404eff"
+  },
+  {
+    "name": "0091_community_point_drop_overlay_grants.sql",
+    "path": "scripts/pending/0091_community_point_drop_overlay_grants.sql",
+    "sha256": "3b52cfc00b2b917de84f67b52969dd34cfabdde59e352f2439730b5fa200f687"
   }
 ]

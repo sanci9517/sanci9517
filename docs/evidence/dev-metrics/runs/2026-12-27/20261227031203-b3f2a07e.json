@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227031203-b3f2a07e",
+  "task": "BR08-point-drop-OBS-display",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T03:12:03.387Z",
+  "finished_at": "2026-12-27T03:24:20.566Z",
+  "wall_seconds": 737,
+  "paused_seconds": 0,
+  "measured_seconds": 737,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR08 reviewed OBS consent and scoped point drop aggregate, no real settings or schema changes.",
+  "evidence": [
+    "docs/evidence/2026-12-27-community-point-drop-obs.md"
+  ],
+  "checks": "863 backend; 288 Helix; 38 transport/readiness; 170 WEB013; 197 Chromium; 50 actual Worker/D1; tsc; 22 plan; 396 trace; dry-run PASS",
+  "started_revision": "24ee71927415cc7348dc528aed2aab425bc384c2",
+  "finished_revision": "972c173efda8dfe4ddbd33118e7f210d2a3b49a5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
