@@ -1485,3 +1485,20 @@ test('manual own private whisper is exact chat-write and extra-read staged, sepa
  assert.equal(tenantTwitchOAuthScopesAllowed(oauth,'site-a',scope,true),true);assert.equal(tenantTwitchOAuthScopesAllowed(oauth,'site-a',scope,false),false);
  for(const flag of [...flags,'TWITCH_TENANT_MANAGEMENT_OAUTH_READY'])assert.equal(tenantTwitchOAuthScopesAllowed({...oauth,[flag]:'disabled'},'site-a',scope,true),false);
 });
+
+test('managed provider source review is exact tenant path, type and method gated',async t=>{
+ const {env}=await fixture(t);env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY='enabled';
+ const path='/api/admin/chatbot/managed-provider-source',on={...env,TWITCH_MANAGED_PROVIDER_SOURCE_READY:'enabled'};
+ for(const type of ['channel.follow','channel.subscribe','channel.subscription.gift','channel.cheer']){
+  const q=new URLSearchParams({type});
+  assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET',false,q),true);
+  assert.equal(tenantAdministrationAllowed(env,'site-a',path,'POST',false,q),false);
+  assert.equal(tenantAdministrationAllowed(on,'site-a',path,'POST',false,q),true);
+  assert.equal(tenantAdministrationAllowed({...on,TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'disabled'},'site-a',path,'GET',false,q),false);
+  for(const method of ['PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(on,'site-a',path,method,false,q),false);
+ }
+ for(const raw of ['','type=channel.raid','type=channel.follow&type=channel.cheer','type=channel.follow&siteId=site-b','type=channel.follow&actor=42']){
+  for(const method of ['GET','POST'])assert.equal(tenantAdministrationAllowed(on,'site-a',path,method,false,new URLSearchParams(raw)),false);
+ }
+ assert.equal(tenantAdministrationAllowed(on,'site-a',path,'POST',true,new URLSearchParams('type=channel.follow')),false);
+});

@@ -273,5 +273,10 @@
     "name": "0137_community_subathon_event_receipts.sql",
     "path": "scripts/pending/0137_community_subathon_event_receipts.sql",
     "sha256": "a596c36116aacf4a51ee4d0cd8ebefc7cecee16b1ac7c0c10bb58c576fca6175"
+  },
+  {
+    "name": "0138_twitch_managed_provider_source_attempts.sql",
+    "path": "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+    "sha256": "3991d1433520fc57fba381dcbc9a5812668e00bcf8f4d9f648e97fccc79b07c5"
   }
 ]

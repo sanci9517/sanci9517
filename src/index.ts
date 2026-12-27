@@ -118,6 +118,9 @@ import { validateDueTwitchBotConnections } from "./core/twitch-chatbot-oauth";
 import { validateDueTwitchChannelConnections } from "./core/twitch-oauth";
 import { purgeChatbotData } from "./core/chatbot-runtime";
 import {CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,chatbotProviderEventsWebhook,purgeChatbotProviderEventReceipts} from "./core/chatbot-provider-events";
+import {MANAGED_PROVIDER_SOURCE_CALLBACK_PATH} from "./core/twitch-managed-provider-source-model";
+import {managedProviderSourceWebhook} from "./core/twitch-managed-provider-source-store";
+import {managedProviderSourceAdminRoute,MANAGED_PROVIDER_SOURCE_ADMIN_PATH} from "./routes/admin/managed-provider-source";
 import {adminTwitchAutoModReviewRoute,twitchAutoModReviewWebhookRoute,purgeTwitchAutoModReview} from "./routes/integrations/twitch-automod-review";
 import {TWITCH_EXTRA_ROUTES} from "./routes/integrations/twitch-extra";
 import { adminChatbotRoute } from "./routes/admin/chatbot";
@@ -242,6 +245,7 @@ export default {
     // The registered provider callback lives on the platform host; signed managed routing selects the actual registered tenant.
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx,managedWebhookChecked);
     if(pathname==="/api/integrations/twitch/automod-review/webhook")return twitchTenantAutoModReviewAllowed(env,siteId)?twitchAutoModReviewWebhookRoute(request,env,siteId):new Response(null,{status:404});
+    if(pathname===MANAGED_PROVIDER_SOURCE_CALLBACK_PATH)return managedProviderSourceWebhook(request,env,siteId);
     if(pathname===CHATBOT_PROVIDER_EVENT_CALLBACK_PATH){
       if(siteId===getCanonicalSiteContext().siteId)return chatbotProviderEventsWebhook(request,env,siteId);
       return subathonEventReady(env,siteId)&&Object.hasOwn(SUBATHON_EVENT_SCOPE,request.headers.get("Twitch-Eventsub-Subscription-Type")??"")?chatbotProviderEventsWebhook(request,env,siteId,Date.now(),true):new Response(null,{status:404});
@@ -314,6 +318,7 @@ export default {
     if(pathname===SUBATHON_HISTORY_ADMIN_PATH)return communitySubathonHistoryRoute(request,env,siteId);
     if(pathname===SUBATHON_OBS_ADMIN_PATH)return communitySubathonOBSRoute(request,env,siteId);
     if(pathname===SUBATHON_EVENT_ADMIN_PATH||pathname===SUBATHON_EVENT_HISTORY_PATH)return communitySubathonEventRoute(request,env,siteId);
+    if(pathname===MANAGED_PROVIDER_SOURCE_ADMIN_PATH)return managedProviderSourceAdminRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_CATALOG_ADMIN_PATH)return communityMediaCatalogueRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_REVIEW_ADMIN_PATH)return communityMediaReviewRoute(request,env,siteId);
     if(pathname===MEDIA_PLAYBACK_ADMIN_PATH)return communityMediaPlaybackRoute(request,env,siteId);

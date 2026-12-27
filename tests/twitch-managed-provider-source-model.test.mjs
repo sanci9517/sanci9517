@@ -1,0 +1,115 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {prepareManagedProviderSource,observeManagedProviderSource,validManagedProviderSourceRecord} from "../src/core/twitch-managed-provider-source-model.ts";
+const at=100000,id="00000000-0000-4000-8000-000000000001";
+const identity={siteId:"site-a",eventType:"channel.follow",attemptId:id,connectionId:"conn-a",channelId:"100",channelGeneration:"a".repeat(32),operatorGeneration:"1",managedAttemptId:"b".repeat(32),managedVersion:4,managedSubscriptionId:"managed-a",botId:"200",clientId:"client",callback:"https://creator.test/api/integrations/twitch/chatbot/managed-events/webhook?generation="+id,actorId:"admin",actorSessionHash:"session",actorOrigin:"https://creator.test",sourceSecretTag:"c".repeat(64),createdAtMs:at,leaseUntilMs:at+120000};
+const create=(r,p="source-a",n=r.updatedAtMs+1)=>observeManagedProviderSource(r,{kind:"create",providerId:p,expectedVersion:r.version},n);
+const challenge=(r,p="source-a",d="delivery-a",n=r.updatedAtMs+1)=>observeManagedProviderSource(r,{kind:"challenge",providerId:p,deliveryId:d,expectedVersion:r.version},n);
+test("exact source identity; create and signed challenge in either order, no provider-only activation",()=>{
+ for(const bad of [{...identity,eventType:"channel.bits.use"},{...identity,callback:"https://other.test/api/integrations/twitch/chatbot/managed-events/webhook?generation="+id},{...identity,actorOrigin:"https://other.test"},{...identity,channelId:"200"},{...identity,leaseUntilMs:at+120001},{...identity,accessToken:"private"}])assert.equal(prepareManagedProviderSource(bad),null);
+ const r=prepareManagedProviderSource(identity);assert(r&&validManagedProviderSourceRecord(r));
+ for(const first of [create(r),challenge(r)]){
+  assert.equal(first.state,"submitted");assert.equal(first.version,2);assert(validManagedProviderSourceRecord(first));
+  const ok=first.createId?challenge(first):create(first);assert.equal(ok.state,"matched");assert.equal(ok.version,3);assert(validManagedProviderSourceRecord(ok));
+  assert.equal(create(ok),ok);assert.equal(challenge(ok),ok);
+  assert.equal(challenge(ok,"different").state,"blocked");
+  assert.equal(challenge(ok,"source-a","different-delivery").state,"blocked");
+ }
+ const conflict=challenge(create(r),"provider-different");assert.equal(conflict.state,"blocked");assert.equal(conflict.createId,"source-a");assert.equal(conflict.challengeId,null);assert.equal(create(conflict),null);
+ assert.equal(prepareManagedProviderSource({...identity,state:"matched"}),null);
+});
+test("uncertain no resend, expired challenge, exact enabled inventory reconciliation only after lease, terminal proof",()=>{
+ const r=prepareManagedProviderSource(identity),uncertain=observeManagedProviderSource(challenge(r),{kind:"uncertain",expectedVersion:2},at+2);
+ assert.equal(uncertain.state,"uncertain");
+ const reconcile={kind:"reconcile",providerId:"source-a",expectedVersion:uncertain.version};
+ assert.equal(observeManagedProviderSource(uncertain,reconcile,at+119999),null);
+ assert.equal(create(uncertain,"source-a",at+120000),null);
+ assert.equal(challenge(uncertain,"source-a","delivery-a",at+120000),null);
+ const matched=observeManagedProviderSource(uncertain,reconcile,at+120001);assert.equal(matched.state,"matched");
+ const onlyCreate=observeManagedProviderSource(observeManagedProviderSource(r,{kind:"uncertain",expectedVersion:1},at+1),{kind:"reconcile",providerId:"source-a",expectedVersion:2},at+120001);
+ assert.equal(onlyCreate.state,"uncertain");
+ const removePending={kind:"begin_delete",providerId:"source-a",expectedVersion:uncertain.version};
+ assert.equal(observeManagedProviderSource(uncertain,removePending,at+119999),null);
+ const pendingDelete=observeManagedProviderSource(uncertain,removePending,at+120001);assert.equal(pendingDelete.state,"delete_pending");assert.equal(pendingDelete.createId,null);
+ const removed=observeManagedProviderSource(pendingDelete,{kind:"deleted",providerId:"source-a",expectedVersion:pendingDelete.version},at+120002);assert.equal(removed.state,"deleted");assert.equal(removed.createId,null);
+
+ const revoke=(x,p)=>observeManagedProviderSource(x,{kind:"revocation",providerId:p,expectedVersion:x.version},x.updatedAtMs+1);
+ assert.equal(revoke(matched,"wrong"),null);const revoked=revoke(matched,"source-a");assert.equal(revoked.state,"revoked");assert.equal(challenge(revoked),null);
+ const deleting=observeManagedProviderSource(matched,{kind:"begin_delete",providerId:"source-a",expectedVersion:matched.version},matched.updatedAtMs+1);
+ assert.equal(deleting.state,"delete_pending");assert.equal(observeManagedProviderSource(deleting,{kind:"deleted",providerId:"wrong",expectedVersion:deleting.version},deleting.updatedAtMs+1),null);
+ assert.equal(observeManagedProviderSource(deleting,{kind:"deleted",providerId:"source-a",expectedVersion:deleting.version},deleting.updatedAtMs+1).state,"deleted");
+ assert.equal(observeManagedProviderSource(r,{kind:"create",providerId:"source-a",expectedVersion:2},at+1),null);
+});
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+test("review-only managed source SQL: exact current channel and operator proof, independent creator, immutable create/challenge and no legacy shadow",t=>{
+ const db=new DatabaseSync(":memory:");t.after(()=>db.close());
+ db.exec(`PRAGMA foreign_keys=ON;
+ CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
+ CREATE TABLE users(id TEXT PRIMARY KEY,is_active INTEGER);
+ CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT);
+ CREATE TABLE site_memberships(site_id TEXT,user_id TEXT,role TEXT,status TEXT);
+ CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,broadcaster_id TEXT,status TEXT,refresh_lock_token TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,access_token_expires_at TEXT,scopes_json TEXT);
+ CREATE TABLE twitch_managed_channel_generations(site_id TEXT,connection_id TEXT,generation TEXT);
+ CREATE TABLE twitch_managed_bot_registrations(site_id TEXT,attempt_id TEXT,version INTEGER,subscription_id TEXT,state TEXT,channel_connection_id TEXT,channel_user_id TEXT,channel_generation TEXT,operator_generation TEXT,client_id TEXT,bot_user_id TEXT);
+ CREATE TABLE twitch_managed_bot_operator_grant(id INTEGER PRIMARY KEY,generation INTEGER,client_id TEXT,bot_user_id TEXT,status TEXT,verified_at INTEGER,next_validation_due_at INTEGER,expires_at INTEGER);
+ CREATE TABLE twitch_managed_registration_challenge_proofs(attempt_id TEXT,site_id TEXT,subscription_id TEXT);
+ CREATE TABLE twitch_managed_registration_revocation_proofs(attempt_id TEXT);
+ CREATE TABLE twitch_managed_registration_conflicts(attempt_id TEXT);
+ CREATE TABLE twitch_managed_registration_recovery_proofs(attempt_id TEXT,site_id TEXT,registration_version INTEGER,subscription_id TEXT,channel_connection_id TEXT,current_generation TEXT,verified_at_ms INTEGER);
+ CREATE TABLE twitch_managed_registration_paired_recovery_proofs(attempt_id TEXT,site_id TEXT,registration_version INTEGER,subscription_id TEXT,channel_connection_id TEXT,current_channel_generation TEXT,current_operator_generation INTEGER,verified_at_ms INTEGER);
+ CREATE TABLE twitch_managed_registration_reconnect_recovery_proofs(attempt_id TEXT,site_id TEXT,registration_version INTEGER,subscription_id TEXT,original_channel_connection_id TEXT,current_channel_connection_id TEXT,current_channel_generation TEXT,current_operator_generation INTEGER,verified_at_ms INTEGER);
+ CREATE TABLE bot_connections(site_id TEXT,status TEXT);CREATE TABLE chatbot_subscriptions(site_id TEXT,status TEXT);
+ CREATE TABLE chatbot_provider_event_subscriptions(site_id TEXT,event_type TEXT,provider_subscription_id TEXT,connection_id TEXT,broadcaster_id TEXT,callback TEXT,generation TEXT,status TEXT,updated_at INTEGER,enabled_at INTEGER,PRIMARY KEY(site_id,event_type));CREATE TABLE chatbot_provider_aggregate_subscriptions(site_id TEXT,event_type TEXT,provider_subscription_id TEXT,connection_id TEXT,broadcaster_id TEXT,callback TEXT,generation TEXT,status TEXT,updated_at INTEGER,enabled_at INTEGER,PRIMARY KEY(site_id,event_type));
+ INSERT INTO twitch_managed_bot_operator_grant VALUES(1,1,'client','200','ready',1,999999999,999999999);
+ INSERT INTO sites VALUES('site-a','active'),('site-b','active');INSERT INTO users VALUES('admin-a',1),('admin-b',1);
+ INSERT INTO sessions VALUES('admin-a','session-a','2999-01-01'),('admin-b','session-b','2999-01-01');
+ INSERT INTO site_memberships VALUES('site-a','admin-a','admin','active'),('site-b','admin-b','admin','active');`);
+ const generation="a".repeat(32),scope=JSON.stringify(["channel:bot","moderator:read:followers","channel:read:subscriptions","bits:read"]);
+ for(const who of ["a","b"]){
+  const site="site-"+who,conn="conn-"+who,channel=who==="a"?"100":"300",managed=who.repeat(32);
+  db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?)").run(conn,site,channel,"connected",null,"cipher","iv","2999-01-01",scope);
+  db.prepare("INSERT INTO twitch_managed_channel_generations VALUES(?,?,?)").run(site,conn,generation);
+  db.prepare("INSERT INTO twitch_managed_bot_registrations VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(site,managed,4,"managed-"+who,"verified",conn,channel,generation,"1","client","200");
+  db.prepare("INSERT INTO twitch_managed_registration_challenge_proofs VALUES(?,?,?)").run(managed,site,"managed-"+who);
+ }
+ const migration=readFileSync(new URL("../scripts/pending/0138_twitch_managed_provider_source_attempts.sql",import.meta.url),"utf8");db.exec(migration);db.exec(migration);
+ const base=(who,eventType="channel.follow",attemptId=crypto.randomUUID())=>{
+  const a=prepareManagedProviderSource({...identity,siteId:"site-"+who,eventType,attemptId,connectionId:"conn-"+who,channelId:who==="a"?"100":"300",managedAttemptId:who.repeat(32),managedSubscriptionId:"managed-"+who,callback:"https://"+who+".test/api/integrations/twitch/chatbot/managed-events/webhook?generation="+attemptId,actorOrigin:"https://"+who+".test",actorId:"admin-"+who,actorSessionHash:"session-"+who});
+  assert(a);return {site_id:a.siteId,event_type:a.eventType,attempt_id:a.attemptId,source_scope:a.eventType==="channel.follow"?"moderator:read:followers":a.eventType==="channel.cheer"?"bits:read":"channel:read:subscriptions",connection_id:a.connectionId,channel_id:a.channelId,channel_generation:a.channelGeneration,operator_generation:Number(a.operatorGeneration),managed_attempt_id:a.managedAttemptId,managed_version:a.managedVersion,managed_subscription_id:a.managedSubscriptionId,bot_id:a.botId,client_id:a.clientId,callback:a.callback,actor_id:a.actorId,actor_session_hash:a.actorSessionHash,actor_origin:a.actorOrigin,source_secret_tag:a.sourceSecretTag,created_at_ms:a.createdAtMs,lease_until_ms:a.leaseUntilMs,updated_at_ms:a.updatedAtMs,version:a.version,state:a.state,create_id:null,challenge_id:null,challenge_delivery_id:null};
+ };
+ const insert=v=>db.prepare("INSERT INTO twitch_managed_provider_source_attempts VALUES("+Object.keys(v).map(()=>"?").join(",")+")").run(...Object.values(v));
+ let a=base("a"),b=base("b");
+ for(const bad of [{...a,connection_id:"conn-b"},{...a,managed_attempt_id:"b".repeat(32)},{...a,operator_generation:2},{...a,actor_session_hash:"session-b"},{...a,source_scope:"bits:read"},{...a,version:2},{...a,state:"matched",create_id:"x",challenge_id:"x",challenge_delivery_id:"d"}])assert.throws(()=>insert(bad),/managed_provider_source_|CHECK/);
+ db.exec("INSERT INTO bot_connections VALUES('site-a','connected')");assert.throws(()=>insert(a),/managed_provider_source_current_grant/);db.exec("DELETE FROM bot_connections");
+ db.exec("INSERT INTO chatbot_provider_event_subscriptions(site_id,event_type) VALUES('site-a','channel.follow')");assert.throws(()=>insert(a),/managed_provider_source_initial/);db.exec("DELETE FROM chatbot_provider_event_subscriptions");
+ insert(a);insert(b);assert.throws(()=>insert(base("a")),/UNIQUE/);
+ const patch=(site,state,createId,challengeId,delivery,at,version)=>db.prepare("UPDATE twitch_managed_provider_source_attempts SET state=?,create_id=?,challenge_id=?,challenge_delivery_id=?,updated_at_ms=?,version=? WHERE site_id=? AND event_type='channel.follow'").run(state,createId,challengeId,delivery,at,version,site);
+ assert.throws(()=>patch("site-a","matched","source-a","source-a","challenge-a",at+1,2),/managed_provider_source_proof_transition/);
+ patch("site-a","submitted","source-a",null,null,at+1,2);
+ db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a'");
+ assert.throws(()=>patch("site-a","matched","source-a","source-a","challenge-a",at+2,3),/managed_provider_source_current_grant/);
+ db.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-a'");
+ patch("site-a","matched","source-a","source-a","challenge-a",at+2,3);
+ patch("site-b","submitted",null,"source-b","challenge-b",at+1,2);
+ assert.throws(()=>patch("site-b","matched","source-a","source-b","challenge-b",at+2,3),/UNIQUE|CHECK/);
+ patch("site-b","matched","source-b","source-b","challenge-b",at+2,3);
+ assert.throws(()=>patch("site-a","matched","wrong","source-a","challenge-a",at+3,4),/managed_provider_source_immutable/);
+ patch("site-a","revoked","source-a","source-a","challenge-a",at+3,4);
+ assert.throws(()=>patch("site-a","matched","source-a","source-a","challenge-a",at+4,5),/managed_provider_source_transition/);
+ assert.equal(db.prepare("SELECT count(*) n FROM chatbot_provider_event_subscriptions").get().n,2);assert.equal(db.prepare("SELECT status FROM chatbot_provider_event_subscriptions WHERE site_id='site-a'").get().status,"revoked");assert.equal(db.prepare("SELECT status FROM chatbot_provider_event_subscriptions WHERE site_id='site-b'").get().status,"enabled");
+ assert.equal(db.prepare("SELECT count(*) n FROM chatbot_provider_aggregate_subscriptions").get().n,0);
+ assert.throws(()=>db.exec("DELETE FROM twitch_managed_provider_source_attempts"),/managed_provider_source_immutable/);
+ const next=base("a","channel.subscribe");db.exec("UPDATE twitch_managed_channel_generations SET generation='"+"f".repeat(32)+"' WHERE site_id='site-a'");
+ assert.throws(()=>insert({...next,channel_generation:"f".repeat(32)}),/managed_provider_source_current_grant/);
+ db.prepare("INSERT INTO twitch_managed_registration_recovery_proofs VALUES(?,?,?,?,?,?,?)").run("a".repeat(32),"site-a",4,"managed-a","conn-a","f".repeat(32),at-1);
+ insert({...next,channel_generation:"f".repeat(32)});
+ const pending=base("b","channel.cheer");insert(pending);
+ const updatePending=(state,at,version)=>db.prepare("UPDATE twitch_managed_provider_source_attempts SET state=?,challenge_id='pending-cheer',challenge_delivery_id='pending-challenge',updated_at_ms=?,version=? WHERE site_id='site-b' AND event_type='channel.cheer'").run(state,at,version);
+ updatePending("submitted",at+1,2);updatePending("uncertain",at+2,3);
+ assert.throws(()=>updatePending("delete_pending",at+3,4),/managed_provider_source_transition/);
+ updatePending("delete_pending",at+120001,4);updatePending("deleted",at+120002,5);
+ assert.equal(db.prepare("SELECT create_id FROM twitch_managed_provider_source_attempts WHERE site_id='site-b' AND event_type='channel.cheer'").get().create_id,null);
+
+ assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
+});

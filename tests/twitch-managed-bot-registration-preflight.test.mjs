@@ -4,7 +4,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
 import {prepareInitialManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
-import {readManagedRegistrationPreflight} from "../src/core/twitch-managed-bot-registration-preflight.ts";
+import {readManagedRegistrationPreflight,readManagedProviderSourceProof,isManagedProviderSourceProof} from "../src/core/twitch-managed-bot-registration-preflight.ts";
 import {prepareManagedRegistration} from "../src/core/twitch-managed-bot-registration.ts";
 const migration54=readFileSync(new URL("../scripts/pending/0054_twitch_managed_bot_registration.sql",import.meta.url),"utf8");
 const migration55=readFileSync(new URL("../scripts/pending/0055_twitch_managed_bot_operator_grant.sql",import.meta.url),"utf8");
@@ -119,4 +119,139 @@ test("proof expiry is limited by persisted operator hourly deadline, not merely 
   assert.equal(result.ok,true);assert.equal(result.grant.expiresAtMs,now+100000);
   const stale=await setup({verifiedAt:now-3550000});
   assert.equal((await readManagedRegistrationPreflight(stale.env,"site-a",provider().fetcher,now)).code,"operator_grant_invalid");
+});
+
+
+test("managed dedicated source exact selected scope proof is separate, credential-free and cannot be forged",async()=>{
+ const {env,sqlite}=await setup();const p=provider();
+ assert.equal((await readManagedProviderSourceProof(env,"site-a","channel.subscribe",p.fetcher,now)).code,"disabled");assert.deepEqual(p.calls,[]);
+ env.TWITCH_MANAGED_PROVIDER_SOURCE_READY="enabled";
+ assert.equal((await readManagedProviderSourceProof(env,"site-a","channel.bits.use",p.fetcher,now)).code,"configuration_invalid");assert.deepEqual(p.calls,[]);
+ assert.equal((await readManagedProviderSourceProof(env,"site-a","channel.subscribe",p.fetcher,now)).code,"channel_grant_invalid");assert.deepEqual(p.calls,[]);
+ sqlite.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(["channel:bot","channel:read:subscriptions","bits:read","moderator:read:followers"]));
+ const before=sqlite.prepare("SELECT * FROM site_twitch_connections ORDER BY id").all();
+ const denied=provider(token=>Response.json(token==="operator_access"?operator:{...tenant,scopes:["channel:bot"]}));
+ assert.equal((await readManagedProviderSourceProof(env,"site-a","channel.subscribe",denied.fetcher,now)).code,"channel_grant_invalid");
+ assert.equal((await readManagedProviderSourceProof(env,"site-a","channel.cheer",p.fetcher,now)).code,"channel_grant_invalid");
+ const result=await readManagedProviderSourceProof(env,"site-a","channel.subscribe",p.fetcher,now);
+ assert.equal(result.ok,true);const proof=result.proof;
+ assert.equal(proof.eventType,"channel.subscribe");assert.equal(proof.scope,"channel:read:subscriptions");assert.equal(proof.clientId,"client");assert.equal(proof.connectionId,"connection-a");
+ assert.equal(proof.channelGeneration,result.preflight.snapshot.channelGeneration);assert.equal(proof.operatorGeneration,result.preflight.snapshot.operatorGeneration);assert(isManagedProviderSourceProof(proof));assert(!isManagedProviderSourceProof({...proof}));assert(Object.isFrozen(proof));
+ assert(!Object.hasOwn(proof,"accessToken"));assert.doesNotMatch(JSON.stringify(result),/tenant_access|operator_access|bits:read|moderator:read:followers/);
+ assert.equal(await proof.stillCurrent(),true);assert.deepEqual(sqlite.prepare("SELECT * FROM site_twitch_connections ORDER BY id").all(),before);
+ sqlite.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(["channel:bot"]));assert.equal(await proof.stillCurrent(),false);
+ sqlite.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(before[0].scopes_json);env.TWITCH_MANAGED_PROVIDER_SOURCE_READY=undefined;assert.equal(await proof.stillCurrent(),false);
+});
+import {createHmac} from "node:crypto";
+import {deriveChatbotProviderEventSecret,verifyChatbotProviderEvent} from "../src/core/chatbot-provider-events.ts";
+import {resolveRequestSite} from "../src/core/site-domain.ts";
+import {readManagedProviderSourceCandidate,reserveManagedProviderSourceAttempt,receiveManagedProviderSourceCallback,createManagedProviderSource,reconcileManagedProviderSource,deleteManagedProviderSource,managedProviderSourceRuntimeAllowed} from "../src/core/twitch-managed-provider-source-store.ts";
+test("managed source reservation exact preview, fresh selected scope, current registration and role at write; no provider create or legacy shadow",async()=>{
+ const {env,sqlite}=await setup();
+ Object.assign(env,{TWITCH_MANAGED_PROVIDER_SOURCE_READY:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"a.test":"site-a","b.test":"site-b"}),TWITCH_CHATBOT_EVENTSUB_SECRET:"fixture-managed-source-callback-root"});
+ sqlite.exec(`ALTER TABLE sites ADD COLUMN name TEXT DEFAULT 'Creator';CREATE TABLE users(id TEXT PRIMARY KEY,is_active INTEGER);CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT);CREATE TABLE site_memberships(site_id TEXT,user_id TEXT,role TEXT,status TEXT);
+ CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
+ CREATE TABLE chatbot_provider_event_subscriptions(site_id TEXT,event_type TEXT,provider_subscription_id TEXT,connection_id TEXT,broadcaster_id TEXT,callback TEXT,generation TEXT,status TEXT,updated_at INTEGER,enabled_at INTEGER,PRIMARY KEY(site_id,event_type));CREATE TABLE chatbot_provider_aggregate_subscriptions(site_id TEXT,event_type TEXT,provider_subscription_id TEXT,connection_id TEXT,broadcaster_id TEXT,callback TEXT,generation TEXT,status TEXT,updated_at INTEGER,enabled_at INTEGER,PRIMARY KEY(site_id,event_type));
+ INSERT INTO users VALUES('admin-a',1),('admin-b',1);INSERT INTO sessions VALUES('admin-a','session-a','2099-01-01'),('admin-b','session-b','2099-01-01');
+ INSERT INTO site_memberships VALUES('site-a','admin-a','admin','active'),('site-b','admin-b','admin','active');
+ INSERT INTO site_domains VALUES('a.test','site-a','verified','2026-01-01'),('b.test','site-b','verified','2026-01-01');`);
+ for(const n of ["0057_twitch_managed_bot_registration_correlation","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery","0067_twitch_managed_registration_reconnect_recovery","0138_twitch_managed_provider_source_attempts"])sqlite.exec(readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8"));
+ for(const [who,channel] of [["a","100"],["b","300"]]){
+  const site="site-"+who,conn="connection-"+who,attempt=who.repeat(32),sub="managed-"+who;
+  sqlite.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?").run('["channel:bot","moderator:read:followers"]',site);
+  const generation=sqlite.prepare("SELECT generation FROM twitch_managed_channel_generations WHERE site_id=?").get(site).generation;
+  sqlite.prepare("INSERT INTO twitch_managed_bot_registrations(attempt_id,site_id,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,version,state,created_at_ms,expires_at_ms,updated_at_ms,subscription_id) VALUES(?,?,?,?,?,?,?,?,?,1,'reserved',?,?,?,NULL)").run(attempt,site,conn,channel,generation,"1","200","client",callback,now-1000,now+119000,now-1000);
+  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=2,state='submitted',updated_at_ms=? WHERE attempt_id=?").run(now-900,attempt);
+  sqlite.prepare("INSERT INTO twitch_managed_registration_challenge_proofs VALUES(?,?,?,?,?,?,?)").run(attempt,site,sub,"challenge-"+who,2,now-800,now-800);
+  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=3,state='pending_verification',subscription_id=?,updated_at_ms=? WHERE attempt_id=?").run(sub,now-700,attempt);
+  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=4,state='verified',updated_at_ms=? WHERE attempt_id=?").run(now-600,attempt);
+ }
+ let race=null;
+ env.DB={prepare(sql){const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{if(sql.includes("INSERT INTO twitch_managed_provider_source_attempts")&&race){const rr=race;race=null;rr();}return stmt.get(...args)??null;},all:async()=>({results:stmt.all(...args)})});return {...query([]),bind:(...args)=>query(args)};}};
+ const actor=who=>({userId:"admin-"+who,sessionHash:"session-"+who,host:{origin:"https://"+who+".test",hostname:who+".test",siteId:"site-"+who,requiresVerifiedDomain:true}});
+ const read=who=>readManagedProviderSourceCandidate(env,"site-"+who,actor(who),"channel.follow",now);
+ const p=provider(token=>Response.json(token==="operator_access"?operator:{...tenant,user_id:token==="tenant_access"?"100":"300",scopes:["channel:bot","moderator:read:followers"]}));
+ const a=await read("a"),b=await read("b");assert.equal(a.code,"ok");assert.equal(b.code,"ok");assert(a.available&&b.available);assert.notEqual(a.context,b.context);assert.deepEqual(p.calls,[]);
+ const proof=await readManagedProviderSourceProof(env,"site-a","channel.follow",p.fetcher,now);assert.equal(proof.ok,true);
+ const reserve=(ctx,confirm=true,selected=proof,who="a")=>reserveManagedProviderSourceAttempt(env,"site-"+who,actor(who),"channel.follow",ctx,confirm,selected,now);
+ assert.equal(await reserve(a.context,false),null);assert.equal(await reserve(b.context),null);assert.equal(await reserve(a.context,true,{...proof,proof:{...proof.proof}}),null);
+ assert.equal(await reserve(b.context,true,proof,"b"),null);
+ race=()=>sqlite.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a'");assert.equal(await reserve(a.context),null);sqlite.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-a'");
+ const saved=await reserve(a.context);assert(saved);assert.equal(saved.siteId,"site-a");assert.equal(saved.state,"submitted");assert.equal(saved.createId,null);assert.equal(saved.challengeId,null);assert.match(saved.callback,/^https:\/\/a\.test\/api\/integrations\/twitch\/chatbot\/managed-events\/webhook\?generation=/);
+ assert.equal((await read("a")).state,"submitted");assert.equal((await read("a")).available,false);assert.equal((await read("b")).available,true);
+ assert.equal(await reserve(a.context),null);
+ // Only a real HMAC-verified same-host challenge may record its half.
+ const signedCallback=async(kind="webhook_callback_verification",delivery="source-challenge-a",sourceId="provider-a")=>{
+  const at=now+1000,stamp=new Date(at).toISOString();
+  const subscription={id:sourceId,status:kind==="revocation"?"authorization_revoked":"webhook_callback_verification_pending",type:"channel.follow",version:"2",condition:{broadcaster_user_id:"100",moderator_user_id:"100"},transport:{method:"webhook",callback:saved.callback}};
+  const raw=JSON.stringify(kind==="revocation"?{subscription}:{subscription,challenge:"verified-fixture-challenge"}),secret=await deriveChatbotProviderEventSecret(env,"site-a","channel.follow",saved.attemptId,true);
+  const sig=createHmac("sha256",secret).update(delivery+stamp+raw).digest("hex");
+  const req=new Request(saved.callback,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":delivery,"Twitch-Eventsub-Message-Timestamp":stamp,"Twitch-Eventsub-Message-Signature":"sha256="+sig,"Twitch-Eventsub-Message-Type":kind,"Twitch-Eventsub-Subscription-Type":"channel.follow","Twitch-Eventsub-Subscription-Version":"2"},body:raw});
+  await resolveRequestSite(req,env);const evt=await verifyChatbotProviderEvent(req,env,"site-a",at);
+  return {req,evt,at};
+ };
+ const originalRoot=env.TWITCH_CHATBOT_EVENTSUB_SECRET;env.TWITCH_CHATBOT_EVENTSUB_SECRET="rotated-unrelated-fixture-root";
+ const drift=await signedCallback();assert.equal(await receiveManagedProviderSourceCallback(env,"site-a",drift.req,drift.evt,drift.at),null);
+ env.TWITCH_CHATBOT_EVENTSUB_SECRET=originalRoot;
+ const challenge=await signedCallback();assert.equal(await receiveManagedProviderSourceCallback(env,"site-a",challenge.req,{...challenge.evt},challenge.at),null);
+ assert.equal(await receiveManagedProviderSourceCallback(env,"site-b",challenge.req,challenge.evt,challenge.at),null);
+ const first=await receiveManagedProviderSourceCallback(env,"site-a",challenge.req,challenge.evt,challenge.at);
+ assert.deepEqual(first,{kind:"challenge",challenge:"verified-fixture-challenge"});
+ const row=()=>sqlite.prepare("SELECT version,state,create_id,challenge_id FROM twitch_managed_provider_source_attempts WHERE site_id='site-a'").get();
+ assert.deepEqual({...row()},{version:2,state:"submitted",create_id:null,challenge_id:"provider-a"});
+ const duplicate=await signedCallback();assert.deepEqual(await receiveManagedProviderSourceCallback(env,"site-a",duplicate.req,duplicate.evt,duplicate.at),first);assert.equal(row().version,2);
+ const revocation=await signedCallback("revocation","source-revoke-a");assert.deepEqual(await receiveManagedProviderSourceCallback(env,"site-a",revocation.req,revocation.evt,revocation.at),{kind:"revocation"});assert.equal(row().state,"revoked");
+ assert.deepEqual(p.calls,["operator_access","tenant_access"]);
+ const realFetch=globalThis.fetch;let appCalls=0,sourcePosts=0,failPost=false;
+ globalThis.fetch=async (url,init)=>{assert.equal(String(url),"https://id.twitch.tv/oauth2/token");assert.equal(init.method,"POST");appCalls++;return Response.json({access_token:"fixture-app-access",expires_in:3600,token_type:"bearer"});};
+ try{
+  const fetcher=async(url,init)=>{
+   if(String(url)==="https://id.twitch.tv/oauth2/validate"){const token=init.headers.Authorization.replace(/^OAuth /,"");return Response.json(token==="operator_access"?operator:{...tenant,user_id:token==="tenant_access"?"100":"300",scopes:["channel:bot","moderator:read:followers"]});}
+   assert.equal(String(url),"https://api.twitch.tv/helix/eventsub/subscriptions");assert.equal(init.method,"POST");assert.equal(init.redirect,"manual");sourcePosts++;
+   const body=JSON.parse(init.body);assert.equal(body.type,"channel.follow");assert.equal(body.version,"2");
+   const who=body.condition.broadcaster_user_id==="300"?"b":"a",site="site-"+who;
+   assert.deepEqual(body.condition,{broadcaster_user_id:who==="b"?"300":"100",moderator_user_id:who==="b"?"300":"100"});
+   const r=sqlite.prepare("SELECT * FROM twitch_managed_provider_source_attempts WHERE site_id=? AND state='submitted'").get(site);assert(r);assert.equal(body.transport.callback,r.callback);assert.equal(body.transport.secret,await deriveChatbotProviderEventSecret(env,site,"channel.follow",r.attempt_id,true));
+   if(failPost)return new Response("fixture uncertain",{status:500});
+   const sub={id:"provider-b",status:"webhook_callback_verification_pending",...body,transport:{method:"webhook",callback:r.callback}};
+   const at=r.created_at_ms,stamp=new Date(at).toISOString(),delivery="callback-b",raw=JSON.stringify({subscription:sub,challenge:"second-fixture-challenge"}),sig=createHmac("sha256",body.transport.secret).update(delivery+stamp+raw).digest("hex");
+   const req=new Request(r.callback,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":delivery,"Twitch-Eventsub-Message-Timestamp":stamp,"Twitch-Eventsub-Message-Signature":"sha256="+sig,"Twitch-Eventsub-Message-Type":"webhook_callback_verification","Twitch-Eventsub-Subscription-Type":"channel.follow","Twitch-Eventsub-Subscription-Version":"2"},body:raw});
+   await resolveRequestSite(req,env);const evt=await verifyChatbotProviderEvent(req,env,site,at);
+   assert.deepEqual(await receiveManagedProviderSourceCallback(env,site,req,evt,at),{kind:"challenge",challenge:"second-fixture-challenge"});
+   return Response.json({data:[sub]},{status:202});
+  };
+  assert.equal((await createManagedProviderSource(env,"site-b",actor("b"),"channel.follow",b.context,false,fetcher,now)).code,"unavailable");assert.equal(sourcePosts,0);
+  const completed=await createManagedProviderSource(env,"site-b",actor("b"),"channel.follow",b.context,true,fetcher,now);
+  assert.deepEqual(completed,{code:"accepted",state:"matched"});
+  const bRow=sqlite.prepare("SELECT state,create_id,challenge_id FROM twitch_managed_provider_source_attempts WHERE site_id='site-b'").get();assert.deepEqual({...bRow},{state:"matched",create_id:"provider-b",challenge_id:"provider-b"});
+  assert.equal((await createManagedProviderSource(env,"site-b",actor("b"),"channel.follow",b.context,true,fetcher,now)).code,"unavailable");assert.equal(sourcePosts,1);
+  const fresh=await read("a");assert.equal(fresh.available,true);failPost=true;
+  const uncertain=await createManagedProviderSource(env,"site-a",actor("a"),"channel.follow",fresh.context,true,fetcher,now+2000);assert.deepEqual(uncertain,{code:"uncertain",state:"uncertain"});
+  assert.equal((await createManagedProviderSource(env,"site-a",actor("a"),"channel.follow",fresh.context,true,fetcher,now+2000)).code,"unavailable");assert.equal(sourcePosts,2);assert.equal(appCalls,1);
+  const readyB=sqlite.prepare("SELECT callback,create_id FROM twitch_managed_provider_source_attempts WHERE site_id='site-b'").get();
+  assert.equal(await managedProviderSourceRuntimeAllowed(env,"site-b","channel.follow",readyB.callback,readyB.create_id,now+2100),true);
+  assert.equal(await managedProviderSourceRuntimeAllowed(env,"site-a","channel.follow",readyB.callback,readyB.create_id,now+2100),false);
+  env.TWITCH_MANAGED_PROVIDER_SOURCE_READY=undefined;assert.equal(await managedProviderSourceRuntimeAllowed(env,"site-b","channel.follow",readyB.callback,readyB.create_id,now+2100),false);env.TWITCH_MANAGED_PROVIDER_SOURCE_READY="enabled";
+  sqlite.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-b'");assert.equal(await managedProviderSourceRuntimeAllowed(env,"site-b","channel.follow",readyB.callback,readyB.create_id,now+2100),false);sqlite.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-b'");
+  const newTime=now+130000,ra=await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.follow",newTime),rb=await readManagedProviderSourceCandidate(env,"site-b",actor("b"),"channel.follow",newTime);
+  assert.equal(ra.canReconcile,true);assert.equal(rb.active,true);assert.equal(rb.canDelete,true);
+  let inventoryReads=0,deletes=0;
+  const cleanupFetcher=async(url,init)=>{
+   if(String(url)==="https://id.twitch.tv/oauth2/validate"){const token=init.headers.Authorization.replace(/^OAuth /,"");return Response.json(token==="operator_access"?operator:{...tenant,user_id:token==="tenant_access"?"100":"300",scopes:["channel:bot","moderator:read:followers"]});}
+   const u=new URL(String(url));assert.equal(u.origin,"https://api.twitch.tv");assert.equal(u.pathname,"/helix/eventsub/subscriptions");assert.equal(init.redirect,"manual");
+   if(init.method==="DELETE"){deletes++;assert.equal(u.searchParams.get("id"),readyB.create_id);return new Response(null,{status:204});}
+   assert.equal(init.method,"GET");inventoryReads++;
+   if(u.searchParams.get("type")==="channel.follow")return Response.json({data:[],pagination:{}});
+   assert.equal(u.searchParams.get("subscription_id"),readyB.create_id);
+   return Response.json({data:[{id:readyB.create_id,type:"channel.follow",version:"2",status:"enabled",condition:{broadcaster_user_id:"300",moderator_user_id:"300"},transport:{method:"webhook",callback:readyB.callback}}],pagination:{}});
+  };
+  assert.equal((await reconcileManagedProviderSource(env,"site-a",actor("a"),"channel.follow",ra.context,false,cleanupFetcher,newTime)).code,"unavailable");assert.equal(inventoryReads,0);
+  assert.deepEqual(await reconcileManagedProviderSource(env,"site-a",actor("a"),"channel.follow",ra.context,true,cleanupFetcher,newTime),{code:"accepted",state:"absent"});assert.equal(inventoryReads,1);
+  assert.equal((await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.follow",newTime)).available,true);
+  assert.deepEqual(await deleteManagedProviderSource(env,"site-b",actor("b"),"channel.follow",rb.context,true,cleanupFetcher,newTime),{code:"accepted",state:"deleted"});assert.equal(deletes,1);assert.equal(inventoryReads,2);
+  assert.equal(await managedProviderSourceRuntimeAllowed(env,"site-b","channel.follow",readyB.callback,readyB.create_id,newTime),false);assert.equal(sourcePosts,2);
+
+ }finally{globalThis.fetch=realFetch;}
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM chatbot_provider_event_subscriptions").get().n,0);
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM chatbot_provider_aggregate_subscriptions").get().n,0);
 });

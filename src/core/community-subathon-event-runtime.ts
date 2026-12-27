@@ -1,5 +1,6 @@
 import type {Env} from "../types/env";
 import {subathonEventReady,readSubathonEventSchemas,subathonEventSchemaFence} from "./community-subathon-event-store";
+import {isManagedProviderSourceCallbackUrl} from "./twitch-managed-provider-source-model";
 import {readVerifiedSubathonEventFacts} from "./chatbot-provider-events";
 import {subathonDigest} from "./community-subathon-clock-store";
 import {decideSubathonEventAdd,type SubathonEventRates} from "./community-subathon-event-policy";
@@ -47,12 +48,14 @@ export async function applyVerifiedSubathonEvent(env:Env,site:string,request:Req
   if(commit<now||commit-evt.occurredAtMs>=60000||commit>=grant.expires_at||!subathonEventReady(env,site)||readVerifiedSubathonEventFacts(env,site,value)!==verified)return;
   const freshHost=requestHostSiteBinding(request,env);if(freshHost?.siteId!==site||freshHost.hostname!==host.hostname||freshHost.requiresVerifiedDomain!==host.requiresVerifiedDomain)return;
   const applied=evt.occurredAtMs<grant.last_transition?0:decideSubathonEventAdd(clock,rates,{startVersion:grant.start_version,confirmedAtMs:grant.grant_at,expiresAtMs:grant.expires_at},grant.current_start,facts,evt.occurredAtMs,commit)?.seconds??0;
+  const managedFence=isManagedProviderSourceCallbackUrl(evt.callback)?await (await import("./twitch-managed-provider-source-store")).managedProviderSourceRuntimeFence(env,site,verified.facts.type,evt.callback,evt.providerSubscriptionId,commit):{sql:"1=1",args:[]};
+  if(!managedFence)return;
   // Receipt trigger independently computes exact quantity, rate, cumulative
   // cap and current clock version. No partial time if its insert fails.
   await env.DB.prepare(`INSERT INTO community_subathon_event_receipts(site_id,event_type,provider_message_id,fingerprint,grant_version,connection_id,channel_id,channel_generation,start_version,provider_subscription_id,provider_generation,provider_key_hash,viewer_key,followed_at_ms,units,occurred_at_ms,received_at_ms,expected_clock_version,clock_request_id,applied_seconds)
-   SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${f.sql} AND ${sf.sql}
+   SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${f.sql} AND ${sf.sql} AND ${managedFence.sql}
    AND NOT EXISTS(SELECT 1 FROM community_subathon_event_receipts r WHERE r.site_id=? AND r.provider_message_id=?)
    AND (? IS NULL OR NOT EXISTS(SELECT 1 FROM community_subathon_event_receipts r WHERE r.site_id=? AND r.connection_id=? AND r.channel_generation=? AND r.start_version=? AND r.event_type='channel.follow' AND r.viewer_key=?))
-   ON CONFLICT DO NOTHING`).bind(site,evt.type,evt.deliveryId,evt.fingerprint,grant.grant_version,grant.connection_id,grant.channel_id,grant.channel_generation,grant.start_version,evt.providerSubscriptionId,verified.generation,verified.keyHash,viewerKey,followedAt,units,evt.occurredAtMs,commit,grant.version,requestId,applied,...f.values,...sf.args,site,evt.deliveryId,viewerKey,site,grant.connection_id,grant.channel_generation,grant.start_version,viewerKey).run();
+   ON CONFLICT DO NOTHING`).bind(site,evt.type,evt.deliveryId,evt.fingerprint,grant.grant_version,grant.connection_id,grant.channel_id,grant.channel_generation,grant.start_version,evt.providerSubscriptionId,verified.generation,verified.keyHash,viewerKey,followedAt,units,evt.occurredAtMs,commit,grant.version,requestId,applied,...f.values,...sf.args,...managedFence.args,site,evt.deliveryId,viewerKey,site,grant.connection_id,grant.channel_generation,grant.start_version,viewerKey).run();
  }catch{/* No blind retry or fallback; signed callback's unrelated flow remains independent. */}
 }

@@ -14,6 +14,7 @@
  */
 import type { Env } from "../types/env";
 import {SUBATHON_EVENT_SCOPE,validSubathonEventFacts,type SubathonEventFacts,type SubathonEventType} from "./community-subathon-event-policy";
+import {MANAGED_PROVIDER_SOURCE_CALLBACK_PATH,isManagedProviderSourceCallbackUrl} from "./twitch-managed-provider-source-model";
 import {getValidTwitchAccessToken} from "./twitch-oauth";
 import {getTwitchBotAppToken,ensureValidTwitchBotConnection} from "./twitch-chatbot-oauth";
 import {createChatbotFlowRun,type FlowRuntimeIdentity} from "./chatbot-flow-runtime";
@@ -72,6 +73,14 @@ type NativeRedemption={occurrenceId:string;rewardId:string;amount:number;actiona
 type AggregateEvent={occurrenceId:string;amount:number;level:number|null};
 type Envelope={deliveryId:string;occurredAtMs:number;fingerprint:string;type:ProviderEventType;providerSubscriptionId:string;broadcasterId:string;callback:string}&({kind:"challenge";challenge:string}|{kind:"revocation"}|{kind:"event";variables:Vars;nativeRedemption?:Readonly<NativeRedemption>;aggregateEvent?:Readonly<AggregateEvent>;powerEvent?:PowerEventProjection;adBreak?:AdBreakProjection;shoutout?:ShoutoutProjection;hypeProgress?:HypeProgressProjection;goal?:GoalProjection});
 const trusted=new WeakSet<Envelope>();
+// Internal source-creation callback proof; never accept a structural copy.
+type VerifiedManagedSourceCallback=Readonly<{siteId:string;generation:string;type:SubathonEventType;kind:"challenge"|"revocation"|"event";providerSubscriptionId:string;broadcasterId:string;callback:string;deliveryId:string;occurredAtMs:number;challenge?:string}>;
+const managedSourceCallbackProofs=new WeakMap<Envelope,{root:string;proof:VerifiedManagedSourceCallback}>();
+export function readVerifiedManagedSourceCallback(env:Env,siteId:string,evt:unknown):VerifiedManagedSourceCallback|null{
+ if(env.TWITCH_MANAGED_PROVIDER_SOURCE_READY!=="enabled"||!evt||typeof evt!=="object"||!trusted.has(evt as Envelope))return null;
+ const r=managedSourceCallbackProofs.get(evt as Envelope);return r?.proof.siteId===siteId&&r.root===providerRoot(env)?r.proof:null;
+}
+
 // No new fields are serialized into existing provider projections. Facts
 // belong only to the same frozen, HMAC-verified envelope in this invocation.
 // A copy, unsigned caller, disabled flag or malformed optional event fact
@@ -121,10 +130,10 @@ function rec(v:unknown):Obj{if(!v||typeof v!=="object"||Array.isArray(v))fail("I
 function match(v:unknown,re:RegExp):string{if(typeof v!=="string"||!re.test(v))fail("INVALID_PAYLOAD");return v;}
 function count(v:unknown,max=Number.MAX_SAFE_INTEGER):number{if(typeof v!=="number"||!Number.isSafeInteger(v)||v<0||v>max)fail("INVALID_PAYLOAD");return v;}
 function display(v:unknown):string{if(typeof v!=="string"||!v||v.length>256||[...v].length>128||CONTROL.test(v))fail("INVALID_PAYLOAD");return v.normalize("NFC");}
-function callbackOf(v:unknown,withGeneration=false):string{
+function callbackOf(v:unknown,withGeneration=false,managed=false):string{
  if(typeof v!=="string"||v.length>2048||CONTROL.test(v))fail("CALLBACK_INVALID");
  let u:URL;try{u=new URL(v);}catch{fail("CALLBACK_INVALID");}
- if(u.protocol!=="https:"||u.port||u.username||u.password||u.hash||u.pathname!==CHATBOT_PROVIDER_EVENT_CALLBACK_PATH||u.toString()!==v||(!withGeneration&&u.search)||(withGeneration&&(!/^[?]generation=[a-f0-9-]{36}$/.test(u.search))))fail("CALLBACK_INVALID");
+ if(u.protocol!=="https:"||u.port||u.username||u.password||u.hash||u.pathname!==(managed?MANAGED_PROVIDER_SOURCE_CALLBACK_PATH:CHATBOT_PROVIDER_EVENT_CALLBACK_PATH)||u.toString()!==v||(!withGeneration&&u.search)||(withGeneration&&(!/^[?]generation=[a-f0-9-]{36}$/.test(u.search))))fail("CALLBACK_INVALID");
  return v;
 }
 function generatedCallback(base:string,generation:string):string{const u=new URL(base);u.searchParams.set("generation",generation);return callbackOf(u.toString(),true);}
@@ -179,11 +188,11 @@ function hmacKey(secret:string):Promise<CryptoKey>{return crypto.subtle.importKe
 const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
 /** Separate secret per site, type and registration generation, derived from configured server secret.
  * The native/command webhook secrets are never sent for these subscriptions. */
-export async function deriveChatbotProviderEventSecret(env:Pick<Env,"TWITCH_CHATBOT_EVENTSUB_SECRET"|"TWITCH_EVENTSUB_SECRET">,siteId:string,type:ProviderEventType,generation:string):Promise<string>{
+export async function deriveChatbotProviderEventSecret(env:Pick<Env,"TWITCH_CHATBOT_EVENTSUB_SECRET"|"TWITCH_EVENTSUB_SECRET">,siteId:string,type:ProviderEventType,generation:string,managed=false):Promise<string>{
  const secret=env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET;
  if(!secret||!/^[\x21-\x7e]{10,100}$/u.test(secret)||!ID.test(siteId)||!/^[a-f0-9-]{36}$/.test(generation))fail("SECRET_UNAVAILABLE");
  typeOf(type);
- return hex(new Uint8Array(await crypto.subtle.sign("HMAC",await hmacKey(secret),new TextEncoder().encode("sanci/chatbot-provider-events/v1:"+siteId+":"+type+":"+generation))));
+ return hex(new Uint8Array(await crypto.subtle.sign("HMAC",await hmacKey(secret),new TextEncoder().encode((managed?"sanci/managed-provider-source/v1:":"sanci/chatbot-provider-events/v1:")+siteId+":"+type+":"+generation))));
 }
 async function providerRequest(env:Env,url:URL,method:"POST"|"GET"|"DELETE",body?:unknown):Promise<Response>{
  if(!env.TWITCH_CLIENT_ID)fail("CONFIG_UNAVAILABLE");
@@ -252,10 +261,13 @@ export async function readSubathonProviderBinding(env:Env,siteId:string,type:Sub
  try{
   const owner=await ownerRow(env,siteId),row=await getRow(env,siteId,type);
   if(!owner||owner.id!==connectionId||owner.broadcaster_id!==channelId||!scopeOf(owner,type)||!row||row.status!=="enabled"||!row.provider_subscription_id||row.connection_id!==connectionId||row.broadcaster_id!==channelId||!Number.isSafeInteger(row.enabled_at)||row.enabled_at===null||row.enabled_at<0)return null;
-  if(new URL(row.callback).origin!==origin||new URL(row.callback).searchParams.get("generation")!==row.generation||callbackOf(row.callback,true)!==row.callback)return null;
+  const managed=isManagedProviderSourceCallbackUrl(row.callback);
+  if(new URL(row.callback).origin!==origin||new URL(row.callback).searchParams.get("generation")!==row.generation||callbackOf(row.callback,true,managed)!==row.callback)return null;
+  if(managed){const {managedProviderSourceRuntimeAllowed}=await import("./twitch-managed-provider-source-store");if(!await managedProviderSourceRuntimeAllowed(env,siteId,type,row.callback,row.provider_subscription_id))return null;}
   const found=await readExact(env,row);if(!found||found.id!==row.provider_subscription_id||found.status!=="enabled")return null;
   const current=await getRow(env,siteId,type),again=await ownerRow(env,siteId),keyHash=await subathonProviderKeyHash(root,siteId,channelId);
   if(env.CREATOR_SUBATHON_EVENT_READY!=="enabled"||root!==providerRoot(env)||!current||(["site_id","event_type","provider_subscription_id","connection_id","broadcaster_id","callback","generation","status","updated_at","enabled_at"] as const).some(k=>current[k]!==row[k])||!again||again.id!==connectionId||again.broadcaster_id!==channelId||!scopeOf(again,type))return null;
+  if(managed){const {managedProviderSourceRuntimeAllowed}=await import("./twitch-managed-provider-source-store");if(!await managedProviderSourceRuntimeAllowed(env,siteId,type,row.callback,row.provider_subscription_id))return null;}
   return Object.freeze({siteId,type,connectionId,channelId,subscriptionId:row.provider_subscription_id,generation:row.generation,callback:row.callback,enabledAt:row.enabled_at,keyHash});
  }catch{return null;}
 }
@@ -419,12 +431,13 @@ export async function verifyChatbotProviderEvent(request:Request,env:Env,siteId:
  const fingerprint=matchSignature[1].toLowerCase();if(!HEX.test(fingerprint))fail("SIGNATURE_INVALID");
  const raw=await boundedBody(request),prefix=new TextEncoder().encode(deliveryId+rawTimestamp),signed=new Uint8Array(prefix.length+raw.length);
  signed.set(prefix);signed.set(raw,prefix.length);
- const requestedCallback=callbackOf(new URL(request.url).toString(),true),generation=new URL(requestedCallback).searchParams.get("generation")!;
- const verifiedRoot=providerRoot(env),secret=await deriveChatbotProviderEventSecret(env,siteId,type,generation);
+ const managed=isManagedProviderSourceCallbackUrl(request.url);if(managed&&(env.TWITCH_MANAGED_PROVIDER_SOURCE_READY!=="enabled"||!Object.hasOwn(SUBATHON_EVENT_SCOPE,type)))fail("CALLBACK_INVALID");
+ const requestedCallback=callbackOf(new URL(request.url).toString(),true,managed),generation=new URL(requestedCallback).searchParams.get("generation")!;
+ const verifiedRoot=providerRoot(env),secret=await deriveChatbotProviderEventSecret(env,siteId,type,generation,managed);
  const sig=Uint8Array.from(fingerprint.match(/../gu)!.map(x=>parseInt(x,16)));
  if(!await crypto.subtle.verify("HMAC",await hmacKey(secret),sig,signed))fail("SIGNATURE_INVALID");
  let body:Obj;try{body=rec(JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(raw)));}catch{fail("INVALID_PAYLOAD");}
- const sub=rec(body.subscription),broadcasterId=conditionChannel(type,sub.condition),transport=rec(sub.transport),callback=callbackOf(transport.callback,true);
+ const sub=rec(body.subscription),broadcasterId=conditionChannel(type,sub.condition),transport=rec(sub.transport),callback=callbackOf(transport.callback,true,managed);
  if(sub.type!==type||sub.version!==version||transport.method!=="webhook"||requestedCallback!==callback)fail("PROVIDER_BINDING_MISMATCH");
  const providerSubscriptionId=match(sub.id,ID),base={deliveryId,occurredAtMs,fingerprint,type,providerSubscriptionId,broadcasterId,callback};
  let envelope:Envelope;
@@ -485,6 +498,10 @@ export async function verifyChatbotProviderEvent(request:Request,env:Env,siteId:
   }
  }
  if(envelope.kind==="event")await rememberSubathonEventFacts(env,siteId,generation,envelope,rec(body.event),verifiedRoot);
+ if(managed&&env.TWITCH_MANAGED_PROVIDER_SOURCE_READY==="enabled"&&verifiedRoot&&verifiedRoot===providerRoot(env)&&Object.hasOwn(SUBATHON_EVENT_SCOPE,type)){
+  managedSourceCallbackProofs.set(envelope,{root:verifiedRoot,proof:Object.freeze({siteId,generation,type:type as SubathonEventType,kind:envelope.kind,providerSubscriptionId:envelope.providerSubscriptionId,broadcasterId:envelope.broadcasterId,callback:envelope.callback,deliveryId:envelope.deliveryId,occurredAtMs:envelope.occurredAtMs,...(envelope.kind==="challenge"?{challenge:envelope.challenge}:{})})});
+ }
+
  trusted.add(envelope);return Object.freeze(envelope);
 }
 

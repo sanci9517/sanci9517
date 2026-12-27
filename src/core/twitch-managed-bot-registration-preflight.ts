@@ -13,9 +13,11 @@ import { verifyStoredManagedBotGrant } from "./twitch-managed-bot-renewal.ts";
 import type { ManagedRegistrationSnapshot, ManagedRegistrationGrant } from "./twitch-managed-bot-registration.ts";
 
 import {FOLLOW_AGE_SCOPE} from "./chatbot-followage";
+import {SUBATHON_EVENT_SCOPE,type SubathonEventType} from "./community-subathon-event-policy";
 export type ManagedRegistrationPreflightEnv = Pick<Env,"DB"|"TWITCH_CLIENT_ID"|"TWITCH_CLIENT_SECRET"|"TWITCH_TOKEN_ENCRYPTION_KEY"|"TWITCH_MANAGED_BOT_ENABLED"|"TWITCH_MANAGED_BOT_SCHEMA_READY"|"TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE"|"TWITCH_MANAGED_BOT_USER_ID"|"TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY"> & {
   TWITCH_MANAGED_BOT_REGISTRATION_READY?:string;
   TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL?:string;
+  TWITCH_MANAGED_PROVIDER_SOURCE_READY?:string;
 };
 type FailureCode="disabled"|"configuration_invalid"|"channel_disconnected"|"channel_conflict"|"channel_grant_invalid"|"operator_grant_invalid"|"provider_unavailable"|"storage_unavailable"|"connection_changed";
 export type ManagedRegistrationPreflightResult = Readonly<{ok:false;code:FailureCode}> | Readonly<{ok:true;active:false;snapshot:ManagedRegistrationSnapshot;grant:ManagedRegistrationGrant}>;
@@ -77,8 +79,8 @@ async function boundedJSON(response:Response):Promise<unknown>{
   finally{reader.releaseLock();}
   return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(data.subarray(0,length)));
 }
-type TenantValidation={code:"verified";scopes:readonly string[];roleScopes:readonly string[];followerScope:boolean;expiresAt:number}|{code:"channel_grant_invalid"|"provider_unavailable"};
-async function validateTenant(token:string,clientId:string,channelId:string,fetcher:typeof fetch,now:number):Promise<TenantValidation>{
+type TenantValidation={code:"verified";scopes:readonly string[];roleScopes:readonly string[];followerScope:boolean;sourceScope:boolean;expiresAt:number}|{code:"channel_grant_invalid"|"provider_unavailable"};
+async function validateTenant(token:string,clientId:string,channelId:string,fetcher:typeof fetch,now:number,sourceScope?:string):Promise<TenantValidation>{
   if(!TOKEN.test(token))return {code:"channel_grant_invalid"};
   try{
     const response=await fetcher("https://id.twitch.tv/oauth2/validate",{method:"GET",headers:{Authorization:`OAuth ${token}`},redirect:"manual",signal:AbortSignal.timeout(4000)});
@@ -90,7 +92,7 @@ async function validateTenant(token:string,clientId:string,channelId:string,fetc
       typeof p.expires_in!=="number"||!Number.isSafeInteger(p.expires_in)||p.expires_in<=60||p.expires_in>MAX_TTL_SECONDS)return {code:"channel_grant_invalid"};
     // Only the relevant granted scope goes into this registration proof;
     // unrelated channel permissions are not required or copied.
-    return {code:"verified",scopes:Object.freeze([TWITCH_CHATBOT_CHANNEL_SCOPE]),roleScopes:Object.freeze(grants.filter(s=>s===TWITCH_MODERATOR_MANAGE_SCOPE||s===TWITCH_MODERATOR_READ_SCOPE)),followerScope:grants.includes(FOLLOW_AGE_SCOPE),expiresAt:now+p.expires_in*1000};
+    return {code:"verified",scopes:Object.freeze([TWITCH_CHATBOT_CHANNEL_SCOPE]),roleScopes:Object.freeze(grants.filter(s=>s===TWITCH_MODERATOR_MANAGE_SCOPE||s===TWITCH_MODERATOR_READ_SCOPE)),followerScope:grants.includes(FOLLOW_AGE_SCOPE),sourceScope:sourceScope!==undefined&&grants.includes(sourceScope),expiresAt:now+p.expires_in*1000};
   }catch{return {code:"provider_unavailable"};}
 }
 /** Snapshot + short-lived provider proof for the current trusted generations.
@@ -101,7 +103,12 @@ type ManagedModeratorProof=Readonly<{clientId:string;channelId:string;botId:stri
 export type ManagedFollowerProof=Readonly<{siteId:string;clientId:string;channelId:string;connectionId:string;accessToken:string;stillCurrent:()=>Promise<boolean>}>;
 const trustedFollowerProofs=new WeakSet<ManagedFollowerProof>();
 export const isManagedFollowerProof=(proof:unknown):proof is ManagedFollowerProof=>!!proof&&typeof proof==="object"&&trustedFollowerProofs.has(proof as ManagedFollowerProof);
-async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch,now:number,onModeratorProof?:(proof:ManagedModeratorProof)=>void,onFollowerProof?:(proof:ManagedFollowerProof)=>void):Promise<ManagedRegistrationPreflightResult>{
+/** One exact selected provider event scope; no bearer credential escapes. */
+export type ManagedProviderSourceProof=Readonly<{siteId:string;clientId:string;channelId:string;connectionId:string;channelGeneration:string;operatorGeneration:string;eventType:SubathonEventType;scope:string;validatedAtMs:number;expiresAtMs:number;stillCurrent:()=>Promise<boolean>}>;
+const trustedProviderSourceProofs=new WeakSet<ManagedProviderSourceProof>();
+export const isManagedProviderSourceProof=(proof:unknown):proof is ManagedProviderSourceProof=>!!proof&&typeof proof==="object"&&trustedProviderSourceProofs.has(proof as ManagedProviderSourceProof);
+type SourceSelection={eventType:SubathonEventType;onProof:(proof:ManagedProviderSourceProof)=>void};
+async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch,now:number,onModeratorProof?:(proof:ManagedModeratorProof)=>void,onFollowerProof?:(proof:ManagedFollowerProof)=>void,sourceSelection?:SourceSelection):Promise<ManagedRegistrationPreflightResult>{
   const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
   if(env.TWITCH_MANAGED_BOT_ENABLED!=="enabled"||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE!=="d1"||env.TWITCH_MANAGED_BOT_REGISTRATION_READY!=="enabled")return failure("disabled");
   if(!clock(now)||!id(siteId,SITE)||!id(env.TWITCH_CLIENT_ID,SITE)||!id(env.TWITCH_CLIENT_SECRET,TOKEN)||!id(env.TWITCH_MANAGED_BOT_USER_ID,USER)||
@@ -116,6 +123,8 @@ async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPrefl
   if(first.conflict!==0||first.channelUserId===botUserId)return failure("channel_conflict");
   const row=Object.freeze({...first}),channel=row;
   if(!validTenant(row,actualNow()))return failure("channel_grant_invalid");
+  const selectedScope=sourceSelection?SUBATHON_EVENT_SCOPE[sourceSelection.eventType]:undefined;
+  if(selectedScope&&!localScopes(row.scopesJson)?.includes(selectedScope))return failure("channel_grant_invalid");
   let tenantToken:string;
   try{tenantToken=await decryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,row.ciphertext,row.iv);}catch{return failure("channel_grant_invalid");}
   if(!TOKEN.test(tenantToken))return failure("channel_grant_invalid");
@@ -128,8 +137,9 @@ async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPrefl
   }
   const op=operator.verifiedGrant;
   if(op.clientId!==clientId||op.botUserId!==botUserId)return failure("operator_grant_invalid");
-  const tenant=await validateTenant(tenantToken,clientId,channel.channelUserId,fetcher,now);
+  const tenant=await validateTenant(tenantToken,clientId,channel.channelUserId,fetcher,now,selectedScope);
   if(tenant.code!=="verified")return failure(tenant.code);
+  if(sourceSelection&&!tenant.sourceScope)return failure("channel_grant_invalid");
   // Re-read both generations and credentials after both GETs; this is a
   // conservative proof snapshot only. The registration CAS must still
   // enforce the durable generation and live grant predicates atomically.
@@ -144,7 +154,7 @@ async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPrefl
   const fence=Object.freeze({siteId,channelConnectionId:channel.connectionId,channelUserId:channel.channelUserId,channelGeneration:channel.generation,operatorGeneration:op.generation,botUserId,clientId,callback:canonicalCallback});
   const snapshot:ManagedRegistrationSnapshot=Object.freeze({...fence,enabled:true,channelConnected:true,conflict:false});
   const grant:ManagedRegistrationGrant=Object.freeze({...fence,validatedAtMs,expiresAtMs,channelScopes:tenant.scopes,botScopes:op.botScopes});
-  if(onModeratorProof||onFollowerProof){
+  if(onModeratorProof||onFollowerProof||sourceSelection){
     const checkOperatorCurrent=operator.checkCurrent;
     const local=localScopes(row.scopesJson)??[];
     const has=(scope:string)=>local.includes(scope)&&tenant.roleScopes.includes(scope);
@@ -158,6 +168,10 @@ async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPrefl
       }catch{return false;}
     };
     onModeratorProof?.(Object.freeze({clientId,channelId:channel.channelUserId,botId:botUserId,accessToken:tenantToken,canRead,canGrant,stillCurrent}));
+    if(sourceSelection&&selectedScope&&local.includes(selectedScope)&&tenant.sourceScope&&env.TWITCH_MANAGED_PROVIDER_SOURCE_READY==="enabled"){
+      const proof=Object.freeze({siteId,clientId,channelId:channel.channelUserId,connectionId:channel.connectionId,channelGeneration:channel.generation,operatorGeneration:op.generation,eventType:sourceSelection.eventType,scope:selectedScope,validatedAtMs,expiresAtMs,stillCurrent:async()=>env.TWITCH_MANAGED_PROVIDER_SOURCE_READY==="enabled"&&await stillCurrent()});
+      trustedProviderSourceProofs.add(proof);sourceSelection.onProof(proof);
+    }
     if(onFollowerProof&&local.includes(FOLLOW_AGE_SCOPE)&&tenant.followerScope){
       const proof=Object.freeze({siteId,clientId,channelId:channel.channelUserId,connectionId:channel.connectionId,accessToken:tenantToken,stillCurrent});
       trustedFollowerProofs.add(proof);onFollowerProof(proof);
@@ -186,6 +200,18 @@ export async function readManagedModeratorProof(env:ManagedRegistrationPreflight
 export async function readManagedFollowerProof(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch=fetch,now=Date.now()):Promise<Readonly<{ok:false;code:FailureCode}>|Readonly<{ok:true;preflight:Extract<ManagedRegistrationPreflightResult,{ok:true}>;proof:ManagedFollowerProof}>>{
  let proof:ManagedFollowerProof|undefined;
  const result=await assembleManagedRegistrationPreflight(env,siteId,fetcher,now,undefined,value=>{proof=value;});
+ if(!result.ok)return result;
+ return proof?Object.freeze({ok:true,preflight:result,proof}):Object.freeze({ok:false,code:"channel_grant_invalid"});
+}
+
+/** Internal explicit source registration preflight. Existing chatbot
+ * preflight and returned ordinary scopes remain unchanged. The caller must
+ * still prove current managed registration + authenticated admin and CAS. */
+export async function readManagedProviderSourceProof(env:ManagedRegistrationPreflightEnv,siteId:string,eventType:unknown,fetcher:typeof fetch=fetch,now=Date.now()):Promise<Readonly<{ok:false;code:FailureCode}>|Readonly<{ok:true;preflight:Extract<ManagedRegistrationPreflightResult,{ok:true}>;proof:ManagedProviderSourceProof}>>{
+ if(env.TWITCH_MANAGED_PROVIDER_SOURCE_READY!=="enabled")return Object.freeze({ok:false,code:"disabled"});
+ if(typeof eventType!=="string"||!Object.hasOwn(SUBATHON_EVENT_SCOPE,eventType))return Object.freeze({ok:false,code:"configuration_invalid"});
+ let proof:ManagedProviderSourceProof|undefined;
+ const result=await assembleManagedRegistrationPreflight(env,siteId,fetcher,now,undefined,undefined,{eventType:eventType as SubathonEventType,onProof:value=>{proof=value;}});
  if(!result.ok)return result;
  return proof?Object.freeze({ok:true,preflight:result,proof}):Object.freeze({ok:false,code:"channel_grant_invalid"});
 }

@@ -29,7 +29,7 @@ function subscription(t){return {id:'sub-'+t.suffix,status:'enabled',type:'chann
 const bindings={SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'community-a.test':'site-default','community-b.test':'site-other'}),TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_ENABLED:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:'d1',TWITCH_MANAGED_BOT_REGISTRATION_READY:'enabled',TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled',COMMUNITY_PARTICIPATION_ENABLED:'enabled',COMMUNITY_CHAT_INGRESS_READY:'enabled',TWITCH_MANAGED_BOT_COMMUNITY_QUEUE_READY:'enabled',TWITCH_MANAGED_BOT_USER_ID:'200',TWITCH_CLIENT_ID:'client',TWITCH_CLIENT_SECRET:'fixture_client_secret',TWITCH_TOKEN_ENCRYPTION_KEY:'fixture_tenant_key',TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:'fixture_operator_key_separate_1234567890'};
 async function execute(db,sql){for(const stmt of statements(sql))await db.prepare(stmt).run();}
 async function rows(db,sql,...args){return (await db.prepare(sql).bind(...args).all()).results;}
-async function seed(db,candidateNames=candidates,mutations=false){
+async function seed(db,candidateNames=candidates,mutations=false,channelScopes=["channel:bot"]){
  const now=Date.now()-4000,expiry=new Date(now+7200000).toISOString(),stamp=new Date(now).toISOString();
  await execute(db,`CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);
  CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -49,7 +49,7 @@ async function seed(db,candidateNames=candidates,mutations=false){
   await db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind('admin-'+suffix,hash,expiry).run();
   await db.prepare('INSERT INTO site_domains VALUES(?,?,?,?)').bind(new URL(tenantOrigin).hostname,site,'verified',stamp).run();
   const cipher=await encryptTwitchToken(bindings.TWITCH_TOKEN_ENCRYPTION_KEY,'tenant_access_'+suffix);
-  await db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind('connection-'+suffix,site,channel,'connected','["channel:bot"]',cipher.ciphertext,cipher.iv,'refresh-placeholder','iv-placeholder',expiry,stamp,stamp,null,'creator'+suffix).run();
+  await db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind('connection-'+suffix,site,channel,'connected',JSON.stringify(channelScopes),cipher.ciphertext,cipher.iv,'refresh-placeholder','iv-placeholder',expiry,stamp,stamp,null,'creator'+suffix).run();
   const round='round-'+suffix;
   const commands=[{id:'queue',trigger:'sor',template:'Sorállapot',actionRef:'community.queue.position:'+channel+':'+round,enabled:true,pointsCost:0,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0,roles:{anyOf:['subscriber'],allOf:[],noneOf:[],ownerBypass:false}}];
   if(mutations)for(const [op,trigger,template] of [['join','kor','Jelentkezés a sorba'],['leave','kilep','Kilépés a sorból']])commands.push({id:'queue-'+op,trigger,template,actionRef:'community.queue.'+op+':'+channel+':'+round,enabled:true,pointsCost:0,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0,roles:{anyOf:[],allOf:[],noneOf:[],ownerBypass:false}});
@@ -820,4 +820,77 @@ test('BR13 subathon signed provider event actual bundled Worker: two explicit gr
  assert.equal((await send(a,'cross-tenant','901',b.origin)).status,403);
  await send(a,'revoke','901',a.origin,'revocation');await send(a,'after-revoke','901');assert.equal((await rows(db,'SELECT * FROM community_subathon_event_receipts')).length,2);assert.equal((await responseJson(await req(a,'event-history?type=channel.follow'))).history.length,1);
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert(outbound.every(([m,p])=>m==='GET'&&p==='/helix/eventsub/subscriptions'||m==='POST'&&p==='/oauth2/token'));
+});
+
+test('BR13 managed source actual bundled Worker: exact two Creator create/challenge, shadow, event rule, deletion and no legacy or chat effects',{skip:!bundle,timeout:90000},async t=>{
+ const secret='isolated_managed_provider_source_root_fixture_1234567890',outbound=[],sources=new Map(),posts=[],deletes=[];
+ const scopes=['channel:bot','moderator:read:followers','channel:read:subscriptions','bits:read'];
+ const mf=worker(async req=>{
+  const u=new URL(req.url),auth=req.headers.get('Authorization');outbound.push([req.method,u.pathname]);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&req.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);assert(tenant);
+   return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes,expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&req.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  assert.equal(u.origin,'https://api.twitch.tv');assert.equal(u.pathname,'/helix/eventsub/subscriptions');assert.equal(auth,'Bearer app_access');
+  if(req.method==='POST'){
+   const body=await req.json(),tenant=tenants.find(t=>t.channel===body.condition.broadcaster_user_id);assert(tenant);
+   assert.equal(body.type,'channel.follow');assert.equal(body.version,'2');assert.deepEqual(body.condition,{broadcaster_user_id:tenant.channel,moderator_user_id:tenant.channel});
+   assert.equal(new URL(body.transport.callback).origin,tenant.origin);assert.equal(new URL(body.transport.callback).pathname,'/api/integrations/twitch/chatbot/managed-events/webhook');assert.match(body.transport.secret,/^[a-f0-9]{64}$/);
+   const row={id:'managed-source-'+tenant.suffix,status:'webhook_callback_verification_pending',type:body.type,version:body.version,condition:body.condition,transport:{method:'webhook',callback:body.transport.callback}};
+   posts.push(tenant.site);sources.set(row.id,{row,secret:body.transport.secret,tenant});return Response.json({data:[row]},{status:202});
+  }
+  if(req.method==='GET'){
+   const item=sources.get(u.searchParams.get('subscription_id'));return Response.json({data:item?[item.row]:[],pagination:{}});
+  }
+  if(req.method==='DELETE'){const id=u.searchParams.get('id');deletes.push(id);assert(sources.has(id));sources.delete(id);return new Response(null,{status:204});}
+  throw Error('unexpected fixture operation');
+ },{TWITCH_MANAGED_PROVIDER_SOURCE_READY:'enabled',CREATOR_SUBATHON_CLOCK_READY:'enabled',CREATOR_SUBATHON_EVENT_READY:'enabled',TWITCH_CHATBOT_EVENTSUB_SECRET:secret});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db,candidates,false,scopes);const [a,b]=tenants;
+ for(const n of ['0046_chatbot_provider_events','0051_chatbot_provider_redemptions','0053_chatbot_provider_aggregates','0134_community_subathon_clock','0136_community_subathon_event_grants','0137_community_subathon_event_receipts'])await execute(db,migration(n));
+ const kind='/api/admin/chatbot/managed-provider-source?type=channel.follow',clock='/api/admin/community/subathon-clock',rule='/api/admin/community/subathon-event?type=channel.follow';
+ const req=(tenant,path,body,options={})=>mf.dispatchFetch(tenant.origin+path,{method:body===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+(options.token??tenant.token),...(body===undefined?{}:{Origin:options.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ assert.equal((await req(a,kind)).status,503);await execute(db,migration('0138_twitch_managed_provider_source_attempts'));
+ const ra=await responseJson(await req(a,kind)),rb=await responseJson(await req(b,kind));assert(ra.available&&rb.available);assert.notEqual(ra.context,rb.context);assert.deepEqual(outbound,[]);
+ const action=(context,action='create')=>({confirm:true,context,type:'channel.follow',action});
+ assert.equal((await req(a,kind,action(rb.context))).status,503);assert.equal((await req(a,kind,action(ra.context),{origin:b.origin})).status,403);assert.equal((await req(a,kind,{...action(ra.context),confirm:false})).status,400);
+ assert.deepEqual(await responseJson(await req(a,kind,action(ra.context))),{code:'accepted',state:'submitted'});assert.deepEqual(await responseJson(await req(b,kind,action(rb.context))),{code:'accepted',state:'submitted'});
+ assert.deepEqual(posts,[a.site,b.site]);assert.equal((await rows(db,'SELECT * FROM chatbot_provider_event_subscriptions')).length,0);assert.equal((await rows(db,'SELECT * FROM chatbot_provider_aggregate_subscriptions')).length,0);
+ const signedSource=async(tenant,kindName='notification',delivery='source-collision',viewer='900',wrong=false,targetOrigin=tenant.origin)=>{
+  const item=sources.get('managed-source-'+tenant.suffix);assert(item);const at=Date.now(),stamp=new Date(at).toISOString();
+  const subscription={...item.row,status:kindName==='webhook_callback_verification'?'webhook_callback_verification_pending':kindName==='revocation'?'authorization_revoked':'enabled'};
+  const body=kindName==='webhook_callback_verification'?{subscription,challenge:'challenge-'+tenant.suffix}:kindName==='revocation'?{subscription}:{subscription,event:{broadcaster_user_id:tenant.channel,user_id:viewer,user_name:'fixture viewer',followed_at:stamp}};
+  const raw=JSON.stringify(body),sig=createHmac('sha256',wrong?'invalid-secret':item.secret).update(delivery+stamp+raw).digest('hex');
+  return mf.dispatchFetch(item.row.transport.callback.replace(tenant.origin,targetOrigin),{method:'POST',headers:{'Twitch-Eventsub-Message-Id':delivery,'Twitch-Eventsub-Message-Timestamp':stamp,'Twitch-Eventsub-Message-Signature':'sha256='+sig,'Twitch-Eventsub-Message-Type':kindName,'Twitch-Eventsub-Subscription-Type':'channel.follow','Twitch-Eventsub-Subscription-Version':'2','Content-Type':'application/json'},body:raw,redirect:'manual'});
+ };
+ assert.equal((await signedSource(a,'webhook_callback_verification','wrong-challenge','900',true)).status,403);
+ for(const tenant of tenants){const response=await signedSource(tenant,'webhook_callback_verification','challenge-'+tenant.suffix);assert.equal(response.status,200);assert.equal(await response.text(),'challenge-'+tenant.suffix);sources.get('managed-source-'+tenant.suffix).row.status='enabled';}
+ assert.equal((await rows(db,'SELECT * FROM chatbot_provider_event_subscriptions')).length,2);
+ for(const [tenant,rate] of [[a,10],[b,20]]){
+  const source=await responseJson(await req(tenant,kind));assert(source.active);assert.equal(source.state,'matched');assert(!source.available);
+  const c=await responseJson(await req(tenant,clock));await responseJson(await req(tenant,clock,{confirm:true,context:c.context,requestId:crypto.randomUUID(),action:'start',expectedVersion:0,initialSeconds:60,capSeconds:180}));
+  const g=await responseJson(await req(tenant,rule));assert(g.providerAvailable);
+  await responseJson(await req(tenant,rule,{confirm:true,context:g.context,action:'prepare',type:'channel.follow',expectedVersion:0,expectedClockVersion:1,rateSeconds:rate,confirmed:true,requestId:crypto.randomUUID()}));
+ }
+ assert.equal((await signedSource(a)).status,204);assert.equal((await signedSource(b)).status,204);
+ assert.equal((await responseJson(await req(a,clock))).clock.allocatedMs,70000);assert.equal((await responseJson(await req(b,clock))).clock.allocatedMs,80000);
+ await signedSource(a,'notification','different-delivery','900');assert.equal((await rows(db,'SELECT * FROM community_subathon_event_receipts')).length,2);
+ assert.equal((await signedSource(a,'notification','cross-origin-source','901',false,b.origin)).status,403);
+ await db.prepare('DROP TRIGGER twitch_managed_provider_source_publish').run();
+ assert.equal((await signedSource(a,'notification','schema-drift-source','901')).status,403);
+ assert.equal((await responseJson(await req(a,rule))).providerAvailable,false);
+ assert.equal((await responseJson(await req(a,clock))).clock.allocatedMs,70000);
+ await execute(db,migration('0138_twitch_managed_provider_source_attempts'));
+ assert.equal((await responseJson(await req(a,rule))).providerAvailable,true);
+
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();
+ assert.equal((await signedSource(b,'notification','unauth-role','901')).status,403);
+ await db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();
+ const freshB=await responseJson(await req(b,kind));assert(freshB.canDelete);assert.deepEqual(await responseJson(await req(b,kind,action(freshB.context,'delete'))),{code:'accepted',state:'deleted'});assert.deepEqual(deletes,['managed-source-b']);
+ assert.equal((await rows(db,'SELECT * FROM chatbot_provider_event_subscriptions')).length,1);assert.equal((await responseJson(await req(a,kind))).active,true);
+ assert.equal((await signedSource(a,'revocation','source-revocation-a')).status,204);
+ assert.equal((await signedSource(a,'notification','after-revocation','901')).status,403);assert.equal((await responseJson(await req(a,rule))).providerAvailable,false);
+ assert.equal((await rows(db,'SELECT * FROM community_subathon_event_receipts')).length,2);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });

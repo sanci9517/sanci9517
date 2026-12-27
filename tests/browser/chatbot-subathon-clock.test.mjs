@@ -102,3 +102,35 @@ test('subathon event rule mobile no-code selects exact type/rate, explicit confi
  b.historyFail();await b.p.locator('[data-history-load]').click();await b.p.getByText(/Nem sikerült betölteni/u).waitFor();assert.deepEqual(b.historyCalls,[['GET','channel.subscription.gift']]);assert.equal(await b.p.locator('[data-history] li').count(),0);
  for(const f of [a,b]){assert.equal(await f.page.locator('[data-subathon-clock]').textContent(),'Clock unchanged');assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
 });
+test('managed source mobile explicit create, inventory and cleanup preview, two creators, disabled and uncertain no retry',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());
+ const code=await readFile(new URL('../../public/assets/admin-managed-provider-source.js',import.meta.url),'utf8');
+ async function fixture(tenant,{disabled=false}={}){
+  const page=await browser.newPage({viewport:{width:375,height:812},reducedMotion:'reduce'}),calls=[],posts=[],rules=new Map();let fail=false;
+  await page.route('https://'+tenant+'.test/**',async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.pathname==='/admin/chatbot')return route.fulfill({contentType:'text/html',body:'<main><section data-subathon-event>Clock rule unchanged</section></main><style>'+css+'</style>'});
+   if(u.pathname!=='/api/admin/chatbot/managed-provider-source')return route.fulfill({status:404});
+   const type=u.searchParams.get('type');assert.equal(u.searchParams.size,1);calls.push([req.method(),type]);
+   const state=rules.get(type)??{code:'ok',context:tenant.repeat(64),type,state:'not_subscribed',available:true,canReconcile:false,canDelete:false,active:false};
+   if(disabled)return route.fulfill({status:503,json:{code:'disabled'}});
+   if(req.method()==='GET')return route.fulfill({json:state});
+   const body=req.postDataJSON();posts.push(body);assert.deepEqual(Object.keys(body).sort(),['action','confirm','context','type']);assert.equal(body.type,type);assert.equal(body.context,state.context);assert.equal(body.confirm,true);
+   if(fail)return route.fulfill({status:409,json:{code:'uncertain',state:'uncertain'}});
+   const next=body.action==='create'?'submitted':body.action==='reconcile'?'matched':'deleted';
+   rules.set(type,{...state,context:(tenant==='a'?'c':'d').repeat(64),state:next,available:next==='deleted',canReconcile:next==='submitted',canDelete:next==='matched',active:next==='matched'});
+   return route.fulfill({json:{code:'accepted',state:next}});
+  });
+  await page.goto('https://'+tenant+'.test/admin/chatbot');await page.addScriptTag({content:code});const p=page.locator('[data-managed-provider-source]');await p.locator('summary').click();return {page,p,calls,posts,fail:()=>{fail=true;}};
+ }
+ const a=await fixture('a'),b=await fixture('b'),d=await fixture('d',{disabled:true});assert.deepEqual(a.calls,[]);assert.equal(await a.p.locator('[data-create]').isDisabled(),true);
+ await d.p.locator('[data-load]').click();await d.p.getByText('A managed eseménykapcsolat nem ellenőrizhető.').waitFor();assert.equal(await d.p.locator('[data-create]').isDisabled(),true);
+ await a.p.locator('[data-load]').click();await a.p.getByText('Ellenőrzött saját eseménykapcsolat.').waitFor();
+ await a.p.locator('[data-create]').click();assert.equal(a.calls.length,1);await a.p.locator('[data-cancel]').click();assert.equal(await a.p.locator('[data-confirm]').isVisible(),false);
+ await a.p.locator('[data-create]').click();await a.p.locator('[data-confirm]').click();await a.p.getByText(/A művelet rögzítve: Twitch visszaigazolásra vár/u).waitFor();assert.equal(a.posts[0].action,'create');assert.deepEqual(b.calls,[]);
+ await a.p.locator('[data-load]').click();await a.p.getByText('Ellenőrzött saját eseménykapcsolat.').waitFor();await a.p.locator('[data-reconcile]').click();await a.p.locator('[data-confirm]').click();await a.p.getByText(/A művelet rögzítve: Az aláírt/u).waitFor();
+ await a.p.locator('[data-load]').click();await a.p.getByText(/A forrás ellenőrzötten elérhető/u).waitFor();await a.p.locator('[data-delete]').click();await a.p.locator('[data-confirm]').click();await a.p.getByText(/A művelet rögzítve: A kapcsolat törölve/u).waitFor();assert.deepEqual(a.posts.map(x=>x.action),['create','reconcile','delete']);
+ await b.p.locator('[data-load]').click();await b.p.getByText('Ellenőrzött saját eseménykapcsolat.').waitFor();await b.p.locator('[data-create]').click();await b.p.locator('[data-type]').selectOption('channel.cheer');assert.equal(await b.p.locator('[data-confirm]').isVisible(),false);await b.p.locator('[data-load]').click();await b.p.getByText('Ellenőrzött saját eseménykapcsolat.').waitFor();
+ await b.p.locator('[data-create]').click();b.fail();await b.p.locator('[data-confirm]').click();await b.p.getByText(/eredménye nem igazolható/u).waitFor();assert.deepEqual(b.calls,[['GET','channel.follow'],['GET','channel.cheer'],['POST','channel.cheer']]);assert.equal(await b.p.locator('[data-create]').isDisabled(),true);
+ for(const f of [a,b,d]){assert.equal(await f.page.locator('[data-subathon-event]').textContent(),'Clock rule unchanged');assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
+});
