@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227021119-0723975b",
+  "task": "P2.1-quote-command",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T02:11:19.791Z",
+  "finished_at": "2026-12-27T02:25:20.328Z",
+  "wall_seconds": 841,
+  "paused_seconds": 0,
+  "measured_seconds": 841,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "P2.1 exact selected Creator quote command source and final serial validation",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-quote-command.md"
+  ],
+  "checks": "854 backend, 288 Helix, 38 extra, 47 serial Workerd, 182+5 Chromium, 170 WEB013, 22 plan, 396 trace PASS",
+  "started_revision": "eddca538ee39f824202c691891256a3b10e4f661",
+  "finished_revision": "83602944fc10b025f4219dc4e24ddab314029c8c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

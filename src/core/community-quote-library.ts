@@ -25,7 +25,8 @@ export function validQuoteMutation(v:unknown):v is QuoteMutation{
  return ["create","update","archive","restore","delete"].includes(a.operation)&&validQuoteId(a.quoteId)&&validQuoteId(a.requestId)&&int(a.expectedRevision,a.operation==="create"?0:1,a.operation==="create"?0:REV_MAX-1)&&
  keys.length===(hasText?5:4)&&keys.every(k=>["operation","quoteId","expectedRevision","requestId",...(hasText?["text"]:[])].includes(k))&&(hasText?validQuoteText(a.text):a.text===undefined);
 }
-export function quoteLibraryCapability(env:Env,siteId:string):boolean{return isSiteId(siteId)&&managedTenantRuntimeAllowed(env,siteId)&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"&&env.SITE_SCOPED_SETTINGS_ENABLED==="enabled"&&env.CREATOR_QUOTE_LIBRARY_READY==="enabled";}
+export type QuoteCapabilityEnv=Pick<Env,"CREATOR_QUOTE_LIBRARY_READY"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"SITE_TENANT_ADMIN_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
+export function quoteLibraryCapability(env:QuoteCapabilityEnv,siteId:string):boolean{return isSiteId(siteId)&&managedTenantRuntimeAllowed(env,siteId)&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"&&env.SITE_SCOPED_SETTINGS_ENABLED==="enabled"&&env.CREATOR_QUOTE_LIBRARY_READY==="enabled";}
 async function schemaReady(env:Env):Promise<boolean>{try{const r=await env.DB.prepare("SELECT name FROM sqlite_master WHERE name IN (?,?,?,?,?,?)").bind(...OBJECTS).all<{name:string}>();return r.results.length===OBJECTS.length&&OBJECTS.every(n=>r.results.some(x=>x.name===n));}catch{return false;}}
 const columns="quote_id,revision,quote_text,state,updated_at_ms";
 type Raw={quote_id:string;revision:number;quote_text:string|null;state:QuoteRow["state"];updated_at_ms:number};

@@ -14,6 +14,7 @@ async function launch(t,options={}){
  const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css)$/;
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname;
+  if(path==="/api/admin/community/quotes"){calls.push("quotes");assert.equal(route.request().method(),"GET");return route.fulfill({status:200,json:{code:"ok",context:"a".repeat(64),quotes:[{quoteId:"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",revision:4,text:"Creator idézet",state:"active"}]}});}
   if(path.startsWith("/api/admin/chatbot/")){
    calls.push(path.split("/").at(-1));
    if(path.endsWith("/status"))return route.fulfill({status:200,json:{ok:true,data:{draftRevision:currentRevision,draft:fixtureDraft(),activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
@@ -27,7 +28,7 @@ async function launch(t,options={}){
    return route.fulfill({status:500,json:{ok:false,error:"unexpected"}});
   }
   const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
-  if(!allowed.test(file)&&!["assets/admin-chatbot-named-counters.js","assets/admin-chatbot-named-counters.css","assets/admin-community-quote-library.js","assets/admin-community-quote-library.css"].includes(file))return route.fulfill({status:404});
+  if(!allowed.test(file)&&!["assets/admin-chatbot-named-counters.js","assets/admin-chatbot-named-counters.css","assets/admin-community-quote-library.js","assets/admin-community-quote-library.css","assets/admin-chatbot-quote-command.js"].includes(file))return route.fulfill({status:404});
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-commands-tab").click();return {page,calls,errors};
@@ -118,4 +119,19 @@ test("primary managed history separately compares exact saved commands, names de
  await page.locator("#draft").evaluate(el=>{el.value=el.value.trimEnd();el.dispatchEvent(new Event("input"));});assert.equal(await restore.isDisabled(),false);
  await restore.click();assert.ok(!calls.includes("restore-managed-commands"));approve=true;await restore.click();await page.waitForFunction(()=>JSON.parse(document.getElementById("draft").value).commands[0].template==="Restored");
  assert.ok(calls.includes("restore-managed-commands"));assert.ok(!calls.includes("activate"));assert.equal(await restore.isDisabled(),true);assert.deepEqual(errors,[]);
+});
+
+test("primary quote binding uses an explicit exact revision, changes only the disabled local draft",async t=>{
+ const {page,calls,errors}=await launch(t);const card=page.locator(".command-card").filter({hasText:"jatek"}).first();
+ await card.locator(".v3-command-open").click();const panel=card.locator(".quote-command-binding");await panel.locator("summary").click();assert.equal(calls.includes("quotes"),false);
+ await panel.getByRole("button",{name:"Idézetek betöltése"}).click();await panel.getByLabel("Creator idézet · v4").check();
+ assert.equal(await panel.getByRole("button",{name:"Piszkozat előnézete"}).isDisabled(),true);
+ await panel.getByLabel(/kijelölt verziók szövege/iu).check();await panel.getByRole("button",{name:"Piszkozat előnézete"}).click();
+ const before=JSON.parse(await page.locator("#draft").inputValue());assert.equal(before.commands[1].quoteBinding,undefined);
+ await panel.getByRole("button",{name:"Kikapcsolt piszkozatba"}).click();
+ await page.waitForFunction(()=>JSON.parse(document.getElementById("draft").value).commands[1].quoteBinding);
+ const after=JSON.parse(await page.locator("#draft").inputValue());assert.deepEqual(after.commands[1].quoteBinding,{quotes:[{quoteId:"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",revision:4}],discloseToChat:true});assert.equal(after.commands[1].enabled,false);assert.equal(after.commands[1].template,"{{random.choice}}");assert.deepEqual(after.commands[0],initial[0]);assert.deepEqual(calls,["status","quotes"]);assert.deepEqual(errors,[]);
+ const afterPanel=card.locator(".quote-command-binding");if(!await afterPanel.evaluate(e=>e.open))await afterPanel.locator("summary").click();
+ await afterPanel.getByRole("button",{name:"Idézetkötés eltávolítása"}).click();await afterPanel.getByRole("button",{name:"Kikapcsolt piszkozatba"}).click();
+ const removed=JSON.parse(await page.locator("#draft").inputValue()).commands[1];assert.equal(removed.quoteBinding,undefined);assert.equal(removed.enabled,false);assert.deepEqual(calls,["status","quotes"]);
 });

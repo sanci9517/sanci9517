@@ -1144,3 +1144,38 @@ test('community quote library actual Worker: exact two-tenant CAS, no provider e
  assert.equal((await rows(db,'SELECT count(*) AS n FROM community_quote_library WHERE site_id=?',a.site))[0].n,1);
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_configs ORDER BY site_id'),originalConfig);assert.deepEqual(calls,[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });
+
+test('P2.1 actual signed managed quote command: selected revisions, isolation, revocation during grant read, no stale send',{skip:!bundle,timeout:60000},async t=>{
+ const [a,b]=tenants,sends=[],calls=[];let db,change=false;const id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant){if(change&&tenant.site===a.site){change=false;await db.prepare("UPDATE community_quote_library SET revision=2,quote_text='Edited privately',last_request_id=?,operation='update',updated_at_ms=? WHERE site_id=? AND quote_id=?").bind(randomUUID(),Date.now(),a.site,id).run();}return Response.json({data:[subscription(tenant)]});}
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,CREATOR_QUOTE_LIBRARY_READY:'enabled',TWITCH_MANAGED_BOT_QUOTE_COMMAND_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db);await execute(db,migration('0088_community_quote_library'));
+ const makeDraft=()=>({...emptyDraft,commands:[{id:'quote',trigger:'quote',template:'{{random.choice}}',enabled:true,globalCooldownSeconds:5,userCooldownSeconds:15,quoteBinding:{quotes:[{quoteId:id,revision:1}],discloseToChat:true}}]});
+ for(const tenant of tenants){
+  const created=Date.now()-4000;await db.prepare("INSERT INTO community_quote_library VALUES(?,?,1,?,'active',?,?,'create',?,?)").bind(tenant.site,id,tenant===a?'Alpha':'Beta',randomUUID(),'admin-'+tenant.suffix,created,created).run();
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:makeDraft()}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ }
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:'!quote',id:'quote-collision'})).status,204);await terminal(db,tenant.site,'quote-collision','sent');}
+ assert.deepEqual(sends,[['100','Alpha'],['101','Beta']]);
+ // Wait for the real five-second global cooldown; use a different viewer.
+ await new Promise(resolve=>setTimeout(resolve,5100));
+ change=true;assert.equal((await signed(mf,a,{text:'!quote',id:'quote-race',user:'301'})).status,204);await terminal(db,a.site,'quote-race','cancelled');assert.equal(change,false);assert.equal(sends.length,2);
+ assert.equal((await signed(mf,b,{text:'!quote Alpha | Beta',id:'quote-invalid-args',user:'302'})).status,204);assert.equal(sends.length,2);
+ assert.equal((await rows(db,"SELECT quote_text FROM community_quote_library WHERE site_id=?",b.site))[0].quote_text,'Beta');
+ assert.equal(calls.some(c=>/helix\/channels\/followers|helix\/streams/u.test(c)),false);
+});

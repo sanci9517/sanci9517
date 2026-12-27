@@ -171,7 +171,7 @@ const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
 // registration, and platform operator controls remain explicitly unavailable.
 // Shared immutable presentation/code assets have no tenant data. The
 // backing HTML and operator assets are deliberately not included.
-const MANAGED_CHATBOT_ASSETS=new Set(["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/admin-chatbot-community.js","/assets/admin-chatbot-moderation-preview.js","/assets/admin-chatbot-command-flow.js","/assets/admin-chatbot-public-catalogue.js","/assets/admin-chatbot-named-counters.js","/assets/admin-chatbot-named-counters.css","/assets/admin-community-quote-library.js","/assets/admin-community-quote-library.css"]);
+const MANAGED_CHATBOT_ASSETS=new Set(["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/admin-chatbot-community.js","/assets/admin-chatbot-moderation-preview.js","/assets/admin-chatbot-command-flow.js","/assets/admin-chatbot-public-catalogue.js","/assets/admin-chatbot-named-counters.js","/assets/admin-chatbot-named-counters.css","/assets/admin-community-quote-library.js","/assets/admin-community-quote-library.css","/assets/admin-chatbot-quote-command.js"]);
 export const isManagedChatbotStatic=(pathname:string,method:string):boolean=>MANAGED_CHATBOT_ASSETS.has(pathname)&&["GET","HEAD"].includes(method);
 const MANAGED_CHATBOT_SAFE=new Map<string,readonly string[]>([
  ["/admin/chatbot",["GET"]],

@@ -1,3 +1,4 @@
+import {quoteCommandReady,quoteCommandTarget,readQuoteCommandEvidence,quoteCommandEvidenceValid} from "./chatbot-quote-command-context";
 import {counterMutationTarget,namedCounterMutationFlag,readCounterMutationProof} from "./chatbot-counter-command-mutation";
 import {namedCounterCommandReady,namedCounterCommandTarget,namedCounterCommandEvidenceValid,readNamedCounterCommandEvidence} from "./chatbot-counter-command-context";
 import {readChatbotPublicAggregates,chatbotPublicAggregateEvidenceFresh} from "./chatbot-public-aggregate-context";
@@ -151,6 +152,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   if(command.counterMutation&&(!mutationTarget||!namedCounterMutationFlag(env,siteId)||event.userId!==event.channelId||parsed.argsText!==""))return blocked("ignored");
   const paid=command.pointsCost>0;
   const needsNamedCounter=!!command.counterBinding;
+  const needsQuote=!!command.quoteBinding;if(needsQuote&&(!quoteCommandReady(env,siteId)||!quoteCommandTarget(command)||parsed.argsText!==""))return blocked("ignored");
   const needsFollowAge=command.followAgeDisclosure===true;
   if(needsFollowAge&&(parsed.argsText!==""||!await selfFollowAgeLocalReady(env,siteId,event.channelId,registration.channelConnectionId,actualNow())))return blocked("ignored");
   if(needsNamedCounter&&(!namedCounterCommandReady(env,siteId)||!namedCounterCommandTarget(command)))return blocked("ignored");
@@ -168,6 +170,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   try{
     context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferStream:needsStream,deferPublicAggregates:true});
     if(needsNamedCounter)context.variables["counter.value"]=0;
+    if(needsQuote)context.variables["random.choice"]="Minta idézet";
     if(needsFollowAge)context.variables["user.follow_age"]=0;
     const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream?(command.availability==="offline"?"offline":"live"):context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.title":"x","stream.category_id":"1","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(paid||context.names.has("points.balance")?{pointsBalance:command.pointsCost}:{})});
     if(preliminary.status!=="ready"||!preliminary.intent.message||(queue||mutationTarget?preliminary.intent.actionRef!==command.actionRef:!!preliminary.intent.actionRef)||preliminary.intent.pointsCost!==command.pointsCost)return blocked("ignored");
@@ -187,7 +190,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     if(used)return;used=true;
     let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
     try{
-      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&(!queue||managedCommunityQueueFlag(communityEnv,queue.operation))&&(!mutationTarget||namedCounterMutationFlag(env,siteId))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
+      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&(!queue||managedCommunityQueueFlag(communityEnv,queue.operation))&&(!mutationTarget||namedCounterMutationFlag(env,siteId))&&(!needsQuote||quoteCommandReady(env,siteId))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
       if(!fresh()||paid&&!await managedCostCommandsReady(env))return;
       // Re-evaluate the exact in-memory local context after admission.
       // A placeholder of zero at admission only validates template structure.
@@ -200,6 +203,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       if(mutationTarget&&(!mutationProof||!fresh()))return;
       const namedCounterEvidence=needsNamedCounter?await readNamedCounterCommandEvidence(env,siteId,command):undefined;
       if(needsNamedCounter){if(!namedCounterEvidence||!fresh())return;variables["counter.value"]=namedCounterEvidence.value;}
+      const quoteEvidence=needsQuote?await readQuoteCommandEvidence(env,siteId,command):undefined;
+      if(needsQuote){if(!quoteEvidence||!fresh())return;variables["random.choice"]=quoteEvidence.text;}
       const followAgeProof=needsFollowAge?await readManagedFollowerProof(env,siteId,fetch,actualNow()):undefined;
       if(needsFollowAge&&(!followAgeProof?.ok||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,followAgeProof.preflight.snapshot,followAgeProof.preflight.grant,actualNow())||!fresh()))return;
       const followAgeEvidence=followAgeProof?.ok?await readManagedSelfFollowAge(followAgeProof.proof,event,command,fresh):undefined;
@@ -255,9 +260,10 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
         message=formatManagedCommunityQueue({operation:queue.operation,state});
       }else{
         if(queueProof)message=formatManagedCommunityQueue(queueProof);
-        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined,publicAggregateEvidence,namedCounterEvidence,followAgeEvidence))return;
+        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined,publicAggregateEvidence,namedCounterEvidence,followAgeEvidence,quoteEvidence))return;
       }
       if(needsFollowAge&&(!followAgeEvidence||!await followAgeEvidence.stillCurrent()))return;
+      if(needsQuote&&(!quoteCommandReady(env,siteId)||!quoteCommandEvidenceValid(quoteEvidence,siteId,command)))return;
       if(needsNamedCounter&&(!namedCounterCommandReady(env,siteId)||!namedCounterCommandEvidenceValid(namedCounterEvidence,siteId,command)))return;
       if(!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh())||!chatbotPublicAggregateEvidenceFresh(publicAggregateEvidence,context.names,siteId,event.channelId,actualNow()))return;
       status="uncertain";

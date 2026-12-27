@@ -17,6 +17,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
     const action=path.split('/').at(-1);requests.push({origin:url.origin,action,method,body:method==='POST'?route.request().postDataJSON():null});
     if(action==='status'&&state.revoked)return route.fulfill({status:403,json:{ok:false,error:{code:'SITE_ACCESS_DENIED'}}});
     if(action==='status')return route.fulfill({status:200,json:{ok:true,data:{draftRevision:state.revision,draft:state.draft,broadcaster:null,managedBot:{code:'tenant_disconnected'},tenantOAuthRedirectConfigured:state.oauth,tenantOAuthRedirect:state.host+'/api/integrations/twitch/callback',tenantOAuthScopeExpansionSupported:true,managedPointsReadAvailable:state.pointsReady,channelBotScopeRecorded:false,moderatorScopeRecorded:false}}});
+    if(action==='quotes'){assert.equal(method,'GET');return route.fulfill({status:200,json:{code:'ok',context:(state===a?'a':'b').repeat(64),quotes:[{quoteId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',revision:state===a?2:3,text:state===a?'Alice idézet':'Bob idézet',state:'active'}]}});}
     if(action==='named-counters')return route.fulfill({status:200,json:{code:'ok',counters:[{counterId:state===a?'alice_wins':'bob_wins',revision:1,value:state===a?77:99,archived:false,updatedAtMs:1}]}});
     if(action==='managed-registration')return route.fulfill({status:200,json:{code:'not_registered',phase:'none',active:false}});
     if(action==='managed-command-runtime')return route.fulfill({status:200,json:{status:'paused',code:'ready',eligibilityCode:'ready',active:false,paused:true,activationVersion:state.activationVersion,draftRevision:state.revision,activeRevision:null,canActivate:true}});
@@ -50,18 +51,31 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
     return route.fulfill({status:404});
    }
    const file=path==='/admin/chatbot'?'admin-tenant-chatbot.html':path.slice(1);
-   const valid=['admin-tenant-chatbot.html','assets/admin-tenant-home.css','admin-chatbot.css','assets/admin-tenant-chatbot.css','assets/admin-action-dialog.css','assets/admin-tenant-chatbot.js','assets/admin-chatbot-command-flow.js','assets/admin-chatbot-public-catalogue.js','assets/admin-chatbot-named-counters.js','assets/admin-chatbot-named-counters.css','assets/admin-community-quote-library.js','assets/admin-community-quote-library.css','admin-chatbot-simulator.js','admin-chatbot-arguments.js','assets/admin-tenant-chatbot-rewards.js','admin-managed-bot-registration.js','admin-chatbot-health.js'];if(!valid.includes(file))return route.fulfill({status:404});
+   const valid=['admin-tenant-chatbot.html','assets/admin-tenant-home.css','admin-chatbot.css','assets/admin-tenant-chatbot.css','assets/admin-action-dialog.css','assets/admin-tenant-chatbot.js','assets/admin-chatbot-command-flow.js','assets/admin-chatbot-public-catalogue.js','assets/admin-chatbot-named-counters.js','assets/admin-chatbot-named-counters.css','assets/admin-community-quote-library.js','assets/admin-community-quote-library.css','assets/admin-chatbot-quote-command.js','admin-chatbot-simulator.js','admin-chatbot-arguments.js','assets/admin-tenant-chatbot-rewards.js','admin-managed-bot-registration.js','admin-chatbot-health.js'];if(!valid.includes(file))return route.fulfill({status:404});
    return route.fulfill({status:200,body:await readFile(new URL(file,base),'utf8'),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
   });
   await page.goto(state.host+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);return page;
  }
  const pageA=await open(a),pageB=await open(b);
+ assert.equal(await pageA.locator('.quote-command-binding').count(),1);assert.equal(await pageB.locator('.quote-command-binding').count(),1);
  assert.equal(await pageA.locator('#named-counter-panel').count(),1);assert.equal(await pageB.locator('#named-counter-panel').count(),1);
  assert.match(await pageA.locator('#tenant-command-list').textContent(),/Alice private/);assert.doesNotMatch(await pageA.locator('#tenant-command-list').textContent(),/Bob private/);
  assert.match(await pageB.locator('#tenant-command-list').textContent(),/Bob private/);assert.doesNotMatch(await pageB.locator('#tenant-command-list').textContent(),/Alice private/);
  assert.equal(await pageA.locator('#tenant-connect').isVisible(),true);assert.equal(await pageB.locator('#tenant-connect').isVisible(),false);
  assert.equal(await pageB.locator('#tenant-redirect').inputValue(),b.host+'/api/integrations/twitch/callback');
  assert.equal(await pageA.locator('a[href^="/admin/integrations"]').count(),0);
+ // Quote choices are exact and isolated. The selection only changes the local disabled draft.
+ const quoteA=pageA.locator('.quote-command-binding'),quoteB=pageB.locator('.quote-command-binding'),qBefore=requests.length;
+ await quoteA.locator('summary').click();await quoteB.locator('summary').click();
+ await quoteA.getByRole('button',{name:'Idézetek betöltése'}).click();await quoteB.getByRole('button',{name:'Idézetek betöltése'}).click();
+ await quoteA.getByLabel('Alice idézet · v2').check();await quoteB.getByLabel('Bob idézet · v3').waitFor();
+ assert.equal(await quoteA.getByLabel('Bob idézet · v3').count(),0);
+ await quoteA.getByLabel(/kijelölt verziók szövege/iu).check();await quoteA.getByRole('button',{name:'Piszkozat előnézete'}).click();
+ await quoteA.getByRole('button',{name:'Kikapcsolt piszkozatba'}).click();
+ const q=JSON.parse(await pageA.locator('#draft').inputValue()).commands[0];assert.deepEqual(q.quoteBinding,{quotes:[{quoteId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',revision:2}],discloseToChat:true});assert.equal(q.enabled,false);
+ assert.equal(JSON.parse(await pageB.locator('#draft').inputValue()).commands[0].quoteBinding,undefined);assert.equal(a.draft.commands[0].quoteBinding,undefined);
+ assert.ok(requests.slice(qBefore).every(r=>r.action==='quotes'&&r.method==='GET'));
+ await pageA.locator('#reload').click();await pageA.waitForFunction(()=>!document.getElementById('save').disabled&&JSON.parse(document.getElementById('draft').value).commands[0].template==='Alice private');
  // The counter binding uses only an explicit, same-origin name selection.
  const counterPanel=pageA.locator('.command-counter-binding').first(),counterPanelB=pageB.locator('.command-counter-binding').first();
  await counterPanel.locator('summary').click();await counterPanelB.locator('summary').click();

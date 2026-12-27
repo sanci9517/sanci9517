@@ -384,6 +384,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    if(!sub?.subscription_id||sub.status!=="enabled"||sub.bot_id!==bot.botUserId||sub.broadcaster_id!==bot.channelId)return error("CHATBOT_SUBSCRIPTION_NOT_READY",409);
    const compiled=compileDraft(JSON.parse(row.draft_json),{siteId,channelId:bot.channelId,botUserId:bot.botUserId},row.draft_revision);
    if(!compiled.ok)return json(compiled,400);
+   if(compiled.commands.commands.some(c=>c.enabled&&c.quoteBinding))return error("CHATBOT_QUOTE_MANAGED_ONLY",409,"Az idézetparancs csak a külön kapuzott központi bothoz aktiválható.");
    if(compiled.moderation.mode==="enforce"&&compiled.moderation.rules.some(r=>r.enabled)){
     if(body.confirmModeration!==true||!env.TWITCH_CLIENT_ID)return error("CHATBOT_MODERATION_CONFIRM_REQUIRED",409,"Az automatikus moderációhoz külön megerősítés kell.");
     const actions=compiled.moderation.rules.filter(r=>r.enabled).flatMap(r=>[r.action,...r.steps.map(s=>s.action)]);
