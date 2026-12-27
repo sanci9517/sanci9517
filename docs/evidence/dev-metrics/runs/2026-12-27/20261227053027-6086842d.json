@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227053027-6086842d",
+  "task": "BR10-queue-maintenance",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T05:30:27.235Z",
+  "finished_at": "2026-12-27T06:14:55.259Z",
+  "wall_seconds": 2668,
+  "paused_seconds": 0,
+  "measured_seconds": 2668,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Exact queue maintenance source and 1658 local tests PASS; production settings unchanged",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-managed-queue-maintenance.md"
+  ],
+  "checks": "891 backend, 288 Helix, 38 extra, 170 WEB013, 59 Workerd, 212 Chromium, types, gate, plan and dryrun PASS",
+  "started_revision": "89ea08003a5124008a68de3b26bbb2ca63c1c2be",
+  "finished_revision": "4c419a9fbf6d500b3afc463c9f5fb7c8ddda74a0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -345,3 +345,21 @@ test('BR10 free giveaway exact own signed join/status/leave, independent grant, 
  assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(unexpected,[]);
  assert.doesNotMatch(JSON.stringify(sends),/secret giveaway|free-a|free-b/);
 });
+
+test('BR10 queue maintenance bundled Worker: exact two admin sessions, remove/clear audit, already called retained',{skip:!bundle,timeout:60000},async t=>{
+ const outbound=[];const mf=worker(async req=>{outbound.push([req.method,new URL(req.url).pathname]);return new Response('No provider access permitted',{status:500});},{TWITCH_MANAGED_BOT_QUEUE_MAINTENANCE_READY:'enabled'});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
+ await db.prepare("UPDATE community_entries SET login='same_login' WHERE participant_id='300'").run();await db.prepare("UPDATE community_entries SET login='other_a' WHERE participant_id='301'").run();
+ await db.prepare("INSERT INTO community_entries VALUES('round-a','302','called_a','called',?,?)").bind(Date.now()-10000,Date.now()-10000).run();
+ const read=async tenant=>(await responseJson(await mf.dispatchFetch(tenant.origin+'/api/admin/chatbot/community-queue-maintenance',{headers:{Cookie:'sanci9517_session='+tenant.token},redirect:'manual'}))).data;
+ assert.equal((await read(a)).code,'unavailable');await execute(db,migration('0100_community_queue_maintenance_audit'));
+ const a0=(await read(a)).target,b0=(await read(b)).target;assert.equal(a0.waiting.length,2);assert.equal(a0.calledCount,1);assert.equal(b0.waiting.length,1);assert.notEqual(a0.bindingVersion,b0.bindingVersion);
+ const mutate=(tenant,target,action,entryKey=null,options)=>admin(mf,tenant,'community-queue-maintenance',{action,confirmed:true,channelId:target.channelId,roundId:target.roundId,bindingVersion:target.bindingVersion,entryKey},options);
+ await responseJson(await mutate(a,b0,'clear'),409);await responseJson(await mutate(a,a0,'remove',b0.waiting[0].key),409);
+ const peer=await rows(db,"SELECT * FROM community_entries WHERE round_id='round-b'");const res=await responseJson(await mutate(a,a0,'remove',a0.waiting[0].key));assert.equal(res.data.removedCount,1);await responseJson(await mutate(a,a0,'clear'),409);
+ const a1=(await read(a)).target;assert.equal(a1.waiting.length,1);const clear=await responseJson(await mutate(a,a1,'clear'));assert.equal(clear.data.removedCount,1);
+ assert.deepEqual(await rows(db,"SELECT status FROM community_entries WHERE round_id='round-a' ORDER BY participant_id"),[{status:'left'},{status:'left'},{status:'called'}]);assert.deepEqual(await rows(db,"SELECT * FROM community_entries WHERE round_id='round-b'"),peer);
+ const after=(await read(a)).target;assert.equal(after.waiting.length,0);assert.equal(after.history.length,2);assert.ok(after.history.every(h=>Object.keys(h).sort().join(',')==='action,appliedAt,count'));assert.deepEqual((await read(b)).target.history,[]);await responseJson(await mutate(a,after,'clear'),409);
+ const audit=await rows(db,"SELECT site_id,round_id,action,expected_count FROM community_queue_maintenance_audit ORDER BY applied_at,action");assert.equal(audit.length,2);assert.ok(audit.every(x=>x.site_id===a.site&&x.round_id==='round-a'&&x.expected_count===1));
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.ok([401,403].includes((await mutate(b,b0,'clear')).status));assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(outbound,[]);
+});

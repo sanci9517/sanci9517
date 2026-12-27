@@ -27,6 +27,7 @@ import {managedCommandRuntimeAvailability} from "../../core/twitch-managed-bot-c
 import {decodeManagedCommandConfig} from "../../core/twitch-managed-bot-keyword-replies";
 import {managedCostCommandsReady} from "../../core/twitch-managed-bot-cost-command-capability";
 import {readManagedCommunityAuthoringTarget} from "../../core/twitch-managed-bot-community-authoring";
+import {readManagedQueueMaintenance,mutateManagedQueueMaintenance} from "../../core/twitch-managed-bot-community-maintenance";
 import {readManagedCommunityQueueLifecycle,mutateManagedCommunityQueueLifecycle} from "../../core/twitch-managed-bot-community-lifecycle";
 import {managedCostHoldReviewReady,listManagedCostHolds,readManagedCostAvailability,resolveManagedCostHold,type ManagedCostHold} from "../../core/twitch-managed-bot-cost-hold-review";
 const managedCostActions=["managed-cost-holds","managed-cost-availability","managed-cost-review"];
@@ -93,7 +94,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
  // Reject legacy/private activation, credentials, overlays and private reward reservation
  // before loading their data, even if a future Worker caller misroutes them.
  if(secondary){
-  const allowed=action==="community-queue-lifecycle"?["GET","POST"].includes(request.method):["status","health","managed-config-diff","community-queue-targets","community-giveaway-targets"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands","managed-points-read","points-adjust","points-leaderboard","reward-list","reward-save","reward-history","reward-resolve",...managedCostActions].includes(action)&&request.method==="POST";
+  const allowed=(action==="community-queue-lifecycle"||action==="community-queue-maintenance")?["GET","POST"].includes(request.method):["status","health","managed-config-diff","community-queue-targets","community-giveaway-targets"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands","managed-points-read","points-adjust","points-leaderboard","reward-list","reward-save","reward-history","reward-resolve",...managedCostActions].includes(action)&&request.method==="POST";
   if(!allowed||!managedTenantRuntimeAllowed(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
   try{const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);}catch{return error("SITE_ACCESS_UNAVAILABLE",503);}
   if(request.method==="POST"&&![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site")))return error("INVALID_ORIGIN_OR_JSON",400);
@@ -226,6 +227,21 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);
    if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);
    return await protectedOk(await readManagedCommunityAuthoringTarget(env,siteId,proof!,Date.now(),action==="community-giveaway-targets"?"giveaway":"game"));
+  }
+  if(action==="community-queue-maintenance"){
+   const url=new URL(request.url);
+   if(!["GET","POST"].includes(request.method))return error("METHOD_NOT_ALLOWED",405);
+   if(url.protocol!=="https:"||url.pathname!=="/api/admin/chatbot/community-queue-maintenance"||url.search||!managedTenantRuntimeAllowed(env,siteId)||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return error("SITE_FEATURE_UNAVAILABLE",403);
+   const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);
+   if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);
+   if(request.method==="GET")return await protectedOk(await readManagedQueueMaintenance(env,siteId,proof!));
+   const raw=await readBoundedManagedJson(request,2048);
+   if(raw===null)return error("INVALID_ORIGIN_OR_JSON",400);
+   let body:unknown;try{body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body)||JSON.stringify(body)!==raw.trim())return error("INVALID_REQUEST",400);}catch{return error("INVALID_REQUEST",400);}
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   const result=await mutateManagedQueueMaintenance(env,siteId,proof!,body);
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   return result.ok?await protectedOk({action:result.action,removedCount:result.removedCount}):error(result.code,result.code==="INVALID_QUEUE_MAINTENANCE"?400:result.code==="QUEUE_MAINTENANCE_UNAVAILABLE"?503:409);
   }
   if(action==="community-queue-lifecycle"){
    const url=new URL(request.url);

@@ -88,5 +88,10 @@
     "name": "0099_twitch_viewer_web_reward_redemption.sql",
     "path": "scripts/pending/0099_twitch_viewer_web_reward_redemption.sql",
     "sha256": "e093f3ceaf6c96de7de0574ec3ca56f8bcba7a711873be3442e66a2804188f0e"
+  },
+  {
+    "name": "0100_community_queue_maintenance_audit.sql",
+    "path": "scripts/pending/0100_community_queue_maintenance_audit.sql",
+    "sha256": "31c4eb3b5b573ba2a2178d119d15b105ba05d669fb4301ce73531de3f5c58336"
   }
 ]
