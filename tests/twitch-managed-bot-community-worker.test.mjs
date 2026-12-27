@@ -894,3 +894,36 @@ test('BR13 managed source actual bundled Worker: exact two Creator create/challe
  assert.equal((await rows(db,'SELECT * FROM community_subathon_event_receipts')).length,2);
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });
+
+test('BR14 official chat dock actual bundled Worker: two Creator local identity, exact host/role, no Twitch calls or persistence',{skip:!bundle,timeout:60000},async t=>{
+ const outbound=[];const mf=worker(async r=>{outbound.push(r.url);return new Response(null,{status:500});});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants,api='/api/admin/chatbot/chat-dock',page='/admin/chat-dock';
+ const req=(tenant,path=api,token=tenant.token,method='GET',fetchSite='same-origin')=>mf.dispatchFetch(tenant.origin+path,{method,headers:{...(token?{Cookie:'sanci9517_session='+token}:{}),'Sec-Fetch-Site':fetchSite},redirect:'manual'});
+ const before=await rows(db,'SELECT * FROM site_twitch_connections ORDER BY site_id');
+ const ra=await req(a),rb=await req(b);assert.equal(ra.status,200);assert.equal(rb.status,200);
+ assert.equal(ra.headers.get('Cache-Control'),'private, no-store');assert.equal(ra.headers.get('X-Frame-Options'),'DENY');
+ const va=await ra.json(),vb=await rb.json();assert.deepEqual(Object.keys(va).sort(),['context','login','platform','state']);
+ assert.equal(va.login,'creatora');assert.equal(vb.login,'creatorb');assert.equal(va.platform,'twitch');assert.notEqual(va.context,vb.context);
+ assert.equal((await responseJson(await req(a))).context,va.context);
+ for(const tenant of tenants){const html=await req(tenant,page);assert.equal(html.status,200);assert.match(html.headers.get('Content-Security-Policy'),/frame-src https:\/\/www.twitch.tv; frame-ancestors 'none'/u);const body=await html.text();assert.match(body,/Chat-dokk/);assert.doesNotMatch(body,/creatora|creatorb|<iframe|https:\/\/www.twitch.tv/);}
+ for(const path of [api,page]){
+  assert.equal((await req(a,path,null)).status,401);
+  assert.equal((await req(a,path,b.token)).status,401);
+  assert.equal((await req(a,path+'?siteId='+b.site)).status,404);
+  assert.equal((await req(a,path,a.token,'GET','cross-site')).status,403);
+  assert.equal((await req(a,path,a.token,'POST')).status,405);
+ }
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();
+ assert.equal((await req(b)).status,403);assert.equal((await req(b,page)).status,403);assert.equal((await responseJson(await req(a))).context,va.context);
+ await db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();
+ await db.prepare("UPDATE site_twitch_connections SET broadcaster_login='renamed_b',updated_at=? WHERE site_id=?").bind(new Date().toISOString(),b.site).run();
+ const changed=await responseJson(await req(b));assert.equal(changed.login,'renamed_b');assert.notEqual(changed.context,vb.context);
+ await db.prepare("UPDATE site_twitch_connections SET broadcaster_login='bad/path' WHERE site_id=?").bind(b.site).run();
+ assert.deepEqual(await responseJson(await req(b)),{state:'not_connected'});
+ await db.prepare("UPDATE site_twitch_connections SET status='revoked' WHERE site_id=?").bind(b.site).run();
+ assert.deepEqual(await responseJson(await req(b)),{state:'not_connected'});
+ await db.prepare("UPDATE site_domains SET status='unverified' WHERE site_id=?").bind(b.site).run();
+ assert.equal((await req(b)).status,421);assert.equal((await responseJson(await req(a))).context,va.context);
+ assert.deepEqual((await rows(db,'SELECT * FROM site_twitch_connections WHERE site_id=?',a.site))[0],before.find(x=>x.site_id===a.site));
+ assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);
+});

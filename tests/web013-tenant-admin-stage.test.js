@@ -1502,3 +1502,13 @@ test('managed provider source review is exact tenant path, type and method gated
  }
  assert.equal(tenantAdministrationAllowed(on,'site-a',path,'POST',true,new URLSearchParams('type=channel.follow')),false);
 });
+
+test('official chat dock path, static assets and API stay within exact read-only tenant gate',async t=>{
+ const {env}=await fixture(t);env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY='enabled';
+ for(const path of ['/admin/chat-dock','/api/admin/chatbot/chat-dock']){
+  assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET'),true);
+  assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET',false,new URLSearchParams('channel=other')),false);
+  assert.equal(tenantAdministrationAllowed({...env,TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'disabled'},'site-a',path,'GET'),false);
+  for(const method of ['POST','PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(env,'site-a',path,method),false);
+ }
+});
