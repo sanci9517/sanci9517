@@ -26,6 +26,9 @@ import {communityPointDropChatControlRoute,POINT_DROP_CHAT_CONTROL_ADMIN_PATH} f
 import {communityPointDropDraftRoute,POINT_DROP_DRAFT_ADMIN_PATH} from "./routes/admin/community-point-drop-drafts";
 import {communityQuizDraftRoute,QUIZ_DRAFT_ADMIN_PATH} from "./routes/admin/community-quiz-drafts";
 import {communityPollDraftRoute,POLL_DRAFT_ADMIN_PATH} from "./routes/admin/community-poll-drafts";
+import {communityVisualChoiceRoute,VISUAL_CHOICE_ADMIN_PATH} from "./routes/admin/community-visual-choice";
+import {communityMediaCatalogueRoute,MEDIA_REQUEST_CATALOG_ADMIN_PATH} from "./routes/admin/community-media-request-catalog";
+import {communityMediaReviewRoute,MEDIA_REQUEST_REVIEW_ADMIN_PATH} from "./routes/admin/community-media-request-review";
 import {communityQuizSessionRoute,QUIZ_SESSION_ADMIN_PATH} from "./routes/admin/community-quiz-sessions";
 import {communityPollSessionRoute,POLL_SESSION_ADMIN_PATH} from "./routes/admin/community-poll-sessions";
 import {communityQuizResultsRoute,QUIZ_RESULTS_ADMIN_PATH} from "./routes/admin/community-quiz-results";
@@ -274,6 +277,9 @@ export default {
     if(pathname===POINT_DROP_DRAFT_ADMIN_PATH)return communityPointDropDraftRoute(request,env,siteId);
     if(pathname===QUIZ_DRAFT_ADMIN_PATH)return communityQuizDraftRoute(request,env,siteId);
     if(pathname===POLL_DRAFT_ADMIN_PATH)return communityPollDraftRoute(request,env,siteId);
+    if(pathname===VISUAL_CHOICE_ADMIN_PATH)return communityVisualChoiceRoute(request,env,siteId);
+    if(pathname===MEDIA_REQUEST_CATALOG_ADMIN_PATH)return communityMediaCatalogueRoute(request,env,siteId);
+    if(pathname===MEDIA_REQUEST_REVIEW_ADMIN_PATH)return communityMediaReviewRoute(request,env,siteId);
     if(pathname===QUIZ_SESSION_ADMIN_PATH)return communityQuizSessionRoute(request,env,siteId);
     if(pathname===POLL_SESSION_ADMIN_PATH)return communityPollSessionRoute(request,env,siteId);
     if(pathname===QUIZ_RESULTS_ADMIN_PATH)return communityQuizResultsRoute(request,env,siteId);

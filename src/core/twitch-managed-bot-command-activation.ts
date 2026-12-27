@@ -1,3 +1,4 @@
+import {managedMediaRequestTarget,mediaRequestFlag,mediaRequestStorageReady,mediaRequestEvidenceMatches,mediaRequestFence,type MediaRequestEvidence,type MediaRequestFlags} from "./community-media-request-chat";
 import {managedPollTarget,pollChatFlag,pollChatStorageReady,pollEvidenceMatches,pollEvidenceFence,type PollChatEvidence,type PollVoteFlags} from "./community-poll-chat";
 import {managedQuizTarget,quizChatFlag,quizChatStorageReady,quizEvidenceMatches,quizEvidenceFence,type QuizChatEvidence,type QuizAnswerFlags} from "./community-quiz-chat";
 import {quoteCommandReady,quoteCommandTarget,readQuoteCommandEvidence,quoteCommandFinalFence,type QuoteCommandEvidence} from "./chatbot-quote-command-context";
@@ -38,7 +39,7 @@ import {managedModerationDeleteAllowed,managedModerationDeletePolicy,normalizeMa
 import {inspectManagedBotGrantProfile} from "./twitch-managed-bot-renewal";
 import {createManagedBotOperatorGrantStore} from "./twitch-managed-bot-operator-store";
 type DB=Env["DB"];
-export type ManagedCommandEnv=PollVoteFlags & QuizAnswerFlags & RewardStatusFlags & PointDropStatusFlags & ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & ManagedViewerRewardFlags & ManagedCostCommandFlags & ManagedCommunityFlags & ManagedModerationDeleteFlags & ManagedStreamFlags & Pick<Env,"CREATOR_QUOTE_LIBRARY_READY"|"TWITCH_MANAGED_BOT_QUOTE_COMMAND_READY"|"TWITCH_MANAGED_BOT_NAMED_COUNTER_READY"|"TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_READ_READY"|"TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_MUTATION_READY"|"SITE_HOST_BINDINGS"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
+export type ManagedCommandEnv=MediaRequestFlags & PollVoteFlags & QuizAnswerFlags & RewardStatusFlags & PointDropStatusFlags & ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & ManagedViewerRewardFlags & ManagedCostCommandFlags & ManagedCommunityFlags & ManagedModerationDeleteFlags & ManagedStreamFlags & Pick<Env,"CREATOR_QUOTE_LIBRARY_READY"|"TWITCH_MANAGED_BOT_QUOTE_COMMAND_READY"|"TWITCH_MANAGED_BOT_NAMED_COUNTER_READY"|"TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_READ_READY"|"TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_MUTATION_READY"|"SITE_HOST_BINDINGS"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
 const ID=/^[A-Za-z0-9_-]{1,128}$/u, USER=/^\d{1,32}$/u;
 const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=30000;
 const id=(value:unknown,re=ID):value is string=>typeof value==="string"&&re.test(value);
@@ -62,7 +63,7 @@ function commandReasons(command:ChatbotCommand,loyaltyEnabled=false,costCommands
  if(!command.enabled)return [];
  const reasons:string[]=[];
  if(command.pointsCost!==0&&(!costCommands||!loyaltyEnabled||chatbotTemplateVariableNames(command.template).has("points.balance")))reasons.push("points_cost");
- if(command.actionRef!==null&&!managedCommunityQueueTarget(command)&&!counterMutationTarget(command)&&!managedQuizTarget(command)&&!managedPollTarget(command))reasons.push("special_action");
+ if(command.actionRef!==null&&!managedCommunityQueueTarget(command)&&!counterMutationTarget(command)&&!managedQuizTarget(command)&&!managedPollTarget(command)&&!managedMediaRequestTarget(command))reasons.push("special_action");
  if(chatbotPublicAggregateVariables(chatbotTemplateVariableNames(command.template)).length&&(command.pointsCost!==0||command.actionRef!==null))reasons.push("unsupported_variable");
  if(chatbotTemplateVariableNames(command.template).has("counter.value")&&!namedCounterCommandTarget(command))reasons.push("unsupported_variable");
  if(command.quoteBinding&&!quoteCommandTarget(command))reasons.push("unsupported_variable");
@@ -105,6 +106,7 @@ async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revi
   if(queue&&(compiled.commands.prefix!=="!"||queue.channelId!==r.channelUserId||!await managedCommunityQueueReady(env,r.siteId,queue.channelId,queue.roundId,now,queue.operation,queue.kind)))reasons.push("community_queue_not_ready");
   if(c.enabled&&managedQuizTarget(c)&&(compiled.commands.prefix!=="!"||!await quizChatStorageReady(env,r.siteId)))reasons.push("quiz_chat_not_ready");
   if(c.enabled&&managedPollTarget(c)&&(compiled.commands.prefix!=="!"||!await pollChatStorageReady(env,r.siteId)))reasons.push("poll_chat_not_ready");
+  if(c.enabled&&managedMediaRequestTarget(c)&&(compiled.commands.prefix!=="!"||!await mediaRequestStorageReady(env,r.siteId)))reasons.push("media_request_not_ready");
   if(c.enabled&&c.counterMutation&&(!namedCounterMutationFlag(env,r.siteId)||!await readCounterMutationProof(env,r.siteId,r.channelUserId,c)))reasons.push("named_counter_mutation_not_ready");
   if(c.enabled&&c.followAgeDisclosure&&!await selfFollowAgeLocalReady(env,r.siteId,r.channelUserId,r.channelConnectionId,now))reasons.push("self_followage_scope_not_ready");
   if(c.enabled&&c.counterBinding&&(!namedCounterCommandReady(env,r.siteId)||!await readNamedCounterCommandEvidence(env,r.siteId,c)))reasons.push("named_counter_not_ready");
@@ -188,7 +190,7 @@ function decodeActive(a:ActiveRow):ManagedCommandActivation|null{
  try{
   if(a.paused!==0||!version(a.activationVersion)||!version(a.draftRevision)||!version(a.registrationVersion)||!clock(a.activatedAtMs)||a.activatedAtMs!==a.updatedAtMs||typeof a.configJson!=="string"||a.configJson.length>65536)return null;
   const compiled=decodeManagedCommandConfig(JSON.parse(a.configJson));
-  if(!compiled||compiled.config.siteId!==a.siteId||compiled.config.channelId!==a.channelUserId||compiled.config.botUserId!==a.botUserId||compiled.config.revision!==a.draftRevision||!compiled.config.enabled||compiled.config.commands.some(c=>!managedCommandSupported(c,!!compiled.loyalty,compiled.costCommands)&&!managedCommandFlowTarget(c,compiled.commandFlows))||compiled.config.automationUserIds.length!==0||compiled.config.commands.some(c=>{const target=c.enabled?managedCommunityQueueTarget(c):null;return !!target&&(compiled.config.prefix!=="!"||target.channelId!==a.channelUserId)||c.enabled&&(!!managedQuizTarget(c)||!!managedPollTarget(c))&&compiled.config.prefix!=="!";} ))return null;
+  if(!compiled||compiled.config.siteId!==a.siteId||compiled.config.channelId!==a.channelUserId||compiled.config.botUserId!==a.botUserId||compiled.config.revision!==a.draftRevision||!compiled.config.enabled||compiled.config.commands.some(c=>!managedCommandSupported(c,!!compiled.loyalty,compiled.costCommands)&&!managedCommandFlowTarget(c,compiled.commandFlows))||compiled.config.automationUserIds.length!==0||compiled.config.commands.some(c=>{const target=c.enabled?managedCommunityQueueTarget(c):null;return !!target&&(compiled.config.prefix!=="!"||target.channelId!==a.channelUserId)||c.enabled&&(!!managedQuizTarget(c)||!!managedPollTarget(c)||managedMediaRequestTarget(c))&&compiled.config.prefix!=="!";} ))return null;
   const registration:ManagedRegistrationRecord=Object.freeze({schema:1,siteId:a.siteId,attemptId:a.attemptId,subscriptionId:a.subscriptionId,channelConnectionId:a.channelConnectionId,channelUserId:a.channelUserId,channelGeneration:a.channelGeneration,operatorGeneration:a.operatorGeneration,botUserId:a.botUserId,clientId:a.clientId,callback:a.callback,version:a.registrationVersion,state:"verified",createdAtMs:a.createdAtMs,expiresAtMs:a.expiresAtMs,updatedAtMs:a.registrationUpdatedAtMs});
   const result=Object.freeze({registration,activationVersion:a.activationVersion,draftRevision:a.draftRevision,config:deepFreeze(compiled.config),keywordReplies:deepFreeze(compiled.keywordReplies),commandFlows:deepFreeze(compiled.commandFlows),streamRules:deepFreeze(compiled.streamRules),...(compiled.welcomeRule?{welcomeRule:deepFreeze(compiled.welcomeRule)}:{}),moderation:deepFreeze(compiled.moderation),moderationDeleteActor:deepFreeze(compiled.moderationDeleteActor),loyalty:deepFreeze(compiled.loyalty),viewerRewards:compiled.viewerRewards,costCommands:compiled.costCommands,activatedAtMs:a.activatedAtMs,updatedAtMs:a.updatedAtMs});
   const currentPair={channelGeneration:a.currentChannelGeneration,operatorGeneration:a.currentOperatorGeneration};
@@ -337,6 +339,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   for(const c of config.commands){const target=c.enabled?managedCommunityQueueTarget(c):null;if(target&&!await managedCommunityQueueReady(env,siteId,target.channelId,target.roundId,at,target.operation,target.kind))return status("unsupported_draft",d,previous);}
   if(config.commands.some(c=>c.enabled&&managedQuizTarget(c))&&!await quizChatStorageReady(env,siteId))return status("unsupported_draft",d,previous);
   if(config.commands.some(c=>c.enabled&&managedPollTarget(c))&&!await pollChatStorageReady(env,siteId))return status("unsupported_draft",d,previous);
+  if(config.commands.some(c=>c.enabled&&managedMediaRequestTarget(c))&&!await mediaRequestStorageReady(env,siteId))return status("unsupported_draft",d,previous);
   const authorization=adminFence(env,siteId,actor,at),newVersion=expectedActivationVersion+1;
   const insert=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms)
    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${EXACT_CURRENT_PAIR}) AND ${LIVE_REGISTRATION_CHECK}
@@ -507,7 +510,7 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
   const builtin=a.viewerRewards&&!!a.loyalty&&managedViewerRewardCommandId(r.commandId);
   const welcome=a.welcomeRule&&r.commandId===MANAGED_WELCOME_RECEIPT_ID&&r.userId!==a.registration.channelUserId;
   if(!command&&!keyword&&!builtin&&!welcome)return false;
-  if(command?.counterMutation||command&&(managedQuizTarget(command)||managedPollTarget(command)))return false; // only the dedicated atomic effect path may claim this command
+  if(command?.counterMutation||command&&(managedQuizTarget(command)||managedPollTarget(command)||managedMediaRequestTarget(command)))return false; // only the dedicated atomic effect path may claim this command
   const needsFollowAge=command?.followAgeDisclosure===true;
   if(needsFollowAge?(!selfFollowAgeEvidenceValid(followAgeEvidence,r.siteId,r.channelUserId,r.userId,r.messageId,a.registration.channelConnectionId)||!await followAgeEvidence.stillCurrent()):followAgeEvidence!==undefined)return false;
   const followAgeFence=needsFollowAge?{sql:" AND EXISTS(SELECT 1 FROM site_twitch_connections tf WHERE tf.site_id=? AND tf.id=? AND tf.broadcaster_id=? AND tf.status='connected' AND tf.refresh_lock_token IS NULL AND json_valid(tf.scopes_json) AND EXISTS(SELECT 1 FROM json_each(tf.scopes_json) WHERE value='moderator:read:followers'))",args:[r.siteId,a.registration.channelConnectionId,r.channelUserId]}:{sql:"",args:[]};
@@ -623,6 +626,17 @@ export async function confirmManagedPollSendCurrent(env:ManagedCommandEnv,a:Mana
  if(result?.receipt_nonce!==r.nonce)return null;
  const claimed=await db.prepare("SELECT nonce,state FROM twitch_managed_chatbot_command_receipts WHERE "+exactReservation+" AND state='sending'").bind(...reservationValues(r)).first<{nonce:string;state:string}>();
  return claimed?.nonce===r.nonce&&claimed.state==="sending"?proof.message:null;
+ }catch{return null;}
+}
+/** One exact signed media request receipt. No playable content is retrieved. */
+export async function confirmManagedMediaRequestSendCurrent(env:ManagedCommandEnv,a:ManagedCommandActivation,r:ManagedCommandSendReservation,proof:MediaRequestEvidence,now=Date.now()):Promise<string|null>{
+ const db=env.DB;
+ if(!trusted.has(a)||reservations.get(r)!==a||!clock(now)||now<r.reservedAtMs||now>=r.leaseUntilMs||r.userId===r.channelUserId||r.userId===a.registration.botUserId||!mediaRequestFlag(env,r.siteId)||!managedTenantRuntimeAllowed(env,r.siteId)||!managedCommandBindingMatches(env,a.registration))return null;
+ const command=a.config.commands.find(c=>c.id===r.commandId&&c.enabled);if(!command||!managedMediaRequestTarget(command)||!mediaRequestEvidenceMatches(proof,{siteId:r.siteId,channelId:r.channelUserId,connectionId:a.registration.channelConnectionId,channelGeneration:a.registration.channelGeneration,viewerId:r.userId,messageId:r.messageId,deliveryId:r.deliveryId,occurredAt:proof.occurredAt}))return null;
+ try{const f=mediaRequestFence(proof,now);if(f.sql==="0")return null;
+ const result=await db.prepare("INSERT INTO community_media_requests(site_id,request_id,asset_id,catalog_version,viewer_id,message_id,delivery_id,receipt_nonce,channel_id,attempt_id,activation_version,draft_revision,command_id,occurred_at_ms,recorded_at_ms,expires_at_ms) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE "+exactActivation+" AND EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND occurred_at_ms=?) AND ("+f.sql+") AND NOT EXISTS(SELECT 1 FROM community_media_requests WHERE site_id=? AND asset_id=? AND viewer_id=? AND expires_at_ms>?) ON CONFLICT DO NOTHING RETURNING receipt_nonce").bind(r.siteId,crypto.randomUUID(),proof.assetId,proof.catalogVersion,r.userId,r.messageId,r.deliveryId,r.nonce,r.channelUserId,r.attemptId,r.activationVersion,r.draftRevision,r.commandId,proof.occurredAt,now,now+3600000,...exactActivationValues(a,now),...reservationValues(r),now,proof.occurredAt,...f.args,r.siteId,proof.assetId,r.userId,now).first<{receipt_nonce:string}>();
+ if(result?.receipt_nonce!==r.nonce)return null;
+ const claimed=await db.prepare("SELECT nonce,state FROM twitch_managed_chatbot_command_receipts WHERE "+exactReservation+" AND state='sending'").bind(...reservationValues(r)).first<{nonce:string;state:string}>();return claimed?.nonce===r.nonce&&claimed.state==="sending"?proof.message:null;
  }catch{return null;}
 }
 /** One exact reviewed effect INSERT. The 0083 trigger owns the receipt
