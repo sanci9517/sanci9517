@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227044514-0dc88607",
+  "task": "BR09-self-reward-status",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T04:45:14.184Z",
+  "finished_at": "2026-12-27T04:56:01.949Z",
+  "wall_seconds": 648,
+  "paused_seconds": 0,
+  "measured_seconds": 648,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR09 signed self reward aggregate; exact local full validation PASS",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-reward-self-status.md"
+  ],
+  "checks": "plan22,trace396,typecheck,backend876,helix288,extra38,WEB013-170,Chromium204,Workerd54,Wrangler dry-run",
+  "started_revision": "00cbb55d94e8d5c2c778be329a346ee4a460ed74",
+  "finished_revision": "e3c6e7e19ac8ad84818b90516225663dd768e0f1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

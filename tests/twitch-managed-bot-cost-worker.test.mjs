@@ -1478,3 +1478,50 @@ await execute(db,"ALTER TABLE sites ADD COLUMN slug TEXT; CREATE TABLE audit_log
  assert.equal((await responseJson(await pub(a))).data.items[0].title,'Alpha revised');assert.equal(sends.length,1,'only isolated viewer redeem uses provider mock; catalogue no effect');
  assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });
+
+test('BR09 signed self reward status: separate opt-in, exact own bounded snapshot, no points or stale reply',{skip:!bundle,timeout:60000},async t=>{
+ const [a,b]=tenants,sends=[],calls=[];let db,race=false;
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_REWARD_STATUS_READY:'enabled'},outboundService:async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant){if(race&&tenant===a){race=false;await db.prepare("UPDATE chatbot_reward_redemptions SET status='fulfilled',status_revision=status_revision+1,reason='fixture private reason',actor_id='admin-a',updated_at_ms=? WHERE site_id=? AND user_id='300' AND status='reserved'").bind(Date.now(),a.site).run();}return Response.json({data:[subscription(tenant)]});}
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'){sends.push(await request.json());return Response.json({data:[{is_sent:true,message_id:'mock-reward-status',drop_reason:null}]});}
+  return new Response('Unexpected provider request',{status:500});
+ },serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db);
+ const cmd=(id,trigger)=>({id,trigger,enabled:true,template:'{{reward.status}}',replyMode:'reply',globalCooldownSeconds:5,userCooldownSeconds:15,rewardStatusDisclosure:true});
+ const plan={...emptyDraft,loyalty:{enabled:true,award:5,dailyCap:5,minIntervalSeconds:3600},viewerRewards:{enabled:true},commands:[cmd('own','ownstatus'),cmd('race','ownrace'),cmd('after','ownafter')]};
+ for(const tenant of tenants)assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:plan}))).data.revision,2);
+ const activate=tenant=>admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0});
+ assert.notEqual((await activate(a)).status,200,'missing index blocks activation');
+ await execute(db,migration('0096_chatbot_reward_self_status_index'));
+ const idx=await db.prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name='chatbot_reward_self_status_recent'").first();assert.ok(idx,JSON.stringify(idx));
+ const normalized=await db.prepare("SELECT replace(replace(lower(sql),' ',''),char(10),'') AS normalized FROM sqlite_master WHERE name='chatbot_reward_self_status_recent'").first();assert.match(normalized.normalized, /\(site_id,platform,user_id,created_at_msdesc,redemption_iddesc\)$/u);
+ const flags={...bindings,DB:db,TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_REWARD_STATUS_READY:'enabled'};
+ const cap=await import('../src/core/chatbot-reward-status-context.ts');assert.ok(cap.rewardStatusReady(flags,a.site));assert.ok(await (await import('../src/core/twitch-managed-bot-viewer-rewards-capability.ts')).managedViewerRewardsReady(flags),'base reward schema ready');assert.ok(await db.prepare("SELECT 1 AS ready WHERE EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='chatbot_reward_self_status_recent' AND tbl_name='chatbot_reward_redemptions' AND replace(replace(lower(sql),' ',''),char(10),'')='createindexchatbot_reward_self_status_recentonchatbot_reward_redemptions(site_id,platform,user_id,created_at_msdesc,redemption_iddesc)')").first(),'direct index proof');assert.ok(await cap.rewardStatusStorageReady(flags,a.site),'direct exact schema readiness');
+
+ for(const tenant of tenants){
+  const activated=await responseJson(await activate(tenant));assert.equal(activated.active,true,JSON.stringify(activated));
+  const created=await responseJson(await admin(mf,tenant,'reward-save',{rewardId:'coffee',expectedRevision:0,title:'Private title '+tenant.suffix,description:'Private detail',cost:3,enabled:true,stock:null,cooldownSeconds:0,startsAtMs:null,endsAtMs:null,confirm:true}));assert.equal(created.data.entry.revision,1);
+ }
+ assert.equal((await signed(mf,a,{id:'redeem-own',user:'300',text:'!bevalt coffee'})).status,204);await terminal(db,a.site,'redeem-own','sent');
+ assert.equal((await rows(db,"SELECT site_id,user_id,status FROM chatbot_reward_redemptions")).length,1);
+ const ledgerBefore=await rows(db,"SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,source_key");
+ const countBefore=sends.length;
+ for(const [tenant,msg,userId,text] of [[a,'status-own','300','!ownstatus'],[b,'status-own','300','!ownstatus'],[a,'status-other','302','!ownafter']]){assert.equal((await signed(mf,tenant,{id:msg,user:userId,text})).status,204);await terminal(db,tenant.site,msg,'sent');}
+ assert.deepEqual(sends.slice(countBefore).map(x=>[x.broadcaster_id,x.message,x.reply_parent_message_id]),[['100','Saját utolsó 1 beváltásod: 1 függőben · 0 ellenőrzés alatt · 0 teljesítve · 0 visszatérítve.','status-own'],['101','Nincs saját beváltásod.','status-own'],['100','Nincs saját beváltásod.','status-other']]);
+ const before=sends.length;
+ for(const [id,text,source] of [['supplied-target','!ownstatus 302',undefined],['shared-status','!ownrace','101']])assert.equal((await signed(mf,a,{id,text,source})).status,204);
+ assert.equal(sends.length,before);
+ race=true;assert.equal((await signed(mf,a,{id:'race-status',text:'!ownrace'})).status,204);await terminal(db,a.site,'race-status','cancelled');assert.equal(race,false);assert.equal(sends.length,before);
+ assert.equal((await signed(mf,b,{id:'other-status',text:'!ownafter'})).status,204);await terminal(db,b.site,'other-status','sent');assert.equal(sends.at(-1).message,'Nincs saját beváltásod.');
+ assert.deepEqual(await rows(db,"SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,source_key"),ledgerBefore);
+ assert.doesNotMatch(JSON.stringify(sends.slice(countBefore)),/Private title|Private detail|fixture private reason/);
+ assert.equal(calls.some(p=>/helix\/streams|helix\/channels\/followers/.test(p)),false);
+});

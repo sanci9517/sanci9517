@@ -28,7 +28,7 @@ async function launch(t,options={}){
    return route.fulfill({status:500,json:{ok:false,error:"unexpected"}});
   }
   const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
-  if(!allowed.test(file)&&!["assets/admin-chatbot-named-counters.js","assets/admin-chatbot-named-counters.css","assets/admin-community-quote-library.js","assets/admin-community-quote-library.css","assets/admin-chatbot-quote-command.js","assets/admin-chatbot-point-drop-status.js","assets/admin-chatbot-reward-web.js","assets/admin-chatbot-reward-cover.js","assets/admin-community-point-drop-drafts.js","assets/admin-community-point-drop-sessions.js","assets/admin-community-point-drop-chat-controls.js"].includes(file))return route.fulfill({status:404});
+  if(!allowed.test(file)&&!["assets/admin-chatbot-named-counters.js","assets/admin-chatbot-named-counters.css","assets/admin-community-quote-library.js","assets/admin-community-quote-library.css","assets/admin-chatbot-quote-command.js","assets/admin-chatbot-point-drop-status.js","assets/admin-chatbot-reward-status.js","assets/admin-chatbot-reward-web.js","assets/admin-chatbot-reward-cover.js","assets/admin-community-point-drop-drafts.js","assets/admin-community-point-drop-sessions.js","assets/admin-community-point-drop-chat-controls.js"].includes(file))return route.fulfill({status:404});
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-commands-tab").click();return {page,calls,errors};
@@ -150,4 +150,20 @@ test("primary point-drop status disclosure exact local disabled draft, owner/mod
  await card.locator(".command-duplicate").click();assert.equal((await parse()).commands.length,2);
  panel=card.locator(".point-drop-status-command");await panel.locator("summary").click();await panel.getByRole("button",{name:"Állapotkötés eltávolítása"}).click();await panel.getByRole("button",{name:"Piszkozat módosításának megerősítése"}).click();
  const removed=await parse();assert.equal(removed.commands[1].pointDropStatusDisclosure,undefined);assert.equal(removed.commands[1].enabled,false);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+
+test("primary own reward status disclosure exact local disabled draft, voluntary self-only and no silent duplication",async t=>{
+ const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const card=page.locator(".command-card").last();await card.locator(".v3-command-open").click();
+ let panel=card.locator(".reward-status-command");await panel.locator("summary").click();
+ const preview=panel.getByRole("button",{name:"Beváltásállapot előnézete"});assert.equal(await preview.isDisabled(),true);
+ await panel.getByLabel(/Engedélyezem, hogy a néző saját/u).check();await preview.click();
+ assert.match(await panel.locator("pre").textContent(),/Saját utolsó 2 beváltásod/u);
+ assert.equal((await parse()).commands[1].rewardStatusDisclosure,undefined);
+ await panel.getByRole("button",{name:"Piszkozat módosításának megerősítése"}).click();
+ const d=await parse();assert.equal(d.commands[1].rewardStatusDisclosure,true);assert.equal(d.commands[1].enabled,false);assert.equal(d.commands[1].template,"{{reward.status}}");assert.deepEqual(d.commands[1].roles,{anyOf:[],allOf:[],noneOf:[],ownerBypass:false});assert.deepEqual(d.commands[0],initial[0]);
+ assert.equal(await card.getByRole("checkbox",{name:"Nyilvános parancslistában szerepelhet"}).isDisabled(),true);
+ await card.locator(".command-duplicate").click();assert.equal((await parse()).commands.length,2);
+ panel=card.locator(".reward-status-command");await panel.locator("summary").click();await panel.getByRole("button",{name:"Beváltásállapot-kötés eltávolítása"}).click();await panel.getByRole("button",{name:"Piszkozat módosításának megerősítése"}).click();
+ const removed=await parse();assert.equal(removed.commands[1].rewardStatusDisclosure,undefined);assert.equal(removed.commands[1].enabled,false);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
