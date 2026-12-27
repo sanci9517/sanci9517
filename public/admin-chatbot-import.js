@@ -8,7 +8,7 @@
  * This module never executes provider variables, reads credentials, accesses
  * the network, mutates the current draft or enables an imported command.
  */
-import { normalizeCommandArgumentPolicy, argumentPolicyTemplateCompatible } from "./admin-chatbot-arguments.js?v=13-self-followage";
+import { normalizeCommandArgumentPolicy, argumentPolicyTemplateCompatible } from "./admin-chatbot-arguments.js?v=14-reply-pool";
 
 export const MAX_CHATBOT_IMPORT_BYTES = 65536;
 const MAX_COMMANDS = 200;
@@ -530,7 +530,7 @@ function pCommands(input,prefix,source,occupied,rows,version){
   const commands=[];
   projected.forEach((v,i)=>{
     const label=v?v.trigger:"",collision=v&&([v.trigger,...v.aliases].some(n=>seen.get(n)!==1||occupied.has(n))||source&&ids.get(input[i].id)!==1);
-    if(!v||collision){rows.push(pRow("commands",i,false,collision?PORTABLE_COLLISION:record(input[i])&&compoundToken(input[i].trigger,prefix)?"Az alparancs V1–V3 csomagban nem hordozható; kézzel kell létrehozni.":version===1&&record(input[i])&&own(input[i],"argumentPolicy")?"Nem hordozható a V1-ben: a típusos paraméterfeltételhez V2-csomag szükséges.":PORTABLE_SKIP,label));return;}
+    if(!v||collision){rows.push(pRow("commands",i,false,collision?PORTABLE_COLLISION:record(input[i])&&compoundToken(input[i].trigger,prefix)?"Az alparancs V1–V3 csomagban nem hordozható; kézzel kell létrehozni.":record(input[i])&&own(input[i],"replyPool")?"A rögzített válaszlista V1–V3 csomagban nem hordozható; kézzel kell létrehozni.":version===1&&record(input[i])&&own(input[i],"argumentPolicy")?"Nem hordozható a V1-ben: a típusos paraméterfeltételhez V2-csomag szükséges.":PORTABLE_SKIP,label));return;}
     commands.push({row:v,index:i,sourceId:source?input[i].id:v.trigger});rows.push(pRow("commands",i,true,v.argumentPolicy?"Átvihető; a típusos paraméterfeltétel megmarad.":"Átvihető",label));
   });
   return commands;

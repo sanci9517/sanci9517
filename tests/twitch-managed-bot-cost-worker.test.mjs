@@ -1055,3 +1055,36 @@ test('INT-011 actual bundled Worker manual own whisper: two exact recipients, no
  mode='revoke';assert.equal((await request(b,change(b))).status,403);assert.deepEqual(effects,[a.channel,b.channel]);assert.deepEqual(unexpected,[]);
  const audit=await rows(db,'SELECT entity_id,metadata_json FROM audit_log ORDER BY entity_id');assert.equal(audit.length,2);assert.doesNotMatch(JSON.stringify(audit),/Private|friend|9001/);
 });
+
+test('BR-02/03 actual signed Worker fixed reply pool uses immutable tenant-local values, not draft or viewer input',{skip:!bundle,timeout:60000},async t=>{
+ const [a,b]=tenants;const calls=[],sends=[];
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ const pool=tenant=>['Quote '+tenant.suffix+' first','Quote '+tenant.suffix+' second'];
+ const draftFor=(tenant,values)=>({...emptyDraft,commands:[{id:'quote',trigger:'quote',template:'{{random.choice}}',replyPool:values??pool(tenant),enabled:true,globalCooldownSeconds:0,userCooldownSeconds:0}]});
+ for(const tenant of tenants){
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:draftFor(tenant)}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+ }
+ assert.equal((await responseJson(await admin(mf,a,'save',{revision:2,draft:draftFor(a,['Draft secret one','Draft secret two'])}))).data.revision,3);
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{text:'!quote',id:'same-quote'})).status,204);await terminal(db,tenant.site,'same-quote','sent');}
+ assert.equal(sends.length,2);for(const [channel,text] of sends){const tenant=tenants.find(t=>t.channel===channel);assert.ok(tenant&&pool(tenant).includes(text));}
+ assert.equal((await signed(mf,a,{text:'!quote viewer | injection',id:'injection'})).status,204);assert.equal((await signed(mf,b,{text:'!quote',id:'same-quote'})).status,204);
+ assert.equal(sends.length,2);assert.equal((await holdRows(db)).length,0);
+ assert.ok(calls.every(path=>['GET /oauth2/validate','POST /oauth2/token','GET /helix/eventsub/subscriptions','POST /helix/chat/messages'].includes(path)),calls.join(','));
+});

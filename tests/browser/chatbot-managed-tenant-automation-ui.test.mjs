@@ -60,8 +60,8 @@ function fixture(s){
  };
  // Browser-relative dynamic module path mapped only in the VM harness. Native
  // fixture resolves the literal same-origin URL through its real module loader.
- const approvedImport="import('/admin-chatbot-import.js?v=20-self-followage')";assert.ok(source.includes(approvedImport));
- const approvedArguments="import('/admin-chatbot-arguments.js?v=13-self-followage')";assert.ok(source.includes(approvedArguments));
+ const approvedImport="import('/admin-chatbot-import.js?v=21-reply-pool')";assert.ok(source.includes(approvedImport));
+ const approvedArguments="import('/admin-chatbot-arguments.js?v=14-reply-pool')";assert.ok(source.includes(approvedArguments));
  const approvedPresets="import('/admin-chatbot-presets.js?v=2')";assert.ok(source.includes(approvedPresets));
  runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()').replaceAll(approvedPresets,'fixturePresets()').replaceAll(approvedArguments,'fixtureArguments()'),{fixtureImporter:async()=>actualImporter,fixturePresets:async()=>actualPresets,fixtureArguments:async()=>actualArguments,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
  const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
@@ -467,4 +467,39 @@ test('tenant subcommand DOM authoring: exact two-token route, sibling, family co
  await enter('info helper','{{args.text}}');assert.equal(a.$('draft').value,local);assert.match(a.$('status').textContent,/alparancs/);
  await enter('info helper','Other','alias');assert.equal(a.$('draft').value,local);
  await a.$('save').fire('click');assert.equal(a.s.revision,2);assert.equal(a.s.draft.commands.length,2);assert.deepEqual(a.s.requests,['status','save']);assert.deepEqual(b.read(),before);assert.deepEqual(b.s.requests,['status']);
+});
+
+test('real mobile Chromium fixed creator reply pool in both shells: literal preview, explicit local disabled edit, no remote activation',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ async function open(siteId,primary){
+  const s=stateFor(siteId),origin='https://'+siteId+'.test',page=await browser.newPage({viewport:{width:375,height:900}}),errors=[];
+  const compiled=compileDraft({...s.draft,commands:[{id:'same-id',trigger:'quote',template:'Original '+siteId,enabled:true},{id:'keep',trigger:'keep',template:'Keep '+siteId,enabled:true}]},syntheticIdentity(siteId),1);assert.ok(compiled.ok);s.draft=compiled.draft;
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{errors.push('unexpected modal');void d.dismiss();});
+  await page.route('**/*',async route=>{
+   const path=new URL(route.request().url());assert.equal(path.origin,origin);const action=path.pathname.split('/').at(-1);
+   if(path.pathname.startsWith('/api/')){
+    s.requests.push(action);
+    if(action==='status')return route.fulfill({status:200,json:{ok:true,data:{...status(s).data,activeRevision:null,paused:true,connectionAvailable:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+    if(action==='save'){const r=save(s,route.request().postDataJSON());return route.fulfill({status:r.status,json:r.data});}throw Error('Unexpected API '+action);
+   }
+   const file=path.pathname==='/admin/chatbot'?(primary?'admin-chatbot.html':'admin-tenant-chatbot.html'):path.pathname.slice(1);
+   if(!/^(?:admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-tenant-chatbot\.html|assets\/admin-tenant-chatbot\.(?:js|css)|assets\/admin-tenant-home\.css|admin-shell\.css|admin-integrations\.css|admin-stream-workspace\.css)$/u.test(file))return route.fulfill({status:404});
+   return route.fulfill({status:200,body:await readFile(new URL(file,base),'utf8'),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
+  });
+  await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);await page.locator('#bot-commands-tab').click();
+  const card=primary?page.locator('.command-card').first():page.locator('#tenant-command-list article').first();if(primary)await card.locator('.v3-command-open').click();
+  const panel=card.locator('.command-reply-pool');await panel.waitFor({state:'attached'});
+  return {s,page,errors,card,panel,read:async()=>JSON.parse(await page.locator('#draft').inputValue())};
+ }
+ const a=await open('reply-pool-primary',true),b=await open('reply-pool-secondary',false),a0=await a.read(),b0=await b.read();
+ for(const [h,initial,peer] of [[a,a0,b],[b,b0,a]]){
+  const peerBefore=await peer.read();await h.panel.locator('summary').click();const input=h.panel.getByLabel('Rögzített válaszok (soronként egy)'),apply=h.panel.getByRole('button',{name:'Válaszok alkalmazása a piszkozatban'}),check=h.panel.getByRole('checkbox');
+  await input.fill('Same\nsame');assert.equal(await apply.isDisabled(),true);
+  const values=['First '+h.s.siteId+' <img src=x>','Second '+h.s.siteId];await input.fill(values.join('\n'));assert.equal(await apply.isDisabled(),true);assert.equal(await h.panel.locator('img').count(),0);
+  await check.check();assert.equal(await apply.isDisabled(),false);await input.fill(values.join('\n')+'\nThird');assert.equal(await check.isChecked(),false);await input.fill(values.join('\n'));await check.check();await apply.click();
+  const draft=await h.read();assert.deepEqual(draft.commands[0].replyPool,values);assert.equal(draft.commands[0].template,'{{random.choice}}');assert.equal(draft.commands[0].enabled,false);assert.deepEqual(draft.commands[1],initial.commands[1]);assert.deepEqual(await peer.read(),peerBefore);assert.deepEqual(h.s.requests,['status']);
+  assert.ok(compileDraft(draft,syntheticIdentity(h.s.siteId),2).ok);assert.equal(await h.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(h.errors,[]);
+ }
+ await a.page.locator('#save').click();await a.page.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false');assert.equal(a.s.revision,2);assert.equal(b.s.revision,1);assert.deepEqual(a.s.requests,['status','save']);assert.deepEqual(b.s.requests,['status']);
+ await b.panel.locator('summary').click();await b.panel.getByRole('button',{name:'Véletlen válaszlista eltávolítása'}).click();const reverted=await b.read();assert.equal(reverted.commands[0].replyPool,undefined);assert.equal(reverted.commands[0].enabled,false);assert.deepEqual(b.s.requests,['status']);
 });

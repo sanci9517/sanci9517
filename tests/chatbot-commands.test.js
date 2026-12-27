@@ -347,3 +347,20 @@ test('BR-03 scalar transforms use verified literal arguments, never URL access o
  for(const fields of [[word],[word,{...precision,max:7}],[{...word,maxLength:19},precision]])invalid(config({template:'{{math.round}}',argumentPolicy:{fields}}),'INVALID_ARGUMENT_POLICY');
  for(const template of ['{{text.url_encode}}','{{text.url_decode}}'])invalid(config({template,argumentPolicy:{fields:[word]}}),'INVALID_ARGUMENT_POLICY');
 });
+
+test('BR-02/03 fixed creator reply pool selects only configured literal once and requires no viewer arguments',()=>{
+ const pool=['Első idézet <img src=x>','Második idézet','Harmadik'],command={template:'{{random.choice}}',replyPool:pool};
+ const c=compileChatbotConfig(config(command));assert.ok(c.ok);assert.deepEqual(c.config.commands[0].replyPool,pool);assert.deepEqual(compileChatbotConfig(JSON.parse(JSON.stringify(c.config))),c);
+ const parsed=parseChatbotCommand('!help'),names=new Set(['random.choice']);let words=[4294967295,2];
+ assert.deepEqual(sampleChatbotEntertainmentVariables(parsed,names,()=>words.shift(),pool),{'random.choice':'Harmadik'});
+ assert.deepEqual(sampleChatbotEntertainmentVariables(parsed,names,()=>4294967295,pool),{});
+ assert.deepEqual(sampleChatbotEntertainmentVariables(parseChatbotCommand('!help injected | text'),names,()=>0,pool),{});
+ const chosen=decide(command,{}, {variables:{'random.choice':pool[0]}});assert.equal(chosen.status,'ready');assert.equal(chosen.intent.message,pool[0]);
+ assert.equal(decide(command,{text:'!h'},{variables:{'random.choice':pool[1]}}).intent.message,pool[1]);
+ assert.equal(decide(command,{text:'!help other'},{variables:{'random.choice':pool[0]}}).reason,'ARGUMENT_POLICY_DENIED');
+ assert.equal(decide(command,{}, {variables:{'random.choice':'foreign pool'}}).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
+ assert.equal(decide(command).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
+ for(const bad of [[],['one'],['A','a'],['a','/ban'],['a','{{other}}'],['a','bad\nline'],['a',' padded'],['a','e\u0301'],['a','x'.repeat(121)],Array.from({length:21},(_,i)=>'item '+i)])invalid(config({...command,replyPool:bad}),'INVALID_REPLY_POOL');
+ for(const bad of [{pointsCost:1},{template:'{{random.choice}} extra'},{actionRef:'flow:other'},{publicListed:true},{timeTarget:'2030-01-01T00:00:00Z'},{argumentPolicy:{fields:[]}},{trigger:'help extra',aliases:[]}])invalid(config({...command,...bad}),'INVALID_REPLY_POOL');
+ assert.deepEqual(sampleChatbotEntertainmentVariables(parseChatbotCommand('!help pizza | burger'),names,()=>0),{'random.choice':'pizza'});
+});

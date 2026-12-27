@@ -253,3 +253,46 @@ export function mountCommandFollowAgeEditor(doc,{context,apply,notify}){
  }
  set.onclick=()=>change(true);clear.onclick=()=>change(false);return root;
 }
+
+/** One shared literal reply pool contract for no-code authoring and server
+ * compilation. No executable expressions, URL fetches, or viewer input. */
+export function normalizeChatbotReplyPool(value){
+ if(!Array.isArray(value)||value.length<2||value.length>20)return null;
+ const seen=new Set(),out=[];
+ for(const text of value){
+  if(typeof text!=='string'||text.length>240||[...text].length<1||[...text].length>120||text!==text.trim().normalize('NFC')||CONTROL.test(text)||text.startsWith('/')||text.includes('{{')||text.includes('}}'))return null;
+  const key=text.toLowerCase();if(seen.has(key))return null;seen.add(key);out.push(text);
+ }
+ return out;
+}
+export function mountCommandReplyPoolEditor(doc,{context,apply,notify}){
+ const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const root=el('details');root.className='bot-panel command-reply-pool';
+ const title=el('summary','Rögzített véletlen válaszok / idézetek');
+ const note=el('p','Írj 2–20 különböző, saját válaszszöveget, soronként legfeljebb 120 karakterrel. A bot egyet választ, csak pontos, paraméter nélküli parancsra. Nincs külső lekérés vagy dinamikus kód. A szimulátor az első sort mutatja; éles választás véletlen. A V1–V3 hordozható csomag ezt a külön beállítást nem exportálja.');
+ const label=el('label','Rögzített válaszok (soronként egy)');const input=el('textarea');input.rows=5;input.maxLength=4820;label.append(input);
+ const preview=el('div');preview.className='bot-cards';const state=el('p');state.setAttribute('role','status');
+ const checkLabel=el('label');checkLabel.className='bot-check';const check=el('input');check.type='checkbox';checkLabel.append(check,el('span','Ezek a pontos szövegek kerülhetnek a chatbe az önálló parancs aktiválása után.'));
+ const set=el('button','Válaszok alkalmazása a piszkozatban');set.type='button';const clear=el('button','Véletlen válaszlista eltávolítása');clear.type='button';
+ root.append(title,note,label,preview,checkLabel,set,clear,state);let original=null,pool=null;
+ function sync(){
+  pool=normalizeChatbotReplyPool(input.value.split(/\r?\n/u));preview.replaceChildren();
+  if(pool){preview.append(el('strong','Előnézet: '+pool.length+' válasz'));for(const text of pool)preview.append(el('p',text));}
+  set.disabled=!original||!pool||!check.checked;clear.disabled=!original||!original.pool;
+ }
+ function reset(){original=null;check.checked=false;input.value='';sync();}
+ function initialize(){
+  original=context();input.value=original?.pool?.join('\n')??'';check.checked=false;sync();
+  state.textContent=original?'Módosításkor a parancs kikapcsolt helyi piszkozatba kerül. Nem mentjük vagy aktiváljuk automatikusan.':'A parancs nem szerkeszthető ebben az állapotban.';
+ }
+ title.addEventListener('click',()=>{if(!root.open)initialize();else reset();});
+ root.addEventListener('toggle',()=>{if(!root.open)reset();else if(!original)initialize();});
+ input.addEventListener('input',()=>{check.checked=false;sync();});check.addEventListener('change',sync);reset();
+ function change(next){
+  try{const current=context();if(!root.open||!original||!current||current.snapshot!==original.snapshot)throw Error('A parancs megváltozott. Nyisd meg újra.');
+   if(next&&(!pool||!check.checked))throw Error('Ellenőrizd a sorokat és erősítsd meg.');if(!next&&!original.pool)throw Error('Nincs eltávolítható válaszlista.');
+   apply(original,next);notify('A rögzített válaszlista a kikapcsolt helyi piszkozatban módosult. Még nincs mentve.');
+  }catch(e){state.textContent=e.message||'A beállítás nem módosítható.';}
+ }
+ set.onclick=()=>change(pool);clear.onclick=()=>{if(original?.pool&&root.open)change(null);};return root;
+}

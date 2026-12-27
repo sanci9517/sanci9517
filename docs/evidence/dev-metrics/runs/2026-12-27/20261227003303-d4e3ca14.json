@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227003303-d4e3ca14",
+  "task": "INT-011",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T00:33:03.342Z",
+  "finished_at": "2026-12-27T00:44:26.083Z",
+  "wall_seconds": 683,
+  "paused_seconds": 0,
+  "measured_seconds": 683,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Immutable fixed Creator reply pool, exact signed private and managed runtime, no owner draft or activation",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-fixed-reply-pool.md"
+  ],
+  "checks": "backend836 Helix287 extra52 Workerd25 Chromium174+5 WEB013170 typecheck safety dryrun plan22 trace396 PASS",
+  "started_revision": "ebc6064441ca3d4e7debfacab76a96291437b7d9",
+  "finished_revision": "2a29ca7f9cd35443620e94096fa525822e336568",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

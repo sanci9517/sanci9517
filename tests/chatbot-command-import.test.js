@@ -589,7 +589,7 @@ test('temporal literal-argument command portable disabled, fixed UTC target excl
 test('portable module loads the same argument-policy dialect as both admin shells',async()=>{
  const fs=await import('node:fs/promises');
  const sources=await Promise.all(['public/admin-chatbot-import.js','public/admin-chatbot.js','public/assets/admin-tenant-chatbot.js'].map(x=>fs.readFile(new URL('../'+x,import.meta.url),'utf8')));
- for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=13-self-followage/);
+ for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=14-reply-pool/);
 });
 
 test('portable v2/v3 preserve explicit bounded typed fallback and reject malformed defaults',async()=>{
@@ -633,4 +633,10 @@ test('grouped literal keywords are not silently downgraded in portable bundles',
  const exported=createChatbotPortableBundle({...structuredClone(emptyDraft),flows:[source]},{version:3});assert.ok(exported.ok);
  const forged=structuredClone(exported.bundle);forged.flows[0].trigger={kind:'chat.keyword.any',reference:'szia | hello'};
  const denied=previewChatbotPortableImport(JSON.stringify(forged),structuredClone(emptyDraft));assert.ok(denied.ok);assert.equal(denied.additions.flows.length,0);
+});
+
+test('fixed reply pool is explicitly excluded from portable V1–V3, not silently converted to viewer-supplied random choice',async()=>{
+ const {createChatbotPortableBundle}=await import('../public/admin-chatbot-import.js');const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const draft={...structuredClone(emptyDraft),commands:[{id:'pool',trigger:'quote',template:'{{random.choice}}',replyPool:['Private owner quote A','Private owner quote B'],enabled:false},{id:'other',trigger:'other',template:'Other',enabled:false}]};
+ for(const version of [1,2,3]){const result=createChatbotPortableBundle(draft,{version});assert.ok(result.ok);assert.deepEqual(result.bundle.commands.map(c=>c.trigger),['other']);assert.match(result.rows.find(r=>r.kind==='commands'&&r.status==='skipped').reason,/válaszlista/);assert.doesNotMatch(JSON.stringify(result.bundle),/Private owner quote/);}
 });

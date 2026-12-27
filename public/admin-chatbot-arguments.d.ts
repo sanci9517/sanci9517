@@ -9,3 +9,5 @@ export function commandArgumentSummary(raw:unknown):string;
 export const CHATBOT_TEMPORAL_VARIABLES: readonly ["time.until","time.since"];
 export function normalizeChatbotTimeTarget(raw:unknown):string|null;
 export function renderChatbotTemporal(name:string,eventMs:unknown,target:unknown):string|null;
+
+export function normalizeChatbotReplyPool(raw:unknown):string[]|null;

@@ -240,3 +240,33 @@ test('private exact live title/category commands send scoped values for two crea
  const prepare=env.DB.prepare.bind(env.DB);let finalReads=0;env.DB.prepare=(sql)=>{if(sql.startsWith('SELECT 1 WHERE')&&sql.includes('twitch_eventsub_events')&&++finalReads===2)db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)').run(siteId,'100','channel.update',JSON.stringify({title:'Modified',category_id:'9'}),new Date(at-1000).toISOString(),new Date().toISOString());return prepare(sql);};
  await send();assert.equal(finalReads,2);assert.equal(messages.length,2);assert.equal(db.prepare("SELECT status FROM chatbot_outbox WHERE site_id=? AND message_id='raced'").get(siteId).status,'cancelled');
 });
+
+test('fixed creator reply pool is immutable draft-only data, deterministic simulation and no timer/flow dependencies',async t=>{
+ const {db,env}=fixture(t),raw={...emptyDraft,commands:[{id:'quote',trigger:'quote',enabled:true,template:'{{random.choice}}',replyPool:['First quote','Second quote']}]};
+ const compiled=compileDraft(raw,identity,1);assert.ok(compiled.ok);assert.deepEqual(compiled.draft.commands[0].replyPool,['First quote','Second quote']);assert.ok(await saveDraft(env,siteId,0,compiled.draft));
+ assert.equal((await readWorkspace(env,siteId)).active_revision,null);
+ assert.equal(simulateDraft(raw,siteId,1,'!quote',[],'unknown').command.intent.message,'First quote');
+ assert.equal(simulateDraft(raw,siteId,1,'!quote injected',[],'unknown').command.reason,'ARGUMENT_POLICY_DENIED');
+ const tmr={id:'timer',enabled:false,timezone:'Europe/Budapest',schedule:{kind:'interval',anchorAt:Date.now(),intervalSeconds:600},startAt:null,endAt:null,livePolicy:'always',channelId:null,gameIds:[],quietHours:null,activity:null,cooldownSeconds:0,maxLatenessSeconds:60,priority:0,rotation:{mode:'sequential',items:[{id:'i',kind:'command',value:'quote',weight:1}]}};
+ const flow={schemaVersion:1,id:'flow',enabled:false,trigger:{kind:'chat.command',reference:'quote'},entry:'action',nodes:[{id:'action',kind:'action',action:{kind:'chat.reply',text:'Hi'}}],edges:[]};
+ assert.deepEqual(compileDraft({...raw,timers:[tmr]},identity,1),{ok:false,errors:['REPLY_POOL_DEPENDENCY_UNSUPPORTED']});
+ assert.deepEqual(compileDraft({...raw,flows:[flow]},identity,1),{ok:false,errors:['REPLY_POOL_DEPENDENCY_UNSUPPORTED']});
+ assert.equal(db.prepare("SELECT count(*) n FROM chatbot_outbox").get().n,0);
+});
+
+test('private bot fixed reply pool is tenant-local, active-snapshot-only, no provider lookup for a quote',async t=>{
+ const f=fixture(t),{db,env}=f,at=Date.now();tenantBindings(db,at);await grantFixture(f,at);
+ const pool=site=>['Quote '+site+' first','Quote '+site+' second'];
+ for(const site of [siteId,'other']){
+  const c=compileDraft({...draft,commands:[{id:'quote',trigger:'quote',template:'{{random.choice}}',replyPool:pool(site),enabled:true,globalCooldownSeconds:0,userCooldownSeconds:0}]},{siteId:site,channelId:'100',botUserId:'101'},1);assert.ok(c.ok);
+  db.prepare('UPDATE chatbot_configs SET active_json=?,draft_json=? WHERE site_id=?').run(JSON.stringify(c.draft),JSON.stringify({...c.draft,commands:[{...c.draft.commands[0],replyPool:['Draft only first','Draft only second']}]}),site);
+ }
+ const original=globalThis.fetch,messages=[];t.after(()=>globalThis.fetch=original);globalThis.fetch=async (input,init)=>{if(String(input)==='https://id.twitch.tv/oauth2/token')return Response.json({access_token:'fixture-app-token',expires_in:3600,token_type:'bearer'});assert.equal(String(input),'https://api.twitch.tv/helix/chat/messages');messages.push(JSON.parse(init.body).message);return Response.json({data:[{is_sent:true,message_id:'sent-message',drop_reason:null}]});};
+ const a=await readSubscription(env,siteId),b=await readSubscription(env,'other');
+ for(const [site,subscription] of [[siteId,a],['other',b]]){
+  const evt={...tenantEvent(site,'same-quote'),text:'!quote'};const send=await handleChatbotCommand(env,evt,'same-delivery',subscription,1);assert.equal(typeof send,'function');await send();assert.ok(pool(site).includes(messages.at(-1)));
+  assert.equal(await handleChatbotCommand(env,{...evt,messageId:'injected',text:'!quote viewer | injection'},'bad',subscription,1),undefined);
+  assert.equal(await handleChatbotCommand(env,evt,'repeat',subscription,1),undefined);
+ }
+ assert.equal(messages.length,2);
+});
