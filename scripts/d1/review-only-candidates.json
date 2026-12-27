@@ -138,5 +138,30 @@
     "name": "0109_community_giveaway_overlay_grants.sql",
     "path": "scripts/pending/0109_community_giveaway_overlay_grants.sql",
     "sha256": "b71277508be9367a13254dc080a30e51c1b63303c58e3fa60df0b333e1ad1bb9"
+  },
+  {
+    "name": "0110_community_poll_drafts.sql",
+    "path": "scripts/pending/0110_community_poll_drafts.sql",
+    "sha256": "05b6e63daf696fd3bfb296ed0e1cdea9115875228bdb8ba388827f06781eadce"
+  },
+  {
+    "name": "0111_community_poll_sessions.sql",
+    "path": "scripts/pending/0111_community_poll_sessions.sql",
+    "sha256": "0d5028dd9011cdaf0a0721a5222a392b14c858fb6fec74f16d4d27a2eab7f8a6"
+  },
+  {
+    "name": "0112_community_poll_votes.sql",
+    "path": "scripts/pending/0112_community_poll_votes.sql",
+    "sha256": "46226dee344ae88cccccc354b0de18d50f937337d8f1a208068422df1d03397b"
+  },
+  {
+    "name": "0113_community_poll_public_grants.sql",
+    "path": "scripts/pending/0113_community_poll_public_grants.sql",
+    "sha256": "8e9d1b4a72fd235de3e6297d067a0553a6b1d581075fd2dc886b0eddf563e968"
+  },
+  {
+    "name": "0114_community_poll_overlay_grants.sql",
+    "path": "scripts/pending/0114_community_poll_overlay_grants.sql",
+    "sha256": "5bc3685a553b8bc8934e50e5cb8d41bfa34c60f1d51543ea120d243dade8c668"
   }
 ]

@@ -491,3 +491,90 @@ test('BR10 actual private free managed giveaway draw unique eligible candidate, 
  assert.equal((await publicRead(a)).status,404);const ap2=await responseJson(await req(a,'giveaway-public'));await responseJson(await req(a,'giveaway-public',show(ap2)));assert.equal((await responseJson(await publicRead(a))).data.drawNumber,2);const ap3=await responseJson(await req(a,'giveaway-public'));await responseJson(await req(a,'giveaway-public',{confirm:true,context:ap3.context,action:'revoke',expectedGrantVersion:ap3.grant.version,requestId:crypto.randomUUID()}));assert.equal((await publicRead(a)).status,404);
  assert.equal((await rows(db,'SELECT * FROM community_draws WHERE published_at IS NULL')).length,3);assert.equal((await rows(db,'SELECT * FROM community_giveaway_managed_draws')).length,3);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(unexpected,[]);
 });
+
+test('BR10 private free poll drafts bundled Worker: exact two creators, revisions and no live or points effects',{skip:!bundle,timeout:60000},async t=>{
+ const outbound=[];const mf=worker(async req=>{outbound.push([req.method,new URL(req.url).pathname]);return new Response('No provider access permitted',{status:500});},{CREATOR_POLL_DRAFT_READY:'enabled'});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants,path='/api/admin/community/poll-drafts';
+ const request=(tenant,body,options={})=>mf.dispatchFetch(tenant.origin+path,{method:body===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+(options.token??tenant.token),...(body===undefined?{}:{Origin:options.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ assert.equal((await request(a)).status,503);await execute(db,migration('0110_community_poll_drafts'));
+ const ar=await responseJson(await request(a)),br=await responseJson(await request(b));assert.equal(ar.code,'ok');assert.notEqual(ar.context,br.context);assert.deepEqual(ar.drafts,[]);
+ const pollId='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',requestId=crypto.randomUUID(),plan={question:'Saját A kérdés',options:['A','B','C'],durationSeconds:45};
+ const action=(context,operation='create',revision=0,p=plan,rid=requestId)=>({confirm:true,context,operation,pollId,expectedRevision:revision,requestId:rid,...(operation==='cancel'?{}:{plan:p})});
+ assert.equal((await request(a,action(br.context))).status,403);assert.equal((await request(a,action(ar.context),{origin:b.origin})).status,403);
+ const a1=await responseJson(await request(a,action(ar.context))),b1=await responseJson(await request(b,action(br.context,'create',0,{...plan,question:'Saját B'})));
+ assert.equal(a1.draft.pollId,b1.draft.pollId);assert.notEqual(a1.draft.question,b1.draft.question);assert.doesNotMatch(JSON.stringify(a1),/conn-a|tenant_access|actor_id|generation/);
+ const revise=action(ar.context,'revise',1,{...plan,durationSeconds:90},crypto.randomUUID());assert.equal((await responseJson(await request(a,revise))).draft.revision,2);await responseJson(await request(a,revise),409);
+ assert.equal((await responseJson(await request(b))).drafts[0].revision,1);
+ await db.prepare("UPDATE site_twitch_connections SET access_token_ciphertext='changed' WHERE site_id=?").bind(a.site).run();assert.equal((await responseJson(await request(a))).drafts[0].bindingCurrent,false);
+ await responseJson(await request(a,action(ar.context,'revise',2,plan,crypto.randomUUID())),409);assert.equal((await responseJson(await request(a,action(ar.context,'cancel',2,plan,crypto.randomUUID())))).draft.state,'cancelled');
+ assert.equal((await mf.dispatchFetch(a.origin+'/api/public/community/poll-drafts',{redirect:'manual'})).status,404);assert.ok([401,403].includes((await request(b,undefined,{token:a.token})).status));
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.ok([401,403].includes((await request(b,action(br.context,'cancel',1,plan,crypto.randomUUID()))).status));
+ assert.equal((await rows(db,'SELECT * FROM community_poll_draft_revisions')).length,4);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(outbound,[]);
+});
+
+test('BR10 local free poll sessions bundled Worker: exact own start/close, stale drafts and no point effects',{skip:!bundle,timeout:60000},async t=>{
+ const outbound=[];const mf=worker(async req=>{outbound.push([req.method,new URL(req.url).pathname]);return new Response('No provider access permitted',{status:500});},{CREATOR_POLL_DRAFT_READY:'enabled',CREATOR_POLL_SESSION_READY:'enabled'});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
+ const request=(tenant,kind,body)=>mf.dispatchFetch(tenant.origin+'/api/admin/community/poll-'+kind,{method:body===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+tenant.token,...(body===undefined?{}:{Origin:tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ await execute(db,migration('0110_community_poll_drafts'));assert.equal((await request(a,'sessions')).status,503);await execute(db,migration('0111_community_poll_sessions'));
+ const pollId='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',sessionId='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',requestId=crypto.randomUUID();
+ for(const tenant of tenants){const d=await responseJson(await request(tenant,'drafts'));const result=await responseJson(await request(tenant,'drafts',{confirm:true,context:d.context,operation:'create',pollId,expectedRevision:0,requestId,plan:{question:'Saját '+tenant.suffix,options:['A','B'],durationSeconds:30}}));assert.equal(result.draft.revision,1);}
+ const a0=await responseJson(await request(a,'sessions')),b0=await responseJson(await request(b,'sessions'));assert.notEqual(a0.context,b0.context);assert.doesNotMatch(JSON.stringify(a0),/correctIndex|SECRET|conn-a/);
+ const start=(context,rev=1)=>({confirm:true,context,action:'start',sessionId,pollId,pollRevision:rev,requestId:crypto.randomUUID()});
+ assert.equal((await request(a,'sessions',start(b0.context))).status,403);await responseJson(await request(a,'sessions',start(a0.context,2)),409);
+ const a1=await responseJson(await request(a,'sessions',start(a0.context))),b1=await responseJson(await request(b,'sessions',start(b0.context)));assert.equal(a1.session.sessionId,b1.session.sessionId);assert.notEqual(a1.session.question,b1.session.question);assert.equal(a1.session.closesAtMs-a1.session.openedAtMs,30000);assert.doesNotMatch(JSON.stringify(a1),/correctIndex|actor_id|connection_id/);
+ const close={confirm:true,context:a0.context,action:'close',sessionId,expectedVersion:1,requestId:crypto.randomUUID()};await db.prepare("UPDATE site_twitch_connections SET access_token_ciphertext='changed' WHERE site_id=?").bind(a.site).run();assert.equal((await responseJson(await request(a,'sessions',close))).session.state,'closed');await responseJson(await request(a,'sessions',close),409);
+ assert.equal((await responseJson(await request(b,'sessions'))).sessions[0].state,'open');assert.equal((await rows(db,'SELECT * FROM community_poll_sessions')).length,2);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(outbound,[]);
+});
+
+test('BR10 signed managed poll question/vote: exact own active session, one vote, no score or passive points',{skip:!bundle,timeout:60000},async t=>{
+ const sends=[],unexpected=[];let db,race=null;
+ const mf=worker(fixtureProvider(sends,unexpected,async tenant=>{if(race&&race.tenant===tenant){const apply=race.apply;race=null;await apply();}}),{CREATOR_POLL_DRAFT_READY:'enabled',CREATOR_POLL_SESSION_READY:'enabled',CREATOR_POLL_VOTE_READY:'enabled',CREATOR_POLL_PUBLIC_READY:'enabled',CREATOR_POLL_OVERLAY_READY:'enabled'});t.after(()=>mf.dispose());
+ db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
+ const activate=tenant=>admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0});
+ for(const tenant of tenants){const commands=[['question','szavazas','Szavazási kérdés'],['vote','szavaz','Szavazat rögzítése']].map(([op,trigger,template])=>({id:'poll-'+op,trigger,template,actionRef:'community.poll.'+op,enabled:true,publicListed:false,pointsCost:0,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0,roles:{anyOf:[],allOf:[],noneOf:[],ownerBypass:false}}));const c=compileDraft({...emptyDraft,loyalty:{enabled:true,award:5,dailyCap:5,minIntervalSeconds:3600},commands},{siteId:tenant.site,channelId:tenant.channel,botUserId:'200'},1);assert.equal(c.ok,true,JSON.stringify(c));await db.prepare("UPDATE chatbot_configs SET draft_json=? WHERE site_id=?").bind(JSON.stringify(c.draft),tenant.site).run();}
+ assert.equal((await responseJson(await activate(a),409)).code,'unsupported_draft');
+ for(const name of ['0110_community_poll_drafts','0111_community_poll_sessions','0112_community_poll_votes','0113_community_poll_public_grants','0114_community_poll_overlay_grants','0049_chatbot_overlay_alerts'])await execute(db,migration(name));
+ for(const tenant of tenants)assert.equal((await responseJson(await activate(tenant))).active,true);
+ const request=(tenant,kind,body)=>mf.dispatchFetch(tenant.origin+'/api/admin/community/poll-'+kind,{method:body===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+tenant.token,...(body===undefined?{}:{Origin:tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ const pollId='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',sessionId='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',contexts={};
+ for(const tenant of tenants){const d=await responseJson(await request(tenant,'drafts'));await responseJson(await request(tenant,'drafts',{confirm:true,context:d.context,operation:'create',pollId,expectedRevision:0,requestId:crypto.randomUUID(),plan:{question:'Saját '+tenant.suffix,options:['Piros','Kék','Zöld'],durationSeconds:120}}));
+ const s=await responseJson(await request(tenant,'sessions'));contexts[tenant.site]=s.context;await responseJson(await request(tenant,'sessions',{confirm:true,context:s.context,action:'start',sessionId,pollId,pollRevision:1,requestId:crypto.randomUUID()}));}
+ const adminPublic=(tenant,body)=>request(tenant,'public',body),publicRead=(tenant,path='/api/public/poll/v1')=>mf.dispatchFetch(tenant.origin+path,{redirect:'manual'});
+ await execute(db,"CREATE TABLE IF NOT EXISTS site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,PRIMARY KEY(site_id,key));");
+ const tokens=new Map();for(const tenant of tenants){const token=await createChatbotOverlayToken();tokens.set(tenant.site,token.token);await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,token.tokenHash,token.expiresAtMs).run();}
+ const obs=async(tenant,token=tokens.get(tenant.site),status=200)=>{await db.prepare("UPDATE chatbot_overlay_tokens SET rate_window_start_ms=0,rate_count=0 WHERE site_id=?").bind(tenant.site).run();return responseJson(await mf.dispatchFetch(tenant.origin+"/api/public/chatbot-overlay",{headers:{Authorization:"Bearer "+token}}),status);};
+ const aObs=await responseJson(await request(a,'overlay'));assert.equal(aObs.grant,null);assert.equal((await obs(a)).poll,null);await obs(b,tokens.get(a.site),404);
+ const aPublic=await responseJson(await adminPublic(a)),bPublic=await responseJson(await adminPublic(b));assert.equal(aPublic.grant,null);assert.equal((await publicRead(a)).status,404);
+ const show=(ctx,action,version,expectedGrantVersion)=>({confirm:true,context:ctx,action,sessionId,sessionVersion:version,expectedGrantVersion,requestId:crypto.randomUUID()});
+ assert.equal((await adminPublic(a,show(bPublic.context,'showQuestion',1,0))).status,403);
+ assert.equal((await responseJson(await adminPublic(a,show(aPublic.context,'showQuestion',1,0)))).grant.state,'question');
+ assert.equal((await obs(a)).poll,null);assert.equal((await request(a,'overlay',show(aPublic.context,'showQuestion',1,0))).status,403);
+ await responseJson(await request(a,'overlay',show(aObs.context,'showQuestion',1,0)));const openObs=(await obs(a)).poll;assert.equal(openObs.mode,'question');assert.equal((await obs(b)).poll,null);
+ const openPublic=(await responseJson(await publicRead(a))).data;assert.equal(openPublic.mode,'question');assert.equal(openPublic.counts,null);assert.equal((await publicRead(b)).status,404);
+ const html=await publicRead(a,'/community/poll');assert.equal(html.status,200);assert.doesNotMatch(await html.text(),/session_id|viewer_id|helyes<\/li>/);
+ const chat=async(tenant,id,text,state='sent',user='310',extra={})=>{assert.equal((await signed(mf,tenant,{id,text,user,badges:[],...extra})).status,204);await terminal(db,tenant.site,id,state);};
+ for(const tenant of tenants){await chat(tenant,'same-question','!szavazas');await chat(tenant,'same-vote','!szavaz A');}
+ assert.deepEqual(sends.map(s=>[s.broadcaster_id,s.message]),[['100','Szavazás: Saját a | A: Piros | B: Kék | C: Zöld | !szavaz A–C'],['100','A szavazatod rögzítve.'],['101','Szavazás: Saját b | A: Piros | B: Kék | C: Zöld | !szavaz A–C'],['101','A szavazatod rögzítve.']]);
+ assert.equal((await rows(db,'SELECT * FROM community_poll_votes')).length,2);
+ const result=async tenant=>responseJson(await mf.dispatchFetch(tenant.origin+'/api/admin/community/poll-results?sessionId='+sessionId,{headers:{Cookie:'sanci9517_session='+tenant.token},redirect:'manual'}));
+ for(const tenant of tenants){const r=(await result(tenant)).result;assert.equal(r.voteCount,1);assert.equal(r.counts,null);assert.equal(r.state,'open');}
+ assert.equal((await mf.dispatchFetch(a.origin+'/api/admin/community/poll-results?sessionId=cccccccc-cccc-cccc-cccc-cccccccccccc',{headers:{Cookie:'sanci9517_session='+a.token},redirect:'manual'})).status,404);
+
+ await chat(a,'duplicate-vote','!szavaz B','cancelled');await chat(a,'invalid-option','!szavaz D','cancelled','311');assert.equal((await rows(db,"SELECT * FROM community_poll_votes WHERE site_id=?",a.site))[0].option_index,0);
+ for(const [id,extra] of [['shared',{source:'101'}],['owner',{user:'100'}],['bot',{user:'200'}],['invalid-args',{text:'!szavaz A B'}]])assert.equal((await signed(mf,a,{id,text:'!szavaz A',user:'311',...extra})).status,204);
+ assert.equal(sends.length,4);
+ race={tenant:a,apply:async()=>{await responseJson(await request(a,'sessions',{confirm:true,context:contexts[a.site],action:'close',sessionId,expectedVersion:1,requestId:crypto.randomUUID()}));}};
+ await chat(a,'close-race','!szavaz B','cancelled','311');
+ assert.equal((await publicRead(a)).status,404);
+ assert.equal((await responseJson(await adminPublic(a,show(aPublic.context,'showResults',2,1)))).grant.state,'results');
+ assert.equal((await obs(a)).poll,null);await responseJson(await request(a,'overlay',show(aObs.context,'showResults',2,1)));const closedObs=(await obs(a)).poll;assert.deepEqual(closedObs.counts,[1,0,0]);
+ await responseJson(await request(a,'overlay',{confirm:true,context:aObs.context,action:'revoke',sessionId,expectedGrantVersion:2,requestId:crypto.randomUUID()}));assert.equal((await obs(a)).poll,null);
+ const publicResult=(await responseJson(await publicRead(a))).data;assert.equal(publicResult.mode,'results');assert.deepEqual(publicResult.counts,[1,0,0]);assert.doesNotMatch(JSON.stringify(publicResult),/sessionId|pollId|viewer_id|receipt_nonce/);
+ await responseJson(await adminPublic(a,{confirm:true,context:aPublic.context,action:'revoke',sessionId,expectedGrantVersion:2,requestId:crypto.randomUUID()}));assert.equal((await publicRead(a)).status,404);assert.equal((await publicRead(b)).status,404);
+ const closed=(await result(a)).result;assert.equal(closed.state,'closed');assert.deepEqual(closed.counts,[1,0,0]);assert.equal(closed.voteCount,1);assert.doesNotMatch(JSON.stringify(closed),/viewer_id|receipt_nonce|message_id|delivery_id/);assert.equal((await result(b)).result.counts,null);
+
+ race={tenant:b,apply:async()=>{assert.equal((await signed(mf,b,{id:'revoked-poll',kind:'revocation'})).status,204);}};
+ await chat(b,'revoke-race','!szavaz B','cancelled','311');
+ assert.equal((await rows(db,'SELECT * FROM community_poll_votes')).length,2);assert.equal(sends.length,4);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_loyalty_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(unexpected,[]);
+});

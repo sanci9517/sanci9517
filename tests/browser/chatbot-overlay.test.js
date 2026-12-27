@@ -269,3 +269,29 @@ test("OBS giveaway result is anonymous, sampled, expiry and revoke fail closed",
  await poll(3100);await card.waitFor({state:"visible"});await page.clock.runFor(1300);assert.equal(await card.isVisible(),false);
  await poll(1800);await card.waitFor({state:"visible"});await poll(3100);await card.waitFor({state:"hidden"});assert.ok(calls.every(c=>c.method==="GET"&&c.headers.authorization==="Bearer "+token));assert.deepEqual(errors,[]);
 });
+
+test("OBS poll question and result projections expire, revoke and reject leaked viewer identity",async t=>{
+ const {page,errors,calls,navigate,respond}=await browserFixture(t);await page.clock.install({time:new Date()});
+ const q={mode:"question",question:"Melyik?",options:["Piros","Kék"],voteCount:3,counts:null,remainingMs:9000,validForMs:9000};
+ const r={...q,mode:"results",counts:[1,2],remainingMs:0,validForMs:1000};
+ respond(async n=>({status:200,json:{...payload([]),...(n===1?{poll:q}:n===2?{}:n===3?{poll:{...q,viewerId:"private"}}:n===4?{poll:r}:n===5?{poll:q}:{poll:null})}}));
+ await navigate();const card=page.locator("#poll-state");await card.waitFor({state:"visible"});assert.match(await card.textContent(),/Melyik.*Piros.*Kék.*3 szavazat/u);assert.doesNotMatch(await card.textContent(),/helyes/);
+ const poll=async(ms)=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(ms);await wait;};
+ await poll(3100);assert.equal(await card.isVisible(),true);await poll(3100);await card.waitFor({state:"hidden"});
+ await poll(3100);await card.waitFor({state:"visible"});assert.match(await card.textContent(),/Kék · 2/);await page.clock.runFor(1300);assert.equal(await card.isVisible(),false);
+ await poll(1800);await card.waitFor({state:"visible"});await poll(3100);await card.waitFor({state:"hidden"});assert.ok(calls.every(c=>c.method==="GET"&&c.headers.authorization==="Bearer "+token));assert.deepEqual(errors,[]);
+});
+
+test("OBS simultaneous poll and community widgets are collision-free at desktop and mobile widths",async t=>{
+ const {page,errors,navigate,respond}=await browserFixture(t);
+ const poll={mode:"question",question:"Kedvenc játék?",options:["A","B"],voteCount:3,counts:null,remainingMs:600000,validForMs:20000};
+ const quiz={mode:"question",question:"Melyik?",options:["Piros","Kék"],answerCount:3,correctIndex:null,counts:null,remainingMs:90000,validForMs:20000};
+ respond(async()=>({status:200,json:{...payload([]),poll,quiz,community:{game:{state:"open",capacity:4,count:6,seatedCount:4,waitlistCount:2,availableSlots:0}},giveawayResult:{title:"Sorsolás",drawNumber:1,eligibleCount:3,remainingCount:2,validForMs:20000}}}));
+ await page.setViewportSize({width:1280,height:720});await navigate();await page.locator("#poll-state").waitFor({state:"visible"});
+ for(const size of [{width:1280,height:720},{width:375,height:812}]){
+  await page.setViewportSize(size);
+  const boxes=await page.locator("aside:not([hidden])").evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom};}));
+  assert.equal(boxes.length,4);for(let i=0;i<boxes.length;i++){const a=boxes[i];assert.ok(a.left>=0&&a.right<=size.width+1);for(const b of boxes.slice(i+1))assert.ok(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,"overlapping cards");}
+ }
+ assert.deepEqual(errors,[]);
+});

@@ -221,6 +221,15 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     v.options.forEach((op,i)=>{const li=document.createElement("li");li.textContent=String.fromCharCode(65+i)+": "+op+(v.mode==="results"?" · "+v.counts[i]+(i===v.correctIndex?" · helyes":""):"");list.append(li);});
     quizState.append(title,list,clock);quizState.hidden=false;const received=performance.now(),tick=()=>{const elapsed=performance.now()-received;if(elapsed>=v.validForMs){clearQuiz();return;}clock.textContent=v.answerCount+" válasz"+(v.mode==="question"?" · "+Math.ceil(Math.max(0,v.remainingMs-elapsed)/1000)+" mp":"");};tick();quizTimer=setInterval(tick,250);
   }
+  const pollState=document.getElementById("poll-state");let pollDisplayTimer=0;
+  function clearPoll(){clearInterval(pollDisplayTimer);pollDisplayTimer=0;if(pollState){pollState.hidden=true;pollState.replaceChildren();}}
+  function renderPoll(v){
+    clearPoll();if(!pollState||!isRecord(v)||Object.keys(v).length!==7||!["question","results"].includes(v.mode)||typeof v.question!=="string"||[...v.question].length<1||[...v.question].length>160||!Array.isArray(v.options)||v.options.length<2||v.options.length>4||!v.options.every(x=>typeof x==="string"&&[...x].length>=1&&[...x].length<=80)||!integer(v.voteCount,0,500)||!integer(v.validForMs,1,20000))return;
+    if(v.mode==="question"?(v.counts!==null||!integer(v.remainingMs,1,600000)||v.validForMs>v.remainingMs):(!Array.isArray(v.counts)||v.counts.length!==v.options.length||!v.counts.every(n=>integer(n,0,500))||v.counts.reduce((a,b)=>a+b,0)!==v.voteCount||v.remainingMs!==0))return;
+    const title=document.createElement("strong"),list=document.createElement("ol"),clock=document.createElement("span");title.textContent=v.question;
+    v.options.forEach((op,i)=>{const li=document.createElement("li");li.textContent=String.fromCharCode(65+i)+": "+op+(v.mode==="results"?" · "+v.counts[i]:"");list.append(li);});
+    pollState.append(title,list,clock);pollState.hidden=false;const received=performance.now(),tick=()=>{const elapsed=performance.now()-received;if(elapsed>=v.validForMs){clearPoll();return;}clock.textContent=v.voteCount+" szavazat"+(v.mode==="question"?" · "+Math.ceil(Math.max(0,v.remainingMs-elapsed)/1000)+" mp":"");};tick();pollDisplayTimer=setInterval(tick,250);
+  }
   const giveawayResult=document.getElementById("giveaway-result-state");let giveawayTimer=0;
   function clearGiveawayResult(){clearTimeout(giveawayTimer);giveawayTimer=0;if(giveawayResult){giveawayResult.hidden=true;giveawayResult.replaceChildren();}}
   function renderGiveawayResult(v){
@@ -228,7 +237,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     const title=document.createElement("strong"),line=document.createElement("span");title.textContent=v.title;line.textContent=v.drawNumber+". húzás · "+v.eligibleCount+" jelentkező · "+v.remainingCount+" még nem kiválasztott";giveawayResult.append(title,line);giveawayResult.hidden=false;giveawayTimer=setTimeout(clearGiveawayResult,v.validForMs);
   }
   function stop() {
-    stopped = true; clearTimeout(pollTimer); queue.length = 0; finish();clearCommunity();clearPointDrop();clearQuiz();clearGiveawayResult();
+    stopped = true; clearTimeout(pollTimer); queue.length = 0; finish();clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearGiveawayResult();
     if (audio) { try { void audio.close().catch(() => {}); } catch {} audio = null; }
   }
   async function poll() {
@@ -246,7 +255,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
         if (stopped) return;
         if ([401, 403, 404, 410].includes(result.status)) { stop(); return; }
         if (result.status === 429) {
-          clearPointDrop();clearQuiz();clearGiveawayResult();
+          clearPointDrop();clearQuiz();clearPoll();clearGiveawayResult();
           const retry = Number(result.headers.get("Retry-After"));
           delay = integer(retry, 1, 120) ? Math.min(120000, Math.max(3000, retry * 1000)) : 10000;
           failures = 0;
@@ -259,6 +268,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
           if(Object.hasOwn(body,"community"))renderCommunity(body.community);
           if(Object.hasOwn(body,"pointDrop"))renderPointDrop(body.pointDrop);
           if(Object.hasOwn(body,"quiz"))renderQuiz(body.quiz);
+          if(Object.hasOwn(body,"poll"))renderPoll(body.poll);
           if(Object.hasOwn(body,"giveawayResult"))renderGiveawayResult(body.giveawayResult);
           receive(body.events);
           failures = 0;
@@ -267,7 +277,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
         }
       } finally { clearTimeout(timeout); }
     } catch {
-      clearCommunity();clearPointDrop();clearQuiz();clearGiveawayResult();failures++;
+      clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearGiveawayResult();failures++;
       delay = Math.min(60000, 3000 * 2 ** Math.min(failures, 5));
     }
     if (!stopped) pollTimer = setTimeout(poll, delay);
