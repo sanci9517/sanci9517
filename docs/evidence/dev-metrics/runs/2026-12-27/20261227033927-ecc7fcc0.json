@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227033927-ecc7fcc0",
+  "task": "BR08-point-drop-signed-chat-controls",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T03:39:27.351Z",
+  "finished_at": "2026-12-27T03:54:19.767Z",
+  "wall_seconds": 892,
+  "paused_seconds": 0,
+  "measured_seconds": 892,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR08 explicit signed owner/mod start-stop control, durable idempotent exact session effects; no live settings or schema changes.",
+  "evidence": [
+    "docs/evidence/2026-12-27-community-point-drop-chat-controls.md"
+  ],
+  "checks": "867 backend; 288 Helix; 38 transport/readiness; 170 WEB013; 199 Chromium; 51 actual Worker/D1; tsc; 22 plan; 396 trace; dry-run PASS",
+  "started_revision": "246e0e785af0fd37a73c2cc849b5c871efbd26b8",
+  "finished_revision": "5614d82e9fb7bcb6f132951ac39339ce21c90ef7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -1306,3 +1306,60 @@ test('BR08 actual signed managed point drop: two Creator sessions, one eligible 
  const bStop=(await responseJson(await route(b,'sessions',{confirm:true,context:views.get(b.site).s.context,operation:'stop',sessionId,requestId:randomUUID(),expectedSessionRevision:1}))).session;assert.equal(bStop.state,'stopped');
  assert.deepEqual(sends,[]);assert.ok(!calls.some(x=>x.includes('/helix/chat/messages')));assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });
+
+test('BR08 signed chat point drop control exact draft, owner/mod roles, atomic tenant receipts, no provider send',{skip:!bundle,timeout:60000},async t=>{
+ const [a,b]=tenants,calls=[],sends=[];
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,CREATOR_POINT_DROP_DRAFT_READY:'enabled',TWITCH_MANAGED_BOT_POINT_DROP_READY:'enabled',TWITCH_MANAGED_BOT_POINT_DROP_CHAT_CONTROL_READY:'enabled'},outboundService:async request=>{const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'){const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});}
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'){sends.push(await request.json());return Response.json({data:[{is_sent:true,message_id:'unexpected',drop_reason:null}]});}
+  return new Response('Unexpected provider request',{status:500});
+ },serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ for(const m of ['0089_community_point_drop_drafts','0090_community_point_drop_sessions','0093_community_point_drop_chat_controls'])await execute(db,migration(m));
+ const route=(tenant,kind,action)=>mf.dispatchFetch(tenant.origin+'/api/admin/community/point-drop-'+kind,{method:action===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+tenant.token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(action===undefined?{}:{body:JSON.stringify(action)}),redirect:'manual'});
+ const draftId=randomUUID(),controlId=randomUUID(),views=new Map(),plan={title:'Virtual drop',claimTrigger:'ponteso',amount:3,durationSeconds:120,maxClaims:2,audience:'viewer',scheduledAtMs:null};
+ for(const tenant of tenants){
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0}))).active,true);
+  const d=await responseJson(await route(tenant,'drafts'));await responseJson(await route(tenant,'drafts',{confirm:true,context:d.context,operation:'create',dropId:draftId,expectedRevision:0,requestId:randomUUID(),plan:{...plan,maxClaims:tenant===a?2:3}}));
+  const c=await responseJson(await route(tenant,'chat-controls'));assert.ok(c.arm);views.set(tenant.site,c);
+  const action={confirm:true,context:c.context,operation:'arm',controlId,requestId:randomUUID(),draftId,expectedDraftRevision:1,expectedActivationVersion:c.arm.activationVersion,expectedActivationDraftRevision:c.arm.activationDraftRevision,expectedPrefix:c.arm.prefix,startTrigger:'dropstart',stopTrigger:'dropstop',moderators:tenant===a};
+  assert.equal((await route(tenant,'chat-controls',{...action,startTrigger:'balance'})).status,409);
+  const armed=await responseJson(await route(tenant,'chat-controls',action));assert.equal(armed.controls[0].state,'armed');assert.equal(armed.controls[0].moderators,tenant===a);
+ }
+ assert.equal((await rows(db,"SELECT count(*) n FROM community_point_drop_sessions"))[0].n,0,'arming never starts');
+ const send=(tenant,id,user,text,badges=[],source)=>signed(mf,tenant,{id,user,text,badges,...(source?{source}:{})});
+ assert.equal((await send(a,'viewer-start','310','!dropstart')).status,204);
+ assert.equal((await send(a,'shared-mod','311','!dropstart',['moderator'],'101')).status,204);
+ assert.equal((await send(a,'arg-mod','311','!dropstart 999',['moderator'])).status,204);
+ assert.equal((await rows(db,'SELECT count(*) n FROM community_point_drop_chat_receipts'))[0].n,0);
+ for(const tenant of tenants)assert.equal((await send(tenant,'start-same',tenant.channel,'!dropstart',['broadcaster'])).status,204);
+ const sourceRows=await rows(db,"SELECT site_id,amount,max_claims,state FROM community_point_drop_sessions ORDER BY site_id");
+ assert.deepEqual(sourceRows.map(r=>[r.site_id,r.amount,r.max_claims,r.state]),[[a.site,3,2,'open'],[b.site,3,3,'open']]);
+ assert.equal((await send(a,'start-same',a.channel,'!dropstart',['broadcaster'])).status,204);
+ assert.equal((await rows(db,'SELECT count(*) n FROM community_point_drop_sessions'))[0].n,2);
+ assert.equal((await send(a,'repeat-fresh',a.channel,'!dropstart',['broadcaster'])).status,204);assert.equal((await rows(db,"SELECT outcome FROM community_point_drop_chat_receipts WHERE site_id=? AND message_id='repeat-fresh'",a.site))[0].outcome,'ignored');
+ assert.equal((await send(b,'mod-denied','311','!dropstop',['moderator'])).status,204);
+ assert.equal((await rows(db,"SELECT state FROM community_point_drop_sessions WHERE site_id=?",b.site))[0].state,'open');
+ assert.equal((await send(a,'mod-stop','311','!dropstop',['moderator'])).status,204);
+ assert.equal((await send(b,'owner-stop',b.channel,'!dropstop',['broadcaster'])).status,204);
+ assert.equal((await rows(db,"SELECT count(*) n FROM community_point_drop_sessions WHERE state='stopped'"))[0].n,2);
+ assert.equal((await send(a,'start-same',a.channel,'!dropstart',['broadcaster'])).status,204);
+ assert.equal((await rows(db,'SELECT count(*) n FROM community_point_drop_sessions'))[0].n,2,'replay after stop cannot relaunch');assert.equal((await send(a,'repeat-fresh',a.channel,'!dropstart',['broadcaster'])).status,204);assert.equal((await rows(db,'SELECT count(*) n FROM community_point_drop_sessions'))[0].n,2,'ignored receipt cannot relaunch');
+ const av=await responseJson(await route(a,'sessions')),ad=await responseJson(await route(a,'drafts')),collisionDraft=randomUUID();await responseJson(await route(a,'drafts',{confirm:true,context:ad.context,operation:'create',dropId:collisionDraft,expectedRevision:0,requestId:randomUUID(),plan:{...plan,claimTrigger:'dropstart'}}));
+ const launch={confirm:true,context:av.context,operation:'launch',sessionId:randomUUID(),requestId:randomUUID(),draftId:collisionDraft,expectedDraftRevision:1,expectedActivationVersion:av.launch.activationVersion,expectedActivationDraftRevision:av.launch.activationDraftRevision,expectedPrefix:av.launch.prefix};
+ assert.equal((await route(a,'sessions',launch)).status,409);const manual=await responseJson(await route(a,'sessions',{...launch,draftId,sessionId:randomUUID(),requestId:randomUUID()}));assert.equal(manual.session.state,'open');assert.equal((await responseJson(await route(a,'sessions',{confirm:true,context:av.context,operation:'stop',sessionId:manual.session.sessionId,requestId:randomUUID(),expectedSessionRevision:1}))).session.state,'stopped');
+const bd=await responseJson(await route(b,'drafts'));await responseJson(await route(b,'drafts',{confirm:true,context:bd.context,operation:'update',dropId:draftId,expectedRevision:1,requestId:randomUUID(),plan:{...plan,maxClaims:3,amount:2}}));assert.equal((await send(b,'stale-draft',b.channel,'!dropstart',['broadcaster'])).status,204);assert.equal((await rows(db,"SELECT count(*) n FROM community_point_drop_sessions WHERE site_id=? AND state='open'",b.site))[0].n,0);assert.equal((await rows(db,"SELECT outcome FROM community_point_drop_chat_receipts WHERE site_id=? AND message_id='stale-draft'",b.site))[0].outcome,'ignored');
+ assert.equal((await send(a,'new-start','311','!dropstart',['moderator'])).status,204);
+ assert.equal((await rows(db,"SELECT count(*) n FROM community_point_drop_sessions WHERE site_id=? AND state='open'",a.site))[0].n,1);
+ assert.equal((await route(a,'chat-controls',{confirm:true,context:views.get(b.site).context,operation:'revoke',controlId,requestId:randomUUID()})).status,403);
+ assert.equal((await responseJson(await route(a,'chat-controls',{confirm:true,context:views.get(a.site).context,operation:'revoke',controlId,requestId:randomUUID()}))).controls[0].state,'revoked');
+ assert.equal((await send(a,'revoked-stop',a.channel,'!dropstop',['broadcaster'])).status,204);
+ assert.equal((await rows(db,"SELECT count(*) n FROM community_point_drop_sessions WHERE site_id=? AND state='open'",a.site))[0].n,1);
+ const receipts=await rows(db,'SELECT site_id,operation,outcome FROM community_point_drop_chat_receipts');assert.equal(receipts.length,7);assert.equal(receipts.filter(x=>x.outcome==='applied').length,5);assert.equal(receipts.filter(x=>x.outcome==='ignored').length,2);
+ assert.deepEqual(sends,[]);assert.ok(!calls.some(x=>x.includes('/helix/chat/messages')));assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
+});

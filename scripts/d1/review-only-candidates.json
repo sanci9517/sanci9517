@@ -53,5 +53,10 @@
     "name": "0092_community_point_drop_public_grants.sql",
     "path": "scripts/pending/0092_community_point_drop_public_grants.sql",
     "sha256": "733e87819173f21fab2ec03ae1301af4c2d69cc1a655eea0ab73cc1052870bc2"
+  },
+  {
+    "name": "0093_community_point_drop_chat_controls.sql",
+    "path": "scripts/pending/0093_community_point_drop_chat_controls.sql",
+    "sha256": "1a9f628dcb0e34dfe075cec05ab824cc7ed8e59554098c330e4dce653187e46a"
   }
 ]
