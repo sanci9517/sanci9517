@@ -363,6 +363,7 @@ EXACT_SOURCES['INT-011'] += ['scripts/d1/named-counter-stage-acceptance.json','s
 EXACT_SOURCES['INT-011'] += ['scripts/pending/0082_chatbot_named_integer_counters.sql','src/core/chatbot-named-counters.ts','src/routes/admin/chatbot-named-counters.ts','public/assets/admin-chatbot-named-counters.js','public/assets/admin-chatbot-named-counters.css']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-named-counters.test.js','tests/browser/chatbot-named-counters.test.mjs']
 EXACT_SOURCES['INT-011'] += ['src/core/chatbot-provider-ad-break.ts','scripts/pending/0084_chatbot_provider_ad_break.sql']
+EXACT_SOURCES['INT-011'] += ['src/core/chatbot-provider-shoutouts.ts','src/core/chatbot-provider-schema-health.ts','scripts/pending/0085_chatbot_provider_shoutouts.sql']
 EXACT_SOURCES['INT-011'] += ['src/core/chatbot-counter-command-context.ts','public/assets/admin-chatbot-public-catalogue.js','scripts/d1/named-counter-command-read-stage-acceptance.json','scripts/d1/named-counter-command-read-stage-proof.mjs']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-named-counter-command-context.test.js','tests/browser/chatbot-studio-command-builder.test.mjs','tests/browser/chatbot-managed-tenant-workspace.test.mjs']
 EXACT_SOURCES['INT-011'] += ['scripts/pending/0083_chatbot_named_counter_command_effects.sql','src/core/chatbot-counter-command-mutation.ts']

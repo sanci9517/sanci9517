@@ -150,3 +150,18 @@ test('ad break observation has typed duration and automatic condition, stores on
  f=(await readDraft()).flows[0];assert.equal(f.nodes[0].variable,'event.ad_is_automatic');assert.equal(typeof f.nodes[0].value,'boolean');
  assert.equal(server('save',{revision:0,draft:await readDraft()}).ok,true);assert.ok(!calls.includes('activate'));assert.deepEqual(errors,[]);
 });
+
+test('shoutout observation exposes distinct incoming and outgoing triggers, typed counterpart and viewer count only',async t=>{
+ const {page,calls,errors,readDraft}=await fixture(t);const editor=page.locator('#chatbot-flow-editor');
+ await editor.locator('#cb-flow-template').selectOption('role');await editor.locator('#cb-flow-add').click();
+ await editor.locator('#cb-flow-trigger').selectOption('channel.shoutout.receive');
+ assert.equal(await editor.locator('#cb-flow-reference').count(),0);
+ await editor.locator('#cb-flow-variable').selectOption('event.shoutout_channel_id');
+ await editor.locator('#cb-flow-condition-value').fill('12345');await editor.locator('#cb-flow-condition-value').blur();
+ let f=(await readDraft()).flows[0];assert.deepEqual(f.trigger,{kind:'channel.shoutout.receive'});assert.equal(f.nodes[0].value,'12345');assert.equal(f.enabled,false);
+ await editor.locator('#cb-flow-trigger').selectOption('channel.shoutout.create');
+ await editor.locator('#cb-flow-variable').selectOption('event.viewer_count');
+ await editor.locator('#cb-flow-condition-value').fill('30');await editor.locator('#cb-flow-condition-value').blur();
+ f=(await readDraft()).flows[0];assert.deepEqual(f.trigger,{kind:'channel.shoutout.create'});assert.equal(f.nodes[0].value,30);
+ assert.equal(server('save',{revision:0,draft:await readDraft()}).ok,true);assert.ok(!calls.includes('activate'));assert.deepEqual(errors,[]);
+});

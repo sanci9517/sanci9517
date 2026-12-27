@@ -20,7 +20,7 @@ test('versioned scope state is bounded and reversible, legacy unaffected',()=>{
  assert.throws(()=>encodeTwitchPermissionState(nonce,['*']));
  assert.throws(()=>encodeTwitchPermissionState(nonce,[]));
  const snapshot='b'.repeat(43), all=encodeTwitchPermissionState(nonce,TWITCH_PERMISSION_SCOPES,snapshot);
- assert.ok(all.startsWith('p7.'));assert.ok(all.length<128);assert.equal(parseTwitchPermissionState(all).snapshot,snapshot);assert.deepEqual(decodeTwitchPermissionState(all).sort(),[...TWITCH_PERMISSION_SCOPES].sort());assert.throws(()=>encodeTwitchPermissionState(nonce,['channel:bot']));
+ assert.ok(all.startsWith('p8.'));assert.ok(all.length<128);assert.equal(parseTwitchPermissionState(all).snapshot,snapshot);assert.deepEqual(decodeTwitchPermissionState(all).sort(),[...TWITCH_PERMISSION_SCOPES].sort());assert.throws(()=>encodeTwitchPermissionState(nonce,['channel:bot']));
  assert.deepEqual(decodeTwitchPermissionState('p2.'+nonce+'.10000000000000.'+snapshot),['channel:bot']);
  assert.throws(()=>decodeTwitchPermissionState('p2.'+nonce+'.20000000000000.'+snapshot));
  assert.deepEqual(decodeTwitchPermissionState(encodeTwitchPermissionState(nonce,['analytics:read:games'],snapshot)),['analytics:read:games']);
@@ -34,6 +34,10 @@ test('versioned scope state is bounded and reversible, legacy unaffected',()=>{
  assert.deepEqual(decodeTwitchPermissionState('p7.'+nonce+'.4000000000000000.'+snapshot),['channel:manage:power_ups']);
  assert.throws(()=>decodeTwitchPermissionState('p6.'+nonce+'.4000000000000000.'+snapshot));
  assert.throws(()=>decodeTwitchPermissionState('p7.'+nonce+'.8000000000000000.'+snapshot));
+ assert.deepEqual(decodeTwitchPermissionState('p8.'+nonce+'.8000000000000000.'+snapshot),['moderator:read:shoutouts']);
+ assert.ok(encodeTwitchPermissionState(nonce,['moderator:read:shoutouts'],snapshot).startsWith('p8.'));
+ assert.ok(encodeTwitchPermissionState(nonce,['channel:manage:power_ups'],snapshot).startsWith('p7.'));
+ assert.throws(()=>encodeTwitchPermissionState(nonce,['moderator:read:shoutouts']));
  assert.throws(()=>encodeTwitchPermissionState(nonce,['channel:manage:power_ups']));
  assert.throws(()=>decodeTwitchPermissionState('p6.'+nonce+'.400000000000000.'+snapshot));
  assert.throws(()=>decodeTwitchPermissionState('p5.'+nonce+'.400000000000000.'+snapshot));

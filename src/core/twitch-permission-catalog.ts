@@ -156,13 +156,14 @@ export const TWITCH_PERMISSION_GROUPS = [
   {
     "id": "read-tools",
     "label": "Haladó eszközök · csak olvasás",
-    "description": "A rögzített chatüzenet, adásmarkerek és telepített Extensionök, blokkolt felhasználók és Guest Star adatai. Nem enged üzenettörlést, blokkolást, adás- vagy Extension-módosítást, vendégstream-indítást. Egyenként választható.",
+    "description": "A rögzített chatüzenet, adásmarkerek és telepített Extensionök, blokkolt felhasználók, Guest Star adatai és a bejövő/kimenő Shoutout események. Nem enged üzenettörlést, blokkolást, adás- vagy Extension-módosítást, vendégstream-indítást. Egyenként választható.",
     "module": "advanced",
     "scopes": [
       "moderator:read:chat_messages",
       "user:read:broadcast",
       "user:read:blocked_users",
-      "channel:read:guest_star"
+      "channel:read:guest_star",
+      "moderator:read:shoutouts"
     ]
   }
 ] as const;

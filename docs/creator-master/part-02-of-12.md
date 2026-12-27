@@ -1424,8 +1424,8 @@ A [hivatalos EventSub reference](https://dev.twitch.tv/docs/eventsub/reference/)
 | Channel Custom Power-ups Redemption Add | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
 | Channel Follow | [x] | v2 / F | `chatbot-provider-events.ts`; scoped moderator grant |
 | Channel Raid | [x] | v1 / F | `chatbot-provider-events.ts`; saját-bot flow; managed paritás OPEN |
-| Shoutout Create | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
-| Shoutout Received | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Shoutout Create | [x] | v1 / F | 0085 review-only signed outgoing observation, owner-as-moderator condition, counterpart + viewer count, no auto-shoutout; [Evidence](../evidence/2026-12-27-chatbot-shoutout-eventsub.md). Production/managed acceptance OPEN |
+| Shoutout Received | [x] | v1 / F | 0085 review-only signed inbound observation, separate occurrence and scope/connection fence; same evidence. Production/managed acceptance OPEN |
 | Channel Subscribe | [x] | v1 / F | `chatbot-provider-events.ts`; saját-bot flow; managed paritás OPEN |
 | Channel Subscription End | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
 | Channel Subscription Gift | [x] | v1 / F | `chatbot-provider-events.ts`; saját-bot flow; managed paritás OPEN |

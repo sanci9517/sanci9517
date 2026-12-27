@@ -17,7 +17,7 @@ export const CHATBOT_FLOW_LIMITS = Object.freeze({
 export const CHATBOT_FLOW_TRIGGERS = [
   "chat.command", "chat.keyword", "chat.keyword.any", "chat.welcome", "timer", "stream.online", "stream.offline",
   "channel.follow", "channel.subscribe", "channel.subscription.message", "channel.raid",
-  "channel.cheer", "channel.subscription.gift", "channel.hype_train.begin", "channel.hype_train.end", "channel.channel_points_custom_reward_redemption.add", "channel.bits.use", "channel.custom_power_up_redemption.add", "channel.ad_break.begin",
+  "channel.cheer", "channel.subscription.gift", "channel.hype_train.begin", "channel.hype_train.end", "channel.channel_points_custom_reward_redemption.add", "channel.bits.use", "channel.custom_power_up_redemption.add", "channel.ad_break.begin", "channel.shoutout.create", "channel.shoutout.receive",
   "community.queue.join", "community.giveaway.close", "admin.manual",
 ] as const;
 export type FlowTriggerKind = typeof CHATBOT_FLOW_TRIGGERS[number];
@@ -32,7 +32,7 @@ export const CHATBOT_FLOW_VARIABLES = Object.freeze({
   "stream.category_id": "string", "stream.uptime_seconds": "number", "stream.live": "boolean",
   "site.url": "string", "points.balance": "number", "command.count": "number",
   "schedule.next": "string", "event.viewer_count": "number", "event.source_channel_id": "string",
-  "event.source_user_id": "string", "event.reward_id": "string", "event.amount": "number", "event.level": "number", "event.is_free":"boolean", "event.power_up_type":"string", "event.ad_duration_seconds":"number", "event.ad_is_automatic":"boolean",
+  "event.source_user_id": "string", "event.reward_id": "string", "event.amount": "number", "event.level": "number", "event.is_free":"boolean", "event.power_up_type":"string", "event.ad_duration_seconds":"number", "event.ad_is_automatic":"boolean", "event.shoutout_channel_id":"string",
   "message.text": "string", "clock.minute": "number", "role.owner": "boolean",
   "role.moderator": "boolean", "role.vip": "boolean", "role.subscriber": "boolean",
   "role.regular": "boolean", "cooldown.ready": "boolean", "platform": "string",
@@ -139,7 +139,7 @@ function scalar(name: FlowVariable, value: unknown): value is Scalar {
     case "number": return int(value, 0, name === "clock.minute" ? 1439 : name === "event.ad_duration_seconds" ? 3600 : Number.MAX_SAFE_INTEGER);
     case "boolean": return typeof value === "boolean";
     case "string":
-      if (["user.id", "channel.id", "event.source_channel_id", "event.source_user_id", "stream.category_id"].includes(name)) return twitchId(value);
+      if (["user.id", "channel.id", "event.source_channel_id", "event.source_user_id", "stream.category_id", "event.shoutout_channel_id"].includes(name)) return twitchId(value);
       return safeText(value);
   }
 }

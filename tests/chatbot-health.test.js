@@ -126,3 +126,16 @@ test("ad break health reports absent schema unknown, exact observed subscription
  assert.equal(state.state,"enabled_recorded");assert.equal(state.scopeRecorded,true);assert.ok(!JSON.stringify(h).includes(sentinel));
  const peer=await readChatbotHealth(env,other,now);assert.equal(peer.providerEvents.supported,false);
 });
+
+test("shoutout schema status independent of absent ad and Power-up schema, stored grant alternative displayed",async t=>{
+ const {db,env}=fixture(t);connected(db);connected(db,other);
+ const kind="channel.shoutout.receive";
+ let h=await readChatbotHealth(env,site,now);assert.equal(h.providerEvents.subscriptions.find(e=>e.type===kind).state,"unknown");
+ db.exec(schema("0085_chatbot_provider_shoutouts"));
+ for(const s of [site,other])db.prepare("INSERT INTO chatbot_provider_shoutout_subscriptions VALUES(?,?,?,?,?,?,?,?,?,?)").run(s,kind,s+"-sub",s+sentinel+"channel",s+sentinel+"broadcaster",sentinel,sentinel,"enabled",now-40000,now-40000);
+ db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?").run(JSON.stringify(["moderator:manage:shoutouts"]),site);
+ h=await readChatbotHealth(env,site,now);
+ const state=h.providerEvents.subscriptions.find(e=>e.type===kind);
+ assert.equal(state.state,"enabled_recorded");assert.equal(state.scopeRecorded,true);
+ assert.equal(h.providerEvents.subscriptions.find(e=>e.type==="channel.ad_break.begin").state,"unknown");assert.ok(!JSON.stringify(h).includes(sentinel));
+});

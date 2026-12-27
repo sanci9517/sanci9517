@@ -13,5 +13,10 @@
     "name": "0084_chatbot_provider_ad_break.sql",
     "path": "scripts/pending/0084_chatbot_provider_ad_break.sql",
     "sha256": "c60ad930fa2fe354f91d6dda45e9edbca0ed98261f84e9d444ac6fa57f4a313f"
+  },
+  {
+    "name": "0085_chatbot_provider_shoutouts.sql",
+    "path": "scripts/pending/0085_chatbot_provider_shoutouts.sql",
+    "sha256": "14802477f49ccddb36c85c678d1b1163ba3ea131efd39359b34bbb6f222010a9"
   }
 ]

@@ -25,9 +25,10 @@ export function adBreakVariables(p:AdBreakProjection){
 /** Separate additive candidate; independent of the still-unapplied 0080.
  * A missing or partially applied schema must not expose registration controls.
  */
+export const AD_BREAK_SCHEMA_OBJECTS="(type='table' AND name IN ('chatbot_provider_ad_subscriptions','chatbot_provider_ad_receipts')) OR (type='trigger' AND name IN ('chatbot_provider_ad_flow_guard','chatbot_provider_ad_flow_disable','chatbot_provider_ad_flow_delete','chatbot_provider_ad_receipt_immutable'))";
 export async function adBreakSchemaState(env:Pick<Env,"DB">):Promise<"ready"|"absent"|"partial">{
  try{
-  const row=await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE (type='table' AND name IN ('chatbot_provider_ad_subscriptions','chatbot_provider_ad_receipts')) OR (type='trigger' AND name IN ('chatbot_provider_ad_flow_guard','chatbot_provider_ad_flow_disable','chatbot_provider_ad_flow_delete','chatbot_provider_ad_receipt_immutable'))").first<{n:number}>();
+  const row=await env.DB.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE ${AD_BREAK_SCHEMA_OBJECTS}`).first<{n:number}>();
   return row?.n===6?"ready":row?.n===0?"absent":"partial";
  }catch{return "partial";}
 }

@@ -8,7 +8,8 @@ const V4_SCOPES: readonly string[] = Object.freeze([...V3_SCOPES, "channel:read:
 const V5_SCOPES: readonly string[] = Object.freeze([...V4_SCOPES, "channel:read:polls", "channel:read:predictions"]);
 const V6_SCOPES: readonly string[] = Object.freeze([...V5_SCOPES, "moderator:read:chat_messages", "user:read:broadcast", "user:read:blocked_users", "channel:read:guest_star"]);
 const V7_SCOPES: readonly string[] = Object.freeze([...V6_SCOPES, "channel:manage:power_ups"]);
-const STATE_PATTERN = /^p([1234567])\.([A-Za-z0-9_-]{43})\.([0-9a-f]{13,16})(?:\.([A-Za-z0-9_-]{43}))?$/u;
+const V8_SCOPES: readonly string[] = Object.freeze([...V7_SCOPES, "moderator:read:shoutouts"]);
+const STATE_PATTERN = /^p([12345678])\.([A-Za-z0-9_-]{43})\.([0-9a-f]{13,16})(?:\.([A-Za-z0-9_-]{43}))?$/u;
 const invalid = () => new Error("TWITCH_PERMISSION_SELECTION_INVALID");
 
 export function readTwitchPermissionQuery(url: URL): string[] | null {
@@ -25,7 +26,8 @@ export function readTwitchPermissionQuery(url: URL): string[] | null {
 
 export function encodeTwitchPermissionState(random: string, requested: readonly string[], snapshot?: string): string {
   if (!/^[A-Za-z0-9_-]{43}$/u.test(random) || !requested.length || new Set(requested).size !== requested.length) throw invalid();
-  const indexScopes = snapshot === undefined ? V1_SCOPES : V7_SCOPES;
+  const version=requested.includes("moderator:read:shoutouts")?8:7;
+  const indexScopes = snapshot === undefined ? V1_SCOPES : version===8?V8_SCOPES:V7_SCOPES;
   let mask = 0n;
   for (const scope of requested) {
     const index = indexScopes.indexOf(scope);
@@ -35,15 +37,15 @@ export function encodeTwitchPermissionState(random: string, requested: readonly 
   const encoded = mask.toString(16).padStart(snapshot === undefined ? 13 : 16, "0");
   if (snapshot === undefined) return `p1.${random}.${encoded}`;
   if (!/^[A-Za-z0-9_-]{43}$/u.test(snapshot)) throw invalid();
-  return `p7.${random}.${encoded}.${snapshot}`;
+  return `p${version}.${random}.${encoded}.${snapshot}`;
 }
 
 // Only call after the existing actor/site-bound state hash was matched and claimed.
 export function parseTwitchPermissionState(state: string): { scopes: string[]; snapshot: string | null } | null {
   if (!/^p[0-9]+\./u.test(state)) return null;
   const match = STATE_PATTERN.exec(state);
-  if (!match || (match[1] !== "1") !== Boolean(match[4]) || match[3].length !== (match[1] === "1" ? 13 : ["6","7"].includes(match[1]) ? 16 : match[1] === "5" ? 15 : 14)) throw invalid();
-  const indexScopes = match[1] === "7" ? V7_SCOPES : match[1] === "6" ? V6_SCOPES : match[1] === "5" ? V5_SCOPES : match[1] === "4" ? V4_SCOPES : match[1] === "3" ? V3_SCOPES : match[1] === "2" ? V2_SCOPES : V1_SCOPES;
+  if (!match || (match[1] !== "1") !== Boolean(match[4]) || match[3].length !== (match[1] === "1" ? 13 : ["6","7","8"].includes(match[1]) ? 16 : match[1] === "5" ? 15 : 14)) throw invalid();
+  const indexScopes = match[1] === "8" ? V8_SCOPES : match[1] === "7" ? V7_SCOPES : match[1] === "6" ? V6_SCOPES : match[1] === "5" ? V5_SCOPES : match[1] === "4" ? V4_SCOPES : match[1] === "3" ? V3_SCOPES : match[1] === "2" ? V2_SCOPES : V1_SCOPES;
   const mask = BigInt(`0x${match[3]}`);
   if (mask === 0n || mask >> BigInt(indexScopes.length)) throw invalid();
   return { scopes: indexScopes.filter((_, i) => (mask & (1n << BigInt(i))) !== 0n), snapshot: match[4] ?? null };

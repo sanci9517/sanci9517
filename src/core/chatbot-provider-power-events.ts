@@ -52,9 +52,10 @@ export function powerEventVariables(projected:PowerEventProjection){
 /** Mixed versions must not break existing provider events or expose controls
  * on a missing/partially applied candidate schema. Require all exact objects.
  */
+export const POWER_SCHEMA_OBJECTS="(type='table' AND name IN ('chatbot_provider_power_subscriptions','chatbot_provider_power_receipts')) OR (type='view' AND name='chatbot_provider_event_subscriptions_v3') OR (type='trigger' AND name IN ('chatbot_provider_power_flow_guard','chatbot_provider_power_flow_disable','chatbot_provider_power_flow_delete','chatbot_provider_power_receipt_immutable'))";
 export async function powerEventSchemaState(env:Pick<Env,"DB">):Promise<"ready"|"absent"|"partial">{
  try{
-  const row=await env.DB.prepare("SELECT count(*) AS n FROM sqlite_master WHERE (type='table' AND name IN ('chatbot_provider_power_subscriptions','chatbot_provider_power_receipts')) OR (type='view' AND name='chatbot_provider_event_subscriptions_v3') OR (type='trigger' AND name IN ('chatbot_provider_power_flow_guard','chatbot_provider_power_flow_disable','chatbot_provider_power_flow_delete','chatbot_provider_power_receipt_immutable'))").first<{n:number}>();
+  const row=await env.DB.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE ${POWER_SCHEMA_OBJECTS}`).first<{n:number}>();
   return row?.n===7?"ready":row?.n===0?"absent":"partial";
  }catch{return "partial";}
 }
