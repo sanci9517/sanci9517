@@ -12,7 +12,7 @@ import {TWITCH_SHOUTOUT_CREATE,TWITCH_SHOUTOUT_RECEIVE,shoutoutEventType,shoutou
 import {TWITCH_AD_BREAK_BEGIN,adBreakSchemaState} from "../src/core/chatbot-provider-ad-break.ts";
 import {TWITCH_BITS_USE,TWITCH_CUSTOM_POWER_REDEMPTION,CHATBOT_POWER_EVENT_TYPES,powerEventSchemaReady} from "../src/core/chatbot-provider-power-events.ts";
 import {
- CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,CHATBOT_PROVIDER_EVENT_TYPES,CHATBOT_AGGREGATE_EVENT_TYPES,TWITCH_NATIVE_REDEMPTION_TRIGGER,verifyChatbotProviderEvent,deriveChatbotProviderEventSecret,
+ CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,CHATBOT_PROVIDER_EVENT_TYPES,CHATBOT_AGGREGATE_EVENT_TYPES,TWITCH_NATIVE_REDEMPTION_TRIGGER,verifyChatbotProviderEvent,deriveChatbotProviderEventSecret,readVerifiedSubathonEventFacts,readSubathonProviderBinding,
  readChatbotProviderEvents,subscribeChatbotProviderEvent,reconcileChatbotProviderEvent,unsubscribeChatbotProviderEvent,chatbotProviderEventsWebhook,
  providerEventFlowAuthorized,purgeChatbotProviderEventReceipts
 } from "../src/core/chatbot-provider-events.ts";
@@ -830,4 +830,79 @@ test("0087 Creator Goal lifecycle snapshots: distinct progress identities, decre
  const revoked={subscription:subscription(GP,"site-a","100",{status:"authorization_revoked"})};assert.equal((await deliver(f,revoked,{kind:"revocation",messageId:"goal-revoked"})).status,204);
  assert.ok(f.rows().filter(r=>r.flow_id==="progress").every(r=>r.status==="cancelled"));assert.notEqual(f.rows().find(r=>r.flow_id==="end").status,"cancelled");
  assert.deepEqual(f.sql.prepare("PRAGMA foreign_key_check").all(),[]);
+});
+
+
+test("subathon facts require exact verified envelope and explicit independent flag, never persist raw viewer facts",async t=>{
+ const f=fixture(t),data={broadcaster_user_id:"100",user_id:"999",user_name:"PRIVATE_NAME",followed_at:new Date(now-20).toISOString()};
+ const body=event("channel.follow",data);
+ const disabled=await verifyChatbotProviderEvent(await signed(f.env,body),f.env,"site-a",now);
+ assert.equal(readVerifiedSubathonEventFacts(f.env,"site-a",disabled),null);
+ f.env.CREATOR_SUBATHON_EVENT_READY="enabled";
+ assert.equal(readVerifiedSubathonEventFacts(f.env,"site-a",disabled),null);
+ const verified=await verifyChatbotProviderEvent(await signed(f.env,body),f.env,"site-a",now);
+ const proof=readVerifiedSubathonEventFacts(f.env,"site-a",verified);
+ assert.equal(proof.generation,gen);assert.equal(proof.facts.followedAtMs,now-20);
+ assert.match(proof.facts.viewerKey,/^[a-f0-9]{64}$/);assert(Object.isFrozen(proof.facts));
+ assert(!JSON.stringify(proof).includes(data.user_name));
+ assert.equal(readVerifiedSubathonEventFacts(f.env,"site-b",verified),null);
+ assert.equal(readVerifiedSubathonEventFacts(f.env,"site-a",{...verified}),null);
+ assert.equal(readVerifiedSubathonEventFacts(f.env,"site-a",{kind:"event",type:"channel.follow"}),null);
+ const same=await verifyChatbotProviderEvent(await signed(f.env,body,{messageId:"new-delivery"}),f.env,"site-a",now);
+ assert.equal(readVerifiedSubathonEventFacts(f.env,"site-a",same).facts.viewerKey,proof.facts.viewerKey);
+ const side=event("channel.follow",{...data,broadcaster_user_id:"300"},{condition:{broadcaster_user_id:"300",moderator_user_id:"300"}});
+ const other=await verifyChatbotProviderEvent(await signed(f.env,side,{site:"site-b"}),f.env,"site-b",now);
+ assert.notEqual(readVerifiedSubathonEventFacts(f.env,"site-b",other).facts.viewerKey,proof.facts.viewerKey);
+ for(const bad of [{...data,followed_at:"not-a-date"},{...data,followed_at:new Date(now+5).toISOString()}]){
+  const v=await verifyChatbotProviderEvent(await signed(f.env,event("channel.follow",bad)),f.env,"site-a",now);
+  assert.equal(readVerifiedSubathonEventFacts(f.env,"site-a",v),null);
+ }
+ const sub={broadcaster_user_id:"100",user_id:"999",user_name:"PRIVATE_NAME"};
+ for(const [kind,eventData,expected] of [
+  ["channel.subscribe",{...sub,is_gift:false},{type:"channel.subscribe",isGift:false}],
+  ["channel.subscribe",{...sub,is_gift:true},{type:"channel.subscribe",isGift:true}],
+  ["channel.subscribe",sub,null],
+  ["channel.subscription.gift",gift,{type:"channel.subscription.gift",count:5}],
+  ["channel.cheer",{...sub,bits:200,is_anonymous:false},{type:"channel.cheer",bits:200}],
+  ["channel.subscription.message",{...sub,cumulative_months:5},null]
+ ]){
+  const v=await verifyChatbotProviderEvent(await signed(f.env,event(kind,eventData)),f.env,"site-a",now);
+  assert.deepEqual(readVerifiedSubathonEventFacts(f.env,"site-a",v)?.facts??null,expected);
+ }
+ f.env.CREATOR_SUBATHON_EVENT_READY=undefined;
+ assert.equal(readVerifiedSubathonEventFacts(f.env,"site-a",verified),null);
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM chatbot_provider_event_receipts").get().n,0);
+});
+
+
+test("subathon consent preflight exact provider read, rechecks revoked grant and root, never creates a subscription",async t=>{
+ const f=fixture(t);f.seed("site-a","100","200",[],["channel.follow"]);f.seed("site-b","300","400",[],["channel.follow"]);
+ f.env.CREATOR_SUBATHON_EVENT_READY="enabled";
+ let onRead=null,providerStatus="enabled",providerReads=0,redirected=false;
+ mockFetch(t,(url,init)=>{
+  if(url.pathname==="/oauth2/token")return appToken();
+  assert.equal(init.method,"GET");assert.equal(url.origin,"https://api.twitch.tv");
+  assert.equal(url.searchParams.get("subscription_id"),"sub-site-a-channel-follow");
+  providerReads++;assert.equal(init.redirect,"manual");
+  if(redirected)return new Response(null,{status:302,headers:{Location:"https://unrelated.invalid/"}});
+  if(onRead){const run=onRead;onRead=null;run();}
+  return Response.json({data:[subscription("channel.follow","site-a","100",{status:providerStatus})],pagination:{}});
+ });
+ const read=()=>readSubathonProviderBinding(f.env,"site-a","channel.follow","owner-site-a","100","https://creator.test");
+ assert.equal(await readSubathonProviderBinding(f.env,"site-a","channel.follow","owner-site-b","100","https://creator.test"),null);
+ assert.equal(await readSubathonProviderBinding(f.env,"site-a","channel.follow","owner-site-a","100","https://wrong.test"),null);
+ assert.equal(providerReads,0);
+ const proof=await read();assert.equal(proof.subscriptionId,"sub-site-a-channel-follow");assert.equal(proof.generation,gen);assert(Object.isFrozen(proof));
+ const verified=await verifyChatbotProviderEvent(await signed(f.env,event("channel.follow",{broadcaster_user_id:"100",user_id:"999",user_name:"Guest",followed_at:new Date(now-1).toISOString()})),f.env,"site-a",now);
+ assert.equal(readVerifiedSubathonEventFacts(f.env,"site-a",verified).keyHash,proof.keyHash);
+ providerStatus="authorization_revoked";assert.equal(await read(),null);providerStatus="enabled";
+ redirected=true;const preRedirect=providerReads;assert.equal(await read(),null);assert.equal(providerReads,preRedirect+1);redirected=false;
+ onRead=()=>f.sql.exec("UPDATE chatbot_provider_event_subscriptions SET status='revoked' WHERE site_id='site-a'");
+ assert.equal(await read(),null);f.sql.exec("UPDATE chatbot_provider_event_subscriptions SET status='enabled' WHERE site_id='site-a'");
+ onRead=()=>f.sql.exec("UPDATE site_twitch_connections SET scopes_json='[]' WHERE site_id='site-a'");
+ assert.equal(await read(),null);f.sql.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(scopes));
+ onRead=()=>{f.env.TWITCH_CHATBOT_EVENTSUB_SECRET="rotated-test-root";};
+ assert.equal(await read(),null);assert.equal(readVerifiedSubathonEventFacts(f.env,"site-a",verified),null);
+ f.env.CREATOR_SUBATHON_EVENT_READY=undefined;const before=providerReads;assert.equal(await read(),null);assert.equal(providerReads,before);
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM chatbot_provider_event_receipts").get().n,0);
 });

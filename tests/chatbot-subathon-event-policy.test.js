@@ -1,0 +1,107 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {nextSubathonClock} from "../src/core/community-subathon-clock.ts";
+import {SUBATHON_EVENT_SCOPE,validSubathonEventFacts,validSubathonEventRates,decideSubathonEventAdd} from "../src/core/community-subathon-event-policy.ts";
+const started=100000,now=102000,run={startVersion:1,confirmedAtMs:100500,expiresAtMs:200000};
+const clock=nextSubathonClock(null,{action:"start",expectedVersion:0,initialSeconds:60,capSeconds:160},started);
+const rates={followSeconds:10,subscriptionSeconds:30,giftSeconds:20,cheerSecondsPer100Bits:5};
+const follow={type:"channel.follow",followedAtMs:101000,viewerKey:"a".repeat(64)};
+const decide=(f,c=clock,r=rates,g=run,v=1,at=101500,t=now)=>decideSubathonEventAdd(c,r,g,v,f,at,t);
+test("exact provider event semantics and scope do not conflate gifted recipients, resub messages, bits uses or missing signed facts",()=>{
+ assert.equal(SUBATHON_EVENT_SCOPE["channel.follow"],"moderator:read:followers");
+ assert.equal(SUBATHON_EVENT_SCOPE["channel.subscribe"],"channel:read:subscriptions");
+ assert.equal(SUBATHON_EVENT_SCOPE["channel.cheer"],"bits:read");
+ assert.equal(decide(follow)?.seconds,10);
+ assert.equal(decide({type:"channel.subscribe",isGift:false})?.seconds,30);
+ assert.equal(decide({type:"channel.subscribe",isGift:true}),null);
+ assert.equal(decide({type:"channel.subscription.gift",count:3})?.seconds,60);
+ assert.equal(decide({type:"channel.cheer",bits:299})?.seconds,10);
+ for(const x of [{type:"channel.subscription.message",count:1},{type:"channel.bits.use",bits:100},{type:"channel.subscribe"},{type:"channel.subscribe",isGift:0},{...follow,user_id:"123"},{type:"channel.cheer",bits:99},{type:"channel.cheer",bits:0},{type:"channel.subscription.gift",count:1.5}])assert.equal(decide(x),null);
+ assert.equal(validSubathonEventFacts({...follow,viewerKey:"user-123"}),false);
+});
+test("run, fresh signed occurrence, exact consent and pause fences fail closed",()=>{
+ for(const g of [{...run,startVersion:2},{...run,confirmedAtMs:101501},{...run,expiresAtMs:now},{...run,extra:true}])assert.equal(decide(follow,clock,rates,g),null);
+ assert.equal(decide(follow,clock,rates,run,2),null);
+ assert.equal(decide({...follow,followedAtMs:100499}),null);
+ assert.equal(decide({...follow,followedAtMs:101501}),null);
+ assert.equal(decide(follow,clock,rates,run,1,now+1),null);
+ const oldRun={startVersion:1,confirmedAtMs:100500,expiresAtMs:400000};
+ const long=nextSubathonClock(null,{action:"start",expectedVersion:0,initialSeconds:120,capSeconds:160},started);
+ assert.equal(decide(follow,long,rates,oldRun,1,101500,161500),null);
+ const paused=nextSubathonClock(clock,{action:"pause",expectedVersion:1},101000);
+ assert.equal(decide(follow,paused),null);
+ assert.equal(decide(follow,clock,rates,oldRun,1,161000,161001),null);
+ assert.equal(validSubathonEventRates({...rates,followSeconds:301}),false);
+ assert.equal(decide(follow,clock,{...rates,followSeconds:0}),null);
+ assert.equal(decide(follow,clock,{...rates,version:1}),null);
+});
+test("per event and accumulated allocation caps survive elapsed time and negative corrections",()=>{
+ const wide=nextSubathonClock(null,{action:"start",expectedVersion:0,initialSeconds:60,capSeconds:604800},started);
+ assert.equal(decide({type:"channel.subscription.gift",count:1_000_000_000},wide,{...rates,giftSeconds:3600})?.seconds,3600);
+ assert.equal(decide({type:"channel.cheer",bits:1_000_000_000},wide,{...rates,cheerSecondsPer100Bits:600})?.seconds,3600);
+ const max=decide({type:"channel.subscription.gift",count:100});
+ assert.equal(max?.seconds,100);assert.equal(max?.clock.allocatedMs,160000);
+ const corrected=nextSubathonClock(max.clock,{action:"adjust",expectedVersion:2,deltaSeconds:-50},now+1000);
+ assert.equal(corrected.allocatedMs,160000);
+ assert.equal(decide(follow,corrected,rates,run,1,now+1100,now+1200),null);
+});
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {validSubathonEventGrantAction} from "../src/core/community-subathon-event-policy.ts";
+const uuid=()=>crypto.randomUUID();
+const migration=name=>readFileSync(new URL("../scripts/pending/"+name+".sql",import.meta.url),"utf8");
+test("event grant prepare and revoke are exact explicit per-type actions; no hidden scope or unbounded rates",()=>{
+ const a={action:"prepare",type:"channel.follow",expectedVersion:0,expectedClockVersion:1,rateSeconds:30,confirmed:true,requestId:uuid()};
+ assert(validSubathonEventGrantAction(a));
+ for(const x of [{...a,rateSeconds:0},{...a,rateSeconds:301},{...a,confirmed:false},{...a,providerId:"x"},{...a,type:"channel.subscription.message"},{...a,type:"channel.bits.use"},{...a,expectedClockVersion:0},{...a,type:"__proto__"}])assert(!validSubathonEventGrantAction(x));
+ assert(validSubathonEventGrantAction({action:"revoke",type:"channel.follow",expectedVersion:1,requestId:uuid()}));
+ assert(!validSubathonEventGrantAction({action:"revoke",type:"channel.follow",expectedVersion:0,requestId:uuid()}));
+});
+test("review-only event-rule grant binds exact site, current scope, provider registration and original clock run without effects",t=>{
+ const db=new DatabaseSync(":memory:");t.after(()=>db.close());
+ db.exec(`PRAGMA foreign_keys=ON;
+ CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
+ CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,broadcaster_id TEXT,status TEXT,refresh_lock_token TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,access_token_expires_at TEXT,scopes_json TEXT);
+ CREATE TABLE twitch_managed_channel_generations(site_id TEXT,connection_id TEXT,generation TEXT);
+ CREATE TABLE chatbot_provider_event_subscriptions(site_id TEXT,event_type TEXT,provider_subscription_id TEXT,connection_id TEXT,broadcaster_id TEXT,callback TEXT,generation TEXT,status TEXT,enabled_at INTEGER);
+ CREATE TABLE chatbot_provider_aggregate_subscriptions(site_id TEXT,event_type TEXT,provider_subscription_id TEXT,connection_id TEXT,broadcaster_id TEXT,callback TEXT,generation TEXT,status TEXT,enabled_at INTEGER);
+ INSERT INTO sites VALUES('a','active'),('b','active');`);
+ db.exec(migration("0134_community_subathon_clock"));db.exec(migration("0136_community_subathon_event_grants"));db.exec(migration("0136_community_subathon_event_grants"));
+ const generation="a".repeat(32),key="b".repeat(64),gen="00000000-0000-4000-8000-000000000001";
+ const scopes=JSON.stringify(["channel:bot","moderator:read:followers","channel:read:subscriptions","bits:read"]);
+ const addClock=(site,version,action,state,at,remaining,deadline,allocated=120000)=>db.prepare("INSERT INTO community_subathon_clock_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(site,"conn-"+site,"100",generation,uuid(),site,version,action,null,state,180000,allocated,remaining,at,deadline);
+ function provider(site,type){
+  const suffix=type.replaceAll(".","-"),table=type==="channel.subscription.gift"?"chatbot_provider_aggregate_subscriptions":"chatbot_provider_event_subscriptions";
+  db.prepare("INSERT INTO "+table+" VALUES(?,?,?,?,?,?,?,?,?)").run(site,type,"sub-"+site+"-"+suffix,"conn-"+site,"100","https://"+site+".test/api/integrations/twitch/chatbot/events/webhook?generation="+gen,gen,"enabled",now-1000);
+ }
+ for(const site of ["a","b"]){
+  db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?)").run("conn-"+site,site,"100","connected",null,"cipher","iv","2999-01-01",scopes);
+  db.prepare("INSERT INTO twitch_managed_channel_generations VALUES(?,?,?)").run(site,"conn-"+site,generation);
+  addClock(site,1,"start","running",now,120000,now+120000);
+  for(const type of Object.keys(SUBATHON_EVENT_SCOPE))provider(site,type);
+ }
+ const base=(site,type="channel.follow")=>({site_id:site,event_type:type,version:1,state:"prepared",connection_id:"conn-"+site,channel_id:"100",channel_generation:generation,start_version:1,provider_subscription_id:"sub-"+site+"-"+type.replaceAll(".","-"),provider_generation:gen,provider_callback:"https://"+site+".test/api/integrations/twitch/chatbot/events/webhook?generation="+gen,provider_key_hash:key,actor_id:site,actor_session_hash:"session-"+site,actor_origin:"https://"+site+".test",request_id:uuid(),rate_seconds:30,recorded_at_ms:now+1,expires_at_ms:now+300000});
+ const insert=v=>db.prepare("INSERT INTO community_subathon_event_grants VALUES("+Object.keys(v).map(()=>"?").join(",")+")").run(...Object.values(v));
+ const a=base("a"),b=base("b"),gift=base("a","channel.subscription.gift");
+ for(const v of [{...a,connection_id:"conn-b"},{...a,provider_subscription_id:b.provider_subscription_id},{...a,provider_generation:uuid()},{...a,start_version:2},{...a,provider_callback:b.provider_callback},{...a,expires_at_ms:a.recorded_at_ms+86400001}])assert.throws(()=>insert(v),/subathon_event_grant_scope_or_run|FOREIGN KEY/);
+ assert.throws(()=>insert({...a,rate_seconds:301}),/CHECK/);
+ insert(a);insert(b);insert(gift);
+ assert.throws(()=>insert({...a,request_id:uuid()}),/subathon_event_grant_revision_or_quota/);
+ assert.throws(()=>insert({...a,version:2,request_id:uuid(),provider_key_hash:"c".repeat(64)}),/subathon_event_grant_scope_or_run/);
+ assert.throws(()=>insert({...a,version:2,state:"revoked",request_id:uuid(),rate_seconds:25}),/subathon_event_grant_invalid_revoke/);
+ insert({...a,version:2,state:"revoked",request_id:uuid(),recorded_at_ms:now+2});
+ db.exec("UPDATE chatbot_provider_event_subscriptions SET status='revoked' WHERE site_id='a' AND event_type='channel.follow'");
+ assert.throws(()=>insert({...a,version:3,request_id:uuid(),recorded_at_ms:now+3}),/subathon_event_grant_scope_or_run/);
+ db.exec("UPDATE chatbot_provider_event_subscriptions SET status='enabled' WHERE site_id='a' AND event_type='channel.follow'");
+ db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='a'").run('["channel:bot"]');
+ assert.throws(()=>insert({...a,version:3,request_id:uuid(),recorded_at_ms:now+3}),/subathon_event_grant_scope_or_run/);
+ db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='a'").run(scopes);
+ addClock("a",2,"end","ended",now+10,0,null);addClock("a",3,"start","running",now+20,120000,now+120020);
+ assert.throws(()=>insert({...a,version:3,request_id:uuid(),recorded_at_ms:now+21}),/subathon_event_grant_scope_or_run/);
+ insert({...a,version:3,start_version:3,request_id:uuid(),provider_key_hash:"c".repeat(64),recorded_at_ms:now+21});
+ assert.throws(()=>db.exec("UPDATE community_subathon_event_grants SET rate_seconds=40"),/subathon_event_grant_immutable/);
+ assert.throws(()=>db.exec("DELETE FROM community_subathon_event_grants"),/subathon_event_grant_immutable/);
+ assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);
+ assert.equal(db.prepare("SELECT count(*) n FROM community_subathon_event_grants").get().n,5);
+ assert.equal(db.prepare("SELECT count(*) n FROM community_subathon_clock_events").get().n,4,"grant is not an event or clock effect");
+});

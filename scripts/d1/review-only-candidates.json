@@ -263,5 +263,15 @@
     "name": "0135_community_subathon_obs_grants.sql",
     "path": "scripts/pending/0135_community_subathon_obs_grants.sql",
     "sha256": "05b8d209dbc6f69d243c1fbae9953383bfd06c79537ee8e0d58bc230f4f6353a"
+  },
+  {
+    "name": "0136_community_subathon_event_grants.sql",
+    "path": "scripts/pending/0136_community_subathon_event_grants.sql",
+    "sha256": "f0cc10161fdbfb311ca65a0dd683e6762e8294aeecd06d3e192a6f954a0c6a25"
+  },
+  {
+    "name": "0137_community_subathon_event_receipts.sql",
+    "path": "scripts/pending/0137_community_subathon_event_receipts.sql",
+    "sha256": "a596c36116aacf4a51ee4d0cd8ebefc7cecee16b1ac7c0c10bb58c576fca6175"
   }
 ]

@@ -779,3 +779,39 @@ test('BR13 subathon OBS actual bundled Worker: separate exact-run grant, existin
  assert.equal((await rows(db,'SELECT * FROM community_subathon_clock_events')).length,3);assert.equal((await rows(db,'SELECT * FROM community_subathon_obs_grants')).length,3);
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(outbound,[]);
 });
+
+test('BR13 subathon signed provider event actual bundled Worker: two explicit grants, one clock effect per delivery and follow, no chat or points',{skip:!bundle,timeout:60000},async t=>{
+ const secret='isolated_subathon_signed_event_root_1234567890',pg='00000000-0000-4000-8000-000000000001',outbound=[];
+ const cb=tenant=>tenant.origin+'/api/integrations/twitch/chatbot/events/webhook?generation='+pg;
+ const sub=tenant=>({id:'follow-'+tenant.suffix,status:'enabled',type:'channel.follow',version:'2',condition:{broadcaster_user_id:tenant.channel,moderator_user_id:tenant.channel},transport:{method:'webhook',callback:cb(tenant)}});
+ const mf=worker(async req=>{const u=new URL(req.url);outbound.push([req.method,u.pathname]);if(u.pathname==='/oauth2/token')return Response.json({access_token:'fixture-app',expires_in:3600,token_type:'bearer'});assert.equal(req.method,'GET');assert.equal(u.pathname,'/helix/eventsub/subscriptions');const tenant=tenants.find(t=>'follow-'+t.suffix===u.searchParams.get('subscription_id'));assert(tenant);return Response.json({data:[sub(tenant)],pagination:{}});},{CREATOR_SUBATHON_CLOCK_READY:'enabled',CREATOR_SUBATHON_EVENT_READY:'enabled',TWITCH_CHATBOT_EVENTSUB_SECRET:secret});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants,p='/api/admin/community/subathon-';
+ const req=(tenant,kind,body,options={})=>mf.dispatchFetch(tenant.origin+p+kind,{method:body===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+(options.token??tenant.token),...(body===undefined?{}:{Origin:options.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ for(const name of ['0046_chatbot_provider_events','0051_chatbot_provider_redemptions','0053_chatbot_provider_aggregates','0134_community_subathon_clock','0136_community_subathon_event_grants'])await execute(db,migration(name));
+ assert.equal((await req(a,'event?type=channel.follow')).status,503);
+ await execute(db,migration('0137_community_subathon_event_receipts'));
+ for(const tenant of tenants){
+  await db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?").bind('["channel:bot","moderator:read:followers"]',tenant.site).run();
+  const c=await responseJson(await req(tenant,'clock'));await responseJson(await req(tenant,'clock',{confirm:true,context:c.context,requestId:crypto.randomUUID(),action:'start',expectedVersion:0,initialSeconds:60,capSeconds:180}));
+  const n=Date.now()-1;await db.prepare("INSERT INTO chatbot_provider_event_subscriptions(site_id,event_type,provider_subscription_id,connection_id,broadcaster_id,callback,generation,status,updated_at,enabled_at) VALUES(?,'channel.follow',?,?,?,?,?,'enabled',?,?)").bind(tenant.site,'follow-'+tenant.suffix,'connection-'+tenant.suffix,tenant.channel,cb(tenant),pg,n,n).run();
+ }
+ const kind='event?type=channel.follow',ra=await responseJson(await req(a,kind)),rb=await responseJson(await req(b,kind));assert.equal(ra.providerAvailable,true);assert.equal(rb.providerAvailable,true);assert.deepEqual(outbound,[]);
+ const prep=(context,rateSeconds)=>({confirm:true,context,action:'prepare',type:'channel.follow',expectedVersion:0,expectedClockVersion:1,rateSeconds,confirmed:true,requestId:crypto.randomUUID()});
+ assert.equal((await req(a,kind,prep(rb.context,10))).status,409);
+ assert.equal((await req(a,kind,prep(ra.context,10),{origin:b.origin})).status,403);
+ assert.equal((await req(a,kind,{...prep(ra.context,10),type:'channel.cheer'})).status,400);
+ const aResp=await req(a,kind,prep(ra.context,10));assert.equal(aResp.status,200,JSON.stringify(outbound));await responseJson(aResp);const bResp=await req(b,kind,prep(rb.context,20));assert.equal(bResp.status,200,JSON.stringify(outbound));await responseJson(bResp);
+ const {deriveChatbotProviderEventSecret}=await import('../src/core/chatbot-provider-events.ts');
+ async function send(tenant,delivery,viewer,origin=tenant.origin,kind='notification'){
+  const time=new Date().toISOString(),raw=JSON.stringify(kind==='revocation'?{subscription:{...sub(tenant),status:'authorization_revoked'}}:{subscription:sub(tenant),event:{broadcaster_user_id:tenant.channel,user_id:viewer,user_name:'fixture viewer',followed_at:time}});
+  const signedSecret=await deriveChatbotProviderEventSecret({TWITCH_CHATBOT_EVENTSUB_SECRET:secret},tenant.site,'channel.follow',pg);
+  const sig=createHmac('sha256',signedSecret).update(delivery+time+raw).digest('hex');
+  return mf.dispatchFetch(origin+new URL(cb(tenant)).pathname+'?generation='+pg,{method:'POST',headers:{'Twitch-Eventsub-Message-Id':delivery,'Twitch-Eventsub-Message-Timestamp':time,'Twitch-Eventsub-Message-Signature':'sha256='+sig,'Twitch-Eventsub-Message-Type':kind,'Twitch-Eventsub-Subscription-Type':'channel.follow','Twitch-Eventsub-Subscription-Version':'2','Content-Type':'application/json'},body:raw,redirect:'manual'});
+ }
+ assert.equal((await send(a,'same-delivery','900')).status,204);assert.equal((await send(b,'same-delivery','900')).status,204);
+ assert.equal((await responseJson(await req(a,'clock'))).clock.allocatedMs,70000);assert.equal((await responseJson(await req(b,'clock'))).clock.allocatedMs,80000);
+ await send(a,'same-delivery','900');await send(a,'different-delivery','900');assert.equal((await rows(db,'SELECT * FROM community_subathon_event_receipts')).length,2);
+ assert.equal((await send(a,'cross-tenant','901',b.origin)).status,403);
+ await send(a,'revoke','901',a.origin,'revocation');await send(a,'after-revoke','901');assert.equal((await rows(db,'SELECT * FROM community_subathon_event_receipts')).length,2);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert(outbound.every(([m,p])=>m==='GET'&&p==='/helix/eventsub/subscriptions'||m==='POST'&&p==='/oauth2/token'));
+});

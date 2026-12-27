@@ -28,6 +28,9 @@ import {communityQuizDraftRoute,QUIZ_DRAFT_ADMIN_PATH} from "./routes/admin/comm
 import {communityPollDraftRoute,POLL_DRAFT_ADMIN_PATH} from "./routes/admin/community-poll-drafts";
 import {communitySubathonClockRoute,communitySubathonHistoryRoute,SUBATHON_CLOCK_ADMIN_PATH,SUBATHON_HISTORY_ADMIN_PATH} from "./routes/admin/community-subathon-clock";
 import {communitySubathonOBSRoute,SUBATHON_OBS_ADMIN_PATH} from "./routes/admin/community-subathon-obs";
+import {communitySubathonEventRoute,SUBATHON_EVENT_ADMIN_PATH} from "./routes/admin/community-subathon-event";
+import {subathonEventReady} from "./core/community-subathon-event-store";
+import {SUBATHON_EVENT_SCOPE} from "./core/community-subathon-event-policy";
 import {readSubathonOBSProjection,subathonOBSReady} from "./core/community-subathon-obs-store";
 import {communityVisualChoiceRoute,VISUAL_CHOICE_ADMIN_PATH} from "./routes/admin/community-visual-choice";
 import {communityMediaCatalogueRoute,MEDIA_REQUEST_CATALOG_ADMIN_PATH} from "./routes/admin/community-media-request-catalog";
@@ -239,7 +242,10 @@ export default {
     // The registered provider callback lives on the platform host; signed managed routing selects the actual registered tenant.
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx,managedWebhookChecked);
     if(pathname==="/api/integrations/twitch/automod-review/webhook")return twitchTenantAutoModReviewAllowed(env,siteId)?twitchAutoModReviewWebhookRoute(request,env,siteId):new Response(null,{status:404});
-    if(pathname===CHATBOT_PROVIDER_EVENT_CALLBACK_PATH)return siteId===getCanonicalSiteContext().siteId?chatbotProviderEventsWebhook(request,env,siteId):new Response(null,{status:404});
+    if(pathname===CHATBOT_PROVIDER_EVENT_CALLBACK_PATH){
+      if(siteId===getCanonicalSiteContext().siteId)return chatbotProviderEventsWebhook(request,env,siteId);
+      return subathonEventReady(env,siteId)&&Object.hasOwn(SUBATHON_EVENT_SCOPE,request.headers.get("Twitch-Eventsub-Subscription-Type")??"")?chatbotProviderEventsWebhook(request,env,siteId,Date.now(),true):new Response(null,{status:404});
+    }
     if (pathname === "/api/integrations/twitch/eventsub/webhook") return twitchEventSubWebhookRoute(request, env, siteId,Date.now(),ctx);
     if(!tenantAdministrationAllowed(env,siteId,pathname,request.method,previewSurface,url.searchParams)){
       return previewFailure(new Response("Site feature not yet available", {status:403,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}}));
@@ -307,6 +313,7 @@ export default {
     if(pathname===SUBATHON_CLOCK_ADMIN_PATH)return communitySubathonClockRoute(request,env,siteId);
     if(pathname===SUBATHON_HISTORY_ADMIN_PATH)return communitySubathonHistoryRoute(request,env,siteId);
     if(pathname===SUBATHON_OBS_ADMIN_PATH)return communitySubathonOBSRoute(request,env,siteId);
+    if(pathname===SUBATHON_EVENT_ADMIN_PATH)return communitySubathonEventRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_CATALOG_ADMIN_PATH)return communityMediaCatalogueRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_REVIEW_ADMIN_PATH)return communityMediaReviewRoute(request,env,siteId);
     if(pathname===MEDIA_PLAYBACK_ADMIN_PATH)return communityMediaPlaybackRoute(request,env,siteId);
