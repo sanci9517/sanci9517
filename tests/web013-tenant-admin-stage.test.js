@@ -1512,3 +1512,13 @@ test('official chat dock path, static assets and API stay within exact read-only
   for(const method of ['POST','PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(env,'site-a',path,method),false);
  }
 });
+
+test('managed OBS token lifecycle exact staged no-query GET/POST tenant boundary',async t=>{
+ const {env}=await fixture(t);env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY='enabled';
+ const path='/api/admin/chatbot/managed-obs-token',on={...env,TWITCH_MANAGED_BOT_OVERLAY_TOKEN_LIFECYCLE_READY:'enabled'};
+ assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET'),true);assert.equal(tenantAdministrationAllowed(env,'site-a',path,'POST'),false);
+ assert.equal(tenantAdministrationAllowed(on,'site-a',path,'POST'),true);
+ for(const method of ['GET','POST'])assert.equal(tenantAdministrationAllowed(on,'site-a',path,method,false,new URLSearchParams('siteId=site-b')),false);
+ for(const f of ['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY'])assert.equal(tenantAdministrationAllowed({...on,[f]:'disabled'},'site-a',path,'POST'),false);
+ for(const method of ['PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(on,'site-a',path,method),false);
+});

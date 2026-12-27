@@ -927,3 +927,56 @@ test('BR14 official chat dock actual bundled Worker: two Creator local identity,
  assert.deepEqual((await rows(db,'SELECT * FROM site_twitch_connections WHERE site_id=?',a.site))[0],before.find(x=>x.site_id===a.site));
  assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);
 });
+
+test('BR13 independent managed OBS token lifecycle actual bundled Worker: two Creator one-time secret, no replay, exact rotate/revoke and no provider effects',{skip:!bundle,timeout:90000},async t=>{
+ const outbound=[];const mf=worker(async r=>{outbound.push(r.url);return new Response(null,{status:500});},{TWITCH_MANAGED_BOT_OVERLAY_TOKEN_LIFECYCLE_READY:'enabled'});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
+ await execute(db,migration('0049_chatbot_overlay_alerts'));await execute(db,"CREATE TABLE IF NOT EXISTS site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,PRIMARY KEY(site_id,key));");
+ const path='/api/admin/chatbot/managed-obs-token';
+ const req=(tenant,body,options={})=>mf.dispatchFetch(tenant.origin+path+(options.query??''),{method:body===undefined?'GET':'POST',headers:{...(options.anonymous?{}:{Cookie:'sanci9517_session='+(options.token??tenant.token)}),...(body===undefined?{}:{Origin:options.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ const obs=(tenant,secret)=>mf.dispatchFetch(tenant.origin+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+secret},redirect:'manual'});
+ const action=(snapshot,action='issue',ttlSeconds=3600)=>({action,context:snapshot.context,confirm:true,...(action==='revoke'?{}:{ttlSeconds})});
+ const ra=await responseJson(await req(a)),rb=await responseJson(await req(b));assert.equal(ra.state,'absent');assert.equal(rb.state,'absent');assert.notEqual(ra.context,rb.context);assert(ra.canIssue&&rb.canIssue);
+ assert.equal((await req(a,undefined,{anonymous:true})).status,401);assert.equal((await req(a,undefined,{token:b.token})).status,401);assert.equal((await req(a,undefined,{query:'?siteId=site-other'})).status,404);
+ assert.equal((await req(a,action(rb))).status,409);assert.equal((await req(a,action(ra),{origin:b.origin})).status,403);assert.equal((await req(a,action(ra,'issue',59))).status,400);assert.equal((await req(a,{...action(ra),confirm:false})).status,400);
+ assert.equal((await rows(db,'SELECT * FROM chatbot_overlay_tokens')).length,0);
+ const concurrent=await Promise.all([req(a,action(ra)),req(a,action(ra))]);assert.deepEqual(concurrent.map(x=>x.status).sort(),[200,409]);
+ const va=await responseJson(concurrent.find(x=>x.status===200)),vb=await responseJson(await req(b,action(rb,'issue',86400)));
+ const ta=new URL(va.url),tb=new URL(vb.url),sa=ta.hash.slice(1),sb=tb.hash.slice(1);assert.equal(ta.origin,a.origin);assert.equal(tb.origin,b.origin);assert.equal(ta.pathname,'/overlay/chatbot');assert.match(sa,/^cbov1_[0-9a-f]{64}$/);assert.notEqual(sa,sb);
+ const plain=await responseJson(await req(a));assert.deepEqual(Object.keys(plain).sort(),['canIssue','canRevoke','canRotate','code','context','expiresAtMs','pending','state']);assert.equal(plain.state,'active');assert(plain.canRotate&&plain.canRevoke);
+ assert.equal((await obs(a,sa)).status,200);assert.equal((await obs(b,sb)).status,200);assert.equal((await obs(a,sb)).status,404);assert.equal((await obs(b,sa)).status,404);
+ assert.equal((await responseJson(await req(a))).context,plain.context,'OBS reads do not invalidate an unchanged credential snapshot');
+ assert.equal((await req(a,action(ra))).status,409);
+ const now=Date.now();await db.prepare("INSERT INTO chatbot_overlay_events(site_id,overlay_id,event_id,kind,occurred_at_ms,expires_at_ms) VALUES(?,'main',?,'follow',?,?)").bind(a.site,crypto.randomUUID(),now-10,now+60000).run();
+ const pending=await responseJson(await req(a));assert(pending.pending&&!pending.canRotate);assert.equal((await req(a,action(pending,'rotate'))).status,409);assert.equal((await obs(a,sa)).status,200);
+ await db.prepare("UPDATE chatbot_overlay_events SET expires_at_ms=? WHERE site_id=?").bind(Date.now()-1,a.site).run();
+ assert.equal((await req(a,action(pending,'rotate'))).status,409);
+ const ready=await responseJson(await req(a));assert(ready.canRotate);const rotated=await responseJson(await req(a,action(ready,'rotate')));const sc=new URL(rotated.url).hash.slice(1);assert.notEqual(sc,sa);assert.equal((await obs(a,sa)).status,404);assert.equal((await obs(a,sc)).status,200);assert.equal((await obs(b,sb)).status,200);assert.equal((await rows(db,'SELECT * FROM chatbot_overlay_events WHERE site_id=?',a.site)).length,1);
+ const currentB=await responseJson(await req(b));await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();
+ assert.equal((await req(b,action(currentB,'revoke'))).status,403);assert.equal((await obs(b,sb)).status,200);
+ await db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();
+ const freshB=await responseJson(await req(b));assert.deepEqual(await responseJson(await req(b,action(freshB,'revoke'))),{code:'accepted',state:'revoked'});assert.equal((await obs(b,sb)).status,404);assert.equal((await obs(a,sc)).status,200);
+ const revokedB=await responseJson(await req(b));assert.equal(revokedB.state,'revoked');assert(revokedB.canIssue);const reissuedB=await responseJson(await req(b,action(revokedB)));const sd=new URL(reissuedB.url).hash.slice(1);assert.notEqual(sd,sb);assert.equal((await obs(b,sb)).status,404);
+ await db.prepare("UPDATE chatbot_overlay_tokens SET expires_at_ms=? WHERE site_id=? AND overlay_id='main'").bind(Date.now()-100,b.site).run();
+ const expiredB=await responseJson(await req(b));assert.equal(expiredB.state,'expired');assert(expiredB.canIssue&&!expiredB.canRotate);assert.equal((await obs(b,sd)).status,404);
+ const recoveredB=await responseJson(await req(b,action(expiredB)));assert.equal((await obs(b,new URL(recoveredB.url).hash.slice(1))).status,200);
+ const before=await rows(db,'SELECT * FROM chatbot_overlay_tokens ORDER BY site_id');
+ await db.prepare("CREATE TRIGGER unexpected_obs BEFORE UPDATE ON chatbot_overlay_tokens BEGIN SELECT 1; END").run();
+ assert.equal((await req(a)).status,503);assert.equal((await req(a,action({context:'a'.repeat(64)},'rotate'))).status,409);
+ await db.prepare("DROP TRIGGER unexpected_obs").run();
+ assert.equal((await req(a)).status,200);
+ await db.prepare('ALTER TABLE chatbot_overlay_events ADD COLUMN unexpected_schema TEXT').run();
+ assert.equal((await req(a)).status,503);assert.equal((await req(a,action({context:'a'.repeat(64)},'rotate'))).status,409);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_tokens ORDER BY site_id'),before);
+ assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);
+});
+
+test('BR13 independent managed OBS token readiness remains disabled without exact gate even if base schema exists',{skip:!bundle,timeout:60000},async t=>{
+ const mf=worker(async()=>{throw Error('provider must never be reached');});t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants,path='/api/admin/chatbot/managed-obs-token';
+ for(const tenant of [a,b]){
+  const headers={Cookie:'sanci9517_session='+tenant.token};
+  assert.equal((await mf.dispatchFetch(tenant.origin+path,{headers,redirect:'manual'})).status,503);
+  assert.equal((await mf.dispatchFetch(tenant.origin+path,{method:'POST',headers:{...headers,Origin:tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'},body:JSON.stringify({action:'issue',context:'a'.repeat(64),confirm:true,ttlSeconds:3600}),redirect:'manual'})).status,403);
+ }
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_tokens'),[]);
+});
