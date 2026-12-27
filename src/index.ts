@@ -38,8 +38,11 @@ import {communityMediaNowPlayingRoute,MEDIA_NOW_PLAYING_ADMIN_PATH} from "./rout
 import {communityTtsDraftRoute,TTS_DRAFT_ADMIN_PATH} from "./routes/admin/community-tts-draft";
 import {communityTtsAdmissionRoute,TTS_ADMISSION_ADMIN_PATH} from "./routes/admin/community-tts-admission";
 import {communityTtsCandidatesRoute,TTS_CANDIDATES_ADMIN_PATH} from "./routes/admin/community-tts-candidates";
+import {communityTtsReviewRoute,TTS_REVIEW_ADMIN_PATH} from "./routes/admin/community-tts-review";
+import {communityTtsSpeechGrantRoute,TTS_SPEECH_ADMIN_PATH} from "./routes/admin/community-tts-speech-grant";
 import {MEDIA_OBS_STREAM_PATH,mediaOBSStreamRoute} from "./core/community-media-obs-stream";
 import {MEDIA_OBS_REPORT_PATH,mediaOBSReportRoute,readMediaOBSReportProjection} from "./core/community-media-obs-report";
+import {TTS_SPEECH_CLAIM_PATH,ttsSpeechClaimRoute,readTtsSpeechClaimProjection} from "./core/community-tts-speech-claim";
 import {communityMediaPlaybackStreamRoute,MEDIA_PLAYBACK_STREAM_ADMIN_PATH} from "./routes/admin/community-media-playback-stream";
 import {communityQuizSessionRoute,QUIZ_SESSION_ADMIN_PATH} from "./routes/admin/community-quiz-sessions";
 import {communityPollSessionRoute,POLL_SESSION_ADMIN_PATH} from "./routes/admin/community-poll-sessions";
@@ -226,7 +229,8 @@ export default {
     if(pathname.startsWith("/api/public/reward-shop/v1/cover/"))return rewardWebPublicRoute(request,env,siteId);
     if (pathname === MEDIA_OBS_STREAM_PATH) return mediaOBSStreamRoute(request,env,siteId);
     if (pathname === MEDIA_OBS_REPORT_PATH) return mediaOBSReportRoute(request,env,siteId);
-    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined,env.CREATOR_QUIZ_OVERLAY_READY==="enabled"?()=>readQuizOverlay(env,siteId):undefined,env.CREATOR_COMMUNITY_GIVEAWAY_OVERLAY_READY==="enabled"?()=>readGiveawayOverlay(env,siteId):undefined,env.CREATOR_POLL_OVERLAY_READY==="enabled"?()=>readPollOverlay(env,siteId):undefined,env.CREATOR_MEDIA_OBS_GRANT_READY==="enabled"?()=>readMediaOBSReportProjection(env,siteId,request):undefined,env.CREATOR_MEDIA_OBS_TRANSPORT_READY==="enabled");
+    if (pathname === TTS_SPEECH_CLAIM_PATH) return ttsSpeechClaimRoute(request,env,siteId);
+    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined,env.CREATOR_QUIZ_OVERLAY_READY==="enabled"?()=>readQuizOverlay(env,siteId):undefined,env.CREATOR_COMMUNITY_GIVEAWAY_OVERLAY_READY==="enabled"?()=>readGiveawayOverlay(env,siteId):undefined,env.CREATOR_POLL_OVERLAY_READY==="enabled"?()=>readPollOverlay(env,siteId):undefined,env.CREATOR_MEDIA_OBS_GRANT_READY==="enabled"?()=>readMediaOBSReportProjection(env,siteId,request):undefined,env.CREATOR_MEDIA_OBS_TRANSPORT_READY==="enabled",env.CREATOR_TTS_SPEECH_CLAIM_READY==="enabled"?()=>readTtsSpeechClaimProjection(env,siteId,request):undefined);
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     // The registered provider callback lives on the platform host; signed managed routing selects the actual registered tenant.
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx,managedWebhookChecked);
@@ -307,6 +311,8 @@ export default {
     if(pathname===TTS_DRAFT_ADMIN_PATH)return communityTtsDraftRoute(request,env,siteId);
     if(pathname===TTS_ADMISSION_ADMIN_PATH)return communityTtsAdmissionRoute(request,env,siteId);
     if(pathname===TTS_CANDIDATES_ADMIN_PATH)return communityTtsCandidatesRoute(request,env,siteId);
+    if(pathname===TTS_REVIEW_ADMIN_PATH)return communityTtsReviewRoute(request,env,siteId);
+    if(pathname===TTS_SPEECH_ADMIN_PATH)return communityTtsSpeechGrantRoute(request,env,siteId);
     if(pathname===MEDIA_PLAYBACK_STREAM_ADMIN_PATH)return communityMediaPlaybackStreamRoute(request,env,siteId);
     if(pathname===QUIZ_SESSION_ADMIN_PATH)return communityQuizSessionRoute(request,env,siteId);
     if(pathname===POLL_SESSION_ADMIN_PATH)return communityPollSessionRoute(request,env,siteId);

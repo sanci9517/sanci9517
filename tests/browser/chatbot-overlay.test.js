@@ -16,7 +16,7 @@ async function browserFixture(t) {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ["--no-sandbox"] });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 320, height: 200 }, reducedMotion: "reduce" });
-  const errors = [], calls = [], others = [], mediaCalls = [], reportCalls=[];
+  const errors = [], calls = [], others = [], mediaCalls = [], reportCalls=[],ttsClaimCalls=[];
   page.on("pageerror", e => errors.push(e.message));
   // Chromium is real; hardware output, OBS CEF and local speech availability are
   // intentionally mocked. This proves browser orchestration, not audible OBS.
@@ -39,7 +39,7 @@ async function browserFixture(t) {
       async close() {}
     };
   });
-  let handle = async () => ({ status: 200, json: payload([]) }), mediaHandle=async()=>({status:404});
+  let handle = async () => ({ status: 200, json: payload([]) }), mediaHandle=async()=>({status:404}),ttsHandle=async()=>({status:404});
   await page.route("**/*", async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.origin !== origin) { others.push(req.url()); return route.abort(); }
@@ -47,6 +47,7 @@ async function browserFixture(t) {
       calls.push({ method: req.method(), url: req.url(), headers: req.headers() });
       return route.fulfill(await handle(calls.length));
     }
+    if(url.pathname==="/api/public/chatbot-overlay-tts-claim"){ttsClaimCalls.push({url:req.url(),headers:req.headers(),method:req.method(),body:req.postDataJSON()});return route.fulfill(await ttsHandle(ttsClaimCalls.length));}
     if(url.pathname==="/api/public/chatbot-overlay-media-report"){reportCalls.push({url:req.url(),headers:req.headers(),method:req.method(),body:req.postDataJSON()});return route.fulfill({status:204});}
     if(url.pathname==="/api/public/chatbot-overlay-media"){mediaCalls.push({url:req.url(),headers:req.headers(),method:req.method()});return route.fulfill(await mediaHandle(mediaCalls.length));}
     const filename = url.pathname === "/overlay/chatbot" ? "chatbot-overlay.html" : url.pathname.slice(1);
@@ -55,7 +56,7 @@ async function browserFixture(t) {
       headers: filename.endsWith(".html") ? { "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; frame-ancestors 'none'" } : {} });
   });
   const navigate = suffix => page.goto(origin + "/overlay/chatbot" + (suffix ?? "#" + token));
-  return { page, errors, calls, others, mediaCalls,reportCalls,navigate, respond: fn => { handle = fn; },respondMedia:fn=>{mediaHandle=fn;} };
+  return { page, errors, calls, others, mediaCalls,reportCalls,ttsClaimCalls,navigate, respond: fn => { handle = fn; },respondMedia:fn=>{mediaHandle=fn;},respondTts:fn=>{ttsHandle=fn;} };
 }
 const event = (kind, occurredAtMs, expiresAtMs, details) => ({ id: randomUUID(), kind, occurredAtMs, expiresAtMs, ...(details ? { details } : {}) });
 
@@ -359,4 +360,16 @@ test("OBS browser observations are separately ready, native-event driven, exact 
  await poll();await page.locator("#media-obs-state").waitFor({state:"hidden"});await page.clock.runFor(30000);assert.equal(reportCalls.length,3);
  for(const c of reportCalls){assert.equal(c.method,"POST");assert.equal(c.url,origin+"/api/public/chatbot-overlay-media-report");assert.equal(c.headers.authorization,"Bearer "+token);assert.equal(c.headers.cookie,undefined);assert.deepEqual(Object.keys(c.body).sort(),["obsVersion","positionMs","reportNonce","state","transportVersion"]);}
  assert.notEqual(reportCalls[0].body.reportNonce,reportCalls[1].body.reportNonce);assert.deepEqual(errors,[]);assert.deepEqual(others,[]);
+});
+
+
+test("TTS explicit one-shot claim uses only local voice, no repeat, and clears on withdrawal",async t=>{
+ const {page,errors,others,ttsClaimCalls,navigate,respond,respondTts}=await browserFixture(t);await page.clock.install({time:new Date()});const grantId=randomUUID(),q={grantId,grantVersion:1,claimed:false,validForMs:7000};
+ respond(async n=>({status:200,json:{...payload([]),ttsSpeech:n===1?q:n===2?{...q,claimed:true}:null}}));respondTts(async()=>({status:200,json:{ok:true,grantId,grantVersion:1,text:'Saját jóváhagyott minta',locale:'hu-HU',voiceName:'local hu',rate:100,pitch:100,volume:50,validForMs:30000}}));
+ await navigate();await page.waitForFunction(()=>window.__speech.length===1);assert.deepEqual(await page.evaluate(()=>window.__speech),[{text:'Saját jóváhagyott minta',voice:'local hu',volume:0.35}]);assert.equal(ttsClaimCalls.length,1);const c=ttsClaimCalls[0];assert.equal(c.method,'POST');assert.equal(c.headers.authorization,'Bearer '+token);assert.equal(c.headers.cookie,undefined);assert.deepEqual(Object.keys(c.body).sort(),['claimNonce','grantId','grantVersion']);
+ const poll=async()=>{const wait=page.waitForResponse(r=>r.url().endsWith('/api/public/chatbot-overlay'));await page.clock.runFor(3100);await wait;};await poll();assert.equal(ttsClaimCalls.length,1);const before=await page.evaluate(()=>window.__cancels);await poll();await page.waitForFunction(n=>window.__cancels>n,before);await page.clock.runFor(10000);assert.equal(ttsClaimCalls.length,1);assert.deepEqual(errors,[]);assert.deepEqual(others,[]);
+});
+
+test("TTS grant does not claim when muted or only remote voice is available",async t=>{
+ const {page,ttsClaimCalls,navigate,respond}=await browserFixture(t);await page.clock.install({time:new Date()});const q={grantId:randomUUID(),grantVersion:1,claimed:false,validForMs:7000};await page.addInitScript(()=>{window.speechSynthesis.getVoices=()=>[{lang:'hu-HU',name:'remote only',localService:false}];});respond(async n=>({status:200,json:{...payload([],{...defaults,muted:n===1}),ttsSpeech:q}}));await navigate();await page.clock.runFor(10000);assert.equal(ttsClaimCalls.length,0);assert.deepEqual(await page.evaluate(()=>window.__speech),[]);
 });
