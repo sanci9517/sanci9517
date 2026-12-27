@@ -466,10 +466,15 @@ test("0060 recovery atomically pauses previous commands and fences existing time
  assert.deepEqual(await current(f.env),old);assert.deepEqual(f.sqlite.prepare("SELECT * FROM chatbot_configs").get(),before);
  assert.equal((await activateManagedCommands(f.env,SITE,1,1,at+300)).code,"revision_conflict");
  const newCommand=await activate(f,1,2,at+400);assert.equal(newCommand.activationVersion,3);
- assert.equal((await readManagedTimerStatus(f.env,SITE,at+500)).active,false);
+ // The service intentionally anchors simulated timestamps to real elapsed
+ // execution time. Under parallel CI a successful activation may finish
+ // after the next originally fixed fixture tick; keep subsequent reads
+ // strictly after its observed persisted timestamp, without relaxing fences.
+ const afterCommand=Math.max(at+500,newCommand.activatedAtMs+10);
+ assert.equal((await readManagedTimerStatus(f.env,SITE,afterCommand)).active,false);
  assert.equal((await reserveManagedCommandSend(f.env.DB,newCommand,evt(newCommand,101,"302",newCommand.activatedAtMs+1),cmd(newCommand),newCommand.activatedAtMs+2)).ok,false);
- assert.equal((await activateManagedTimers(f.env,SITE,1,1,1,at+600)).code,"revision_conflict");
- const timerActivation=await activateManagedTimers(f.env,SITE,1,3,1,at+700);
+ assert.equal((await activateManagedTimers(f.env,SITE,1,1,1,afterCommand+100)).code,"revision_conflict");
+ const timerActivation=await activateManagedTimers(f.env,SITE,1,3,1,afterCommand+200);
  assert.equal(timerActivation.active,true,JSON.stringify(timerActivation));assert.equal(timerActivation.commandActivationVersion,3);assert.equal(timerActivation.timerActivationVersion,2);
  assert.equal((await due(f,at+60000)).length,1);assert.equal(count(f.calls,"create"),1);
  assert.equal(await confirmManagedTimerSendCurrent(f.env,row,timerRun.reservation,at+800),false);
