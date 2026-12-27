@@ -151,8 +151,10 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const raw=await readBoundedManagedJson(request,2048);
    if(raw===null)return error("INVALID_ORIGIN_OR_JSON",400);
    if(action==="points-leaderboard"){
-    if(!/^\s*\{\s*\}\s*$/u.test(raw))return error("INVALID_REQUEST",400);
-    return await protectedOk(await readManagedPointsLeaderboard(env,siteId,proof!));
+    if(/^\s*\{\s*\}\s*$/u.test(raw))return await protectedOk(await readManagedPointsLeaderboard(env,siteId,proof!));
+    const page=/^\s*\{\s*"afterBalance"\s*:\s*([1-9]\d{0,6})\s*,\s*"afterUserId"\s*:\s*"([1-9]\d{0,31})"\s*\}\s*$/u.exec(raw);
+    if(!page||Number(page[1])>1000000)return error("INVALID_REQUEST",400);
+    return await protectedOk(await readManagedPointsLeaderboard(env,siteId,proof!,false,{balance:Number(page[1]),userId:page[2]}));
    }
    // Match the exact existing first-site client contract. Disallow duplicate
    // fields, caller-owned actor/site, noninteger deltas and unconfirmed writes.

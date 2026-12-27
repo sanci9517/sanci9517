@@ -488,3 +488,33 @@ const lifecycle=new Map();let nextId=0;
  await c.$('tenant-points-adjust').fire('click');assert.equal(c.state.calls.length,count);await c.$('tenant-points-form').fire('submit');assert.equal(c.$('tenant-points-adjust').disabled,false);
  c.state.revoked=true;await c.$('tenant-points-rank').fire('click');assert.equal(c.$('tenant-points-form').hidden,true);assert.equal(c.$('tenant-points-reason').value,'');assert.equal(c.$('tenant-points-results').textContent,'');
 });
+
+test('private leaderboard native pager in first and secondary Creator shells; own cursor, previous, stale and no write',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const allowed=new Set(['admin-chatbot.html','admin-tenant-chatbot.html','admin-chatbot.js','assets/admin-tenant-chatbot.js','admin-chatbot.css','assets/admin-tenant-chatbot.css','admin-chatbot-flow.js','admin-chatbot-flow.css','admin-chatbot-controls.js','admin-chatbot-enhancements.js','admin-chatbot-health.js','admin-chatbot-import.js','admin-chatbot-simulator.js','admin-chatbot-arguments.js','admin-integrations.css','admin-stream-workspace.css','admin-managed-bot-registration.js','assets/admin-action-dialog.css','assets/admin-tenant-home.css']);
+ async function open(secondary){
+  const host=secondary?'https://peer-rank.test':'https://owner-rank.test',page=await browser.newPage({viewport:{width:375,height:900}}),calls=[],p=secondary?2000:1000,rows=Array.from({length:51},(_,i)=>({user_id:String(p+i),balance:100,held:0,available:100}));let stale=false;
+  await page.route('**/*',async route=>{
+   const u=new URL(route.request().url()),path=u.pathname,action=path.split('/').at(-1);assert.equal(u.origin,host);
+   if(path.startsWith('/api/')){
+    if(action==='status')return route.fulfill({json:{ok:true,data:{draftRevision:1,draft:draft('Own draft'),activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[],managedPointsReadAvailable:true,managedBot:{code:'tenant_disconnected'},tenantOAuthRedirectConfigured:false}}});
+    if(action==='points-leaderboard'){assert.equal(route.request().method(),'POST');assert.equal(u.search,'');const body=route.request().postDataJSON();calls.push(body);const data={scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:rows.slice(0,50),hasMore:true};if(Object.keys(body).length){assert.deepEqual(body,{afterBalance:100,afterUserId:String(p+49)});data.entries=stale?[]:rows.slice(50);data.hasMore=false;if(stale)data.cursorStale=true;}return route.fulfill({json:{ok:true,data}});}
+    return route.fulfill({status:404});
+   }
+   const file=path==='/admin/chatbot'?(secondary?'admin-tenant-chatbot.html':'admin-chatbot.html'):path.slice(1);
+   if(!allowed.has(file))return route.fulfill({status:404});
+   return route.fulfill({body:await readFile(new URL(file,base),'utf8'),contentType:file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'text/javascript'});
+  });
+  await page.goto(host+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);
+  if(!secondary)await page.locator('#bot-points-tab').click();
+  return {page,calls,p,rank:page.locator(secondary?'#tenant-points-rank':'#pointsRank'),result:page.locator(secondary?'#tenant-points-results':'#pointsResult'),summary:page.locator(secondary?'#tenant-points-summary':'#pointsResult'),stale:()=>stale=true};
+ }
+ const a=await open(false),b=await open(true);
+ for(const f of [a,b]){
+  await f.rank.click();await f.page.getByRole('button',{name:'Következő ranglistaoldal'}).waitFor();assert.match(await f.result.textContent(),new RegExp(String(f.p+49)));assert.doesNotMatch(await f.result.textContent(),new RegExp('Twitch ID: '+(f.p+50)));
+  await f.page.getByRole('button',{name:'Következő ranglistaoldal'}).click();await f.page.getByRole('button',{name:'Előző ranglistaoldal'}).waitFor();assert.match(await f.result.textContent(),new RegExp('Twitch ID: '+(f.p+50)));assert.doesNotMatch(await f.result.textContent(),new RegExp('Twitch ID: '+f.p+'\\b'));
+  await f.page.getByRole('button',{name:'Előző ranglistaoldal'}).click();await f.page.getByRole('button',{name:'Következő ranglistaoldal'}).waitFor();
+  f.stale();await f.page.getByRole('button',{name:'Következő ranglistaoldal'}).click();await f.page.getByText(/lapozási pont megváltozott/u).waitFor();
+  assert.equal(await f.page.getByRole('button',{name:'Következő ranglistaoldal'}).isVisible(),false);assert.deepEqual(f.calls,[{},{afterBalance:100,afterUserId:String(f.p+49)},{},{afterBalance:100,afterUserId:String(f.p+49)}]);
+ }
+});

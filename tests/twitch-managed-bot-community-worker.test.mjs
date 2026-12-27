@@ -1120,3 +1120,18 @@ test('BR13 receipt capability independently absent even with silent test and sch
  const r=await mf.dispatchFetch(a.origin+'/api/public/chatbot-overlay-test-receipt',{method:'POST',headers:{Authorization:'Bearer '+k.token,Origin:a.origin,'Content-Type':'application/json'},body:JSON.stringify({eventId:id})});assert.equal(r.status,404);
  assert.deepEqual(await rows(db,'SELECT * FROM managed_obs_test_display_receipts'),[]);
 });
+
+test('BR07 private leaderboard paging actual Worker two Creators, tied index cursor, stale and no ledger/provider effect',{skip:!bundle,timeout:60000},async t=>{
+ const outbound=[];const mf=worker(async r=>{outbound.push(r.url);return new Response(null,{status:500});});t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
+ for(const tenant of [a,b])for(let i=1000;i<1052;i++)await db.prepare("INSERT INTO chatbot_loyalty_balances(site_id,platform,user_id,balance,updated_at_ms) VALUES(?,'twitch',?,?,?)").bind(tenant.site,String(i),tenant===a?100:200,1).run();
+ const path='/api/admin/chatbot/points-leaderboard',req=(tenant,body={},opts={})=>mf.dispatchFetch(tenant.origin+path,{method:'POST',headers:{Cookie:'sanci9517_session='+(opts.token??tenant.token),Origin:opts.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'},body:JSON.stringify(body),redirect:'manual'});
+ const before=await rows(db,'SELECT * FROM chatbot_loyalty_balances ORDER BY site_id,user_id');
+ for(const tenant of [a,b]){let r=await req(tenant);assert.equal(r.status,200);let d=(await responseJson(r)).data;assert.equal(d.entries.length,50);assert.equal(d.hasMore,true);assert.equal(d.entries.at(-1).user_id,'1049');assert.equal(d.entries.at(-1).balance,tenant===a?100:200);
+  let page=(await responseJson(await req(tenant,{afterBalance:d.entries.at(-1).balance,afterUserId:'1049'}))).data;assert.deepEqual(page.entries.map(x=>x.user_id),['1050','1051']);assert.equal(page.hasMore,false);assert.equal(page.entries[0].balance,tenant===a?100:200);
+ }
+ assert.equal((await req(a,{afterBalance:100,afterUserId:'1049'},{token:b.token})).status,401);assert.equal((await req(a,{afterBalance:100,afterUserId:'1049'},{origin:b.origin})).status,400);
+ assert.equal((await responseJson(await req(b,{afterBalance:100,afterUserId:'1049'}))).data.cursorStale,true);
+ assert.equal((await req(a,{afterBalance:100,afterUserId:'1049',siteId:b.site})).status,400);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_balances ORDER BY site_id,user_id'),before);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(outbound,[]);
+});

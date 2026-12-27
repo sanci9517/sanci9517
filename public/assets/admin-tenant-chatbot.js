@@ -187,8 +187,9 @@
     }catch(e){clearImport(e.message);syncImport();}
   });
   const pointsPrompt='Írd be a saját munkaterületeden vizsgálandó néző Twitch-azonosítóját.';
+  let rankReadEpoch=0;
   function clearPoints(message=pointsPrompt,clearInput=false){
-    $('tenant-points-results').replaceChildren();$('tenant-points-summary').textContent=message;
+    rankReadEpoch++;    $('tenant-points-results').replaceChildren();$('tenant-points-summary').textContent=message;
     if(clearInput)for(const id of ['tenant-points-user','tenant-points-delta','tenant-points-reason'])$(id).value='';
   }
   function pointAvailability(data){
@@ -1120,19 +1121,28 @@
     catch(e){clearPoints('A pontnapló nem érhető el. Ellenőrizd a jogosultságot és próbáld később újra.');}
     finally{busy=false;sync();}
   });
-  $('tenant-points-rank').addEventListener('click',async()=>{
+  async function loadOwnRankPage(history=[]){
     if(busy||!loaded||state?.managedPointsReadAvailable!==true)return;
-    busy=true;sync();clearPoints('A saját ranglista lekérése…');
+    busy=true;sync();clearPoints('A saját ranglista lekérése…');const epoch=rankReadEpoch,after=history.at(-1);
     try{
-      const data=await api('points-leaderboard',{});
+      const data=await api('points-leaderboard',after?{afterBalance:after.balance,afterUserId:after.userId}:{});
+      if(epoch!==rankReadEpoch||!loaded||state?.managedPointsReadAvailable!==true)return;
+      if(data?.cursorStale===true){clearPoints('A lapozási pont megváltozott. Indítsd újra a ranglistát.');return;}
       if(data?.scope!=='site-community-virtual-ledger'||data.pointsKind!=='sanci_virtual'||typeof data.hasMore!=='boolean'||!Array.isArray(data.entries)||data.entries.length>50||data.hasMore&&data.entries.length!==50||
         !data.entries.every(r=>r&&/^[1-9]\d{0,31}$/.test(r.user_id)&&Number.isSafeInteger(r.balance)&&r.balance>0&&r.balance<=1000000))throw Error('A ranglista nem ellenőrizhető.');
       const card=element('article');card.className='bot-card';
-      card.append(element('strong','Saját virtuális pontok ranglistája (teljes egyenleg szerint)'));
-      data.entries.forEach((r,i)=>card.append(element('p',(i+1)+'. · Twitch ID: '+r.user_id+' · teljes: '+r.balance+' pont · '+pointAvailability(r))));
-      clearPoints(data.entries.length?(data.hasMore?'Az első 50 egyenleg.':'A pozitív egyenlegek rangsora.'):'Nincs pozitív egyenleg.');if(data.entries.length)$('tenant-points-results').append(card);
-    }catch{clearPoints('A ranglista nem érhető el.');}finally{busy=false;sync();}
-  });
+      card.append(element('strong','Saját virtuális pontok ranglistája (teljes egyenleg szerint) · '+(history.length+1)+'. oldal'));
+      data.entries.forEach((r,i)=>card.append(element('p',(history.length*50+i+1)+'. · Twitch ID: '+r.user_id+' · teljes: '+r.balance+' pont · '+pointAvailability(r))));
+      const nav=element('div');nav.className='bot-actions';
+      const link=(text,fn)=>{const btn=element('button',text);btn.type='button';btn.addEventListener('click',()=>{if(card.isConnected&&!busy&&loaded&&state?.managedPointsReadAvailable===true)fn();});nav.append(btn);};
+      if(history.length)link('Előző ranglistaoldal',()=>loadOwnRankPage(history.slice(0,-1)));
+      if(data.hasMore){const last=data.entries.at(-1);link('Következő ranglistaoldal',()=>loadOwnRankPage([...history,{balance:last.balance,userId:last.user_id}]));}
+      if(nav.children.length)card.append(nav);
+      clearPoints(data.entries.length?(history.length?'A következő egyenlegek rangsora (élő egyenlegek, lapozás közben változhat).':data.hasMore?'Az első 50 egyenleg.':'A pozitív egyenlegek rangsora.'):'Nincs pozitív egyenleg.');
+      if(data.entries.length||history.length)$('tenant-points-results').append(card);
+    }catch{if(epoch===rankReadEpoch)clearPoints('A ranglista nem érhető el.');}finally{busy=false;sync();}
+  }
+  $('tenant-points-rank').addEventListener('click',()=>loadOwnRankPage());
   $('tenant-points-adjust').addEventListener('click',async()=>{
     if(busy||!loaded||state?.managedPointsReadAvailable!==true||pointsAdjustLocked)return;
     const userId=$('tenant-points-user').value,delta=Number($('tenant-points-delta').value),reason=$('tenant-points-reason').value.trim();

@@ -160,3 +160,21 @@ test('canonical total, outstanding holds and available points remain exact acros
  f.setRace(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='a'").run(A),true);
  const denied=await f.call(A,'a');assert.equal(denied.status,403);assert.doesNotMatch(await denied.text(),/available|held/);
 });
+
+test('private leaderboard seeks bounded tie and lower-balance pages; exact own anchor, live stale cursor and no peer or writes',async t=>{
+ const f=await fixture(t);const insert=f.db.prepare('INSERT INTO chatbot_loyalty_balances(site_id,platform,user_id,balance,updated_at_ms) VALUES(?,?,?,?,?)');
+ for(let i=1000;i<1112;i++){insert.run(A,'twitch',String(i),i<1060?100:10,1);insert.run(B,'twitch',String(i),i<1060?200:20,1);}
+ const before=f.snapshot();
+ const first=(await (await f.call(A,'a',{},ranked)).json()).data;assert.equal(first.entries.length,50);assert.equal(first.hasMore,true);assert.equal(first.entries[0].user_id,'1000');assert.equal(first.entries[49].user_id,'1049');
+ const body=(d)=>({afterBalance:d.entries.at(-1).balance,afterUserId:d.entries.at(-1).user_id});
+ const second=(await (await f.call(A,'a',body(first),ranked)).json()).data;assert.equal(second.entries.length,50);assert.equal(second.entries[0].user_id,'1050');assert.equal(second.entries[10].user_id,'12345');
+ const third=(await (await f.call(A,'a',body(second),ranked)).json()).data;assert.equal(third.entries.length,13);assert.equal(third.hasMore,false);
+ const expected=f.db.prepare("SELECT user_id,balance FROM chatbot_loyalty_balances WHERE site_id=? AND platform='twitch' AND balance>0 ORDER BY balance DESC,user_id ASC").all(A).map(x=>[x.user_id,x.balance]);assert.deepEqual([...first.entries,...second.entries,...third.entries].map(x=>[x.user_id,x.balance]),expected);
+ const peer=(await (await f.call(B,'b',body(first),ranked)).json()).data;assert.equal(peer.cursorStale,true);assert.deepEqual(peer.entries,[]);
+ for(const b of [{afterBalance:0,afterUserId:'1049'},{afterBalance:100,afterUserId:'01049'},{...body(first),siteId:B},{afterBalance:1.2,afterUserId:'1049'},'{"afterBalance":100,"afterBalance":200,"afterUserId":"1049"}'])assert.equal((await f.call(A,'a',b,ranked)).status,400);
+ assert.equal((await f.call(A,'b',body(first),ranked)).status,401);assert.equal((await f.call(A,'a',body(first),{...ranked,query:'?siteId='+B})).status,403);
+ assert.deepEqual(f.snapshot(),before);
+ const plan=f.privateQueries.find(x=>x.sql.includes('UNION ALL'));assert.ok(plan);const explain=f.db.prepare('EXPLAIN QUERY PLAN '+plan.sql).all(...plan.args).map(x=>x.detail).join('\n');assert.match(explain,/chatbot_loyalty_leaderboard.*balance=\?/);assert.match(explain,/chatbot_loyalty_leaderboard.*balance</);
+ f.db.prepare('UPDATE chatbot_loyalty_balances SET balance=99 WHERE site_id=? AND platform=? AND user_id=?').run(A,'twitch','1049');
+ const stale=(await (await f.call(A,'a',body(first),ranked)).json()).data;assert.equal(stale.cursorStale,true);assert.deepEqual(stale.entries,[]);
+});

@@ -318,16 +318,26 @@ export async function readManagedPointsAccount(env:Env,siteId:string,userId:stri
 
 /** Explicit manager-only leaderboard of the canonical virtual ledger. One
  * bounded indexed query, never a provider viewer directory or watch metric. */
-export async function readManagedPointsLeaderboard(env:Env,siteId:string,actor:DraftActor,legacyFirstSite=false){
+export type ManagedPointsLeaderboardCursor={balance:number;userId:string};
+export async function readManagedPointsLeaderboard(env:Env,siteId:string,actor:DraftActor,legacyFirstSite=false,cursor?:ManagedPointsLeaderboardCursor){
  const gate=draftAuthorization(env,siteId,actor,Date.now());
- if(!(managedPointsReadAvailable(env,siteId)||legacyFirstSite&&siteId===DEFAULT_SITE_ID)||!gate||!actor)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ if(!(managedPointsReadAvailable(env,siteId)||legacyFirstSite&&siteId===DEFAULT_SITE_ID)||!gate||!actor||cursor&&(!validManagedPointsViewerId(cursor.userId)||!pointBalance(cursor.balance)||cursor.balance<=0))throw Error("CHATBOT_MANAGED_POINTS_DENIED");
  const withHolds=await hasCostHolds(env);
- const row=await env.DB.prepare(`SELECT (SELECT json_group_array(json_object('user_id',r.user_id,'balance',r.balance,'held',
+ // The tie and lower-balance branches each seek the existing compound index
+ // and are independently bounded before the final 51-row merge. No OFFSET,
+ // no unbounded rank scan, no user ID in the URL or provider lookup.
+ const candidates=cursor?`SELECT user_id,balance FROM (
+   SELECT * FROM (SELECT b.user_id,b.balance FROM chatbot_loyalty_balances b WHERE b.site_id=s.id AND b.platform='twitch' AND b.balance=? AND b.user_id>? ORDER BY b.balance DESC,b.user_id ASC LIMIT 51)
+   UNION ALL SELECT * FROM (SELECT b.user_id,b.balance FROM chatbot_loyalty_balances b WHERE b.site_id=s.id AND b.platform='twitch' AND b.balance>0 AND b.balance<? ORDER BY b.balance DESC,b.user_id ASC LIMIT 51)
+ ) ORDER BY balance DESC,user_id ASC LIMIT 51`:"SELECT b.user_id,b.balance FROM chatbot_loyalty_balances b WHERE b.site_id=s.id AND b.platform='twitch' AND b.balance>0 ORDER BY b.balance DESC,b.user_id ASC LIMIT 51";
+ const anchor=cursor?"EXISTS(SELECT 1 FROM chatbot_loyalty_balances cb WHERE cb.site_id=s.id AND cb.platform='twitch' AND cb.user_id=? AND cb.balance=?)":"1";
+ const args=cursor?[cursor.userId,cursor.balance,cursor.balance,cursor.userId,cursor.balance]:[];
+ const row=await env.DB.prepare(`SELECT (${anchor}) cursor_valid,(SELECT json_group_array(json_object('user_id',r.user_id,'balance',r.balance,'held',
    ${withHolds?"(SELECT COALESCE(sum(h.cost),0) FROM twitch_managed_chatbot_cost_holds h WHERE h.site_id=s.id AND h.user_id=r.user_id AND h.state IN ('held','review_required'))":"0"}))
-   FROM (SELECT b.user_id,b.balance FROM chatbot_loyalty_balances b WHERE b.site_id=s.id AND b.platform='twitch' AND b.balance>0
-     ORDER BY b.balance DESC,b.user_id ASC LIMIT 51) r) AS entries_json FROM sites s
-   WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(siteId,...gate.args).first<{entries_json:string}>();
+   FROM (${candidates}) r) AS entries_json FROM sites s
+   WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(...args,siteId,...gate.args).first<{entries_json:string;cursor_valid:number}>();
  if(!row)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ if(cursor&&row.cursor_valid!==1)return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,entries:[],hasMore:false,cursorStale:true as const};
  if(typeof row.entries_json!=="string"||row.entries_json.length>12288)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
  let entries:unknown;try{entries=JSON.parse(row.entries_json);}catch{throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
  if(!Array.isArray(entries)||entries.length>51||!entries.every(x=>record(x)&&Object.keys(x).length===3&&(validManagedPointsViewerId(x.user_id)||legacyFirstSite&&typeof x.user_id==="string"&&/^\d{1,32}$/.test(x.user_id))&&pointBalance(x.balance)&&x.balance>0&&pointBalance(x.held)&&x.held<=x.balance))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
