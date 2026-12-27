@@ -6,7 +6,7 @@ const originalFetch = globalThis.fetch;
 const ctx = { clientId: "client-test", accessToken: "owner-token", broadcasterId: "123" };
 const old = { active: true, id: "old-ext", version: "1.0.0", name: "Old", private: "discard" };
 const replacement = { id: "new-ext", version: "2.0.0", name: "New", can_activate: true, type: ["panel", "component"], private: "discard" };
-const full = { panel: { "1": old, "2": { active: false }, "3": { active: false } }, overlay: { "1": { active: false } }, component: { "1": { active: false }, "2": { active: false } } };
+const full = { panel: { "1": old, "2": { active: false }, "3": { active: false } }, overlay: { "1": { active: false } }, component: { "1": { active: false }, "2": { active: false }, "3": { active: false } } };
 const change = { kind: "panel", slot: 1, expected: { id: "old-ext", version: "1.0.0" }, operation: { type: "replace", id: "new-ext", version: "2.0.0" } };
 const deactivate = { ...change, operation: { type: "deactivate" } };
 const err = value => ({ message: `TWITCH_USER_EXTRAS_${value}` });
@@ -27,14 +27,15 @@ test("owner extension reads omit user_id, use the user token and project exact d
   };
   assert.deepEqual(await readTwitchInstalledExtensions(ctx), { items: [{ id: "new-ext", version: "2.0.0", name: "New", canActivate: true, types: ["panel", "component"] }] });
   const { slots } = await readTwitchActiveExtensions(ctx);
-  assert.equal(slots.length, 6);
+  assert.equal(slots.length, 7);
   assert.deepEqual(slots[0], { kind: "panel", slot: 1, active: true, id: "old-ext", version: "1.0.0", name: "Old" });
   assert.deepEqual(slots[5], { kind: "component", slot: 2, active: false });
+  assert.deepEqual(slots[6], { kind: "component", slot: 3, active: false });
   for (const bad of [{ data: [replacement, replacement] }, { data: [{ ...replacement, type: ["another"] }] }, { data: [{ ...replacement, can_activate: "true" }] }]) {
     globalThis.fetch = async () => Response.json(bad);
     await assert.rejects(readTwitchInstalledExtensions(ctx), err("INVALID_RESPONSE"));
   }
-  for (const bad of [{ data: {} }, { data: { panel: { "4": { active: false } } } }, { data: { component: { "1": old } } }, { data: { panel: { "1": { active: "false" } } } }]) {
+  for (const bad of [{ data: {} }, { data: { panel: { "4": { active: false } } } }, { data: { component: { "1": old } } }, { data: { component: { "4": { active: false } } } }, { data: { panel: { "1": { active: "false" } } } }]) {
     globalThis.fetch = async () => Response.json(bad);
     await assert.rejects(readTwitchActiveExtensions(ctx), err("INVALID_RESPONSE"));
   }
@@ -52,18 +53,18 @@ test("extension update mutates exactly one known active slot, verifies installed
   t.after(() => globalThis.fetch = originalFetch);
   let calls = [];
   const component = { ...old, x: 0, y: 1 };
-  const state = { ...full, panel: { ...full.panel, "1": { active: false } }, component: { ...full.component, "2": component } };
+  const state = { ...full, panel: { ...full.panel, "1": { active: false } }, component: { ...full.component, "3": component } };
   globalThis.fetch = async (target, init) => {
     const url = new URL(target);
     calls.push(`${init.method} ${url.pathname}`);
     assert.equal(url.search, "");
     assert.equal(init.redirect, "manual");
     if (init.method === "GET") return Response.json({ data: url.pathname.endsWith("/list") ? [replacement] : state });
-    assert.deepEqual(JSON.parse(init.body), { data: { component: { "2": { active: true, id: "new-ext", version: "2.0.0", x: 0, y: 1 } } } });
-    return Response.json({ data: { component: { "2": { active: true, id: "new-ext", version: "2.0.0", name: "New", x: 0, y: 1 } } } });
+    assert.deepEqual(JSON.parse(init.body), { data: { component: { "3": { active: true, id: "new-ext", version: "2.0.0", x: 0, y: 1 } } } });
+    return Response.json({ data: { component: { "3": { active: true, id: "new-ext", version: "2.0.0", name: "New", x: 0, y: 1 } } } });
   };
-  const update = { ...change, kind: "component", slot: 2, expected: { ...change.expected, x: 0, y: 1 } };
-  assert.deepEqual(await updateTwitchUserExtension({ ...ctx, update }), { updated: true, slot: { active: true, kind: "component", slot: 2, id: "new-ext", version: "2.0.0", name: "New", x: 0, y: 1 } });
+  const update = { ...change, kind: "component", slot: 3, expected: { ...change.expected, x: 0, y: 1 } };
+  assert.deepEqual(await updateTwitchUserExtension({ ...ctx, update }), { updated: true, slot: { active: true, kind: "component", slot: 3, id: "new-ext", version: "2.0.0", name: "New", x: 0, y: 1 } });
   assert.deepEqual(calls, ["GET /helix/users/extensions", "GET /helix/users/extensions/list", "PUT /helix/users/extensions"]);
   calls = [];
   globalThis.fetch = async (target, init) => {

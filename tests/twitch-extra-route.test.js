@@ -755,7 +755,7 @@ test("advanced media and app diagnostics are own-channel, own-host and per-hop g
     if(url.pathname==="/helix/videos")return Response.json({data:[{id:"23456",user_id:peerId,type:"archive"}]});
     if(url.pathname==="/helix/users/extensions"&&init.method==="GET"){
       if(mode==="demote-extension")f.db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-other' AND user_id='outsider'");
-      return Response.json({data:{panel:{"1":{active:true,id:"old-ext",version:"1",name:"Old"},"2":{active:false},"3":{active:false}},overlay:{"1":{active:false}},component:{"1":{active:false},"2":{active:false}}}});
+      return Response.json({data:{panel:{"1":{active:true,id:"old-ext",version:"1",name:"Old"},"2":{active:false},"3":{active:false}},overlay:{"1":{active:false}},component:{"1":{active:false},"2":{active:false},"3":{active:false}}}});
     }
     throw Error("Unexpected or unfenced provider hop: "+url.pathname);
   };

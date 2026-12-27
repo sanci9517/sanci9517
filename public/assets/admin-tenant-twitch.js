@@ -307,7 +307,8 @@
   const communityId=value=>typeof value==='string'&&/^[a-zA-Z0-9._:-]{1,128}$/u.test(value);
   function hypeRecordCard(host,label,value){if(value===null)return;if(!value||!validCount(value.level)||!validCount(value.total)||!communityDate(value.achievedAt))invalid();card(host,label,['Szint: '+count(value.level),'Összes pont: '+count(value.total),date(value.achievedAt)]);}
   const extensionTypes={panel:'Panel',overlay:'Overlay',component:'Komponens',mobile:'Mobil'};
-  const extensionSlots={panel:3,overlay:1,component:2};
+  const extensionSlots={panel:3,overlay:1,component:3};
+  const totalExtensionSlots=Object.values(extensionSlots).reduce((sum,limit)=>sum+limit,0);
   const extensionId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/u.test(v);
   const extensionVersion=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/u.test(v);
   const extensionName=v=>typeof v==='string'&&v.trim().length>0&&v.length<=512&&!/[\u0000-\u001f\u007f]/u.test(v);
@@ -488,7 +489,7 @@
         listPage(host,items,100,false,item=>card(host,item.name,['Verzió: '+item.version,item.types.map(type=>extensionTypes[type]).join(' · '),item.canActivate?'Aktiválható a Twitch szerint':'Nem jelölt aktiválhatónak']),500);break;
       }
       case 'active-extensions':{
-        const slots=data?.slots,seen=new Set();if(!Array.isArray(slots)||!slots.length||slots.length>6)invalid();
+        const slots=data?.slots,seen=new Set();if(!Array.isArray(slots)||!slots.length||slots.length>totalExtensionSlots)invalid();
         for(const slot of slots){
           if(!slot||!Object.hasOwn(extensionSlots,slot.kind)||!intBetween(slot.slot,1,extensionSlots[slot.kind])||typeof slot.active!=='boolean'||seen.has(slot.kind+':'+slot.slot))invalid();
           seen.add(slot.kind+':'+slot.slot);
@@ -497,7 +498,7 @@
           if(!extensionId(slot.id)||!extensionVersion(slot.version)||!extensionName(slot.name)||slot.kind==='component'&&(!intBetween(slot.x,0,2147483647)||!intBetween(slot.y,0,2147483647)))invalid();
           card(host,label,[slot.name,'Aktívként látható · '+slot.version,...(slot.kind==='component'?['Pozíció: '+count(slot.x)+' × '+count(slot.y)]:[])]);
         }
-        if(slots.length<6)host.append(node('p','A nem listázott helyek állapota nem igazolható.','note'));
+        if(slots.length<totalExtensionSlots)host.append(node('p','A nem listázott helyek állapota nem igazolható.','note'));
         break;
       }
       case 'guest-star-settings':{
@@ -1403,7 +1404,7 @@
   function extensionScopeAllowed(){return hasScope(verifiedRecord?.scopes||[],extensionWriteScopes);}
   function guestScopeAllowed(){return hasScope(verifiedRecord?.scopes||[],[guestWriteScope]);}
   function activeChoice(){if(!writeFresh('active-extensions')||!extensionScopeAllowed())return null;const rows=nativeWriteSnapshots['active-extensions'].value;return rows.find(r=>r.active&&r.kind+':'+r.slot===$('extension-write-slot').value)||null;}
-  function replacementChoices(slot){if(!slot||!writeFresh('installed-extensions')||!writeFresh('active-extensions'))return [];const active=nativeWriteSnapshots['active-extensions'].value,allVisible=active.length===6&&active.every(s=>s.active);
+  function replacementChoices(slot){if(!slot||!writeFresh('installed-extensions')||!writeFresh('active-extensions'))return [];const active=nativeWriteSnapshots['active-extensions'].value,allVisible=active.length===totalExtensionSlots&&active.every(s=>s.active);
     return nativeWriteSnapshots['installed-extensions'].value.filter(r=>r.canActivate&&r.types.includes(slot.kind)&&(r.id===slot.id?r.version!==slot.version:allVisible)&&!active.some(s=>s.active&&s.id===r.id&&(s.kind!==slot.kind||s.slot!==slot.slot)));
   }
   function replacementChoice(slot){return replacementChoices(slot).find(r=>r.id+':'+r.version===$('extension-write-replacement').value)||null;}
@@ -1424,7 +1425,7 @@
   function prepareExtensionWrite(){if(!nativeWriteEnabled)return;
     const slots=writeFresh('active-extensions')?nativeWriteSnapshots['active-extensions'].value:[];
     optionsFor('extension-write-slot','Válassz igazolt aktív helyet',slots.filter(r=>r.active).map(r=>[r.kind+':'+r.slot,extensionTypes[r.kind]+' · '+r.slot+'. hely · '+r.name+' · '+r.version]));updateReplacementOptions();
-    setState('extension-write-state',!extensionScopeAllowed()?'Hiányzó Twitch-írási engedély: '+extensionWriteScopes.join(' vagy '):!slots.some(r=>r.active)?'Nincs igazolt aktív hely; új lekérés szükséges.':!writeFresh('installed-extensions')?'Aktív hely igazolt; csere előtt kérj telepített bővítményadatokat.':slots.length!==6||!slots.every(s=>s.active)?'Nem minden hely látható aktívként; egy másik bővítményre csere nem biztonságos. Azonos azonosító új verziója lehet választható.':'Válassz igazolt aktív helyet. Minden módosításhoz külön megerősítés kell.');
+    setState('extension-write-state',!extensionScopeAllowed()?'Hiányzó Twitch-írási engedély: '+extensionWriteScopes.join(' vagy '):!slots.some(r=>r.active)?'Nincs igazolt aktív hely; új lekérés szükséges.':!writeFresh('installed-extensions')?'Aktív hely igazolt; csere előtt kérj telepített bővítményadatokat.':slots.length!==totalExtensionSlots||!slots.every(s=>s.active)?'Nem minden hely látható aktívként; egy másik bővítményre csere nem biztonságos. Azonos azonosító új verziója lehet választható.':'Válassz igazolt aktív helyet. Minden módosításhoz külön megerősítés kell.');
   }
   function prepareNativeWrite(key,data){if(!nativeWriteEnabled||!verifiedRecord||!connected(verifiedRecord))return;let value;
     switch(key){

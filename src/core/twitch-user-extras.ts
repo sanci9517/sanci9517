@@ -10,7 +10,8 @@ const CREDENTIAL = /^[A-Za-z0-9_.-]{1,2048}$/u;
 const EXT_ID = /^[A-Za-z0-9_-]{1,128}$/u;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/u;
 const CONTROL = /[\u0000-\u001f\u007f]/u;
-const SLOT_LIMITS = { panel: 3, overlay: 1, component: 2 } as const;
+const SLOT_LIMITS = { panel: 3, overlay: 1, component: 3 } as const;
+const TOTAL_EXTENSION_SLOTS = Object.values(SLOT_LIMITS).reduce((sum, limit) => sum + limit, 0);
 const KINDS = ["panel", "overlay", "component"] as const;
 const INSTALL_TYPES = ["panel", "overlay", "component", "mobile"] as const;
 const PREFIX = "TWITCH_USER_EXTRAS_";
@@ -165,8 +166,8 @@ export async function updateTwitchUserExtension(input: Context & { update: unkno
       // otherwise silently displace that hidden slot. Changing the visible
       // current ID's version does not introduce a new duplicate identity.
       const safeCoverage=input.strictTenantReplacement
-        ? operation.id===current.id || rows.length===6&&rows.every(row=>row.active)
-        : rows.length===6;
+        ? operation.id===current.id || rows.length===TOTAL_EXTENSION_SLOTS&&rows.every(row=>row.active)
+        : rows.length===TOTAL_EXTENSION_SLOTS;
       return safeCoverage&&!rows.some(row=>row.active&&row.id===operation.id&&(row.kind!==k||row.slot!==slot));
     };
     if (!installed?.canActivate || !installed.types.includes(k) || !replacementAvailable(slots)) throw error("CONFLICT");

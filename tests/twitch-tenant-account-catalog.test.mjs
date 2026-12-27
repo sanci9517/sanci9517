@@ -37,7 +37,7 @@ async function fixture(t){
  }
  const calls=[],blocks={'100':false,'101':true},videos=Object.fromEntries(['100','101'].map(ch=>[ch,{id:'7001',user_id:ch,title:'VOD '+ch+' <img src=x>',created_at:'2025-01-02T03:04:05Z',view_count:12,thumbnail_url:'https://static-cdn.jtvnw.net/test.jpg',type:'archive',duration:'1h2m3s'}])),colors={'100':'#0000FF','101':'#008000'},descriptions={'100':'A <img src=x>','101':'B description'};let readHook,writeHook,auditHook,epochHook,mode='ok',expectedChannel='101',sessionCounter=0,native=false;
  const nativeState=Object.fromEntries(['100','101'].map(ch=>[ch,{
-  slots:{panel:{'1':{active:true,id:'same-extension',version:'1.0',name:'Name '+ch},'2':{active:false},'3':{active:false}},overlay:{'1':{active:false}},component:{'1':{active:true,id:'same-component',version:'1.0',name:'Component '+ch,x:12,y:34},'2':{active:false}}},
+  slots:{panel:{'1':{active:true,id:'same-extension',version:'1.0',name:'Name '+ch},'2':{active:false},'3':{active:false}},overlay:{'1':{active:false}},component:{'1':{active:true,id:'same-component',version:'1.0',name:'Component '+ch,x:12,y:34},'2':{active:false},'3':{active:false}}},
   settings:{is_moderator_send_live_enabled:ch==='100',slot_count:4,is_browser_source_audio_enabled:ch==='101',group_layout:'TILED',browser_source_token:'PRIVATE_BROWSER_SOURCE'},session:'same-session'
  }]));
  const powerRows=Object.fromEntries(['100','101'].map(ch=>[ch,[powerProvider(ch,'same-power','Power '+ch),powerProvider(ch,'external-power','External '+ch)]]));
@@ -322,10 +322,12 @@ test('native write input, stage, scope and tenant denials occur before Helix; fr
  f.mode('foreign-host');await result(await nativeWrite(f,'guest-star-update',end),502,'TWITCH_EXTRA_INVALID_RESPONSE');f.mode('ok');
  f.nativeState['101'].session=null;await result(await nativeWrite(f,'guest-star-update',end),409,'TWITCH_EXTRA_CONFLICT');f.nativeState['101'].session='same-session';
  assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
- // Different-ID replacement is available only with all six slots visibly active,
+ // Different-ID replacement is available only with all seven slots visibly active,
  // no occurrence of that ID anywhere else, and the fresh exact target snapshot.
  const slots=f.nativeState['101'].slots;
  for(const [kind,group] of Object.entries(slots))for(const [slot,row] of Object.entries(group))if(!row.active)group[slot]={active:true,id:kind+'-'+slot,version:'1.0',name:'visible',...(kind==='component'?{x:0,y:0}:{})};
+ const third=slots.component['3'];delete slots.component['3'];await result(await nativeWrite(f,'extension-update',nativeExtension({type:'replace',id:'different-id',version:'2.0'})),409,'TWITCH_EXTRA_CONFLICT');slots.component['3']=third;
+ slots.component['3'].id='different-id';await result(await nativeWrite(f,'extension-update',nativeExtension({type:'replace',id:'different-id',version:'2.0'})),409,'TWITCH_EXTRA_CONFLICT');slots.component['3'].id='component-3';
  slots.panel['2'].id='different-id';await result(await nativeWrite(f,'extension-update',nativeExtension({type:'replace',id:'different-id',version:'2.0'})),409,'TWITCH_EXTRA_CONFLICT');slots.panel['2'].id='panel-2';
  // A competing change between installed-list and PUT is detected by the
  // additional exact active-slot pre-read; Helix itself has no conditional PUT.

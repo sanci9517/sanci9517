@@ -959,3 +959,32 @@ test('INT-011 actual bundled Worker app authorization diagnostic: exact local in
  revoke=true;assert.equal((await request(b)).status,403);assert.deepEqual(reads,[a.channel,b.channel]);assert.deepEqual(unexpected,[]);
  assert.deepEqual(await rows(db,'SELECT site_id,scopes_json,status FROM site_twitch_connections ORDER BY site_id'),before);
 });
+
+test('INT-011 actual bundled Worker third component slot: exact visible owner and seven-slot replacement fence',{skip:!bundle,timeout:60000},async t=>{
+ const scoped=tenants.map(x=>({...x,scopes:['channel:bot','channel:manage:extensions']})),[a,b]=scoped;
+ const slots=Object.fromEntries(scoped.map(x=>[x.channel,Object.fromEntries(Object.entries({panel:3,overlay:1,component:3}).map(([kind,n])=>[kind,Object.fromEntries(Array.from({length:n},(_,i)=>[String(i+1),{active:true,id:kind+'-'+(i+1),version:'1',name:x.suffix+' '+kind+' '+(i+1),...(kind==='component'?{x:i,y:i+1}:{})}]))]))]));
+ const effects=[],unexpected=[];let db;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization'),tenant=scoped.find(t=>'Bearer tenant_access_'+t.suffix===auth||'OAuth tenant_access_'+t.suffix===auth);
+  if(tenant&&u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET')return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:tenant.scopes,expires_in:7200});
+  if(tenant&&u.origin==='https://api.twitch.tv'&&u.pathname.startsWith('/helix/users/extensions')){
+   assert.equal(u.search,'');const state=slots[tenant.channel];
+   if(u.pathname.endsWith('/list'))return Response.json({data:[{id:'new-component',version:'2',name:'New',can_activate:true,type:['component']}]});
+   if(request.method==='GET')return Response.json({data:state});
+   assert.equal(request.method,'PUT');const payload=await request.json();assert.deepEqual(payload,{data:{component:{'3':{active:true,id:'new-component',version:'2',x:2,y:3}}}});
+   effects.push(tenant.channel);state.component['3']={...payload.data.component['3'],name:tenant.suffix+' new'};return Response.json({data:state});
+  }
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_TENANT_MANAGEMENT_READ_READY:'enabled',TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'enabled',TWITCH_TENANT_MANAGEMENT_WRITE_READY:'enabled',TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,scoped);
+ await execute(db,"ALTER TABLE site_twitch_connections ADD COLUMN connected_by_user_id TEXT;\nALTER TABLE site_twitch_connections ADD COLUMN refresh_lock_until TEXT;\nCREATE TABLE IF NOT EXISTS audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);");
+ for(const tenant of scoped)await db.prepare("UPDATE site_twitch_connections SET connected_by_user_id=? WHERE site_id=?").bind('admin-'+tenant.suffix,tenant.site).run();
+ const request=(tenant,body,token=tenant.token)=>mf.dispatchFetch(tenant.origin+'/api/integrations/twitch/'+(body?'extension-update':'extension-read?kind=active'),{method:body?'POST':'GET',headers:{Cookie:'sanci9517_session='+token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),redirect:'manual'});
+ const change=tenant=>({action:'update-extension',confirmed:true,expectedBroadcasterId:tenant.channel,update:{kind:'component',slot:3,expected:{id:'component-3',version:'1',x:2,y:3},operation:{type:'replace',id:'new-component',version:'2'}}});
+ for(const tenant of scoped){const read=(await responseJson(await request(tenant),200)).data;assert.equal(read.slots.length,7);assert.equal(read.slots.at(-1).name,tenant.suffix+' component 3');}
+ assert.equal((await request(b,change(b),a.token)).status,401);
+ const other=slots[b.channel].component['2'];delete slots[b.channel].component['2'];assert.equal((await request(b,change(b))).status,409);assert.equal(effects.length,0);slots[b.channel].component['2']=other;
+ assert.deepEqual((await responseJson(await request(a,change(a)),200)).data,{ok:true});assert.equal(slots[b.channel].component['3'].id,'component-3');
+ assert.equal((await request(a,change(a))).status,409);assert.deepEqual((await responseJson(await request(b,change(b)),200)).data,{ok:true});assert.deepEqual(effects,[a.channel,b.channel]);assert.deepEqual(unexpected,[]);
+});
