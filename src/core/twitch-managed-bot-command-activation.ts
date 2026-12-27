@@ -100,7 +100,7 @@ async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revi
   }else if(welcome)welcomeRule=welcome;
  }}
  for(const c of compiled.commands.commands){const reasons=managedCommandFlowTarget(c,commandFlows)?[]:commandReasons(c,d.loyalty.enabled&&managedLoyaltyReady(env),costCommands);const queue=c.enabled?managedCommunityQueueTarget(c):null;
-  if(queue&&(compiled.commands.prefix!=="!"||queue.channelId!==r.channelUserId||!await managedCommunityQueueReady(env,r.siteId,queue.channelId,queue.roundId,now,queue.operation)))reasons.push("community_queue_not_ready");
+  if(queue&&(compiled.commands.prefix!=="!"||queue.channelId!==r.channelUserId||!await managedCommunityQueueReady(env,r.siteId,queue.channelId,queue.roundId,now,queue.operation,queue.kind)))reasons.push("community_queue_not_ready");
   if(c.enabled&&c.counterMutation&&(!namedCounterMutationFlag(env,r.siteId)||!await readCounterMutationProof(env,r.siteId,r.channelUserId,c)))reasons.push("named_counter_mutation_not_ready");
   if(c.enabled&&c.followAgeDisclosure&&!await selfFollowAgeLocalReady(env,r.siteId,r.channelUserId,r.channelConnectionId,now))reasons.push("self_followage_scope_not_ready");
   if(c.enabled&&c.counterBinding&&(!namedCounterCommandReady(env,r.siteId)||!await readNamedCounterCommandEvidence(env,r.siteId,c)))reasons.push("named_counter_not_ready");
@@ -330,7 +330,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   if(deleteActor&&(!managedModerationDeleteAllowed(env,siteId)||verifiedEpoch.channelGeneration!==r.channelGeneration||verifiedEpoch.operatorGeneration!==r.operatorGeneration))return status("unsupported_draft",d,previous);
   if(inspected.costCommands&&(!await managedCostCommandsReady(env)||verifiedEpoch.channelGeneration!==r.channelGeneration||verifiedEpoch.operatorGeneration!==r.operatorGeneration))return status("unsupported_draft",d,previous);
   if(inspected.viewerRewards&&!await managedViewerRewardsReady(env))return status("unsupported_draft",d,previous);
-  for(const c of config.commands){const target=c.enabled?managedCommunityQueueTarget(c):null;if(target&&!await managedCommunityQueueReady(env,siteId,target.channelId,target.roundId,at,target.operation))return status("unsupported_draft",d,previous);}
+  for(const c of config.commands){const target=c.enabled?managedCommunityQueueTarget(c):null;if(target&&!await managedCommunityQueueReady(env,siteId,target.channelId,target.roundId,at,target.operation,target.kind))return status("unsupported_draft",d,previous);}
   const authorization=adminFence(env,siteId,actor,at),newVersion=expectedActivationVersion+1;
   const insert=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms)
    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${EXACT_CURRENT_PAIR}) AND ${LIVE_REGISTRATION_CHECK}
@@ -506,8 +506,8 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
   if(needsFollowAge?(!selfFollowAgeEvidenceValid(followAgeEvidence,r.siteId,r.channelUserId,r.userId,r.messageId,a.registration.channelConnectionId)||!await followAgeEvidence.stillCurrent()):followAgeEvidence!==undefined)return false;
   const followAgeFence=needsFollowAge?{sql:" AND EXISTS(SELECT 1 FROM site_twitch_connections tf WHERE tf.site_id=? AND tf.id=? AND tf.broadcaster_id=? AND tf.status='connected' AND tf.refresh_lock_token IS NULL AND json_valid(tf.scopes_json) AND EXISTS(SELECT 1 FROM json_each(tf.scopes_json) WHERE value='moderator:read:followers'))",args:[r.siteId,a.registration.channelConnectionId,r.channelUserId]}:{sql:"",args:[]};
   const queue=command?managedCommunityQueueTarget(command):null;
-  if(queue?(queue.operation!=="position"||!queueProof||queueProof.operation!=="position"||!paidEnv||paidEnv.DB!==db||!managedCommunityQueueFlag(paidEnv)||!managedTenantRuntimeAllowed(paidEnv,r.siteId)||!managedCommandBindingMatches(paidEnv,a.registration)||
-     queueProof.siteId!==r.siteId||queueProof.channelId!==r.channelUserId||queue.channelId!==r.channelUserId||queueProof.userId!==r.userId||queueProof.roundId!==queue.roundId):queueProof!==undefined)return false;
+  if(queue?(queue.operation!=="position"||!queueProof||queueProof.operation!=="position"||!paidEnv||paidEnv.DB!==db||!managedCommunityQueueFlag(paidEnv,queue.operation,queue.kind)||!managedTenantRuntimeAllowed(paidEnv,r.siteId)||!managedCommandBindingMatches(paidEnv,a.registration)||
+     queueProof.siteId!==r.siteId||queueProof.channelId!==r.channelUserId||queue.channelId!==r.channelUserId||queueProof.userId!==r.userId||queueProof.roundId!==queue.roundId||queueProof.kind!==queue.kind):queueProof!==undefined)return false;
   const queueFence=queueProof?targetedCommunityQueueFence(queueProof,now):{sql:"1",args:[]};
   const paid=!!command&&command.pointsCost>0;
   if(paid){
@@ -564,7 +564,7 @@ export async function confirmManagedCommunityMutationSendCurrent(env:ManagedComm
    !managedTenantRuntimeAllowed(env,r.siteId)||!managedCommandBindingMatches(env,a.registration))return null;
  const command=a.config.commands.find(c=>c.id===r.commandId&&c.enabled);
  const target=command?managedCommunityQueueTarget(command):null;
- if(!target||target.operation==="position"||target.operation!==proof.operation||!managedCommunityQueueFlag(env,target.operation)||
+ if(!target||target.operation==="position"||target.operation!==proof.operation||!managedCommunityQueueFlag(env,target.operation,target.kind)||target.kind!==proof.kind||
    target.channelId!==r.channelUserId||proof.channelId!==r.channelUserId||proof.siteId!==r.siteId||proof.userId!==r.userId||
    proof.roundId!==target.roundId||r.userId===r.channelUserId||r.userId===a.registration.botUserId)return null;
  const mutation=managedCommunityMutationBatch(db,proof,r,login,occurredAt,now);

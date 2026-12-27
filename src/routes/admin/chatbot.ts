@@ -93,7 +93,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
  // Reject legacy/private activation, credentials, overlays and private reward reservation
  // before loading their data, even if a future Worker caller misroutes them.
  if(secondary){
-  const allowed=action==="community-queue-lifecycle"?["GET","POST"].includes(request.method):["status","health","managed-config-diff","community-queue-targets"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands","managed-points-read","points-adjust","points-leaderboard","reward-list","reward-save","reward-history","reward-resolve",...managedCostActions].includes(action)&&request.method==="POST";
+  const allowed=action==="community-queue-lifecycle"?["GET","POST"].includes(request.method):["status","health","managed-config-diff","community-queue-targets","community-giveaway-targets"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands","managed-points-read","points-adjust","points-leaderboard","reward-list","reward-save","reward-history","reward-resolve",...managedCostActions].includes(action)&&request.method==="POST";
   if(!allowed||!managedTenantRuntimeAllowed(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
   try{const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);}catch{return error("SITE_ACCESS_UNAVAILABLE",503);}
   if(request.method==="POST"&&![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site")))return error("INVALID_ORIGIN_OR_JSON",400);
@@ -219,13 +219,13 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
    return await protectedOk(await restoreManagedCommandsToDraft(env,siteId,selection,proof!));
   }
-  if(action==="community-queue-targets"){
+  if(action==="community-queue-targets"||action==="community-giveaway-targets"){
    const url=new URL(request.url);
    if(request.method!=="GET")return error("METHOD_NOT_ALLOWED",405);
-   if(url.protocol!=="https:"||url.pathname!=="/api/admin/chatbot/community-queue-targets"||url.search||!managedTenantRuntimeAllowed(env,siteId)||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return error("SITE_FEATURE_UNAVAILABLE",403);
+   if(url.protocol!=="https:"||url.pathname!=="/api/admin/chatbot/"+action||url.search||!managedTenantRuntimeAllowed(env,siteId)||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return error("SITE_FEATURE_UNAVAILABLE",403);
    const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);
    if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);
-   return await protectedOk(await readManagedCommunityAuthoringTarget(env,siteId,proof!));
+   return await protectedOk(await readManagedCommunityAuthoringTarget(env,siteId,proof!,Date.now(),action==="community-giveaway-targets"?"giveaway":"game"));
   }
   if(action==="community-queue-lifecycle"){
    const url=new URL(request.url);

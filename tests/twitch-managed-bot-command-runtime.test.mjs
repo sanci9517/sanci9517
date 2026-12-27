@@ -646,3 +646,9 @@ test("explicit managed role-branch command uses one native command receipt, alia
  await raced.dispatch();assert.equal(sendCount(calls),2);
  assert.equal(receipts(sqlite).find(r=>r.message_id==="revoked").state,"cancelled");
 });
+
+test('managed admission wall clock uses one baseline and never lags own live observation',async()=>{
+ const {createManagedCommandAdmissionClock}=await import('../src/core/twitch-managed-bot-command-runtime.ts');
+ let wall=1000;const real=createManagedCommandAdmissionClock(undefined,()=>wall++);assert.equal(real.initialNow,1000);assert.equal(real.current(),1001);assert.equal(real.current(),1002);
+ wall=2000;const fixture=createManagedCommandAdmissionClock(100,()=>wall++);assert.equal(fixture.initialNow,100);assert.equal(fixture.current(),101);wall=1999;assert.equal(fixture.current(),100);
+});

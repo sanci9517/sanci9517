@@ -307,3 +307,41 @@ test('INT-011 own administrative community lifecycle exact bundled Worker + D1, 
  const b1=(await read(b)).target;await db.prepare("UPDATE site_twitch_connections SET access_token_ciphertext='changed' WHERE site_id=?").bind(b.site).run();await responseJson(await mutate(b,b1,'next'),409);assert.deepEqual(await rows(db,"SELECT * FROM community_entries WHERE round_id='round-b' ORDER BY participant_id"),beforeB);
  await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.ok([401,403].includes((await mutate(b,b1,'next')).status));assert.deepEqual(outbound,[]);
 });
+
+test('BR10 free giveaway exact own signed join/status/leave, independent grant, no points or automatic draw',{skip:!bundle,timeout:60000},async t=>{
+ const sends=[],unexpected=[];let db,race=null;
+ const mf=worker(fixtureProvider(sends,unexpected,async tenant=>{if(race&&race.tenant===tenant){const apply=race.apply;race=null;await apply();}}),{TWITCH_MANAGED_BOT_GIVEAWAY_READY:'enabled',COMMUNITY_GIVEAWAYS_ENABLED:'enabled',TWITCH_MANAGED_BOT_COMMUNITY_QUEUE_READY:'disabled',TWITCH_MANAGED_BOT_COMMUNITY_QUEUE_MUTATIONS_READY:'disabled'});
+ t.after(()=>mf.dispose());db=await mf.getD1Database('DB');await seed(db);
+ const [a,b]=tenants,now=Date.now();
+ for(const tenant of tenants){
+  const round='free-'+tenant.suffix;
+  await db.prepare("INSERT INTO community_rounds VALUES(?,?,'giveaway',0,?,'secret giveaway rules','open',?,'fixture',?,?,NULL)").bind(round,tenant.site,'secret giveaway '+tenant.suffix,now-30000,now-20000,now+600000).run();
+  await db.prepare("INSERT INTO community_round_options VALUES(?,500,'all')").bind(round).run();
+  const commands=[['position','nyeremenyinfo','Saját nyereményjáték-jelentkezés'],['join','nyeremeny','Ingyenes nyereményjáték-jelentkezés'],['leave','visszavon','Nyereményjáték-jelentkezés visszavonása']].map(([op,trigger,template])=>({id:'free-'+op,trigger,template,actionRef:'community.giveaway.'+op+':'+tenant.channel+':'+round,enabled:true,publicListed:false,pointsCost:0,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0,roles:{anyOf:[],allOf:[],noneOf:[],ownerBypass:false}}));
+  const compiled=compileDraft({...emptyDraft,loyalty:{enabled:true,award:5,dailyCap:5,minIntervalSeconds:3600},commands},{siteId:tenant.site,channelId:tenant.channel,botUserId:'200'},1);assert.equal(compiled.ok,true,JSON.stringify(compiled));
+  await db.prepare('UPDATE chatbot_configs SET draft_json=? WHERE site_id=?').bind(JSON.stringify(compiled.draft),tenant.site).run();
+ }
+ const activate=tenant=>admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0});
+ await db.prepare("UPDATE community_round_options SET required_role='subscriber' WHERE round_id='free-b'").run();
+ assert.equal((await responseJson(await activate(b),409)).code,'unsupported_draft');
+ await db.prepare("UPDATE community_round_options SET required_role='all' WHERE round_id='free-b'").run();
+ for(const tenant of tenants)assert.equal((await responseJson(await activate(tenant))).active,true);
+ const own=(tenant,user)=>db.prepare("SELECT status FROM community_entries WHERE round_id=? AND participant_id=?").bind('free-'+tenant.suffix,user).first('status');
+ const claim=async(tenant,id,text,state='sent',user='310',extra={})=>{assert.equal((await signed(mf,tenant,{id,text,user,badges:[],...extra})).status,204);await terminal(db,tenant.site,id,state);};
+ for(const [id,extra] of [['args',{text:'!nyeremeny free-b'}],['shared',{source:'101'}],['bot',{user:'200'}],['owner',{user:'100'}]])assert.equal((await signed(mf,a,{id,text:'!nyeremeny',user:'310',badges:[],...extra})).status,204);
+ assert.equal(await own(a,'310'),null);assert.equal(sends.length,0);
+ for(const tenant of tenants){await claim(tenant,'same-join','!nyeremeny');assert.equal(await own(tenant,'310'),'waiting');}
+ assert.deepEqual(sends.map(s=>[s.broadcaster_id,s.message]),[['100','Jelentkeztél az ingyenes nyereményjátékra. Jelentkezők: 1.'],['101','Jelentkeztél az ingyenes nyereményjátékra. Jelentkezők: 1.']]);
+ await claim(a,'own-state','!nyeremenyinfo');await claim(a,'own-leave','!visszavon');assert.equal(await own(a,'310'),'left');assert.equal(await own(b,'310'),'waiting');
+ await claim(a,'not-own-state','!nyeremenyinfo','sent','311');assert.match(sends.at(-1).message,/Nem szerepelsz/);
+ const n=sends.length;
+ race={tenant:a,apply:()=>db.prepare("UPDATE community_round_options SET required_role='subscriber' WHERE round_id='free-a'").run()};
+ await claim(a,'paid-race','!nyeremeny','cancelled','311');assert.equal(await own(a,'311'),null);assert.equal(sends.length,n);
+ await db.prepare("UPDATE community_round_options SET required_role='all' WHERE round_id='free-a'").run();
+ race={tenant:b,apply:async()=>{assert.equal((await signed(mf,b,{id:'revoked-free',kind:'revocation'})).status,204);}};
+ await claim(b,'revoke-race','!nyeremeny','cancelled','311');assert.equal(await own(b,'311'),null);assert.equal(sends.length,n);
+ assert.deepEqual(await rows(db,'SELECT * FROM community_draws'),[]);assert.deepEqual(await rows(db,'SELECT * FROM community_giveaway_snapshots'),[]);
+ assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_loyalty_receipts'),[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);
+ assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(unexpected,[]);
+ assert.doesNotMatch(JSON.stringify(sends),/secret giveaway|free-a|free-b/);
+});

@@ -70,11 +70,19 @@ function exactRegistration(a:ManagedRegistrationRecord,b:ManagedRegistrationReco
  * reserved/ignored/inactive valid notifications promptly, then waitUntil the
  * one-shot callback. Never serialize the callback or event to an API.
  */
-export async function prepareManagedBotCommandNotification(env:Env,siteId:string,request:Request,now=Date.now()):Promise<ManagedCommandAdmission>{
+/** Use one wall-clock sample for the production admission baseline and its
+ * elapsed-time anchor. Two independent initial Date.now() calls can make the
+ * admission clock trail a legitimate same-process live snapshot by 1ms.
+ * Explicit fixture time remains a separate, elapsed-time-relative clock. */
+export function createManagedCommandAdmissionClock(now?:number,wallClock:()=>number=Date.now){
+ const anchor=wallClock(),initialNow=now??anchor;
+ return {initialNow,current:()=>initialNow+Math.max(0,wallClock()-anchor)};
+}
+export async function prepareManagedBotCommandNotification(env:Env,siteId:string,request:Request,now?:number):Promise<ManagedCommandAdmission>{
+  const {initialNow,current:actualNow}=createManagedCommandAdmissionClock(now);
   if(!enabled(env))return blocked("disabled");
-  if(typeof siteId!=="string"||!SITE.test(siteId)||!clock(now)||request.method!=="POST"||request.url!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return blocked("invalid");
+  if(typeof siteId!=="string"||!SITE.test(siteId)||!clock(initialNow)||request.method!=="POST"||request.url!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return blocked("invalid");
   if(!managedTenantRuntimeAllowed(env,siteId))return blocked("disabled");
-  const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
   const current=await readCurrentManagedRegistration(env.DB,siteId);
   if(!current.ok)return blocked("storage_unavailable");
   const registration=current.record;
@@ -112,7 +120,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   if(env.TWITCH_MANAGED_BOT_POINT_DROP_READY==="enabled"){try{const drop=await maybeClaimPointDrop(env,active,event,deliveryId,actualNow());if(drop.handled)return blocked("ignored");}catch{return blocked("storage_unavailable");}}
   if(env.TWITCH_MANAGED_BOT_POINT_DROP_CHAT_CONTROL_READY==="enabled"){try{if(await maybeHandlePointDropChatControl(env,active,event,deliveryId,actualNow()))return blocked("ignored");}catch{return blocked("storage_unavailable");}}
   const resolved=resolveChatbotCommand(config,event.text);
-  if(active.loyalty&&managedLoyaltyReady(env)&&!resolved?.command?.pointDropStatusDisclosure&&!resolved?.command?.rewardStatusDisclosure){
+  if(active.loyalty&&managedLoyaltyReady(env)&&!resolved?.command?.pointDropStatusDisclosure&&!resolved?.command?.rewardStatusDisclosure&&(!resolved?.command||managedCommunityQueueTarget(resolved.command)?.kind!=="giveaway")){
     try{await awardManagedBotLoyaltyActivity(env,active,event,deliveryId,actualNow());}catch{/* Point earning must never block command handling. */}
   }
   if(active.moderation){
@@ -153,7 +161,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     return prepareFlowReply(env,active,event,deliveryId,{kind:"command",commandId:command.id,globalCooldownSeconds:command.globalCooldownSeconds,userCooldownSeconds:command.userCooldownSeconds,message:text},actualNow);
   }
   const queue=managedCommunityQueueTarget(command),communityEnv=env as Env&ManagedCommunityFlags;
-  if(queue&&(!managedCommunityQueueFlag(communityEnv,queue.operation)||queue.channelId!==event.channelId||parsed.argsText!==""||event.userId===registration.channelUserId||queue.operation!=="position"&&!event.login))return blocked("ignored");
+  if(queue&&(!managedCommunityQueueFlag(communityEnv,queue.operation,queue.kind)||queue.channelId!==event.channelId||queue.kind==="giveaway"&&event.sourceChannelId!==null&&event.sourceChannelId!==event.channelId||parsed.argsText!==""||event.userId===registration.channelUserId||queue.operation!=="position"&&!event.login))return blocked("ignored");
   const mutationTarget=counterMutationTarget(command);
   if(command.counterMutation&&(!mutationTarget||!namedCounterMutationFlag(env,siteId)||event.userId!==event.channelId||parsed.argsText!==""))return blocked("ignored");
   const paid=command.pointsCost>0;
@@ -202,7 +210,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     if(used)return;used=true;
     let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
     try{
-      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&(!queue||managedCommunityQueueFlag(communityEnv,queue.operation))&&(!mutationTarget||namedCounterMutationFlag(env,siteId))&&(!needsQuote||quoteCommandReady(env,siteId))&&(!needsRewardStatus||rewardStatusReady(env,siteId)&&actualNow()-event.occurredAtMs<=15000)&&(!needsPointDropStatus||pointDropStatusReady(env,siteId)&&actualNow()-event.occurredAtMs<=15000)&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
+      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&(!queue||managedCommunityQueueFlag(communityEnv,queue.operation,queue.kind))&&(!mutationTarget||namedCounterMutationFlag(env,siteId))&&(!needsQuote||quoteCommandReady(env,siteId))&&(!needsRewardStatus||rewardStatusReady(env,siteId)&&actualNow()-event.occurredAtMs<=15000)&&(!needsPointDropStatus||pointDropStatusReady(env,siteId)&&actualNow()-event.occurredAtMs<=15000)&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
       if(!fresh()||paid&&!await managedCostCommandsReady(env))return;
       // Re-evaluate the exact in-memory local context after admission.
       // A placeholder of zero at admission only validates template structure.
@@ -261,7 +269,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       // Exact target only, from the activation; signed viewer identity and
       // current canonical round proof. A join/leave is atomic with the
       // durable send claim, never coupled to an ambiguous Twitch reply.
-      const queueProof=queue?await readTargetedCommunityQueue(env.DB,siteId,event.channelId,queue.roundId,event.userId,event.badges,actualNow(),queue.operation):undefined;
+      const queueProof=queue?await readTargetedCommunityQueue(env.DB,siteId,event.channelId,queue.roundId,event.userId,event.badges,actualNow(),queue.operation,queue.kind):undefined;
       if(queue&&!queueProof)return;
       if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
       if(mutationTarget){
@@ -273,7 +281,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
         if(!queueProof||!event.login)return;
         const state=await confirmManagedCommunityMutationSendCurrent(communityEnv,active,reservation,queueProof,event.login,event.occurredAtMs,actualNow());
         if(!state)return;
-        message=formatManagedCommunityQueue({operation:queue.operation,state});
+        message=formatManagedCommunityQueue({operation:queue.operation,state,kind:queue.kind});
       }else{
         if(queueProof)message=formatManagedCommunityQueue(queueProof);
         if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined,publicAggregateEvidence,namedCounterEvidence,followAgeEvidence,quoteEvidence,pointDropEvidence,rewardEvidence))return;

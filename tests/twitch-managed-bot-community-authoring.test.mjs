@@ -74,3 +74,26 @@ test('preview rejects wrong prefix, malformed target, command and alias collisio
  assert.equal(previewCommunityQueue({...d,prefix:'?'},target).ok,false);assert.equal(previewCommunityQueue(d,{...target,roundId:'../../bad'}).ok,false);assert.equal(previewCommunityQueue(d,{...target,channelId:'1'.repeat(32),roundId:'r'.repeat(80)}).ok,false);
  const full={...d,commands:Array.from({length:200},(_,i)=>({id:'c'+i,trigger:'c'+i,aliases:[]}))};assert.equal(previewCommunityQueue(full,target).ready,0);
 });
+
+test('free giveaway authoring: exact own free open round, no paid role, no points or automatic winner',async t=>{
+ const f=await fixture(t),{db,env,request}=f,action='community-giveaway-targets',path='/api/admin/chatbot/'+action;
+ const a=await data(await request('a','a',{action})),b=await data(await request('b','b',{action}));
+ assert.equal(a.target.roundId,'give-a');assert.equal(b.target.roundId,'give-b');assert.notEqual(a.target.bindingVersion,b.target.bindingVersion);assert.equal(a.target.requiredRole,'all');assert.equal(a.target.capacity,500);assert.deepEqual(a.runtimeFlags,{position:false,join:false,leave:false});assert.doesNotMatch(JSON.stringify(a),/SECRET|conn-a|PRIVATE RULES|HIDDEN VIEWER|give-b/);
+ for(const target of [a.target,b.target]){
+  const p=previewCommunityQueue(structuredClone(emptyDraft),target,'giveaway');assert.ok(p.ok);assert.equal(p.ready,3);assert.ok(p.rows.every(r=>!r.command.enabled&&r.command.pointsCost===0&&r.command.aliases.length===0));
+  const compiled=compileDraft({...structuredClone(emptyDraft),commands:p.rows.map(r=>r.command)},syntheticIdentity('site-default'),1);assert.equal(compiled.ok,true,JSON.stringify(compiled));assert.deepEqual(compiled.draft.commands.map(c=>managedCommunityQueueTarget(c)),['position','join','leave'].map(operation=>({channelId:'100',roundId:target.roundId,operation,kind:'giveaway'})));
+  for(const c of compiled.draft.commands){assert.equal(managedCommunityQueueTarget({...c,pointsCost:1}),null);assert.equal(managedCommunityQueueTarget({...c,roles:{anyOf:['subscriber'],allOf:[],noneOf:[],ownerBypass:false}}),null);assert.equal(managedCommunityQueueTarget({...c,publicListed:true}),null);}
+ }
+ assert.ok(tenantAdministrationAllowed(env,'site-other',path,'GET'));assert.equal(tenantAdministrationAllowed(env,'site-other',path,'POST'),false);
+ assert.ok([401,403].includes((await request('a','b',{action})).status));assert.equal((await request('a','a',{action,query:'?round=give-b'})).status,403);
+ env.TWITCH_MANAGED_BOT_GIVEAWAY_READY='enabled';assert.deepEqual((await data(await request('a','a',{action}))).runtimeFlags,{position:false,join:false,leave:false});
+ env.COMMUNITY_GIVEAWAYS_ENABLED='enabled';assert.deepEqual((await data(await request('a','a',{action}))).runtimeFlags,{position:true,join:true,leave:true});
+ db.prepare('INSERT INTO community_round_options VALUES(?,?,?)').run('give-a',500,'subscriber');assert.equal((await data(await request('a','a',{action}))).target,null);
+ assert.equal((await data(await request('b','b',{action}))).target.roundId,'give-b');
+ db.prepare("UPDATE community_round_options SET required_role='all' WHERE round_id='give-a'").run();
+ db.prepare("UPDATE community_rounds SET deadline_at=0 WHERE id='give-a'").run();assert.equal((await data(await request('a','a',{action}))).target,null);
+ db.prepare("UPDATE community_rounds SET deadline_at=? WHERE id='give-a'").run(Date.now()+600000);
+ db.prepare("INSERT INTO community_giveaway_snapshots VALUES('give-a','frozen',?,0)").run(Date.now());assert.equal((await data(await request('a','a',{action}))).target,null);
+ assert.equal(previewCommunityQueue(structuredClone(emptyDraft),{...a.target,requiredRole:'subscriber'},'giveaway').ok,false);
+ assert.equal(f.writes,0);assert.equal(db.prepare('SELECT count(*) n FROM community_entries').get().n,2);
+});

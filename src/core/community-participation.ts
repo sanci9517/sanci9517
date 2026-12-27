@@ -316,21 +316,21 @@ function projectViewerState(row:ViewerRow|null,kind:Kind,badges:readonly string[
  * The managed caller binds the opaque proof to its own signed viewer and
  * activation; the final claim compares the same canonical projection in SQL. */
 export type QueueOperation="position"|"join"|"leave";
-export type TargetedCommunityQueueProof=Readonly<{siteId:string;channelId:string;roundId:string;userId:string;operation:QueueOperation;state:ViewerState}>;
+export type TargetedCommunityQueueProof=Readonly<{siteId:string;channelId:string;roundId:string;userId:string;operation:QueueOperation;state:ViewerState;kind?:"giveaway"}>;
 const queueProofs=new WeakMap<TargetedCommunityQueueProof,{row:ViewerRow;badges:readonly string[]}>();
-export async function readTargetedCommunityQueue(db:D1Database,siteId:string,channelId:string,roundId:string,userId:string,badges:readonly string[],now:number,operation:QueueOperation="position"):Promise<TargetedCommunityQueueProof|null>{
-  const query=viewerStateQuery(siteId,"game",userId,channelId,now,roundId);
+export async function readTargetedCommunityQueue(db:D1Database,siteId:string,channelId:string,roundId:string,userId:string,badges:readonly string[],now:number,operation:QueueOperation="position",kind:Kind="game"):Promise<TargetedCommunityQueueProof|null>{
+  const query=viewerStateQuery(siteId,kind,userId,channelId,now,roundId);
   const row=await db.prepare(query.sql).bind(...query.args).first<ViewerRow>();
-  const state=projectViewerState(row,"game",badges,now);
-  if(!row||!state||(operation!=="leave"&&!state.roleAllowed)||state.state==="closed"||operation==="join"&&state.state!=="open"||!state.queue)return null;
-  Object.freeze(state.queue);Object.freeze(state);
-  const proof=Object.freeze({siteId,channelId,roundId,userId,operation,state});
+  const state=projectViewerState(row,kind,badges,now);
+  if(!row||!state||(operation!=="leave"&&!state.roleAllowed)||state.state==="closed"||operation==="join"&&state.state!=="open"||kind==="game"&&!state.queue||kind==="giveaway"&&(row.required_role!=="all"||row.capacity!==roundLimit||row.deadline_at===null||row.eligible_count!==null))return null;
+  if(state.queue)Object.freeze(state.queue);Object.freeze(state);
+  const proof=Object.freeze({siteId,channelId,roundId,userId,operation,state,...(kind==="giveaway"?{kind:"giveaway" as const}:{})});
   queueProofs.set(proof,{row,badges:Object.freeze([...badges])});return proof;
 }
 export function targetedCommunityQueueFence(proof:TargetedCommunityQueueProof,now:number){
   const row=queueProofs.get(proof)?.row;
   if(!row)return {sql:"0",args:[] as readonly unknown[]};
-  const query=viewerStateQuery(proof.siteId,"game",proof.userId,proof.channelId,now,proof.roundId);
+  const query=viewerStateQuery(proof.siteId,proof.kind??"game",proof.userId,proof.channelId,now,proof.roundId);
   // Compare only the bounded projection, not names, rules, winner or a list
   // of participants. NULL-safe equality handles absent viewers/deadlines.
   const columns=["status","opened_at","deadline_at","capacity","required_role","participant_status","position","waiting_count","eligible_count","stream_type","participant_event_at"] as const;
@@ -406,18 +406,21 @@ export function managedCommunityMutationBatch(db:D1Database,proof:TargetedCommun
   const dedupArgs=[r.siteId,r.messageId,deliveryReceipt];
   const claim=`EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND channel_user_id=? AND message_id=? AND delivery_id=? AND nonce=? AND command_id=? AND attempt_id=? AND activation_version=? AND draft_revision=? AND user_id=? AND reserved_at_ms=? AND lease_until_ms=? AND occurred_at_ms=? AND state='sending' AND lease_until_ms>?)`;
   const claimArgs=[r.siteId,r.channelUserId,r.messageId,r.deliveryId,r.nonce,r.commandId,r.attemptId,r.activationVersion,r.draftRevision,r.userId,r.reservedAtMs,r.leaseUntilMs,occurredAt,now];
-  const gate=`r.site_id=? AND r.kind='game' AND r.rehearsal=0 AND r.id=? AND r.status='open' AND r.opened_at=? AND r.opened_at<=? AND (r.deadline_at IS NULL OR r.deadline_at>?) AND ${dedup} AND ${claim}`;
-  const args=[r.siteId,proof.roundId,row.opened_at,occurredAt,now,...dedupArgs,...claimArgs];
-  const apply=prepareParticipantApply(db,{id:r.userId,login:login.toLowerCase(),at:occurredAt,now},proof.operation==="join",gate,args,r.channelUserId,roleMask(trusted.badges));
+  const kind=proof.kind??"game";
+  if(kind==="giveaway"&&(row.required_role!=="all"||row.capacity!==roundLimit||row.deadline_at===null||row.eligible_count!==null))return null;
+  const freeGiveaway=kind==="giveaway"?" AND r.deadline_at IS NOT NULL AND COALESCE((SELECT required_role FROM community_round_options WHERE round_id=r.id),'all')='all' AND COALESCE((SELECT capacity FROM community_round_options WHERE round_id=r.id),500)=500 AND NOT EXISTS(SELECT 1 FROM community_giveaway_snapshots WHERE round_id=r.id)":"";
+  const gate=`r.site_id=? AND r.kind=? AND r.rehearsal=0 AND r.id=? AND r.status='open' AND r.opened_at=? AND r.opened_at<=? AND (r.deadline_at IS NULL OR r.deadline_at>?)${freeGiveaway} AND ${dedup} AND ${claim}`;
+  const args=[r.siteId,kind,proof.roundId,row.opened_at,occurredAt,now,...dedupArgs,...claimArgs];
+  const apply=prepareParticipantApply(db,{id:r.userId,login:login.toLowerCase(),at:occurredAt,now},proof.operation==="join",gate,args,kind==="game"?r.channelUserId:undefined,roleMask(trusted.badges));
   const consume=db.prepare(`INSERT INTO community_chat_receipts(site_id,message_id,expires_at)
       SELECT ?,ids.id,? FROM (SELECT ? AS id UNION ALL SELECT ?) ids
       WHERE EXISTS(SELECT 1 FROM community_rounds r WHERE ${gate}) RETURNING message_id`)
     .bind(r.siteId,now+60*60*1000,r.messageId,deliveryReceipt,...args);
-  const post=viewerStateQuery(proof.siteId,"game",proof.userId,proof.channelId,now,proof.roundId);
+  const post=viewerStateQuery(proof.siteId,proof.kind??"game",proof.userId,proof.channelId,now,proof.roundId);
   const read=db.prepare(post.sql).bind(...post.args);
   return {dedup,dedupArgs,statements:[apply,consume,read],project(result:D1Result<unknown>):ViewerState|null{
     const value=(result.results?.[0]??null) as ViewerRow|null;
-    return projectViewerState(value,"game",trusted.badges,now);
+    return projectViewerState(value,kind,trusted.badges,now);
   }};
 }
 export async function receiveParticipant(db:D1Database,v:EntryEvent){

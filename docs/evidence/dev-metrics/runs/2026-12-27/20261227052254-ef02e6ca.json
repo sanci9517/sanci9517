@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227052254-ef02e6ca",
+  "task": "BR10-free-giveaway",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T05:22:54.004Z",
+  "finished_at": "2026-12-27T06:01:08.895Z",
+  "wall_seconds": 2295,
+  "paused_seconds": 0,
+  "measured_seconds": 2295,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR10 free signed giveaway commands and live clock stabilization; corrected full validation PASS",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-managed-free-giveaway.md"
+  ],
+  "checks": "backend 888; Helix 288; extra 38; WEB013 170; Chromium 211; isolated Workerd 58; TypeScript; dry-run; plan22; trace396; migration safety",
+  "started_revision": "28534e58ad64885348e14decdfa8700beb09b0da",
+  "finished_revision": "0bc36d9984461c4cad3c1d8072220daec87266c1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
