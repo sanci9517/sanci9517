@@ -239,3 +239,45 @@ test('0087 actual Worker and isolated D1: signed Creator Goal lifecycle, progres
  assert.ok((await read(db,"SELECT status FROM chatbot_flow_runs WHERE flow_id='goal1'")).every(r=>r.status==='cancelled'));
  assert.equal(outbound,0);assert.deepEqual(await read(db,'PRAGMA foreign_key_check'),[]);
 });
+
+test('P2.1 actual private signed chat Worker: gated quote revision, peer-host denial, replay and archived cancellation',{skip:!bundle,timeout:60000},async t=>{
+ const key='isolated-private-quote-crypto-key-1234567890',sends=[],outbound=[];
+ const {encryptTwitchToken}=await import('../src/core/twitch-crypto.ts');
+ const {compileDraft,emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const env={...binding,TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:key,SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_TENANT_ADMIN_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',CREATOR_QUOTE_LIBRARY_READY:'enabled',TWITCH_PRIVATE_BOT_QUOTE_COMMAND_READY:'enabled'};
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:env,outboundService:async request=>{
+  const u=new URL(request.url);outbound.push(u.origin+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token')return Response.json({access_token:'app-token',expires_in:3600,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'){sends.push(await request.json());return Response.json({data:[{is_sent:true,message_id:'private-sent',drop_reason:null}]});}
+  return new Response('Unexpected provider request',{status:500});
+ },serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));t.after(async()=>await mf.dispose());
+ const db=await mf.getD1Database('DB'),at=Date.now()-4000,stamp=new Date(at).toISOString(),expiry=new Date(at+3600000).toISOString();
+ await exec(db,`CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT NOT NULL,status TEXT NOT NULL);
+ CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT NOT NULL REFERENCES sites(id),status TEXT NOT NULL,verified_at TEXT);
+ CREATE TABLE users(id TEXT PRIMARY KEY);
+ CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE,broadcaster_id TEXT NOT NULL,broadcaster_login TEXT NOT NULL,scopes_json TEXT,status TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,access_token_expires_at TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);`);
+ for(const name of ['0043_chatbot_foundation','0044_chatbot_automation','0050_chatbot_chat_inbox','0088_community_quote_library'])await exec(db,migration(name));
+ const id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',chatPath='/api/integrations/twitch/chatbot/webhook';
+ for(const x of rows){
+  const token=await encryptTwitchToken(key,'fixture-'+x.site);
+  await write(db,"INSERT INTO sites VALUES(?,?,'active')",x.site,x.site);
+  await write(db,"INSERT INTO site_domains VALUES(?,?,'verified',?)",new URL(x.origin).hostname,x.site,stamp);
+  await write(db,`INSERT INTO site_twitch_connections VALUES(?,?,?,'channel',?,'connected',?,?,?,?,?,?,?,NULL,NULL)`,'channel-'+x.site,x.site,x.broadcaster,'["channel:bot"]',token.ciphertext,token.iv,token.ciphertext,token.iv,expiry,stamp,stamp);
+  await write(db,`INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,last_validated_at,updated_at) VALUES(?,?,?,?,?,'bot',?,?,?,?,?,?,'connected',?,?)`,'bot-'+x.site,x.site,'owner',x.broadcaster,x.bot,token.ciphertext,token.iv,token.ciphertext,token.iv,'["user:read:chat","user:write:chat","user:bot"]',expiry,stamp,stamp);
+  await write(db,"INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,'enabled',?)",x.site,'private-'+x.site,x.broadcaster,x.bot,x.origin+chatPath,at);
+  const compiled=compileDraft({...emptyDraft,commands:['quote','race'].map(trigger=>({id:trigger,trigger,template:'{{random.choice}}',quoteBinding:{quotes:[{quoteId:id,revision:1}],discloseToChat:true},enabled:true,globalCooldownSeconds:5,userCooldownSeconds:15}))},{siteId:x.site,channelId:x.broadcaster,botUserId:x.bot},1);assert.equal(compiled.ok,true);
+  const d=JSON.stringify(compiled.draft);await write(db,"INSERT INTO chatbot_configs VALUES(?,1,?,1,?,0,?)",x.site,d,d,at);
+  await write(db,"INSERT INTO community_quote_library VALUES(?,?,1,?,'active',?,?,'create',?,?)",x.site,id,x===rows[0]?'Canonical quote':'Peer quote',crypto.randomUUID(),'owner',at,at);
+ }
+ async function chat(x,msg,text,origin=x.origin){const timestamp=new Date().toISOString(),delivery='delivery-'+msg,subscription={id:'private-'+x.site,type:'channel.chat.message',version:'1',status:'enabled',condition:{broadcaster_user_id:x.broadcaster,user_id:x.bot},transport:{method:'webhook',callback:x.origin+chatPath}},event={broadcaster_user_id:x.broadcaster,chatter_user_id:'300',chatter_user_login:'viewer',chatter_user_name:'Viewer',message_id:msg,message:{text},badges:[]};const raw=JSON.stringify({subscription,event});const sig='sha256='+createHmac('sha256',root).update(delivery+timestamp+raw).digest('hex');return mf.dispatchFetch(origin+chatPath,{method:'POST',headers:{'Twitch-Eventsub-Message-Id':delivery,'Twitch-Eventsub-Message-Timestamp':timestamp,'Twitch-Eventsub-Message-Signature':sig,'Twitch-Eventsub-Message-Type':'notification','Twitch-Eventsub-Subscription-Type':'channel.chat.message','Twitch-Eventsub-Subscription-Version':'1','Content-Type':'application/json'},body:raw,redirect:'manual'});}
+ async function waitOutbox(id,expect){const deadline=Date.now()+10000;let status;while(Date.now()<deadline){status=(await read(db,'SELECT status FROM chatbot_outbox WHERE site_id=? AND message_id=?',rows[0].site,id))[0]?.status;if(status&&status!=='reserved')break;await new Promise(r=>setTimeout(r,25));}assert.equal(status,expect);}
+ assert.equal((await chat(rows[0],'first-quote','!quote')).status,204);await waitOutbox('first-quote','sent');assert.equal(sends.length,1);assert.equal(sends[0].message,'Canonical quote');
+ assert.equal((await chat(rows[0],'first-quote','!quote')).status,204);
+ assert.ok([403,404].includes((await chat(rows[1],'peer-quote','!quote')).status));
+ assert.equal((await chat(rows[1],'wrong-origin','!quote',canonical)).status,503,'mismatched subscription binding closes at the private projection boundary');
+ await write(db,"UPDATE community_quote_library SET revision=2,state='archived',last_request_id=?,operation='archive',updated_at_ms=? WHERE site_id=? AND quote_id=?",crypto.randomUUID(),Date.now(),rows[0].site,id);
+ assert.equal((await chat(rows[0],'archived-quote','!race')).status,204);await waitOutbox('archived-quote','cancelled');assert.equal(sends.length,1);
+ assert.equal((await read(db,"SELECT quote_text FROM community_quote_library WHERE site_id=?",rows[1].site))[0].quote_text,'Peer quote');
+ assert.equal((await read(db,"SELECT count(*) AS n FROM chatbot_outbox WHERE site_id=?",rows[1].site))[0].n,0);
+ assert.ok(outbound.every(u=>u.endsWith('/oauth2/token')||u.endsWith('/helix/chat/messages')));assert.deepEqual(await read(db,'PRAGMA foreign_key_check'),[]);
+});

@@ -1,3 +1,4 @@
+import {quoteCommandReady,quoteCommandTarget,readQuoteCommandEvidence,quoteCommandFinalFence,type QuoteCommandEvidence} from "./chatbot-quote-command-context";
 import {compileDraft,readWorkspace} from "./chatbot-workspace";
 import {chatbotPublicAggregateVariables,chatbotTemplateVariableNames,evaluateChatbotCommand,resolveChatbotCommand,checkChatbotCommandArgumentPolicy,sampleChatbotEntertainmentVariables,type ChatbotCommand,type ChatbotTemplateVariables,type ChatbotDecisionContext,type ChatbotParsedCommand} from "./chatbot-commands";
 import {ensureValidTwitchBotConnection,getTwitchBotAppToken,TWITCH_BOT_EVENTSUB_CALLBACK_PATH} from "./twitch-chatbot-oauth";
@@ -132,6 +133,7 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
  const resolved=resolveChatbotCommand(compiled.commands,evt.text);if(!resolved?.command)return;
  const {parsed,command}=resolved;
  if(!checkChatbotCommandArgumentPolicy(command,parsed))return;
+ const needsQuote=!!command.quoteBinding;if(needsQuote&&(!quoteCommandReady(env,evt.siteId,"private")||!quoteCommandTarget(command)))return;
  const binding=await readPrivateChatbotExecutionBinding(env,evt.siteId,sub,row.active_revision,row.updated_at,row.active_json);if(!binding)return;
  const nonce=crypto.randomUUID();
  const account={siteId:evt.siteId,platform:"twitch" as const,userId:evt.userId};
@@ -139,6 +141,7 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
  // A named points.balance dependency must reflect the actual server balance,
  // even for a free command. Disabled virtual points must remain unavailable.
  const context=await readChatbotCommandContext(env,evt,sub,command,row.active_revision,{parsed});
+ if(needsQuote)context.variables["random.choice"]="Minta idézet";
  const showsBalance=context.names.has("points.balance");
  const needsBalance=compiled.draft.loyalty.enabled&&(command.pointsCost>0||showsBalance);
  const points=needsBalance?await readPrivateChatbotSpendableBalance(env,evt,sub,binding):undefined;
@@ -174,23 +177,31 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
  if(results[1].meta.changes!==1)return;
  if(spend&&results[2].results.length!==1){await env.DB.prepare("UPDATE chatbot_outbox SET status='cancelled' WHERE site_id=? AND message_id=? AND status='reserved'").bind(evt.siteId,evt.messageId).run();return;}
  let attempted=false;
- const ready=async()=>{
+ const ready=async(quoteEvidence?:QuoteCommandEvidence,requireQuote=false)=>{
+  if(needsQuote&&!quoteCommandReady(env,evt.siteId,"private"))return false;
+  const quoteFence=requireQuote?quoteCommandFinalFence(quoteEvidence,evt.siteId,command,"private"):{sql:"1",args:[]};if(quoteFence.sql==="0")return false;
   const f=privateExecutionFence(binding);
   // For the new exact provider variables the latest signed contradiction must
   // be absent in the same final D1 eligibility read, not only an earlier sample.
   const strictStream=context.names.has("stream.title")||context.names.has("stream.category_id")?chatbotCommandStreamFinalFence(context.streamEvidence,command,evt.siteId,sub.broadcaster_id,Date.now()):{sql:"1",args:[]};
   const needsPublicAggregates=chatbotPublicAggregateVariables(context.names).length>0;
   const publicAggregateFence=chatbotPublicAggregateFinalFence(context.publicAggregateEvidence,context.names,evt.siteId,sub.broadcaster_id,Date.now());
-  return !!await env.DB.prepare(`SELECT 1 WHERE ${f.sql} AND (${strictStream.sql})${needsPublicAggregates?" AND ("+publicAggregateFence.sql+")":""}
+  return !!await env.DB.prepare(`SELECT 1 WHERE ${f.sql} AND (${strictStream.sql})${needsPublicAggregates?" AND ("+publicAggregateFence.sql+")":""}${requireQuote?" AND ("+quoteFence.sql+")":""}
    AND EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND message_id=? AND revision=? AND command_id=? AND user_id=? AND created_at=? AND status='reserved')
    AND EXISTS(SELECT 1 FROM chatbot_receipts WHERE site_id=? AND message_id=? AND nonce=? AND received_at=?)`)
-    .bind(...f.args,...strictStream.args,...publicAggregateFence.args,evt.siteId,evt.messageId,intent.revision,intent.commandId,evt.userId,now,evt.siteId,evt.messageId,nonce,now).first();
+    .bind(...f.args,...strictStream.args,...publicAggregateFence.args,...quoteFence.args,evt.siteId,evt.messageId,intent.revision,intent.commandId,evt.userId,now,evt.siteId,evt.messageId,nonce,now).first();
  };
  return async()=>{
  if(attempted)return;attempted=true;
  let status="cancelled";
  try{
   if(!await ready())return;
+  let quoteEvidence:QuoteCommandEvidence|undefined,message=intent.message!;
+  if(needsQuote){
+   quoteEvidence=await readQuoteCommandEvidence(env,evt.siteId,command,"private");if(!quoteEvidence||!await ready(quoteEvidence,true))return;
+   const exact=evaluateChatbotCommand(compiled.commands,evt,{nowMs:Date.now(),liveStatus:context.liveStatus,variables:{...context.variables,"random.choice":quoteEvidence.text},remainingMessageBudget:1});
+   if(exact.status!=="ready"||exact.intent.commandId!==intent.commandId||exact.intent.actionRef||exact.intent.pointsCost!==0||!exact.intent.message)return;message=exact.intent.message;
+  }
   const bot=await ensureValidTwitchBotConnection(env,evt.siteId);
   if(bot.id!==binding.botConnectionId||bot.siteId!==binding.siteId||bot.botUserId!==sub.bot_id||bot.channelId!==sub.broadcaster_id)return;
   const grant=await broadcasterGrant(env,evt.siteId,sub.broadcaster_id,sub.bot_id);
@@ -199,9 +210,9 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
   // The response uses the pre-spend value, so an own debit is expected.
   // A concurrent hold/balance change invalidates a prepared balance reply.
   if(showsBalance&&(!points||(await readPrivateChatbotSpendableBalance(env,evt,sub,binding))?.balance!==points.balance-intent.pointsCost))return;
-  if(!await ready()||!env.TWITCH_CLIENT_ID||(context.readyFresh&&!context.readyFresh()))return;
+  if(!await ready(quoteEvidence,needsQuote)||!env.TWITCH_CLIENT_ID||(context.readyFresh&&!context.readyFresh()))return;
   status="uncertain";
-  const sent=await sendTwitchChatbotMessage({clientId:env.TWITCH_CLIENT_ID,accessToken:appToken,broadcasterId:sub.broadcaster_id,botId:sub.bot_id,botScopes:bot.scopes,...grant,message:intent.message!,...(intent.replyMode==="reply"?{replyParentMessageId:evt.messageId}:{})});
+  const sent=await sendTwitchChatbotMessage({clientId:env.TWITCH_CLIENT_ID,accessToken:appToken,broadcasterId:sub.broadcaster_id,botId:sub.bot_id,botScopes:bot.scopes,...grant,message,...(intent.replyMode==="reply"?{replyParentMessageId:evt.messageId}:{})});
   status=sent.status;
   if(sent.status==="rate_limited"){const until=Date.now()+Math.min(3600,Math.max(60,sent.retryAfterSeconds??60))*1000;await env.DB.prepare("INSERT INTO chatbot_rate_limits(site_id,until_at) VALUES(?,?) ON CONFLICT(site_id) DO UPDATE SET until_at=max(chatbot_rate_limits.until_at,excluded.until_at)").bind(evt.siteId,until).run();}
  }catch{}finally{

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227022639-3f8fd36a",
+  "task": "P2.1-private-quote-command-parity",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T02:26:39.219Z",
+  "finished_at": "2026-12-27T02:39:55.582Z",
+  "wall_seconds": 796,
+  "paused_seconds": 0,
+  "measured_seconds": 796,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "P2.1 private bot exact quote command source and final validation",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-private-quote-command.md"
+  ],
+  "checks": "855 backend, 288 Helix, 38 extra, 48 serial Workerd, 182+5 Chromium, 170 WEB013, 22 plan, 396 trace PASS",
+  "started_revision": "56dff73948d44610b475474e6b11e5aa1042827e",
+  "finished_revision": "be56bfd56168e0000d8b177ae5701a2ecee9d199",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

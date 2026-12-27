@@ -161,4 +161,5 @@ test("0088 quote library and quota stay hash-pinned review-only and readiness ab
  assert.doesNotMatch(sql.replace(/DELETE FROM community_quote_quota WHERE[^;]*;/g,""),/\bDROP\s|ALTER\s+TABLE|DELETE\s+FROM|TRUNCATE/i);
  assert.ok(!Object.hasOwn(JSON.parse(read("wrangler.jsonc")).vars,"CREATOR_QUOTE_LIBRARY_READY"));
  assert.ok(!Object.hasOwn(JSON.parse(read("wrangler.jsonc")).vars,"TWITCH_MANAGED_BOT_QUOTE_COMMAND_READY"));
+ assert.ok(!Object.hasOwn(JSON.parse(read("wrangler.jsonc")).vars,"TWITCH_PRIVATE_BOT_QUOTE_COMMAND_READY"));
 });

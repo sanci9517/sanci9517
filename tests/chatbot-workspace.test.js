@@ -10,7 +10,7 @@ function fixture(t){
  const db=new DatabaseSync(":memory:");db.exec("CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,broadcaster_id TEXT,status TEXT);INSERT INTO site_twitch_connections VALUES('channel-site-default','site-default','100','connected');");
  const migration=readFileSync(new URL("../scripts/pending/0043_chatbot_foundation.sql",import.meta.url),"utf8");db.exec(migration);db.exec(migration);db.exec(readFileSync(new URL("../scripts/pending/0044_chatbot_automation.sql",import.meta.url),"utf8"));
  db.exec("INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at) VALUES('bot-site-default','site-default','admin','100','101','fixture','fake','fake','fake','fake','[]','2999-01-01','connected','2026-01-01')");t.after(()=>db.close());
- const env={DB:{prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async run(){if(/RETURNING/i.test(sql)){const results=stmt.all(...params);return {results,meta:{changes:results.length}};}return {results:[],meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){db.exec("BEGIN");try{const result=[];for(const stmt of stmts)result.push(await stmt.run());db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}}}};
+ const env={DB:{prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){if(/RETURNING/i.test(sql)){const results=stmt.all(...params);return {results,meta:{changes:results.length}};}return {results:[],meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){db.exec("BEGIN");try{const result=[];for(const stmt of stmts)result.push(await stmt.run());db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}}}};
  return {db,env};
 }
 test("draft validation, CAS, and simulation cannot activate or call Twitch",async t=>{
@@ -269,4 +269,40 @@ test('private bot fixed reply pool is tenant-local, active-snapshot-only, no pro
   assert.equal(await handleChatbotCommand(env,evt,'repeat',subscription,1),undefined);
  }
  assert.equal(messages.length,2);
+});
+
+test('private quote command uses independently gated exact catalog revisions after admission, two-tenant isolation and final revocation fence',async t=>{
+ const f=fixture(t),{db,env}=f,at=Date.now();tenantBindings(db,at);await grantFixture(f,at);
+ db.exec("ALTER TABLE sites ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
+ db.exec(readFileSync(new URL('../scripts/pending/0088_community_quote_library.sql',import.meta.url),'utf8'));
+ Object.assign(env,{SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_TENANT_ADMIN_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',CREATOR_QUOTE_LIBRARY_READY:'enabled',TWITCH_MANAGED_BOT_QUOTE_COMMAND_READY:'enabled'});
+ const id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+ for(const site of [siteId,'other']){
+  const text=site===siteId?'Private Alpha':'Private Beta';
+  db.prepare("INSERT INTO community_quote_library VALUES(?,?,1,?,'active',?,?,'create',?,?)").run(site,id,text,crypto.randomUUID(),'admin',at,at);
+  const c=compileDraft({...draft,commands:['quote','race'].map(trigger=>({id:trigger,trigger,template:'{{random.choice}}',quoteBinding:{quotes:[{quoteId:id,revision:1}],discloseToChat:true},enabled:true,globalCooldownSeconds:5,userCooldownSeconds:15}))},{siteId:site,channelId:'100',botUserId:'101'},1);assert.equal(c.ok,true,JSON.stringify(c));
+  db.prepare('UPDATE chatbot_configs SET active_json=?,draft_json=? WHERE site_id=?').run(JSON.stringify(c.draft),JSON.stringify(c.draft),site);
+ }
+ const original=globalThis.fetch,messages=[];t.after(()=>globalThis.fetch=original);
+ globalThis.fetch=async (input,init)=>{if(String(input)==='https://id.twitch.tv/oauth2/token')return Response.json({access_token:'fixture-app-token',expires_in:3600,token_type:'bearer'});assert.equal(String(input),'https://api.twitch.tv/helix/chat/messages');messages.push(JSON.parse(init.body).message);return Response.json({data:[{is_sent:true,message_id:'sent-message',drop_reason:null}]});};
+ const a=await readSubscription(env,siteId),b=await readSubscription(env,'other');
+ const event=(site,name,trigger='quote')=>({...tenantEvent(site,name),text:'!'+trigger});
+ const originalPrepare=env.DB.prepare.bind(env.DB);let reads=0,quoteChecks=0,race=false;
+ env.DB.prepare=(sql)=>{if(sql.startsWith('SELECT q.quote_id,q.revision,q.quote_text'))reads++;
+  if(race&&sql.includes('SELECT count(*) FROM community_quote_library')&&sql.includes('chatbot_outbox')&&++quoteChecks===2){
+   db.prepare("UPDATE community_quote_library SET revision=2,quote_text='Edited privately',last_request_id=?,operation='update',updated_at_ms=? WHERE site_id=? AND quote_id=?").run(crypto.randomUUID(),Date.now(),siteId,id);
+  }
+  return originalPrepare(sql);
+ };
+ assert.equal(await handleChatbotCommand(env,event(siteId,'off'),'off',a,1),undefined);assert.equal(reads,0);
+ env.TWITCH_PRIVATE_BOT_QUOTE_COMMAND_READY='enabled';
+ for(const [site,subscription] of [[siteId,a],['other',b]]){
+  const before=reads,send=await handleChatbotCommand(env,event(site,'same-quote'),'same-delivery',subscription,1);assert.equal(typeof send,'function');assert.equal(reads,before,'no quote lookup before durable admission');await send();await send();assert.equal(reads,before+1);
+  assert.equal(await handleChatbotCommand(env,{...event(site,'injected'),text:'!quote viewer | injection'},'bad',subscription,1),undefined);
+  assert.equal(await handleChatbotCommand(env,event(site,'same-quote'),'repeat',subscription,1),undefined);
+ }
+ assert.deepEqual(messages,['Private Alpha','Private Beta']);
+ const pending=await handleChatbotCommand(env,event(siteId,'race','race'),'race',a,1);assert.equal(typeof pending,'function');race=true;await pending();assert.equal(quoteChecks,2);assert.equal(messages.length,2);
+ assert.equal(db.prepare("SELECT status FROM chatbot_outbox WHERE site_id=? AND message_id='race'").get(siteId).status,'cancelled');
+ assert.equal(db.prepare("SELECT quote_text FROM community_quote_library WHERE site_id=? AND quote_id=?").get('other',id).quote_text,'Private Beta');
 });

@@ -3,7 +3,7 @@ const uid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u;
 function mount(command,adapter){
  const box=document.createElement("details");box.className="creator-quote-library quote-command-binding";
  const build=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;},button=t=>{const b=build("button",t);b.type="button";return b;};
- const summary=build("summary","Idézetparancs"),description=build("p","A központi bot a kijelölt, pontos idézetverziók közül véletlenszerűen választ. Egy módosított vagy archivált idézet leállítja a parancsot, amíg újra jóvá nem hagyod."),
+ const summary=build("summary","Idézetparancs"),description=build("p","Az engedélyezett bot a kijelölt, pontos idézetverziók közül véletlenszerűen választ. Egy módosított vagy archivált idézet leállítja a parancsot, amíg újra jóvá nem hagyod."),
  load=button("Idézetek betöltése"),status=build("p",""),list=build("div"),disclosure=build("label"),check=build("input"),preview=button("Piszkozat előnézete"),remove=button("Idézetkötés eltávolítása"),proof=build("div"),previewText=build("pre"),confirm=button("Kikapcsolt piszkozatba"),cancel=button("Mégse");
  status.setAttribute("role","status");check.type="checkbox";disclosure.append(check,document.createTextNode(" A kijelölt verziók szövege Twitch chatben megjelenhet."));proof.append(previewText,confirm,cancel);proof.hidden=true;preview.disabled=true;remove.hidden=!command.quoteBinding;
  box.append(summary,description,load,status,list,disclosure,preview,remove,proof);
