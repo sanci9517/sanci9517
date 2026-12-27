@@ -369,6 +369,8 @@ export const TWITCH_TENANT_CATALOG_SCOPES=Object.freeze({
   "games":null,
   "top-games":null,
   "search-channels":null,
+  "released-extension":null,
+  "extension-live-channels":null,
   "channel-teams":null,
   "team":null,
   "check-subscription":"user:read:subscriptions",
@@ -379,10 +381,11 @@ export const TWITCH_TENANT_CATALOG_SCOPES=Object.freeze({
 export type TwitchTenantCatalogKind=keyof typeof TWITCH_TENANT_CATALOG_SCOPES;
 export function normalizeTwitchTenantCatalogQuery(kind:unknown,after:unknown,query?:unknown):{kind:TwitchTenantCatalogKind;cursor?:string;query?:string}|null{
   if(typeof kind!=="string"||!Object.hasOwn(TWITCH_TENANT_CATALOG_SCOPES,kind))return null;
-  if(after!==undefined&&(!["followed-channels","followed-streams","top-games","search-channels"].includes(kind)||typeof after!=="string"||!after.length||after.length>MAX_CURSOR||CONTROL.test(after)))return null;
+  if(after!==undefined&&(!["followed-channels","followed-streams","top-games","search-channels","extension-live-channels"].includes(kind)||typeof after!=="string"||!after.length||after.length>MAX_CURSOR||CONTROL.test(after)))return null;
   if(kind==="emote-sets"){if(typeof query!=="string"||!OPAQUE_ID.test(query))return null;}
   else if(["games","team","check-subscription"].includes(kind)){if(typeof query!=="string"||!ID.test(query))return null;}
   else if(kind==="search-channels"){if(typeof query!=="string"||CONTROL.test(query)||query!==query.trim()||query.length<2||query.length>80)return null;}
+  else if(kind==="released-extension"||kind==="extension-live-channels"){if(typeof query!=="string"||!EXTENSION_ID.test(query))return null;}
   else if(query!==undefined)return null;
   return {kind:kind as TwitchTenantCatalogKind,...(typeof after==="string"?{cursor:after}:{}),...(typeof query==="string"?{query}:{})};
 }

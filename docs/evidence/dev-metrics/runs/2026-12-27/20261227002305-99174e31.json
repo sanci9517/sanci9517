@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227002305-99174e31",
+  "task": "INT-011",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T00:23:05.907Z",
+  "finished_at": "2026-12-27T00:31:36.959Z",
+  "wall_seconds": 511,
+  "paused_seconds": 0,
+  "measured_seconds": 511,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Public released Extension and live-channels lookup in both creator shells, text-only exact stage and no real settings",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-public-extension-catalog.md"
+  ],
+  "checks": "backend832 Helix285 extra52 Workerd23 Chromium172+5 WEB013169 typecheck safety dryrun plan22 trace396 PASS",
+  "started_revision": "c55625bd3425aba261352924b897db5a3c45fd69",
+  "finished_revision": "b2e1a8f81139372671bf2ca0646c372c5f399927",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

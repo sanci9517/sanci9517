@@ -75,6 +75,10 @@ function twitchExtraReadQueryAllowed(path:string,query:URLSearchParams|undefined
   if(kind==="emote-sets"||kind==="games"||kind==="team"||kind==="check-subscription"){
    return query.size===2&&query.getAll("query").length===1&&(kind==="emote-sets"?/^[A-Za-z0-9._:-]{1,128}$/.test(value):/^\d{1,32}$/.test(value));
   }
+  if(kind==="released-extension"||kind==="extension-live-channels"){
+   if(query.getAll("query").length!==1||!/^[A-Za-z0-9_-]{1,128}$/u.test(value)||query.size!==(query.has("after")?3:2))return false;
+   const after=query.get("after");return after===null||kind==="extension-live-channels"&&query.getAll("after").length===1&&after.length>0&&after.length<=4096&&!/[\u0000-\u001f\u007f]/u.test(after);
+  }
   if(kind==="search-channels"){
    if(query.getAll("query").length!==1||value!==value.trim()||value.length<2||value.length>80||/[\u0000-\u001f\u007f]/u.test(value)||query.size!==(query.has("after")?3:2))return false;
    const after=query.get("after");return after===null||query.getAll("after").length===1&&after.length>0&&after.length<=4096&&!/[\u0000-\u001f\u007f]/u.test(after);

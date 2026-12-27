@@ -118,6 +118,12 @@ async function fixture(t){
    case '/helix/games':assert.deepEqual(q,{id:'20'});return Response.json({data:[{id:mode==='foreign'?'99':'20',name:title,igdb_id:'111',box_art_url:'https://evil.test/img'}]});
    case '/helix/games/top':assert.deepEqual(q,{first:'20',...(q.after?{after:'opaque/'+ch+'=='}:{})});return Response.json({data:[{id:'20',name:title,igdb_id:'',box_art_url:'https://evil.test/img'}],pagination:q.after&&mode!=='same-cursor'?{}:{cursor:'opaque/'+ch+'=='}});
    case '/helix/search/channels':assert.deepEqual(q,{query:'friend query',first:'20',...(q.after?{after:'opaque/'+ch+'=='}:{})});return Response.json({data:[{id:TARGET,broadcaster_login:'friend',display_name:title,game_id:'20',game_name:'Game',is_live:false,title:'Current',started_at:''}],pagination:q.after&&mode!=='same-cursor'?{}:{cursor:'opaque/'+ch+'=='}});
+   case '/helix/extensions/released':assert.deepEqual(q,{extension_id:'ext-public'});return Response.json({data:[{id:mode==='foreign'?'other':'ext-public',name:title,author_name:'Public author',version:'1.2.3',state:mode==='unreleased'?'Testing':'Released',summary:'Public summary',description:'Public description <img src=x>',bits_enabled:false,can_install:true,configuration_location:'hosted',has_chat_support:true,request_identity_link:false,subscriptions_support_level:'optional',viewer_url:'https://evil.test/script',private_email:'PRIVATE_EMAIL'}]});
+   case '/helix/extensions/live':{
+    assert.deepEqual(q,{extension_id:'ext-public',first:'20',...(q.after?{after:'opaque/'+ch+'=='}:{})});
+    const row={broadcaster_id:TARGET,broadcaster_name:title,game_id:'20',game_name:'Game',title:'Current',owner_token:'PRIVATE_TOKEN'};
+    return Response.json({data:mode==='duplicate-extension'?[row,row]:mode==='extension-empty'?[]:[row],pagination:mode==='extension-empty'||q.after&&mode!=='same-cursor'?'':'opaque/'+ch+'=='});
+   }
    case '/helix/teams/channel':assert.deepEqual(q,{broadcaster_id:ch});return Response.json({data:[{broadcaster_id:mode==='foreign'?'999':ch,id:'30',team_name:'team',team_display_name:title,created_at:null,thumbnail_url:'https://evil.test/team',info:'PRIVATE_HTML'}]});
    case '/helix/teams':assert.deepEqual(q,{id:'30'});return Response.json({data:[{id:mode==='foreign'?'99':'30',team_name:'team',team_display_name:title,created_at:null,thumbnail_url:'https://evil.test/team',info:'PRIVATE_HTML',users:[]}]});
    case '/helix/subscriptions/user':assert.deepEqual(q,{broadcaster_id:TARGET,user_id:ch});if(mode==='no-sub')return Response.json({message:'private'}, {status:404});if(mode==='no-access')return Response.json({message:'private'}, {status:403});return Response.json({data:[{broadcaster_id:mode==='foreign'?'999':TARGET,broadcaster_login:'friend',broadcaster_name:title,tier:ch==='100'?'1000':'3000',is_gift:ch==='100'}]});
@@ -166,6 +172,29 @@ test('all nine tenant catalog views fence exact actor and bounded public target 
  f.mode('no-sub');assert.deepEqual((await result(await f.route(p('check-subscription&query='+TARGET)),200)).data,{items:[{subscribed:false}],nextCursor:null});f.mode('no-access');await result(await f.route(p('check-subscription&query='+TARGET)),403);
  f.mode('foreign');for(const kind of reads.filter(k=>!k.startsWith('top-games')&&!k.startsWith('search-channels')))await result(await f.route(p(kind)),502);f.mode('same-cursor');await result(await f.route(p('top-games&after=opaque%2F101%3D%3D')),502);f.mode('ok');
  for(const key of reads){f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await f.route(p(key)),403);f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");}
+});
+test('public extension catalog: staged exact ID, bounded query cursor, two current creators and text-only provider projection',async t=>{
+ const f=await fixture(t),released='released-extension&query=ext-public',live='extension-live-channels&query=ext-public';
+ for(const [site,ch] of [[A,'100'],[B,'101']]){
+  const metadata=(await result(await f.route(p(released),{site}),200)).data;
+  assert.equal(metadata.nextCursor,null);assert.equal(metadata.items[0].id,'ext-public');assert.match(metadata.items[0].name,new RegExp('Name '+ch));assert.doesNotMatch(JSON.stringify(metadata),/PRIVATE_|evil\.test|viewer_url/);
+  const page=(await result(await f.route(p(live),{site}),200)).data;assert.equal(page.items[0].id,TARGET);assert.match(page.items[0].name,new RegExp('Name '+ch));assert.equal(page.nextCursor,'opaque/'+ch+'==');assert.doesNotMatch(JSON.stringify(page),/PRIVATE_|owner_token/);
+  assert.equal((await result(await f.route(p(live)+'&after='+encodeURIComponent(page.nextCursor),{site}),200)).data.nextCursor,null);
+ }
+ let n=f.calls.length;
+ for(const key of [released,live]){
+  await result(await f.route(p(key),{actor:'a'}),401);await result(await f.route(p(key),{actor:'viewer'}),403);
+  await result(await f.route(p(key),{method:'POST',body:{}}),400);
+ }
+ for(const bad of ['released-extension','released-extension&query=ext-public&after=x','released-extension&query=ext-public&query=other','released-extension&query=https%3A%2F%2Fexample.test','extension-live-channels&query=ext-public&after=','extension-live-channels&query=ext-public&after=a&after=b','extension-live-channels&query=ext-public&broadcaster_id=100','extension-live-channels&query=%20ext-public'])await result(await f.route(p(bad)),400);
+ assert.equal(f.calls.length,n);
+ f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='disabled';await result(await f.route(p(released)),403);assert.equal(f.calls.length,n);f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='enabled';
+ for(const mode of ['foreign','unreleased']){f.mode(mode);await result(await f.route(p(released)),502);}
+ f.mode('duplicate-extension');await result(await f.route(p(live)),502);
+ f.mode('same-cursor');await result(await f.route(p(live)+'&after=opaque%2F101%3D%3D'),502);
+ f.mode('extension-empty');assert.deepEqual((await result(await f.route(p(live)),200)).data,{items:[],nextCursor:null});f.mode('ok');
+ for(const key of [released,live]){f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await f.route(p(key)),403);f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");}
+ assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
 });
 test('account updates require separate stage, exact old value, confirmed current own account, live per-hop audit and no retry',async t=>{
  const f=await fixture(t),color={color:'red',expectedValue:'#008000'},desc={description:'New 101',expectedValue:'B description'};

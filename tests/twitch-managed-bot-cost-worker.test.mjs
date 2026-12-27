@@ -988,3 +988,38 @@ test('INT-011 actual bundled Worker third component slot: exact visible owner an
  assert.deepEqual((await responseJson(await request(a,change(a)),200)).data,{ok:true});assert.equal(slots[b.channel].component['3'].id,'component-3');
  assert.equal((await request(a,change(a))).status,409);assert.deepEqual((await responseJson(await request(b,change(b)),200)).data,{ok:true});assert.deepEqual(effects,[a.channel,b.channel]);assert.deepEqual(unexpected,[]);
 });
+
+test('INT-011 actual bundled Worker public Extension catalog: isolated explicit reads and revoked owner fence',{skip:!bundle,timeout:60000},async t=>{
+ const scoped=tenants.map(x=>({...x,scopes:['channel:bot']})),[a,b]=scoped;
+ const reads=[],unexpected=[];let db,revoke=false;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization'),tenant=scoped.find(t=>'Bearer tenant_access_'+t.suffix===auth||'OAuth tenant_access_'+t.suffix===auth);
+  if(tenant&&u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET')return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:tenant.scopes,expires_in:7200});
+  if(tenant&&u.origin==='https://api.twitch.tv'&&u.pathname.startsWith('/helix/extensions/')&&request.method==='GET'){
+   reads.push([tenant.channel,u.pathname,Object.fromEntries(u.searchParams)]);
+   if(revoke){revoke=false;await db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=? AND user_id=?").bind(tenant.site,'admin-'+tenant.suffix).run();}
+   if(u.pathname.endsWith('/released')){
+    assert.deepEqual(Object.fromEntries(u.searchParams),{extension_id:'ext-public'});
+    return Response.json({data:[{id:'ext-public',name:'Extension '+tenant.suffix,author_name:'Public',version:'1.2.3',state:'Released',summary:'Public summary',description:'Public <img src=x>',bits_enabled:false,can_install:true,configuration_location:'hosted',has_chat_support:true,request_identity_link:false,subscriptions_support_level:'optional',viewer_url:'https://evil.test/executable',private:'PRIVATE_EXTENSION'}]});
+   }
+   assert.equal(u.pathname,'/helix/extensions/live');assert.deepEqual(Object.fromEntries(u.searchParams),{extension_id:'ext-public',first:'20',...(u.searchParams.has('after')?{after:'opaque/'+tenant.suffix+'=='}:{})});
+   return Response.json({data:[{broadcaster_id:'9001',broadcaster_name:'Channel '+tenant.suffix,game_id:'',game_name:'',title:'Current',private:'PRIVATE_EXTENSION'}],pagination:u.searchParams.has('after')?'':'opaque/'+tenant.suffix+'=='});
+  }
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_TENANT_MANAGEMENT_READ_READY:'enabled',TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,scoped);
+ await execute(db,"ALTER TABLE site_twitch_connections ADD COLUMN connected_by_user_id TEXT;\nALTER TABLE site_twitch_connections ADD COLUMN refresh_lock_until TEXT;\nCREATE TABLE IF NOT EXISTS audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);");
+ for(const tenant of scoped)await db.prepare("UPDATE site_twitch_connections SET connected_by_user_id=? WHERE site_id=?").bind('admin-'+tenant.suffix,tenant.site).run();
+ const request=(tenant,kind,suffix='',token=tenant.token)=>mf.dispatchFetch(tenant.origin+'/api/integrations/twitch/catalog-read?kind='+kind+'&query=ext-public'+suffix,{method:'GET',headers:{Cookie:'sanci9517_session='+token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin'},redirect:'manual'});
+ for(const tenant of scoped){
+  const metadata=(await responseJson(await request(tenant,'released-extension'),200)).data;assert.equal(metadata.items[0].name,'Extension '+tenant.suffix);assert.doesNotMatch(JSON.stringify(metadata),/PRIVATE_|evil\.test|viewer_url/);
+  const page=(await responseJson(await request(tenant,'extension-live-channels'),200)).data;assert.equal(page.items[0].name,'Channel '+tenant.suffix);assert.equal(page.nextCursor,'opaque/'+tenant.suffix+'==');
+  assert.equal((await responseJson(await request(tenant,'extension-live-channels','&after='+encodeURIComponent(page.nextCursor)),200)).data.nextCursor,null);
+ }
+ assert.equal(reads.length,6);
+ assert.equal((await request(b,'released-extension','',a.token)).status,401);
+ for(const suffix of ['&after=cursor','&query=other','&broadcaster_id=100'])assert.equal((await request(b,'released-extension',suffix)).status,403);
+ assert.equal(reads.length,6);revoke=true;assert.equal((await request(b,'extension-live-channels')).status,403);assert.equal(reads.length,7);
+ assert.deepEqual(unexpected,[]);assert.equal(await db.prepare("SELECT count(*) n FROM audit_log").first('n'),0);
+});

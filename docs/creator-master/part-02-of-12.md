@@ -1303,9 +1303,9 @@ A [hivatalos Helix reference](https://dev.twitch.tv/docs/api/reference/) 2026-12
 | Set Extension Configuration Segment | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
 | Get Extension Secrets | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
 | Create Extension Secret | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
-| Get Extension Live Channels | [x] | F | `twitch-discovery.ts`; release/live lookup nem Get Extensions |
+| Get Extension Live Channels | [x] | T | `twitch-discovery.ts` / `catalog-read`; egy nyilvános Extension ID, bounded cursor, szöveges projection, saját tenant grant; nem Get Extensions. [Evidence](../evidence/2026-12-27-twitch-public-extension-catalog.md); valódi provider acceptance [ ] |
 | Send Extension PubSub Message | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
-| Get Released Extensions | [x] | F | `twitch-discovery.ts`; release/live lookup nem Get Extensions |
+| Get Released Extensions | [x] | T | `twitch-discovery.ts` / `catalog-read`; egy nyilvános kiadott Extension ID, nincs végrehajtható URL vagy titok; nem Get Extensions. [Evidence](../evidence/2026-12-27-twitch-public-extension-catalog.md); valódi provider acceptance [ ] |
 | Set Extension Required Configuration | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
 | **Games** | | | |
 | Get Games | [x] | T | `twitch-discovery.ts` / `catalog-read` exact own/public bounded; [Evidence](../evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md) |
@@ -1393,8 +1393,8 @@ A [hivatalos Helix reference](https://dev.twitch.tv/docs/api/reference/) 2026-12
 | Get User Block List | [x] | T | `twitch-account-tools.ts`; saját személyes blokklista, `account-read` GET és lapozás; `user:read:blocked_users` vagy meglévő `user:manage:blocked_users`; blokk írás továbbra F. [Lokális evidence](../evidence/2026-12-08-twitch-chatbot-parallel-next.md); élő acceptance [ ]. |
 | Block User | [x] | F | `twitch-account-tools.ts` |
 | Unblock User | [x] | F | `twitch-account-tools.ts` |
-| Get User Active Extensions | [x] | T | `extension-read?kind=active`; saját user token, nem látható hely nem igazoltan üres; [Evidence](../evidence/2026-12-08-twitch-tenant-extensions-guest-star-reads.md); valódi provider acceptance [ ] |
-| Update User Extensions | [x] | T | `extension-update` exact POST; látható aktív slot kikapcsolása/cseréje, version/installed/current recheck, eltérő ID csak 6 látható aktív slotnál; üres/rejtett hely aktiválása nincs; [Evidence](../evidence/2026-12-09-twitch-tenant-extensions-guest-star-writes.md); valódi provider acceptance [ ] |
+| Get User Active Extensions | [x] | T | `extension-read?kind=active`; saját user token, hét hely (3 panel, 1 overlay, 3 component), nem látható hely nem igazoltan üres; [Evidence](../evidence/2026-12-08-twitch-tenant-extensions-guest-star-reads.md), [aktuális slot proof](../evidence/2026-12-27-twitch-third-component-slot.md); valódi provider acceptance [ ] |
+| Update User Extensions | [x] | T | `extension-update` exact POST; látható aktív slot kikapcsolása/cseréje, version/installed/current recheck, eltérő ID csak 7 látható aktív slotnál (2026-12-14 provider változás: 3 panel, 1 overlay, 3 component); üres/rejtett hely aktiválása nincs; [Evidence](../evidence/2026-12-09-twitch-tenant-extensions-guest-star-writes.md); valódi provider acceptance [ ] |
 | Get User Extensions | [x] | T | `extension-read?kind=installed`; saját user token + read scope; [Evidence](../evidence/2026-12-08-twitch-tenant-extensions-guest-star-reads.md); valódi provider acceptance [ ] |
 | **Videos** | | | |
 | Get Videos | [x] | T | `twitch-content-library.ts`; saját VOD; globális lista F |

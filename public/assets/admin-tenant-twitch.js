@@ -29,6 +29,8 @@
     games:['catalog-read?kind=games',[]],
     'top-games':['catalog-read?kind=top-games',[],true],
     'search-channels':['catalog-read?kind=search-channels',[],true],
+    'released-extension':['catalog-read?kind=released-extension',[]],
+    'extension-live-channels':['catalog-read?kind=extension-live-channels',[],true],
     'channel-teams':['catalog-read?kind=channel-teams',[]],
     team:['catalog-read?kind=team',[]],
     'check-subscription':['catalog-read?kind=check-subscription',['user:read:subscriptions']],
@@ -58,7 +60,7 @@
   let nativeReadEpoch=0;
   const nativeWriteSnapshots={'installed-extensions':null,'active-extensions':null,'guest-star-settings':null,'guest-star-session':null,'guest-star-invites':null};
   const extraCursor=new Map();let donationCampaignId=null;
-  const catalogQueries={'emote-sets':/^[A-Za-z0-9._:-]{1,128}$/u,games:/^\d{1,32}$/u,'search-channels':/^[^\u0000-\u001f\u007f]{2,80}$/u,team:/^\d{1,32}$/u,'check-subscription':/^\d{1,32}$/u};
+  const catalogQueries={'emote-sets':/^[A-Za-z0-9._:-]{1,128}$/u,games:/^\d{1,32}$/u,'search-channels':/^[^\u0000-\u001f\u007f]{2,80}$/u,team:/^\d{1,32}$/u,'check-subscription':/^\d{1,32}$/u,'released-extension':/^[A-Za-z0-9_-]{1,128}$/u,'extension-live-channels':/^[A-Za-z0-9_-]{1,128}$/u};
   const catalogPageQuery=new Map(),accountSnapshots={'chat-color':null,'own-profile':null};
   const catalogQuery=key=>{const value=$(key+'-query').value.trim();return catalogQueries[key].test(value)?value:null;};
   const clipDownloadScopes=['channel:manage:clips','editor:manage:clips'];let clipDownloadSnapshot=null;
@@ -539,6 +541,16 @@
       }
       case 'games':case 'top-games':listPage(host,data?.items,20,data?.nextCursor,item=>{if(!/^\d{1,32}$/u.test(item.id)||!present(item.name)||item.igdbId!==null&&!/^\d{1,32}$/u.test(item.igdbId)||key==='games'&&item.id!==catalogPageQuery.get(key))invalid();card(host,item.name,['Twitch játékazonosító: '+item.id,...(item.igdbId?['IGDB: '+item.igdbId]:[])]);},key==='games'?1:20);break;
       case 'search-channels':listPage(host,data?.items,20,data?.nextCursor,item=>{if(!/^\d{1,32}$/u.test(item.id)||!present(item.name)||! /^[A-Za-z0-9_]{1,25}$/u.test(item.login)||typeof item.live!=='boolean'||typeof item.gameName!=='string'||item.gameName.length>256||typeof item.title!=='string'||item.title.length>256)invalid();card(host,item.name,['@'+item.login,'Twitch csatornaazonosító: '+item.id,item.live?'Élő':'Offline',item.gameName||'Nincs kategória',item.title||'Nincs adáscím']);},20);break;
+      case 'released-extension':{
+        if(data?.nextCursor!==null||!Array.isArray(data.items)||data.items.length!==1)invalid();
+        const item=data.items[0],paragraph=(value,max)=>typeof value==='string'&&value.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value);
+        if(!item||item.id!==catalogPageQuery.get(key)||!extensionName(item.name)||!extensionName(item.authorName)||item.authorName.length>256||!extensionVersion(item.version)||item.state!=='Released'||!paragraph(item.summary,1024)||!paragraph(item.description,4096)||!booleans(item,['bitsEnabled','canInstall','chatSupport','requestsIdentityLink'])||!['none','hosted','custom'].includes(item.configurationLocation)||!['none','optional'].includes(item.subscriptionsSupport))invalid();
+        card(host,item.name,['Kiadott verzió: '+item.version,'Készítő: '+item.authorName,'Azonosító: '+item.id,item.summary,item.description,'Bits: '+flag(item.bitsEnabled),'Telepíthető a Twitch szerint: '+flag(item.canInstall),'Chat-támogatás: '+flag(item.chatSupport),'Fiók-azonosítási kérés: '+flag(item.requestsIdentityLink),'Konfiguráció: '+({none:'Nincs',hosted:'Twitch',custom:'Egyedi'}[item.configurationLocation]),'Feliratkozás-támogatás: '+(item.subscriptionsSupport==='optional'?'Opcionális':'Nincs')]);break;
+      }
+      case 'extension-live-channels':{
+        const seen=new Set(),paragraph=value=>typeof value==='string'&&value.length<=256&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value);
+        listPage(host,data?.items,20,data?.nextCursor,item=>{if(!/^\d{1,32}$/u.test(item.id)||!present(item.name)||item.name.length>100||seen.has(item.id)||item.gameId!==null&&!/^\d{1,32}$/u.test(item.gameId)||!paragraph(item.gameName)||!paragraph(item.title))invalid();seen.add(item.id);card(host,item.name,['Twitch csatornaazonosító: '+item.id,'Élőként listázva',item.gameName||'Nincs kategória',item.title||'Nincs adáscím']);},20);break;
+      }
       case 'team':case 'channel-teams':listPage(host,data?.items,100,data?.nextCursor,item=>{if(!/^\d{1,32}$/u.test(item.id)||!present(item.name)||!present(item.displayName)||key==='team'&&item.id!==catalogPageQuery.get(key))invalid();card(host,item.displayName,[item.name,'Twitch csapatazonosító: '+item.id,...(item.createdAt?['Létrehozva: '+date(item.createdAt)]:[])]);},key==='team'?1:4096);break;
       case 'check-subscription':{
         if(data?.nextCursor!==null||!Array.isArray(data.items)||data.items.length!==1||typeof data.items[0]?.subscribed!=='boolean')invalid();const item=data.items[0];
