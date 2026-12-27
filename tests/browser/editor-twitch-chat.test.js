@@ -382,9 +382,11 @@ test('native Editor and real public renderer: one trusted Twitch player click op
  const cdp=await mobile.newCDPSession(phone);await cdp.send('Emulation.setPageScaleFactor',{pageScaleFactor:1.2});
  await phone.waitForFunction(()=>visualViewport.scale>=1.19);assert.equal(await meta.getAttribute('content'),'width=424');
  await phone.setViewportSize({width:667,height:375});
+ await phone.waitForLoadState('networkidle');
  await phone.waitForFunction(()=>document.querySelector('meta[name=viewport]').content==='width=device-width,initial-scale=1');
  await phoneFrame.waitFor({state:'attached'});assert.ok((await phoneFrame.boundingBox()).width>=400);
  await phone.setViewportSize({width:390,height:844});
+ await phone.waitForLoadState('networkidle');
  await phone.waitForFunction(()=>document.querySelector('meta[name=viewport]').content==='width=424');
  await phoneFrame.waitFor({state:'attached'});assert.ok((await phoneFrame.boundingBox()).width>=400);
  await phone.getByRole('button',{name:'Twitch bezárása'}).click();await phoneFrame.waitFor({state:'detached'});await phoneChat.waitFor({state:'detached'});
