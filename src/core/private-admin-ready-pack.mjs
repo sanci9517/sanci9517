@@ -1,8 +1,9 @@
-// Fixed, versioned set of previously verified private capabilities. Packing
+// Fixed, versioned sets of separately verified private capabilities. Packing
 // these text bindings keeps the deployment within Workers Free's binding
-// limit; it does not admit any additional runtime or public capability.
+// limit; unknown values or any conflicting direct binding fail closed.
 export const PRIVATE_ADMIN_READY_PACK_KEY = 'CREATOR_PRIVATE_ADMIN_READY_PACK';
 export const PRIVATE_ADMIN_READY_PACK_VALUE = 'v1:named-counter,quote,point-drop-draft,quiz-draft,poll-draft,visual-choice,tts-draft';
+export const PRIVATE_ADMIN_READY_PACK_V2_VALUE = 'v2:named-counter,quote,point-drop-draft,quiz-draft,poll-draft,visual-choice,tts-draft,obs-token-lifecycle,obs-settings,obs-test';
 export const PRIVATE_ADMIN_READY_LOGICAL_FLAGS = Object.freeze([
   'TWITCH_MANAGED_BOT_NAMED_COUNTER_READY',
   'CREATOR_QUOTE_LIBRARY_READY',
@@ -12,23 +13,29 @@ export const PRIVATE_ADMIN_READY_LOGICAL_FLAGS = Object.freeze([
   'CREATOR_VISUAL_CHOICE_READY',
   'CREATOR_TTS_DRAFT_READY'
 ]);
-
+export const OBS_ADMIN_READY_FLAGS=Object.freeze([
+  'TWITCH_MANAGED_BOT_OVERLAY_TOKEN_LIFECYCLE_READY',
+  'TWITCH_MANAGED_BOT_OVERLAY_SETTINGS_READY',
+  'TWITCH_MANAGED_BOT_OVERLAY_TEST_READY'
+]);
+export const PRIVATE_ADMIN_READY_V2_FLAGS=Object.freeze([...PRIVATE_ADMIN_READY_LOGICAL_FLAGS,...OBS_ADMIN_READY_FLAGS]);
+function logicalFlags(value){
+  if(value===PRIVATE_ADMIN_READY_PACK_VALUE)return PRIVATE_ADMIN_READY_LOGICAL_FLAGS;
+  if(value===PRIVATE_ADMIN_READY_PACK_V2_VALUE)return PRIVATE_ADMIN_READY_V2_FLAGS;
+  return null;
+}
 export function validPrivateAdminReadyPack(env) {
   return !Object.hasOwn(env, PRIVATE_ADMIN_READY_PACK_KEY) ||
-    (env[PRIVATE_ADMIN_READY_PACK_KEY] === PRIVATE_ADMIN_READY_PACK_VALUE &&
-      PRIVATE_ADMIN_READY_LOGICAL_FLAGS.every(key => !Object.hasOwn(env, key)));
+    (logicalFlags(env[PRIVATE_ADMIN_READY_PACK_KEY])!==null &&
+      PRIVATE_ADMIN_READY_V2_FLAGS.every(key => !Object.hasOwn(env, key)));
 }
-
 export function expandPrivateAdminReadyPack(env) {
   // Isolated and older deployments keep their individual flags.
   if (!Object.hasOwn(env, PRIVATE_ADMIN_READY_PACK_KEY)) return env;
-  const valid = validPrivateAdminReadyPack(env);
-  const expanded = { ...env };
+  const valid=validPrivateAdminReadyPack(env),flags=valid?logicalFlags(env[PRIVATE_ADMIN_READY_PACK_KEY]):null;
+  const expanded={...env};
   delete expanded[PRIVATE_ADMIN_READY_PACK_KEY];
-  // An unknown version or conflicting individual binding fails closed.
-  for (const key of PRIVATE_ADMIN_READY_LOGICAL_FLAGS) {
-    delete expanded[key];
-    if (valid) expanded[key] = 'enabled';
-  }
+  for(const key of PRIVATE_ADMIN_READY_V2_FLAGS)delete expanded[key];
+  if(flags)for(const key of flags)expanded[key]='enabled';
   return expanded;
 }

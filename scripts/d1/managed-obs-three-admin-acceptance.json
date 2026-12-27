@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "stage": "managed-obs-three-admin-only",
+  "observedAtUtc": "2026-12-27T17:43:00Z",
+  "verifiedSource": "4cefda923153c833f0e91929b930ee07e3606a8f",
+  "approval": "owner-confirmed-three-admin-capabilities-only",
+  "schemaSha256": {
+    "chatbot_overlay_event_details": "81ace7529b6d57388d8434ed27d63d202a7c6fe695ac45856b83fcaa69dbf9e8",
+    "chatbot_overlay_events": "0b14f552589231ed684b82e02219c5f5359323fb2a1ce0edc0476957d4c75f86",
+    "chatbot_overlay_settings": "a1500802bafc8913bf922b3198c1e696c0b5ac737148dcbc1d97a4693370fff7",
+    "chatbot_overlay_tokens": "dc0a4af07dfb90bf480945d61f06d94d5231df870ec526402f253dd9c923c90a"
+  },
+  "migrationSha256": {
+    "0044_chatbot_automation.sql": "dbd709759bc5cca055c4c9ab7224a70abbdbcc73e46aad0ab7aa1f6cfbc39014",
+    "0049_chatbot_overlay_alerts.sql": "5f88f63b0d8baa0731aa21f5164bd22d8849275d3b3f8e5b017b1786ed27ac78"
+  },
+  "schemaTriggers": 0,
+  "readOnlyMetadata": {
+    "ledger": 90,
+    "m44": 1,
+    "m49": 1,
+    "token_count": 1,
+    "own_active": 1,
+    "events": 0,
+    "pending": 0,
+    "settings": 1,
+    "details": 0,
+    "receipt_objects": 0
+  },
+  "rowsWritten": 0,
+  "activatedCapabilities": [
+    "TWITCH_MANAGED_BOT_OVERLAY_TOKEN_LIFECYCLE_READY",
+    "TWITCH_MANAGED_BOT_OVERLAY_SETTINGS_READY",
+    "TWITCH_MANAGED_BOT_OVERLAY_TEST_READY"
+  ],
+  "excludedCapabilities": [
+    "TWITCH_MANAGED_BOT_OVERLAY_TEST_RECEIPT_READY",
+    "actual-token-issue-rotate-revoke",
+    "actual-settings-change",
+    "actual-test-signal",
+    "actual-speech"
+  ]
+}

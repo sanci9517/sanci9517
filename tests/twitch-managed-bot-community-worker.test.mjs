@@ -1,4 +1,4 @@
-import {PRIVATE_ADMIN_READY_PACK_VALUE} from '../src/core/private-admin-ready-pack.mjs';
+import {PRIVATE_ADMIN_READY_PACK_VALUE,PRIVATE_ADMIN_READY_PACK_V2_VALUE} from '../src/core/private-admin-ready-pack.mjs';
 import {createChatbotOverlayToken} from "../src/core/chatbot-overlay.ts";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -1134,4 +1134,35 @@ test('BR07 private leaderboard paging actual Worker two Creators, tied index cur
  assert.equal((await req(a,{afterBalance:100,afterUserId:'1049',siteId:b.site})).status,400);
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_balances ORDER BY site_id,user_id'),before);
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(outbound,[]);
+});
+
+test('BR07 private earned-only activity progress actual Worker two Creators, current own viewer, no ledger or provider changes',{skip:!bundle,timeout:60000},async t=>{
+ const outbound=[];const mf=worker(async r=>{outbound.push(r.url);return new Response(null,{status:500});});t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants,now=Date.now()-4000,day=Math.floor(now/86400000);
+ for(const tenant of [a,b]){let n=tenant===a?100:20;await db.prepare("INSERT INTO chatbot_loyalty_ledger VALUES(?,'twitch','500','activity:fixture','earn',?,?,?, ?,NULL,NULL,NULL)").bind(tenant.site,n,n,now,day).run();await db.prepare("INSERT INTO chatbot_loyalty_ledger VALUES(?,'twitch','500','adjust:fixture','adjust',1000,?,?,NULL,NULL,?,?)").bind(tenant.site,n+1000,now+1,'admin-'+tenant.suffix,'manual correction').run();}
+ const before=await rows(db,'SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,source_key'),path='/api/admin/chatbot/managed-points-read',req=(tenant,token=tenant.token)=>mf.dispatchFetch(tenant.origin+path,{method:'POST',headers:{Cookie:'sanci9517_session='+token,Origin:tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'},body:JSON.stringify({userId:'500'}),redirect:'manual'});
+ for(const tenant of [a,b]){const r=await req(tenant);assert.equal(r.status,200);const d=(await responseJson(r)).data,earned=tenant===a?100:20;assert.equal(d.balance,earned+1000);assert.equal(d.level.earnedProgressCapped,earned);assert.equal(d.level.level,tenant===a?2:1);assert.equal(d.level.basis,'verified_activity_earn_only');}
+ assert.equal((await req(a,b.token)).status,401);await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.equal((await req(b)).status,403);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,source_key'),before);assert.deepEqual(outbound,[]);
+});
+
+test('three approved OBS admin capabilities packed v2 coexist with prior seven, two Creators, no actual configuration, test or receipt effect',{skip:!bundle,timeout:90000},async t=>{
+ const outbound=[];const mf=worker(async r=>{outbound.push(r.url);return new Response(null,{status:500});},{CREATOR_PRIVATE_ADMIN_READY_PACK:PRIVATE_ADMIN_READY_PACK_V2_VALUE});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
+ for(const n of ['0049_chatbot_overlay_alerts','0082_chatbot_named_integer_counters','0088_community_quote_library','0089_community_point_drop_drafts','0101_community_quiz_drafts','0110_community_poll_drafts','0115_community_visual_choice_audit','0127_community_tts_profile_drafts'])await execute(db,migration(n));
+ const tokens=new Map();for(const tenant of [a,b]){const k=await createChatbotOverlayToken();tokens.set(tenant.site,k);await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,k.tokenHash,k.expiresAtMs).run();}
+ const before=await rows(db,'SELECT * FROM chatbot_overlay_tokens ORDER BY site_id'),req=(tenant,path,token=tenant.token)=>mf.dispatchFetch(tenant.origin+path,{headers:{Cookie:'sanci9517_session='+token},redirect:'manual'});
+ for(const feature of ['quotes','point-drop-drafts','quiz-drafts','poll-drafts','visual-choice','tts-draft'])for(const tenant of [a,b])assert.equal((await req(tenant,'/api/admin/community/'+feature)).status,200,feature);
+ for(const tenant of [a,b]){
+  assert.equal((await req(tenant,'/api/admin/chatbot/named-counters')).status,200);
+  const token=await responseJson(await req(tenant,'/api/admin/chatbot/managed-obs-token'));assert.equal(token.code,'ok');assert.equal(token.state,'active');assert.doesNotMatch(JSON.stringify(token),/cbov1_|token_hash|tokenHash/);
+  const settings=await responseJson(await req(tenant,'/api/admin/chatbot/managed-obs-settings'));assert.equal(settings.code,'ok');assert.equal(settings.canSave,true);
+  let testStatus=await responseJson(await req(tenant,'/api/admin/chatbot/managed-obs-test'));if(!testStatus.canTest&&testStatus.validUntilMs-Date.now()<2000){await new Promise(r=>setTimeout(r,Math.max(1,testStatus.validUntilMs-Date.now()+30)));testStatus=await responseJson(await req(tenant,'/api/admin/chatbot/managed-obs-test'));}
+  assert.equal(testStatus.code,'ok');assert.equal(testStatus.canTest,true);
+  const receipt=await req(tenant,'/api/admin/chatbot/managed-obs-test-receipt');assert.equal(receipt.status,503);assert.equal((await receipt.json()).code,'disabled');
+ }
+ for(const feature of ['managed-obs-token','managed-obs-settings','managed-obs-test'])assert.ok([401,403].includes((await req(a,'/api/admin/chatbot/'+feature,b.token)).status));
+ for(const feature of ['point-drop-sessions','quiz-sessions','poll-sessions','tts-admission','tts-speech-grant'])for(const tenant of [a,b])assert.ok((await req(tenant,'/api/admin/community/'+feature)).status>=400);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_tokens ORDER BY site_id'),before);
+ for(const table of ['chatbot_overlay_settings','chatbot_overlay_events','chatbot_overlay_event_details','chatbot_loyalty_ledger','twitch_managed_chatbot_command_receipts','community_quote_library','community_point_drop_drafts','community_quiz_draft_revisions','community_poll_draft_revisions','community_visual_choice_audit','community_tts_profile_drafts'])assert.deepEqual(await rows(db,'SELECT * FROM '+table),[],table);
+ assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });

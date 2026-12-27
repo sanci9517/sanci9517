@@ -140,7 +140,13 @@ const activityApplied=manualManifest.some(e=>e.name===timerActivityMigration.nam
 const rawActivityConfig=JSON.parse(readFileSync(resolve(root,"wrangler.jsonc"),"utf8"));
 if (!validPrivateAdminReadyPack(rawActivityConfig.vars ?? {})) throw new Error("Invalid or conflicting private admin readiness pack");
 const activityConfig={...rawActivityConfig,vars:expandPrivateAdminReadyPack(rawActivityConfig.vars ?? {})};
-if(activityConfig.vars?.TWITCH_MANAGED_BOT_OVERLAY_TEST_READY==="enabled")throw new Error("Managed OBS test requires separate reviewed production acceptance; source only");
+const obsAdminFlags=["TWITCH_MANAGED_BOT_OVERLAY_TOKEN_LIFECYCLE_READY","TWITCH_MANAGED_BOT_OVERLAY_SETTINGS_READY","TWITCH_MANAGED_BOT_OVERLAY_TEST_READY"];
+if(obsAdminFlags.some(k=>activityConfig.vars?.[k]==="enabled")){
+ const observed=readFileSync(resolve(root,"scripts/d1/managed-obs-three-admin-acceptance.json"),"utf8");
+ if(createHash("sha256").update(observed).digest("hex")!=="08e6fd9cbe48dabf19760aa34092512dacf690f2184eaf8ef7b63a62141287dc"||!obsAdminFlags.every(k=>activityConfig.vars?.[k]==="enabled")||!["SITE_MEMBERSHIP_ENFORCEMENT","SITE_SCOPED_SETTINGS_ENABLED","TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY"].every(k=>activityConfig.vars?.[k]==="enabled")||activityConfig.vars?.TWITCH_MANAGED_BOT_OVERLAY_TEST_RECEIPT_READY!==undefined)throw new Error("Managed OBS three admin features require exact reviewed production acceptance; no receipt or broader scope");
+ const proof=JSON.parse(observed);
+ for(const [name,sha] of Object.entries(proof.migrationSha256))if(createHash("sha256").update(readFileSync(resolve(root,"scripts/pending",name))).digest("hex")!==sha||manualManifest.find(e=>e.name===name)?.sha256!==sha)throw new Error("Managed OBS exact existing schema ledger mismatch");
+}
 const obsReceiptCandidate={name:"0139_managed_obs_test_display_receipts.sql",path:"scripts/pending/0139_managed_obs_test_display_receipts.sql",sha256:"fb63e0c0519fae24f1ff075092e480decb1fed8e4e247c77271465e698b0aedc"};
 const obsReceiptSql=readFileSync(resolve(root,obsReceiptCandidate.path),"utf8");
 if(createHash("sha256").update(obsReceiptSql).digest("hex")!==obsReceiptCandidate.sha256||obsReceiptSql.split(";").map(s=>s.replace(/--[^\n]*/g,"").trim()).filter(Boolean).some(s=>!/^CREATE TABLE IF NOT EXISTS\b/i.test(s))||JSON.stringify(candidateManifest.find(e=>e.name===obsReceiptCandidate.name))!==JSON.stringify(obsReceiptCandidate)||manualManifest.some(e=>e.name===obsReceiptCandidate.name)||migrations.includes(obsReceiptCandidate.name)||activityConfig.vars?.TWITCH_MANAGED_BOT_OVERLAY_TEST_RECEIPT_READY!==undefined)throw new Error("0139 managed OBS test receipt must remain exact review-only and gated");

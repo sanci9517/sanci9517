@@ -498,6 +498,7 @@ test('private leaderboard native pager in first and secondary Creator shells; ow
    const u=new URL(route.request().url()),path=u.pathname,action=path.split('/').at(-1);assert.equal(u.origin,host);
    if(path.startsWith('/api/')){
     if(action==='status')return route.fulfill({json:{ok:true,data:{draftRevision:1,draft:draft('Own draft'),activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[],managedPointsReadAvailable:true,managedBot:{code:'tenant_disconnected'},tenantOAuthRedirectConfigured:false}}});
+    if(action==='managed-points-read'||action==='points-read'){const body=route.request().postDataJSON();assert.deepEqual(body,{userId:'12345'});const earned=secondary?500:100;return route.fulfill({json:{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:true,balance:1000,held:0,available:1000,recent:[{kind:'earn',delta:1,balanceAfter:1000,createdAtMs:Date.UTC(2025,0,1)}],hasMore:false,level:{pointsKind:'sanci_virtual',basis:'verified_activity_earn_only',earnedProgressCapped:earned,level:secondary?3:2,badge:secondary?'Törzstag':'Aktív',nextLevelAt:secondary?2000:500}}}});}
     if(action==='points-leaderboard'){assert.equal(route.request().method(),'POST');assert.equal(u.search,'');const body=route.request().postDataJSON();calls.push(body);const data={scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:rows.slice(0,50),hasMore:true};if(Object.keys(body).length){assert.deepEqual(body,{afterBalance:100,afterUserId:String(p+49)});data.entries=stale?[]:rows.slice(50);data.hasMore=false;if(stale)data.cursorStale=true;}return route.fulfill({json:{ok:true,data}});}
     return route.fulfill({status:404});
    }
@@ -507,7 +508,7 @@ test('private leaderboard native pager in first and secondary Creator shells; ow
   });
   await page.goto(host+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);
   if(!secondary)await page.locator('#bot-points-tab').click();
-  return {page,calls,p,rank:page.locator(secondary?'#tenant-points-rank':'#pointsRank'),result:page.locator(secondary?'#tenant-points-results':'#pointsResult'),summary:page.locator(secondary?'#tenant-points-summary':'#pointsResult'),stale:()=>stale=true};
+  return {page,calls,p,secondary,rank:page.locator(secondary?'#tenant-points-rank':'#pointsRank'),result:page.locator(secondary?'#tenant-points-results':'#pointsResult'),summary:page.locator(secondary?'#tenant-points-summary':'#pointsResult'),stale:()=>stale=true};
  }
  const a=await open(false),b=await open(true);
  for(const f of [a,b]){
@@ -516,5 +517,8 @@ test('private leaderboard native pager in first and secondary Creator shells; ow
   await f.page.getByRole('button',{name:'Előző ranglistaoldal'}).click();await f.page.getByRole('button',{name:'Következő ranglistaoldal'}).waitFor();
   f.stale();await f.page.getByRole('button',{name:'Következő ranglistaoldal'}).click();await f.page.getByText(/lapozási pont megváltozott/u).waitFor();
   assert.equal(await f.page.getByRole('button',{name:'Következő ranglistaoldal'}).isVisible(),false);assert.deepEqual(f.calls,[{},{afterBalance:100,afterUserId:String(f.p+49)},{},{afterBalance:100,afterUserId:String(f.p+49)}]);
+  await f.page.locator(f.secondary?'#tenant-points-user':'#pointsUser').fill('12345');
+  if(f.secondary)await f.page.locator('#tenant-points-form').getByRole('button',{name:/lekérés|lekérése|Pontnapló|Megtekintés/u}).first().click();else await f.page.locator('#pointsRead').click();
+  await f.page.getByText(/Aktivitási szint/u).waitFor();assert.match(await f.result.textContent(),f.secondary?/Törzstag.*500 \/ 2000/:/Aktív.*100 \/ 500/);assert.match(await f.result.textContent(),/Nem elkölthető egyenleg és nem nézett idő/);
  }
 });

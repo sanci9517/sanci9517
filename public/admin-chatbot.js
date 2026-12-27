@@ -702,6 +702,13 @@ $("overlayCopy").onclick=()=>navigator.clipboard.writeText($("overlayUrl").value
 let pointsReadEpoch=0,pointsSuspended=false,pointsAuthorized=false,pointsAdjustUncertain=false;
 const validPoint=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000;
 function pointProjection(r){if(r.held===undefined&&r.available===undefined)return "A foglalt és elkölthető egyenleg nem ellenőrizhető.";if(!validPoint(r.balance)||!validPoint(r.held)||r.held>r.balance||r.available!==r.balance-r.held)throw Error("A foglalási egyenleg nem ellenőrizhető.");return "Teljes: "+r.balance+" · foglalt: "+r.held+" · elkölthető: "+r.available+" virtuális pont.";}
+function pointLevelText(v){
+ if(v===undefined||v===null)return "";
+ const levels=[[0,"Kezdő"],[100,"Aktív"],[500,"Törzstag"],[2000,"Veterán"],[10000,"Legenda"]];
+ if(!v||v.pointsKind!=="sanci_virtual"||v.basis!=="verified_activity_earn_only"||!Number.isSafeInteger(v.earnedProgressCapped)||v.earnedProgressCapped<0||v.earnedProgressCapped>10000||!Number.isSafeInteger(v.level)||v.level<1||v.level>5)throw Error("Az aktivitási szint nem ellenőrizhető.");
+ const current=levels[v.level-1],next=levels[v.level];if(v.badge!==current[1]||v.earnedProgressCapped<current[0]||next&&v.earnedProgressCapped>=next[0]||v.nextLevelAt!==(next?.[0]??null))throw Error("Az aktivitási szint nem ellenőrizhető.");
+ return "Aktivitási szint "+v.level+" · "+v.badge+" · szerzett aktivitáspontok: "+v.earnedProgressCapped+(next?" / "+next[0]:" (legmagasabb szint)")+". Nem elkölthető egyenleg és nem nézett idő.";
+}
 const rankNav=document.createElement("div");rankNav.className="bot-actions";rankNav.hidden=true;$("pointsResult").after(rankNav);
 function clearRankNav(){rankNav.replaceChildren();rankNav.hidden=true;}
 function clearPointView(){clearRankNav();pointsReadEpoch++;pointsAuthorized=false;$("pointsRead").disabled=$("pointsRank").disabled=$("pointsAdjust").disabled=true;$("pointsResult").textContent="";$("pointsUser").value=$("pointsDelta").value=$("pointsReason").value="";}
@@ -709,7 +716,7 @@ document.addEventListener("chatbot-workspace-invalidated",clearPointView);
 document.addEventListener("chatbot-status",()=>{if(!pointsSuspended){pointsAuthorized=true;if(pointsAdjustUncertain)$("pointsAdjust").disabled=true;}});
 window.addEventListener("pagehide",()=>{pointsSuspended=true;clearPointView();});
 $("pointsUser").addEventListener("input",()=>{clearRankNav();pointsReadEpoch++;$("pointsResult").textContent="";});
-$("pointsRead").onclick=async()=>{if(pointsSuspended||!pointsAuthorized)return;clearRankNav();const userId=$("pointsUser").value,id=++pointsReadEpoch;try{const r=await api("points-read",{userId});if(id!==pointsReadEpoch||pointsSuspended||$("pointsUser").value!==userId)return;$("pointsResult").textContent=pointProjection(r)+"\n"+JSON.stringify(r,null,2);pointsAdjustUncertain=false;$("pointsAdjust").disabled=false;}catch(e){if(id===pointsReadEpoch)$("pointsResult").textContent=e.message;}};
+$("pointsRead").onclick=async()=>{if(pointsSuspended||!pointsAuthorized)return;clearRankNav();const userId=$("pointsUser").value,id=++pointsReadEpoch;try{const r=await api("points-read",{userId});if(id!==pointsReadEpoch||pointsSuspended||$("pointsUser").value!==userId)return;$("pointsResult").textContent=[pointProjection(r),pointLevelText(r.level),JSON.stringify(r,null,2)].filter(Boolean).join("\n");pointsAdjustUncertain=false;$("pointsAdjust").disabled=false;}catch(e){if(id===pointsReadEpoch)$("pointsResult").textContent=e.message;}};
 async function loadRankPage(history=[]){
  if(pointsSuspended||!pointsAuthorized)return;clearRankNav();const id=++pointsReadEpoch,after=history.at(-1),body=after?{afterBalance:after.balance,afterUserId:after.userId}:{};
  $("pointsResult").textContent="A saját ranglista lekérése…";

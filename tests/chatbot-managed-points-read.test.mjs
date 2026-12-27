@@ -178,3 +178,21 @@ test('private leaderboard seeks bounded tie and lower-balance pages; exact own a
  f.db.prepare('UPDATE chatbot_loyalty_balances SET balance=99 WHERE site_id=? AND platform=? AND user_id=?').run(A,'twitch','1049');
  const stale=(await (await f.call(A,'a',body(first),ranked)).json()).data;assert.equal(stale.cursorStale,true);assert.deepEqual(stale.entries,[]);
 });
+
+test('private managed activity level is earn-only, capped, same exact tenant viewer and not spendable balance',async t=>{
+ const f=await fixture(t),first=(await (await f.call(A,'a')).json()).data,peer=(await (await f.call(B,'b')).json()).data;
+ assert.deepEqual(first.level,{pointsKind:'sanci_virtual',basis:'verified_activity_earn_only',earnedProgressCapped:23,level:1,badge:'Kezdő',nextLevelAt:100});assert.equal(first.balance,20);assert.equal(peer.level.earnedProgressCapped,46);assert.equal(peer.balance,43);
+ const at=Date.UTC(2025,2,1),log=f.db.prepare('INSERT INTO chatbot_loyalty_ledger VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+ // Earn-only progress reaches the top, then spending or manual adjustments
+ // still do not alter the derived capped progress.
+ for(let i=0;i<101;i++){const stamp=at+Math.floor(i/10)*86400000+i;log.run(A,'twitch','9999','activity:earn-'+i,'earn',100,(i+1)*100,stamp,Math.floor(stamp/86400000),null,null,null);}
+ log.run(A,'twitch','9999','adjust:manual','adjust',-10000,100,at+12*86400000,null,null,'actor','manual correction');
+ log.run(B,'twitch','9999','adjust:manual','adjust',10000,10000,at,null,null,'actor','manual points, not activity');
+ const before=f.snapshot();
+ const a=(await (await f.call(A,'a',{userId:'9999'})).json()).data,b=(await (await f.call(B,'b',{userId:'9999'})).json()).data;
+ assert.equal(a.balance,100);assert.deepEqual(a.level,{pointsKind:'sanci_virtual',basis:'verified_activity_earn_only',earnedProgressCapped:10000,level:5,badge:'Legenda',nextLevelAt:null});
+ assert.equal(b.balance,10000);assert.equal(b.level.earnedProgressCapped,0);assert.equal(b.level.level,1);
+ const missing=(await (await f.call(A,'a',{userId:'8888'})).json()).data;assert.equal(missing.known,false);assert.ok(!Object.hasOwn(missing,'level'));
+ assert.equal((await f.call(A,'b',{userId:'9999'})).status,401);assert.equal((await f.call(A,'viewer',{userId:'9999'})).status,403);assert.deepEqual(f.snapshot(),before);
+ const plan=f.privateQueries.find(x=>x.sql.includes('AS earned'));assert.ok(plan);const explain=f.db.prepare('EXPLAIN QUERY PLAN '+plan.sql).all(...plan.args).map(x=>x.detail).join('\n');assert.match(explain,/chatbot_loyalty_activity/);
+});

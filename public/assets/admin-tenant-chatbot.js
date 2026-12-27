@@ -197,6 +197,13 @@
     if(!Number.isSafeInteger(data.balance)||!Number.isSafeInteger(data.held)||data.held<0||data.held>data.balance||data.available!==data.balance-data.held)throw Error('A foglalási egyenleg nem ellenőrizhető.');
     return 'Foglalt: '+data.held+' pont · elkölthető: '+data.available+' pont.';
   }
+  function pointLevelText(v){
+ if(v===undefined||v===null)return "";
+ const levels=[[0,"Kezdő"],[100,"Aktív"],[500,"Törzstag"],[2000,"Veterán"],[10000,"Legenda"]];
+ if(!v||v.pointsKind!=="sanci_virtual"||v.basis!=="verified_activity_earn_only"||!Number.isSafeInteger(v.earnedProgressCapped)||v.earnedProgressCapped<0||v.earnedProgressCapped>10000||!Number.isSafeInteger(v.level)||v.level<1||v.level>5)throw Error("Az aktivitási szint nem ellenőrizhető.");
+ const current=levels[v.level-1],next=levels[v.level];if(v.badge!==current[1]||v.earnedProgressCapped<current[0]||next&&v.earnedProgressCapped>=next[0]||v.nextLevelAt!==(next?.[0]??null))throw Error("Az aktivitási szint nem ellenőrizhető.");
+ return "Aktivitási szint "+v.level+" · "+v.badge+" · szerzett aktivitáspontok: "+v.earnedProgressCapped+(next?" / "+next[0]:" (legmagasabb szint)")+". Nem elkölthető egyenleg és nem nézett idő.";
+}
   function showPoints(data){
     const point=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000;
     const kinds={earn:'Jóváírás',spend:'Költés',refund:'Visszatérítés',adjust:'Helyi korrekció'};
@@ -208,7 +215,7 @@
     });
     clearPoints(data.known?'Tárolt egyenleg: '+data.balance+' virtuális pont.':'Nincs tárolt pontegyenleg ennél a nézőnél ebben a munkaterületben.');
     if(!data.known)return;
-    const card=element('article');card.className='bot-card';card.append(element('p','Teljes naplózott egyenleg: '+data.balance+' pont · '+pointAvailability(data)),element('strong','Utolsó '+rows.length+' pontmozgás'),...rows);
+    const card=element('article');card.className='bot-card';card.append(element('p','Teljes naplózott egyenleg: '+data.balance+' pont · '+pointAvailability(data)));const level=pointLevelText(data.level);if(level)card.append(element('p',level));card.append(element('strong','Utolsó '+rows.length+' pontmozgás'),...rows);
     if(data.hasMore)card.append(element('p','További régebbi bejegyzések is vannak; ez a nézet az utolsó 20-at mutatja.'));
     $('tenant-points-results').append(card);
   }

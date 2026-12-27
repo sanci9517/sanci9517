@@ -1,3 +1,4 @@
+import {projectChatbotLoyaltyLevel} from "./chatbot-rewards";
 import {chatbotRandomRange} from "./chatbot-calculations";
 import {compileChatbotConfig,evaluateChatbotCommand,resolveChatbotCommand,chatbotCommandRoot,chatbotSubcommand,simulationChatbotVariables,chatbotChoiceOptions,type ChatbotConfig,type ChatbotCommandEvent} from "./chatbot-commands";
 import {normalizeChatbotTimer,decideChatbotTimerRun,type ChatbotTimer} from "./chatbot-timers";
@@ -304,15 +305,18 @@ export async function readManagedPointsAccount(env:Env,siteId:string,userId:stri
    ${withHolds?"(SELECT COALESCE(sum(h.cost),0) FROM twitch_managed_chatbot_cost_holds h WHERE h.site_id=s.id AND h.user_id=? AND h.state IN ('held','review_required'))":"0"} AS held,
    (SELECT json_group_array(json_object('kind',h.kind,'delta',h.delta,'balanceAfter',h.balance_after,'createdAtMs',h.created_at_ms))
     FROM (SELECT e.kind,e.delta,e.balance_after,e.created_at_ms FROM chatbot_loyalty_ledger e
-      WHERE e.site_id=s.id AND e.platform='twitch' AND e.user_id=? ORDER BY e.created_at_ms DESC,e.source_key DESC LIMIT 21) h) AS recent_json
-   FROM sites s WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(userId,...(withHolds?[userId]:[]),userId,siteId,...gate.args).first<{balance:number|null;held:number;recent_json:string}>();
+      WHERE e.site_id=s.id AND e.platform='twitch' AND e.user_id=? ORDER BY e.created_at_ms DESC,e.source_key DESC LIMIT 21) h) AS recent_json,
+   (SELECT COALESCE(sum(earned.delta),0) FROM (SELECT x.delta FROM chatbot_loyalty_ledger x
+      WHERE x.site_id=s.id AND x.platform='twitch' AND x.user_id=? AND x.earn_day IS NOT NULL AND x.kind='earn' LIMIT 10000) earned) AS earned
+   FROM sites s WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(userId,...(withHolds?[userId]:[]),userId,userId,siteId,...gate.args).first<{balance:number|null;held:number;recent_json:string;earned:number}>();
  if(!row)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
  const known=row.balance!==null;
  if(known&&!pointBalance(row.balance)||typeof row.recent_json!=="string"||row.recent_json.length>8192)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
  let recent:unknown;try{recent=JSON.parse(row.recent_json);}catch{throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
  if(!Array.isArray(recent)||recent.length>managedPointsHistoryLimit+1||!recent.every(x=>validManagedPointsEntry(x,now))||known!==(recent.length>0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
- if(!known&&row.held!==0)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
- return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,known,balance:row.balance,...(known?heldProjection(row.balance,row.held):{held:null,available:null}),recent:recent.slice(0,managedPointsHistoryLimit),hasMore:recent.length>managedPointsHistoryLimit};
+ const level=projectChatbotLoyaltyLevel(row.earned);
+ if(!level||!known&&(row.held!==0||row.earned!==0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,known,balance:row.balance,...(known?{...heldProjection(row.balance,row.held),level}:{held:null,available:null}),recent:recent.slice(0,managedPointsHistoryLimit),hasMore:recent.length>managedPointsHistoryLimit};
 }
 
 

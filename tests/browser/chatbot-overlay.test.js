@@ -352,13 +352,18 @@ test("OBS browser observations are separately ready, native-event driven, exact 
  const {page,errors,others,reportCalls,navigate,respond,respondMedia}=await browserFixture(t);
  // Explicit polling steps must own the observation clock; real CI wall
  // time between three 3.1s poll steps must not consume the 12s heartbeat.
- const now=Date.now();await page.clock.install({time:new Date(now)});await page.clock.pauseAt(new Date(now+1000));
+ const now=Date.now();await page.clock.install({time:new Date(now)});await page.clock.pauseAt(new Date(now+60000));
+ // A response notification precedes JSON handling and the next poll timer.
+ // Observe that exact timer scheduling in the disposable fixture, then
+ // advance the paused clock; never depend on network/CPU speed.
+ await page.addInitScript(()=>{window.__obsPollSchedules=0;const set=window.setTimeout;window.setTimeout=function(fn,...args){if(typeof fn==="function"&&fn.name==="poll")window.__obsPollSchedules++;return set.call(window,fn,...args);};});
+ const scheduled=async expected=>{for(let i=0;i<200;i++){if(await page.evaluate(()=>window.__obsPollSchedules)>=expected)return;await new Promise(r=>setTimeout(r,10));}throw Error("Next OBS poll timer was not scheduled");};
  const wav=Buffer.alloc(44+16000*2);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(wav.length-44,40);
  await page.addInitScript(()=>{HTMLMediaElement.prototype.play=function(){this.dispatchEvent(new Event('playing'));return Promise.resolve()};HTMLMediaElement.prototype.pause=function(){this.dispatchEvent(new Event('pause'))};});respondMedia(async()=>({status:200,body:wav,headers:{"Content-Type":"audio/wav","Content-Length":String(wav.length)}}));
  const q={state:"playing",version:1,transportVersion:1,positionMs:0,volume:35,mediaKind:"audio",expiresInMs:7000,streamReady:true,action:"start",reportReady:true};
  respond(async n=>({status:200,json:{...payload([]),mediaOBS:n===1?{state:"prepared",version:1,expiresInMs:9000}:n>=2&&n<=6?q:n===7?{...q,state:"paused",action:"pause",transportVersion:2}:null}}));
- await navigate();await page.locator("#media-obs-state").waitFor({state:"visible"});assert.equal(reportCalls.length,0);
- const poll=async()=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(3100);await wait;};
+ await navigate();await page.locator("#media-obs-state").waitFor({state:"visible"});await scheduled(1);assert.equal(reportCalls.length,0);
+ const poll=async()=>{const before=await page.evaluate(()=>window.__obsPollSchedules);const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(3100);await wait;await scheduled(before+1);};
  const started=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay-media-report"));await poll();await started;assert.equal(reportCalls.length,1);assert.equal(reportCalls[0].body.state,"playing");assert.equal(reportCalls[0].body.transportVersion,1);await poll();await poll();await poll();assert.equal(reportCalls.length,1);
  const heartbeat=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay-media-report"));await poll();await heartbeat;assert.equal(reportCalls.length,2);assert.equal(reportCalls[1].body.transportVersion,1);
  const paused=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay-media-report"));await poll();await paused;assert.equal(reportCalls.length,3);assert.equal(reportCalls[2].body.state,"paused");assert.equal(reportCalls[2].body.transportVersion,2);

@@ -161,11 +161,18 @@ export async function readChatbotRewardHistory(db:D1Database,s:RewardScope,id:st
 }
 
 export const CHATBOT_LOYALTY_LEVELS=[{level:1,minimum:0,badge:"Kezdő"},{level:2,minimum:100,badge:"Aktív"},{level:3,minimum:500,badge:"Törzstag"},{level:4,minimum:2000,badge:"Veterán"},{level:5,minimum:10000,badge:"Legenda"}] as const;
-/** Earn-only progress; admin adjustments and spending/refunds do not inflate levels. Capped read, not exact lifetime total. */
+/** Earn-only progress; admin adjustments, spending and refunds never inflate
+ * levels. Exactly 10,000 earned points saturate the fixed highest level. */
+export function projectChatbotLoyaltyLevel(earned:unknown){
+  if(typeof earned!=="number"||!Number.isSafeInteger(earned)||earned<0||earned>1000000)return null;
+  const progress=Math.min(earned,10000);const current=[...CHATBOT_LOYALTY_LEVELS].reverse().find(x=>progress>=x.minimum)!;
+  const next=CHATBOT_LOYALTY_LEVELS.find(x=>x.level===current.level+1)??null;
+  return {pointsKind:CHATBOT_POINTS_KIND,basis:"verified_activity_earn_only" as const,earnedProgressCapped:progress,level:current.level,badge:current.badge,nextLevelAt:next?.minimum??null};
+}
+/** Bounded indexed sample: each verified earn is positive, so 10,000 rows
+ * are sufficient to establish the capped level, not exact lifetime XP. */
 export async function readChatbotLoyaltyLevel(db:D1Database,a:ChatbotPointsAccount){
   if(!account(a))return null;
   const row=await db.prepare("SELECT COALESCE(SUM(delta),0) AS earned FROM (SELECT delta FROM chatbot_loyalty_ledger WHERE site_id=? AND platform=? AND user_id=? AND earn_day IS NOT NULL AND kind='earn' LIMIT 10000)").bind(a.siteId,a.platform,a.userId).first<{earned:number}>();
-  const progress=Math.min(row?.earned??0,10000);const current=[...CHATBOT_LOYALTY_LEVELS].reverse().find(x=>progress>=x.minimum)!;
-  const next=CHATBOT_LOYALTY_LEVELS.find(x=>x.level===current.level+1)??null;
-  return {pointsKind:CHATBOT_POINTS_KIND,basis:"verified_activity_earn_only" as const,earnedProgressCapped:progress,level:current.level,badge:current.badge,nextLevelAt:next?.minimum??null};
+  return row?projectChatbotLoyaltyLevel(row.earned):null;
 }
