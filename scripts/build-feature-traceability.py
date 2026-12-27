@@ -423,6 +423,7 @@ EXACT_SOURCES['INT-011'] += ['scripts/pending/0133_community_tts_speech_transpor
 EXACT_SOURCES['INT-011'] += ['docs/evidence/2026-12-27-community-tts-source-readiness.md']
 EXACT_SOURCES['INT-011'] += ['docs/evidence/2026-12-27-community-tts-voice-readiness.md']
 EXACT_SOURCES['INT-011'] += ['docs/evidence/2026-12-27-community-tts-receipt-status.md']
+EXACT_SOURCES['INT-011'] += ['docs/evidence/2026-12-27-community-subathon-clock.md']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-quiz-drafts.test.js','tests/browser/chatbot-quiz-drafts.test.mjs']
 EXACT_SOURCES['INT-011'] += ['scripts/pending/0102_community_quiz_sessions.sql','src/core/community-quiz-sessions.ts','src/routes/admin/community-quiz-sessions.ts','public/assets/admin-community-quiz-sessions.js']
 EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-quiz-sessions.test.mjs']

@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {readFile} from 'node:fs/promises';
+const script=await readFile(new URL('../../public/assets/admin-community-subathon-clock.js',import.meta.url),'utf8'),css=await readFile(new URL('../../public/assets/admin-community-quote-library.css',import.meta.url),'utf8');
+test('manual subathon admin in both mobile shells: explicit read/confirm, server clock, isolation and no uncertain retry',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());
+ async function fixture(tenant,{disabled=false}={}){
+ const page=await browser.newPage({viewport:{width:375,height:812},reducedMotion:'reduce'}),calls=[],posts=[],context=tenant.repeat(64);let value=null,changed=false,fail=false;
+ await page.clock.install({time:new Date()});
+ await page.route('https://'+tenant+'.test/**',async route=>{
+ const req=route.request(),u=new URL(req.url());
+ if(u.pathname==='/admin/chatbot')return route.fulfill({contentType:'text/html',body:'<main id="main"><div id="'+(tenant==='a'?'commands':'tenant-command-list')+'"></div><textarea id="draft">original</textarea></main><style>'+css+'</style>'});
+ if(u.pathname!=='/api/admin/community/subathon-clock')return route.fulfill({status:404});calls.push(req.method());if(disabled)return route.fulfill({status:503,json:{code:'disabled'}});
+ if(req.method()==='GET')return route.fulfill({json:{code:'ok',context:changed?'f'.repeat(64):context,clock:value}});
+ const a=req.postDataJSON();posts.push(a);assert.equal(a.confirm,true);assert.equal(a.context,context);assert.equal(a.expectedVersion,value?.version??0);assert.equal(Object.hasOwn(a,'serverNowMs'),false);
+ if(fail)return route.fulfill({status:503,json:{code:'storage_unavailable'}});
+ if(a.action==='start')value={version:a.expectedVersion+1,state:'running',capMs:a.capSeconds*1000,allocatedMs:a.initialSeconds*1000,remainingMs:a.initialSeconds*1000,serverNowMs:Date.now()};
+ else if(a.action==='pause')value={...value,version:a.expectedVersion+1,state:'paused',remainingMs:value.remainingMs-1000,serverNowMs:Date.now()};
+ else if(a.action==='resume')value={...value,version:a.expectedVersion+1,state:'running',serverNowMs:Date.now()};
+ else throw Error('unexpected action');
+ return route.fulfill({json:{code:'ok',context,clock:value}});
+ });
+ await page.goto('https://'+tenant+'.test/admin/chatbot');await page.addScriptTag({content:script});const p=page.locator('[data-subathon-clock]');await p.locator('summary').click();assert.equal(calls.length,0);
+ await p.locator('[data-load]').click();await p.locator('[data-status]').getByText(disabled?/nem ellenőrizhető/u:/Ellenőrzött saját óra/u).waitFor();
+ return {page,p,calls,posts,changed:()=>{changed=true;},fail:()=>{fail=true;}};
+ }
+ const a=await fixture('a'),b=await fixture('b'),d=await fixture('d',{disabled:true});assert.equal(await d.p.locator('[data-preview]').isDisabled(),true);
+ await a.p.locator('[data-initial]').fill('2');await a.p.locator('[data-cap]').fill('3');
+ await a.p.locator('[data-preview]').click();assert.deepEqual(a.calls,['GET']);await a.p.locator('[data-cap]').fill('4');assert.equal(await a.p.locator('[data-confirm]').isVisible(),false);await a.p.locator('[data-cap]').fill('3');
+ await a.p.locator('[data-preview]').click();await a.p.locator('[data-confirm]').click();await a.p.getByText(/Saját óra mentve/u).waitFor();assert.equal(a.posts[0].initialSeconds,120);assert.equal(a.posts[0].capSeconds,180);assert.match(await a.p.locator('[data-clock]').textContent(),/fut/);assert.match(await a.p.locator('[data-budget]').textContent(),/00:02:00 \/ 00:03:00/);
+ assert.equal(b.posts.length,0);await a.page.clock.runFor(2500);assert.match(await a.p.locator('[data-clock]').textContent(),/00:01:5[7-9]/);
+ await a.p.locator('[data-action]').selectOption('pause');await a.p.locator('[data-preview]').click();await a.p.locator('[data-confirm]').click();await a.p.getByText(/Saját óra mentve/u).waitFor();assert.equal(a.posts[1].action,'pause');assert.match(await a.p.locator('[data-clock]').textContent(),/szünetel/);
+ const paused=await a.p.locator('[data-clock]').textContent();await a.page.clock.runFor(3000);assert.equal(await a.p.locator('[data-clock]').textContent(),paused);
+ await a.p.locator('[data-action]').selectOption('resume');await a.p.locator('[data-preview]').click();await a.p.locator('[data-confirm]').click();await a.p.getByText(/Saját óra mentve/u).waitFor();assert.equal(a.posts[2].action,'resume');
+ a.changed();const seen=a.page.waitForResponse(r=>r.url().endsWith('/api/admin/community/subathon-clock')&&r.request().method()==='GET');await a.page.clock.runFor(10200);await seen;await a.p.getByText(/nem ellenőrizhető/u).waitFor();assert.equal(await a.p.locator('[data-preview]').isDisabled(),true);assert.equal(a.posts.length,3);
+ await b.p.locator('[data-preview]').click();b.fail();await b.p.locator('[data-confirm]').click();await b.p.getByText(/eredménye nem igazolható/u).waitFor();await b.page.clock.runFor(30000);assert.deepEqual(b.calls,['GET','POST']);
+ for(const f of [a,b,d]){assert.equal(await f.page.locator('#draft').inputValue(),'original');assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
+});

@@ -253,5 +253,10 @@
     "name": "0133_community_tts_speech_transport.sql",
     "path": "scripts/pending/0133_community_tts_speech_transport.sql",
     "sha256": "186dd138fa3bccaf12704c6054026f91f2af56c6eb9ed4ff4a01d626090b80cd"
+  },
+  {
+    "name": "0134_community_subathon_clock.sql",
+    "path": "scripts/pending/0134_community_subathon_clock.sql",
+    "sha256": "b7efe53a529bf2ced4f1e23295e81392b828034ac6f99d203927aafdc5067bf3"
   }
 ]

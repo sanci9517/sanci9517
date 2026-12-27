@@ -728,3 +728,25 @@ test('BR12 signed explicit TTS command queues private reviewed candidate only, t
  const x=contexts.get(a.site);await responseJson(await req(a,'draft',{confirm:true,context:x.context,expectedVersion:1,requestNonce:crypto.randomUUID(),profile:{...x.profile,minLevel:1}}));assert.deepEqual((await responseJson(await req(a,'candidates'))).candidates,[]);assert.equal((await responseJson(await req(b,'candidates'))).candidates.length,1);
  assert.deepEqual(sends,[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(unexpected,[]);
 });
+
+test('BR13 private manual subathon clock bundled Worker: two creators, cap, revision and no provider side effects',{skip:!bundle,timeout:60000},async t=>{
+ const outbound=[],mf=worker(async req=>{outbound.push(new URL(req.url).pathname);return new Response('No provider access permitted',{status:500});},{CREATOR_SUBATHON_CLOCK_READY:'enabled'});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants,path='/api/admin/community/subathon-clock';
+ const request=(tenant,body,options={})=>mf.dispatchFetch(tenant.origin+path,{method:body===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+(options.token??tenant.token),...(body===undefined?{}:{Origin:options.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ assert.equal((await request(a)).status,503);await execute(db,migration('0134_community_subathon_clock'));
+ const ar=await responseJson(await request(a)),br=await responseJson(await request(b));assert.equal(ar.clock,null);assert.equal(br.clock,null);assert.notEqual(ar.context,br.context);
+ const rid=crypto.randomUUID(),create=(context,initialSeconds)=>({confirm:true,context,requestId:rid,action:'start',expectedVersion:0,initialSeconds,capSeconds:180});
+ assert.equal((await request(a,create(br.context,120))).status,403);assert.equal((await request(a,create(ar.context,120),{origin:b.origin})).status,403);
+ const a1=await responseJson(await request(a,create(ar.context,120))),b1=await responseJson(await request(b,create(br.context,60)));
+ assert.equal(a1.clock.allocatedMs,120000);assert.equal(b1.clock.allocatedMs,60000);
+ assert.doesNotMatch(JSON.stringify(a1),/connection-a|tenant_access|actor_id|generation|requestId/);
+ const op=(context,action,expectedVersion,extra={})=>({confirm:true,context,requestId:crypto.randomUUID(),action,expectedVersion,...extra});
+ const pause=await responseJson(await request(a,op(ar.context,'pause',1)));assert.equal(pause.clock.state,'paused');
+ const plus=await responseJson(await request(a,op(ar.context,'adjust',2,{deltaSeconds:3600})));assert.equal(plus.clock.allocatedMs,180000);
+ await responseJson(await request(a,op(ar.context,'adjust',3,{deltaSeconds:1})),409);
+ await responseJson(await request(a,op(ar.context,'resume',1)),409);
+ assert.equal((await responseJson(await request(b))).clock.version,1);assert.equal((await responseJson(await request(a))).clock.remainingMs,plus.clock.remainingMs);
+ assert.equal((await mf.dispatchFetch(a.origin+'/api/public/community/subathon-clock',{redirect:'manual'})).status,404);
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.ok([401,403].includes((await request(b,op(br.context,'end',1))).status));
+ assert.equal((await rows(db,'SELECT * FROM community_subathon_clock_events')).length,4);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(outbound,[]);
+});
