@@ -140,6 +140,7 @@ const activityApplied=manualManifest.some(e=>e.name===timerActivityMigration.nam
 const rawActivityConfig=JSON.parse(readFileSync(resolve(root,"wrangler.jsonc"),"utf8"));
 if (!validPrivateAdminReadyPack(rawActivityConfig.vars ?? {})) throw new Error("Invalid or conflicting private admin readiness pack");
 const activityConfig={...rawActivityConfig,vars:expandPrivateAdminReadyPack(rawActivityConfig.vars ?? {})};
+if(activityConfig.vars?.TWITCH_MANAGED_BOT_OVERLAY_TEST_READY==="enabled")throw new Error("Managed OBS test requires separate reviewed production acceptance; source only");
 if(createHash("sha256").update(readFileSync(resolve(root,timerActivityMigration.path))).digest("hex")!==timerActivityMigration.sha256||migrations.includes(timerActivityMigration.name))throw new Error("0064 exact hash or migration isolation mismatch");
 if(activityApplied){
  expectedNames.push(timerActivityMigration.name);expectedPaths.set(timerActivityMigration.name,timerActivityMigration.path);

@@ -9,6 +9,8 @@ import type {PointDropOverlayProjection} from "./community-point-drop-runtime";
 // support credentials in path/query/cookies and never log requests here.
 export const CHATBOT_OVERLAY_EVENT_KINDS = ["raid", "follow", "sub", "cheer", "reward", "milestone", "custom", "resub", "online", "offline"] as const;
 export type ChatbotOverlayEventKind = typeof CHATBOT_OVERLAY_EVENT_KINDS[number];
+// Separate synthetic signal; never accepted by the legacy/provider producer.
+export const MANAGED_OBS_TEST_KIND = "managed-test" as const;
 const TOKEN_FORMAT = /^cbov1_[0-9a-f]{64}$/u;
 const HASH_FORMAT = /^[0-9a-f]{64}$/u;
 const ID = /^[A-Za-z0-9_-]{1,128}$/u;
@@ -24,7 +26,7 @@ const MAX_EVENT_TTL_MS = 300_000;
 export type ChatbotOverlaySettings = { sound: "off" | "chime"; tts: boolean; muted: boolean; volume: number; durationMs: number; locale: "hu-HU" | "en-US" };
 export const DEFAULT_CHATBOT_OVERLAY_SETTINGS: Readonly<ChatbotOverlaySettings> = Object.freeze({ sound: "off", tts: false, muted: false, volume: 35, durationMs: 5000, locale: "hu-HU" });
 export type ChatbotOverlayDetails = { text?: string; amount?: number };
-export type OverlayEvent = { id: string; kind: ChatbotOverlayEventKind; occurredAtMs: number; expiresAtMs: number; details?: ChatbotOverlayDetails };
+export type OverlayEvent = { id: string; kind: ChatbotOverlayEventKind | typeof MANAGED_OBS_TEST_KIND; occurredAtMs: number; expiresAtMs: number; details?: ChatbotOverlayDetails };
 type OverlayRow = {
   site_id: string; overlay_id: string; rate_count?: number; motion_policy?: unknown;
   event_id: string | null; kind: string | null; occurred_at_ms: number | null; expires_at_ms: number | null;
@@ -131,7 +133,7 @@ export function chatbotOverlayDetailsStatement(db: D1Database, siteId: string, o
 
 // Defense in depth: no database row is spread into a public payload; only
 // the exact tenant/overlay, bounded kind, local UUID and valid TTL survive.
-export function projectChatbotOverlayEvents(rows: readonly unknown[], siteId: string, overlayId: string, now = Date.now()): OverlayEvent[] {
+export function projectChatbotOverlayEvents(rows: readonly unknown[], siteId: string, overlayId: string, now = Date.now(), allowManagedTest=false): OverlayEvent[] {
   if (!validId(siteId) || !validId(overlayId) || !safeClock(now) || !Array.isArray(rows)) return [];
   const output: OverlayEvent[] = [], seen = new Set<string>();
   for (const candidate of rows.slice(0, MAX_EVENTS)) {
@@ -139,9 +141,10 @@ export function projectChatbotOverlayEvents(rows: readonly unknown[], siteId: st
     const row = candidate as Record<string, unknown>;
     if (row.site_id !== siteId || row.overlay_id !== overlayId ||
         typeof row.event_id !== "string" || !EVENT_ID.test(row.event_id) || seen.has(row.event_id) ||
-        !validKind(row.kind) || !safeClock(row.occurred_at_ms) || !safeClock(row.expires_at_ms) ||
+        (!validKind(row.kind) && row.kind!==MANAGED_OBS_TEST_KIND) || !safeClock(row.occurred_at_ms) || !safeClock(row.expires_at_ms) ||
         row.occurred_at_ms > now || row.expires_at_ms <= now ||
         !validTtl(row.expires_at_ms - row.occurred_at_ms, MAX_EVENT_TTL_MS)) continue;
+    if(row.kind===MANAGED_OBS_TEST_KIND&&(!allowManagedTest||row.display_text!==null||row.amount!==null||row.expires_at_ms-row.occurred_at_ms!==60_000))continue;
     seen.add(row.event_id);
     const details = normalizeChatbotOverlayDetails({ ...(row.display_text == null ? {} : { text: row.display_text }), ...(row.amount == null ? {} : { amount: row.amount }) });
     output.push({ id: row.event_id, kind: row.kind, occurredAtMs: row.occurred_at_ms, expiresAtMs: row.expires_at_ms, ...(details ? { details } : {}) });
@@ -168,7 +171,7 @@ function projectPointDrop(value:unknown):PointDropOverlayProjection|null{
 }
 
 
-export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>, motionSource?:'scoped'|'legacy',pointDrop?:()=>Promise<PointDropOverlayProjection|null>,quiz?:()=>Promise<QuizPublicProjection|null>,giveaway?:()=>Promise<GiveawayPublicProjection|null>,poll?:()=>Promise<PollPublicProjection|null>,mediaOBS?:()=>Promise<{state:string;version:number;expiresInMs:number}|null>,mediaOBSFaster=false,ttsSpeech?:()=>Promise<{grantId:string;grantVersion:number;claimed:boolean;validForMs:number;voiceLocale:string;voiceMatch:string|null;transportVersion?:number;desiredState?:"playing"|"paused"}|null>,subathon?:()=>Promise<{version:number;state:"running"|"paused"|"ended";remainingMs:number;clockVersion:number;expiresInMs:number}|null>): Promise<Response> {
+export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>, motionSource?:'scoped'|'legacy',pointDrop?:()=>Promise<PointDropOverlayProjection|null>,quiz?:()=>Promise<QuizPublicProjection|null>,giveaway?:()=>Promise<GiveawayPublicProjection|null>,poll?:()=>Promise<PollPublicProjection|null>,mediaOBS?:()=>Promise<{state:string;version:number;expiresInMs:number}|null>,mediaOBSFaster=false,ttsSpeech?:()=>Promise<{grantId:string;grantVersion:number;claimed:boolean;validForMs:number;voiceLocale:string;voiceMatch:string|null;transportVersion?:number;desiredState?:"playing"|"paused"}|null>,subathon?:()=>Promise<{version:number;state:"running"|"paused"|"ended";remainingMs:number;clockVersion:number;expiresInMs:number}|null>,allowManagedTest=false): Promise<Response> {
   const started=Date.now();
   if (request.method !== "GET") return response({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" });
   // Reject all query parameters, even when valid Authorization is present.
@@ -254,7 +257,7 @@ export async function readChatbotOverlay(request: Request, db: D1Database, siteI
     }
     const rawPolicy=queried.results[0].motion_policy;
     const motion=scope?{motionPolicy:typeof rawPolicy==='string'&&Object.hasOwn(SITE_MOTION_POLICIES,rawPolicy)?siteMotionPolicy({motion:{policy:rawPolicy}}):'static'}:{};
-    return response({ ...communitySnapshot, ...pointDropSnapshot, ...quizSnapshot, ...giveawaySnapshot, ...pollSnapshot, ...mediaOBSSnapshot, ...ttsSnapshot, ...subathonSnapshot, ...motion, ok: true, events: projectChatbotOverlayEvents(queried.results, siteId, overlayId, now), pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
+    return response({ ...communitySnapshot, ...pointDropSnapshot, ...quizSnapshot, ...giveawaySnapshot, ...pollSnapshot, ...mediaOBSSnapshot, ...ttsSnapshot, ...subathonSnapshot, ...motion, ok: true, events: projectChatbotOverlayEvents(queried.results, siteId, overlayId, now,allowManagedTest), pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
   } catch {
     // Don't expose SQL errors, hashed credentials, or request details.
     return response({ ok: false, code: "OVERLAY_STORAGE_UNAVAILABLE" }, 503);

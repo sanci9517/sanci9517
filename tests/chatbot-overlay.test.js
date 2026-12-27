@@ -261,7 +261,7 @@ test('overlay inherits only its own published typed Brand Kit motion policy in t
 
 test('OBS browser source uses the current module and stylesheet cache version and shared site policy',()=>{
  const html=readFileSync(new URL('../public/chatbot-overlay.html',import.meta.url),'utf8'),js=readFileSync(new URL('../public/chatbot-overlay.js',import.meta.url),'utf8');
- assert.match(html,/chatbot-overlay\.css\?v=12/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=18"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v2/);assert.match(js,/chatbot-overlay-labels\.js\?v=1/);
+ assert.match(html,/chatbot-overlay\.css\?v=12/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=19-silent-test"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v2/);assert.match(js,/chatbot-overlay-labels\.js\?v=1/);
 });
 
 test("point-drop sampled projection is field constrained and rechecks token after callback",async t=>{
@@ -289,4 +289,12 @@ test("subathon projection consumes only existing authenticated sampled overlay a
  f.sql.prepare("UPDATE chatbot_overlay_tokens SET rate_count=0 WHERE site_id=? AND overlay_id=?").run(SITE,OVERLAY);
  const revoked=await readWith(g.token,async()=>{f.sql.prepare("UPDATE chatbot_overlay_tokens SET enabled=0 WHERE site_id=? AND overlay_id=?").run(SITE,OVERLAY);return projection;});
  assert.equal(revoked.status,404);assert.doesNotMatch(await revoked.text(),/remainingMs/);
+});
+
+test("managed test kind only projects with independent read gate, exact TTL and no details",()=>{
+ const id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",row={site_id:SITE,overlay_id:OVERLAY,event_id:id,kind:"managed-test",occurred_at_ms:NOW-10,expires_at_ms:NOW-10+60000,display_text:null,amount:null};
+ assert.deepEqual(projectChatbotOverlayEvents([row],SITE,OVERLAY,NOW),[]);
+ assert.deepEqual(projectChatbotOverlayEvents([row],SITE,OVERLAY,NOW,true),[{id,kind:"managed-test",occurredAtMs:NOW-10,expiresAtMs:NOW-10+60000}]);
+ assert.deepEqual(projectChatbotOverlayEvents([{...row,display_text:"real"},{...row,amount:1},{...row,expires_at_ms:NOW+1000}],SITE,OVERLAY,NOW,true),[]);
+ assert.equal(createChatbotOverlayEvent("managed-test",NOW),null);
 });

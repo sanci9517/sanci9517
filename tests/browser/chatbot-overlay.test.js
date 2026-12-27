@@ -419,3 +419,13 @@ test("OBS manual subathon uses only sampled time projection, local decay, pause 
  assert.deepEqual(mediaCalls,[]);assert.deepEqual(ttsClaimCalls,[]);assert.deepEqual(others,[]);assert.deepEqual(errors,[]);
  assert.deepEqual(await page.evaluate(()=>window.__speech),[]);
 });
+
+test("managed OBS test is a separate silent synthetic signal, no fake provider detail, real event prioritized, reload dedup", async t=>{
+ const {page,errors,navigate,respond}=await browserFixture(t);const now=Date.now();await page.clock.install({time:new Date(now)});
+ const testSignal=event("managed-test",now-100,now-100+60000),real=event("follow",now-50,now+60000),fake=event("managed-test",now-200,now-200+60000,{text:"Paid viewer",amount:10});
+ respond(async()=>({status:200,json:payload([testSignal,real,fake],config)}));
+ await navigate();await page.locator("#alert").waitFor({state:"visible"});assert.equal(await page.locator("#message").textContent(),"Új követés!");
+ await page.clock.runFor(3100);assert.equal(await page.locator("#message").textContent(),"TESZT – OBS jelzés");assert.equal(await page.locator("#detail").isVisible(),false);assert.equal(await page.locator("#amount").isVisible(),false);
+ await page.clock.runFor(600);assert.equal((await page.evaluate(()=>window.__speech)).length,1);assert.deepEqual(await page.evaluate(()=>window.__chimes),[660,880]);
+ await page.clock.runFor(3000);assert.equal(await page.locator("#alert").isVisible(),false);await page.reload();await page.clock.runFor(300);assert.equal(await page.locator("#alert").isVisible(),false);assert.deepEqual(errors,[]);
+});

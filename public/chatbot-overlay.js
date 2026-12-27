@@ -57,9 +57,10 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
   }
   function normalizeEvent(value, now) {
     if (!isRecord(value) || typeof value.id !== "string" || !uuid.test(value.id) ||
-        typeof value.kind !== "string" || !Object.hasOwn(labels["hu-HU"], value.kind) ||
+        typeof value.kind !== "string" || (!Object.hasOwn(labels["hu-HU"], value.kind) && value.kind!=="managed-test") ||
         !integer(value.occurredAtMs, 0, now) || !integer(value.expiresAtMs, now + 1, now + MAX_TTL) ||
         !integer(value.expiresAtMs - value.occurredAtMs, 1000, MAX_TTL)) return null;
+    if(value.kind==="managed-test"&&(Object.hasOwn(value,"details")||value.expiresAtMs-value.occurredAtMs!==60000))return null;
     return { id: value.id, kind: value.kind, occurredAtMs: value.occurredAtMs, expiresAtMs: value.expiresAtMs, details: normalizeDetails(value.details) };
   }
   function pruneSeen(now) {
@@ -90,7 +91,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     try { if (window.speechSynthesis&&!ttsSpeechActive) window.speechSynthesis.cancel(); } catch {}
   }
   function audioAllowed(event) {
-    return !stopped && active?.id === event.id && event.expiresAtMs > Date.now() && !settings.muted && settings.volume > 0;
+    return event.kind!=="managed-test" && !stopped && active?.id === event.id && event.expiresAtMs > Date.now() && !settings.muted && settings.volume > 0;
   }
   async function playChime(event) {
     if (!audioAllowed(event) || settings.sound !== "chime") return;
@@ -158,7 +159,8 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
       const event = queue.shift();
       if (event.expiresAtMs <= now) continue;
       active = event;
-      const label = labels[settings.locale][event.kind];
+      const testOnly=event.kind==="managed-test";
+      const label = testOnly?(settings.locale==="hu-HU"?"TESZT – OBS jelzés":"TEST – OBS signal"):labels[settings.locale][event.kind];
       alert.dataset.kind = event.kind;
       message.textContent = label;
       detail.textContent = event.details?.text ?? "";
@@ -167,11 +169,11 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
       amount.hidden = event.details?.amount === undefined;
       // All typed display fields use textContent, never markup.
       alert.hidden = false;showAppearance();
-      if (!settings.muted && settings.volume > 0) {
+      if (!testOnly && !settings.muted && settings.volume > 0) {
         if (settings.sound === "chime") void playChime(event);
         if (settings.tts) speechTimer = setTimeout(() => speak(event, label), settings.sound === "chime" ? 350 : 0);
       }
-      displayTimer = setTimeout(() => { finish(); playNext(); }, Math.min(settings.durationMs, event.expiresAtMs - now));
+      displayTimer = setTimeout(() => { finish(); playNext(); }, Math.min(testOnly?3000:settings.durationMs, event.expiresAtMs - now));
       return;
     }
   }
@@ -188,7 +190,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
       // alerts. Never preempt an alert already on screen.
       if (queue.length < MAX_QUEUE) queue.push(event);
     }
-    queue.sort((a, b) => a.occurredAtMs - b.occurredAtMs || a.id.localeCompare(b.id));
+    queue.sort((a,b)=>Number(a.kind==="managed-test")-Number(b.kind==="managed-test") || a.occurredAtMs-b.occurredAtMs || a.id.localeCompare(b.id));
     pruneSeen(now); saveSeen(); playNext();
   }
   const communityState=document.getElementById("community-state");

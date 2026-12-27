@@ -1533,3 +1533,14 @@ test('managed OBS settings separate exact staged GET and POST tenant boundary',a
  for(const f of ['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY'])assert.equal(tenantAdministrationAllowed({...on,[f]:'disabled'},'site-a',path,'POST'),false);
  for(const method of ['PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(on,'site-a',path,method),false);
 });
+
+test('managed OBS silent test exact staged tenant boundary and unrelated flags cannot admit send',async t=>{
+ const {env}=await fixture(t);env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY='enabled';
+ const path='/api/admin/chatbot/managed-obs-test',on={...env,TWITCH_MANAGED_BOT_OVERLAY_TEST_READY:'enabled'};
+ assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET'),true);assert.equal(tenantAdministrationAllowed(env,'site-a',path,'POST'),false);
+ assert.equal(tenantAdministrationAllowed({...env,TWITCH_MANAGED_BOT_OVERLAY_TOKEN_LIFECYCLE_READY:'enabled',TWITCH_MANAGED_BOT_OVERLAY_SETTINGS_READY:'enabled'},'site-a',path,'POST'),false);
+ assert.equal(tenantAdministrationAllowed(on,'site-a',path,'POST'),true);
+ for(const method of ['GET','POST'])assert.equal(tenantAdministrationAllowed(on,'site-a',path,method,false,new URLSearchParams('siteId=site-b')),false);
+ for(const f of ['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY'])assert.equal(tenantAdministrationAllowed({...on,[f]:'disabled'},'site-a',path,'POST'),false);
+ for(const method of ['PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(on,'site-a',path,method),false);
+});

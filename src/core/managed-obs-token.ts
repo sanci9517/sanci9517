@@ -22,6 +22,7 @@ const TABLES=[
 )`]
 ] as const;
 export const MANAGED_OBS_TOKEN_TABLE_SCHEMA=TABLES[0][1];
+export const MANAGED_OBS_EVENT_TABLE_SCHEMA=TABLES[1][1];
 const schemaSQL="(SELECT count(*) FROM sqlite_master WHERE type='table' AND ((name=? AND sql=?) OR (name=? AND sql=?)))=2 AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('chatbot_overlay_tokens','chatbot_overlay_events'))";
 const schemaArgs=TABLES.flatMap(row=>[...row]);
 const noPending="NOT EXISTS(SELECT 1 FROM chatbot_overlay_events e WHERE e.site_id=? AND e.overlay_id='main' AND e.expires_at_ms>?)";

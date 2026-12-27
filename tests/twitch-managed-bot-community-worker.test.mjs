@@ -1048,3 +1048,36 @@ test('six approved private admin capabilities coexist with exact two Creators, n
  for(const table of ['community_quote_library','community_quote_quota','community_point_drop_drafts','community_point_drop_draft_quota','community_quiz_draft_revisions','community_poll_draft_revisions','community_visual_choice_audit','community_tts_profile_drafts','chatbot_loyalty_ledger','twitch_managed_chatbot_command_receipts','chatbot_overlay_events'])assert.deepEqual(await rows(db,'SELECT * FROM '+table),[],table);
  assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });
+
+test('BR13 independent silent OBS test signal actual Worker: two Creators, current token, one confirmed event, no provider or speech payload',{skip:!bundle,timeout:120000},async t=>{
+ const outbound=[];const mf=worker(async r=>{outbound.push(r.url);return new Response(null,{status:500});},{TWITCH_MANAGED_BOT_OVERLAY_TEST_READY:'enabled'});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;await execute(db,migration('0049_chatbot_overlay_alerts'));await execute(db,"CREATE TABLE IF NOT EXISTS site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,PRIMARY KEY(site_id,key));");
+ const path='/api/admin/chatbot/managed-obs-test',req=(tenant,body,options={})=>mf.dispatchFetch(tenant.origin+path+(options.query??''),{method:body===undefined?'GET':'POST',headers:{...(options.anonymous?{}:{Cookie:'sanci9517_session='+(options.token??tenant.token)}),...(body===undefined?{}:{Origin:options.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ const obs=(tenant,secret)=>mf.dispatchFetch(tenant.origin+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+secret},redirect:'manual'});
+ const body=s=>({confirm:true,context:s.context}),keys=new Map();
+ assert.equal((await responseJson(await req(a))).canTest,false);
+ for(const tenant of [a,b]){let k=await createChatbotOverlayToken();keys.set(tenant.site,k);await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,k.tokenHash,k.expiresAtMs).run();}
+ async function fresh(tenant){let s=await responseJson(await req(tenant));if(s.validUntilMs-Date.now()<6000){await new Promise(r=>setTimeout(r,Math.max(1,s.validUntilMs-Date.now()+30)));s=await responseJson(await req(tenant));}assert.equal(s.canTest,true);return s;}
+ let ra=await fresh(a),rb=await fresh(b);assert.notEqual(ra.context,rb.context);assert.deepEqual(Object.keys(ra).sort(),['canTest','code','context','validUntilMs']);
+ assert.equal((await req(a,undefined,{anonymous:true})).status,401);assert.equal((await req(a,undefined,{token:b.token})).status,401);assert.equal((await req(a,undefined,{query:'?siteId=site-other'})).status,404);
+ assert.equal((await req(a,body(rb))).status,409);assert.equal((await req(a,body(ra),{origin:b.origin})).status,403);assert.equal((await req(a,{...body(ra),kind:'sub'})).status,400);
+ ra=await fresh(a);assert.deepEqual((await responseJson(await obs(a,keys.get(a.site).token))).events,[]);assert.equal((await responseJson(await req(a))).context,ra.context,'OBS polling does not invalidate context');
+ const r=await Promise.all([req(a,body(ra)),req(a,body(ra))]);assert.deepEqual(r.map(x=>x.status).sort(),[200,409]);assert.deepEqual(await responseJson(r.find(x=>x.status===200)),{code:'accepted'});assert.equal((await req(a,body(ra))).status,409);assert.equal((await responseJson(await req(a))).canTest,false);
+ const ea=(await responseJson(await obs(a,keys.get(a.site).token))).events;assert.equal(ea.length,1);assert.equal(ea[0].kind,'managed-test');assert.equal(ea[0].expiresAtMs-ea[0].occurredAtMs,60000);assert.ok(!Object.hasOwn(ea[0],'details'));
+ assert.deepEqual((await responseJson(await obs(b,keys.get(b.site).token))).events,[]);assert.equal((await obs(b,keys.get(a.site).token)).status,404);
+ rb=await fresh(b);await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.equal((await req(b,body(rb))).status,403);
+ await db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();rb=await fresh(b);
+ const rotated=await createChatbotOverlayToken();await db.prepare("UPDATE chatbot_overlay_tokens SET token_hash=?,expires_at_ms=? WHERE site_id=? AND overlay_id='main'").bind(rotated.tokenHash,rotated.expiresAtMs,b.site).run();assert.equal((await req(b,body(rb))).status,409);
+ rb=await fresh(b);await db.prepare("CREATE TRIGGER unexpected_obs_test BEFORE INSERT ON chatbot_overlay_events BEGIN SELECT 1; END").run();assert.equal((await req(b)).status,503);assert.equal((await req(b,body(rb))).status,409);await db.prepare("DROP TRIGGER unexpected_obs_test").run();
+ rb=await fresh(b);assert.equal((await req(b,body(rb))).status,200);assert.equal((await responseJson(await obs(b,rotated.token))).events.length,1);
+ assert.deepEqual((await rows(db,'SELECT site_id,kind FROM chatbot_overlay_events ORDER BY site_id')).map(x=>[x.site_id,x.kind]),[[a.site,'managed-test'],[b.site,'managed-test']]);
+ for(const table of ['chatbot_overlay_event_details','chatbot_overlay_settings','twitch_managed_chatbot_command_receipts','chatbot_loyalty_ledger'])assert.deepEqual(await rows(db,'SELECT * FROM '+table),[],table);
+ assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
+});
+
+test('BR13 silent OBS test independent readiness disabled despite token and settings capabilities',{skip:!bundle,timeout:60000},async t=>{
+ const mf=worker(async()=>{throw Error('no provider')},{TWITCH_MANAGED_BOT_OVERLAY_TOKEN_LIFECYCLE_READY:'enabled',TWITCH_MANAGED_BOT_OVERLAY_SETTINGS_READY:'enabled'});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
+ for(const tenant of [a,b]){const k=await createChatbotOverlayToken();await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,k.tokenHash,k.expiresAtMs).run();const path=tenant.origin+'/api/admin/chatbot/managed-obs-test',headers={Cookie:'sanci9517_session='+tenant.token};assert.equal((await mf.dispatchFetch(path,{headers})).status,503);assert.equal((await mf.dispatchFetch(path,{method:'POST',headers:{...headers,Origin:tenant.origin,'Content-Type':'application/json'},body:JSON.stringify({confirm:true,context:'a'.repeat(64)})})).status,403);}
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_events'),[]);
+});
