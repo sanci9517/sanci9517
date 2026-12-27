@@ -58,10 +58,10 @@ export async function mutateMediaTransport(env:Env,site:string,a:ManagedLifecycl
  }catch{return {code:"storage_unavailable"};}
 }
 /** Only the existing authenticated OBS route may read desired transport. */
-export async function readMediaOBSState(env:Env,site:string,request:Request,now=Date.now()){
+export async function readMediaOBSState(env:Env,site:string,request:Request,now=Date.now(),streamReady=false){
  const g=await readPermittedOBSMedia(env,site,request,now);if(!g)return null;
  if(!mediaTransportReady(env,site))return {state:"prepared",version:g.obsVersion,expiresInMs:Math.min(15000,g.expiresAtMs-now)};
  try{const s=await readMediaTransportSchemas(env);if(!s)return null;const t=await current(env,site,g.actor,now,s);if(!t||!valid(t,now)||t.obs_version!==g.obsVersion||t.state==="stopped")return {state:"prepared",version:g.obsVersion,expiresInMs:Math.min(7000,g.expiresAtMs-now)};
- return {state:t.state,version:g.obsVersion,transportVersion:t.version,positionMs:position(t,now),volume:t.volume,mediaKind:g.asset.mime==="video/webm"?"video":"audio",expiresInMs:Math.min(7000,g.expiresAtMs-now)};
+ return {state:t.state,version:g.obsVersion,transportVersion:t.version,positionMs:position(t,now),volume:t.volume,mediaKind:g.asset.mime==="video/webm"?"video":"audio",...(streamReady?{streamReady:true,action:t.action}:{}),expiresInMs:Math.min(7000,g.expiresAtMs-now)};
  }catch{return null;}
 }

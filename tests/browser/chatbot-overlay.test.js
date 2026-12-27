@@ -16,7 +16,7 @@ async function browserFixture(t) {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ["--no-sandbox"] });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 320, height: 200 }, reducedMotion: "reduce" });
-  const errors = [], calls = [], others = [];
+  const errors = [], calls = [], others = [], mediaCalls = [];
   page.on("pageerror", e => errors.push(e.message));
   // Chromium is real; hardware output, OBS CEF and local speech availability are
   // intentionally mocked. This proves browser orchestration, not audible OBS.
@@ -39,7 +39,7 @@ async function browserFixture(t) {
       async close() {}
     };
   });
-  let handle = async () => ({ status: 200, json: payload([]) });
+  let handle = async () => ({ status: 200, json: payload([]) }), mediaHandle=async()=>({status:404});
   await page.route("**/*", async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.origin !== origin) { others.push(req.url()); return route.abort(); }
@@ -47,13 +47,14 @@ async function browserFixture(t) {
       calls.push({ method: req.method(), url: req.url(), headers: req.headers() });
       return route.fulfill(await handle(calls.length));
     }
+    if(url.pathname==="/api/public/chatbot-overlay-media"){mediaCalls.push({url:req.url(),headers:req.headers(),method:req.method()});return route.fulfill(await mediaHandle(mediaCalls.length));}
     const filename = url.pathname === "/overlay/chatbot" ? "chatbot-overlay.html" : url.pathname.slice(1);
     if (!mime[filename]) return route.fulfill({ status: 404, body: "not found" });
     return route.fulfill({ status: 200, body: await readFile(new URL(filename, base), "utf8"), contentType: mime[filename],
-      headers: filename.endsWith(".html") ? { "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'" } : {} });
+      headers: filename.endsWith(".html") ? { "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; frame-ancestors 'none'" } : {} });
   });
   const navigate = suffix => page.goto(origin + "/overlay/chatbot" + (suffix ?? "#" + token));
-  return { page, errors, calls, others, navigate, respond: fn => { handle = fn; } };
+  return { page, errors, calls, others, mediaCalls,navigate, respond: fn => { handle = fn; },respondMedia:fn=>{mediaHandle=fn;} };
 }
 const event = (kind, occurredAtMs, expiresAtMs, details) => ({ id: randomUUID(), kind, occurredAtMs, expiresAtMs, ...(details ? { details } : {}) });
 
@@ -310,4 +311,34 @@ test("OBS desired transport status is separate from actual playback and expires"
  await navigate();const card=page.locator("#media-obs-state");await card.waitFor({state:"visible"});assert.equal(await card.textContent(),"Saját média · indítás kért");assert.equal(await page.locator("audio,video").count(),0);
  const poll=async(ms)=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(ms);await wait;};
  await poll(3100);assert.equal(await card.textContent(),"Saját média · szünet kért");await poll(3100);await card.waitFor({state:"hidden"});assert.deepEqual(errors,[]);
+});
+
+
+test("OBS exact opted-in native media: one bearer fetch, no automatic next, pause/resume and revocation clear",async t=>{
+ const {page,errors,others,mediaCalls,navigate,respond,respondMedia}=await browserFixture(t);await page.clock.install({time:new Date()});
+ // A user-owned synthetic silent PCM fixture, never audible in the test.
+ const wav=Buffer.alloc(44+16000*2);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(wav.length-44,40);
+ await page.addInitScript(()=>{window.__mediaOps=[];HTMLMediaElement.prototype.play=function(){window.__mediaOps.push(["play",this.volume]);return Promise.resolve()};HTMLMediaElement.prototype.pause=function(){window.__mediaOps.push(["pause",this.volume])};});
+ respondMedia(async()=>({status:200,body:wav,headers:{"Content-Type":"audio/wav","Content-Length":String(wav.length)}}));
+ const q={state:"playing",version:1,transportVersion:1,positionMs:0,volume:35,mediaKind:"audio",expiresInMs:7000,streamReady:true,action:"start"};
+ respond(async n=>({status:200,json:{...payload([]),mediaOBS:n===1?{state:"prepared",version:1,expiresInMs:9000}:n===2||n===3?q:n===4?{...q,state:"paused",action:"pause",transportVersion:2}:n===5?{...q,action:"resume",transportVersion:3,volume:20}:null}}));
+ await navigate();const card=page.locator("#media-obs-state");await card.waitFor({state:"visible"});assert.equal(mediaCalls.length,0);
+ const poll=async()=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(3100);await wait;};
+ await poll();await page.waitForFunction(()=>window.__mediaOps.some(x=>x[0]==="play"));assert.equal(mediaCalls.length,1);assert.equal(await page.locator("audio").count(),1);assert.equal(await page.locator("audio").getAttribute("autoplay"),null);
+ await poll();assert.equal(mediaCalls.length,1);assert.equal(await page.evaluate(()=>window.__mediaOps.filter(x=>x[0]==="play").length),1);
+ await poll();await page.waitForFunction(()=>window.__mediaOps.some(x=>x[0]==="pause"));assert.equal(mediaCalls.length,1);
+ await poll();await page.waitForFunction(()=>window.__mediaOps.filter(x=>x[0]==="play").length===2);assert.equal(await page.locator("audio").evaluate(el=>el.volume),0.2);assert.equal(mediaCalls.length,1);
+ await poll();await card.waitFor({state:"hidden"});assert.equal(await page.locator("audio,video").count(),0);assert.equal(mediaCalls.length,1);
+ assert.equal(mediaCalls[0].method,"GET");assert.equal(mediaCalls[0].url,origin+"/api/public/chatbot-overlay-media?obsVersion=1&transportVersion=1");assert.equal(mediaCalls[0].headers.authorization,"Bearer "+token);assert.equal(mediaCalls[0].headers.cookie,undefined);assert.deepEqual(errors,[]);assert.deepEqual(others,[]);
+});
+
+test("OBS media malformed stream is not retried on repeated or volume-only snapshots, next explicit start may retry",async t=>{
+ const {page,errors,mediaCalls,navigate,respond,respondMedia}=await browserFixture(t);await page.clock.install({time:new Date()});
+ respondMedia(async()=>({status:200,body:"bad bytes",headers:{"Content-Type":"text/html","Content-Length":"9"}}));
+ const q={state:"playing",version:1,transportVersion:1,positionMs:0,volume:35,mediaKind:"audio",expiresInMs:7000,streamReady:true,action:"start"};
+ respond(async n=>({status:200,json:{...payload([]),mediaOBS:n===1||n===2?q:n===3?{...q,action:"volume",transportVersion:2}:n===4?{...q,action:"resume",transportVersion:3}:null}}));
+ await navigate();const card=page.locator("#media-obs-state");await card.waitFor({state:"visible"});await page.waitForFunction(()=>document.querySelector("#media-obs-state").textContent.includes("nem elérhető"));assert.equal(mediaCalls.length,1);
+ const poll=async()=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(3100);await wait;};
+ await poll();await poll();assert.equal(mediaCalls.length,1);assert.equal(await page.locator("audio,video").count(),0);
+ await poll();await page.waitForFunction(()=>document.querySelector("#media-obs-state").textContent.includes("nem elérhető"));assert.equal(mediaCalls.length,2);await poll();await card.waitFor({state:"hidden"});assert.equal(await page.locator("audio,video").count(),0);assert.deepEqual(errors,[]);
 });

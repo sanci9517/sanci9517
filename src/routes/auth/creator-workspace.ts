@@ -1,6 +1,7 @@
 import {publicGiveawayRoute} from "../public/giveaway";
 import {publicQuizRoute} from "../public/quiz";
 import {publicPollRoute} from "../public/poll";
+import {publicMediaQueueRoute} from "../public/media-queue";
 import {publicChatbotCommands} from "../public/chatbot-commands";
 import {publicPointDropRoute} from "../public/point-drop";
 import {viewerAuthRoute} from "../public/viewer-auth";
@@ -768,6 +769,12 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
    const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicPoll[1]).first<{id:string}>();
    if(!site)return unavailable();
    return publicPollRoute(request,env,site.id,{creatorSlug:publicPoll[1]});
+  }
+  const publicMediaQueue=path.match(/^\/creator\/([a-z0-9-]+)\/(published-media-queue|media-queue)$/);
+  if(publicMediaQueue&&handle(publicMediaQueue[1])){
+   const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicMediaQueue[1]).first<{id:string}>();
+   if(!site)return unavailable();
+   return publicMediaQueueRoute(request,env,site.id,{creatorSlug:publicMediaQueue[1]});
   }
   const publicDrop=path.match(/^\/creator\/([a-z0-9-]+)\/(published-point-drop|point-drop)$/);
   if(publicDrop&&handle(publicDrop[1])){

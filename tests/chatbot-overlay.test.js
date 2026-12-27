@@ -261,7 +261,7 @@ test('overlay inherits only its own published typed Brand Kit motion policy in t
 
 test('OBS browser source uses the current module and stylesheet cache version and shared site policy',()=>{
  const html=readFileSync(new URL('../public/chatbot-overlay.html',import.meta.url),'utf8'),js=readFileSync(new URL('../public/chatbot-overlay.js',import.meta.url),'utf8');
- assert.match(html,/chatbot-overlay\.css\?v=10/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=11"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v2/);
+ assert.match(html,/chatbot-overlay\.css\?v=11/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=12"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v2/);
 });
 
 test("point-drop sampled projection is field constrained and rechecks token after callback",async t=>{

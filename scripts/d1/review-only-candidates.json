@@ -203,5 +203,15 @@
     "name": "0122_community_media_obs_transport.sql",
     "path": "scripts/pending/0122_community_media_obs_transport.sql",
     "sha256": "a788e456eb18290f52c7e0f90e9625c2e7ec537a7f326df08e2f56fbf2bbdb75"
+  },
+  {
+    "name": "0123_community_media_queue_priorities.sql",
+    "path": "scripts/pending/0123_community_media_queue_priorities.sql",
+    "sha256": "fc6f65e265a16c088cb0cb5df3e874e8a202ebe9fad05d17febf7c53428c73a1"
+  },
+  {
+    "name": "0124_community_media_queue_public_grants.sql",
+    "path": "scripts/pending/0124_community_media_queue_public_grants.sql",
+    "sha256": "8cb330df223e34493e8014f26af192a8650cd4e67369d7ce9b2b4b2c63621270"
   }
 ]
