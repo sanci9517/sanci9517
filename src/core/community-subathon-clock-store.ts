@@ -25,7 +25,7 @@ export async function subathonDigest(value:unknown){
  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(value)));
  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
 }
-async function schema(env:Env){
+export async function readSubathonClockSchema(env:Env){
  try{
  const r=await env.DB.prepare("SELECT type,name,sql FROM sqlite_master WHERE name IN (?,?,?,?,?,?) ORDER BY name").bind(...profile.map(x=>x[1])).all<QuizSchemaObject>();
  if(r.results.length!==profile.length)return null;
@@ -43,7 +43,7 @@ function clockOf(r:Raw):SubathonClock|null{
 export async function readSubathonClock(env:Env,site:string,actor:ManagedLifecycleActor,now=Date.now()):Promise<SubathonState>{
  if(!subathonReady(env,site))return fail("disabled");
  if(!actor.host||!actor.userId||!actor.sessionHash)return fail("authorization_changed");
- try{const s=await schema(env);if(!s)return fail("schema_unavailable");const f=managedLifecycleRequestFence(env,site,actor,now),sf=quizSchemaFence(s);
+ try{const s=await readSubathonClockSchema(env);if(!s)return fail("schema_unavailable");const f=managedLifecycleRequestFence(env,site,actor,now),sf=quizSchemaFence(s);
  const q=await env.DB.prepare(`SELECT t.id AS connection_id,t.broadcaster_id AS channel_id,g.generation,${cols} FROM site_twitch_connections t JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id LEFT JOIN community_subathon_clock_events e ON e.site_id=t.site_id AND e.connection_id=t.id AND e.channel_generation=g.generation AND e.channel_id=t.broadcaster_id AND e.version=(SELECT max(p.version) FROM community_subathon_clock_events p WHERE p.site_id=t.site_id AND p.connection_id=t.id AND p.channel_generation=g.generation) WHERE t.site_id=? AND ${current} AND ${f.sql} AND ${sf.sql} LIMIT 2`).bind(site,Math.ceil(now/1000),...f.values,...sf.args).all<Raw>();
  if(q.results.length!==1)return fail("authorization_changed");const r=q.results[0],target=targetOf(r);if(!target)return fail("storage_unavailable");
  if(r.version===null)return {code:"ok",target,clock:null,projection:null};
@@ -57,7 +57,7 @@ export async function mutateSubathonClock(env:Env,site:string,actor:ManagedLifec
  try{
  const prior=await readSubathonClock(env,site,actor);if(prior.code!=="ok")return prior;
  if(prior.target.connectionId!==target.connectionId||prior.target.channelId!==target.channelId||prior.target.generation!==target.generation)return fail("conflict");
- const s=await schema(env);if(!s)return fail("schema_unavailable");
+ const s=await readSubathonClockSchema(env);if(!s)return fail("schema_unavailable");
  const now=Date.now(),next=nextSubathonClock(prior.clock,action,now);if(!next||!subathonReady(env,site))return fail("conflict");
  const f=managedLifecycleRequestFence(env,site,actor,now),sf=quizSchemaFence(s);
  const q=await env.DB.prepare(`INSERT INTO community_subathon_clock_events(site_id,connection_id,channel_id,channel_generation,request_id,actor_id,version,action,delta_ms,state,cap_ms,allocated_ms,remaining_ms,recorded_at_ms,deadline_ms) SELECT ?,t.id,t.broadcaster_id,g.generation,?,?,?,?,?,?,?,?,?,?,? FROM site_twitch_connections t JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id WHERE t.site_id=? AND t.id=? AND t.broadcaster_id=? AND g.generation=? AND ${current} AND ${f.sql} AND ${sf.sql} AND COALESCE((SELECT max(p.version) FROM community_subathon_clock_events p WHERE p.site_id=t.site_id AND p.connection_id=t.id AND p.channel_generation=g.generation),0)=? AND NOT EXISTS(SELECT 1 FROM community_subathon_clock_events WHERE site_id=? AND request_id=?) ON CONFLICT DO NOTHING RETURNING version,state,cap_ms,allocated_ms,remaining_ms,recorded_at_ms,deadline_ms`).bind(site,requestId,actor.userId,next.version,action.action,action.action==="adjust"?action.deltaSeconds*1000:null,next.state,next.capMs,next.allocatedMs,next.remainingMs,next.recordedAtMs,next.deadlineMs,site,target.connectionId,target.channelId,target.generation,Math.ceil(now/1000),...f.values,...sf.args,action.expectedVersion,site,requestId).first<Raw>();
@@ -71,7 +71,7 @@ export type SubathonHistoryResult={code:"ok";target:Target;version:number;histor
 export async function readSubathonHistory(env:Env,site:string,actor:ManagedLifecycleActor):Promise<SubathonHistoryResult>{
  const state=await readSubathonClock(env,site,actor);if(state.code!=="ok")return state;
  try{
- const s=await schema(env);if(!s)return fail("schema_unavailable");
+ const s=await readSubathonClockSchema(env);if(!s)return fail("schema_unavailable");
  const now=Date.now(),f=managedLifecycleRequestFence(env,site,actor,now),sf=quizSchemaFence(s),target=state.target;
  const q=await env.DB.prepare(`SELECT ${cols},e.action,e.delta_ms FROM site_twitch_connections t JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id LEFT JOIN community_subathon_clock_events e ON e.site_id=t.site_id AND e.connection_id=t.id AND e.channel_generation=g.generation AND e.channel_id=t.broadcaster_id WHERE t.site_id=? AND t.id=? AND t.broadcaster_id=? AND g.generation=? AND ${current} AND ${f.sql} AND ${sf.sql} ORDER BY e.version DESC LIMIT 20`).bind(site,target.connectionId,target.channelId,target.generation,Math.ceil(now/1000),...f.values,...sf.args).all<Raw&{action:SubathonHistoryRow["action"]|null;delta_ms:number|null}>();
  if(!q.results.length)return fail("authorization_changed");

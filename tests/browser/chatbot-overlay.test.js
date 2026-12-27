@@ -408,3 +408,14 @@ test("TTS refuses mismatched claim response voice or legacy projection without r
  respond(async n=>({status:200,json:{...payload([]),ttsSpeech:n===1?old:q}}));respondTts(async()=>({status:200,json:{ok:true,grantId,grantVersion:1,text:"Próba",locale:"hu-HU",voiceName:"",rate:100,pitch:100,volume:50,validForMs:7000}}));
  await navigate();assert.equal(ttsClaimCalls.length,0);const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay-tts-claim"));await page.clock.runFor(3100);await wait;await page.clock.runFor(10000);assert.equal(ttsClaimCalls.length,1);assert.deepEqual(await page.evaluate(()=>window.__speech),[]);assert.deepEqual(errors,[]);
 });
+test("OBS manual subathon uses only sampled time projection, local decay, pause and expiry",async t=>{
+ const {page,errors,calls,others,navigate,respond,mediaCalls,ttsClaimCalls}=await browserFixture(t);
+ await page.clock.install({time:new Date()});
+ const projection={version:1,state:"running",remainingMs:60000,clockVersion:1,expiresInMs:15000};
+ respond(async n=>({status:200,json:{...payload([]),...(n===1?{subathon:projection}:n===2?{subathon:{...projection,state:"paused",remainingMs:57000,clockVersion:2,expiresInMs:4000}}:{})}}));
+ await navigate();const card=page.locator("#subathon-state");await card.waitFor({state:"visible"});assert.match(await card.textContent(),/00:01:00|00:00:59/);
+ const second=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay")&&r.status()===200);await page.clock.runFor(3100);await second;await card.getByText(/szünetel/u).waitFor();const paused=await card.textContent();
+ await page.clock.runFor(2000);assert.equal(await card.textContent(),paused);await page.clock.runFor(2200);await card.waitFor({state:"hidden"});assert.ok(calls.length>=2);
+ assert.deepEqual(mediaCalls,[]);assert.deepEqual(ttsClaimCalls,[]);assert.deepEqual(others,[]);assert.deepEqual(errors,[]);
+ assert.deepEqual(await page.evaluate(()=>window.__speech),[]);
+});

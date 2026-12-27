@@ -27,6 +27,8 @@ import {communityPointDropDraftRoute,POINT_DROP_DRAFT_ADMIN_PATH} from "./routes
 import {communityQuizDraftRoute,QUIZ_DRAFT_ADMIN_PATH} from "./routes/admin/community-quiz-drafts";
 import {communityPollDraftRoute,POLL_DRAFT_ADMIN_PATH} from "./routes/admin/community-poll-drafts";
 import {communitySubathonClockRoute,communitySubathonHistoryRoute,SUBATHON_CLOCK_ADMIN_PATH,SUBATHON_HISTORY_ADMIN_PATH} from "./routes/admin/community-subathon-clock";
+import {communitySubathonOBSRoute,SUBATHON_OBS_ADMIN_PATH} from "./routes/admin/community-subathon-obs";
+import {readSubathonOBSProjection,subathonOBSReady} from "./core/community-subathon-obs-store";
 import {communityVisualChoiceRoute,VISUAL_CHOICE_ADMIN_PATH} from "./routes/admin/community-visual-choice";
 import {communityMediaCatalogueRoute,MEDIA_REQUEST_CATALOG_ADMIN_PATH} from "./routes/admin/community-media-request-catalog";
 import {communityMediaReviewRoute,MEDIA_REQUEST_REVIEW_ADMIN_PATH} from "./routes/admin/community-media-request-review";
@@ -232,7 +234,7 @@ export default {
     if (pathname === MEDIA_OBS_STREAM_PATH) return mediaOBSStreamRoute(request,env,siteId);
     if (pathname === MEDIA_OBS_REPORT_PATH) return mediaOBSReportRoute(request,env,siteId);
     if (pathname === TTS_SPEECH_CLAIM_PATH) return ttsSpeechClaimRoute(request,env,siteId);
-    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined,env.CREATOR_QUIZ_OVERLAY_READY==="enabled"?()=>readQuizOverlay(env,siteId):undefined,env.CREATOR_COMMUNITY_GIVEAWAY_OVERLAY_READY==="enabled"?()=>readGiveawayOverlay(env,siteId):undefined,env.CREATOR_POLL_OVERLAY_READY==="enabled"?()=>readPollOverlay(env,siteId):undefined,env.CREATOR_MEDIA_OBS_GRANT_READY==="enabled"?()=>readMediaOBSReportProjection(env,siteId,request):undefined,env.CREATOR_MEDIA_OBS_TRANSPORT_READY==="enabled",env.CREATOR_TTS_SPEECH_CLAIM_READY==="enabled"?()=>readTtsSpeechClaimProjection(env,siteId,request):undefined);
+    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined,env.CREATOR_QUIZ_OVERLAY_READY==="enabled"?()=>readQuizOverlay(env,siteId):undefined,env.CREATOR_COMMUNITY_GIVEAWAY_OVERLAY_READY==="enabled"?()=>readGiveawayOverlay(env,siteId):undefined,env.CREATOR_POLL_OVERLAY_READY==="enabled"?()=>readPollOverlay(env,siteId):undefined,env.CREATOR_MEDIA_OBS_GRANT_READY==="enabled"?()=>readMediaOBSReportProjection(env,siteId,request):undefined,env.CREATOR_MEDIA_OBS_TRANSPORT_READY==="enabled",env.CREATOR_TTS_SPEECH_CLAIM_READY==="enabled"?()=>readTtsSpeechClaimProjection(env,siteId,request):undefined,subathonOBSReady(env,siteId)?()=>readSubathonOBSProjection(env,siteId,request):undefined);
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     // The registered provider callback lives on the platform host; signed managed routing selects the actual registered tenant.
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx,managedWebhookChecked);
@@ -304,6 +306,7 @@ export default {
     if(pathname===VISUAL_CHOICE_ADMIN_PATH)return communityVisualChoiceRoute(request,env,siteId);
     if(pathname===SUBATHON_CLOCK_ADMIN_PATH)return communitySubathonClockRoute(request,env,siteId);
     if(pathname===SUBATHON_HISTORY_ADMIN_PATH)return communitySubathonHistoryRoute(request,env,siteId);
+    if(pathname===SUBATHON_OBS_ADMIN_PATH)return communitySubathonOBSRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_CATALOG_ADMIN_PATH)return communityMediaCatalogueRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_REVIEW_ADMIN_PATH)return communityMediaReviewRoute(request,env,siteId);
     if(pathname===MEDIA_PLAYBACK_ADMIN_PATH)return communityMediaPlaybackRoute(request,env,siteId);

@@ -39,3 +39,30 @@ test('manual subathon admin in both mobile shells: explicit read/confirm, server
  await b.p.locator('[data-preview]').click();b.fail();await b.p.locator('[data-confirm]').click();await b.p.getByText(/eredménye nem igazolható/u).waitFor();await b.page.clock.runFor(30000);assert.deepEqual(b.calls,['GET','POST']);
  for(const f of [a,b,d]){assert.equal(await f.page.locator('#draft').inputValue(),'original');assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
 });
+test('subathon OBS admin exact one-shot consent and revoke, independent from clock and other tenant',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());
+ const obs=await readFile(new URL('../../public/assets/admin-community-subathon-obs.js',import.meta.url),'utf8');
+ async function fixture(tenant){
+  const page=await browser.newPage({viewport:{width:375,height:812},reducedMotion:'reduce'}),calls=[],posts=[];let state={code:'ok',context:tenant.repeat(64),grant:null,tokenReady:true,clockVersion:2,startVersion:1},fail=false;
+  await page.route('https://'+tenant+'.test/**',async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.pathname==='/admin/chatbot')return route.fulfill({contentType:'text/html',body:'<main><section data-subathon-clock>Clock unchanged</section></main><style>'+css+'</style>'});
+   if(u.pathname!=='/api/admin/community/subathon-obs')return route.fulfill({status:404});
+   calls.push(req.method());if(req.method()==='GET')return route.fulfill({json:state});
+   const body=req.postDataJSON();posts.push(body);assert.equal(body.context,state.context);assert.equal(body.confirm,true);assert.equal(body.expectedVersion,state.grant?.version??0);
+   if(fail)return route.fulfill({status:503});
+   if(body.action==='prepare'){assert.equal(body.expectedClockVersion,2);assert.equal(body.confirmed,true);}
+   state={...state,context:(tenant==='a'?'c':'d').repeat(64),grant:{version:body.expectedVersion+1,state:body.action==='prepare'?'prepared':'revoked',expiresAtMs:Date.now()+600000,visible:body.action==='prepare'}};
+   return route.fulfill({json:state});
+  });
+  await page.goto('https://'+tenant+'.test/admin/chatbot');await page.addScriptTag({content:obs});const p=page.locator('[data-subathon-obs]');await p.locator('summary').click();return {page,p,calls,posts,fail:()=>{fail=true;}};
+ }
+ const a=await fixture('a'),b=await fixture('b');assert.deepEqual(a.calls,[]);assert.equal(await a.p.locator('[data-prepare]').isDisabled(),true);
+ await a.p.locator('[data-load]').click();await a.p.getByText('Ellenőrzött saját OBS engedély.').waitFor();
+ await a.p.locator('[data-prepare]').click();assert.equal(a.calls.length,1);await a.p.locator('[data-cancel]').click();assert.equal(await a.p.locator('[data-confirm]').isVisible(),false);
+ await a.p.locator('[data-prepare]').click();await a.p.locator('[data-confirm]').click();await a.p.getByText(/Saját óra megjelenítése engedélyezett/u).waitFor();assert.equal(a.posts.length,1);assert.deepEqual(b.calls,[]);
+ await a.p.locator('[data-revoke]').click();await a.p.locator('[data-confirm]').click();await a.p.getByText('Visszavont engedély').waitFor();assert.equal(a.posts.length,2);
+ await b.p.locator('[data-load]').click();await b.p.getByText('Ellenőrzött saját OBS engedély.').waitFor();await b.p.locator('[data-prepare]').click();b.fail();await b.p.locator('[data-confirm]').click();await b.p.getByText(/eredménye nem igazolható/u).waitFor();
+ assert.deepEqual(b.calls,['GET','POST']);assert.equal(await b.p.locator('[data-prepare]').isDisabled(),true);
+ for(const f of [a,b]){assert.equal(await f.page.locator('[data-subathon-clock]').textContent(),'Clock unchanged');assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
+});

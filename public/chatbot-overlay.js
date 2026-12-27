@@ -233,6 +233,16 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     v.options.forEach((op,i)=>{const li=document.createElement("li");li.textContent=String.fromCharCode(65+i)+": "+op+(v.mode==="results"?" · "+v.counts[i]:"");list.append(li);});
     pollState.append(title,list,clock);pollState.hidden=false;const received=performance.now(),tick=()=>{const elapsed=performance.now()-received;if(elapsed>=v.validForMs){clearPoll();return;}clock.textContent=v.voteCount+" szavazat"+(v.mode==="question"?" · "+Math.ceil(Math.max(0,v.remainingMs-elapsed)/1000)+" mp":"");};tick();pollDisplayTimer=setInterval(tick,250);
   }
+  const subathonState=document.getElementById("subathon-state");let subathonTimer=0;
+  function clearSubathon(){clearInterval(subathonTimer);subathonTimer=0;if(subathonState){subathonState.hidden=true;subathonState.replaceChildren();}}
+  function renderSubathon(v,requestStarted){
+    clearSubathon();if(!subathonState||document.hidden||!isRecord(v)||Object.keys(v).sort().join(",")!=="clockVersion,expiresInMs,remainingMs,state,version"||!integer(v.version,1,1000)||!integer(v.clockVersion,1,1000000)||!integer(v.expiresInMs,1,15000)||!integer(v.remainingMs,0,604800000)||!["running","paused","ended"].includes(v.state)||(v.state==="ended"?v.remainingMs!==0:v.remainingMs===0))return;
+    const title=document.createElement("strong"),clock=document.createElement("span");title.textContent="Subathon";subathonState.append(title,clock);
+    const tick=()=>{const age=Math.max(0,performance.now()-requestStarted);if(document.hidden||age>=v.expiresInMs){clearSubathon();return;}
+      const remaining=Math.max(0,v.remainingMs-(v.state==="running"?age:0)),seconds=Math.ceil(remaining/1000);clock.textContent=[Math.floor(seconds/3600),Math.floor(seconds%3600/60),seconds%60].map(n=>String(n).padStart(2,"0")).join(":")+(v.state==="paused"?" · szünetel":seconds?"":" · vége");subathonState.hidden=false;};
+    tick();if(!subathonState.hidden)subathonTimer=setInterval(tick,250);
+  }
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)clearSubathon();});
   const mediaOBSState=document.getElementById("media-obs-state");let mediaOBSTimer=0,mediaPlayer=null,mediaURL=null,mediaLoad=null,mediaDesired=null,mediaAttempt=null,mediaEpoch=0;
   let mediaObserved=null,mediaReportTimer=0,mediaReportLast=null,mediaReportController=null;
   function clearMediaReport(abort=false){clearTimeout(mediaReportTimer);mediaReportTimer=0;mediaObserved=null;if(abort&&mediaReportController){mediaReportController.abort();mediaReportController=null;}}
@@ -365,7 +375,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     const title=document.createElement("strong"),line=document.createElement("span");title.textContent=v.title;line.textContent=v.drawNumber+". húzás · "+v.eligibleCount+" jelentkező · "+v.remainingCount+" még nem kiválasztott";giveawayResult.append(title,line);giveawayResult.hidden=false;giveawayTimer=setTimeout(clearGiveawayResult,v.validForMs);
   }
   function stop() {
-    stopped = true; clearTimeout(pollTimer); queue.length = 0; finish();clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearMediaOBS();clearTtsGrant();clearGiveawayResult();
+    stopped = true; clearTimeout(pollTimer); queue.length = 0; finish();clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearMediaOBS();clearTtsGrant();clearGiveawayResult();clearSubathon();
     if (audio) { try { void audio.close().catch(() => {}); } catch {} audio = null; }
   }
   async function poll() {
@@ -376,6 +386,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
       const timeout = setTimeout(() => controller.abort(), 5000);
       let result;
       try {
+        const requestStarted=performance.now();
         result = await fetch("/api/public/chatbot-overlay", {
           method: "GET", headers: { Authorization: "Bearer " + token }, cache: "no-store",
           credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal: controller.signal
@@ -383,7 +394,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
         if (stopped) return;
         if ([401, 403, 404, 410].includes(result.status)) { stop(); return; }
         if (result.status === 429) {
-          clearPointDrop();clearQuiz();clearPoll();clearMediaOBS();clearTtsGrant();clearGiveawayResult();
+          clearPointDrop();clearQuiz();clearPoll();clearMediaOBS();clearTtsGrant();clearGiveawayResult();clearSubathon();
           const retry = Number(result.headers.get("Retry-After"));
           delay = integer(retry, 1, 120) ? Math.min(120000, Math.max(3000, retry * 1000)) : 10000;
           failures = 0;
@@ -400,6 +411,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
           if(Object.hasOwn(body,"mediaOBS"))renderMediaOBS(body.mediaOBS);
           if(Object.hasOwn(body,"ttsSpeech"))renderTtsGrant(body.ttsSpeech);
           if(Object.hasOwn(body,"giveawayResult"))renderGiveawayResult(body.giveawayResult);
+          if(Object.hasOwn(body,"subathon"))renderSubathon(body.subathon,requestStarted);
           receive(body.events);
           failures = 0;
           // 30 reads/minute server allowance, with headroom for reconnect.
@@ -407,7 +419,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
         }
       } finally { clearTimeout(timeout); }
     } catch {
-      clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearMediaOBS();clearTtsGrant();clearGiveawayResult();failures++;
+      clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearMediaOBS();clearTtsGrant();clearGiveawayResult();clearSubathon();failures++;
       delay = Math.min(60000, 3000 * 2 ** Math.min(failures, 5));
     }
     if (!stopped) pollTimer = setTimeout(poll, delay);

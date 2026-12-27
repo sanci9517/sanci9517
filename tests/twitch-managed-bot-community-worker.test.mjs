@@ -754,3 +754,28 @@ test('BR13 private manual subathon clock bundled Worker: two creators, cap, revi
  await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.ok([401,403].includes((await request(b,op(br.context,'end',1))).status));
  assert.equal((await rows(db,'SELECT * FROM community_subathon_clock_events')).length,4);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(outbound,[]);
 });
+test('BR13 subathon OBS actual bundled Worker: separate exact-run grant, existing overlay token, no effects',{skip:!bundle,timeout:60000},async t=>{
+ const outbound=[],mf=worker(async req=>{outbound.push(new URL(req.url).pathname);return new Response('No provider access permitted',{status:500});},{CREATOR_SUBATHON_CLOCK_READY:'enabled',CREATOR_SUBATHON_OBS_READY:'enabled'});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants,p='/api/admin/community/subathon-';
+ const req=(tenant,kind,body,options={})=>mf.dispatchFetch(tenant.origin+p+kind,{method:body===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+(options.token??tenant.token),...(body===undefined?{}:{Origin:options.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ await execute(db,migration('0134_community_subathon_clock'));assert.equal((await req(a,'obs')).status,503);
+ await execute(db,migration('0135_community_subathon_obs_grants'));await execute(db,migration('0049_chatbot_overlay_alerts'));await execute(db,"CREATE TABLE IF NOT EXISTS site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,PRIMARY KEY(site_id,key));");
+ const tokens=new Map(),clocks=new Map();
+ for(const tenant of tenants){const tk=await createChatbotOverlayToken();tokens.set(tenant.site,tk.token);await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,tk.tokenHash,tk.expiresAtMs).run();
+ const c=await responseJson(await req(tenant,'clock'));clocks.set(tenant.site,c.context);await responseJson(await req(tenant,'clock',{confirm:true,context:c.context,requestId:crypto.randomUUID(),action:'start',expectedVersion:0,initialSeconds:tenant===a?120:60,capSeconds:180}));}
+ const obs=async(tenant,token=tokens.get(tenant.site),status=200)=>{await db.prepare("UPDATE chatbot_overlay_tokens SET rate_window_start_ms=0,rate_count=0 WHERE site_id=?").bind(tenant.site).run();return responseJson(await mf.dispatchFetch(tenant.origin+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+token}}),status);};
+ assert.equal((await obs(a)).subathon,null);assert.equal((await obs(b)).subathon,null);
+ const sa=await responseJson(await req(a,'obs')),sb=await responseJson(await req(b,'obs'));assert.equal(sa.tokenReady,true);assert.equal(sa.grant,null);assert.equal(sa.clockVersion,1);assert.notEqual(sa.context,sb.context);
+ const prep=(context,expectedVersion=0,expectedClockVersion=1)=>({confirm:true,context,action:'prepare',expectedVersion,expectedClockVersion,confirmed:true,requestId:crypto.randomUUID()});
+ assert.equal((await req(a,'obs',prep(sb.context))).status,409);assert.equal((await req(a,'obs',prep(sa.context),{origin:b.origin})).status,403);
+ assert.equal((await req(a,'obs',prep(sa.context,0,2))).status,409);
+ const aa=await responseJson(await req(a,'obs',prep(sa.context))),bb=await responseJson(await req(b,'obs',prep(sb.context)));
+ assert.equal(aa.grant.visible,true);assert.equal(bb.grant.visible,true);
+ const pa=(await obs(a)).subathon,pb=(await obs(b)).subathon;assert.equal(pa.state,'running');assert.ok(pa.remainingMs>pb.remainingMs+50000);assert.deepEqual(Object.keys(pa).sort(),['clockVersion','expiresInMs','remainingMs','state','version']);await obs(b,tokens.get(a.site),404);
+ const op=(tenant,action,version,extra={})=>({confirm:true,context:clocks.get(tenant.site),action,expectedVersion:version,requestId:crypto.randomUUID(),...extra});
+ await responseJson(await req(a,'clock',op(a,'pause',1)));assert.equal((await obs(a)).subathon.state,'paused');
+ const fresh=await responseJson(await req(a,'obs'));await responseJson(await req(a,'obs',{confirm:true,context:fresh.context,action:'revoke',expectedVersion:1,requestId:crypto.randomUUID()}));assert.equal((await obs(a)).subathon,null);assert.notEqual((await obs(b)).subathon,null);
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.equal((await obs(b)).subathon,null);assert.ok([401,403].includes((await req(b,'obs')).status));
+ assert.equal((await rows(db,'SELECT * FROM community_subathon_clock_events')).length,3);assert.equal((await rows(db,'SELECT * FROM community_subathon_obs_grants')).length,3);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(outbound,[]);
+});

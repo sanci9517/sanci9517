@@ -261,7 +261,7 @@ test('overlay inherits only its own published typed Brand Kit motion policy in t
 
 test('OBS browser source uses the current module and stylesheet cache version and shared site policy',()=>{
  const html=readFileSync(new URL('../public/chatbot-overlay.html',import.meta.url),'utf8'),js=readFileSync(new URL('../public/chatbot-overlay.js',import.meta.url),'utf8');
- assert.match(html,/chatbot-overlay\.css\?v=11/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=16"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v2/);
+ assert.match(html,/chatbot-overlay\.css\?v=12/);assert.match(html,/<script type="module" src="\/chatbot-overlay\.js\?v=17"/);assert.match(js,/site-motion-policy\.js\?v=20261225-overlay-motion-v2/);
 });
 
 test("point-drop sampled projection is field constrained and rechecks token after callback",async t=>{
@@ -277,4 +277,16 @@ test("point-drop sampled projection is field constrained and rechecks token afte
  for(let i=12;i<=15;i++)await get(token);
  const revoked=await get(token,async()=>{sql.prepare("UPDATE chatbot_overlay_tokens SET revoked_at_ms=? WHERE site_id=? AND overlay_id=?").run(NOW,SITE,OVERLAY);return projection;});
  assert.equal(revoked.status,404);assert.equal(Object.hasOwn(await revoked.json(),"pointDrop"),false);
+});
+test("subathon projection consumes only existing authenticated sampled overlay allowance and rechecks token before response",async t=>{
+ const f=fixture(t),g=await f.provision();f.enable();let calls=0;
+ const projection={version:1,state:"running",remainingMs:60000,clockVersion:2,expiresInMs:15000};
+ const readWith=(raw,cb)=>readChatbotOverlay(request(raw),f.db,SITE,OVERLAY,NOW,undefined,undefined,undefined,undefined,undefined,undefined,undefined,false,undefined,cb);
+ const cb=async()=>{calls++;return projection;};
+ const denied=await readWith("bad",cb);assert.equal(denied.status,404);assert.equal(calls,0);
+ for(let i=1;i<=30;i++){const r=await readWith(g.token,cb);assert.equal(r.status,200);const d=await r.json();if([1,6,11,16,21,26].includes(i))assert.deepEqual(d.subathon,projection);else assert.equal(Object.hasOwn(d,"subathon"),false);}
+ assert.equal(calls,6);assert.equal((await readWith(g.token,cb)).status,429);assert.equal(calls,6);
+ f.sql.prepare("UPDATE chatbot_overlay_tokens SET rate_count=0 WHERE site_id=? AND overlay_id=?").run(SITE,OVERLAY);
+ const revoked=await readWith(g.token,async()=>{f.sql.prepare("UPDATE chatbot_overlay_tokens SET enabled=0 WHERE site_id=? AND overlay_id=?").run(SITE,OVERLAY);return projection;});
+ assert.equal(revoked.status,404);assert.doesNotMatch(await revoked.text(),/remainingMs/);
 });

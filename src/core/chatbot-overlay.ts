@@ -168,7 +168,7 @@ function projectPointDrop(value:unknown):PointDropOverlayProjection|null{
 }
 
 
-export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>, motionSource?:'scoped'|'legacy',pointDrop?:()=>Promise<PointDropOverlayProjection|null>,quiz?:()=>Promise<QuizPublicProjection|null>,giveaway?:()=>Promise<GiveawayPublicProjection|null>,poll?:()=>Promise<PollPublicProjection|null>,mediaOBS?:()=>Promise<{state:string;version:number;expiresInMs:number}|null>,mediaOBSFaster=false,ttsSpeech?:()=>Promise<{grantId:string;grantVersion:number;claimed:boolean;validForMs:number;voiceLocale:string;voiceMatch:string|null;transportVersion?:number;desiredState?:"playing"|"paused"}|null>): Promise<Response> {
+export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>, motionSource?:'scoped'|'legacy',pointDrop?:()=>Promise<PointDropOverlayProjection|null>,quiz?:()=>Promise<QuizPublicProjection|null>,giveaway?:()=>Promise<GiveawayPublicProjection|null>,poll?:()=>Promise<PollPublicProjection|null>,mediaOBS?:()=>Promise<{state:string;version:number;expiresInMs:number}|null>,mediaOBSFaster=false,ttsSpeech?:()=>Promise<{grantId:string;grantVersion:number;claimed:boolean;validForMs:number;voiceLocale:string;voiceMatch:string|null;transportVersion?:number;desiredState?:"playing"|"paused"}|null>,subathon?:()=>Promise<{version:number;state:"running"|"paused"|"ended";remainingMs:number;clockVersion:number;expiresInMs:number}|null>): Promise<Response> {
   const started=Date.now();
   if (request.method !== "GET") return response({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" });
   // Reject all query parameters, even when valid Authorization is present.
@@ -244,15 +244,17 @@ export async function readChatbotOverlay(request: Request, db: D1Database, siteI
     const mediaOBSSnapshot=mediaOBSSampled?{mediaOBS:await mediaOBS().catch(()=>null)}:{};
     const ttsSampled=ttsSpeech&&typeof sample==="number"&&sample%2===1;
     const ttsSnapshot=ttsSampled?{ttsSpeech:await ttsSpeech().catch(()=>null)}:{};
+    const subathonSampled=subathon&&typeof sample==="number"&&[1,6,11,16,21,26].includes(sample);
+    const subathonSnapshot=subathonSampled?{subathon:await subathon().catch(()=>null)}:{};
     const giveawaySampled=giveaway&&typeof sample==="number"&&[1,6,11,16,21,26].includes(sample);
     const giveawaySnapshot=giveawaySampled?{giveawayResult:await giveaway().catch(()=>null)}:{};
-    if(sampled||quizSampled||giveawaySampled||pollSampled||mediaOBSSampled||ttsSampled){
+    if(sampled||quizSampled||giveawaySampled||pollSampled||mediaOBSSampled||ttsSampled||subathonSampled){
       const current=await db.prepare("SELECT 1 AS authorized FROM chatbot_overlay_tokens WHERE site_id=? AND overlay_id=? AND token_hash=? AND enabled=1 AND revoked_at_ms IS NULL AND expires_at_ms>?").bind(siteId,overlayId,hash,now+Math.max(0,Date.now()-started)).first<{authorized:number}>();
       if(!current)return missing();
     }
     const rawPolicy=queried.results[0].motion_policy;
     const motion=scope?{motionPolicy:typeof rawPolicy==='string'&&Object.hasOwn(SITE_MOTION_POLICIES,rawPolicy)?siteMotionPolicy({motion:{policy:rawPolicy}}):'static'}:{};
-    return response({ ...communitySnapshot, ...pointDropSnapshot, ...quizSnapshot, ...giveawaySnapshot, ...pollSnapshot, ...mediaOBSSnapshot, ...ttsSnapshot, ...motion, ok: true, events: projectChatbotOverlayEvents(queried.results, siteId, overlayId, now), pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
+    return response({ ...communitySnapshot, ...pointDropSnapshot, ...quizSnapshot, ...giveawaySnapshot, ...pollSnapshot, ...mediaOBSSnapshot, ...ttsSnapshot, ...subathonSnapshot, ...motion, ok: true, events: projectChatbotOverlayEvents(queried.results, siteId, overlayId, now), pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
   } catch {
     // Don't expose SQL errors, hashed credentials, or request details.
     return response({ ok: false, code: "OVERLAY_STORAGE_UNAVAILABLE" }, 503);
