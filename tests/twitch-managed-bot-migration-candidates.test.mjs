@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {validNamedCounterMutationStageProof} from '../scripts/d1/named-counter-command-mutation-stage-proof.mjs';
 import {namedCounterStageExpected,validNamedCounterStageProof} from '../scripts/d1/named-counter-stage-proof.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url));
 test('0054, 0055, 0056, 0057, 0058, 0059, 0060 and 0061 stay exact hash-pinned applied manual and absent from review/automatic chains',()=>{
@@ -105,15 +106,19 @@ test('0082 exact additive named counter schema is verified manual-only; admin re
  const sql=read(path).toString();assert.doesNotMatch(sql,/DROP\s+(?:TABLE|TRIGGER|INDEX)|ALTER\s+TABLE|TRUNCATE/i);assert.equal((sql.match(/DELETE FROM chatbot_named_counter_history/g)||[]).length,1);assert.equal((sql.match(/DELETE FROM chatbot_named_counter_quota/g)||[]).length,1);assert.match(sql,/revision<NEW.revision-99/);
 });
 
-test('0083 named counter command effects remain exact review-only with production gate absent',()=>{
+test('0083 exact named counter effects manually verified; stage proof and owner-only gate independent',()=>{
  const name='0083_chatbot_named_counter_command_effects.sql',path='scripts/pending/'+name;
  const manual=JSON.parse(read('scripts/d1/manual-migrations.json')),review=JSON.parse(read('scripts/d1/review-only-candidates.json')),config=JSON.parse(read('wrangler.jsonc')),sql=read(path).toString();
- assert.deepEqual(review.filter(e=>e.name===name),[{name,path,sha256:createHash('sha256').update(sql).digest('hex')}]);
- assert.equal(manual.some(e=>e.name===name),false);assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).includes(name),false);
- assert.equal(Object.hasOwn(config.vars,'TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_MUTATION_READY'),false);
+ assert.deepEqual(manual.filter(e=>e.name===name),[{name,path,sha256:createHash('sha256').update(sql).digest('hex')}]);
+ assert.equal(review.some(e=>e.name===name),false);assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).includes(name),false);
+ const proof=JSON.parse(read('scripts/d1/named-counter-command-mutation-stage-acceptance.json'));assert.ok(validNamedCounterMutationStageProof(proof));
+ for(const field of Object.keys(proof)){const missing={...proof};delete missing[field];assert.equal(validNamedCounterMutationStageProof(missing),false,field);assert.equal(validNamedCounterMutationStageProof({...proof,[field]:null}),false,field);}
+ assert.equal(validNamedCounterMutationStageProof({...proof,unverified:true}),false);assert.equal(validNamedCounterMutationStageProof({...proof,actualChatMutationAcceptance:"closed"}),false);
+ assert.equal(config.vars.TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_MUTATION_READY,'enabled');
+ for(const flag of ['TWITCH_MANAGED_BOT_NAMED_COUNTER_READY','TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_READ_READY','TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY'])assert.equal(config.vars[flag],'enabled');
+ assert.equal(config.vars.SITE_TENANT_ADMIN_ENABLED,undefined);
  assert.match(sql,/CREATE TABLE IF NOT EXISTS chatbot_named_counter_command_effects/);assert.match(sql,/CREATE TRIGGER IF NOT EXISTS chatbot_named_counter_command_effect_apply/);assert.doesNotMatch(sql,/DROP\s+(?:TABLE|INDEX|TRIGGER)|DELETE\s+FROM|ALTER\s+TABLE/i);
 });
-
 
 test("0084 ad break observation remains additive review-only and absent from automatic/applied chains",()=>{
  const name="0084_chatbot_provider_ad_break.sql",path="scripts/pending/"+name;

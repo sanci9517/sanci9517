@@ -1,0 +1,22 @@
+{
+  "migrationSha256": "3ad7d98a714e24c500e209b5c8c42178bfa39d86653011195caf758dde166efe",
+  "schemaObjectsVerified": 4,
+  "definitionsExact": 4,
+  "ledgerEntriesVerified": 1,
+  "effectRows": 0,
+  "activeMutationBindings": 0,
+  "existingDataUnchanged": true,
+  "recoveryPointVerified": true,
+  "ownerApprovedExactSchema": true,
+  "signedBroadcasterOnly": true,
+  "fixedOperationOnly": true,
+  "secondaryTenantAccessRequiresExistingIndependentGate": true,
+  "explicitDraftActivationRequired": true,
+  "actualChatMutationAcceptance": "open",
+  "newServiceCost": 0,
+  "isolatedSignedWorkerPass": true,
+  "ledgerBefore": 83,
+  "ledgerAfter": 84,
+  "ledgerId": 84,
+  "checkedAt": "2026-12-27T10:12:13Z"
+}

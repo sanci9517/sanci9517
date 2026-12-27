@@ -248,5 +248,10 @@
     "name": "0082_chatbot_named_integer_counters.sql",
     "path": "scripts/pending/0082_chatbot_named_integer_counters.sql",
     "sha256": "8f3c16c2772ec8e0c6688341b7e4d9afbad4a28fddf8796c78c05ea53de828ff"
+  },
+  {
+    "name": "0083_chatbot_named_counter_command_effects.sql",
+    "path": "scripts/pending/0083_chatbot_named_counter_command_effects.sql",
+    "sha256": "3ad7d98a714e24c500e209b5c8c42178bfa39d86653011195caf758dde166efe"
   }
 ]

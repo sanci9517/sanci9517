@@ -53,3 +53,10 @@ settings changes per owner's instruction. Exact asset SHA primary
 eca83e5433bddb39555127c129f1b64e39f5ef740177a2b58ef03c8c87682bd9,
 secondary079b4a6607d603bc1c21da96411c9b3f49ab5153047b8395396128467fbe450b,
 shared UI eadee09d770958c797e2278c1f3c441058e308d7a506d9aab45650349cbd45b4.
+
+## 2026-12-27 exact owner-approved 0083 stage
+- Direct owner authorized exact additive migration and capability; current active bot release preserved.
+- Verified recovery point before DDL. Four exact hash-pinned statements succeeded; all four normalized SQLite definitions confirmed against the original. Unique ledger 0083 record ID 84; ledger 83 to 84. Existing two counters both 0, revisions 1, two history and four quota rows unchanged; effect rows 0, no active mutation binding, draft 28 and active draft 6 / activation version 10 unchanged. No provider/chat effects.
+- Separate flag only permits the existing signed broadcaster-only fixed operation after explicit draft activation and current authorization. No broader tenant or provider access or actual chat mutation acceptance. No new fees. Exact stage proof, full local checks and production readiness rollout tracked separately.
+
+Exact 0083 readiness source tree f6a61df2e71e4de4ea9b51a46d5ac8839750af0e (local 4f0852827c24bca6118c52cb7e7b1a80ae9642d4): 978 backend, 306 helix, 133 extra, 170 web013, 73 worker, 265 browser = 1925/1925 PASS executions, including staged signed two-Creator counter mutation with isolated provider responses. TypeScript, migration safety, Wrangler dry-run and canonical 22/396 trace PASS. Production feature rollout and real authorized draft readback pending.
