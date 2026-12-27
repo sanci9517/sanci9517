@@ -205,6 +205,17 @@ export async function sendTwitchWhisper(input: Context & { targetUserId: unknown
   return { accepted: true, deliveryConfirmed: false };
 }
 
+async function boundedAuthorizationJSON(response:Response):Promise<Record<string,unknown>>{
+ const limit=64*1024,declared=response.headers.get("content-length");
+ if(declared!==null&&(!/^\d{1,8}$/u.test(declared)||Number(declared)>limit)){void response.body?.cancel().catch(()=>undefined);throw malformed();}
+ if(!response.body)throw malformed();
+ const reader=response.body.getReader(),bytes=new Uint8Array(limit);let used=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(used+value.byteLength>limit){void reader.cancel().catch(()=>undefined);throw malformed();}bytes.set(value,used);used+=value.byteLength;}
+  const value=record(JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes.subarray(0,used))));if(value)return value;
+ }catch{throw malformed();}finally{reader.releaseLock();}
+ throw malformed();
+}
+
 // Read app authorization only for the already-verified owner ID, using server
 // app credentials. This is diagnostic information, NOT authorization to bypass
 // the existing site-owned user-token grant checks for mutations.
@@ -219,10 +230,10 @@ export async function readTwitchUserAuthorization(input: { clientId: string; cli
     if (response.status === 400 || response.status === 401) throw error("AUTHORIZATION_FAILED");
     throw safeError(response.status, false);
   }
-  const token = await json(response);
+  const token = await boundedAuthorizationJSON(response);
   if (!credential(token.access_token) || typeof token.expires_in !== "number" || !Number.isSafeInteger(token.expires_in) || token.expires_in < 1 || typeof token.token_type !== "string" || token.token_type.toLowerCase() !== "bearer") throw malformed();
   const context = { clientId: input.clientId, accessToken: token.access_token, broadcasterId: input.broadcasterId, beforeProviderRead:input.beforeProviderRead };
-  const body = await json(await request(context, "authorization/users", "GET", { user_id: input.broadcasterId }, 200));
+  const body = await boundedAuthorizationJSON(await request(context, "authorization/users", "GET", { user_id: input.broadcasterId }, 200));
   if (!Array.isArray(body.data) || body.data.length !== 1) throw malformed();
   const row = record(body.data[0]);
   if (!row || row.user_id !== input.broadcasterId || typeof row.has_authorized !== "boolean" || !Array.isArray(row.scopes) || row.scopes.length > 256 || row.scopes.some(scope => typeof scope !== "string" || !/^[a-z0-9_]+(?::[a-z0-9_]+){1,3}$/u.test(scope) || scope.length > 128) || (!row.has_authorized && row.scopes.length)) throw malformed();

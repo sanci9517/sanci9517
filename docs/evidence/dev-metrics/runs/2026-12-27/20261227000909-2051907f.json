@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227000909-2051907f",
+  "task": "twitch-local-authorization-diagnostic",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T00:09:09.127Z",
+  "finished_at": "2026-12-27T00:15:04.490Z",
+  "wall_seconds": 355,
+  "paused_seconds": 0,
+  "measured_seconds": 355,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Own app authorization diagnostic: two creator shells and exact local scope intersection, no settings or OAuth changes",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-local-authorization-diagnostic.md"
+  ],
+  "checks": "backend832 Helix284 extra52 Workerd21 Chromium172+5 WEB013169 typecheck safety dryrun plan22 trace396 PASS",
+  "started_revision": "f91387110fd5b744f1e1129ca4bbefe3f80bdef9",
+  "finished_revision": "f91387110fd5b744f1e1129ca4bbefe3f80bdef9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

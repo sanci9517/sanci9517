@@ -1,0 +1,7 @@
+.creator-authorization-diagnostic{display:grid;gap:.65rem;min-width:0;padding:1rem;border:1px solid var(--admin-border,#343448);border-radius:10px;background:var(--admin-surface,#181823)}
+.creator-authorization-diagnostic h3,.creator-authorization-diagnostic p{margin:0;overflow-wrap:anywhere}
+.creator-authorization-diagnostic .authorization-results{display:grid;gap:.55rem;min-width:0;overflow-wrap:anywhere}
+.creator-authorization-diagnostic details{min-width:0;border:1px solid var(--admin-border,#343448);border-radius:8px;padding:.65rem}
+.creator-authorization-diagnostic ul{padding-left:1.2rem;margin:.5rem 0 0}
+.creator-authorization-diagnostic button:disabled{opacity:.55}
+@media(max-width:540px){.creator-authorization-diagnostic button{width:100%}}

@@ -54,6 +54,7 @@ export function twitchTenantManagementExtraReadAllowed(env:Flags,siteId:string):
  return twitchTenantManagementReadAllowed(env,siteId)&&env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY==="enabled";
 }
 const TWITCH_MANAGEMENT_EXTRA_READ_KINDS=new Map<string,ReadonlyMap<string,boolean>>([
+ ["/api/integrations/twitch/authorization-read",new Map([["own",false]])],
  ["/api/integrations/twitch/chat-actions",new Map([["pinned",false],["shared-session",false]])],
  ["/api/integrations/twitch/channel-policy",new Map([["settings",false]])],
  ["/api/integrations/twitch/audience",new Map([["followers",true],["subscribers",true]])],

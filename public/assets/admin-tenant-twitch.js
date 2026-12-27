@@ -1589,6 +1589,7 @@
     const url=new URL('/api/integrations/twitch/connect',window.location.origin);url.searchParams.set('preset','custom');url.searchParams.set('purpose','management');for(const scope of selected)url.searchParams.append('scope',scope);
     const observedEpoch=begin();clear();try{window.location.assign(url.pathname+url.search);}catch{finish(observedEpoch);setState('twitch-oauth-state','Az engedélyezési oldal nem nyitható meg. Kérj új kapcsolatellenőrzést.','error');}
   }
+  if(typeof window.mountTwitchAuthorizationDiagnostic==='function')window.mountTwitchAuthorizationDiagnostic($('authorization-diagnostic'),{enabled:extraReadEnabled});
   if(typeof window.mountTwitchVodDeleteManagement==='function')window.mountTwitchVodDeleteManagement($('vod-delete-management'),{enabled:extraReadEnabled&&mediaWriteEnabled});
   if(typeof window.mountTwitchAccountBlockManagement==='function')window.mountTwitchAccountBlockManagement($('account-block-management'),{enabled:nativeWriteEnabled});
   if(typeof window.mountTwitchPowerUpManagement==='function')window.mountTwitchPowerUpManagement($('power-up-management'),{enabled:nativeWriteEnabled});

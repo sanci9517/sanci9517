@@ -926,3 +926,36 @@ test('INT-011 actual bundled Worker one owned VOD delete: typed confirmation, is
  assert.equal((await request(a,change(a,ea))).status,409);
  assert.deepEqual((await responseJson(await request(b,change(b,eb)),200)).data,{ok:true,videoId:'7001'});assert.equal(videos[b.channel],null);assert.deepEqual(effects,[a.channel,b.channel]);assert.deepEqual(unexpected,[]);
 });
+
+test('INT-011 actual bundled Worker app authorization diagnostic: exact local intersection and revoked actor fence',{skip:!bundle,timeout:60000},async t=>{
+ const scoped=tenants.map((x,i)=>({...x,scopes:i?['channel:bot','channel:manage:videos']:['channel:bot','user:read:subscriptions','user:manage:blocked_users']})),[a,b]=scoped;
+ const reads=[],unexpected=[];let db,revoke=false;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization'),tenant=scoped.find(t=>'OAuth tenant_access_'+t.suffix===auth);
+  if(tenant&&u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET')return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:tenant.scopes,expires_in:7200});
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST'){
+   assert.deepEqual(Object.fromEntries(new URLSearchParams(await request.text())),{client_id:'client',client_secret:'fixture_client_secret',grant_type:'client_credentials'});
+   if(revoke){revoke=false;await db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();}
+   return Response.json({access_token:'app_diagnostic',token_type:'bearer',expires_in:7200});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/authorization/users'&&request.method==='GET'&&auth==='Bearer app_diagnostic'){
+   const channel=u.searchParams.get('user_id');assert.ok(scoped.some(t=>t.channel===channel));assert.deepEqual([...u.searchParams.keys()],['user_id']);reads.push(channel);
+   return Response.json({data:[{user_id:channel,has_authorized:true,scopes:['channel:bot','user:read:subscriptions','channel:manage:videos','user:read:email'],user_name:'PRIVATE_GLOBAL_USER'}]});
+  }
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_TENANT_MANAGEMENT_READ_READY:'enabled',TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,scoped);
+ await execute(db,"ALTER TABLE site_twitch_connections ADD COLUMN connected_by_user_id TEXT;\nALTER TABLE site_twitch_connections ADD COLUMN refresh_lock_until TEXT;");
+ for(const tenant of scoped)await db.prepare("UPDATE site_twitch_connections SET connected_by_user_id=? WHERE site_id=?").bind('admin-'+tenant.suffix,tenant.site).run();
+ const request=(tenant,token=tenant.token,suffix='')=>mf.dispatchFetch(tenant.origin+'/api/integrations/twitch/authorization-read?kind=own'+suffix,{method:'GET',headers:{Cookie:'sanci9517_session='+token},redirect:'manual'});
+ const before=await rows(db,'SELECT site_id,scopes_json,status FROM site_twitch_connections ORDER BY site_id');
+ for(const [tenant,confirmed,unconfirmed] of [[a,['channel:bot','user:read:subscriptions'],['user:manage:blocked_users']],[b,['channel:bot','channel:manage:videos'],[]]]){
+  const value=(await responseJson(await request(tenant),200)).data;
+  assert.deepEqual(value,{scope:'site-local-app-grant',hasAuthorized:true,confirmedScopes:confirmed,unconfirmedScopes:unconfirmed,broadcasterId:tenant.channel,connectionId:'connection-'+tenant.suffix});
+  assert.doesNotMatch(JSON.stringify(value),/user:read:email|PRIVATE_GLOBAL|app_diagnostic/);
+ }
+ assert.equal((await request(b,a.token)).status,401);assert.equal((await request(b,b.token,'&user_id=100')).status,403);assert.deepEqual(reads,[a.channel,b.channel]);
+ revoke=true;assert.equal((await request(b)).status,403);assert.deepEqual(reads,[a.channel,b.channel]);assert.deepEqual(unexpected,[]);
+ assert.deepEqual(await rows(db,'SELECT site_id,scopes_json,status FROM site_twitch_connections ORDER BY site_id'),before);
+});

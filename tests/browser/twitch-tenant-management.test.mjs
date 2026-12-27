@@ -1254,7 +1254,7 @@ test('real mobile Chromium Power-up CRUD in first and secondary Creator admin, c
     const ix=items.findIndex(i=>i.id===body.id);assert.ok(ix>=0);assert.deepEqual(body.expected,Object.fromEntries(Object.entries(items[ix]).filter(([k])=>k!=='id')));if(body.action==='delete'){items.splice(ix,1);return r.fulfill({status:200,json:result({ok:true}).body});}assert.equal(body.action,'update');const item={id:body.id,...body.settings};items[ix]=item;return r.fulfill({status:200,json:result({ok:true,item}).body});}
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    let asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
-   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-vod-delete');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=32-vod-delete');if(asset==='assets/twitch-power-up-management.js'||asset==='assets/twitch-power-up-management.css')assert.equal(url.search,'?v=1');
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-authorization-diagnostic');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=33-authorization-diagnostic');if(asset==='assets/twitch-power-up-management.js'||asset==='assets/twitch-power-up-management.css')assert.equal(url.search,'?v=1');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-power-up-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-native-settings-write-ready="disabled"','data-twitch-native-settings-write-ready="'+(stage?'enabled':'disabled')+'"');return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
   });
@@ -1294,7 +1294,7 @@ test('real mobile Chromium exact personal block management on both creator shell
    }
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
-   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-vod-delete');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=32-vod-delete');
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-authorization-diagnostic');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=33-authorization-diagnostic');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-account-block-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-native-settings-write-ready="disabled"','data-twitch-native-settings-write-ready="'+(stage?'enabled':'disabled')+'"');return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
   });
@@ -1341,7 +1341,7 @@ test('real mobile Chromium exact own VOD deletion preview and typed target confi
    }
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
-   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-vod-delete');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=32-vod-delete');
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-authorization-diagnostic');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=33-authorization-diagnostic');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-vod-delete-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-media-write-ready="disabled"','data-twitch-media-write-ready="'+(stage?'enabled':'disabled')+'"');
    return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
@@ -1365,6 +1365,44 @@ test('real mobile Chromium exact own VOD deletion preview and typed target confi
   h.mode('ok');await h.read();await typed.fill('TÖRLÉS 7001');await action.click();await h.host.getByRole('status').filter({hasText:'visszaigazolta'}).waitFor();assert.equal(h.effects.length,2);assert.equal(h.present(),false);assert.equal(peer.present(),peerBefore);
   await h.read();await h.host.getByRole('status').filter({hasText:'nem található'}).waitFor();assert.equal(await action.isDisabled(),true);assert.equal(h.effects.length,2);
   assert.ok(await h.host.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
+ }
+ assert.deepEqual(errors,[]);
+});
+
+test('real mobile Chromium own app authorization diagnostic: local-only scope intersection, both shells and stale clearing',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const errors=[];
+ async function open(state,first=false,stage=true,scopes=['user:manage:blocked_users','user:read:subscriptions']){
+  const page=await browser.newPage({viewport:{width:375,height:900}}),calls=[];let mode='ok';
+  const connection=()=>({connected:true,status:mode==='revoked'?'reauthorization_required':'connected',account:{id:state.id,name:state.name},scopes,lastValidatedAt:now,accessTokenExpiresAt:'2099-01-01T00:00:00Z'});
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{errors.push('unexpected modal');void d.dismiss();});
+  await page.route('**/*',async r=>{
+   const req=r.request(),url=new URL(req.url()),path=url.pathname;assert.equal(url.origin,state.host,'no external load');
+   if(path==='/api/integrations')return r.fulfill({status:200,json:result({schemaReady:true,providers:[{provider:'twitch',configured:true,requestedScopes:[],connection:{id:'generation-'+state.id,...connection()}}]}).body});
+   if(path==='/api/integrations/twitch/connection'){assert.equal(req.method(),'GET');calls.push('connection');return r.fulfill({status:200,json:result({provider:'twitch',configured:true,connection:connection()}).body});}
+   if(path==='/api/integrations/twitch/authorization-read'){
+    assert.equal(req.method(),'GET');assert.deepEqual(Object.fromEntries(url.searchParams),{kind:'own'});calls.push('authorization');
+    const confirmed=mode==='not-authorized'?[]:mode==='app-only'?[scopes[0],'user:read:email']:[scopes[0]],unconfirmed=scopes.filter(x=>!confirmed.includes(x));
+    return r.fulfill({status:200,json:result({scope:'site-local-app-grant',hasAuthorized:mode!=='not-authorized',confirmedScopes:confirmed,unconfirmedScopes:unconfirmed,broadcasterId:mode==='foreign'?'999':state.id,connectionId:'generation-'+state.id}).body});
+   }
+   if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
+   const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-authorization-diagnostic');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=33-authorization-diagnostic');
+   if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-authorization-diagnostic\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
+   let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="'+(stage?'enabled':'disabled')+'"');
+   return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
+  });
+  await page.goto(state.host+'/admin/twitch');await page.waitForLoadState('load');if(first)await page.getByRole('tab',{name:'Áttekintés'}).click();else await page.locator('#connection-tab').click();
+  const host=page.locator('.creator-authorization-diagnostic');await host.waitFor();return {page,host,calls,mode(v){mode=v;},async read(){await host.getByRole('button',{name:'Twitch-jogosultság egyeztetése'}).click();await page.waitForFunction(()=>!document.querySelector('.creator-authorization-diagnostic button').disabled);}};
+ }
+ const A=await open(a,true,true,['user:read:subscriptions','user:manage:blocked_users']),B=await open(b,false,true,['channel:manage:videos','user:manage:chat_color']),off=await open({...b,host:'https://tenant-disabled.test'},false,false);
+ assert.equal(await off.host.getByRole('button',{name:'Twitch-jogosultság egyeztetése'}).isDisabled(),true);assert.deepEqual(off.calls,[]);
+ for(const [h,visible,peer] of [[A,'user:read:subscriptions','channel:manage:videos'],[B,'channel:manage:videos','user:read:subscriptions']]){
+  assert.deepEqual(h.calls,[]);await h.read();assert.deepEqual(h.calls,['connection','authorization','connection']);assert.match(await h.host.textContent(),/1 \/ 2 rögzített hozzáférés egyezik/);assert.match(await h.host.textContent(),new RegExp(visible));assert.doesNotMatch(await h.host.textContent(),new RegExp(peer+'|user:read:email'));
+  h.mode('app-only');await h.read();assert.doesNotMatch(await h.host.textContent(),/user:read:email/);assert.equal(await h.host.locator('details').count(),0);
+  h.mode('foreign');await h.read();assert.equal(await h.host.locator('details').count(),0);
+  h.mode('not-authorized');await h.read();assert.match(await h.host.textContent(),/0 \/ 2/);
+  h.mode('ok');await h.read();if(h===A)await h.page.getByRole('tab',{name:'Stream',exact:true}).click();else await h.page.getByRole('tab',{name:'Adás',exact:false}).first().click().catch(()=>h.page.locator('#broadcast-tab').click());await h.page.waitForFunction(()=>document.querySelector('.creator-authorization-diagnostic .authorization-results').children.length===0);
  }
  assert.deepEqual(errors,[]);
 });

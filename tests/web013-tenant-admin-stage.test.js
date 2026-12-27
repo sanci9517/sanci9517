@@ -1227,6 +1227,10 @@ test('expanded catalog, account mutation and staged community lifecycle exact Wo
   assert.equal(allowed(route,'POST','siteId=site-b'),false);
   assert.equal(tenantAdministrationAllowed(env,'site-a',base+route,'POST',true),false);
  }
+ assert.equal(allowed('authorization-read','GET','kind=own'),true);
+ for(const q of ['','kind=own&user_id=100','kind=own&siteId=site-b','kind=own&kind=own','kind=other','kind=own&after=x'])assert.equal(allowed('authorization-read','GET',q),false,q);
+ for(const method of ['POST','PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(allowed('authorization-read',method,'kind=own'),false);
+ assert.equal(allowed('authorization-read','GET','kind=own',{...env,TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'disabled'}),false);
  assert.equal(allowed('account-blocks','GET','kind=target&query=friend'),true);
  assert.equal(allowed('account-blocks','POST'),true);
  for(const q of ['','kind=target','kind=target&query=Friend','kind=target&query=friend&after=x','kind=target&query=x&query=y','kind=target&query=friend&siteId=site-b'])assert.equal(allowed('account-blocks','GET',q),false,q);

@@ -46,6 +46,17 @@ async function fixture(t){
  const env={...enabled,DB,SITE_HOST_BINDINGS:JSON.stringify({'creator.test':A,'other.test':B}),TWITCH_CLIENT_ID:CLIENT,TWITCH_CLIENT_SECRET:SECRET,TWITCH_TOKEN_ENCRYPTION_KEY:KEY};
  mockFetch=async(input,init={})=>{
   const u=new URL(String(input)),method=init.method??'GET',ch=expectedChannel,title='Name '+ch+' <img src=x>',q=Object.fromEntries(u.searchParams);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'){
+   assert.equal(method,'POST');assert.equal(init.redirect,'manual');assert.deepEqual(Object.fromEntries(init.body),{client_id:CLIENT,client_secret:SECRET,grant_type:'client_credentials'});
+   calls.push({path:u.pathname,method,q,ch});if(mode==='auth-token-fail')return Response.json({message:'PRIVATE_APP_SECRET'},{status:503});
+   return Response.json({access_token:'app-token',token_type:'bearer',expires_in:3600});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/authorization/users'){
+   assert.equal(method,'GET');assert.equal(init.headers.Authorization,'Bearer app-token');assert.deepEqual(q,{user_id:ch});calls.push({path:u.pathname,method,q,ch});const h=readHook;readHook=null;h?.();
+   if(mode==='auth-oversized')return new Response('x'.repeat(70_000),{status:200});
+   const has=mode!=='auth-ungranted';
+   return Response.json({data:[{user_id:mode==='auth-foreign'?'999':ch,has_authorized:has,scopes:has?(mode==='auth-malformed'?['bad scope']:['user:read:subscriptions','channel:manage:videos','user:read:email','user:read:subscriptions']):[],user_name:'PRIVATE_APP_USER',user_login:'PRIVATE_APP_LOGIN'}]});
+  }
   const payload=init.body===undefined?undefined:JSON.parse(init.body);
   calls.push({path:u.pathname,method,q,ch,...(payload===undefined?{}:{payload})});assert.equal(u.origin,'https://api.twitch.tv');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer token-'+ch);
   if(method!=='GET'){
@@ -136,7 +147,7 @@ async function fixture(t){
   return socialProviderRoute(req,env,'twitch',path.split('?')[0],site);
  };
  const write=(action,body,opts={})=>route('account-update',{...opts,method:'POST',body:{confirmed:true,expectedBroadcasterId:opts.site===A?'100':'101',action,...body}});
- return{db,env,calls,route,write,blocks,videos,colors,descriptions,nativeState,powerRows,native(){native=true;},mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
+ return{db,env,calls,route,write,blocks,videos,colors,descriptions,nativeState,powerRows,native(){native=true;},mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET'&&c.path!=='/oauth2/token')};
 }
 const result=async(r,status,code)=>{const body=await r.json();assert.equal(r.status,status,JSON.stringify(body));if(code)assert.equal(body.error?.code,code);assert.equal(r.headers.get('Cache-Control'),'no-store');return body;};
 const reads=['chat-color','own-profile','emote-sets&query=set-opaque%3A1','games&query=20','top-games','search-channels&query=friend%20query','channel-teams','team&query=30','check-subscription&query='+TARGET];
@@ -451,4 +462,21 @@ test('single exact own VOD deletion requires typed target confirmation, fresh me
  assert.deepEqual(f.effects().map(x=>[x.ch,x.method,x.q]),[['100','DELETE',{id:'7001'}],['101','DELETE',{id:'7001'}],['101','DELETE',{id:'7001'}],['101','DELETE',{id:'7001'}]]);
  assert.match(JSON.stringify(f.audit()),/videoId/);assert.doesNotMatch(JSON.stringify(f.audit()),/img src|VOD 10/);
  f.env.TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY='disabled';await result(await preview(),403);await result(await write(B,eb),403);assert.equal(f.effects().length,4);
+});
+
+test('own application authorization diagnostic intersects only current local scopes across tenant and never leaks app-wide grant',async t=>{
+ const f=await fixture(t),route=(site=B,opts={})=>f.route('authorization-read?kind=own',{site,...opts});
+ f.db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?').run(JSON.stringify(['user:read:subscriptions','user:manage:chat_color']),A);
+ f.db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?').run(JSON.stringify(['channel:manage:videos','user:manage:blocked_users']),B);
+ for(const [site,ch,confirmed,unconfirmed] of [[A,'100',['user:read:subscriptions'],['user:manage:chat_color']],[B,'101',['channel:manage:videos'],['user:manage:blocked_users']]]){
+  const r=(await result(await route(site),200)).data;assert.deepEqual(r,{scope:'site-local-app-grant',hasAuthorized:true,confirmedScopes:confirmed,unconfirmedScopes:unconfirmed,broadcasterId:ch,connectionId:'link-'+ch});
+  assert.doesNotMatch(JSON.stringify(r),/user:read:email|PRIVATE_APP|app-token/);
+ }
+ assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
+ const prior=f.calls.length;await result(await route(B,{actor:'a'}),401);await result(await route(B,{actor:'viewer'}),403);
+ await result(await f.route('authorization-read?kind=own&user_id=100'),400);
+ f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='disabled';await result(await route(),403);f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='enabled';assert.equal(f.calls.length,prior);
+ f.mode('auth-foreign');await result(await route(),502);f.mode('auth-malformed');await result(await route(),502);f.mode('auth-oversized');await result(await route(),502);f.mode('auth-token-fail');await result(await route(),502);
+ f.mode('auth-ungranted');const r=(await result(await route(),200)).data;assert.equal(r.hasAuthorized,false);assert.deepEqual(r.confirmedScopes,[]);assert.deepEqual(r.unconfirmedScopes,['channel:manage:videos','user:manage:blocked_users']);f.mode('ok');
+ f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await route(),403);assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
 });

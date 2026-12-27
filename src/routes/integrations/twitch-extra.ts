@@ -21,7 +21,7 @@ import { twitchTenantManagementMediaWriteAllowed, twitchTenantManagementChatWrit
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'account-update', 'account-blocks', 'vod-delete', 'catalog-read', 'moderated-channels', 'guest-star', 'guest-star-read', 'extension-read', 'extension-update', 'guest-star-update', 'power-up-read', 'power-up-update', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'account-update', 'account-blocks', 'vod-delete', 'authorization-read', 'catalog-read', 'moderated-channels', 'guest-star', 'guest-star-read', 'extension-read', 'extension-update', 'guest-star-update', 'power-up-read', 'power-up-update', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -152,7 +152,7 @@ export async function fencedTwitchRead(
 // Only endpoint-specific inputs are accepted; the server controls all actor IDs.
 export async function twitchExtraRoute(request: Request, env: Env, access: { siteId: string; user: { id: string } }, route: TwitchExtraRoute, readJson: (request: Request) => Promise<{ok:true;value:unknown}|{ok:false;status:400|413}>): Promise<Response> {
   const method = request.method;
-  const stagedOwnRead = route === 'guest-star-read' || route === 'extension-read' || route === 'power-up-read' || (route==='account-blocks'||route==='vod-delete')&&method==='GET';
+  const stagedOwnRead = route==='authorization-read' || route === 'guest-star-read' || route === 'extension-read' || route === 'power-up-read' || (route==='account-blocks'||route==='vod-delete')&&method==='GET';
   const stagedOwnWrite = route === 'guest-star-update' || route === 'extension-update' || route === 'power-up-update' || (route==='account-blocks'||route==='vod-delete')&&method==='POST';
   const ownWriteStage = () => twitchTenantManagementExtraReadAllowed(env,access.siteId)&&(route==='vod-delete'?twitchTenantManagementMediaWriteAllowed(env,access.siteId):twitchTenantManagementNativeSettingsWriteAllowed(env,access.siteId));
   const requireOwnWriteStage = () => {if(stagedOwnWrite&&!ownWriteStage())throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
@@ -490,6 +490,20 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
         requireStage();return result;
       };
     }
+  } else if (route==='authorization-read') {
+    // App-wide provider authorization is diagnostic, not permission to
+    // impersonate another tenant or use an app token for user effects.
+    if(!twitchTenantManagementExtraReadAllowed(env,access.siteId))return error('SITE_FEATURE_UNAVAILABLE',403);
+    if(method!=='GET')return error('METHOD_NOT_ALLOWED',405);
+    if(kind!=='own'||url.searchParams.size!==1)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    invoke=async ctx=>{
+      const local=[...new Set(ctx.siteScopes)].sort();
+      if(local.length>256||local.some(s=>typeof s!=='string'||s.length>128||!/^[a-z0-9_]+(?::[a-z0-9_]+){1,3}$/u.test(s)))throw Error('TWITCH_USER_EXTRAS_INVALID_RESPONSE');
+      const checked=await readTwitchUserAuthorization({clientId:ctx.clientId,clientSecret:ctx.clientSecret,broadcasterId:ctx.broadcasterId,siteScopes:local,beforeProviderRead:async()=>{requireOwnReadStage();await ctx.beforeProviderRead?.();requireOwnReadStage();}});
+      requireOwnReadStage();
+      const confirmed=local.filter(s=>checked.scopes.includes(s));
+      return {scope:'site-local-app-grant',hasAuthorized:checked.hasAuthorized,confirmedScopes:confirmed,unconfirmedScopes:local.filter(s=>!confirmed.includes(s)),broadcasterId:ctx.broadcasterId,connectionId:ctx.connectionId};
+    };
   } else if (route === 'vod-delete') {
     // Destructive capability is single exact owned VOD, separate media
     // write stage, typed confirmation, never an editor-owned/bulk action.
