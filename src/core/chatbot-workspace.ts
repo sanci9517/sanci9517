@@ -292,8 +292,25 @@ export async function readLegacyPointsBalance(env:Env,siteId:string,userId:strin
  if(!row)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
  return {balance:row.balance,...heldProjection(row.balance,row.held)};
 }
+/** UTC calendar days, including today. The existing immutable ledger caps
+ * each viewer at 1,000 earned points/day, therefore at most 7,000 earn rows
+ * can contribute. A seventh-day boundary is not a rolling watchtime claim. */
+const ACTIVITY_DAY_MS=86400000;
+function projectManagedActivityWeek(raw:unknown,endDay:number){
+ if(typeof raw!=="string"||raw.length>2048)return null;
+ let rows:unknown;try{rows=JSON.parse(raw);}catch{return null;}
+ if(!Array.isArray(rows)||rows.length>7)return null;
+ const startDay=endDay-6,days=Array.from({length:7},(_,i)=>({utcDay:startDay+i,earned:0,events:0})),seen=new Set<number>();
+ for(const x of rows){
+  if(!record(x)||Object.keys(x).length!==3||typeof x.utcDay!=="number"||!Number.isSafeInteger(x.utcDay)||x.utcDay<startDay||x.utcDay>endDay||seen.has(x.utcDay)||
+   typeof x.earned!=="number"||!Number.isSafeInteger(x.earned)||x.earned<1||x.earned>1000||
+   typeof x.events!=="number"||!Number.isSafeInteger(x.events)||x.events<1||x.events>x.earned||x.earned>x.events*100)return null;
+  seen.add(x.utcDay);days[x.utcDay-startDay]={utcDay:x.utcDay,earned:x.earned,events:x.events};
+ }
+ return {basis:"verified_activity_earn_only" as const,utcStartDay:startDay,utcEndDay:endDay,days,totalEarned:days.reduce((n,x)=>n+x.earned,0),events:days.reduce((n,x)=>n+x.events,0),activeDays:days.filter(x=>x.events>0).length};
+}
 export async function readManagedPointsAccount(env:Env,siteId:string,userId:string,actor:DraftActor|undefined){
- const now=Date.now(),gate=draftAuthorization(env,siteId,actor,now);
+ const now=Date.now(),gate=draftAuthorization(env,siteId,actor,now),endDay=Math.floor(now/ACTIVITY_DAY_MS);
  if(!managedPointsReadAvailable(env,siteId)||!gate||!actor||!validManagedPointsViewerId(userId))throw Error("CHATBOT_MANAGED_POINTS_DENIED");
  const withHolds=await hasCostHolds(env);
  // The outer SELECT must return an active authorized site row before any
@@ -307,16 +324,21 @@ export async function readManagedPointsAccount(env:Env,siteId:string,userId:stri
     FROM (SELECT e.kind,e.delta,e.balance_after,e.created_at_ms FROM chatbot_loyalty_ledger e
       WHERE e.site_id=s.id AND e.platform='twitch' AND e.user_id=? ORDER BY e.created_at_ms DESC,e.source_key DESC LIMIT 21) h) AS recent_json,
    (SELECT COALESCE(sum(earned.delta),0) FROM (SELECT x.delta FROM chatbot_loyalty_ledger x
-      WHERE x.site_id=s.id AND x.platform='twitch' AND x.user_id=? AND x.earn_day IS NOT NULL AND x.kind='earn' LIMIT 10000) earned) AS earned
-   FROM sites s WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(userId,...(withHolds?[userId]:[]),userId,userId,siteId,...gate.args).first<{balance:number|null;held:number;recent_json:string;earned:number}>();
+      WHERE x.site_id=s.id AND x.platform='twitch' AND x.user_id=? AND x.earn_day IS NOT NULL AND x.kind='earn' LIMIT 10000) earned) AS earned,
+   (SELECT json_group_array(json_object('utcDay',w.earn_day,'earned',w.earned,'events',w.events)) FROM
+     (SELECT a.earn_day,sum(a.delta) AS earned,count(*) AS events FROM
+       (SELECT week.earn_day,week.delta FROM chatbot_loyalty_ledger week INDEXED BY chatbot_loyalty_activity
+        WHERE week.site_id=s.id AND week.platform='twitch' AND week.user_id=? AND week.earn_day BETWEEN ? AND ? AND week.created_at_ms<=? AND week.kind='earn' LIMIT 7001) a
+       GROUP BY a.earn_day ORDER BY a.earn_day) w) AS activity_week_json
+   FROM sites s WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(userId,...(withHolds?[userId]:[]),userId,userId,userId,endDay-6,endDay,now,siteId,...gate.args).first<{balance:number|null;held:number;recent_json:string;earned:number;activity_week_json:string}>();
  if(!row)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
  const known=row.balance!==null;
  if(known&&!pointBalance(row.balance)||typeof row.recent_json!=="string"||row.recent_json.length>8192)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
  let recent:unknown;try{recent=JSON.parse(row.recent_json);}catch{throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
  if(!Array.isArray(recent)||recent.length>managedPointsHistoryLimit+1||!recent.every(x=>validManagedPointsEntry(x,now))||known!==(recent.length>0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
- const level=projectChatbotLoyaltyLevel(row.earned);
- if(!level||!known&&(row.held!==0||row.earned!==0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
- return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,known,balance:row.balance,...(known?{...heldProjection(row.balance,row.held),level}:{held:null,available:null}),recent:recent.slice(0,managedPointsHistoryLimit),hasMore:recent.length>managedPointsHistoryLimit};
+ const level=projectChatbotLoyaltyLevel(row.earned),activityWeek=projectManagedActivityWeek(row.activity_week_json,endDay);
+ if(!level||!activityWeek||activityWeek.totalEarned>row.earned||!known&&(row.held!==0||row.earned!==0||activityWeek.events!==0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,known,balance:row.balance,...(known?{...heldProjection(row.balance,row.held),level,activityWeek}:{held:null,available:null}),recent:recent.slice(0,managedPointsHistoryLimit),hasMore:recent.length>managedPointsHistoryLimit};
 }
 
 

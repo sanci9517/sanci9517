@@ -702,6 +702,15 @@ $("overlayCopy").onclick=()=>navigator.clipboard.writeText($("overlayUrl").value
 let pointsReadEpoch=0,pointsSuspended=false,pointsAuthorized=false,pointsAdjustUncertain=false;
 const validPoint=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000;
 function pointProjection(r){if(r.held===undefined&&r.available===undefined)return "A foglalt és elkölthető egyenleg nem ellenőrizhető.";if(!validPoint(r.balance)||!validPoint(r.held)||r.held>r.balance||r.available!==r.balance-r.held)throw Error("A foglalási egyenleg nem ellenőrizhető.");return "Teljes: "+r.balance+" · foglalt: "+r.held+" · elkölthető: "+r.available+" virtuális pont.";}
+function pointActivityWeekText(v){
+ if(v===undefined||v===null)return [];
+ const validInt=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+ if(!v||v.basis!=="verified_activity_earn_only"||!validInt(v.utcStartDay,0,99999993)||v.utcEndDay!==v.utcStartDay+6||!Array.isArray(v.days)||v.days.length!==7||
+    !v.days.every((d,i)=>d&&d.utcDay===v.utcStartDay+i&&validInt(d.earned,0,1000)&&validInt(d.events,0,d.earned)&&d.earned<=d.events*100)||
+    v.totalEarned!==v.days.reduce((n,d)=>n+d.earned,0)||v.events!==v.days.reduce((n,d)=>n+d.events,0)||v.activeDays!==v.days.filter(d=>d.events>0).length)throw Error("A heti aktivitás nem ellenőrizhető.");
+ return ["Utolsó 7 naptári nap (UTC, ma is) · "+v.totalEarned+" szerzett pont · "+v.events+" jóváírás · "+v.activeDays+" aktív nap. Nem nézési idő.",
+   ...v.days.map(d=>new Date(d.utcDay*86400000).toISOString().slice(0,10)+" · "+d.earned+" pont · "+d.events+" jóváírás")];
+}
 function pointLevelText(v){
  if(v===undefined||v===null)return "";
  const levels=[[0,"Kezdő"],[100,"Aktív"],[500,"Törzstag"],[2000,"Veterán"],[10000,"Legenda"]];
@@ -716,7 +725,7 @@ document.addEventListener("chatbot-workspace-invalidated",clearPointView);
 document.addEventListener("chatbot-status",()=>{if(!pointsSuspended){pointsAuthorized=true;if(pointsAdjustUncertain)$("pointsAdjust").disabled=true;}});
 window.addEventListener("pagehide",()=>{pointsSuspended=true;clearPointView();});
 $("pointsUser").addEventListener("input",()=>{clearRankNav();pointsReadEpoch++;$("pointsResult").textContent="";});
-$("pointsRead").onclick=async()=>{if(pointsSuspended||!pointsAuthorized)return;clearRankNav();const userId=$("pointsUser").value,id=++pointsReadEpoch;try{const r=await api("points-read",{userId});if(id!==pointsReadEpoch||pointsSuspended||$("pointsUser").value!==userId)return;$("pointsResult").textContent=[pointProjection(r),pointLevelText(r.level),JSON.stringify(r,null,2)].filter(Boolean).join("\n");pointsAdjustUncertain=false;$("pointsAdjust").disabled=false;}catch(e){if(id===pointsReadEpoch)$("pointsResult").textContent=e.message;}};
+$("pointsRead").onclick=async()=>{if(pointsSuspended||!pointsAuthorized)return;clearRankNav();const userId=$("pointsUser").value,id=++pointsReadEpoch;try{const managed=state?.managedPointsReadAvailable===true,r=await api(managed?"managed-points-read":"points-read",{userId});if(id!==pointsReadEpoch||pointsSuspended||!pointsAuthorized||$("pointsUser").value!==userId)return;if(managed&&(r?.scope!=="site-community-virtual-ledger"||r.pointsKind!=="sanci_virtual"||typeof r.known!=="boolean"))throw Error("A pontnapló válasza nem ellenőrizhető.");if(managed&&!r.known){if(r.balance!==null||r.held!==null||r.available!==null||!Array.isArray(r.recent)||r.recent.length||r.hasMore!==false||r.level!==undefined||r.activityWeek!==undefined)throw Error("A pontnapló válasza nem ellenőrizhető.");$("pointsResult").textContent="Nincs tárolt pontegyenleg ennél a nézőnél ebben a munkaterületben.";}else $("pointsResult").textContent=[pointProjection(r),pointLevelText(r.level),...pointActivityWeekText(r.activityWeek),JSON.stringify(r,null,2)].filter(Boolean).join("\n");pointsAdjustUncertain=false;$("pointsAdjust").disabled=false;}catch(e){if(id===pointsReadEpoch)$("pointsResult").textContent=e.message;}};
 async function loadRankPage(history=[]){
  if(pointsSuspended||!pointsAuthorized)return;clearRankNav();const id=++pointsReadEpoch,after=history.at(-1),body=after?{afterBalance:after.balance,afterUserId:after.userId}:{};
  $("pointsResult").textContent="A saját ranglista lekérése…";

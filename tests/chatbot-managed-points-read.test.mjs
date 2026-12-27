@@ -196,3 +196,23 @@ test('private managed activity level is earn-only, capped, same exact tenant vie
  assert.equal((await f.call(A,'b',{userId:'9999'})).status,401);assert.equal((await f.call(A,'viewer',{userId:'9999'})).status,403);assert.deepEqual(f.snapshot(),before);
  const plan=f.privateQueries.find(x=>x.sql.includes('AS earned'));assert.ok(plan);const explain=f.db.prepare('EXPLAIN QUERY PLAN '+plan.sql).all(...plan.args).map(x=>x.detail).join('\n');assert.match(explain,/chatbot_loyalty_activity/);
 });
+
+test('private seven UTC calendar days are exact earn-only activity, not balance, spend, refund or watchtime; bounded same viewer index',async t=>{
+ const f=await fixture(t),day=Math.floor(Date.now()/86400000),log=f.db.prepare('INSERT INTO chatbot_loyalty_ledger VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+ const seed=(site,viewer,entries)=>{let balance=0;for(const [offset,delta,kind,key,reversal] of entries){const stamp=(day+offset)*86400000+10;balance+=delta;log.run(site,'twitch',viewer,key,kind,delta,balance,stamp,kind==='earn'?day+offset:null,reversal??null,kind==='adjust'?'PRIVATE_ACTOR':null,kind==='adjust'?'PRIVATE_REASON':null);}};
+ seed(A,'6789',[[-7,100,'earn','outside'],[-6,4,'earn','first'],[-3,9,'earn','middle1'],[-3,11,'earn','middle2'],[-2,500,'adjust','manual'],[-2,-10,'spend','purchase'],[-1,10,'refund','return','purchase']]);
+ seed(B,'6789',[[-6,20,'earn','first'],[-1,7,'earn','last']]);
+ seed(A,'6790',[[-1,100,'earn','other-viewer']]);
+ const before=f.snapshot();
+ const a=(await(await f.call(A,'a',{userId:'6789'})).json()).data,b=(await(await f.call(B,'b',{userId:'6789'})).json()).data;
+ assert.equal(a.balance,624);assert.equal(a.level.earnedProgressCapped,124);assert.equal(b.balance,27);
+ const days=Array.from({length:7},(_,i)=>({utcDay:day-6+i,earned:0,events:0}));days[0].earned=4;days[0].events=1;days[3].earned=20;days[3].events=2;
+ assert.deepEqual(a.activityWeek,{basis:'verified_activity_earn_only',utcStartDay:day-6,utcEndDay:day,days,totalEarned:24,events:3,activeDays:2});
+ assert.equal(b.activityWeek.totalEarned,27);assert.equal(b.activityWeek.events,2);assert.equal(b.activityWeek.days[5].earned,7);
+ const missing=(await(await f.call(B,'b',{userId:'6790'})).json()).data;assert.equal(missing.known,false);assert.equal(Object.hasOwn(missing,'activityWeek'),false);
+ const old=(await(await f.call(A,'a')).json()).data;assert.equal(old.activityWeek.totalEarned,0);assert.equal(old.activityWeek.days.length,7);
+ assert.doesNotMatch(JSON.stringify(a.activityWeek),/PRIVATE|purchase|return|6789|actor|watchtime/);
+ const sample=f.privateQueries.find(x=>x.sql.includes('activity_week_json'));assert.ok(sample);assert.match(sample.sql,/LIMIT 7001/);
+ const plan=f.db.prepare('EXPLAIN QUERY PLAN '+sample.sql).all(...sample.args).map(x=>x.detail).join('\n');assert.match(plan,/SEARCH week USING INDEX chatbot_loyalty_activity.*earn_day>\?.*earn_day<\?/);assert.doesNotMatch(plan,/SCAN week/);
+ assert.equal((await f.call(A,'b',{userId:'6789'})).status,401);assert.equal((await f.call(A,'viewer',{userId:'6789'})).status,403);assert.deepEqual(f.snapshot(),before);
+});
