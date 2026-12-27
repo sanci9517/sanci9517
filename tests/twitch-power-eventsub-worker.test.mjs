@@ -72,3 +72,41 @@ test('0080 actual Worker and isolated D1: absent-schema fence, legacy preservati
  assert.deepEqual((await read(db,'SELECT status FROM chatbot_flow_runs ORDER BY flow_id')).map(r=>r.status),['active','cancelled']);
  assert.equal(outbound,0);assert.deepEqual(await read(db,'PRAGMA foreign_key_check'),[]);
 });
+
+test('0084 actual Worker and isolated D1: signed ad-break observation, no ad start, exact original timestamp and independent schema gate',{skip:!bundle,timeout:60000},async t=>{
+ let outbound=0;
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:binding,outboundService:()=>{outbound++;return new Response('Unexpected provider request',{status:500});},serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB'),at=Date.now()-10000,type='channel.ad_break.begin';
+ await exec(db,`CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT NOT NULL,status TEXT NOT NULL);
+ CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT NOT NULL REFERENCES sites(id),status TEXT,verified_at TEXT);
+ CREATE TABLE users(id TEXT PRIMARY KEY);
+ CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE,broadcaster_id TEXT NOT NULL,broadcaster_login TEXT NOT NULL,scopes_json TEXT,status TEXT);`);
+ for(const name of ['0043_chatbot_foundation','0044_chatbot_automation','0046_chatbot_provider_events','0051_chatbot_provider_redemptions','0053_chatbot_provider_aggregates'])await exec(db,migration(name));
+ for(const x of rows){
+  await write(db,"INSERT INTO sites VALUES(?,?,'active')",x.site,x.site);
+  await write(db,"INSERT INTO site_domains VALUES(?,?,'verified','now')",new URL(x.origin).hostname,x.site);
+  await write(db,"INSERT INTO site_twitch_connections VALUES(?,?,?,'channel',?,'connected')",'owner-'+x.site,x.site,x.broadcaster,JSON.stringify(['channel:read:ads']));
+  await write(db,`INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at)
+  VALUES(?,?,?,?,?,'bot','encrypted','iv','encrypted','iv','[]','2099-01-01','connected','now')`,'bot-'+x.site,x.site,'owner',x.broadcaster,x.bot);
+  await write(db,"INSERT INTO chatbot_subscriptions(site_id,broadcaster_id,bot_id,callback,status,updated_at) VALUES(?,?,?,'https://chat.test','enabled',?)",x.site,x.broadcaster,x.bot,at);
+  const draft=JSON.stringify({flows:[flow('ad',type,['event.ad_duration_seconds','event.ad_is_automatic'])]});
+  await write(db,"INSERT INTO chatbot_configs(site_id,draft_revision,draft_json,active_revision,active_json,paused,updated_at) VALUES(?,1,?,1,?,0,?)",x.site,draft,draft,at);
+ }
+ const [a,b]=rows,ad={broadcaster_user_id:a.broadcaster,duration_seconds:60,is_automatic:true,started_at:new Date(Date.now()-100).toISOString(),requester_user_id:'987654321',requester_user_name:'PRIVATE_REQUESTER'};
+ assert.equal((await signed(mf,a,type,ad,'missing-ad-schema')).status,503);
+ for(let i=0;i<2;i++)await exec(db,migration('0084_chatbot_provider_ad_break'));
+ assert.equal((await read(db,"SELECT name FROM sqlite_master WHERE name='chatbot_provider_power_subscriptions'")).length,0);
+ for(const x of rows)await write(db,"INSERT INTO chatbot_provider_ad_subscriptions(site_id,event_type,provider_subscription_id,connection_id,broadcaster_id,callback,generation,status,updated_at,enabled_at) VALUES(?,?,?,?,?,?,?,'enabled',?,?)",x.site,type,x.site+'-'+type.replaceAll('.','-'),'owner-'+x.site,x.broadcaster,callback(x.origin),generation,at,at);
+ assert.equal((await signed(mf,a,type,ad,'actual-ad')).status,204);
+ assert.equal((await signed(mf,a,type,{...ad,duration_seconds:90},'duplicate-ad')).status,204);
+ assert.equal((await signed(mf,a,type,{...ad,started_at:new Date(at-1).toISOString()},'stale-ad')).status,204);
+ assert.equal((await signed(mf,b,type,{...ad,broadcaster_user_id:b.broadcaster},'peer-ad')).status,404);
+ assert.equal((await signed(mf,b,type,{...ad,broadcaster_user_id:b.broadcaster},'wrong-host-ad','notification',a.origin)).status,403);
+ const result=await read(db,'SELECT site_id,flow_id,variables_json,status FROM chatbot_flow_runs');assert.equal(result.length,1);
+ assert.deepEqual(result.map(r=>[r.site_id,r.flow_id,JSON.parse(r.variables_json)]),[['site-default','ad',{'event.ad_duration_seconds':60,'event.ad_is_automatic':true}]]);
+ assert.doesNotMatch(JSON.stringify(await read(db,'SELECT * FROM chatbot_provider_ad_receipts')),/PRIVATE|987654321/);
+ await assert.rejects(write(db,'UPDATE chatbot_provider_ad_receipts SET duration_seconds=999'),/AD_BREAK_RECEIPT_IMMUTABLE/);
+ assert.equal((await signed(mf,a,type,ad,'revoked-ad','revocation')).status,204);
+ assert.equal((await read(db,'SELECT status FROM chatbot_flow_runs'))[0].status,'cancelled');
+ assert.equal(outbound,0);assert.deepEqual(await read(db,'PRAGMA foreign_key_check'),[]);
+});

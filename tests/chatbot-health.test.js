@@ -112,3 +112,17 @@ test("private retained activity timeline is bounded, ordered and redacted across
  const malformed=(await readChatbotHealth(env,site,now)).privateTimeline;
  assert.equal(malformed.code,"partial");assert.ok(!malformed.available.includes("provider"));assert.doesNotMatch(JSON.stringify(malformed),/PRIVATE_TEST_SENTINEL/);
 });
+
+test("ad break health reports absent schema unknown, exact observed subscription after independent candidate apply",async t=>{
+ const {db,env}=fixture(t);connected(db);connected(db,other);
+ const kind="channel.ad_break.begin";
+ let state=(await readChatbotHealth(env,site,now)).providerEvents.subscriptions.find(e=>e.type===kind);
+ assert.equal(state.state,"unknown");
+ db.exec(schema("0084_chatbot_provider_ad_break"));
+ for(const s of [site,other])db.prepare("INSERT INTO chatbot_provider_ad_subscriptions VALUES(?,?,?,?,?,?,?,?,?,?)").run(s,kind,s+"-sub",s+sentinel+"channel",s+sentinel+"broadcaster",sentinel,sentinel,"enabled",now-40000,now-40000);
+ db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?").run(JSON.stringify(["channel:read:ads"]),site);
+ const h=await readChatbotHealth(env,site,now);
+ state=h.providerEvents.subscriptions.find(e=>e.type===kind);
+ assert.equal(state.state,"enabled_recorded");assert.equal(state.scopeRecorded,true);assert.ok(!JSON.stringify(h).includes(sentinel));
+ const peer=await readChatbotHealth(env,other,now);assert.equal(peer.providerEvents.supported,false);
+});

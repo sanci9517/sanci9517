@@ -137,3 +137,16 @@ test('first Creator no-code role command pairs safely, edits, saves disabled and
  await page.locator('#cb-flow-save').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Piszkozat mentve: 1'));
  assert.equal(current().commands.find(c=>c.trigger==='kozosseg').enabled,false);assert.ok(!calls.includes('activate'));assert.deepEqual(errors,[]);
 });
+
+test('ad break observation has typed duration and automatic condition, stores only disabled draft',async t=>{
+ const {page,calls,errors,readDraft}=await fixture(t);const editor=page.locator('#chatbot-flow-editor');
+ await editor.locator('#cb-flow-template').selectOption('role');await editor.locator('#cb-flow-add').click();
+ await editor.locator('#cb-flow-trigger').selectOption('channel.ad_break.begin');
+ assert.equal(await editor.locator('#cb-flow-reference').count(),0);
+ await editor.locator('#cb-flow-variable').selectOption('event.ad_duration_seconds');
+ await editor.locator('#cb-flow-condition-value').fill('60');await editor.locator('#cb-flow-condition-value').blur();
+ let f=(await readDraft()).flows[0];assert.deepEqual(f.trigger,{kind:'channel.ad_break.begin'});assert.equal(f.nodes[0].variable,'event.ad_duration_seconds');assert.equal(f.nodes[0].value,60);assert.equal(f.enabled,false);
+ await editor.locator('#cb-flow-variable').selectOption('event.ad_is_automatic');
+ f=(await readDraft()).flows[0];assert.equal(f.nodes[0].variable,'event.ad_is_automatic');assert.equal(typeof f.nodes[0].value,'boolean');
+ assert.equal(server('save',{revision:0,draft:await readDraft()}).ok,true);assert.ok(!calls.includes('activate'));assert.deepEqual(errors,[]);
+});

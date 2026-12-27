@@ -1418,7 +1418,7 @@ A [hivatalos EventSub reference](https://dev.twitch.tv/docs/eventsub/reference/)
 | AutoMod Settings Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
 | AutoMod Terms Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
 | **Channel** | | | |
-| Channel Ad Break Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Ad Break Begin | [x] | v1 / F | 0084 review-only candidate: private bot signed duration/automatic observation, exact receipt + scope/epoch fence; no ad start; [Evidence](../evidence/2026-12-27-chatbot-ad-break-eventsub.md). Production schema, consent, live and managed parity OPEN |
 | Channel Bits Use | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
 | Channel Cheer | [x] | v1 / F | `chatbot-provider-events.ts`; saját-bot flow; managed paritás OPEN |
 | Channel Custom Power-ups Redemption Add | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |

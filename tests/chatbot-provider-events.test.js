@@ -6,6 +6,7 @@ import {createHmac} from "node:crypto";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
 import {createTwitchBotAuthorizationUrl,exchangeTwitchBotAuthorizationCode,TWITCH_BOT_SCOPES,TWITCH_BOT_OAUTH_CALLBACK_PATH} from "../src/core/twitch-chatbot-oauth.ts";
 import {createChatbotFlowRun,advanceChatbotFlowRun} from "../src/core/chatbot-flow-runtime.ts";
+import {TWITCH_AD_BREAK_BEGIN,adBreakSchemaState} from "../src/core/chatbot-provider-ad-break.ts";
 import {TWITCH_BITS_USE,TWITCH_CUSTOM_POWER_REDEMPTION,CHATBOT_POWER_EVENT_TYPES,powerEventSchemaReady} from "../src/core/chatbot-provider-power-events.ts";
 import {
  CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,CHATBOT_PROVIDER_EVENT_TYPES,CHATBOT_AGGREGATE_EVENT_TYPES,TWITCH_NATIVE_REDEMPTION_TRIGGER,verifyChatbotProviderEvent,deriveChatbotProviderEventSecret,
@@ -44,7 +45,7 @@ function fixture(t,power=false){
   VALUES(?,?,?,?,?,'bot','encrypted','iv','encrypted','iv','[]','2099-01-01','connected','now')`).run("bot-"+site,site,"owner",channel,bot);
   sql.prepare("INSERT INTO chatbot_subscriptions(site_id,broadcaster_id,bot_id,callback,status,updated_at) VALUES(?,?,?,'https://chat.test','enabled',?)").run(site,channel,bot,now-1000);
   const draft=JSON.stringify({flows});sql.prepare("INSERT INTO chatbot_configs(site_id,draft_revision,draft_json,active_revision,active_json,paused,updated_at) VALUES(?,1,?,1,?,0,?)").run(site,draft,draft,now-1000);
-  for(const type of types)sql.prepare(`INSERT INTO ${CHATBOT_POWER_EVENT_TYPES.includes(type)?"chatbot_provider_power_subscriptions":CHATBOT_AGGREGATE_EVENT_TYPES.includes(type)?"chatbot_provider_aggregate_subscriptions":type===REDEEM?"chatbot_provider_redemption_subscriptions":"chatbot_provider_event_subscriptions"}(site_id,event_type,provider_subscription_id,connection_id,broadcaster_id,callback,generation,status,updated_at,enabled_at) VALUES(?,?,?,?,?,?,?,'enabled',?,?)`).run(site,type,"sub-"+site+"-"+type.replaceAll(".","-"),"owner-"+site,channel,callback,gen,now-1000,now-1000);
+  for(const type of types)sql.prepare(`INSERT INTO ${type===TWITCH_AD_BREAK_BEGIN?"chatbot_provider_ad_subscriptions":CHATBOT_POWER_EVENT_TYPES.includes(type)?"chatbot_provider_power_subscriptions":CHATBOT_AGGREGATE_EVENT_TYPES.includes(type)?"chatbot_provider_aggregate_subscriptions":type===REDEEM?"chatbot_provider_redemption_subscriptions":"chatbot_provider_event_subscriptions"}(site_id,event_type,provider_subscription_id,connection_id,broadcaster_id,callback,generation,status,updated_at,enabled_at) VALUES(?,?,?,?,?,?,?,'enabled',?,?)`).run(site,type,"sub-"+site+"-"+type.replaceAll(".","-"),"owner-"+site,channel,callback,gen,now-1000,now-1000);
  }
  const rows=()=>sql.prepare("SELECT * FROM chatbot_flow_runs ORDER BY created_at,flow_id").all();
  return {sql,env,db,seed,rows};
@@ -80,7 +81,7 @@ test("all eleven official type/versions yield only bounded typed variables, pres
   [HYPE_BEGIN,hypeTrain,{"event.amount":1500,"event.level":3}],
   [HYPE_END,hypeTrain,{"event.amount":1500,"event.level":3}],
  ];
- assert.equal(CHATBOT_PROVIDER_EVENT_TYPES.length,13);
+ assert.equal(CHATBOT_PROVIDER_EVENT_TYPES.length,14);
  for(const [type,data,expected] of samples){
   const projection=await verifyChatbotProviderEvent(await signed(f.env,event(type,data)),f.env,"site-a",now);
   assert.equal(projection.kind,"event");assert.deepEqual(projection.variables,expected);
@@ -163,7 +164,7 @@ test("reconcile and deletion operate only on exact subscription_id, callback, te
   if(init.method==="GET"){assert.equal(url.searchParams.get("subscription_id"),"sub-site-a-channel-raid");return Response.json({data:deleted?[]:[reply],pagination:{}});}
   assert.equal(init.method,"DELETE");assert.equal(url.searchParams.get("id"),reply.id);if(failDelete)throw Error("uncertain");deleted=true;return new Response(null,{status:204});
  });
- const statuses=await readChatbotProviderEvents(f.env,"site-a");assert.equal(statuses.length,13);assert.equal(statuses[0].status,"enabled");assert.doesNotMatch(JSON.stringify(statuses),/sub-site|generation|provider-test-secret/);
+ const statuses=await readChatbotProviderEvents(f.env,"site-a");assert.equal(statuses.length,14);assert.equal(statuses[0].status,"enabled");assert.doesNotMatch(JSON.stringify(statuses),/sub-site|generation|provider-test-secret/);
  await assert.rejects(reconcileChatbotProviderEvent(f.env,"site-a","channel.raid",base,"foreign-owner"),/CONNECTION_MISMATCH/);assert.equal(calls.length,0);
  assert.equal((await reconcileChatbotProviderEvent(f.env,"site-a","channel.raid",base,"owner-site-a")).status,"enabled");
  reply={...reply,transport:{...reply.transport,callback:"https://another.test"+CHATBOT_PROVIDER_EVENT_CALLBACK_PATH+"?generation="+gen}};
@@ -196,7 +197,7 @@ test("subscription POST uses verified owner scope, distinct bot, exact condition
    return Response.json({user_id:auth?.includes("owner-access")?"100":"200",client_id:f.env.TWITCH_CLIENT_ID,login:"tester",expires_in:3599,scopes:auth?.includes("owner-access")?ownerGrant:[...TWITCH_BOT_SCOPES]});
   }
   assert.equal(url.origin,"https://api.twitch.tv");assert.equal(init.method,"POST");
-  createBody=JSON.parse(init.body);return Response.json({data:[{id:createBody.type===REDEEM?"native-new-sub":createBody.type===HYPE_BEGIN?"hype-new-sub":createBody.type===TWITCH_BITS_USE?"bits-new-sub":createBody.type===TWITCH_CUSTOM_POWER_REDEMPTION?"custom-new-sub":"new-sub",status:"webhook_callback_verification_pending",...createBody,...((createBody.type===REDEEM||createBody.type===TWITCH_CUSTOM_POWER_REDEMPTION)?{condition:{...createBody.condition,reward_id:""}}:{})}]},{status:202});
+  createBody=JSON.parse(init.body);return Response.json({data:[{id:createBody.type===REDEEM?"native-new-sub":createBody.type===HYPE_BEGIN?"hype-new-sub":createBody.type===TWITCH_BITS_USE?"bits-new-sub":createBody.type===TWITCH_CUSTOM_POWER_REDEMPTION?"custom-new-sub":createBody.type===TWITCH_AD_BREAK_BEGIN?"ad-new-sub":"new-sub",status:"webhook_callback_verification_pending",...createBody,...((createBody.type===REDEEM||createBody.type===TWITCH_CUSTOM_POWER_REDEMPTION)?{condition:{...createBody.condition,reward_id:""}}:{})}]},{status:202});
  });
  const input={env:f.env,siteId:"site-a",userId:"owner",redirectUri:"https://creator.test"+TWITCH_BOT_OAUTH_CALLBACK_PATH};
  const auth=new URL(await createTwitchBotAuthorizationUrl(input));await exchangeTwitchBotAuthorizationCode({...input,broadcasterId:"100",code:"provider-code",state:auth.searchParams.get("state")});
@@ -234,6 +235,19 @@ test("subscription POST uses verified owner scope, distinct bot, exact condition
  assert.equal(result.scopeAvailable,true);assert.equal(result.status,"webhook_callback_verification_pending");assert.equal(createBody.type,TWITCH_BITS_USE);assert.deepEqual(createBody.condition,{broadcaster_user_id:"100"});
  assert.equal(f.sql.prepare("SELECT count(*) n FROM chatbot_provider_power_subscriptions").get().n,2);
  nextCalls=calls.length;
+ await assert.rejects(subscribeChatbotProviderEvent(f.env,"site-a",TWITCH_AD_BREAK_BEGIN,base,"owner-site-a"),/SCHEMA_UNAVAILABLE/);assert.equal(calls.length,nextCalls);
+ f.sql.exec(migration("0084_chatbot_provider_ad_break.sql"));
+ await assert.rejects(subscribeChatbotProviderEvent(f.env,"site-a",TWITCH_AD_BREAK_BEGIN,base,"owner-site-a"),/SCOPE_REQUIRED/);assert.equal(calls.length,nextCalls);
+ ownerGrant=["channel:read:ads"];f.sql.prepare("UPDATE site_twitch_connections SET scopes_json=?").run(JSON.stringify(ownerGrant));
+ result=await subscribeChatbotProviderEvent(f.env,"site-a",TWITCH_AD_BREAK_BEGIN,base,"owner-site-a");
+ assert.equal(result.scopeAvailable,true);assert.equal(result.status,"webhook_callback_verification_pending");
+ assert.equal(createBody.type,TWITCH_AD_BREAK_BEGIN);assert.equal(createBody.version,"1");assert.deepEqual(createBody.condition,{broadcaster_user_id:"100"});
+ const adGeneration=new URL(createBody.transport.callback).searchParams.get("generation");
+ assert.equal(createBody.transport.secret,await deriveChatbotProviderEventSecret(f.env,"site-a",TWITCH_AD_BREAK_BEGIN,adGeneration));
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM chatbot_provider_ad_subscriptions").get().n,1);
+ nextCalls=calls.length;
+ await assert.rejects(subscribeChatbotProviderEvent(f.env,"site-a",TWITCH_AD_BREAK_BEGIN,base,"owner-site-a"),/SUBSCRIPTION_EXISTS/);assert.equal(calls.length,nextCalls);
+
  f.sql.exec("UPDATE site_twitch_connections SET scopes_json='[]'");
  await assert.rejects(subscribeChatbotProviderEvent(f.env,"site-a","channel.subscribe",base,"owner-site-a"),/SCOPE_REQUIRED/);assert.equal(calls.length,nextCalls);
 });
@@ -613,4 +627,50 @@ test("workspace inventory accepts a provider flow at position 40 but rejects 41 
  assert.equal((await deliver(over,event())).status,204);assert.equal(over.rows().length,0);
  const fan=fixture(t);fan.seed("site-a","100","200",[...disabled.slice(0,35),...Array.from({length:5},(_,i)=>flow("raid"+i,"channel.raid",["event.viewer_count","user.display_name"]))]);
  assert.equal((await deliver(fan,event())).status,204);assert.equal(fan.rows().length,0);
+});
+
+
+const AD=TWITCH_AD_BREAK_BEGIN;
+const adBody=(overrides={})=>event(AD,{broadcaster_user_id:"100",duration_seconds:60,started_at:new Date(now-10).toISOString(),is_automatic:false,requester_user_id:"987654321",requester_user_name:"PRIVATE_REQUESTER",...overrides});
+test("0084 ad break independently fail-closed and signed read-only source, no raw identities or duplicate occurrence",async t=>{
+ const f=fixture(t);
+ f.seed("site-a","100","200",[flow("ad",AD,["event.ad_duration_seconds","event.ad_is_automatic"])],["channel.raid"]);
+ assert.equal(await adBreakSchemaState(f.env),"absent");
+ assert.equal((await readChatbotProviderEvents(f.env,"site-a")).find(e=>e.type===AD).schemaAvailable,false);
+ assert.equal((await deliver(f,adBody())).status,503);
+ f.sql.exec(migration("0084_chatbot_provider_ad_break.sql"));f.sql.exec(migration("0084_chatbot_provider_ad_break.sql"));
+ assert.equal(await adBreakSchemaState(f.env),"ready");
+ assert.equal(await powerEventSchemaReady(f.env),false);
+ f.sql.prepare("INSERT INTO chatbot_provider_ad_subscriptions(site_id,event_type,provider_subscription_id,connection_id,broadcaster_id,callback,generation,status,updated_at,enabled_at) VALUES(?,?,?,?,?,?,?,'enabled',?,?)").run("site-a",AD,subscription(AD).id,"owner-site-a","100",callback,gen,now-1000,now-1000);
+ assert.equal((await readChatbotProviderEvents(f.env,"site-a")).find(e=>e.type===AD).scopeAvailable,false);
+ assert.equal((await deliver(f,adBody())).status,204);assert.equal(f.rows().length,0);
+ f.sql.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify([...scopes,"channel:read:ads"]));
+ const v=await verifyChatbotProviderEvent(await signed(f.env,adBody()),f.env,"site-a",now);
+ assert.deepEqual(v.variables,{"event.ad_duration_seconds":60,"event.ad_is_automatic":false});
+ assert.doesNotMatch(JSON.stringify(v),/PRIVATE_REQUESTER|987654321/);
+ assert.equal(v.occurredAtMs,now-10);assert.ok(Object.isFrozen(v.adBreak));
+ for(const bad of [{duration_seconds:0},{duration_seconds:3601},{duration_seconds:1.5},{is_automatic:"false"},{broadcaster_user_id:"999"},{started_at:"not-a-date"},{started_at:new Date(now+30001).toISOString()}])assert.equal((await deliver(f,adBody(bad))).status,403);
+ assert.equal((await deliver(f,adBody({started_at:new Date(now-2000).toISOString()}),{messageId:"pre-activation"})).status,204);assert.equal(f.rows().length,0);
+ assert.equal((await deliver(f,adBody(),{messageId:"ad-one"})).status,204);
+ assert.equal((await deliver(f,adBody(),{messageId:"ad-one"})).status,204);
+ assert.equal((await deliver(f,adBody({duration_seconds:90}),{messageId:"ad-conflict"})).status,204);
+ assert.equal(f.rows().length,1);const row=f.rows()[0];
+ assert.deepEqual(JSON.parse(row.variables_json),{"event.ad_duration_seconds":60,"event.ad_is_automatic":false});
+ assert.equal(await providerEventFlowAuthorized(f.env,who(row)),true);
+ for(const wrong of [{'event.ad_duration_seconds':999},{'event.ad_is_automatic':true},{'event.ad_duration_seconds':null},{'user.id':'100'}]){
+  f.sql.prepare("UPDATE chatbot_flow_runs SET variables_json=? WHERE run_id=?").run(JSON.stringify(wrong),row.run_id);
+  assert.equal(await providerEventFlowAuthorized(f.env,who(row)),false);
+ }
+ f.sql.prepare("UPDATE chatbot_flow_runs SET variables_json=? WHERE run_id=?").run(row.variables_json,row.run_id);
+ assert.throws(()=>f.sql.exec("UPDATE chatbot_provider_ad_receipts SET duration_seconds=70"),/AD_BREAK_RECEIPT_IMMUTABLE/);
+ assert.doesNotMatch(JSON.stringify(f.sql.prepare("SELECT * FROM chatbot_provider_ad_receipts").all()),/PRIVATE_REQUESTER|987654321/);
+ assert.equal((await deliver(f,adBody(),{site:"site-b",messageId:"ad-cross-tenant"})).status,403);
+ f.sql.prepare("UPDATE site_twitch_connections SET scopes_json='[]' WHERE site_id='site-a'").run();
+ assert.equal(await providerEventFlowAuthorized(f.env,who(row)),false);
+ const revoked={subscription:subscription(AD,"site-a","100",{status:"authorization_revoked"})};
+ assert.equal((await deliver(f,revoked,{kind:"revocation",messageId:"ad-revoked"})).status,204);assert.equal(f.rows()[0].status,"cancelled");
+ f.sql.exec("DROP TRIGGER chatbot_provider_ad_receipt_immutable");
+ assert.equal(await adBreakSchemaState(f.env),"partial");assert.equal((await readChatbotProviderEvents(f.env,"site-a")).find(e=>e.type===AD).status,"uncertain");
+ assert.equal((await deliver(f,adBody())).status,503);
+ assert.deepEqual(f.sql.prepare("PRAGMA foreign_key_check").all(),[]);
 });

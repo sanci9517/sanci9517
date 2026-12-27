@@ -8,5 +8,10 @@
     "name": "0083_chatbot_named_counter_command_effects.sql",
     "path": "scripts/pending/0083_chatbot_named_counter_command_effects.sql",
     "sha256": "3ad7d98a714e24c500e209b5c8c42178bfa39d86653011195caf758dde166efe"
+  },
+  {
+    "name": "0084_chatbot_provider_ad_break.sql",
+    "path": "scripts/pending/0084_chatbot_provider_ad_break.sql",
+    "sha256": "c60ad930fa2fe354f91d6dda45e9edbca0ed98261f84e9d444ac6fa57f4a313f"
   }
 ]

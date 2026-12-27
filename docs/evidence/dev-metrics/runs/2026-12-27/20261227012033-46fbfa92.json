@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227012033-46fbfa92",
+  "task": "INT-011",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T01:20:33.120Z",
+  "finished_at": "2026-12-27T01:26:54.233Z",
+  "wall_seconds": 381,
+  "paused_seconds": 0,
+  "measured_seconds": 381,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Exact resumed ad break source and isolated acceptance",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-ad-break-eventsub.md"
+  ],
+  "checks": "backend840 Helix287 extra133 Workerd42 Chromium176+5 WEB013170 typecheck safety dryrun plan22 trace396 PASS",
+  "started_revision": "c25d87ee0c4656515bca1b111702b3b174d2e2fb",
+  "finished_revision": "34167c6970ba7d6f8fe56e8e335d1e232e70b08e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
