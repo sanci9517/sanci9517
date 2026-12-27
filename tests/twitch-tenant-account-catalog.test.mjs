@@ -10,9 +10,9 @@ const originalFetch=globalThis.fetch;let mockFetch=null;
 globalThis.fetch=(...args)=>{if(!mockFetch)throw Error('Unmocked network forbidden');return mockFetch(...args);};
 const {socialProviderRoute}=await import('../src/routes/integrations/social.ts');
 after(()=>{globalThis.fetch=originalFetch;});
-const A='site-default',B='site-other',OA='https://creator.test',OB='https://other.test',SCOPES=['user:read:subscriptions','user:manage:chat_color','user:edit','user:manage:blocked_users'];
+const A='site-default',B='site-other',OA='https://creator.test',OB='https://other.test',SCOPES=['user:read:subscriptions','user:manage:chat_color','user:edit','user:manage:blocked_users','channel:manage:videos'];
 const KEY='synthetic-key',CLIENT='synthetic-client',SECRET='synthetic-secret',TARGET='9001';
-const flags=['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY'];
+const flags=['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY','TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY'];
 const enabled=Object.fromEntries(flags.map(f=>[f,'enabled']));
 async function fixture(t){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
@@ -35,7 +35,7 @@ async function fixture(t){
   if(channel){const at=await encryptTwitchToken(KEY,'token-'+channel),rt=await encryptTwitchToken(KEY,'refresh-'+channel);
    db.prepare(`INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)`).run('link-'+channel,site,actor,channel,'creator_'+channel,at.ciphertext,at.iv,rt.ciphertext,rt.iv,JSON.stringify(SCOPES),new Date(Date.now()+3600000).toISOString(),new Date().toISOString());}
  }
- const calls=[],blocks={'100':false,'101':true},colors={'100':'#0000FF','101':'#008000'},descriptions={'100':'A <img src=x>','101':'B description'};let readHook,writeHook,auditHook,epochHook,mode='ok',expectedChannel='101',sessionCounter=0,native=false;
+ const calls=[],blocks={'100':false,'101':true},videos=Object.fromEntries(['100','101'].map(ch=>[ch,{id:'7001',user_id:ch,title:'VOD '+ch+' <img src=x>',created_at:'2025-01-02T03:04:05Z',view_count:12,thumbnail_url:'https://static-cdn.jtvnw.net/test.jpg',type:'archive',duration:'1h2m3s'}])),colors={'100':'#0000FF','101':'#008000'},descriptions={'100':'A <img src=x>','101':'B description'};let readHook,writeHook,auditHook,epochHook,mode='ok',expectedChannel='101',sessionCounter=0,native=false;
  const nativeState=Object.fromEntries(['100','101'].map(ch=>[ch,{
   slots:{panel:{'1':{active:true,id:'same-extension',version:'1.0',name:'Name '+ch},'2':{active:false},'3':{active:false}},overlay:{'1':{active:false}},component:{'1':{active:true,id:'same-component',version:'1.0',name:'Component '+ch,x:12,y:34},'2':{active:false}}},
   settings:{is_moderator_send_live_enabled:ch==='100',slot_count:4,is_browser_source_audio_enabled:ch==='101',group_layout:'TILED',browser_source_token:'PRIVATE_BROWSER_SOURCE'},session:'same-session'
@@ -51,6 +51,9 @@ async function fixture(t){
   if(method!=='GET'){
    assert.ok(db.prepare('SELECT count(*) n FROM audit_log WHERE entity_id=?').get((ch==='100'?A:B)+':'+ch).n,'audit before effect');
    const h=writeHook;writeHook=null;h?.();if(mode==='lost')throw Error('private network');
+   if(u.pathname==='/helix/videos'){
+    assert.equal(method,'DELETE');assert.deepEqual(q,{id:'7001'});assert.ok(videos[ch]);if(mode!=='vod-no-effect')videos[ch]=null;return Response.json({data:[mode==='vod-wrong-delete'?'7002':'7001']});
+   }
    if(u.pathname==='/helix/users/blocks'){
     assert.deepEqual(q,{target_user_id:TARGET});assert.ok(['PUT','DELETE'].includes(method));if(mode!=='block-no-effect')blocks[ch]=method==='PUT';return new Response(null,{status:204});
    }
@@ -89,6 +92,10 @@ async function fixture(t){
     if(q.login!==undefined){assert.ok(['friend','self','missing'].includes(q.login));assert.deepEqual(Object.keys(q),['login']);if(q.login==='missing')return Response.json({data:[]});
      return Response.json({data:[{id:q.login==='self'?ch:mode==='target-changed'?'9002':TARGET,login:q.login,display_name:'Friend '+ch,broadcaster_type:'',created_at:'2025-01-01T00:00:00Z',profile_image_url:'https://static-cdn.jtvnw.net/jtv_user_pictures/test.png',email:'PRIVATE_EMAIL'}]});}
     assert.deepEqual(q,{id:ch});return Response.json({data:[{id:mode==='foreign'?'999':ch,display_name:title,description:descriptions[ch],email:'PRIVATE_EMAIL',profile_image_url:'https://evil.test/image'}]});
+   }
+   case '/helix/videos':{
+    assert.ok(['7001','7002'].includes(q.id));assert.deepEqual(Object.keys(q),['id']);const row=videos[ch];
+    return Response.json({data:row&&row.id===q.id?[{...row,user_id:mode==='vod-foreign'?'999':row.user_id,title:mode==='vod-title-changed'?'New title':row.title}]:[],pagination:{}});
    }
    case '/helix/users/blocks':{
     assert.deepEqual(q,{broadcaster_id:ch,user_id:mode==='target-changed'?'9002':TARGET});
@@ -129,7 +136,7 @@ async function fixture(t){
   return socialProviderRoute(req,env,'twitch',path.split('?')[0],site);
  };
  const write=(action,body,opts={})=>route('account-update',{...opts,method:'POST',body:{confirmed:true,expectedBroadcasterId:opts.site===A?'100':'101',action,...body}});
- return{db,env,calls,route,write,blocks,colors,descriptions,nativeState,powerRows,native(){native=true;},mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
+ return{db,env,calls,route,write,blocks,videos,colors,descriptions,nativeState,powerRows,native(){native=true;},mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
 }
 const result=async(r,status,code)=>{const body=await r.json();assert.equal(r.status,status,JSON.stringify(body));if(code)assert.equal(body.error?.code,code);assert.equal(r.headers.get('Cache-Control'),'no-store');return body;};
 const reads=['chat-color','own-profile','emote-sets&query=set-opaque%3A1','games&query=20','top-games','search-channels&query=friend%20query','channel-teams','team&query=30','check-subscription&query='+TARGET];
@@ -177,7 +184,8 @@ test('new subscription and account scopes require exact staged management consen
  const env={...enabled,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'};
  for(const scope of SCOPES){assert.equal(tenantTwitchOAuthScopesAllowed(env,B,[scope],true),true);assert.equal(tenantTwitchOAuthScopesAllowed({...env,TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'disabled'},B,[scope],true),false);assert.equal(tenantTwitchOAuthScopesAllowed(env,B,[scope],false),false);}
  assert.equal(tenantTwitchOAuthScopesAllowed({...env,TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY:'disabled'},B,['user:read:subscriptions'],true),true);
- for(const scope of SCOPES.slice(1))assert.equal(tenantTwitchOAuthScopesAllowed({...env,TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY:'disabled'},B,[scope],true),false);
+ for(const scope of SCOPES.slice(1).filter(s=>s!=='channel:manage:videos'))assert.equal(tenantTwitchOAuthScopesAllowed({...env,TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY:'disabled'},B,[scope],true),false);
+ assert.equal(tenantTwitchOAuthScopesAllowed({...env,TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY:'disabled'},B,['channel:manage:videos'],true),false);
  assert.equal(tenantTwitchOAuthScopesAllowed(env,B,['user:read:email'],true),false);
 });
 
@@ -417,4 +425,30 @@ test('exact personal block target state and confirmed one-shot mutation for two 
  f.env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='enabled';
  f.db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?').run(JSON.stringify(['user:read:blocked_users']),B);await result(await preview(),403);await result(await write(B,true),403);assert.equal(f.effects().length,5);
  assert.doesNotMatch(JSON.stringify(f.audit()),/Friend|PRIVATE_BLOCK|9001/);
+});
+
+test('single exact own VOD deletion requires typed target confirmation, fresh metadata and verified absence',async t=>{
+ const f=await fixture(t),preview=(site=B,id='7001',opts={})=>f.route('vod-delete?kind=target&query='+id,{site,...opts});
+ const expected=async(site)=>{const r=(await result(await preview(site),200)).data;return r.target;};
+ const ea=await expected(A),eb=await expected(B);
+ assert.deepEqual(ea,{id:'7001',title:'VOD 100 <img src=x>',createdAt:'2025-01-02T03:04:05.000Z',type:'archive',durationSeconds:3723});
+ assert.equal(eb.title,'VOD 101 <img src=x>');
+ const write=(site,video,opts={})=>f.route('vod-delete',{site,method:'POST',...opts,body:{action:'delete-video',confirmed:true,confirmation:'TÖRLÉS '+video.id,expectedVideo:video,expectedBroadcasterId:site===A?'100':'101',expectedConnectionId:site===A?'link-100':'link-101',...(opts.body??{})}});
+ assert.equal((await result(await preview(B,'7002'),200)).data.target,null);
+ f.mode('vod-foreign');await result(await preview(),502);f.mode('ok');
+ await result(await preview(B,'7001',{actor:'a'}),401);await result(await preview(B,'7001',{actor:'viewer'}),403);
+ await result(await f.route('vod-delete?kind=target&query=7001,7002'),400);
+ for(const [body,status] of [[{confirmed:false},400],[{confirmation:'TÖRLÉS'},400],[{confirmation:'TÖRLÉS 7002'},400],[{expectedBroadcasterId:'100'},409],[{expectedConnectionId:'link-100'},409],[{extra:true},400],[{expectedVideo:{...eb,title:'Old'}},409],[{expectedVideo:{...eb,createdAt:'2025-02-30T00:00:00.000Z'}},400],[{expectedVideo:{...eb,type:'clip'}},400]])await result(await write(B,eb,{body}),status);
+ assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
+ f.mode('vod-title-changed');await result(await write(B,eb),409);f.mode('ok');
+ f.mode('audit-fail');await result(await write(B,eb),503);f.mode('ok');assert.equal(f.effects().length,0);
+ f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await write(B,eb),403);f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");
+ assert.deepEqual((await result(await write(A,ea),200)).data,{ok:true,videoId:'7001'});assert.equal(f.videos['100'],null);assert.ok(f.videos['101']);
+ await result(await write(A,ea),409);assert.equal(f.effects().length,1);
+ f.mode('vod-no-effect');await result(await write(B,eb),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.ok(f.videos['101']);f.mode('ok');
+ f.mode('lost');await result(await write(B,eb),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');f.mode('ok');
+ assert.deepEqual((await result(await write(B,eb),200)).data,{ok:true,videoId:'7001'});assert.equal(f.videos['101'],null);assert.equal(f.effects().length,4);
+ assert.deepEqual(f.effects().map(x=>[x.ch,x.method,x.q]),[['100','DELETE',{id:'7001'}],['101','DELETE',{id:'7001'}],['101','DELETE',{id:'7001'}],['101','DELETE',{id:'7001'}]]);
+ assert.match(JSON.stringify(f.audit()),/videoId/);assert.doesNotMatch(JSON.stringify(f.audit()),/img src|VOD 10/);
+ f.env.TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY='disabled';await result(await preview(),403);await result(await write(B,eb),403);assert.equal(f.effects().length,4);
 });

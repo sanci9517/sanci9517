@@ -1254,7 +1254,7 @@ test('real mobile Chromium Power-up CRUD in first and secondary Creator admin, c
     const ix=items.findIndex(i=>i.id===body.id);assert.ok(ix>=0);assert.deepEqual(body.expected,Object.fromEntries(Object.entries(items[ix]).filter(([k])=>k!=='id')));if(body.action==='delete'){items.splice(ix,1);return r.fulfill({status:200,json:result({ok:true}).body});}assert.equal(body.action,'update');const item={id:body.id,...body.settings};items[ix]=item;return r.fulfill({status:200,json:result({ok:true,item}).body});}
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    let asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
-   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-personal-blocks');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=31-personal-blocks');if(asset==='assets/twitch-power-up-management.js'||asset==='assets/twitch-power-up-management.css')assert.equal(url.search,'?v=1');
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-vod-delete');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=32-vod-delete');if(asset==='assets/twitch-power-up-management.js'||asset==='assets/twitch-power-up-management.css')assert.equal(url.search,'?v=1');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-power-up-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-native-settings-write-ready="disabled"','data-twitch-native-settings-write-ready="'+(stage?'enabled':'disabled')+'"');return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
   });
@@ -1294,7 +1294,7 @@ test('real mobile Chromium exact personal block management on both creator shell
    }
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
-   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-personal-blocks');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=31-personal-blocks');
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-vod-delete');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=32-vod-delete');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-account-block-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-native-settings-write-ready="disabled"','data-twitch-native-settings-write-ready="'+(stage?'enabled':'disabled')+'"');return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
   });
@@ -1315,6 +1315,56 @@ test('real mobile Chromium exact personal block management on both creator shell
   h.mode('foreign');await h.read();assert.equal(await h.host.locator('fieldset').evaluate(el=>el.disabled),true);assert.equal(h.effects.length,2);
   h.mode('ok');await h.read();await h.host.getByRole('checkbox',{name:/Megerősítem/}).check();h.mode('scope-lost');await h.host.getByRole('button',{name:before?'Felhasználó blokkolása':'Blokkolás feloldása'}).click();await h.host.getByRole('status').filter({hasText:'jogosultság nem igazolható'}).waitFor();assert.equal(h.effects.length,2);
   h.mode('ok');await h.read();if(h===A)await h.page.getByRole('tab',{name:'Áttekintés'}).click();else await h.page.locator('#connection-tab').click();await h.page.waitForFunction(()=>document.querySelector('.creator-account-block-panel fieldset').disabled);assert.equal(h.effects.length,2);
+ }
+ assert.deepEqual(errors,[]);
+});
+
+test('real mobile Chromium exact own VOD deletion preview and typed target confirmation on both creator shells',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const errors=[],scope='channel:manage:videos';
+ async function open(state,first=false,stage=true){
+  const page=await browser.newPage({viewport:{width:375,height:900}}),calls=[],effects=[];let mode='ok',present=true;
+  const target={id:'7001',title:state.name+' <img src=x>',createdAt:'2025-01-02T03:04:05.000Z',type:'archive',durationSeconds:3723};
+  const connection=()=>({connected:true,status:'connected',account:{id:state.id,name:state.name},scopes:mode==='scope-lost'?[]:[scope],lastValidatedAt:now,accessTokenExpiresAt:'2099-01-01T00:00:00Z'});
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{errors.push('unexpected modal');void d.dismiss();});
+  await page.route('**/*',async r=>{
+   const req=r.request(),url=new URL(req.url()),path=url.pathname;assert.equal(url.origin,state.host,'no external load');
+   if(path==='/api/integrations')return r.fulfill({status:200,json:result({schemaReady:true,providers:[{provider:'twitch',configured:true,requestedScopes:[],connection:{id:'generation-'+state.id,...connection()}}]}).body});
+   if(path==='/api/integrations/twitch/connection'){calls.push('connection');return r.fulfill({status:200,json:result({provider:'twitch',configured:true,connection:connection()}).body});}
+   if(path==='/api/integrations/twitch/content-library'){calls.push('list');return r.fulfill({status:200,json:result({items:present?[{...target,viewCount:12,thumbnailUrl:null,url:'https://www.twitch.tv/videos/7001'}]:[],nextCursor:null}).body});}
+   if(path==='/api/integrations/twitch/vod-delete'){
+    if(req.method()==='GET'){assert.deepEqual(Object.fromEntries(url.searchParams),{kind:'target',query:'7001'});calls.push('preview');
+     return r.fulfill({status:200,json:result({target:present?target:null,broadcasterId:mode==='foreign'?'999':state.id,connectionId:'generation-'+state.id}).body});}
+    assert.equal(req.method(),'POST');assert.equal(url.search,'');const body=req.postDataJSON();assert.deepEqual(body,{action:'delete-video',confirmed:true,confirmation:'TÖRLÉS 7001',expectedVideo:target,expectedBroadcasterId:state.id,expectedConnectionId:'generation-'+state.id});effects.push(body);
+    if(mode==='uncertain')return r.fulfill({status:502,json:result('TWITCH_EXTRA_RESULT_UNCONFIRMED',502).body});
+    present=false;return r.fulfill({status:200,json:result({ok:true,videoId:'7001'}).body});
+   }
+   if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
+   const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-vod-delete');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=32-vod-delete');
+   if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-vod-delete-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
+   let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-media-write-ready="disabled"','data-twitch-media-write-ready="'+(stage?'enabled':'disabled')+'"');
+   return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
+  });
+  await page.goto(state.host+'/admin/twitch');await page.waitForLoadState('load');if(first)await page.getByRole('tab',{name:'Tartalmak és analitika'}).click();else await page.locator('#extra-read-tab').click();
+  const host=page.locator('.creator-vod-delete-panel');await host.waitFor();return {page,host,calls,effects,mode(v){mode=v;},present:()=>present,async read(){await host.getByLabel('Pontos saját videóazonosító (ID)').fill('7001');await host.getByRole('button',{name:'Törlés előtti videóellenőrzés'}).click();await page.waitForFunction(()=>!document.querySelector('.creator-vod-delete-panel button').disabled);}};
+ }
+ const A=await open(a,true),B=await open(b),off=await open({...b,host:'https://tenant-disabled.test'},false,false);
+ assert.equal(await off.host.getByRole('button',{name:'Törlés előtti videóellenőrzés'}).isDisabled(),true);assert.deepEqual(off.calls,[]);
+ for(const [h,state,peer] of [[A,a,B],[B,b,A]]){
+  assert.deepEqual(h.calls,[]);const peerBefore=peer.present();
+  if(h===A)await h.page.locator('.twitch-content-library').getByRole('button',{name:'Tartalmak betöltése'}).click();else await h.page.locator('#own-videos-refresh').click();
+  const select=h.page.getByRole('button',{name:'Törlés előkészítése'});await select.waitFor();assert.equal(h.calls.includes('preview'),false);
+  await select.click();assert.equal(await h.host.getByLabel('Pontos saját videóazonosító (ID)').inputValue(),'7001');assert.equal(h.calls.includes('preview'),false);
+  h.calls.length=0;await h.read();assert.deepEqual(h.calls,['connection','preview','connection']);assert.match(await h.host.textContent(),new RegExp(state.name));assert.equal(await h.host.locator('img').count(),0);
+  const action=h.host.getByRole('button',{name:'Saját videó végleges törlése'}),typed=h.host.getByLabel('Célhoz kötött törlési megerősítés');
+  assert.equal(await action.isDisabled(),true);await typed.fill('TÖRLÉS 7002');assert.equal(await action.isDisabled(),true);await typed.fill('TÖRLÉS 7001');assert.equal(await action.isDisabled(),false);
+  await h.host.getByLabel('Pontos saját videóazonosító (ID)').fill('7002');assert.equal(await h.host.locator('fieldset').evaluate(el=>el.disabled),true);assert.equal(h.effects.length,0);
+  await h.read();await typed.fill('TÖRLÉS 7001');h.mode('uncertain');await action.click();await h.host.getByRole('status').filter({hasText:'Ne ismételd'}).waitFor();assert.equal(h.effects.length,1);assert.equal(await action.isDisabled(),true);
+  h.mode('foreign');await h.read();assert.equal(await action.isDisabled(),true);
+  h.mode('ok');await h.read();await typed.fill('TÖRLÉS 7001');await action.click();await h.host.getByRole('status').filter({hasText:'visszaigazolta'}).waitFor();assert.equal(h.effects.length,2);assert.equal(h.present(),false);assert.equal(peer.present(),peerBefore);
+  await h.read();await h.host.getByRole('status').filter({hasText:'nem található'}).waitFor();assert.equal(await action.isDisabled(),true);assert.equal(h.effects.length,2);
+  assert.ok(await h.host.evaluate(el=>el.scrollWidth<=el.clientWidth+2));
  }
  assert.deepEqual(errors,[]);
 });

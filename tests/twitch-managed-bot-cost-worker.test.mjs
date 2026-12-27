@@ -894,3 +894,35 @@ test('INT-011 actual bundled Worker personal blocks: two current actors, exact f
  assert.equal(blocks[a.channel],true);assert.equal(blocks[b.channel],false);assert.deepEqual(unexpected,[]);
  const audit=await rows(db,'SELECT entity_id,metadata_json FROM audit_log ORDER BY entity_id');assert.equal(audit.length,2);assert.doesNotMatch(JSON.stringify(audit),/9001|PRIVATE_/);
 });
+
+test('INT-011 actual bundled Worker one owned VOD delete: typed confirmation, isolated creators and exact absence',{skip:!bundle,timeout:60000},async t=>{
+ const scoped=tenants.map(x=>({...x,scopes:['channel:bot','channel:manage:videos']})),[a,b]=scoped;
+ const videos=Object.fromEntries(scoped.map(x=>[x.channel,{id:'7001',user_id:x.channel,title:'Own '+x.suffix,created_at:'2025-01-02T03:04:05Z',view_count:0,thumbnail_url:'https://static-cdn.jtvnw.net/test.jpg',type:'archive',duration:'1h2m3s'}])),effects=[],unexpected=[];let db;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization'),tenant=scoped.find(t=>'Bearer tenant_access_'+t.suffix===auth||'OAuth tenant_access_'+t.suffix===auth);
+  if(tenant&&u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET')return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:tenant.scopes,expires_in:7200});
+  if(tenant&&u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/videos'){
+   assert.deepEqual(Object.fromEntries(u.searchParams),{id:'7001'});
+   if(request.method==='GET')return Response.json({data:videos[tenant.channel]?[videos[tenant.channel]]:[],pagination:{}});
+   assert.equal(request.method,'DELETE');assert.ok(videos[tenant.channel]);
+   const audit=await db.prepare("SELECT metadata_json FROM audit_log WHERE entity_id=? AND action='integration.twitch.account.delete-video_requested'").bind(tenant.site+':'+tenant.channel).first('metadata_json');
+   assert.deepEqual(JSON.parse(audit),{videoId:'7001'});
+   effects.push(tenant.channel);videos[tenant.channel]=null;return Response.json({data:['7001']});
+  }
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_TENANT_MANAGEMENT_READ_READY:'enabled',TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'enabled',TWITCH_TENANT_MANAGEMENT_WRITE_READY:'enabled',TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,scoped);
+ await execute(db,"ALTER TABLE site_twitch_connections ADD COLUMN connected_by_user_id TEXT;\nALTER TABLE site_twitch_connections ADD COLUMN refresh_lock_until TEXT;\nCREATE TABLE IF NOT EXISTS audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);");
+ for(const tenant of scoped)await db.prepare("UPDATE site_twitch_connections SET connected_by_user_id=? WHERE site_id=?").bind('admin-'+tenant.suffix,tenant.site).run();
+ const request=(tenant,body,token=tenant.token)=>mf.dispatchFetch(tenant.origin+'/api/integrations/twitch/vod-delete'+(body?'':'?kind=target&query=7001'),{method:body?'POST':'GET',headers:{Cookie:'sanci9517_session='+token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),redirect:'manual'});
+ const change=(tenant,expectedVideo)=>({action:'delete-video',confirmed:true,confirmation:'TÖRLÉS 7001',expectedVideo,expectedBroadcasterId:tenant.channel,expectedConnectionId:'connection-'+tenant.suffix});
+ const ea=(await responseJson(await request(a),200)).data.target,eb=(await responseJson(await request(b),200)).data.target;
+ assert.equal(ea.title,'Own a');assert.equal(eb.title,'Own b');
+ assert.equal((await request(b,change(b,eb),a.token)).status,401);
+ const wrong=change(b,eb);wrong.confirmation='TÖRLÉS 7002';assert.equal((await request(b,wrong)).status,400);
+ assert.equal((await request(b,change(b,ea))).status,409);assert.equal(effects.length,0);
+ assert.deepEqual((await responseJson(await request(a,change(a,ea)),200)).data,{ok:true,videoId:'7001'});assert.equal(videos[a.channel],null);assert.ok(videos[b.channel]);
+ assert.equal((await request(a,change(a,ea))).status,409);
+ assert.deepEqual((await responseJson(await request(b,change(b,eb)),200)).data,{ok:true,videoId:'7001'});assert.equal(videos[b.channel],null);assert.deepEqual(effects,[a.channel,b.channel]);assert.deepEqual(unexpected,[]);
+});

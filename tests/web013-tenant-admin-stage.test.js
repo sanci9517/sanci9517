@@ -1233,6 +1233,15 @@ test('expanded catalog, account mutation and staged community lifecycle exact Wo
  for(const method of ['PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(allowed('account-blocks',method),false);
  for(const f of flags){assert.equal(allowed('account-blocks','GET','kind=target&query=friend',{...env,[f]:'disabled'}),false,f);assert.equal(allowed('account-blocks','POST','',{...env,[f]:'disabled'}),false,f);}
  assert.equal(allowed('account-blocks','POST','kind=target&query=friend'),false);
+ const videoEnv={...env,TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY:'enabled'};
+ assert.equal(allowed('vod-delete','GET','kind=target&query=7001',videoEnv),true);
+ assert.equal(allowed('vod-delete','POST','',videoEnv),true);
+ for(const q of ['','kind=target','kind=target&query=0','kind=target&query=7001,7002','kind=target&query=7001&after=x','kind=target&query=7001&siteId=site-b'])assert.equal(allowed('vod-delete','GET',q,videoEnv),false,q);
+ for(const method of ['PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(allowed('vod-delete',method,'',videoEnv),false);
+ for(const f of [...flags.filter(f=>f!=='TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY'),'TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY']){assert.equal(allowed('vod-delete','GET','kind=target&query=7001',{...videoEnv,[f]:'disabled'}),false,f);assert.equal(allowed('vod-delete','POST','',{...videoEnv,[f]:'disabled'}),false,f);}
+ assert.equal(allowed('vod-delete','POST','kind=target&query=7001',videoEnv),false);
+ assert.equal(tenantTwitchOAuthScopesAllowed({...videoEnv,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'},'site-a',['channel:manage:videos'],true),true);
+ assert.equal(tenantTwitchOAuthScopesAllowed({...videoEnv,TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY:'disabled',TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'},'site-a',['channel:manage:videos'],true),false);
  const consent={...env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'};
  for(const scope of ['channel:manage:extensions','channel:manage:guest_star','user:manage:blocked_users']){
   assert.equal(tenantTwitchOAuthScopesAllowed(consent,'site-a',[scope],true),true);

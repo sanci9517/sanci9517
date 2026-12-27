@@ -409,7 +409,8 @@
       case 'own-videos':case 'own-clips':{
         const videos=key==='own-videos';listPage(host,data?.items,20,data?.nextCursor,item=>{
           if(!present(item.title)||!validCount(item.viewCount)||typeof item.durationSeconds!=='number'||!Number.isFinite(item.durationSeconds)||item.durationSeconds<0||videos&&!['archive','highlight','upload','past_premiere','premiere_upload'].includes(item.type)||!videos&&typeof item.featured!=='boolean')invalid();
-          card(host,text(item.title,300),[date(item.createdAt),count(item.viewCount)+' megtekintés',String(Math.round(item.durationSeconds*10)/10)+' másodperc',videos?({archive:'Archív adás',highlight:'Kiemelés',upload:'Feltöltés',past_premiere:'Korábbi premier',premiere_upload:'Premier feltöltés'})[item.type]:item.featured?'Kiemelt klip':'Klip']);
+          const mediaCard=card(host,text(item.title,300),[date(item.createdAt),count(item.viewCount)+' megtekintés',String(Math.round(item.durationSeconds*10)/10)+' másodperc',videos?({archive:'Archív adás',highlight:'Kiemelés',upload:'Feltöltés',past_premiere:'Korábbi premier',premiere_upload:'Premier feltöltés'})[item.type]:item.featured?'Kiemelt klip':'Klip']);
+          if(videos&&extraReadEnabled&&mediaWriteEnabled&&verifiedRecord?.scopes.includes('channel:manage:videos')&&/^[1-9][0-9]{0,31}$/u.test(item.id??'')&&['archive','highlight','upload'].includes(item.type)){const btn=node('button','Törlés előkészítése');btn.type='button';btn.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('twitch-vod-delete-target',{detail:{id:item.id}})));mediaCard.append(btn);}
         },20);if(!videos)prepareClipDownload(data.items);break;
       }
       case 'own-icalendar':{
@@ -1565,6 +1566,7 @@
   if(extraReadEnabled)consentOptions.push(['user:read:subscriptions','Saját fiók feliratkozásának ellenőrzése egy célcsatornán']);
   if(accountWriteEnabled)consentOptions.push([accountWriteScopes['chat-color'],'Saját felhasználónév chat-színe (írási jogosultság)'],[accountWriteScopes['own-profile'],'Saját nyilvános Twitch-profil leírása (írási jogosultság)']);
   if(chatWriteEnabled)consentOptions.push([chatWriteScopes.send,'Chatüzenet küldése'],[chatWriteScopes.pin,chatDeleteEnabled?'Chatüzenet kitűzése és törlése':'Chatüzenet kitűzése'],[chatWriteScopes.announcement,'Chatbejelentés küldése']);
+  if(extraReadEnabled&&mediaWriteEnabled)consentOptions.push(['channel:manage:videos','Saját Twitch-videó végleges törlése (írási jogosultság)']);
   if(raidEnabled)consentOptions.push([raidScope,'Raid indítása és függő raid leállítása (nézőket érintő írási művelet)']);
   if(shoutoutEnabled)consentOptions.push([shoutoutScope,'Másik csatorna ajánlása (Shoutout; nyilvános írási művelet)']);
   if(mediaWriteEnabled)consentOptions.push([mediaScopes.snooze,'Reklám halasztása'],[mediaScopes.commercial,'Reklám indítása'],[mediaScopes.clip,'Élő klip létrehozása'],[mediaScopes.vod,'Klip létrehozása archív adásból']);
@@ -1587,6 +1589,7 @@
     const url=new URL('/api/integrations/twitch/connect',window.location.origin);url.searchParams.set('preset','custom');url.searchParams.set('purpose','management');for(const scope of selected)url.searchParams.append('scope',scope);
     const observedEpoch=begin();clear();try{window.location.assign(url.pathname+url.search);}catch{finish(observedEpoch);setState('twitch-oauth-state','Az engedélyezési oldal nem nyitható meg. Kérj új kapcsolatellenőrzést.','error');}
   }
+  if(typeof window.mountTwitchVodDeleteManagement==='function')window.mountTwitchVodDeleteManagement($('vod-delete-management'),{enabled:extraReadEnabled&&mediaWriteEnabled});
   if(typeof window.mountTwitchAccountBlockManagement==='function')window.mountTwitchAccountBlockManagement($('account-block-management'),{enabled:nativeWriteEnabled});
   if(typeof window.mountTwitchPowerUpManagement==='function')window.mountTwitchPowerUpManagement($('power-up-management'),{enabled:nativeWriteEnabled});
   $('extra-read-tab').hidden=!extraReadEnabled;$('pinned-write-panel').hidden=!pinnedWriteEnabled;for(const [id,action] of [['pinned-update','update-pin'],['pinned-unpin','unpin'],['pinned-delete','delete-message']])$(id).addEventListener('click',()=>pinnedWrite(action));

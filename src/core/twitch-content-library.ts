@@ -17,7 +17,7 @@ const PAGE=20,MAX_BODY=524288;
 function record(v:unknown):Record<string,unknown>{if(!v||typeof v!=="object"||Array.isArray(v))throw malformed();return v as Record<string,unknown>;}
 function day(v:unknown):string|null{if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/u.test(v))return null;const d=new Date(v+"T00:00:00Z");return Number.isFinite(d.valueOf())&&d.toISOString().slice(0,10)===v?v:null;}
 function str(v:unknown,max:number):v is string{return typeof v==="string"&&v.length>0&&v.length<=max&&!CONTROL.test(v);}
-function stamp(v:unknown):string{if(!str(v,64)||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|\+00:00)$/u.test(v)||!Number.isFinite(Date.parse(v)))throw malformed();return new Date(v).toISOString();}
+function stamp(v:unknown):string{if(!str(v,64)||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|\+00:00)$/u.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,19)!==v.slice(0,19))throw malformed();return new Date(v).toISOString();}
 function integer(v:unknown):number{if(typeof v!=="number"||!Number.isSafeInteger(v)||v<0)throw malformed();return v;}
 function safeImage(v:unknown):string|null{
  if(typeof v!=="string"||v.length>2048)return null;
@@ -80,7 +80,7 @@ export async function readTwitchContentLibrary(input:Context&Query,fetchImpl=glo
    if(!str(row.title,300))throw malformed();
    const base={id,title:row.title,createdAt:stamp(row.created_at),viewCount:integer(row.view_count),thumbnailUrl:safeImage(row.thumbnail_url),url:videos?"https://www.twitch.tv/videos/"+id:"https://clips.twitch.tv/"+id};
    if(videos){
-     if(!["archive","highlight","upload","past_premiere","premiere_upload"].includes(String(row.type))||q.type&&q.type!=="all"&&row.type!==q.type)throw malformed();
+     if(typeof row.type!=="string"||!["archive","highlight","upload","past_premiere","premiere_upload"].includes(row.type)||q.type&&q.type!=="all"&&row.type!==q.type)throw malformed();
      const durationSeconds=parseTwitchVideoDurationSeconds(row.duration);if(durationSeconds===null)throw malformed();
      return {...base,type:String(row.type),durationSeconds};
    }
@@ -91,6 +91,29 @@ export async function readTwitchContentLibrary(input:Context&Query,fetchImpl=glo
  const p=body.pagination===undefined?{}:record(body.pagination),nextCursor=p.cursor===undefined||p.cursor===""?null:p.cursor;
  if(nextCursor!==null&&(!str(nextCursor,4096)||nextCursor===q.cursor||q.id))throw malformed();
  return {items,nextCursor};
+}
+
+/** Strict single owned VOD projection for an explicitly reviewed deletion.
+ * No title/thumbnail/URL is used as an actor, and no editor-owned VODs or
+ * multi-video action is supported by this creator workflow. */
+export type TwitchVideoDeletionTarget=Readonly<{id:string;title:string;createdAt:string;type:"archive"|"highlight"|"upload";durationSeconds:number}>;
+export function normalizeTwitchVideoDeletionTarget(value:unknown):TwitchVideoDeletionTarget|null{
+ if(!value||typeof value!=="object"||Array.isArray(value))return null;
+ const r=value as Record<string,unknown>,keys=["id","title","createdAt","type","durationSeconds"];
+ if(Object.keys(r).length!==keys.length||keys.some(k=>!Object.hasOwn(r,k))||typeof r.id!=="string"||!(/^[1-9][0-9]{0,31}$/u.test(r.id))||!str(r.title,300)||/[\u0080-\u009f\u202a-\u202e\u2066-\u2069]/u.test(r.title)||typeof r.createdAt!=="string"||!(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(r.createdAt))||!Number.isFinite(Date.parse(r.createdAt))||new Date(r.createdAt).toISOString()!==r.createdAt||
+  typeof r.type!=="string"||!["archive","highlight","upload"].includes(r.type)||typeof r.durationSeconds!=="number"||!Number.isSafeInteger(r.durationSeconds)||r.durationSeconds<0||r.durationSeconds>31_536_000)return null;
+ return Object.freeze({id:r.id,title:r.title,createdAt:r.createdAt,type:r.type as TwitchVideoDeletionTarget["type"],durationSeconds:r.durationSeconds});
+}
+export async function readTwitchVideoDeletionTarget(input:Context&{id:string}):Promise<TwitchVideoDeletionTarget|null>{
+ if(!/^[1-9][0-9]{0,31}$/u.test(input.id))throw invalid();
+ const page=await readTwitchContentLibrary({...input,kind:"videos",id:input.id});
+ if(page.nextCursor!==null||page.items.length>1)throw malformed();
+ if(!page.items.length)return null;
+ const item=page.items[0];
+ if(!("type" in item))throw malformed();
+ const target=normalizeTwitchVideoDeletionTarget({id:item.id,title:item.title,createdAt:item.createdAt,type:item.type,durationSeconds:item.durationSeconds});
+ if(!target||target.id!==input.id)throw malformed();
+ return target;
 }
 
 /** Public published-content discovery, intentionally independent of the private

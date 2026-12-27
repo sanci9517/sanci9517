@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227000110-da52be70",
+  "task": "twitch-owned-vod-delete",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T00:01:10.470Z",
+  "finished_at": "2026-12-27T00:07:37.240Z",
+  "wall_seconds": 387,
+  "paused_seconds": 0,
+  "measured_seconds": 387,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Exact own VOD deletion source fully tested; preceding personal blocks verified deployed; no actual video deletion.",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-owned-vod-delete.md"
+  ],
+  "checks": "backend832; Helix283; extra52; Workerd20; Chromium171+5; WEB013169; TypeScript; gate; dryrun; plan22; trace396 PASS",
+  "started_revision": "9a28f3d89abbd8a6863f00ebf356d37689c94d31",
+  "finished_revision": "9a28f3d89abbd8a6863f00ebf356d37689c94d31",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

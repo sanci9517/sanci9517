@@ -30,7 +30,7 @@ export function tenantTwitchOAuthScopesAllowed(env:TenantManagementFlags,siteId:
   twitchTenantManagementChatWriteAllowed(env,siteId)&&CHAT_SCOPES.has(scope)||
   twitchTenantManagementChatWriteAllowed(env,siteId)&&twitchTenantManagementExtraReadAllowed(env,siteId)&&scope==="moderator:manage:shoutouts"||
   twitchTenantManagementMediaWriteAllowed(env,siteId)&&MEDIA_SCOPES.has(scope)||
-  twitchTenantManagementMediaWriteAllowed(env,siteId)&&twitchTenantManagementExtraReadAllowed(env,siteId)&&scope==="channel:manage:raids"||
+  twitchTenantManagementMediaWriteAllowed(env,siteId)&&twitchTenantManagementExtraReadAllowed(env,siteId)&&["channel:manage:raids","channel:manage:videos"].includes(scope)||
   managed&&scopes.includes("channel:bot")&&MANAGED_SCOPES.has(scope));
 }
 export function tenantTwitchOAuthSelectionAllowed(env:TenantManagementFlags,siteId:string,url:URL):boolean{

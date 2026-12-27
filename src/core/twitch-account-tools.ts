@@ -1,6 +1,7 @@
 // Site-owned Twitch account helpers. The caller must enforce site-admin access,
 // current granted scopes, same-origin writes, explicit confirmation and audit.
 // This layer never retries mutations or forwards provider response metadata.
+import { normalizeTwitchVideoDeletionTarget,readTwitchVideoDeletionTarget,type TwitchVideoDeletionTarget } from "./twitch-content-library.ts";
 import { normalizeTwitchShoutoutLogin, readTwitchShoutoutTarget, readTwitchSharedChatSession, twitchChatTimestamp } from "./twitch-chat-actions.ts";
 
 const HELIX = "https://api.twitch.tv/helix";
@@ -224,23 +225,40 @@ export async function readTwitchAccountTools(input: Context & { kind: unknown; q
   return invalid();
 }
 
+async function boundedExactAccountResponse(res:Response,write=false):Promise<Record<string,unknown>>{
+ const limit=16*1024,declared=res.headers.get("content-length");
+ if(declared!==null&&(!/^\d{1,8}$/u.test(declared)||Number(declared)>limit)){void res.body?.cancel().catch(()=>undefined);malformed(write);}
+ if(!res.body)malformed(write);
+ const reader=res.body.getReader(),bytes=new Uint8Array(limit);let used=0,raw:unknown;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;if(used+value.byteLength>limit){void reader.cancel().catch(()=>undefined);malformed(write);}bytes.set(value,used);used+=value.byteLength;}raw=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes.subarray(0,used)));}catch{malformed(write);}finally{reader.releaseLock();}
+ const body=record(raw);if(!body)malformed(write);return body;
+}
+
 /** Exact target filter added by Twitch Get User Block List. No list scan,
  * no personal relationship inference from an unfiltered/partial page. */
 export async function readTwitchAccountBlockState(input:Context&{targetUserId:string}):Promise<boolean>{
  validateContext(input);
  if(!/^[1-9][0-9]{0,31}$/u.test(input.targetUserId)||input.targetUserId===input.broadcasterId)invalid();
  const res=await request(input,"users/blocks","GET",{broadcaster_id:input.broadcasterId,user_id:input.targetUserId},200);
- const limit=16*1024,declared=res.headers.get("content-length");
- if(declared!==null&&(!/^\d{1,8}$/u.test(declared)||Number(declared)>limit)){void res.body?.cancel().catch(()=>undefined);malformed();}
- if(!res.body)malformed();
- const reader=res.body.getReader(),bytes=new Uint8Array(limit);let used=0,raw:unknown;
- try{for(;;){const {done,value}=await reader.read();if(done)break;if(used+value.byteLength>limit){void reader.cancel().catch(()=>undefined);malformed();}bytes.set(value,used);used+=value.byteLength;}raw=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes.subarray(0,used)));}catch{malformed();}finally{reader.releaseLock();}
- const body=record(raw),pagination=record(body?.pagination);
+ const body=await boundedExactAccountResponse(res),pagination=record(body.pagination);
  if(!body||!pagination||Object.keys(pagination).length||!Array.isArray(body.data)||body.data.length>1)malformed();
  if(!body.data.length)return false;
  const row=record(body.data[0]);
  if(!row||row.user_id!==input.targetUserId||typeof row.user_login!=="string"||!LOGIN.test(row.user_login)||!string(row.display_name,100,1))malformed();
  return true;
+}
+
+/** Explicit single VOD deletion. Fresh exact own snapshot, one audited
+ * provider write at its normal boundary, then exact absence readback. */
+export async function executeTwitchConfirmedVideoDeletion(input:Context&{expected:TwitchVideoDeletionTarget}):Promise<{ok:true;videoId:string}>{
+ validateContext(input);
+ const expected=normalizeTwitchVideoDeletionTarget(input.expected);if(!expected)invalid();
+ const current=await readTwitchVideoDeletionTarget({...input,id:expected.id});
+ if(!current||JSON.stringify(current)!==JSON.stringify(expected))throw Error("TWITCH_VOD_DELETE_PRECONDITION_FAILED");
+ const body=await boundedExactAccountResponse(await request(input,"videos","DELETE",{id:expected.id},200),true),rows=body.data;
+ if(!Array.isArray(rows)||rows.length!==1||rows[0]!==expected.id)malformed(true);
+ try{if(await readTwitchVideoDeletionTarget({...input,id:expected.id})!==null)malformed(true);}catch{malformed(true);}
+ return {ok:true,videoId:expected.id};
 }
 
 export async function executeTwitchAccountAction(input: Context & { action: unknown }): Promise<{ok: true; [key: string]: unknown}> {
