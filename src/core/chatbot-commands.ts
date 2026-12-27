@@ -71,6 +71,8 @@ export type ChatbotCommand = {
   replyPool?:string[];
   /** Explicit quote revisions disclosed to chat; no quote text is copied. */
   quoteBinding?:{quotes:{quoteId:string;revision:number}[];discloseToChat:true};
+  /** Explicit fixed aggregate status disclosure, managed owner/mod reply only. */
+  pointDropStatusDisclosure?:true;
 };
 export type ChatbotConfig = {
   siteId: string;
@@ -114,7 +116,7 @@ export function chatbotPublicAggregateVariables(names:ReadonlySet<string>):Chatb
 
 type ProvidedVariableName =
   | "channel.name" | "stream.game" | "stream.title" | "stream.category_id" | "stream.uptime" | "site.url"
-  | "command.count" | "schedule.next" | "random.choice" | "random.dice" | "random.number" | ChatbotPublicAggregateVariable | "counter.value" | "user.follow_age";
+  | "command.count" | "schedule.next" | "random.choice" | "random.dice" | "random.number" | ChatbotPublicAggregateVariable | "counter.value" | "user.follow_age" | "pointdrop.status";
 export type ChatbotTemplateVariables = Partial<Record<ProvidedVariableName, string | number>>;
 
 export type ChatbotDecisionContext = {
@@ -131,7 +133,7 @@ export type ChatbotParsedCommand = { trigger: string; args: string[]; argsText: 
 /** The policy is rechecked in canonical evaluation; callers can reject an
  * invalid input earlier without resolving any provider-dependent variables. */
 export function checkChatbotCommandArgumentPolicy(command:ChatbotCommand,parsed:ChatbotParsedCommand):boolean{
- return (!(command.followAgeDisclosure||command.replyPool||command.quoteBinding)||parsed.argsText==="")&&(command.argumentPolicy===undefined||checkCommandArgumentPolicy(command.argumentPolicy,parsed.argsText).ok);
+ return (!(command.followAgeDisclosure||command.replyPool||command.quoteBinding||command.pointDropStatusDisclosure)||parsed.argsText==="")&&(command.argumentPolicy===undefined||checkCommandArgumentPolicy(command.argumentPolicy,parsed.argsText).ok);
 }
 
 
@@ -158,7 +160,7 @@ export type ChatbotDecision =
 const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
-  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES, ...CHATBOT_TEMPORAL_VARIABLES, ...CHATBOT_PUBLIC_AGGREGATE_VARIABLES, "counter.value",SELF_FOLLOW_AGE_VARIABLE,
+  ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES, ...CHATBOT_TEMPORAL_VARIABLES, ...CHATBOT_PUBLIC_AGGREGATE_VARIABLES, "counter.value","pointdrop.status",SELF_FOLLOW_AGE_VARIABLE,
   "user.display_name", "user.roles", "user.login", "user.id", "channel.id", "command.invoked", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human",
   "site.url", "points.balance", "command.count", "commands.public", "schedule.next", "random.choice", "random.dice"
 ]);
@@ -167,7 +169,7 @@ const KNOWN_VARIABLES = new Set([
  * tags, action bindings, roles, points data, provider credentials or drafts. */
 export function projectPublicChatbotCommands(config:ChatbotConfig){
  if(!config.enabled)return [];
- return config.commands.filter(c=>c.publicListed===true&&!c.followAgeDisclosure&&!c.replyPool&&!c.quoteBinding&&c.enabled&&c.pointsCost===0&&c.actionRef===null&&
+ return config.commands.filter(c=>c.publicListed===true&&!c.followAgeDisclosure&&!c.replyPool&&!c.quoteBinding&&!c.pointDropStatusDisclosure&&c.enabled&&c.pointsCost===0&&c.actionRef===null&&
   c.template!==null&&(c.replyMode==="chat"||c.replyMode==="reply")&&!c.roles.ownerBypass&&
   !c.roles.anyOf.length&&!c.roles.allOf.length&&!c.roles.noneOf.length)
   .map(c=>({name:config.prefix+c.trigger,aliases:c.aliases.map(a=>config.prefix+a),
@@ -354,7 +356,7 @@ function readTags(value: unknown): string[] | null {
 const CONFIG_KEYS = ["siteId", "platform", "channelId", "botUserId", "revision", "enabled", "prefix", "automationUserIds", "commands"];
 const COMMAND_KEYS = [
   "id", "trigger", "aliases", "category", "tags", "enabled", "availability", "roles",
-  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed", "counterBinding", "counterMutation", "timeTarget", "followAgeDisclosure", "replyPool", "quoteBinding"
+  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy", "publicListed", "counterBinding", "counterMutation", "timeTarget", "followAgeDisclosure", "replyPool", "quoteBinding", "pointDropStatusDisclosure"
 ];
 
 /**
@@ -490,6 +492,8 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
     const needsTemporal=CHATBOT_TEMPORAL_VARIABLES.some(name=>temporalNames.has(name));
     const timeTarget=item.timeTarget===undefined?undefined:normalizeChatbotTimeTarget(item.timeTarget);
     if((needsTemporal||item.timeTarget!==undefined)&&(!needsTemporal||item.timeTarget!==undefined&&!timeTarget||[...temporalNames].some(n=>!(CHATBOT_TEMPORAL_VARIABLES as readonly string[]).includes(n))||pointsCost!==0||actionRef!==null||replyMode==="none"||availability!=="always"||item.argumentPolicy!==undefined||counterBinding||counterMutation||!trigger||chatbotSubcommand(trigger)))fail("INVALID_TEMPORAL_COMMAND",path+".timeTarget");
+    const pointDropStatus=chatbotTemplateVariableNames(template).has("pointdrop.status");
+    if((pointDropStatus||item.pointDropStatusDisclosure!==undefined)&&(!pointDropStatus||item.pointDropStatusDisclosure!==true||template!=="{{pointdrop.status}}"||pointsCost!==0||actionRef!==null||replyMode!=="reply"||availability!=="always"||item.publicListed===true||item.argumentPolicy!==undefined||counterBinding||counterMutation||item.replyPool!==undefined||item.quoteBinding!==undefined||item.timeTarget!==undefined||item.followAgeDisclosure!==undefined||!trigger||chatbotSubcommand(trigger)||aliases.length!==0||!roles||roles.ownerBypass||!roles.anyOf.includes("owner")||roles.anyOf.some(x=>x!=="owner"&&x!=="moderator")||roles.allOf.length||roles.noneOf.length||globalCooldownSeconds===null||globalCooldownSeconds<5||userCooldownSeconds===null||userCooldownSeconds<15))fail("INVALID_POINT_DROP_STATUS_DISCLOSURE",path+".pointDropStatusDisclosure");
     if (item.publicListed !== undefined && typeof item.publicListed !== "boolean") fail("INVALID_PUBLIC_LISTING", path + ".publicListed");
     const locale = item.locale === undefined ? "hu" : item.locale;
     if (typeof locale !== "string" || !LOCALE.test(locale)) fail("INVALID_LOCALE", path + ".locale");
@@ -499,7 +503,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         id: id!, trigger: trigger!, aliases, category: category!, tags: tags!, enabled: item.enabled !== false,
         availability: availability as ChatbotAvailability, roles: roles!,
         globalCooldownSeconds: globalCooldownSeconds!, userCooldownSeconds: userCooldownSeconds!, pointsCost: pointsCost!,
-        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{}), ...(counterBinding?{counterBinding}:{}), ...(counterMutation?{counterMutation}:{}), ...(timeTarget?{timeTarget}:{}), ...(followAge?{followAgeDisclosure:true as const}:{}), ...(replyPool?{replyPool}:{}), ...(quoteBinding?{quoteBinding}:{})
+        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{}), ...(counterBinding?{counterBinding}:{}), ...(counterMutation?{counterMutation}:{}), ...(timeTarget?{timeTarget}:{}), ...(followAge?{followAgeDisclosure:true as const}:{}), ...(replyPool?{replyPool}:{}), ...(quoteBinding?{quoteBinding}:{}), ...(pointDropStatus?{pointDropStatusDisclosure:true as const}:{})
       });
     }
   }
@@ -667,6 +671,7 @@ export function evaluateChatbotCommand(rawConfig: unknown, event: ChatbotCommand
 
   let message: string | undefined;
   if (command.template !== null && command.replyMode !== "none") {
+    if(command.pointDropStatusDisclosure&&(typeof ctx.variables?.["pointdrop.status"]!=="string"||!validQuoteText(ctx.variables["pointdrop.status"])))return blocked("TEMPLATE_VARIABLE_UNAVAILABLE");
     if(command.quoteBinding&&!validQuoteText(ctx.variables?.["random.choice"]))return blocked("TEMPLATE_VARIABLE_UNAVAILABLE");
     if(command.replyPool&&(typeof ctx.variables?.["random.choice"]!=="string"||!command.replyPool.includes(ctx.variables?.["random.choice"] as string)))return blocked("TEMPLATE_VARIABLE_UNAVAILABLE");
     const rendered = renderChatbotTemplate(command.template, event, parsed, ctx,config,command.timeTarget,command.argumentPolicy);

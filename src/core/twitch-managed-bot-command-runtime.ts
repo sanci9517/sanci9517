@@ -1,6 +1,7 @@
 import {maybeClaimPointDrop} from "./community-point-drop-runtime";
 import {maybeHandlePointDropChatControl} from "./community-point-drop-chat-controls";
 import {quoteCommandReady,quoteCommandTarget,readQuoteCommandEvidence,quoteCommandEvidenceValid} from "./chatbot-quote-command-context";
+import {pointDropStatusTarget,pointDropStatusReady,readPointDropStatusEvidence,pointDropStatusEvidenceValid} from "./chatbot-point-drop-status-context";
 import {counterMutationTarget,namedCounterMutationFlag,readCounterMutationProof} from "./chatbot-counter-command-mutation";
 import {namedCounterCommandReady,namedCounterCommandTarget,namedCounterCommandEvidenceValid,readNamedCounterCommandEvidence} from "./chatbot-counter-command-context";
 import {readChatbotPublicAggregates,chatbotPublicAggregateEvidenceFresh} from "./chatbot-public-aggregate-context";
@@ -109,7 +110,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   }
   if(env.TWITCH_MANAGED_BOT_POINT_DROP_READY==="enabled"){try{const drop=await maybeClaimPointDrop(env,active,event,deliveryId,actualNow());if(drop.handled)return blocked("ignored");}catch{return blocked("storage_unavailable");}}
   if(env.TWITCH_MANAGED_BOT_POINT_DROP_CHAT_CONTROL_READY==="enabled"){try{if(await maybeHandlePointDropChatControl(env,active,event,deliveryId,actualNow()))return blocked("ignored");}catch{return blocked("storage_unavailable");}}
-  if(active.loyalty&&managedLoyaltyReady(env)){
+  const resolved=resolveChatbotCommand(config,event.text);
+  if(active.loyalty&&managedLoyaltyReady(env)&&!resolved?.command?.pointDropStatusDisclosure){
     try{await awardManagedBotLoyaltyActivity(env,active,event,deliveryId,actualNow());}catch{/* Point earning must never block command handling. */}
   }
   if(active.moderation){
@@ -122,7 +124,6 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       return prepareViewerRewardReply(env,active,event,deliveryId,viewerCommand,actualNow);
     }
   }
-  const resolved=resolveChatbotCommand(config,event.text);
   if(!resolved){
     const binding={...config,loyaltyEnabled:!!active.loyalty&&managedLoyaltyReady(env)};
     const matched=matchManagedKeywordRule(active.keywordReplies,config.prefix,event,binding,actualNow());
@@ -157,6 +158,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   const paid=command.pointsCost>0;
   const needsNamedCounter=!!command.counterBinding;
   const needsQuote=!!command.quoteBinding;if(needsQuote&&(!quoteCommandReady(env,siteId)||!quoteCommandTarget(command)||parsed.argsText!==""))return blocked("ignored");
+  const needsPointDropStatus=command.pointDropStatusDisclosure===true;
+  if(needsPointDropStatus&&(!pointDropStatusReady(env,siteId)||!pointDropStatusTarget(command)||!active.loyalty||!managedCostCommandEpochOriginal(active)||parsed.argsText!==""||(event.sourceChannelId!==null&&event.sourceChannelId!==event.channelId)||(event.userId!==event.channelId&&(!command.roles.anyOf.includes("moderator")||!event.badges.includes("moderator")))||actualNow()-event.occurredAtMs>15000))return blocked("ignored");
   const needsFollowAge=command.followAgeDisclosure===true;
   if(needsFollowAge&&(parsed.argsText!==""||!await selfFollowAgeLocalReady(env,siteId,event.channelId,registration.channelConnectionId,actualNow())))return blocked("ignored");
   if(needsNamedCounter&&(!namedCounterCommandReady(env,siteId)||!namedCounterCommandTarget(command)))return blocked("ignored");
@@ -175,6 +178,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferStream:needsStream,deferPublicAggregates:true});
     if(needsNamedCounter)context.variables["counter.value"]=0;
     if(needsQuote)context.variables["random.choice"]="Minta idézet";
+    if(needsPointDropStatus)context.variables["pointdrop.status"]="Minta ponteső: !ponteso, 3 pont/fő, 1/5, kb. 40 mp.";
     if(needsFollowAge)context.variables["user.follow_age"]=0;
     const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream?(command.availability==="offline"?"offline":"live"):context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.title":"x","stream.category_id":"1","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(paid||context.names.has("points.balance")?{pointsBalance:command.pointsCost}:{})});
     if(preliminary.status!=="ready"||!preliminary.intent.message||(queue||mutationTarget?preliminary.intent.actionRef!==command.actionRef:!!preliminary.intent.actionRef)||preliminary.intent.pointsCost!==command.pointsCost)return blocked("ignored");
@@ -194,7 +198,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     if(used)return;used=true;
     let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
     try{
-      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&(!queue||managedCommunityQueueFlag(communityEnv,queue.operation))&&(!mutationTarget||namedCounterMutationFlag(env,siteId))&&(!needsQuote||quoteCommandReady(env,siteId))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
+      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&(!queue||managedCommunityQueueFlag(communityEnv,queue.operation))&&(!mutationTarget||namedCounterMutationFlag(env,siteId))&&(!needsQuote||quoteCommandReady(env,siteId))&&(!needsPointDropStatus||pointDropStatusReady(env,siteId)&&actualNow()-event.occurredAtMs<=15000)&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
       if(!fresh()||paid&&!await managedCostCommandsReady(env))return;
       // Re-evaluate the exact in-memory local context after admission.
       // A placeholder of zero at admission only validates template structure.
@@ -209,6 +213,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       if(needsNamedCounter){if(!namedCounterEvidence||!fresh())return;variables["counter.value"]=namedCounterEvidence.value;}
       const quoteEvidence=needsQuote?await readQuoteCommandEvidence(env,siteId,command):undefined;
       if(needsQuote){if(!quoteEvidence||!fresh())return;variables["random.choice"]=quoteEvidence.text;}
+      const pointDropEvidence=needsPointDropStatus?await readPointDropStatusEvidence(env,active,command,actualNow()):undefined;
+      if(needsPointDropStatus){if(!pointDropEvidence||!fresh())return;variables["pointdrop.status"]=pointDropEvidence.text;}
       const followAgeProof=needsFollowAge?await readManagedFollowerProof(env,siteId,fetch,actualNow()):undefined;
       if(needsFollowAge&&(!followAgeProof?.ok||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,followAgeProof.preflight.snapshot,followAgeProof.preflight.grant,actualNow())||!fresh()))return;
       const followAgeEvidence=followAgeProof?.ok?await readManagedSelfFollowAge(followAgeProof.proof,event,command,fresh):undefined;
@@ -264,10 +270,11 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
         message=formatManagedCommunityQueue({operation:queue.operation,state});
       }else{
         if(queueProof)message=formatManagedCommunityQueue(queueProof);
-        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined,publicAggregateEvidence,namedCounterEvidence,followAgeEvidence,quoteEvidence))return;
+        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined,publicAggregateEvidence,namedCounterEvidence,followAgeEvidence,quoteEvidence,pointDropEvidence))return;
       }
       if(needsFollowAge&&(!followAgeEvidence||!await followAgeEvidence.stillCurrent()))return;
       if(needsQuote&&(!quoteCommandReady(env,siteId)||!quoteCommandEvidenceValid(quoteEvidence,siteId,command)))return;
+      if(needsPointDropStatus&&(!pointDropStatusReady(env,siteId)||!pointDropStatusEvidenceValid(pointDropEvidence,active,command,actualNow())))return;
       if(needsNamedCounter&&(!namedCounterCommandReady(env,siteId)||!namedCounterCommandEvidenceValid(namedCounterEvidence,siteId,command)))return;
       if(!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh())||!chatbotPublicAggregateEvidenceFresh(publicAggregateEvidence,context.names,siteId,event.channelId,actualNow()))return;
       status="uncertain";

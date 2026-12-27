@@ -1363,3 +1363,50 @@ const bd=await responseJson(await route(b,'drafts'));await responseJson(await ro
  const receipts=await rows(db,'SELECT site_id,operation,outcome FROM community_point_drop_chat_receipts');assert.equal(receipts.length,7);assert.equal(receipts.filter(x=>x.outcome==='applied').length,5);assert.equal(receipts.filter(x=>x.outcome==='ignored').length,2);
  assert.deepEqual(sends,[]);assert.ok(!calls.some(x=>x.includes('/helix/chat/messages')));assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });
+
+test('BR08 signed managed point-drop status disclosure: owner/mod, exact tenant aggregate and final stale-session fence',{skip:!bundle,timeout:60000},async t=>{
+ const [a,b]=tenants,sends=[],calls=[];let db,change=false;const draftId=randomUUID(),sessionId=randomUUID();
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');calls.push(request.method+' '+u.pathname);
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant){if(change&&tenant.site===a.site){change=false;await db.prepare("UPDATE community_point_drop_sessions SET revision=2,state='stopped',stopped_at_ms=?,stop_actor_id='fixture',stop_request_id=? WHERE site_id=? AND session_id=? AND state='open'").bind(Date.now(),randomUUID(),a.site,sessionId).run();}return Response.json({data:[subscription(tenant)]});}
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push([body.broadcaster_id,body.message,body.reply_parent_message_id]);return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,CREATOR_POINT_DROP_DRAFT_READY:'enabled',TWITCH_MANAGED_BOT_POINT_DROP_READY:'enabled',TWITCH_MANAGED_BOT_POINT_DROP_STATUS_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db);await execute(db,migration('0089_community_point_drop_drafts'));await execute(db,migration('0090_community_point_drop_sessions'));
+ const route=(tenant,kind,action)=>mf.dispatchFetch(tenant.origin+'/api/admin/community/point-drop-'+kind,{method:action===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+tenant.token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(action===undefined?{}:{body:JSON.stringify(action)}),redirect:'manual'});
+ for(const tenant of tenants){
+  const cmd=(id,trigger)=>({id,trigger,template:'{{pointdrop.status}}',enabled:true,replyMode:'reply',globalCooldownSeconds:5,userCooldownSeconds:15,roles:{anyOf:['owner','moderator'],allOf:[],noneOf:[],ownerBypass:false},pointDropStatusDisclosure:true});
+  const plan={...emptyDraft,loyalty:{enabled:true,award:5,dailyCap:5,minIntervalSeconds:3600},commands:[cmd('status','dropstatus'),cmd('status-race','droprace'),cmd('status-idle','dropidle')]};
+  assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:plan}))).data.revision,2);
+  assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0}))).active,true);
+  const d=await responseJson(await route(tenant,'drafts'));await responseJson(await route(tenant,'drafts',{confirm:true,context:d.context,operation:'create',dropId:draftId,expectedRevision:0,requestId:randomUUID(),plan:{title:'PRIVATE '+tenant.suffix,claimTrigger:'ponteso',amount:3,durationSeconds:120,maxClaims:tenant===a?2:3,audience:'viewer',scheduledAtMs:null}}));
+  const s=await responseJson(await route(tenant,'sessions'));await responseJson(await route(tenant,'sessions',{confirm:true,context:s.context,operation:'launch',sessionId,requestId:randomUUID(),draftId,expectedDraftRevision:1,expectedActivationVersion:s.launch.activationVersion,expectedActivationDraftRevision:s.launch.activationDraftRevision,expectedPrefix:s.launch.prefix}));
+  assert.equal((await signed(mf,tenant,{text:'!ponteso',id:'drop-claim',user:'310'})).status,204);
+ }
+ const ledgerBefore=(await rows(db,"SELECT count(*) n FROM chatbot_loyalty_ledger"))[0].n;
+ assert.equal((await signed(mf,a,{text:'!dropstatus',id:'viewer-deny',user:'311'})).status,204);
+ assert.equal((await signed(mf,a,{text:'!dropstatus 999',id:'args-deny',user:a.channel,badges:['broadcaster']})).status,204);
+ assert.equal((await signed(mf,a,{text:'!dropstatus',id:'shared-deny',user:'311',badges:['moderator'],source:'101'})).status,204);
+ assert.equal(sends.length,0);
+ assert.equal((await signed(mf,a,{text:'!dropstatus',id:'status-same',user:a.channel,badges:['broadcaster']})).status,204);
+ await terminal(db,a.site,'status-same','sent');
+ assert.equal((await signed(mf,b,{text:'!dropstatus',id:'status-same',user:'311',badges:['moderator']})).status,204);
+ await terminal(db,b.site,'status-same','sent');
+ assert.equal(sends.length,2);assert.match(sends[0][1],/!ponteso.*1\/2.*3 pont/u);assert.match(sends[1][1],/!ponteso.*1\/3.*3 pont/u);
+ assert.deepEqual(sends.map(x=>[x[0],x[2]]),[['100','status-same'],['101','status-same']]);assert.doesNotMatch(JSON.stringify(sends),/PRIVATE|site-default|310/);
+ assert.equal((await signed(mf,a,{text:'!dropstatus',id:'status-same',user:a.channel,badges:['broadcaster']})).status,204);
+ change=true;assert.equal((await signed(mf,a,{text:'!droprace',id:'stale-status',user:'311',badges:['moderator']})).status,204);await terminal(db,a.site,'stale-status','cancelled');assert.equal(change,false);assert.equal(sends.length,2);
+ assert.equal((await signed(mf,a,{text:'!dropidle',id:'idle-status',user:a.channel,badges:['broadcaster']})).status,204);await terminal(db,a.site,'idle-status','sent');assert.deepEqual(sends.at(-1),['100','Nincs aktív ponteső.','idle-status']);
+ assert.equal((await rows(db,"SELECT count(*) n FROM chatbot_loyalty_ledger"))[0].n,ledgerBefore,'status commands do not earn, spend or mutate loyalty');
+ assert.equal(calls.some(c=>/helix\/channels\/followers|helix\/streams/u.test(c)),false);
+});

@@ -133,6 +133,7 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
  const resolved=resolveChatbotCommand(compiled.commands,evt.text);if(!resolved?.command)return;
  const {parsed,command}=resolved;
  if(!checkChatbotCommandArgumentPolicy(command,parsed))return;
+ if(command.pointDropStatusDisclosure)return; // only the separately gated managed signed reply path
  const needsQuote=!!command.quoteBinding;if(needsQuote&&(!quoteCommandReady(env,evt.siteId,"private")||!quoteCommandTarget(command)))return;
  const binding=await readPrivateChatbotExecutionBinding(env,evt.siteId,sub,row.active_revision,row.updated_at,row.active_json);if(!binding)return;
  const nonce=crypto.randomUUID();

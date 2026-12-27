@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227035523-80dd958d",
+  "task": "BR08-point-drop-managed-chat-status",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T03:55:23.581Z",
+  "finished_at": "2026-12-27T04:11:18.763Z",
+  "wall_seconds": 955,
+  "paused_seconds": 0,
+  "measured_seconds": 955,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR08 managed typed aggregate status reply with explicit disclosure and exact final send fence; no live settings or schema changes.",
+  "evidence": [
+    "docs/evidence/2026-12-27-community-point-drop-status-command.md"
+  ],
+  "checks": "869 backend; 288 Helix; 38 transport/readiness; 170 WEB013; 200 Chromium; 52 actual Worker/D1; tsc; 22 plan; 396 trace; dry-run PASS",
+  "started_revision": "af0c7ce8b98edb62bc53176c655f59d6e86f2f74",
+  "finished_revision": "63418da35655d5a2d9cc390ea3958df028d93930",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
