@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227023058-0eb287d5",
+  "task": "BR08-point-drop-admin-lifecycle",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T02:30:58.349Z",
+  "finished_at": "2026-12-27T02:55:27.734Z",
+  "wall_seconds": 1469,
+  "paused_seconds": 0,
+  "measured_seconds": 1469,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR08 virtual point drop draft source and final validation",
+  "evidence": [
+    "docs/evidence/2026-12-27-community-point-drop-drafts.md"
+  ],
+  "checks": "858 backend, 288 Helix, 38 extra, 49 serial Workerd, 183+5 Chromium, 170 WEB013, 22 plan, 396 trace PASS",
+  "started_revision": "be56bfd56168e0000d8b177ae5701a2ecee9d199",
+  "finished_revision": "d9cde67eb42fa0df378dac8d2ae0c261ad0e4bf2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -33,5 +33,10 @@
     "name": "0088_community_quote_library.sql",
     "path": "scripts/pending/0088_community_quote_library.sql",
     "sha256": "4b8d7fb6ee109afc0a730476b513783dd8b60b8b70daef76b9d9157dbec75f28"
+  },
+  {
+    "name": "0089_community_point_drop_drafts.sql",
+    "path": "scripts/pending/0089_community_point_drop_drafts.sql",
+    "sha256": "31c4c82459d0ac4bae8c727d9ac1b0266974e8319c5b795a14cf9aff861a7fcc"
   }
 ]

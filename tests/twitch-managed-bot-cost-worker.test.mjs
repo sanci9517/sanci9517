@@ -1179,3 +1179,33 @@ test('P2.1 actual signed managed quote command: selected revisions, isolation, r
  assert.equal((await rows(db,"SELECT quote_text FROM community_quote_library WHERE site_id=?",b.site))[0].quote_text,'Beta');
  assert.equal(calls.some(c=>/helix\/channels\/followers|helix\/streams/u.test(c)),false);
 });
+
+test('BR08 point-drop draft actual Worker: two creators, original connection, exact CAS and no grant or points',{skip:!bundle,timeout:60000},async t=>{
+ const calls=[];const [a,b]=tenants;
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,CREATOR_POINT_DROP_DRAFT_READY:'enabled'},outboundService:request=>{calls.push(request.url);return new Response('Unexpected provider request',{status:500});},serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ const send=(tenant,action,options={})=>mf.dispatchFetch(tenant.origin+'/api/admin/community/point-drop-drafts'+(options.query??''),{method:action===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+(options.token??tenant.token),Origin:options.origin??tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(action===undefined?{}:{body:typeof action==='string'?action:JSON.stringify(action)}),redirect:'manual'});
+ assert.equal((await send(a)).status,503);await execute(db,migration('0089_community_point_drop_drafts'));
+ const ledger=await rows(db,'SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,source_key'),config=await rows(db,'SELECT * FROM chatbot_configs ORDER BY site_id');
+ const contexts=await Promise.all([a,b].map(async tenant=>(await responseJson(await send(tenant))).context));assert.match(contexts[0],/^[a-f0-9]{64}$/u);assert.notEqual(contexts[0],contexts[1]);
+ const id=randomUUID(),plan={title:'Creator ponteső',claimTrigger:'ponteso',amount:10,durationSeconds:120,maxClaims:20,audience:'viewer',scheduledAtMs:null};
+ const act=(operation,expectedRevision,p,context=contexts[0])=>({confirm:true,context,operation,dropId:id,expectedRevision,requestId:randomUUID(),...(p===undefined?{}:{plan:p})});
+ assert.equal((await send(a,undefined,{query:'?site=other'})).status,400);
+ assert.equal((await send(a,act('create',0,plan),{origin:b.origin})).status,403);
+ assert.equal((await send(a,act('create',0,{...plan,amount:101}))).status,400);
+ assert.equal((await send(a,act('open',0,plan))).status,400);
+ assert.equal((await send(b,act('create',0,plan))).status,403);
+ const ar=(await responseJson(await send(a,act('create',0,plan)))).draft;assert.equal(ar.amount,10);assert.equal(ar.state,'draft');assert.equal(ar.bindingCurrent,true);
+ const br=(await responseJson(await send(b,act('create',0,{...plan,title:'Beta pontos',amount:20},contexts[1])))).draft;assert.equal(br.amount,20);
+ const racing=await Promise.all([send(a,act('update',1,{...plan,amount:30})),send(a,act('update',1,{...plan,amount:40}))]);assert.deepEqual(racing.map(r=>r.status).sort(),[200,409]);
+ assert.equal((await responseJson(await send(b))).drafts[0].amount,20);
+ await db.prepare("UPDATE site_twitch_connections SET status='disconnected' WHERE site_id=?").bind(a.site).run();
+ assert.equal((await responseJson(await send(a))).drafts[0].bindingCurrent,false);
+ assert.equal((await send(a,act('update',2,{...plan,amount:10}))).status,409);
+ const cancelled=(await responseJson(await send(a,act('cancel',2)))).draft;assert.equal(cancelled.state,'cancelled');assert.equal(cancelled.bindingCurrent,false);
+ const minute=Math.floor(Date.now()/60000);for(const m of [minute,minute+1])await db.prepare("INSERT INTO community_point_drop_draft_quota VALUES(?,'minute',?,10) ON CONFLICT(scope_id,bucket_kind,bucket) DO UPDATE SET used=10").bind('site:'+b.site,m).run();
+ assert.equal((await send(b,act('update',1,{...plan,amount:35},contexts[1]))).status,429);
+ await db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();
+ assert.ok([401,403].includes((await send(b)).status));assert.ok([401,403].includes((await send(b,act('cancel',1,undefined,contexts[1]))).status));
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,source_key'),ledger);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_configs ORDER BY site_id'),config);assert.deepEqual(calls,[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
+});
