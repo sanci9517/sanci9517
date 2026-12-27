@@ -165,3 +165,19 @@ test('shoutout observation exposes distinct incoming and outgoing triggers, type
  f=(await readDraft()).flows[0];assert.deepEqual(f.trigger,{kind:'channel.shoutout.create'});assert.equal(f.nodes[0].value,30);
  assert.equal(server('save',{revision:0,draft:await readDraft()}).ok,true);assert.ok(!calls.includes('activate'));assert.deepEqual(errors,[]);
 });
+
+test('Hype Train progress draft exposes bounded aggregate progress, goal and shared flag without activation',async t=>{
+ const {page,calls,errors,readDraft}=await fixture(t);const editor=page.locator('#chatbot-flow-editor');
+ await editor.locator('#cb-flow-template').selectOption('role');await editor.locator('#cb-flow-add').click();
+ await editor.locator('#cb-flow-trigger').selectOption('channel.hype_train.progress');
+ assert.equal(await editor.locator('#cb-flow-reference').count(),0);
+ await editor.locator('#cb-flow-variable').selectOption('event.hype_progress');
+ await editor.locator('#cb-flow-condition-value').fill('123');await editor.locator('#cb-flow-condition-value').blur();
+ let f=(await readDraft()).flows[0];assert.deepEqual(f.trigger,{kind:'channel.hype_train.progress'});assert.equal(f.nodes[0].value,123);assert.equal(f.enabled,false);
+ await editor.locator('#cb-flow-variable').selectOption('event.hype_goal');
+ await editor.locator('#cb-flow-condition-value').fill('300');await editor.locator('#cb-flow-condition-value').blur();
+ f=(await readDraft()).flows[0];assert.equal(f.nodes[0].value,300);
+ await editor.locator('#cb-flow-variable').selectOption('event.hype_is_shared');
+ f=(await readDraft()).flows[0];assert.equal(typeof f.nodes[0].value,'boolean');
+ assert.equal(server('save',{revision:0,draft:await readDraft()}).ok,true);assert.ok(!calls.includes('activate'));assert.deepEqual(errors,[]);
+});

@@ -18,5 +18,10 @@
     "name": "0085_chatbot_provider_shoutouts.sql",
     "path": "scripts/pending/0085_chatbot_provider_shoutouts.sql",
     "sha256": "14802477f49ccddb36c85c678d1b1163ba3ea131efd39359b34bbb6f222010a9"
+  },
+  {
+    "name": "0086_chatbot_provider_hype_progress.sql",
+    "path": "scripts/pending/0086_chatbot_provider_hype_progress.sql",
+    "sha256": "7bd19d415349e619eeebdb1e16f03d5cadfbc87283f2d9674e1a7b72a0f25e1f"
   }
 ]

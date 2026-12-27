@@ -6,6 +6,7 @@ import {createHmac} from "node:crypto";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
 import {createTwitchBotAuthorizationUrl,exchangeTwitchBotAuthorizationCode,TWITCH_BOT_SCOPES,TWITCH_BOT_OAUTH_CALLBACK_PATH} from "../src/core/twitch-chatbot-oauth.ts";
 import {createChatbotFlowRun,advanceChatbotFlowRun} from "../src/core/chatbot-flow-runtime.ts";
+import {TWITCH_HYPE_PROGRESS,hypeProgressType,hypeProgressSchemaState} from "../src/core/chatbot-provider-hype-progress.ts";
 import {TWITCH_SHOUTOUT_CREATE,TWITCH_SHOUTOUT_RECEIVE,shoutoutEventType,shoutoutSchemaState} from "../src/core/chatbot-provider-shoutouts.ts";
 import {TWITCH_AD_BREAK_BEGIN,adBreakSchemaState} from "../src/core/chatbot-provider-ad-break.ts";
 import {TWITCH_BITS_USE,TWITCH_CUSTOM_POWER_REDEMPTION,CHATBOT_POWER_EVENT_TYPES,powerEventSchemaReady} from "../src/core/chatbot-provider-power-events.ts";
@@ -46,13 +47,13 @@ function fixture(t,power=false){
   VALUES(?,?,?,?,?,'bot','encrypted','iv','encrypted','iv','[]','2099-01-01','connected','now')`).run("bot-"+site,site,"owner",channel,bot);
   sql.prepare("INSERT INTO chatbot_subscriptions(site_id,broadcaster_id,bot_id,callback,status,updated_at) VALUES(?,?,?,'https://chat.test','enabled',?)").run(site,channel,bot,now-1000);
   const draft=JSON.stringify({flows});sql.prepare("INSERT INTO chatbot_configs(site_id,draft_revision,draft_json,active_revision,active_json,paused,updated_at) VALUES(?,1,?,1,?,0,?)").run(site,draft,draft,now-1000);
-  for(const type of types)sql.prepare(`INSERT INTO ${shoutoutEventType(type)?"chatbot_provider_shoutout_subscriptions":type===TWITCH_AD_BREAK_BEGIN?"chatbot_provider_ad_subscriptions":CHATBOT_POWER_EVENT_TYPES.includes(type)?"chatbot_provider_power_subscriptions":CHATBOT_AGGREGATE_EVENT_TYPES.includes(type)?"chatbot_provider_aggregate_subscriptions":type===REDEEM?"chatbot_provider_redemption_subscriptions":"chatbot_provider_event_subscriptions"}(site_id,event_type,provider_subscription_id,connection_id,broadcaster_id,callback,generation,status,updated_at,enabled_at) VALUES(?,?,?,?,?,?,?,'enabled',?,?)`).run(site,type,"sub-"+site+"-"+type.replaceAll(".","-"),"owner-"+site,channel,callback,gen,now-1000,now-1000);
+  for(const type of types)sql.prepare(`INSERT INTO ${hypeProgressType(type)?"chatbot_provider_hype_progress_subscriptions":shoutoutEventType(type)?"chatbot_provider_shoutout_subscriptions":type===TWITCH_AD_BREAK_BEGIN?"chatbot_provider_ad_subscriptions":CHATBOT_POWER_EVENT_TYPES.includes(type)?"chatbot_provider_power_subscriptions":CHATBOT_AGGREGATE_EVENT_TYPES.includes(type)?"chatbot_provider_aggregate_subscriptions":type===REDEEM?"chatbot_provider_redemption_subscriptions":"chatbot_provider_event_subscriptions"}(site_id,event_type,provider_subscription_id,connection_id,broadcaster_id,callback,generation,status,updated_at,enabled_at) VALUES(?,?,?,?,?,?,?,'enabled',?,?)`).run(site,type,"sub-"+site+"-"+type.replaceAll(".","-"),"owner-"+site,channel,callback,gen,now-1000,now-1000);
  }
  const rows=()=>sql.prepare("SELECT * FROM chatbot_flow_runs ORDER BY created_at,flow_id").all();
  return {sql,env,db,seed,rows};
 }
 function subscription(type,site="site-a",channel="100",opts={}){
- return {id:"sub-"+site+"-"+type.replaceAll(".","-"),type,version:type==="channel.follow"||type===HYPE_BEGIN||type===HYPE_END?"2":"1",status:"enabled",condition:type==="channel.raid"?{to_broadcaster_user_id:channel}:(type==="channel.follow"||shoutoutEventType(type))?{broadcaster_user_id:channel,moderator_user_id:channel}:{broadcaster_user_id:channel},transport:{method:"webhook",callback},...opts};
+ return {id:"sub-"+site+"-"+type.replaceAll(".","-"),type,version:type==="channel.follow"||type===HYPE_BEGIN||type===HYPE_END||hypeProgressType(type)?"2":"1",status:"enabled",condition:type==="channel.raid"?{to_broadcaster_user_id:channel}:(type==="channel.follow"||shoutoutEventType(type))?{broadcaster_user_id:channel,moderator_user_id:channel}:{broadcaster_user_id:channel},transport:{method:"webhook",callback},...opts};
 }
 const raid={to_broadcaster_user_id:"100",from_broadcaster_user_id:"999",from_broadcaster_user_name:"Árvíz",viewers:42};
 async function signed(env,body,{site="site-a",messageId="delivery-one",time=now,kind="notification",url=body.subscription.transport.callback,secretOverride,versionOverride,typeOverride,mutateBody}={}){
@@ -82,7 +83,7 @@ test("all eleven official type/versions yield only bounded typed variables, pres
   [HYPE_BEGIN,hypeTrain,{"event.amount":1500,"event.level":3}],
   [HYPE_END,hypeTrain,{"event.amount":1500,"event.level":3}],
  ];
- assert.equal(CHATBOT_PROVIDER_EVENT_TYPES.length,16);
+ assert.equal(CHATBOT_PROVIDER_EVENT_TYPES.length,17);
  for(const [type,data,expected] of samples){
   const projection=await verifyChatbotProviderEvent(await signed(f.env,event(type,data)),f.env,"site-a",now);
   assert.equal(projection.kind,"event");assert.deepEqual(projection.variables,expected);
@@ -165,7 +166,7 @@ test("reconcile and deletion operate only on exact subscription_id, callback, te
   if(init.method==="GET"){assert.equal(url.searchParams.get("subscription_id"),"sub-site-a-channel-raid");return Response.json({data:deleted?[]:[reply],pagination:{}});}
   assert.equal(init.method,"DELETE");assert.equal(url.searchParams.get("id"),reply.id);if(failDelete)throw Error("uncertain");deleted=true;return new Response(null,{status:204});
  });
- const statuses=await readChatbotProviderEvents(f.env,"site-a");assert.equal(statuses.length,16);assert.equal(statuses[0].status,"enabled");assert.doesNotMatch(JSON.stringify(statuses),/sub-site|generation|provider-test-secret/);
+ const statuses=await readChatbotProviderEvents(f.env,"site-a");assert.equal(statuses.length,17);assert.equal(statuses[0].status,"enabled");assert.doesNotMatch(JSON.stringify(statuses),/sub-site|generation|provider-test-secret/);
  await assert.rejects(reconcileChatbotProviderEvent(f.env,"site-a","channel.raid",base,"foreign-owner"),/CONNECTION_MISMATCH/);assert.equal(calls.length,0);
  assert.equal((await reconcileChatbotProviderEvent(f.env,"site-a","channel.raid",base,"owner-site-a")).status,"enabled");
  reply={...reply,transport:{...reply.transport,callback:"https://another.test"+CHATBOT_PROVIDER_EVENT_CALLBACK_PATH+"?generation="+gen}};
@@ -198,7 +199,7 @@ test("subscription POST uses verified owner scope, distinct bot, exact condition
    return Response.json({user_id:auth?.includes("owner-access")?"100":"200",client_id:f.env.TWITCH_CLIENT_ID,login:"tester",expires_in:3599,scopes:auth?.includes("owner-access")?ownerGrant:[...TWITCH_BOT_SCOPES]});
   }
   assert.equal(url.origin,"https://api.twitch.tv");assert.equal(init.method,"POST");
-  createBody=JSON.parse(init.body);return Response.json({data:[{id:createBody.type===REDEEM?"native-new-sub":createBody.type===HYPE_BEGIN?"hype-new-sub":createBody.type===TWITCH_BITS_USE?"bits-new-sub":createBody.type===TWITCH_CUSTOM_POWER_REDEMPTION?"custom-new-sub":createBody.type===TWITCH_AD_BREAK_BEGIN?"ad-new-sub":createBody.type===TWITCH_SHOUTOUT_CREATE?"so-new-out":createBody.type===TWITCH_SHOUTOUT_RECEIVE?"so-new-in":"new-sub",status:"webhook_callback_verification_pending",...createBody,...((createBody.type===REDEEM||createBody.type===TWITCH_CUSTOM_POWER_REDEMPTION)?{condition:{...createBody.condition,reward_id:""}}:{})}]},{status:202});
+  createBody=JSON.parse(init.body);return Response.json({data:[{id:createBody.type===REDEEM?"native-new-sub":createBody.type===HYPE_BEGIN?"hype-new-sub":createBody.type===TWITCH_BITS_USE?"bits-new-sub":createBody.type===TWITCH_CUSTOM_POWER_REDEMPTION?"custom-new-sub":createBody.type===TWITCH_AD_BREAK_BEGIN?"ad-new-sub":createBody.type===TWITCH_SHOUTOUT_CREATE?"so-new-out":createBody.type===TWITCH_SHOUTOUT_RECEIVE?"so-new-in":createBody.type===TWITCH_HYPE_PROGRESS?"hype-progress-new-sub":"new-sub",status:"webhook_callback_verification_pending",...createBody,...((createBody.type===REDEEM||createBody.type===TWITCH_CUSTOM_POWER_REDEMPTION)?{condition:{...createBody.condition,reward_id:""}}:{})}]},{status:202});
  });
  const input={env:f.env,siteId:"site-a",userId:"owner",redirectUri:"https://creator.test"+TWITCH_BOT_OAUTH_CALLBACK_PATH};
  const auth=new URL(await createTwitchBotAuthorizationUrl(input));await exchangeTwitchBotAuthorizationCode({...input,broadcasterId:"100",code:"provider-code",state:auth.searchParams.get("state")});
@@ -261,6 +262,18 @@ test("subscription POST uses verified owner scope, distinct bot, exact condition
  }
  assert.equal(f.sql.prepare("SELECT count(*) n FROM chatbot_provider_shoutout_subscriptions").get().n,2);
  nextCalls=calls.length;
+ await assert.rejects(subscribeChatbotProviderEvent(f.env,"site-a",TWITCH_HYPE_PROGRESS,base,"owner-site-a"),/SCHEMA_UNAVAILABLE/);assert.equal(calls.length,nextCalls);
+ f.sql.exec(migration("0086_chatbot_provider_hype_progress.sql"));
+ await assert.rejects(subscribeChatbotProviderEvent(f.env,"site-a",TWITCH_HYPE_PROGRESS,base,"owner-site-a"),/SCOPE_REQUIRED/);assert.equal(calls.length,nextCalls);
+ ownerGrant=["channel:read:hype_train"];f.sql.prepare("UPDATE site_twitch_connections SET scopes_json=?").run(JSON.stringify(ownerGrant));
+ result=await subscribeChatbotProviderEvent(f.env,"site-a",TWITCH_HYPE_PROGRESS,base,"owner-site-a");
+ assert.equal(result.scopeAvailable,true);assert.equal(result.status,"webhook_callback_verification_pending");
+ assert.equal(createBody.type,TWITCH_HYPE_PROGRESS);assert.equal(createBody.version,"2");assert.deepEqual(createBody.condition,{broadcaster_user_id:"100"});
+ const hpGen=new URL(createBody.transport.callback).searchParams.get("generation");
+ assert.equal(createBody.transport.secret,await deriveChatbotProviderEventSecret(f.env,"site-a",TWITCH_HYPE_PROGRESS,hpGen));
+ nextCalls=calls.length;
+ await assert.rejects(subscribeChatbotProviderEvent(f.env,"site-a",TWITCH_HYPE_PROGRESS,base,"owner-site-a"),/SUBSCRIPTION_EXISTS/);assert.equal(calls.length,nextCalls);
+
 
 
  f.sql.exec("UPDATE site_twitch_connections SET scopes_json='[]'");
@@ -480,7 +493,7 @@ test("aggregate triggers reject incorrect grant, subtype, payload and scope race
  assert.equal((await deliver(f,aggregateBody(HYPE_BEGIN,{started_at:new Date(now-600001).toISOString()}),{messageId:"stale"})).status,204);
  assert.equal((await deliver(f,aggregateBody(HYPE_BEGIN,{started_at:new Date(now-2000).toISOString()}),{messageId:"pre-publish"})).status,204);
  assert.equal((await deliver(f,aggregateBody(HYPE_BEGIN,{started_at:new Date(now+5).toISOString()}),{messageId:"future"})).status,204);
- await assert.rejects(subscribeChatbotProviderEvent(f.env,"site-a","channel.hype_train.progress",base,"owner-site-a"),/TYPE_UNSUPPORTED/);
+ await assert.rejects(subscribeChatbotProviderEvent(f.env,"site-a","channel.hype_train.progress",base,"owner-site-a"),/SCHEMA_UNAVAILABLE/);
  f.sql.exec("UPDATE site_twitch_connections SET scopes_json='[]'");
  assert.equal((await deliver(f,aggregateBody(HYPE_BEGIN))).status,204);
  assert.equal((await deliver(f,aggregateBody(GIFT))).status,204);
@@ -730,4 +743,37 @@ test("0085 independent shoutout source: exact broadcaster/owner moderator, scope
  const revoked={subscription:subscription(SO_CREATE,"site-a","100",{status:"authorization_revoked"})};assert.equal((await deliver(f,revoked,{kind:"revocation",messageId:"so-revoked"})).status,204);
  assert.equal(f.rows().find(r=>r.flow_id==="out").status,"cancelled");assert.notEqual(f.rows().find(r=>r.flow_id==="in").status,"cancelled");
  assert.deepEqual(f.sql.prepare("PRAGMA foreign_key_check").all(),[]);
+});
+
+
+const HP=TWITCH_HYPE_PROGRESS;
+const progressBody=(overrides={})=>event(HP,{broadcaster_user_id:"100",id:"private-train-id",total:100,level:1,progress:100,goal:500,is_shared_train:true,started_at:new Date(now-5000).toISOString(),expires_at:new Date(now+60000).toISOString(),top_contributions:[{user_id:"999001",user_name:"PRIVATE_NAME"}],shared_train_participants:[{broadcaster_user_id:"999002"}],...overrides});
+test("0086 Hype Train progress independently gated, monotonic total and redacted exact signed snapshots",async t=>{
+ const f=fixture(t);
+ f.seed("site-a","100","200",[flow("progress",HP,["event.amount","event.level","event.hype_progress","event.hype_goal","event.hype_is_shared"])],["channel.raid"]);
+ assert.equal(await hypeProgressSchemaState(f.env),"absent");assert.equal((await deliver(f,progressBody())).status,503);
+ f.sql.exec(migration("0086_chatbot_provider_hype_progress.sql"));f.sql.exec(migration("0086_chatbot_provider_hype_progress.sql"));assert.equal(await hypeProgressSchemaState(f.env),"ready");
+ f.sql.prepare("INSERT INTO chatbot_provider_hype_progress_subscriptions(site_id,event_type,provider_subscription_id,connection_id,broadcaster_id,callback,generation,status,updated_at,enabled_at) VALUES(?,?,?,?,?,?,?,'enabled',?,?)").run("site-a",HP,subscription(HP).id,"owner-site-a","100",callback,gen,now-1000,now-1000);
+ assert.equal((await readChatbotProviderEvents(f.env,"site-a")).find(e=>e.type===HP).scopeAvailable,true);
+ const v=await verifyChatbotProviderEvent(await signed(f.env,progressBody()),f.env,"site-a",now);
+ assert.deepEqual(v.variables,{"event.amount":100,"event.level":1,"event.hype_progress":100,"event.hype_goal":500,"event.hype_is_shared":true});assert.doesNotMatch(JSON.stringify(v),/PRIVATE|999001|999002|private-train-id/);
+ assert.equal((await deliver(f,progressBody(),{messageId:"hype-first"})).status,204);
+ assert.equal((await deliver(f,progressBody({total:150,progress:150}),{messageId:"hype-higher"})).status,204);
+ assert.equal((await deliver(f,progressBody({total:120,progress:120}),{messageId:"hype-reordered"})).status,204);
+ assert.equal((await deliver(f,progressBody({total:150,progress:150,goal:600}),{messageId:"hype-duplicate"})).status,204);
+ assert.equal(f.rows().length,2);
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM chatbot_provider_event_receipts").get().n,2);
+ assert.deepEqual(f.sql.prepare("SELECT total FROM chatbot_provider_hype_progress_receipts ORDER BY total").all().map(row=>row.total),[100,150]);
+ for(const malformed of [{broadcaster_user_id:"999"},{total:0},{total:1.5},{level:0},{progress:101},{goal:0},{is_shared_train:"true"},{expires_at:new Date(now-60000).toISOString()}])assert.equal((await deliver(f,progressBody(malformed))).status,403);
+ assert.equal((await deliver(f,progressBody(),{site:"site-b",messageId:"hype-cross-tenant"})).status,403);
+ for(const row of f.rows()){
+  assert.equal(await providerEventFlowAuthorized(f.env,who(row)),true);
+  f.sql.prepare("UPDATE chatbot_flow_runs SET variables_json=? WHERE run_id=?").run(JSON.stringify({"event.hype_goal":999}),row.run_id);assert.equal(await providerEventFlowAuthorized(f.env,who(row)),false);
+  f.sql.prepare("UPDATE chatbot_flow_runs SET variables_json=? WHERE run_id=?").run(row.variables_json,row.run_id);
+ }
+ assert.throws(()=>f.sql.exec("UPDATE chatbot_provider_hype_progress_receipts SET total=500"),/HYPE_PROGRESS_RECEIPT_IMMUTABLE/);
+ assert.doesNotMatch(JSON.stringify(f.sql.prepare("SELECT * FROM chatbot_provider_hype_progress_receipts").all()),/PRIVATE|999001|999002|private-train-id/);
+ f.sql.exec("UPDATE site_twitch_connections SET scopes_json='[]'");for(const row of f.rows())assert.equal(await providerEventFlowAuthorized(f.env,who(row)),false);
+ const revoked={subscription:subscription(HP,"site-a","100",{status:"authorization_revoked"})};assert.equal((await deliver(f,revoked,{kind:"revocation",messageId:"hype-revoked"})).status,204);
+ assert.ok(f.rows().every(r=>r.status==="cancelled"));assert.deepEqual(f.sql.prepare("PRAGMA foreign_key_check").all(),[]);
 });

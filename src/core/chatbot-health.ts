@@ -18,6 +18,7 @@ import { readPrivateActivityTimeline } from "./chatbot-private-activity-timeline
 import {powerEventType} from "./chatbot-provider-power-events";
 import {adBreakEventType} from "./chatbot-provider-ad-break";
 import {shoutoutEventType} from "./chatbot-provider-shoutouts";
+import {hypeProgressType} from "./chatbot-provider-hype-progress";
 
 import {readOptionalProviderSchemaStates} from "./chatbot-provider-schema-health";
 
@@ -27,7 +28,7 @@ const INBOX_STATES = ["queued", "leased", "processing", "done", "suppressed", "c
 const MOD_STATES = ["allow", "dry_run", "manual_review", "scope_missing", "grant_unverified", "enforcement_limited", "stale_event", "cancelled", "pending_enforce", "dispatching", "dispatch_cancelled", "dispatch_grant_unverified", "role_missing", "executed", "provider_rejected", "provider_uncertain", "provider_auth_failed", "provider_rate_limited"] as const;
 const PROVIDER_SCOPES = {
   "channel.raid": null, "channel.follow": "moderator:read:followers", "channel.subscribe": "channel:read:subscriptions",
-  "channel.subscription.message": "channel:read:subscriptions", "channel.cheer": "bits:read", "channel.subscription.gift":"channel:read:subscriptions", "channel.hype_train.begin":"channel:read:hype_train", "channel.hype_train.end":"channel:read:hype_train", "stream.online": null, "stream.offline": null, "channel.channel_points_custom_reward_redemption.add": "channel:read:redemptions", "channel.bits.use":"bits:read", "channel.custom_power_up_redemption.add":"bits:read", "channel.ad_break.begin":"channel:read:ads", "channel.shoutout.create":"moderator:read:shoutouts","channel.shoutout.receive":"moderator:read:shoutouts",
+  "channel.subscription.message": "channel:read:subscriptions", "channel.cheer": "bits:read", "channel.subscription.gift":"channel:read:subscriptions", "channel.hype_train.begin":"channel:read:hype_train", "channel.hype_train.end":"channel:read:hype_train", "stream.online": null, "stream.offline": null, "channel.channel_points_custom_reward_redemption.add": "channel:read:redemptions", "channel.bits.use":"bits:read", "channel.custom_power_up_redemption.add":"bits:read", "channel.ad_break.begin":"channel:read:ads", "channel.shoutout.create":"moderator:read:shoutouts","channel.shoutout.receive":"moderator:read:shoutouts", "channel.hype_train.progress":"channel:read:hype_train",
 } as const;
 export const CHATBOT_HEALTH_LIMITS = Object.freeze({
   sendMinute: 10, sendDay: 500, inboxMinute: CHATBOT_INBOX_MINUTE_MAX, inboxDay: CHATBOT_INBOX_DAY_MAX, commandReceiptDay: 2000, trackedActivityDay: 2000,
@@ -105,7 +106,7 @@ const CONNECTION_SQL = `SELECT t.status AS broadcaster_status,b.status AS bot_st
   CASE WHEN c.active_json IS NULL THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(c.active_json,'$.timers') timer WHERE json_extract(timer.value,'$.enabled')=1 AND json_type(timer.value,'$.activity')='object') END AS timer_tracking,
   CASE WHEN c.active_json IS NULL THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(c.active_json,'$.commands') cmd WHERE json_extract(cmd.value,'$.enabled')=1) END AS command_tracking,
   CASE WHEN c.active_json IS NULL THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(c.active_json,'$.moderation.rules') rule WHERE json_extract(rule.value,'$.enabled')=1) END AS moderation_tracking,
-  CASE WHEN c.active_json IS NULL THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(c.active_json,'$.flows') flow WHERE json_extract(flow.value,'$.enabled')=1 AND json_extract(flow.value,'$.trigger.kind') IN ('channel.raid','channel.follow','channel.subscribe','channel.subscription.message','channel.cheer','channel.subscription.gift','channel.hype_train.begin','channel.hype_train.end','stream.online','stream.offline','channel.channel_points_custom_reward_redemption.add','channel.bits.use','channel.custom_power_up_redemption.add','channel.ad_break.begin','channel.shoutout.create','channel.shoutout.receive')) END AS provider_tracking,
+  CASE WHEN c.active_json IS NULL THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(c.active_json,'$.flows') flow WHERE json_extract(flow.value,'$.enabled')=1 AND json_extract(flow.value,'$.trigger.kind') IN ('channel.raid','channel.follow','channel.subscribe','channel.subscription.message','channel.cheer','channel.subscription.gift','channel.hype_train.begin','channel.hype_train.end','stream.online','stream.offline','channel.channel_points_custom_reward_redemption.add','channel.bits.use','channel.custom_power_up_redemption.add','channel.ad_break.begin','channel.shoutout.create','channel.shoutout.receive','channel.hype_train.progress')) END AS provider_tracking,
   CASE WHEN c.active_json IS NULL THEN 0 ELSE json_extract(c.active_json,'$.moderation.mode')='enforce' END AS moderation_enforce,
   rate.until_at AS rate_limit_until
  FROM (SELECT ? AS site_id) key
@@ -222,7 +223,7 @@ export async function readChatbotHealth(env: Env, siteId: string, now = Date.now
   if (!/^[A-Za-z0-9_-]{1,128}$/u.test(siteId) || !Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER-DAY) throw Error("INVALID_CHATBOT_HEALTH_CONTEXT");
   const started=Date.now();
   const canonical = siteId === getCanonicalSiteContext().siteId;
-  const optional=canonical?await readOptionalProviderSchemaStates(env):null,powerReady=optional?.power==="ready",adReady=optional?.ad==="ready",soReady=optional?.shoutout==="ready";
+  const optional=canonical?await readOptionalProviderSchemaStates(env):null,powerReady=optional?.power==="ready",adReady=optional?.ad==="ready",soReady=optional?.shoutout==="ready",hypeReady=optional?.hype==="ready";
   const credentialsConfigured=Boolean(env.TWITCH_CLIENT_ID&&env.TWITCH_CLIENT_SECRET&&new TextEncoder().encode(env.TWITCH_TOKEN_ENCRYPTION_KEY??"").length>=32&&(env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET));
   const [row,activity,receipts,providerReceipts,sends,moderation,providerRows,timerRow,flowUncertainty,inbox,managed]=await Promise.all([
     first<ConnRow>(env,CONNECTION_SQL,siteId),
@@ -233,7 +234,7 @@ export async function readChatbotHealth(env: Env, siteId: string, now = Date.now
     canonical?all<ProviderSubRow>(env,`SELECT p.event_type,p.status,p.updated_at,p.enabled_at,
       CASE WHEN t.site_id IS NULL THEN NULL ELSE t.broadcaster_id=p.broadcaster_id AND t.id=p.connection_id END AS binding_matches,
       (p.provider_subscription_id IS NOT NULL AND length(p.provider_subscription_id)>0) AS has_id
-      FROM (${"SELECT site_id,event_type,status,updated_at,enabled_at,broadcaster_id,connection_id,provider_subscription_id FROM "+(powerReady?"chatbot_provider_event_subscriptions_v3":"chatbot_provider_event_subscriptions_v2")+(adReady?" UNION ALL SELECT site_id,event_type,status,updated_at,enabled_at,broadcaster_id,connection_id,provider_subscription_id FROM chatbot_provider_ad_subscriptions":"")+(soReady?" UNION ALL SELECT site_id,event_type,status,updated_at,enabled_at,broadcaster_id,connection_id,provider_subscription_id FROM chatbot_provider_shoutout_subscriptions":"")}) p LEFT JOIN site_twitch_connections t USING(site_id) WHERE p.site_id=? ORDER BY p.event_type LIMIT 16`,siteId):Promise.resolve(null),
+      FROM (${"SELECT site_id,event_type,status,updated_at,enabled_at,broadcaster_id,connection_id,provider_subscription_id FROM "+(powerReady?"chatbot_provider_event_subscriptions_v3":"chatbot_provider_event_subscriptions_v2")+(adReady?" UNION ALL SELECT site_id,event_type,status,updated_at,enabled_at,broadcaster_id,connection_id,provider_subscription_id FROM chatbot_provider_ad_subscriptions":"")+(soReady?" UNION ALL SELECT site_id,event_type,status,updated_at,enabled_at,broadcaster_id,connection_id,provider_subscription_id FROM chatbot_provider_shoutout_subscriptions":"")+(hypeReady?" UNION ALL SELECT site_id,event_type,status,updated_at,enabled_at,broadcaster_id,connection_id,provider_subscription_id FROM chatbot_provider_hype_progress_subscriptions":"")}) p LEFT JOIN site_twitch_connections t USING(site_id) WHERE p.site_id=? ORDER BY p.event_type LIMIT 17`,siteId):Promise.resolve(null),
     first<{last_success_at:number|null}>(env,"SELECT max(last_success_at) AS last_success_at FROM (SELECT last_success_at FROM chatbot_timer_state WHERE site_id=? AND last_success_at<=? LIMIT 31)",siteId,now),
     readFlowUncertainty(env,siteId,now),readInbox(env,siteId,now),readManagedChatbotHealth(env,siteId,now),
   ]);
@@ -278,7 +279,7 @@ export async function readChatbotHealth(env: Env, siteId: string, now = Date.now
   const ingressState=latestObserved!==null&&latestObserved>=now-RECENT?"observed_recent":activeLocally&&measured?"quiet":activeLocally&&row&&!tracked&&inbox===null?"not_measured":"unknown";
   const providerEvents=Object.entries(PROVIDER_SCOPES).map(([type,scope])=>{
     const stored=providerRows?.find(p=>p.event_type===type),updatedAtMs=time(stored?.updated_at,now);
-    const state=providerRows===null||powerEventType(type)&&!powerReady||adBreakEventType(type)&&!adReady||shoutoutEventType(type)&&!soReady?"unknown":!stored?"not_registered":subState(stored.status,bool(stored.has_id),bool(stored.binding_matches),updatedAtMs,now);
+    const state=providerRows===null||powerEventType(type)&&!powerReady||adBreakEventType(type)&&!adReady||shoutoutEventType(type)&&!soReady||hypeProgressType(type)&&!hypeReady?"unknown":!stored?"not_registered":subState(stored.status,bool(stored.has_id),bool(stored.binding_matches),updatedAtMs,now);
     return {type,state,requiredScope:scope,scopeRecorded:scope===null?true:broadcasterScopes?(broadcasterScopes.includes(scope)||(type==="channel.channel_points_custom_reward_redemption.add"&&broadcasterScopes.includes("channel:manage:redemptions"))||(type==="channel.custom_power_up_redemption.add"&&broadcasterScopes.includes("channel:manage:power_ups"))||(shoutoutEventType(type)&&broadcasterScopes.includes("moderator:manage:shoutouts"))):null,updatedAtMs,enabledAtMs:time(stored?.enabled_at,now)};
   });
   const moderationCounts=moderation?Object.fromEntries(MOD_STATES.map(s=>[s,count(moderation[s])])) as Record<typeof MOD_STATES[number],number>:null;

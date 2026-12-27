@@ -1491,7 +1491,7 @@ A [hivatalos EventSub reference](https://dev.twitch.tv/docs/eventsub/reference/)
 | **Hype Train** | | | |
 | Hype Train Begin | [x] | v2 / F | `chatbot-provider-events.ts`; aggregate flow |
 | Hype Train End | [x] | v2 / F | `chatbot-provider-events.ts`; aggregate flow |
-| Hype Train Progress | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Hype Train Progress | [x] | v2 / F | 0086 review-only monotonic aggregate snapshot with total/level/goal/progress/shared flag, signed exact private-bot scope/connection fence, no contributor identity; [Evidence](../evidence/2026-12-27-chatbot-hype-progress.md). Production/managed acceptance OPEN |
 | **Poll** | | | |
 | Channel Poll Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
 | Channel Poll End | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |

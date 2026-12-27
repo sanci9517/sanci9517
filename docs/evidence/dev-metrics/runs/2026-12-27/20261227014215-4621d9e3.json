@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227014215-4621d9e3",
+  "task": "INT-011",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T01:42:15.225Z",
+  "finished_at": "2026-12-27T01:47:45.203Z",
+  "wall_seconds": 330,
+  "paused_seconds": 0,
+  "measured_seconds": 330,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Exact bounded Hype Train Progress signed source and monotonic acceptance",
+  "evidence": [
+    "docs/evidence/2026-12-27-chatbot-hype-progress.md"
+  ],
+  "checks": "backend846 Helix288 extra143 Workerd44 Chromium179+5 WEB013170 typecheck safety dryrun plan22 trace396 PASS",
+  "started_revision": "e3aafe4a11f063a2d24d50091ec56595f16460e0",
+  "finished_revision": "a2bd3e09f1b7793933f6c370be132e7c6a8260a7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

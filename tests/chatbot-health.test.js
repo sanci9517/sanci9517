@@ -139,3 +139,15 @@ test("shoutout schema status independent of absent ad and Power-up schema, store
  assert.equal(state.state,"enabled_recorded");assert.equal(state.scopeRecorded,true);
  assert.equal(h.providerEvents.subscriptions.find(e=>e.type==="channel.ad_break.begin").state,"unknown");assert.ok(!JSON.stringify(h).includes(sentinel));
 });
+
+test("Hype progress schema state remains independent and retains the private read query bound",async t=>{
+ const {db,env}=fixture(t);connected(db);connected(db,other);
+ const kind="channel.hype_train.progress";
+ let h=await readChatbotHealth(env,site,now);assert.equal(h.providerEvents.subscriptions.find(e=>e.type===kind).state,"unknown");
+ db.exec(schema("0086_chatbot_provider_hype_progress"));
+ db.prepare("INSERT INTO chatbot_provider_hype_progress_subscriptions VALUES(?,?,?,?,?,?,?,?,?,?)").run(site,kind,site+"-sub",site+sentinel+"channel",site+sentinel+"broadcaster",sentinel,sentinel,"enabled",now-40000,now-40000);
+ db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?").run(JSON.stringify(["channel:read:hype_train"]),site);
+ h=await readChatbotHealth(env,site,now);const state=h.providerEvents.subscriptions.find(e=>e.type===kind);
+ assert.equal(state.state,"enabled_recorded");assert.equal(state.scopeRecorded,true);
+ assert.equal(h.providerEvents.subscriptions.find(e=>e.type==="channel.shoutout.create").state,"unknown");assert.ok(!JSON.stringify(h).includes(sentinel));
+});
