@@ -1,0 +1,20 @@
+# Owner-approved six private community admin stages
+2026-12-27 UTC — approved by the owner at 15:10 for exactly six additive migrations and six private admin-only readiness flags. No public publication, live round, points, giveaway draw, bot activation, provider permissions, actual speech or additional costs.
+
+Production D1 exact independent readback:
+| Migration | New schema objects | Ledger ID | Private admin capability |
+|---|---:|---:|---|
+| 0088 community_quote_library | 6 | 85 | CREATOR_QUOTE_LIBRARY_READY |
+| 0089 community_point_drop_drafts | 6 | 86 | CREATOR_POINT_DROP_DRAFT_READY |
+| 0101 community_quiz_drafts | 6 | 87 | CREATOR_QUIZ_DRAFT_READY |
+| 0110 community_poll_drafts | 6 | 88 | CREATOR_POLL_DRAFT_READY |
+| 0115 community_visual_choice_audit | 6 | 89 | CREATOR_VISUAL_CHOICE_READY |
+| 0127 community_tts_profile_drafts | 6 | 90 | CREATOR_TTS_DRAFT_READY |
+
+Recovery bookmark verified before the first statement (private; no automatic restore). All six exact current SHA-256 files matched their reviewed source; 36 statements were top-level CREATE-only. Six normalized sqlite_master definitions individually checked after each migration, each new table empty, and unique ledger row inserted only after independently successful schema verification. After each stage, existing data counts/metadata readback matches prior snapshot except ledger count/id, from 84 to 90. Two site/user/membership rows, one chatbot config, draft revision32, active draft6/version10, two named counters unchanged at rev1/value0, old loyalty ledger37, rounds0; OBS token and settings metadata unchanged, no command/stream/provider receipts or new data. No existing records deleted or overwritten. Exact per-stage schema objects/hashes and verified ledger evidence are in scripts/d1/admin-only-stage-####-acceptance.json.
+
+Source stage: move only these six entries from review-only to applied/manual manifest; enable only the six named readiness flags. Gate independently validates each approved, exact observed production proof and refuses downstream readiness, preserving all other review-only candidates including 0134–0138. Existing secondary tenant authorization and all other flag values unchanged. Local acceptance proof and migration contract 69/69 PASS. Complete exact integrated runtime regression pending. Actual signed-in account acceptance OPEN; no real user draft, selection, event, speech or public action performed during schema deployment.
+
+Exact integrated approved six private-admin + OBS-settings runtime tree 2a52488e786449ed64bd51889adb471a9e36c866 (recovered commit 90a7dfe2c0eb5f9edb5f11a8ea20c275b8f381e5): 1007 backend, 310 helix, 115 extra, 174 web013, 83 worker, 274 browser = 1963/1963 PASS executions, including combined six-private-admin two-Creator bundled Worker no-downstream proof, all separate admin/runtime regression tests and managed OBS settings current-token CAS, native mobile/desktop exact preview. TypeScript, migration safety, Wrangler dryrun, canonical 22/396 trace PASS. All six production migrations already verified as additive and empty; source flags only for private admin. No other migration, scope, runtime/public/speech readiness, actual credential or live settings change, provider request or automatic bot action. Source rollout pending.
+
+Concurrent Editor reconciliation: preserved both exact test-only changes from Codex head 133af30130cd4dc9f56d1a298d815e33ece32bf9. No application source or runtime change relative to the fully tested combined tree. The reconciled Worker index.js is byte-identical (SHA256 105df68cf3ef33afcfdbc5a95285b41e45a210ea146a6e039c20a435b9fd0de8); exact typecheck, canonical 22/396, migration safety, and Wrangler dry-run pass. The separate local Codex-owned Editor-focused rerun was interrupted after a long non-completing run; no success is claimed for that check. The independent hosted Editor workflow remains its own gate. All 1963 combined Twitch/chatbot/WEB013 actual Worker and browser executions were already successful before the test-only preservation.

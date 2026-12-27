@@ -1,0 +1,50 @@
+{
+  "migrationSha256": "31c4c82459d0ac4bae8c727d9ac1b0266974e8319c5b795a14cf9aff861a7fcc",
+  "schemaObjectsVerified": 6,
+  "objects": [
+    {
+      "type": "trigger",
+      "name": "community_point_drop_draft_create_guard",
+      "definitionHash": "96cd82b7b4bc5eb152ecdceaf55faf41026aa8170ccef2fe240987bfd693841b"
+    },
+    {
+      "type": "trigger",
+      "name": "community_point_drop_draft_insert_quota",
+      "definitionHash": "9468f75fd729054129bcf11a109e9fde628cded1d6ca08934588a7656fa358bf"
+    },
+    {
+      "type": "table",
+      "name": "community_point_drop_draft_quota",
+      "definitionHash": "b8117d8373c25041586e3c9a5cfcbf06726320a18554fe3702026b131c5a9e77"
+    },
+    {
+      "type": "trigger",
+      "name": "community_point_drop_draft_update_guard",
+      "definitionHash": "0fc9f7b576351c3ec2983d708b35474632a843574040e3cc21670174963844df"
+    },
+    {
+      "type": "trigger",
+      "name": "community_point_drop_draft_update_quota",
+      "definitionHash": "394dd997ed87a5e1a9f94efd95f4cec7e8aa2ffa27171bec2218dcb40d721bfe"
+    },
+    {
+      "type": "table",
+      "name": "community_point_drop_drafts",
+      "definitionHash": "2aad37081764c363fde8396902181f88a419bc63b71a30ad548c1bee73a691de"
+    }
+  ],
+  "ledgerEntriesVerified": 1,
+  "newRowsAtReadback": 0,
+  "existingDataUnchanged": true,
+  "recoveryPointVerified": true,
+  "ownerApprovedExactSchema": true,
+  "privateAdminOnly": true,
+  "downstreamRuntimeFlagsAbsent": true,
+  "secondaryTenantAuthorizationUnchanged": true,
+  "newServiceCost": 0,
+  "actualAdminAcceptance": "open",
+  "ledgerBefore": 85,
+  "ledgerAfter": 86,
+  "ledgerId": 86,
+  "checkedAt": "2026-12-27T15:14:21Z"
+}

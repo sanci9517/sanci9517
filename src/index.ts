@@ -123,6 +123,7 @@ import {managedProviderSourceWebhook} from "./core/twitch-managed-provider-sourc
 import {managedProviderSourceAdminRoute,MANAGED_PROVIDER_SOURCE_ADMIN_PATH} from "./routes/admin/managed-provider-source";
 import {chatDockRoute,CHAT_DOCK_PAGE,CHAT_DOCK_API} from "./routes/admin/chat-dock";
 import {managedOBSTokenAdminRoute,MANAGED_OBS_TOKEN_ADMIN_PATH} from "./routes/admin/managed-obs-token";
+import {managedOBSSettingsAdminRoute,MANAGED_OBS_SETTINGS_ADMIN_PATH} from "./routes/admin/managed-obs-settings";
 import {adminTwitchAutoModReviewRoute,twitchAutoModReviewWebhookRoute,purgeTwitchAutoModReview} from "./routes/integrations/twitch-automod-review";
 import {TWITCH_EXTRA_ROUTES} from "./routes/integrations/twitch-extra";
 import { adminChatbotRoute } from "./routes/admin/chatbot";
@@ -305,6 +306,7 @@ export default {
     if(pathname==="/api/admin/chatbot/config-diff"||pathname==="/api/admin/chatbot/restore-active")return adminChatbotHistoryRoute(request,env,siteId,pathname.slice("/api/admin/chatbot/".length));
     if(pathname===CHAT_DOCK_PAGE||pathname===CHAT_DOCK_API)return chatDockRoute(request,env,siteId);
     if(pathname===MANAGED_OBS_TOKEN_ADMIN_PATH)return managedOBSTokenAdminRoute(request,env,siteId);
+    if(pathname===MANAGED_OBS_SETTINGS_ADMIN_PATH)return managedOBSSettingsAdminRoute(request,env,siteId);
     if(pathname===MANAGED_COMMAND_RUNTIME_ADMIN_PATH)return managedBotCommandRuntimeRoute(request,env,siteId);
     if(pathname===MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH)return managedBotCommandDiagnosticsRoute(request,env,siteId);
     if(pathname===POINT_DROP_SESSION_ADMIN_PATH)return communityPointDropSessionRoute(request,env,siteId);

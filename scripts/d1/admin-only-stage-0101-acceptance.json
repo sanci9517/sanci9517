@@ -1,0 +1,50 @@
+{
+  "migrationSha256": "c9f815bcae656dee3869622d1cd67f2e5d94d12f076d383b2057315d78f17b0a",
+  "schemaObjectsVerified": 6,
+  "objects": [
+    {
+      "type": "index",
+      "name": "community_quiz_draft_global_time",
+      "definitionHash": "8abb4d85e5af6f3cf26d56c74fdce1d6103a8344f1f30063ec538a42a3e4cbf9"
+    },
+    {
+      "type": "trigger",
+      "name": "community_quiz_draft_immutable_delete",
+      "definitionHash": "65b2e86b5679aab2fc58c09b6b58d13bb63b1300212d7eb4869b7dcf64f23d6d"
+    },
+    {
+      "type": "trigger",
+      "name": "community_quiz_draft_immutable_update",
+      "definitionHash": "820971525ec402d449348964d71f131e90fcae51df7c225fb8714139e7226ba8"
+    },
+    {
+      "type": "table",
+      "name": "community_quiz_draft_revisions",
+      "definitionHash": "3fc1139f10ca2500d72a7cc48bf06c1c8edb00b8e769d3922354e521e3053436"
+    },
+    {
+      "type": "index",
+      "name": "community_quiz_draft_site_time",
+      "definitionHash": "6c7d76241d1ef6a0008a4711818c2dd38f5de27e8bea947d601b67ec428b3072"
+    },
+    {
+      "type": "trigger",
+      "name": "community_quiz_draft_transition",
+      "definitionHash": "1d76b16abfe4b05e714bccd542b7d1ff95f4d30c7d8db54e2288e6cffece1dbd"
+    }
+  ],
+  "ledgerEntriesVerified": 1,
+  "newRowsAtReadback": 0,
+  "existingDataUnchanged": true,
+  "recoveryPointVerified": true,
+  "ownerApprovedExactSchema": true,
+  "privateAdminOnly": true,
+  "downstreamRuntimeFlagsAbsent": true,
+  "secondaryTenantAuthorizationUnchanged": true,
+  "newServiceCost": 0,
+  "actualAdminAcceptance": "open",
+  "ledgerBefore": 86,
+  "ledgerAfter": 87,
+  "ledgerId": 87,
+  "checkedAt": "2026-12-27T15:14:30Z"
+}

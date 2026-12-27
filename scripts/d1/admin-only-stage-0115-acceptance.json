@@ -1,0 +1,50 @@
+{
+  "migrationSha256": "16dc60ce2d0051af16fa4e198a493f0b6a8f91b0254d96ad693392396bcdccd6",
+  "schemaObjectsVerified": 6,
+  "objects": [
+    {
+      "type": "table",
+      "name": "community_visual_choice_audit",
+      "definitionHash": "53f8627f16b0e655dd95d02d143d9d274d7e5186bc662f7ee89e545374e9d9d5"
+    },
+    {
+      "type": "index",
+      "name": "community_visual_choice_global_time",
+      "definitionHash": "0ba1e0e178ae76ed83b06e9cb70ffacdfef2ad108e7cb820ca52c69c1c89f576"
+    },
+    {
+      "type": "trigger",
+      "name": "community_visual_choice_guard",
+      "definitionHash": "e9b131353909bb771ab0f097ae179a32c8dec99076a5424333132ec897714c54"
+    },
+    {
+      "type": "trigger",
+      "name": "community_visual_choice_immutable_delete",
+      "definitionHash": "bc2ea0a7840bcd089b0736966418aaa0cf1e3da1e17fcc812d2f24206f03036f"
+    },
+    {
+      "type": "trigger",
+      "name": "community_visual_choice_immutable_update",
+      "definitionHash": "1f003196635c1c030d5e58345e04764e694af5b08adcff109d22acf051fa0865"
+    },
+    {
+      "type": "index",
+      "name": "community_visual_choice_site_time",
+      "definitionHash": "45407400fc82db5ccb74151b23aa5623ef216770bc0c472f5863f47d85d6e44b"
+    }
+  ],
+  "ledgerEntriesVerified": 1,
+  "newRowsAtReadback": 0,
+  "existingDataUnchanged": true,
+  "recoveryPointVerified": true,
+  "ownerApprovedExactSchema": true,
+  "privateAdminOnly": true,
+  "downstreamRuntimeFlagsAbsent": true,
+  "secondaryTenantAuthorizationUnchanged": true,
+  "newServiceCost": 0,
+  "actualAdminAcceptance": "open",
+  "ledgerBefore": 88,
+  "ledgerAfter": 89,
+  "ledgerId": 89,
+  "checkedAt": "2026-12-27T15:14:48Z"
+}

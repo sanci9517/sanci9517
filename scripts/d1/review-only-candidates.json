@@ -25,16 +25,6 @@
     "sha256": "e5a937d259c34ff6f0568677ad288c892e896af7bf6cfb3fdd666b38c3c4a0d3"
   },
   {
-    "name": "0088_community_quote_library.sql",
-    "path": "scripts/pending/0088_community_quote_library.sql",
-    "sha256": "4b8d7fb6ee109afc0a730476b513783dd8b60b8b70daef76b9d9157dbec75f28"
-  },
-  {
-    "name": "0089_community_point_drop_drafts.sql",
-    "path": "scripts/pending/0089_community_point_drop_drafts.sql",
-    "sha256": "31c4c82459d0ac4bae8c727d9ac1b0266974e8319c5b795a14cf9aff861a7fcc"
-  },
-  {
     "name": "0090_community_point_drop_sessions.sql",
     "path": "scripts/pending/0090_community_point_drop_sessions.sql",
     "sha256": "700af9e322771838ecc1c0bbb61a3eeac8e17850cf57e71b7f348f17c2404eff"
@@ -90,11 +80,6 @@
     "sha256": "31c4eb3b5b573ba2a2178d119d15b105ba05d669fb4301ce73531de3f5c58336"
   },
   {
-    "name": "0101_community_quiz_drafts.sql",
-    "path": "scripts/pending/0101_community_quiz_drafts.sql",
-    "sha256": "c9f815bcae656dee3869622d1cd67f2e5d94d12f076d383b2057315d78f17b0a"
-  },
-  {
     "name": "0102_community_quiz_sessions.sql",
     "path": "scripts/pending/0102_community_quiz_sessions.sql",
     "sha256": "4831c037ca8fc7372883be840f13030f81e83982034962cee78c5b76bc4ed337"
@@ -135,11 +120,6 @@
     "sha256": "b71277508be9367a13254dc080a30e51c1b63303c58e3fa60df0b333e1ad1bb9"
   },
   {
-    "name": "0110_community_poll_drafts.sql",
-    "path": "scripts/pending/0110_community_poll_drafts.sql",
-    "sha256": "05b6e63daf696fd3bfb296ed0e1cdea9115875228bdb8ba388827f06781eadce"
-  },
-  {
     "name": "0111_community_poll_sessions.sql",
     "path": "scripts/pending/0111_community_poll_sessions.sql",
     "sha256": "0d5028dd9011cdaf0a0721a5222a392b14c858fb6fec74f16d4d27a2eab7f8a6"
@@ -158,11 +138,6 @@
     "name": "0114_community_poll_overlay_grants.sql",
     "path": "scripts/pending/0114_community_poll_overlay_grants.sql",
     "sha256": "5bc3685a553b8bc8934e50e5cb8d41bfa34c60f1d51543ea120d243dade8c668"
-  },
-  {
-    "name": "0115_community_visual_choice_audit.sql",
-    "path": "scripts/pending/0115_community_visual_choice_audit.sql",
-    "sha256": "16dc60ce2d0051af16fa4e198a493f0b6a8f91b0254d96ad693392396bcdccd6"
   },
   {
     "name": "0116_community_media_request_catalog.sql",
@@ -218,11 +193,6 @@
     "name": "0126_community_media_now_playing_grants.sql",
     "path": "scripts/pending/0126_community_media_now_playing_grants.sql",
     "sha256": "386ed6bf46200d2441833e9be863dfed7de87f3989e5631833e4fdbfdd625caa"
-  },
-  {
-    "name": "0127_community_tts_profile_drafts.sql",
-    "path": "scripts/pending/0127_community_tts_profile_drafts.sql",
-    "sha256": "16bd57b1e017a0cdf2931879117e0d08368ebb9ee32f4694ecadb5c48402e98e"
   },
   {
     "name": "0128_community_tts_admission_grants.sql",

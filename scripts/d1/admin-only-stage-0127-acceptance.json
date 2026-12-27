@@ -1,0 +1,50 @@
+{
+  "migrationSha256": "16bd57b1e017a0cdf2931879117e0d08368ebb9ee32f4694ecadb5c48402e98e",
+  "schemaObjectsVerified": 6,
+  "objects": [
+    {
+      "type": "index",
+      "name": "community_tts_draft_global_time",
+      "definitionHash": "23653d746f255b9ce9a971667deb768eba0776481dbea27e5626d2aa2c1e3716"
+    },
+    {
+      "type": "trigger",
+      "name": "community_tts_draft_guard",
+      "definitionHash": "801d734cc99f5d4239c8783bfd9ecf5d67f8d4d0fe0ccce91a3fbc06172b6bac"
+    },
+    {
+      "type": "trigger",
+      "name": "community_tts_draft_immutable_delete",
+      "definitionHash": "7bf39df9529596a70fa0f9df19a130387b01bc92a2a4b1fa9b8a81ea32cbe328"
+    },
+    {
+      "type": "trigger",
+      "name": "community_tts_draft_immutable_update",
+      "definitionHash": "c8b81821f854c96098a7da14b3f2c59512bd8a4b5ca007554b182bbc5e26b2bd"
+    },
+    {
+      "type": "index",
+      "name": "community_tts_draft_site_time",
+      "definitionHash": "b2c149d53becd8eb7b15c208bb70cc27d86b8d4de56d55165824158d70f07390"
+    },
+    {
+      "type": "table",
+      "name": "community_tts_profile_drafts",
+      "definitionHash": "b93f30e5fa679a7123b6cdc8eb5d1566d5586b1f9104b8629fe30123889da053"
+    }
+  ],
+  "ledgerEntriesVerified": 1,
+  "newRowsAtReadback": 0,
+  "existingDataUnchanged": true,
+  "recoveryPointVerified": true,
+  "ownerApprovedExactSchema": true,
+  "privateAdminOnly": true,
+  "downstreamRuntimeFlagsAbsent": true,
+  "secondaryTenantAuthorizationUnchanged": true,
+  "newServiceCost": 0,
+  "actualAdminAcceptance": "open",
+  "ledgerBefore": 89,
+  "ledgerAfter": 90,
+  "ledgerId": 90,
+  "checkedAt": "2026-12-27T15:14:59Z"
+}

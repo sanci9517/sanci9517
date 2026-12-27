@@ -3,8 +3,17 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {validNamedCounterMutationStageProof} from '../scripts/d1/named-counter-command-mutation-stage-proof.mjs';
+import {validAdminOnlyCommunityStageProof,expectedAdminOnlyCommunitySchema} from '../scripts/d1/admin-only-community-stage-proof.mjs';
 import {namedCounterStageExpected,validNamedCounterStageProof} from '../scripts/d1/named-counter-stage-proof.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url));
+function assertPrivateAdminStage(name,path,review,manual,flag){
+ const entry={name,path,sha256:createHash('sha256').update(read(path)).digest('hex')};const applied=manual.find(e=>e.name===name),candidate=review.find(e=>e.name===name),config=JSON.parse(read('wrangler.jsonc'));
+ assert.equal(entry.sha256,expectedAdminOnlyCommunitySchema(name).migrationSha256);
+ if(applied){assert.deepEqual(applied,entry);assert.equal(candidate,undefined);const proof=JSON.parse(read('scripts/d1/admin-only-stage-'+name.slice(0,4)+'-acceptance.json'));assert.ok(validAdminOnlyCommunityStageProof(name,proof));if(Object.hasOwn(config.vars,flag))assert.equal(config.vars[flag],'enabled');}
+ else {assert.deepEqual(candidate,entry);assert.ok(!Object.hasOwn(config.vars,flag));}
+ assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));
+}
+
 test('0054, 0055, 0056, 0057, 0058, 0059, 0060 and 0061 stay exact hash-pinned applied manual and absent from review/automatic chains',()=>{
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  const names=['0054_twitch_managed_bot_registration.sql','0055_twitch_managed_bot_operator_grant.sql','0056_twitch_managed_bot_operator_oauth.sql','0057_twitch_managed_bot_registration_correlation.sql','0058_twitch_managed_chatbot_commands.sql','0059_twitch_managed_chatbot_timers.sql','0060_twitch_managed_registration_recovery.sql','0061_twitch_managed_registration_paired_recovery.sql'];
@@ -156,26 +165,26 @@ test("0087 Creator Goal observation remains additive review-only and absent from
  assert.doesNotMatch(read(path).toString(),/\bDROP\s|ALTER\s+TABLE|INSERT\s+INTO/i);
 });
 
-test("0088 quote library and quota stay hash-pinned review-only and readiness absent",()=>{
+test('0088 exact private admin-only schema remains gated by independent manual acceptance',()=>{
  const name="0088_community_quote_library.sql",path="scripts/pending/"+name,sql=read(path).toString();
  const review=JSON.parse(read("scripts/d1/review-only-candidates.json")),manual=JSON.parse(read("scripts/d1/manual-migrations.json"));
- assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash("sha256").update(read(path)).digest("hex")});
- assert.ok(!manual.some(x=>x.name===name));
- assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(name));
+ assertPrivateAdminStage(name,path,review,manual,"CREATOR_QUOTE_LIBRARY_READY");
+
+
  assert.equal((sql.match(/DELETE FROM community_quote_quota WHERE[^;]*;/g)||[]).length,2);
  assert.doesNotMatch(sql.replace(/DELETE FROM community_quote_quota WHERE[^;]*;/g,""),/\bDROP\s|ALTER\s+TABLE|DELETE\s+FROM|TRUNCATE/i);
- assert.ok(!Object.hasOwn(JSON.parse(read("wrangler.jsonc")).vars,"CREATOR_QUOTE_LIBRARY_READY"));
+
  assert.ok(!Object.hasOwn(JSON.parse(read("wrangler.jsonc")).vars,"TWITCH_MANAGED_BOT_QUOTE_COMMAND_READY"));
  assert.ok(!Object.hasOwn(JSON.parse(read("wrangler.jsonc")).vars,"TWITCH_PRIVATE_BOT_QUOTE_COMMAND_READY"));
 });
 
-test("0089 point drop draft schema remains review-only, no award or runtime readiness",()=>{
+test('0089 exact private admin-only schema remains gated by independent manual acceptance',()=>{
  const name="0089_community_point_drop_drafts.sql",path="scripts/pending/"+name,sql=read(path).toString();
  const review=JSON.parse(read("scripts/d1/review-only-candidates.json")),manual=JSON.parse(read("scripts/d1/manual-migrations.json"));
- assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash("sha256").update(read(path)).digest("hex")});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(name));assert.equal((sql.match(/DELETE FROM community_point_drop_draft_quota WHERE[^;]*;/g)||[]).length,2);
+ assertPrivateAdminStage(name,path,review,manual,"CREATOR_POINT_DROP_DRAFT_READY");
+ assert.equal((sql.match(/DELETE FROM community_point_drop_draft_quota WHERE[^;]*;/g)||[]).length,2);
  assert.doesNotMatch(sql.replace(/DELETE FROM community_point_drop_draft_quota WHERE[^;]*;/g,""),/\bDROP\s+(?:TABLE|TRIGGER|INDEX|VIEW)|ALTER\s+TABLE|DELETE\s+FROM|TRUNCATE|INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
- assert.ok(!Object.hasOwn(JSON.parse(read("wrangler.jsonc")).vars,"CREATOR_POINT_DROP_DRAFT_READY"));
+
 });
 
 test("0090 point drop session/claim schema remains reviewed and readiness absent; only canonical virtual ledger append",()=>{
@@ -262,12 +271,12 @@ test("0100 queue maintenance trigger and audit remain review-only with readiness
  assert.match(sql,/changes\(\)<>NEW.expected_count/);assert.match(sql,/status='waiting'/);assert.match(sql,/REFERENCES community_rounds\(id\) ON DELETE CASCADE/);
 });
 
-test("0101 private free quiz draft source remains review-only and absent readiness",()=>{
+test('0101 exact private admin-only schema remains gated by independent manual acceptance',()=>{
  const name="0101_community_quiz_drafts.sql",path="scripts/pending/"+name,sql=read(path).toString();
  const review=JSON.parse(read("scripts/d1/review-only-candidates.json")),manual=JSON.parse(read("scripts/d1/manual-migrations.json"));
- assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash("sha256").update(read(path)).digest("hex")});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(name));assert.doesNotMatch(sql,/\b(?:DROP\s+TABLE|ALTER\s+TABLE|DELETE\s+FROM|INSERT\s+INTO\s+chatbot_loyalty_ledger)\b/i);
- assert.ok(!Object.hasOwn(JSON.parse(read("wrangler.jsonc")).vars,"CREATOR_QUIZ_DRAFT_READY"));
+ assertPrivateAdminStage(name,path,review,manual,"CREATOR_QUIZ_DRAFT_READY");
+ assert.doesNotMatch(sql,/\b(?:DROP\s+TABLE|ALTER\s+TABLE|DELETE\s+FROM|INSERT\s+INTO\s+chatbot_loyalty_ledger)\b/i);
+
  assert.match(sql,/quiz_revision_or_quota/);assert.match(sql,/quiz_immutable/);
 });
 
@@ -327,11 +336,11 @@ test("0109 anonymous giveaway overlay grant remains review-only and absent readi
  assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(name));assert.doesNotMatch(sql,/\b(?:DROP\s+TABLE|ALTER\s+TABLE|DELETE\s+FROM|UPDATE\s+community_draws|INSERT\s+INTO\s+chatbot_loyalty_ledger)\b/i);assert.ok(!Object.hasOwn(JSON.parse(read("wrangler.jsonc")).vars,"CREATOR_COMMUNITY_GIVEAWAY_OVERLAY_READY"));assert.match(sql,/giveaway_overlay_revoke/);
 });
 
-test('0110 poll draft remains review-only, no correctness or wager, no readiness',()=>{
+test('0110 exact private admin-only schema remains gated by independent manual acceptance',()=>{
  const name='0110_community_poll_drafts.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
- assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_POLL_DRAFT_READY'));
+ assertPrivateAdminStage(name,path,review,manual,"CREATOR_POLL_DRAFT_READY");
+
  assert.doesNotMatch(sql,/correct_index|INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
 });
 
@@ -362,11 +371,11 @@ for(const [kind,id] of [['public','0113'],['overlay','0114']])test(id+' local po
  assert.match(sql,new RegExp('community_poll_'+kind+'_grant_guard'));
 });
 
-test('0115 private visual choice audit review-only and absent readiness',()=>{
+test('0115 exact private admin-only schema remains gated by independent manual acceptance',()=>{
  const name='0115_community_visual_choice_audit.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
- assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_VISUAL_CHOICE_READY'));assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
+ assertPrivateAdminStage(name,path,review,manual,"CREATOR_VISUAL_CHOICE_READY");
+ assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_loyalty_ledger/i);
  assert.match(sql,/visual_choice_immutable/);
 });
 
@@ -463,11 +472,11 @@ test('0126 exact now-playing title consent review-only and absent readiness',()=
 });
 
 
-test('0127 TTS profile planning remains draft-only with readiness absent',()=>{
+test('0127 exact private admin-only schema remains gated by independent manual acceptance',()=>{
  const name='0127_community_tts_profile_drafts.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
- assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.ok(!Object.hasOwn(JSON.parse(read('wrangler.jsonc')).vars,'CREATOR_TTS_DRAFT_READY'));
+ assertPrivateAdminStage(name,path,review,manual,"CREATOR_TTS_DRAFT_READY");
+
  assert.match(sql,/tts_draft_profile/);assert.doesNotMatch(sql,/INSERT\s+INTO\s+chatbot_overlay_tokens/i);
 });
 

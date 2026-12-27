@@ -1,0 +1,50 @@
+{
+  "migrationSha256": "4b8d7fb6ee109afc0a730476b513783dd8b60b8b70daef76b9d9157dbec75f28",
+  "schemaObjectsVerified": 6,
+  "objects": [
+    {
+      "type": "trigger",
+      "name": "community_quote_create_guard",
+      "definitionHash": "b325dbfa8de529d05215b0857fb0743c8824b38d25e7c2161c5cce4c9f865460"
+    },
+    {
+      "type": "trigger",
+      "name": "community_quote_insert_quota",
+      "definitionHash": "cb345cef8797b32fc7a862ffe3ea712c5a850633bea847b3871ce493e3b600bf"
+    },
+    {
+      "type": "table",
+      "name": "community_quote_library",
+      "definitionHash": "4eb040b35a95de457a9ac82948ecadd9b020cb9c030eb0e34ef66c926c908293"
+    },
+    {
+      "type": "table",
+      "name": "community_quote_quota",
+      "definitionHash": "af2610aef92deed032df8e5f3674e7764dd1798a6e61290a8a38860bc633ef37"
+    },
+    {
+      "type": "trigger",
+      "name": "community_quote_update_guard",
+      "definitionHash": "b078e77346fcdad53c679cd53e22382f1c605541ac19e0f942a4a4b29e94b9cf"
+    },
+    {
+      "type": "trigger",
+      "name": "community_quote_update_quota",
+      "definitionHash": "67f3497081dc73ce15561bf8d06e7ddcf9161a6fb678d21b26a5a8de9cd3d148"
+    }
+  ],
+  "ledgerEntriesVerified": 1,
+  "newRowsAtReadback": 0,
+  "existingDataUnchanged": true,
+  "recoveryPointVerified": true,
+  "ownerApprovedExactSchema": true,
+  "privateAdminOnly": true,
+  "downstreamRuntimeFlagsAbsent": true,
+  "secondaryTenantAuthorizationUnchanged": true,
+  "newServiceCost": 0,
+  "actualAdminAcceptance": "open",
+  "ledgerBefore": 84,
+  "ledgerAfter": 85,
+  "ledgerId": 85,
+  "checkedAt": "2026-12-27T15:14:12Z"
+}

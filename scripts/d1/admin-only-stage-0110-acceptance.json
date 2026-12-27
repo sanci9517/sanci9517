@@ -1,0 +1,50 @@
+{
+  "migrationSha256": "05b6e63daf696fd3bfb296ed0e1cdea9115875228bdb8ba388827f06781eadce",
+  "schemaObjectsVerified": 6,
+  "objects": [
+    {
+      "type": "index",
+      "name": "community_poll_draft_global_time",
+      "definitionHash": "bff680a47532b9f6a0941b45c380b64f8ebecd8d5825d6f0a77abb40b67e168f"
+    },
+    {
+      "type": "trigger",
+      "name": "community_poll_draft_immutable_delete",
+      "definitionHash": "05b7e23449aad87aec5b25b894b9a68826a8f7daf022d8cd218cdcf444fc1a8a"
+    },
+    {
+      "type": "trigger",
+      "name": "community_poll_draft_immutable_update",
+      "definitionHash": "730202e8b2598d750b3d8068cfbd118de8a840327a630dd8f1ab87ac6b37283b"
+    },
+    {
+      "type": "table",
+      "name": "community_poll_draft_revisions",
+      "definitionHash": "e573383a35ea9c5806d39c904101d86e40af74ce049f337e12976dcf904c0789"
+    },
+    {
+      "type": "index",
+      "name": "community_poll_draft_site_time",
+      "definitionHash": "887d50a482a6cdc07b16e8948ddd9f4a8e4adc9771156f44bda61e59ca79f701"
+    },
+    {
+      "type": "trigger",
+      "name": "community_poll_draft_transition",
+      "definitionHash": "69ac001efc3d106483264278fb47e8014995ca7194e9ea3e56809ac167373d42"
+    }
+  ],
+  "ledgerEntriesVerified": 1,
+  "newRowsAtReadback": 0,
+  "existingDataUnchanged": true,
+  "recoveryPointVerified": true,
+  "ownerApprovedExactSchema": true,
+  "privateAdminOnly": true,
+  "downstreamRuntimeFlagsAbsent": true,
+  "secondaryTenantAuthorizationUnchanged": true,
+  "newServiceCost": 0,
+  "actualAdminAcceptance": "open",
+  "ledgerBefore": 87,
+  "ledgerAfter": 88,
+  "ledgerId": 88,
+  "checkedAt": "2026-12-27T15:14:39Z"
+}
