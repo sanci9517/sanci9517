@@ -32,7 +32,7 @@ test('M4 real two verified hosts inherit only published Brand Kit motion in auth
    const chunks=[];for await(const chunk of req)chunks.push(chunk);
    const request=new Request('https://'+host+req.url,{method:req.method,headers:{...req.headers,'CF-Connecting-IP':'203.0.113.99'},...(chunks.length?{body:Buffer.concat(chunks)}:{})});
    const path=new URL(request.url).pathname;
-   const response=/^\/(chatbot-overlay\.(?:css|js)|editor-v2\/core\/site-motion-policy\.js)$/.test(path)?await env.ASSETS.fetch(request):await worker.fetch(request,env,{});
+   const response=/^\/(chatbot-overlay\.(?:css|js)|editor-v2\/core\/site-motion-policy\.js|assets\/chatbot-overlay-labels\.js)$/.test(path)?await env.ASSETS.fetch(request):await worker.fetch(request,env,{});
    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
   }catch(e){console.error(e);res.writeHead(500).end('fixture error')}
  });
@@ -40,7 +40,7 @@ test('M4 real two verified hosts inherit only published Brand Kit motion in auth
  const origins=[hostA,hostB].map(host=>'https://'+host+':'+server.address().port);
  const env={DB,MEDIA:await mf.getR2Bucket('MEDIA'),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
- if(!/^\/(chatbot-overlay\.(?:html|css|js)|editor-v2\/core\/site-motion-policy\.js)$/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
+ if(!/^\/(chatbot-overlay\.(?:html|css|js)|editor-v2\/core\/site-motion-policy\.js|assets\/chatbot-overlay-labels\.js)$/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({[hostA]:sites[0],[hostB]:sites[1]})};

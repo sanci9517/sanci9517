@@ -9,7 +9,7 @@ const token = "cbov1_" + "b".repeat(64);
 const base = new URL("../../public/", import.meta.url);
 const defaults = { sound: "off", tts: false, muted: false, volume: 35, durationMs: 5000, locale: "hu-HU" };
 const config = { ...defaults, sound: "chime", tts: true, durationMs: 3000, volume: 40 };
-const mime = { "chatbot-overlay.html": "text/html", "chatbot-overlay.js": "text/javascript", "chatbot-overlay.css": "text/css", "editor-v2/core/site-motion-policy.js":"text/javascript" };
+const mime = { "chatbot-overlay.html": "text/html", "chatbot-overlay.js": "text/javascript", "chatbot-overlay.css": "text/css", "editor-v2/core/site-motion-policy.js":"text/javascript","assets/chatbot-overlay-labels.js":"text/javascript" };
 const payload = (events, settings = defaults) => ({ ok: true, events, settings, pollAfterMs: 2000 });
 
 async function browserFixture(t) {

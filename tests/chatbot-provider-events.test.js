@@ -860,6 +860,7 @@ test("subathon facts require exact verified envelope and explicit independent fl
  const sub={broadcaster_user_id:"100",user_id:"999",user_name:"PRIVATE_NAME"};
  for(const [kind,eventData,expected] of [
   ["channel.subscribe",{...sub,is_gift:false},{type:"channel.subscribe",isGift:false}],
+  ["channel.subscribe",{...sub,is_gift:false,is_free_trial:true},{type:"channel.subscribe",isGift:false}], // trial start counts as an event, never as proof of payment
   ["channel.subscribe",{...sub,is_gift:true},{type:"channel.subscribe",isGift:true}],
   ["channel.subscribe",sub,null],
   ["channel.subscription.gift",gift,{type:"channel.subscription.gift",count:5}],

@@ -1,12 +1,9 @@
+import {ALERT_LABELS as labels} from "./assets/chatbot-overlay-labels.js?v=1";
 import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './editor-v2/core/site-motion-policy.js?v=20261225-overlay-motion-v2';
 "use strict";
 (() => {
   const token = location.hash.slice(1);
   if (!/^cbov1_[0-9a-f]{64}$/.test(token) || location.search) return;
-  const labels = {
-    "hu-HU": { raid: "Raid érkezett!", follow: "Új követés!", sub: "Feliratkozás!", resub: "Megújított feliratkozás!", cheer: "Cheer érkezett!", reward: "Jutalom beváltva!", milestone: "Mérföldkő!", custom: "SANCI overlay teszt", online: "Elindult a közvetítés!", offline: "Véget ért a közvetítés!" },
-    "en-US": { raid: "Incoming raid!", follow: "New follower!", sub: "New subscription!", resub: "Renewed subscription!", cheer: "New cheer!", reward: "Reward redeemed!", milestone: "Milestone!", custom: "SANCI overlay test", online: "Stream started!", offline: "Stream ended!" }
-  };
   const defaultSettings = { sound: "off", tts: false, muted: false, volume: 35, durationMs: 5000, locale: "hu-HU" };
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
   const MAX_TTL = 300000, MAX_QUEUE = 20, MAX_SEEN = 512;
