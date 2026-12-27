@@ -26,7 +26,7 @@ import {communityPointDropChatControlRoute,POINT_DROP_CHAT_CONTROL_ADMIN_PATH} f
 import {communityPointDropDraftRoute,POINT_DROP_DRAFT_ADMIN_PATH} from "./routes/admin/community-point-drop-drafts";
 import {communityQuizDraftRoute,QUIZ_DRAFT_ADMIN_PATH} from "./routes/admin/community-quiz-drafts";
 import {communityPollDraftRoute,POLL_DRAFT_ADMIN_PATH} from "./routes/admin/community-poll-drafts";
-import {communitySubathonClockRoute,SUBATHON_CLOCK_ADMIN_PATH} from "./routes/admin/community-subathon-clock";
+import {communitySubathonClockRoute,communitySubathonHistoryRoute,SUBATHON_CLOCK_ADMIN_PATH,SUBATHON_HISTORY_ADMIN_PATH} from "./routes/admin/community-subathon-clock";
 import {communityVisualChoiceRoute,VISUAL_CHOICE_ADMIN_PATH} from "./routes/admin/community-visual-choice";
 import {communityMediaCatalogueRoute,MEDIA_REQUEST_CATALOG_ADMIN_PATH} from "./routes/admin/community-media-request-catalog";
 import {communityMediaReviewRoute,MEDIA_REQUEST_REVIEW_ADMIN_PATH} from "./routes/admin/community-media-request-review";
@@ -303,6 +303,7 @@ export default {
     if(pathname===POLL_DRAFT_ADMIN_PATH)return communityPollDraftRoute(request,env,siteId);
     if(pathname===VISUAL_CHOICE_ADMIN_PATH)return communityVisualChoiceRoute(request,env,siteId);
     if(pathname===SUBATHON_CLOCK_ADMIN_PATH)return communitySubathonClockRoute(request,env,siteId);
+    if(pathname===SUBATHON_HISTORY_ADMIN_PATH)return communitySubathonHistoryRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_CATALOG_ADMIN_PATH)return communityMediaCatalogueRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_REVIEW_ADMIN_PATH)return communityMediaReviewRoute(request,env,siteId);
     if(pathname===MEDIA_PLAYBACK_ADMIN_PATH)return communityMediaPlaybackRoute(request,env,siteId);

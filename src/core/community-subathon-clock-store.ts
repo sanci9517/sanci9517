@@ -65,3 +65,25 @@ export async function mutateSubathonClock(env:Env,site:string,actor:ManagedLifec
  if(!clock||!projection)return fail("storage_unavailable");return {code:"ok",target,clock,projection};
  }catch{return fail("storage_unavailable");}
 }
+
+export type SubathonHistoryRow={version:number;action:"start"|"pause"|"resume"|"adjust"|"end";state:SubathonClock["state"];remainingMs:number;allocatedMs:number;capMs:number;recordedAtMs:number;deltaSeconds:number|null};
+export type SubathonHistoryResult={code:"ok";target:Target;version:number;history:SubathonHistoryRow[]}|Failure;
+export async function readSubathonHistory(env:Env,site:string,actor:ManagedLifecycleActor):Promise<SubathonHistoryResult>{
+ const state=await readSubathonClock(env,site,actor);if(state.code!=="ok")return state;
+ try{
+ const s=await schema(env);if(!s)return fail("schema_unavailable");
+ const now=Date.now(),f=managedLifecycleRequestFence(env,site,actor,now),sf=quizSchemaFence(s),target=state.target;
+ const q=await env.DB.prepare(`SELECT ${cols},e.action,e.delta_ms FROM site_twitch_connections t JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id LEFT JOIN community_subathon_clock_events e ON e.site_id=t.site_id AND e.connection_id=t.id AND e.channel_generation=g.generation AND e.channel_id=t.broadcaster_id WHERE t.site_id=? AND t.id=? AND t.broadcaster_id=? AND g.generation=? AND ${current} AND ${f.sql} AND ${sf.sql} ORDER BY e.version DESC LIMIT 20`).bind(site,target.connectionId,target.channelId,target.generation,Math.ceil(now/1000),...f.values,...sf.args).all<Raw&{action:SubathonHistoryRow["action"]|null;delta_ms:number|null}>();
+ if(!q.results.length)return fail("authorization_changed");
+ const latest=state.clock?.version??0;
+ if(q.results.length===1&&q.results[0].version===null){if(latest!==0)return fail("conflict");return {code:"ok",target,version:0,history:[]};}
+ const history:SubathonHistoryRow[]=[];
+ for(let i=0;i<q.results.length;i++){
+  const r=q.results[i],c=clockOf(r);if(!c||c.version!==latest-i||c.recordedAtMs>now||!r.action||!["start","pause","resume","adjust","end"].includes(r.action))return fail("storage_unavailable");
+  if(r.action==="adjust"?(typeof r.delta_ms!=="number"||!Number.isSafeInteger(r.delta_ms)||r.delta_ms===0||Math.abs(r.delta_ms)>3600000||r.delta_ms%1000!==0):r.delta_ms!==null)return fail("storage_unavailable");
+  history.push({version:c.version,action:r.action,state:c.state,remainingMs:c.remainingMs,allocatedMs:c.allocatedMs,capMs:c.capMs,recordedAtMs:c.recordedAtMs,deltaSeconds:r.delta_ms===null?null:r.delta_ms/1000});
+ }
+ if(history.length!==Math.min(20,latest))return fail("conflict");
+ return {code:"ok",target,version:latest,history};
+ }catch{return fail("storage_unavailable");}
+}

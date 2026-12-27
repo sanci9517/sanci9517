@@ -746,6 +746,10 @@ test('BR13 private manual subathon clock bundled Worker: two creators, cap, revi
  await responseJson(await request(a,op(ar.context,'adjust',3,{deltaSeconds:1})),409);
  await responseJson(await request(a,op(ar.context,'resume',1)),409);
  assert.equal((await responseJson(await request(b))).clock.version,1);assert.equal((await responseJson(await request(a))).clock.remainingMs,plus.clock.remainingMs);
+ const history=(tenant)=>mf.dispatchFetch(tenant.origin+path+'-history',{headers:{Cookie:'sanci9517_session='+tenant.token},redirect:'manual'});
+ const ah=await responseJson(await history(a)),bh=await responseJson(await history(b));assert.equal(ah.context,ar.context);assert.equal(bh.context,br.context);assert.deepEqual(ah.history.map(x=>[x.version,x.action]),[[3,'adjust'],[2,'pause'],[1,'start']]);assert.equal(bh.history.length,1);assert.doesNotMatch(JSON.stringify(ah),/connection-a|tenant_access|actor_id|generation|requestId/);
+ assert.equal((await mf.dispatchFetch(a.origin+path+'-history',{method:'POST',headers:{Cookie:'sanci9517_session='+a.token},body:'{}',redirect:'manual'})).status,405);
+
  assert.equal((await mf.dispatchFetch(a.origin+'/api/public/community/subathon-clock',{redirect:'manual'})).status,404);
  await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.ok([401,403].includes((await request(b,op(br.context,'end',1))).status));
  assert.equal((await rows(db,'SELECT * FROM community_subathon_clock_events')).length,4);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(outbound,[]);

@@ -3,7 +3,7 @@ import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {managedLifecycleActor,managedLifecycleReadAllowed} from "../../core/twitch-managed-bot-admin-authorization";
 import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
 import {isSiteId} from "../../core/site-context";
-import {readSubathonClock,mutateSubathonClock,subathonContext,subathonReady} from "../../core/community-subathon-clock-store";
+import {readSubathonClock,readSubathonHistory,mutateSubathonClock,subathonContext,subathonReady} from "../../core/community-subathon-clock-store";
 import {validSubathonOperation,type SubathonOperation} from "../../core/community-subathon-clock";
 export const SUBATHON_CLOCK_ADMIN_PATH="/api/admin/community/subathon-clock";
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow","X-Content-Type-Options":"nosniff"};
@@ -38,5 +38,21 @@ export async function communitySubathonClockRoute(request:Request,env:Env,siteId
  }
  const status=result.code==="invalid"?400:result.code==="conflict"?409:result.code==="authorization_changed"?403:503;
  return Response.json(result,{status,headers});
+ }catch{return reject(503);}
+}
+
+export const SUBATHON_HISTORY_ADMIN_PATH="/api/admin/community/subathon-clock-history";
+export async function communitySubathonHistoryRoute(request:Request,env:Env,siteId:string):Promise<Response>{
+ try{
+  const u=new URL(request.url);if(!isSiteId(siteId)||!managedTenantRuntimeAllowed(env,siteId)||u.protocol!=="https:"||u.pathname!==SUBATHON_HISTORY_ADMIN_PATH||u.search)return reject();
+  if(request.method!=="GET")return reject(405);
+  const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return reject(user.status);
+  const proof=await managedLifecycleActor(request,env,siteId,user.id,true);if(!proof?.host||!await managedLifecycleReadAllowed(env,siteId,proof))return reject(403);
+  const result=await readSubathonHistory(env,siteId,proof);
+  if(!await managedLifecycleReadAllowed(env,siteId,proof))return reject(403);
+  if(result.code!=="ok")return Response.json(result,{status:result.code==="authorization_changed"?403:result.code==="conflict"?409:503,headers});
+  const again=await readSubathonClock(env,siteId,proof);
+  if(again.code!=="ok"||again.target.connectionId!==result.target.connectionId||again.target.channelId!==result.target.channelId||again.target.generation!==result.target.generation||(again.clock?.version??0)!==result.version)return reject(409);
+  return Response.json({code:"ok",context:await subathonContext(siteId,proof,result.target,u.origin),version:result.version,history:result.history},{headers});
  }catch{return reject(503);}
 }

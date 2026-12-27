@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 
-import {communitySubathonClockRoute} from '../src/routes/admin/community-subathon-clock.ts';
+import {communitySubathonClockRoute,communitySubathonHistoryRoute} from '../src/routes/admin/community-subathon-clock.ts';
 import {tenantAdministrationAllowed} from '../src/core/tenant-admin-boundary.ts';
 import {generateTenantSessionToken,hashTenantSessionToken} from '../src/core/auth/session.ts';
 const path='/api/admin/community/subathon-clock',start=(expectedVersion=0)=>({action:'start',expectedVersion,initialSeconds:120,capSeconds:180});
@@ -26,7 +26,7 @@ async function fixture(t){
  const token={};for(const [host,who,site] of [['a','a','site-default'],['b','b','site-other'],['a','c','site-default']]){token[who]=generateTenantSessionToken();const hash=await hashTenantSessionToken(token[who],site,new Request('https://'+host+'.test'));db.prepare('INSERT INTO sessions VALUES (?,?,?,?)').run(who,who,hash,'2999-01-01');}
  let beforeWrite=null,writes=0;
  const env={CREATOR_SUBATHON_CLOCK_READY:'enabled',SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'a.test':'site-default','b.test':'site-other'}),DB:{prepare(sql){const stmt=db.prepare(sql);let params;return{bind(...p){params=p;return this;},async first(){if(sql.startsWith('INSERT INTO community_subathon_clock_events')){writes++;if(beforeWrite){const f=beforeWrite;beforeWrite=null;f();}}return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};}}};
- const req=(host,who=host,body,options={})=>{const origin='https://'+host+'.test',site=options.site??(host==='a'?'site-default':'site-other');return communitySubathonClockRoute(new Request(origin+path+(options.query??''),{method:body===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+token[who],...(body!==undefined?{'Origin':options.origin??origin,'Content-Type':'application/json','Sec-Fetch-Site':options.fetchSite??'same-origin'}:{})},...(body!==undefined?{body:options.raw??JSON.stringify(body)}:{})}),env,site);};
+ const req=(host,who=host,body,options={})=>{const origin='https://'+host+'.test',site=options.site??(host==='a'?'site-default':'site-other');return (options.history?communitySubathonHistoryRoute:communitySubathonClockRoute)(new Request(origin+(options.history?path+'-history':path)+(options.query??''),{method:body===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+token[who],...(body!==undefined?{'Origin':options.origin??origin,'Content-Type':'application/json','Sec-Fetch-Site':options.fetchSite??'same-origin'}:{})},...(body!==undefined?{body:options.raw??JSON.stringify(body)}:{})}),env,site);};
  return {db,env,req,token,get writes(){return writes;},race(fn){beforeWrite=fn;}};
 }
 
@@ -67,4 +67,22 @@ test('subathon denies expired actor, changed account, schema drift, forged trans
  assert.throws(()=>db.prepare("INSERT INTO community_subathon_clock_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(...Object.values(forged)),/subathon_clock_transition/);
  db.exec("DROP TRIGGER community_subathon_clock_guard");db.exec("CREATE TRIGGER community_subathon_clock_guard BEFORE INSERT ON community_subathon_clock_events BEGIN SELECT 1; END");assert.equal((await req('a','a')).status,503);
  env.CREATOR_SUBATHON_CLOCK_READY='disabled';assert.equal((await req('a','a')).status,503);
+});
+
+test('private subathon history is explicit read-only, scoped, bounded and excludes actor identities',async t=>{
+ const f=await fixture(t),{db,req,env}=f;const a=await data(await req('a')),b=await data(await req('b'));
+ assert.equal(tenantAdministrationAllowed(env,'site-other',path+'-history','GET'),true);assert.equal(tenantAdministrationAllowed(env,'site-other',path+'-history','POST'),false);
+ const h=(host,who=host)=>req(host,who,undefined,{history:true});
+ assert.deepEqual((await data(await h('a'))).history,[]);
+ await data(await req('a','a',body(a.context,start())));await data(await req('b','b',body(b.context,{...start(),initialSeconds:60})));
+ await data(await req('a','a',body(a.context,{action:'pause',expectedVersion:1})));await data(await req('a','a',body(a.context,{action:'adjust',expectedVersion:2,deltaSeconds:5})));
+ const ar=await data(await h('a')),br=await data(await h('b'));assert.equal(ar.version,3);assert.equal(br.version,1);assert.equal(ar.context,a.context);assert.equal(br.context,b.context);
+ assert.deepEqual(ar.history.map(x=>[x.version,x.action,x.deltaSeconds]),[[3,'adjust',5],[2,'pause',null],[1,'start',null]]);
+ assert.equal(br.history[0].allocatedMs,60000);
+ assert.doesNotMatch(JSON.stringify(ar),/SECRET|conn-a|actor_id|sessionHash|requestId|generation/);
+ assert.equal((await h('a','b')).status,401);assert.equal((await req('a','a',undefined,{history:true,query:'?site=other'})).status,404);
+ assert.equal((await req('a','a',body(a.context,{action:'end',expectedVersion:3}),{history:true})).status,405);
+ assert.equal(db.prepare('SELECT count(*) n FROM community_subathon_clock_events').get().n,4);
+ db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default' AND user_id='a'");
+ assert.ok([401,403].includes((await h('a')).status));assert.equal((await data(await h('b'))).history.length,1);
 });

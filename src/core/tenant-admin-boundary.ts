@@ -226,6 +226,7 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
   managedTenantRuntimeAllowed(env,siteId)&&pathname==="/api/admin/community/poll-drafts"&&(!query||query.size===0)&&(method==="GET"||method==="POST"&&env.CREATOR_POLL_DRAFT_READY==="enabled")||
   managedTenantRuntimeAllowed(env,siteId)&&pathname==="/api/admin/community/visual-choice"&&(!query||query.size===0)&&(method==="GET"||method==="POST"&&env.CREATOR_VISUAL_CHOICE_READY==="enabled")||
   managedTenantRuntimeAllowed(env,siteId)&&pathname==="/api/admin/community/subathon-clock"&&(!query||query.size===0)&&(method==="GET"||method==="POST"&&env.CREATOR_SUBATHON_CLOCK_READY==="enabled")||
+  managedTenantRuntimeAllowed(env,siteId)&&pathname==="/api/admin/community/subathon-clock-history"&&(!query||query.size===0)&&method==="GET"||
   managedTenantRuntimeAllowed(env,siteId)&&pathname==="/api/admin/community/media-request-catalog"&&(!query||query.size===0)&&(method==="GET"||method==="POST"&&env.CREATOR_MEDIA_REQUEST_CATALOG_READY==="enabled")||
   managedTenantRuntimeAllowed(env,siteId)&&pathname==="/api/admin/community/media-request-review"&&(!query||query.size===0)&&(method==="GET"||method==="POST"&&env.CREATOR_MEDIA_REQUEST_REVIEW_READY==="enabled")||
   managedTenantRuntimeAllowed(env,siteId)&&pathname==="/api/admin/community/media-playback"&&(!query||query.size===0)&&(method==="GET"||method==="POST"&&env.CREATOR_MEDIA_PLAYBACK_GRANT_READY==="enabled")||
