@@ -12,7 +12,7 @@ import { hashSessionToken } from '../../src/core/auth/session.ts';
 const publicRoot=resolve('public');
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
 const pageId='preview-fixture';
-const doc=(text,revision)=>JSON.stringify({type:'sanci-page-document',schemaVersion:1,activePageId:pageId,revision,pages:{[pageId]:{id:pageId,rootId:'root',revision,nodes:{root:{id:'root',type:'root',children:['text'],props:{}},text:{id:'text',type:'text',parentId:'root',children:[],props:{text}}}}}});
+const doc=(text,revision)=>JSON.stringify({type:'sanci-page-document',schemaVersion:1,activePageId:pageId,revision,pages:{[pageId]:{id:pageId,rootId:'root',revision,nodes:{root:{id:'root',type:'root',children:['text'],props:{}},text:{id:'text',type:'text',parentId:'root',children:[],responsive:{desktop:{margin:'2px'},tablet:{margin:'8px'},mobile:{margin:'16px'}},props:{text}}}}}});
 async function fixture(t){
  const db=new DatabaseSync(':memory:');
  db.exec(`
@@ -122,9 +122,10 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  assert.equal(await performanceButton.isDisabled(),true);
  assert.equal(await tab.locator('.preview-viewport').count(),3);
  const writesBeforeComparison=requests.filter(request=>['POST','PUT','PATCH','DELETE'].includes(request.method)).length;
- for(const [device,width,height] of [['desktop',1440,900],['tablet',768,1024],['mobile',568,320]]){
+ for(const [device,width,height,marginTop] of [['desktop',1440,900,'2px'],['tablet',768,1024,'8px'],['mobile',568,320,'16px']]){
   const selector='iframe[data-preview-viewport="'+device+'"]',frame=tab.frameLocator(selector);
   await frame.getByText('Draft v3',{exact:true}).waitFor();
+  assert.equal(await frame.locator('[data-node-id="text"]').evaluate(el=>getComputedStyle(el).marginTop),marginTop,device+' comparison renders its own responsive Page Model value');
   const url=new URL(await tab.locator(selector).getAttribute('src'));
   assert.equal(url.searchParams.get('binding'),binding);assert.equal(url.searchParams.get('pageId'),pageId);
   assert.deepEqual(await tab.locator(selector).evaluate(el=>({width:el.contentWindow.innerWidth,height:el.contentWindow.innerHeight})),{width,height});
