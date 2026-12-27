@@ -1,0 +1,12 @@
+.creator-account-block-panel{display:grid;gap:.65rem;min-width:0;padding:1rem;border:1px solid var(--admin-border,#343448);border-radius:10px;background:var(--admin-surface,#181823)}
+.creator-account-block-panel h3,.creator-account-block-panel p{margin:0;overflow-wrap:anywhere}
+.creator-account-block-panel label{display:grid;gap:.45rem;min-width:0}
+.creator-account-block-panel textarea,.creator-account-block-panel input,.creator-account-block-panel button{max-width:100%;min-width:0;box-sizing:border-box}
+.creator-account-block-panel input[type=text]{width:100%;padding:.55rem .65rem}
+.creator-account-block-panel fieldset{margin:0;min-width:0;border:1px solid var(--admin-border,#343448);border-radius:8px;padding:.75rem;display:grid;gap:.5rem}
+.creator-account-block-panel .native-checkbox{display:flex;align-items:flex-start;gap:.5rem}
+.creator-account-block-panel .native-checkbox input{flex:0 0 auto;width:auto}
+.creator-account-block-panel [data-state=error]{color:var(--admin-danger,#ff939d)}
+.creator-account-block-panel [data-state=ready]{color:var(--admin-success,#83dfab)}
+.creator-account-block-panel button:disabled{opacity:.55}
+@media(max-width:540px){.creator-account-block-panel button{width:100%}}

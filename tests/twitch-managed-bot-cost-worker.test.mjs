@@ -854,3 +854,43 @@ test('INT-011 actual signed Worker self-followage: scoped positive evidence only
  assert.doesNotMatch(JSON.stringify(receipts),/followed_at|Követési időd/);
  assert.ok(!receipts.some(r=>['argument','external','missing'].includes(r.message_id)));
 });
+
+test('INT-011 actual bundled Worker personal blocks: two current actors, exact filtered state and confirmed one-shot readback',{skip:!bundle,timeout:60000},async t=>{
+ const scoped=tenants.map(x=>({...x,scopes:['channel:bot','user:manage:blocked_users']})),[a,b]=scoped;
+ const blocks={[a.channel]:false,[b.channel]:true},effects=[],calls=[],unexpected=[];let db,mode='ok';
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization'),tenant=scoped.find(t=>'Bearer tenant_access_'+t.suffix===auth||'OAuth tenant_access_'+t.suffix===auth);
+  calls.push([request.method,u.pathname,tenant?.channel]);
+  if(tenant&&u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET')return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:tenant.scopes,expires_in:7200});
+  if(tenant&&u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/users'&&request.method==='GET'){
+   assert.deepEqual(Object.fromEntries(u.searchParams),{login:'friend'});return Response.json({data:[{id:'9001',login:'friend',display_name:'Friend '+tenant.suffix,broadcaster_type:'',created_at:'2025-01-01T00:00:00Z',profile_image_url:'https://static-cdn.jtvnw.net/jtv_user_pictures/test.png',email:'PRIVATE_EMAIL'}]});
+  }
+  if(tenant&&u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/users/blocks'){
+   if(request.method==='GET'){
+    assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:tenant.channel,user_id:'9001'});
+    if(mode==='revoke'){mode='ok';await db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=? AND user_id=?").bind(tenant.site,'admin-'+tenant.suffix).run();}
+    return Response.json({data:blocks[tenant.channel]?[{user_id:'9001',user_login:'friend',display_name:'Friend',secret:'PRIVATE_BLOCK'}]:[],pagination:{}});
+   }
+   assert.deepEqual(Object.fromEntries(u.searchParams),{target_user_id:'9001'});
+   assert.ok(['PUT','DELETE'].includes(request.method));
+   assert.ok(await db.prepare("SELECT count(*) n FROM audit_log WHERE entity_id=?").bind(tenant.site+':'+tenant.channel).first('n'));
+   effects.push([tenant.channel,request.method]);blocks[tenant.channel]=request.method==='PUT';return new Response(null,{status:204});
+  }
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_TENANT_MANAGEMENT_READ_READY:'enabled',TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'enabled',TWITCH_TENANT_MANAGEMENT_WRITE_READY:'enabled',TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,scoped);
+ await execute(db,"ALTER TABLE site_twitch_connections ADD COLUMN connected_by_user_id TEXT;\nALTER TABLE site_twitch_connections ADD COLUMN refresh_lock_until TEXT;\nCREATE TABLE IF NOT EXISTS audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);");
+ for(const tenant of scoped)await db.prepare("UPDATE site_twitch_connections SET connected_by_user_id=? WHERE site_id=?").bind('admin-'+tenant.suffix,tenant.site).run();
+ const request=(tenant,body,token=tenant.token)=>mf.dispatchFetch(tenant.origin+'/api/integrations/twitch/account-blocks'+(body?'':'?kind=target&query=friend'),{method:body?'POST':'GET',headers:{Cookie:'sanci9517_session='+token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),redirect:'manual'});
+ const change=(tenant,expectedBlocked)=>({action:expectedBlocked?'unblock-user':'block-user',confirmed:true,targetLogin:'friend',userId:'9001',expectedBlocked,expectedBroadcasterId:tenant.channel,expectedConnectionId:'connection-'+tenant.suffix});
+ for(const tenant of scoped){const read=await responseJson(await request(tenant),200);assert.equal(read.data.blocked,tenant===b);assert.equal(read.data.target.id,'9001');assert.doesNotMatch(JSON.stringify(read),/PRIVATE_/);}
+ assert.equal((await request(b,change(b,true),a.token)).status,401);
+ const wrong=change(b,true);wrong.expectedConnectionId='connection-a';assert.equal((await request(b,wrong)).status,409);assert.equal(effects.length,0);
+ assert.deepEqual((await responseJson(await request(a,change(a,false)),200)).data,{ok:true,blocked:true});
+ assert.deepEqual((await responseJson(await request(b,change(b,true)),200)).data,{ok:true,blocked:false});
+ assert.equal((await request(b,change(b,true))).status,409);assert.deepEqual(effects,[[a.channel,'PUT'],[b.channel,'DELETE']]);
+ mode='revoke';assert.equal((await request(b,change(b,false))).status,403);assert.equal(effects.length,2);
+ assert.equal(blocks[a.channel],true);assert.equal(blocks[b.channel],false);assert.deepEqual(unexpected,[]);
+ const audit=await rows(db,'SELECT entity_id,metadata_json FROM audit_log ORDER BY entity_id');assert.equal(audit.length,2);assert.doesNotMatch(JSON.stringify(audit),/9001|PRIVATE_/);
+});

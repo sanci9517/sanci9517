@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261226235614-e366d4c6",
+  "task": "twitch-personal-blocks",
+  "trigger": "scheduled",
+  "started_at": "2026-12-26T23:56:14.349Z",
+  "finished_at": "2026-12-27T00:02:42.733Z",
+  "wall_seconds": 388,
+  "paused_seconds": 0,
+  "measured_seconds": 388,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Exact personal block parity source gates pass, parallel docs-only Editor preserved; source deployment pending.",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-personal-account-blocks.md"
+  ],
+  "checks": "backend832; Helix282; extra52; Workerd19; Chromium170+5; WEB013169; TypeScript; gate; dryrun; plan22; trace396 PASS",
+  "started_revision": "80118f155c8d9294400e003cdd42b1f9592d394b",
+  "finished_revision": "80118f155c8d9294400e003cdd42b1f9592d394b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

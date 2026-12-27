@@ -10,7 +10,7 @@ const originalFetch=globalThis.fetch;let mockFetch=null;
 globalThis.fetch=(...args)=>{if(!mockFetch)throw Error('Unmocked network forbidden');return mockFetch(...args);};
 const {socialProviderRoute}=await import('../src/routes/integrations/social.ts');
 after(()=>{globalThis.fetch=originalFetch;});
-const A='site-default',B='site-other',OA='https://creator.test',OB='https://other.test',SCOPES=['user:read:subscriptions','user:manage:chat_color','user:edit'];
+const A='site-default',B='site-other',OA='https://creator.test',OB='https://other.test',SCOPES=['user:read:subscriptions','user:manage:chat_color','user:edit','user:manage:blocked_users'];
 const KEY='synthetic-key',CLIENT='synthetic-client',SECRET='synthetic-secret',TARGET='9001';
 const flags=['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY'];
 const enabled=Object.fromEntries(flags.map(f=>[f,'enabled']));
@@ -35,7 +35,7 @@ async function fixture(t){
   if(channel){const at=await encryptTwitchToken(KEY,'token-'+channel),rt=await encryptTwitchToken(KEY,'refresh-'+channel);
    db.prepare(`INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)`).run('link-'+channel,site,actor,channel,'creator_'+channel,at.ciphertext,at.iv,rt.ciphertext,rt.iv,JSON.stringify(SCOPES),new Date(Date.now()+3600000).toISOString(),new Date().toISOString());}
  }
- const calls=[],colors={'100':'#0000FF','101':'#008000'},descriptions={'100':'A <img src=x>','101':'B description'};let readHook,writeHook,auditHook,epochHook,mode='ok',expectedChannel='101',sessionCounter=0,native=false;
+ const calls=[],blocks={'100':false,'101':true},colors={'100':'#0000FF','101':'#008000'},descriptions={'100':'A <img src=x>','101':'B description'};let readHook,writeHook,auditHook,epochHook,mode='ok',expectedChannel='101',sessionCounter=0,native=false;
  const nativeState=Object.fromEntries(['100','101'].map(ch=>[ch,{
   slots:{panel:{'1':{active:true,id:'same-extension',version:'1.0',name:'Name '+ch},'2':{active:false},'3':{active:false}},overlay:{'1':{active:false}},component:{'1':{active:true,id:'same-component',version:'1.0',name:'Component '+ch,x:12,y:34},'2':{active:false}}},
   settings:{is_moderator_send_live_enabled:ch==='100',slot_count:4,is_browser_source_audio_enabled:ch==='101',group_layout:'TILED',browser_source_token:'PRIVATE_BROWSER_SOURCE'},session:'same-session'
@@ -51,6 +51,9 @@ async function fixture(t){
   if(method!=='GET'){
    assert.ok(db.prepare('SELECT count(*) n FROM audit_log WHERE entity_id=?').get((ch==='100'?A:B)+':'+ch).n,'audit before effect');
    const h=writeHook;writeHook=null;h?.();if(mode==='lost')throw Error('private network');
+   if(u.pathname==='/helix/users/blocks'){
+    assert.deepEqual(q,{target_user_id:TARGET});assert.ok(['PUT','DELETE'].includes(method));if(mode!=='block-no-effect')blocks[ch]=method==='PUT';return new Response(null,{status:204});
+   }
    if(u.pathname==='/helix/bits/custom_power_ups'){
     const rows=powerRows[ch];assert.equal(q.broadcaster_id,ch);assert.equal(q.only_manageable_rewards,undefined);if(method==='POST'){assert.deepEqual(q,{broadcaster_id:ch});const created=powerProvider(ch,'new-power',payload.title);applyPower(created,payload);rows.push(created);return Response.json({data:[mode==='foreign-write'?{...created,broadcaster_id:'999'}:created]});}
     const i=rows.findIndex(r=>r.id===q.id);assert.ok(i>=0&&q.id!=='external-power');assert.deepEqual(q,{broadcaster_id:ch,id:rows[i].id});if(method==='PATCH'){applyPower(rows[i],payload);return Response.json({data:[mode==='foreign-write'?{...rows[i],broadcaster_id:'999'}:rows[i]]});}assert.equal(method,'DELETE');rows.splice(i,1);return new Response(null,{status:204});
@@ -82,7 +85,17 @@ async function fixture(t){
     if(mode==='power-denied')return Response.json({message:'PRIVATE_POWER_TOKEN'},{status:403});let rows=powerRows[ch].filter(r=>(!q.only_manageable_rewards||r.id!=='external-power')&&(!q.id||r.id===q.id));if(q.id&&!rows.length)return Response.json({message:'PRIVATE_POWER_TOKEN'},{status:404});if(mode==='foreign')rows=rows.map(r=>({...r,broadcaster_id:'999'}));if(mode==='duplicate-power')rows=[rows[0],rows[0]];return Response.json({data:rows});
    }
    case '/helix/chat/color':assert.deepEqual(q,{user_id:ch});return Response.json({data:[{user_id:mode==='foreign'?'999':ch,user_name:title,color:colors[ch]}]});
-   case '/helix/users':assert.deepEqual(q,{id:ch});return Response.json({data:[{id:mode==='foreign'?'999':ch,display_name:title,description:descriptions[ch],email:'PRIVATE_EMAIL',profile_image_url:'https://evil.test/image'}]});
+   case '/helix/users':{
+    if(q.login!==undefined){assert.ok(['friend','self','missing'].includes(q.login));assert.deepEqual(Object.keys(q),['login']);if(q.login==='missing')return Response.json({data:[]});
+     return Response.json({data:[{id:q.login==='self'?ch:mode==='target-changed'?'9002':TARGET,login:q.login,display_name:'Friend '+ch,broadcaster_type:'',created_at:'2025-01-01T00:00:00Z',profile_image_url:'https://static-cdn.jtvnw.net/jtv_user_pictures/test.png',email:'PRIVATE_EMAIL'}]});}
+    assert.deepEqual(q,{id:ch});return Response.json({data:[{id:mode==='foreign'?'999':ch,display_name:title,description:descriptions[ch],email:'PRIVATE_EMAIL',profile_image_url:'https://evil.test/image'}]});
+   }
+   case '/helix/users/blocks':{
+    assert.deepEqual(q,{broadcaster_id:ch,user_id:mode==='target-changed'?'9002':TARGET});
+    const row={user_id:mode==='block-wrong-row'?'9002':TARGET,user_login:'friend',display_name:'Friend '+ch,private:'PRIVATE_BLOCK'};
+    const data=mode==='block-wrong-row'||blocks[ch]?[row]:[];
+    return Response.json({data:mode==='block-duplicate'?[row,row]:data,pagination:mode==='block-cursor'?{cursor:'opaque'}:{},private:'PRIVATE_BLOCK'});
+   }
    case '/helix/chat/emotes/set':assert.deepEqual(q,{emote_set_id:'set-opaque:1'});return Response.json({data:[{id:'emote-1',name:title,emote_set_id:mode==='foreign'?'other':'set-opaque:1',emote_type:'subscriptions',format:['static'],theme_mode:['dark'],scale:['1.0'],owner_id:ch}]});
    case '/helix/games':assert.deepEqual(q,{id:'20'});return Response.json({data:[{id:mode==='foreign'?'99':'20',name:title,igdb_id:'111',box_art_url:'https://evil.test/img'}]});
    case '/helix/games/top':assert.deepEqual(q,{first:'20',...(q.after?{after:'opaque/'+ch+'=='}:{})});return Response.json({data:[{id:'20',name:title,igdb_id:'',box_art_url:'https://evil.test/img'}],pagination:q.after&&mode!=='same-cursor'?{}:{cursor:'opaque/'+ch+'=='}});
@@ -116,7 +129,7 @@ async function fixture(t){
   return socialProviderRoute(req,env,'twitch',path.split('?')[0],site);
  };
  const write=(action,body,opts={})=>route('account-update',{...opts,method:'POST',body:{confirmed:true,expectedBroadcasterId:opts.site===A?'100':'101',action,...body}});
- return{db,env,calls,route,write,colors,descriptions,nativeState,powerRows,native(){native=true;},mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
+ return{db,env,calls,route,write,blocks,colors,descriptions,nativeState,powerRows,native(){native=true;},mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
 }
 const result=async(r,status,code)=>{const body=await r.json();assert.equal(r.status,status,JSON.stringify(body));if(code)assert.equal(body.error?.code,code);assert.equal(r.headers.get('Cache-Control'),'no-store');return body;};
 const reads=['chat-color','own-profile','emote-sets&query=set-opaque%3A1','games&query=20','top-games','search-channels&query=friend%20query','channel-teams','team&query=30','check-subscription&query='+TARGET];
@@ -377,4 +390,31 @@ test('Power-up routes reject ungranted, forged, stale, unconfirmed, malformed an
  f.mode('duplicate-power');await result(await f.route(powerRead),502,'TWITCH_EXTRA_INVALID_RESPONSE');f.mode('foreign');await result(await f.route(powerRead),502,'TWITCH_EXTRA_INVALID_RESPONSE');f.mode('power-denied');assert.doesNotMatch(JSON.stringify(await result(await f.route(powerRead),403,'TWITCH_EXTRA_FORBIDDEN')),/PRIVATE_POWER_TOKEN/);f.mode('ok');
  f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await powerWrite(f,input),403);f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");f.auditHook(()=>{f.env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='disabled';});await result(await powerWrite(f,input),403,'SITE_FEATURE_UNAVAILABLE');f.env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='enabled';assert.equal(f.effects().length,0);
  f.mode('lost');await result(await powerWrite(f,input),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,1);f.mode('ok');f.writeHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await powerWrite(f,input),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,2);
+});
+
+test('exact personal block target state and confirmed one-shot mutation for two tenant accounts',async t=>{
+ const f=await fixture(t),preview=(site=B,query='friend',opts={})=>f.route('account-blocks?kind=target&query='+query,{site,...opts});
+ const write=(site,blocked,opts={})=>f.route('account-blocks',{site,method:'POST',...opts,body:{confirmed:true,action:blocked?'unblock-user':'block-user',targetLogin:'friend',userId:TARGET,expectedBlocked:blocked,expectedBroadcasterId:site===A?'100':'101',expectedConnectionId:site===A?'link-100':'link-101',...(opts.body??{})}});
+ for(const [site,ch,blocked] of [[A,'100',false],[B,'101',true]]){
+  const row=(await result(await preview(site),200)).data;assert.deepEqual(row,{target:{id:TARGET,login:'friend',name:'Friend '+ch},blocked,broadcasterId:ch,connectionId:'link-'+ch});assert.doesNotMatch(JSON.stringify(row),/PRIVATE_/);
+ }
+ for(const q of ['self','missing'])assert.equal((await result(await preview(B,q),200)).data.target,null);
+ await result(await preview(B,'friend',{actor:'a'}),401);await result(await preview(B,'friend',{actor:'viewer'}),403);
+ await result(await f.route('account-blocks?kind=target&query=friend&after=x'),400);
+ f.mode('block-cursor');await result(await preview(),502);f.mode('block-wrong-row');await result(await preview(),502);f.mode('block-duplicate');await result(await preview(),502);f.mode('ok');
+ for(const [body,status] of [[{confirmed:false},400],[{expectedBroadcasterId:'100'},409],[{expectedConnectionId:'link-100'},409],[{userId:'9002'},409],[{expectedBlocked:false},400],[{targetLogin:'friend',extra:true},400]])await result(await write(B,true,{body}),status);
+ assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
+ f.mode('target-changed');await result(await write(B,true),409);f.mode('ok');
+ f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await write(B,true),403);f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");
+ f.mode('audit-fail');await result(await write(B,true),503);f.mode('ok');assert.equal(f.effects().length,0);
+ assert.deepEqual((await result(await write(A,false),200)).data,{ok:true,blocked:true});assert.equal(f.blocks['100'],true);assert.equal(f.blocks['101'],true);
+ assert.deepEqual((await result(await write(B,true),200)).data,{ok:true,blocked:false});assert.equal(f.blocks['100'],true);assert.equal(f.blocks['101'],false);
+ await result(await write(B,true),409);await result(await write(A,false),409);assert.equal(f.effects().length,2);assert.equal(f.audit().length,2);
+ assert.deepEqual(f.effects().map(x=>[x.ch,x.method,x.q]),[['100','PUT',{target_user_id:TARGET}],['101','DELETE',{target_user_id:TARGET}]]);
+ f.mode('block-no-effect');await result(await write(B,false),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,3);f.mode('ok');
+ f.mode('lost');await result(await write(B,false),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,4);f.mode('ok');
+ f.writeHook(()=>f.env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='disabled');await result(await write(B,false),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,5);
+ f.env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='enabled';
+ f.db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?').run(JSON.stringify(['user:read:blocked_users']),B);await result(await preview(),403);await result(await write(B,true),403);assert.equal(f.effects().length,5);
+ assert.doesNotMatch(JSON.stringify(f.audit()),/Friend|PRIVATE_BLOCK|9001/);
 });

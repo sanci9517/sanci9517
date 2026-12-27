@@ -1254,7 +1254,7 @@ test('real mobile Chromium Power-up CRUD in first and secondary Creator admin, c
     const ix=items.findIndex(i=>i.id===body.id);assert.ok(ix>=0);assert.deepEqual(body.expected,Object.fromEntries(Object.entries(items[ix]).filter(([k])=>k!=='id')));if(body.action==='delete'){items.splice(ix,1);return r.fulfill({status:200,json:result({ok:true}).body});}assert.equal(body.action,'update');const item={id:body.id,...body.settings};items[ix]=item;return r.fulfill({status:200,json:result({ok:true,item}).body});}
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    let asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
-   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261226-native-confirm');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=30-power-ups');if(asset==='assets/twitch-power-up-management.js'||asset==='assets/twitch-power-up-management.css')assert.equal(url.search,'?v=1');
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-personal-blocks');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=31-personal-blocks');if(asset==='assets/twitch-power-up-management.js'||asset==='assets/twitch-power-up-management.css')assert.equal(url.search,'?v=1');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-power-up-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-native-settings-write-ready="disabled"','data-twitch-native-settings-write-ready="'+(stage?'enabled':'disabled')+'"');return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
   });
@@ -1270,6 +1270,51 @@ test('real mobile Chromium Power-up CRUD in first and secondary Creator admin, c
   await h.read();await h.host.getByLabel('Kezelhető Power-up').selectOption('created-power');await h.host.getByRole('button',{name:'Power-up végleges törlése'}).click();await h.host.getByRole('status').filter({hasText:'visszaigazolta'}).waitFor();assert.equal(h.effects.length,3);assert.equal(h.effects[2].action,'delete');assert.deepEqual(other.items(),otherBefore);
   await h.read();await h.host.getByLabel('Kezelhető Power-up').selectOption('same-power');await h.host.getByLabel('Ár (Bits)',{exact:true}).fill('400');h.mode('uncertain');await h.host.getByRole('button',{name:'Módosítás jóváhagyása'}).click();await h.host.getByRole('status').filter({hasText:'Ne ismételd meg'}).waitFor();assert.equal(h.effects.length,4);assert.equal(await h.host.locator('fieldset').evaluate(el=>el.disabled),true);h.mode('foreign');await h.read();assert.equal(await h.host.locator('fieldset').evaluate(el=>el.disabled),true);assert.equal(await h.host.getByRole('option').count(),1);
   h.mode('ok');await h.read();if(h===A)await h.page.getByRole('tab',{name:'Áttekintés'}).click();else await h.page.locator('#connection-tab').click();await h.page.waitForFunction(()=>document.querySelector('.creator-power-up-panel select').options.length===1);assert.equal(await h.host.locator('fieldset').evaluate(el=>el.disabled),true);
+ }
+ assert.deepEqual(errors,[]);
+});
+
+test('real mobile Chromium exact personal block management on both creator shells; confirmation, isolation and no retry',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const errors=[],scope='user:manage:blocked_users';
+ async function open(state,first=false,stage=true,initialBlocked=false){
+  const page=await browser.newPage({viewport:{width:375,height:900}}),calls=[],effects=[];let mode='ok',blocked=initialBlocked;
+  const connection=()=>({connected:true,status:'connected',account:{id:state.id,name:state.name},scopes:mode==='scope-lost'?[]:[scope],lastValidatedAt:now,accessTokenExpiresAt:'2099-01-01T00:00:00Z'});
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{errors.push('unexpected modal');void d.dismiss();});
+  await page.route('**/*',async r=>{
+   const req=r.request(),url=new URL(req.url()),path=url.pathname;assert.equal(url.origin,state.host,'no external load');
+   if(path==='/api/integrations')return r.fulfill({status:200,json:result({schemaReady:true,providers:[{provider:'twitch',configured:true,requestedScopes:[],connection:{id:'generation-'+state.id,...connection()}}]}).body});
+   if(path==='/api/integrations/twitch/connection'){calls.push('connection');return r.fulfill({status:200,json:result({provider:'twitch',configured:true,connection:connection()}).body});}
+   if(path==='/api/integrations/twitch/account-blocks'){
+    if(req.method()==='GET'){assert.deepEqual(Object.fromEntries(url.searchParams),{kind:'target',query:'friend'});calls.push('preview');
+     return r.fulfill({status:200,json:result({target:{id:'9001',login:'friend',name:state.name+' <img src=x>'},blocked,broadcasterId:mode==='foreign'?'999':state.id,connectionId:'generation-'+state.id}).body});}
+    assert.equal(req.method(),'POST');assert.equal(url.search,'');const body=req.postDataJSON();assert.deepEqual(body,{action:blocked?'unblock-user':'block-user',confirmed:true,targetLogin:'friend',userId:'9001',expectedBlocked:blocked,expectedBroadcasterId:state.id,expectedConnectionId:'generation-'+state.id});effects.push(body);
+    if(mode==='uncertain')return r.fulfill({status:502,json:result('TWITCH_EXTRA_RESULT_UNCONFIRMED',502).body});
+    blocked=!blocked;return r.fulfill({status:200,json:result({ok:true,blocked}).body});
+   }
+   if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
+   const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-personal-blocks');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=31-personal-blocks');
+   if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-account-block-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
+   let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-native-settings-write-ready="disabled"','data-twitch-native-settings-write-ready="'+(stage?'enabled':'disabled')+'"');return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
+  });
+  await page.goto(state.host+'/admin/twitch');await page.waitForLoadState('load');if(first)await page.getByRole('tab',{name:'Tartalmak és analitika'}).click();else await page.locator('#extra-read-tab').click();
+  const host=page.locator('.creator-account-block-panel');await host.waitFor();return {page,host,calls,effects,mode(v){mode=v;},blocked:()=>blocked,async read(){await host.getByLabel('Pontos Twitch-felhasználónév').fill('friend');await host.getByRole('button',{name:'Blokkállapot ellenőrzése'}).click();await page.waitForFunction(()=>!document.querySelector('.creator-account-block-panel button').disabled);}};
+ }
+ const A=await open(a,true,true,false),B=await open(b,false,true,true),off=await open({...b,host:'https://tenant-disabled.test'},false,false);
+ assert.equal(await off.host.getByRole('button',{name:'Blokkállapot ellenőrzése'}).isDisabled(),true);assert.deepEqual(off.calls,[]);
+ for(const [h,state,peer] of [[A,a,B],[B,b,A]]){
+  assert.deepEqual(h.calls,[]);const peerBefore=peer.blocked(),before=h.blocked();
+  await h.read();assert.deepEqual(h.calls,['connection','preview','connection']);assert.match(await h.host.textContent(),new RegExp(state.name));assert.equal(await h.host.locator('img').count(),0);
+  const action=h.host.getByRole('button',{name:before?'Blokkolás feloldása':'Felhasználó blokkolása'}),confirm=h.host.getByRole('checkbox',{name:/Megerősítem/});
+  assert.equal(await action.isDisabled(),true);assert.equal(h.effects.length,0);
+  await confirm.check();assert.equal(await action.isDisabled(),false);
+  await h.host.getByLabel('Pontos Twitch-felhasználónév').fill('other');assert.equal(await h.host.locator('fieldset').evaluate(el=>el.disabled),true);assert.equal(h.effects.length,0);await h.read();
+  await confirm.check();await action.click();await h.host.getByRole('status').filter({hasText:'visszaigazolta'}).waitFor();assert.equal(h.effects.length,1);assert.equal(h.blocked(),!before);assert.equal(peer.blocked(),peerBefore);assert.equal(await h.host.locator('fieldset').evaluate(el=>el.disabled),true);
+  await h.read();await confirm.check();h.mode('uncertain');await h.host.getByRole('button',{name:before?'Felhasználó blokkolása':'Blokkolás feloldása'}).click();await h.host.getByRole('status').filter({hasText:'Ne ismételd'}).waitFor();assert.equal(h.effects.length,2);assert.equal(await h.host.locator('fieldset').evaluate(el=>el.disabled),true);
+  h.mode('foreign');await h.read();assert.equal(await h.host.locator('fieldset').evaluate(el=>el.disabled),true);assert.equal(h.effects.length,2);
+  h.mode('ok');await h.read();await h.host.getByRole('checkbox',{name:/Megerősítem/}).check();h.mode('scope-lost');await h.host.getByRole('button',{name:before?'Felhasználó blokkolása':'Blokkolás feloldása'}).click();await h.host.getByRole('status').filter({hasText:'jogosultság nem igazolható'}).waitFor();assert.equal(h.effects.length,2);
+  h.mode('ok');await h.read();if(h===A)await h.page.getByRole('tab',{name:'Áttekintés'}).click();else await h.page.locator('#connection-tab').click();await h.page.waitForFunction(()=>document.querySelector('.creator-account-block-panel fieldset').disabled);assert.equal(h.effects.length,2);
  }
  assert.deepEqual(errors,[]);
 });
