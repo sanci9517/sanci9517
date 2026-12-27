@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {readSubathonEventAdmin,mutateSubathonEventGrant} from "../src/core/community-subathon-event-store.ts";
+import {readSubathonEventAdmin,mutateSubathonEventGrant,readSubathonEventHistory} from "../src/core/community-subathon-event-store.ts";
 import {deriveChatbotProviderEventSecret,verifyChatbotProviderEvent} from "../src/core/chatbot-provider-events.ts";
 import {applyVerifiedSubathonEvent} from "../src/core/community-subathon-event-runtime.ts";
 import {resolveRequestSite} from "../src/core/site-domain.ts";
@@ -38,8 +38,8 @@ test("event grant admin exact owner and provider read; final role/registration/r
   db.prepare("INSERT INTO community_subathon_clock_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(site,"conn-"+who,"100",generation,id(),who,1,"start",null,"running",180000,seconds*1000,seconds*1000,now,now+seconds*1000);
   db.prepare("INSERT INTO chatbot_provider_event_subscriptions VALUES(?,?,?,?,?,?,?,?,?,?)").run(site,"channel.follow","sub-"+who,"conn-"+who,"100",providerRow(who).transport.callback,pg,"enabled",now,now);
  }
- let race=null,receiptRace=null,providerCalls=0,providerStatus="enabled";
- const env={CREATOR_SUBATHON_CLOCK_READY:"enabled",CREATOR_SUBATHON_EVENT_READY:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",SITE_TENANT_ADMIN_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"a.test":"site-default","b.test":"site-other"}),TWITCH_CLIENT_ID:"subathon-test",TWITCH_CLIENT_SECRET:"isolated-test-app-secret",TWITCH_CHATBOT_EVENTSUB_SECRET:"isolated-test-provider-root",DB:{prepare(sql){const stmt=db.prepare(sql);let params;return{bind(...p){params=p;return this;},async first(){if(sql.includes("INSERT INTO community_subathon_event_grants")&&race){const f=race;race=null;f();}return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){if(sql.includes("INSERT INTO community_subathon_event_receipts")&&receiptRace){const f=receiptRace;receiptRace=null;f();}return {meta:{changes:Number(stmt.run(...params).changes)}};}};}}};
+ let race=null,receiptRace=null,historyRace=null,providerCalls=0,providerStatus="enabled";
+ const env={CREATOR_SUBATHON_CLOCK_READY:"enabled",CREATOR_SUBATHON_EVENT_READY:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",SITE_TENANT_ADMIN_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"a.test":"site-default","b.test":"site-other"}),TWITCH_CLIENT_ID:"subathon-test",TWITCH_CLIENT_SECRET:"isolated-test-app-secret",TWITCH_CHATBOT_EVENTSUB_SECRET:"isolated-test-provider-root",DB:{prepare(sql){const stmt=db.prepare(sql);let params;return{bind(...p){params=p;return this;},async first(){if(sql.includes("INSERT INTO community_subathon_event_grants")&&race){const f=race;race=null;f();}return stmt.get(...params)??null;},async all(){if(sql.includes("FROM current x LEFT JOIN community_subathon_event_receipts")&&historyRace){const f=historyRace;historyRace=null;f();}return {results:stmt.all(...params)};},async run(){if(sql.includes("INSERT INTO community_subathon_event_receipts")&&receiptRace){const f=receiptRace;receiptRace=null;f();}return {meta:{changes:Number(stmt.run(...params).changes)}};}};}}};
  const realFetch=globalThis.fetch;globalThis.fetch=async (input,init)=>{const u=new URL(String(input));if(u.pathname==="/oauth2/token")return Response.json({access_token:"test-only",expires_in:3600,token_type:"bearer"});assert.equal(u.origin,"https://api.twitch.tv");assert.equal(init.method,"GET");providerCalls++;const who=u.searchParams.get("subscription_id")==="sub-a"?"a":"b";return Response.json({data:[{...providerRow(who),status:providerStatus}],pagination:{}});};t.after(()=>{globalThis.fetch=realFetch;});
  const actor=(who)=>({userId:who,sessionHash:"s"+who,host:{origin:"https://"+who+".test",hostname:who+".test",siteId:who==="a"?"site-default":"site-other",requiresVerifiedDomain:true}});
  const read=(who="a",site=who==="a"?"site-default":"site-other")=>readSubathonEventAdmin(env,site,actor(who),"channel.follow");
@@ -76,6 +76,19 @@ test("event grant admin exact owner and provider read; final role/registration/r
  const x=await signed();await applyVerifiedSubathonEvent(env,x.site,x.req,{...x.evt},Date.now());assert.equal(count(),0);
  await applyVerifiedSubathonEvent(env,"site-other",x.req,x.evt,Date.now());assert.equal(count(),0);
  await doEvent(x);assert.equal(count(),1);
+ const history=(who="a",site=who==="a"?"site-default":"site-other",type="channel.follow")=>readSubathonEventHistory(env,site,actor(who),type);
+ const h=await history(),peer=await history("b");assert.equal(h.code,"ok");assert.equal(h.startVersion,1);assert.equal(h.clockVersion,2);
+ assert.equal(h.history.length,1);assert.equal(h.history[0].appliedSeconds,20);assert.equal(h.history[0].units,1);
+ assert.deepEqual(Object.keys(h.history[0]).sort(),["appliedSeconds","occurredAtMs","receivedAtMs","units"]);assert.equal(peer.history.length,0);
+ assert.equal((await history("a","site-other")).code,"authorization_or_storage_unavailable");assert.equal((await history("a","site-default","channel.cheer")).history.length,0);
+ assert.doesNotMatch(JSON.stringify(h),/PRIVATE_NAME|sub-a|viewer_key|fingerprint|actor_id|session_hash|provider_message_id|connection_id/);
+ historyRace=()=>db.exec("DELETE FROM sessions WHERE user_id='a'");
+ assert.equal((await history()).code,"authorization_or_storage_unavailable");db.exec("INSERT INTO sessions VALUES('a','sa','2999-01-01')");
+ historyRace=()=>db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default'");
+ assert.equal((await history()).code,"authorization_or_storage_unavailable");db.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-default'");
+ db.exec("UPDATE chatbot_provider_event_subscriptions SET status='revoked' WHERE site_id='site-default'");
+ assert.equal((await history()).history.length,1);db.exec("UPDATE chatbot_provider_event_subscriptions SET status='enabled' WHERE site_id='site-default'");
+
  assert.equal(db.prepare("SELECT allocated_ms FROM community_subathon_clock_events WHERE site_id='site-default' ORDER BY version DESC LIMIT 1").get().allocated_ms,140000);
  await doEvent(x);await doEvent(await signed());assert.equal(count(),1);
  await doEvent(await signed("b"));assert.equal(count(),1);
@@ -87,7 +100,7 @@ test("event grant admin exact owner and provider read; final role/registration/r
  receiptRace=()=>db.exec("DROP TRIGGER community_subathon_event_receipt_guard");
  await doEvent(await signed("a","903"));assert.equal(count(),1);db.exec(trigger);
  assert.equal(db.prepare("SELECT count(*) n FROM community_subathon_clock_events WHERE site_id='site-other'").get().n,1);
- env.TWITCH_CHATBOT_EVENTSUB_SECRET="rotated-test-root";assert.equal((await read()).grant.eligible,false);
+ env.TWITCH_CHATBOT_EVENTSUB_SECRET="rotated-test-root";assert.equal((await read()).grant.eligible,false);assert.equal((await history()).history.length,1);
  assert.equal((await mutate((await read()).context,{...prepare(3),expectedClockVersion:2})).code,"authorization_or_storage_unavailable");
  assert.equal(db.prepare("SELECT count(*) n FROM community_subathon_clock_events").get().n,3);
  assert.equal(db.prepare("SELECT count(*) n FROM community_subathon_event_grants").get().n,3);

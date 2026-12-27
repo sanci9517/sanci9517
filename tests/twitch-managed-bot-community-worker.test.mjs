@@ -810,8 +810,14 @@ test('BR13 subathon signed provider event actual bundled Worker: two explicit gr
  }
  assert.equal((await send(a,'same-delivery','900')).status,204);assert.equal((await send(b,'same-delivery','900')).status,204);
  assert.equal((await responseJson(await req(a,'clock'))).clock.allocatedMs,70000);assert.equal((await responseJson(await req(b,'clock'))).clock.allocatedMs,80000);
+ const ah=await responseJson(await req(a,'event-history?type=channel.follow')),bh=await responseJson(await req(b,'event-history?type=channel.follow'));
+ assert.equal(ah.history.length,1);assert.equal(ah.history[0].appliedSeconds,10);assert.equal(bh.history.length,1);assert.equal(bh.history[0].appliedSeconds,20);assert.notEqual(ah.context,bh.context);
+ assert.deepEqual(Object.keys(ah.history[0]).sort(),['appliedSeconds','occurredAtMs','receivedAtMs','units']);assert.doesNotMatch(JSON.stringify(ah),/follow-a|provider_message_id|fingerprint|actor_id|viewer_key|session_hash/);
+ assert.equal((await req(a,'event-history?type=channel.follow&site=site-other')).status,404);
+ assert.equal((await req(a,'event-history?type=channel.follow',{})).status,405);
+
  await send(a,'same-delivery','900');await send(a,'different-delivery','900');assert.equal((await rows(db,'SELECT * FROM community_subathon_event_receipts')).length,2);
  assert.equal((await send(a,'cross-tenant','901',b.origin)).status,403);
- await send(a,'revoke','901',a.origin,'revocation');await send(a,'after-revoke','901');assert.equal((await rows(db,'SELECT * FROM community_subathon_event_receipts')).length,2);
+ await send(a,'revoke','901',a.origin,'revocation');await send(a,'after-revoke','901');assert.equal((await rows(db,'SELECT * FROM community_subathon_event_receipts')).length,2);assert.equal((await responseJson(await req(a,'event-history?type=channel.follow'))).history.length,1);
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert(outbound.every(([m,p])=>m==='GET'&&p==='/helix/eventsub/subscriptions'||m==='POST'&&p==='/oauth2/token'));
 });

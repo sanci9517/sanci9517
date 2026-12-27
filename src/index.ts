@@ -28,7 +28,7 @@ import {communityQuizDraftRoute,QUIZ_DRAFT_ADMIN_PATH} from "./routes/admin/comm
 import {communityPollDraftRoute,POLL_DRAFT_ADMIN_PATH} from "./routes/admin/community-poll-drafts";
 import {communitySubathonClockRoute,communitySubathonHistoryRoute,SUBATHON_CLOCK_ADMIN_PATH,SUBATHON_HISTORY_ADMIN_PATH} from "./routes/admin/community-subathon-clock";
 import {communitySubathonOBSRoute,SUBATHON_OBS_ADMIN_PATH} from "./routes/admin/community-subathon-obs";
-import {communitySubathonEventRoute,SUBATHON_EVENT_ADMIN_PATH} from "./routes/admin/community-subathon-event";
+import {communitySubathonEventRoute,SUBATHON_EVENT_ADMIN_PATH,SUBATHON_EVENT_HISTORY_PATH} from "./routes/admin/community-subathon-event";
 import {subathonEventReady} from "./core/community-subathon-event-store";
 import {SUBATHON_EVENT_SCOPE} from "./core/community-subathon-event-policy";
 import {readSubathonOBSProjection,subathonOBSReady} from "./core/community-subathon-obs-store";
@@ -313,7 +313,7 @@ export default {
     if(pathname===SUBATHON_CLOCK_ADMIN_PATH)return communitySubathonClockRoute(request,env,siteId);
     if(pathname===SUBATHON_HISTORY_ADMIN_PATH)return communitySubathonHistoryRoute(request,env,siteId);
     if(pathname===SUBATHON_OBS_ADMIN_PATH)return communitySubathonOBSRoute(request,env,siteId);
-    if(pathname===SUBATHON_EVENT_ADMIN_PATH)return communitySubathonEventRoute(request,env,siteId);
+    if(pathname===SUBATHON_EVENT_ADMIN_PATH||pathname===SUBATHON_EVENT_HISTORY_PATH)return communitySubathonEventRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_CATALOG_ADMIN_PATH)return communityMediaCatalogueRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_REVIEW_ADMIN_PATH)return communityMediaReviewRoute(request,env,siteId);
     if(pathname===MEDIA_PLAYBACK_ADMIN_PATH)return communityMediaPlaybackRoute(request,env,siteId);

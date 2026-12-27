@@ -103,3 +103,39 @@ export async function mutateSubathonEventGrant(env:Env,site:string,actor:Managed
   return readback?.row.version===row.version?{code:"ok",context:readback.context,...readback.view}:{code:"unverified"};
  }catch{return {code:"authorization_or_storage_unavailable"};}
 }
+
+/** Private current-run audit only. No raw viewer, delivery, fingerprint,
+ * grant actor, provider binding or callback identity is returned. A source
+ * may have been revoked; historical receipts are not grants or effects. */
+type HistoryRow={occurred_at_ms:number|null;received_at_ms:number|null;units:number|null;applied_seconds:number|null;current_start_version:number|null;current_clock_version:number|null};
+export async function readSubathonEventHistory(env:Env,site:string,actor:ManagedLifecycleActor,type:SubathonEventType){
+ if(!subathonEventReady(env,site))return {code:"disabled"};
+ try{
+  const s=await readAdminSnapshot(env,site,actor,type);if(!s)return {code:"authorization_or_storage_unavailable"};
+  const n=Date.now(),f=managedLifecycleRequestFence(env,site,actor,n),sf=subathonEventSchemaFence(s.schemas),target=s.target;
+  const r=await env.DB.prepare(`WITH current AS (
+   SELECT c.site_id,c.id AS connection_id,c.broadcaster_id,k.generation,
+    (SELECT max(e.version) FROM community_subathon_clock_events e WHERE e.site_id=c.site_id AND e.connection_id=c.id AND e.channel_generation=k.generation AND e.channel_id=c.broadcaster_id AND e.action='start') AS current_start_version,
+    (SELECT max(e.version) FROM community_subathon_clock_events e WHERE e.site_id=c.site_id AND e.connection_id=c.id AND e.channel_generation=k.generation AND e.channel_id=c.broadcaster_id) AS current_clock_version
+   FROM site_twitch_connections c JOIN twitch_managed_channel_generations k ON k.site_id=c.site_id AND k.connection_id=c.id
+   WHERE c.site_id=? AND c.id=? AND c.broadcaster_id=? AND k.generation=? AND ${currentConnection} AND ${f.sql} AND ${sf.sql})
+   SELECT x.current_start_version,x.current_clock_version,r.occurred_at_ms,r.received_at_ms,r.units,r.applied_seconds
+   FROM current x LEFT JOIN community_subathon_event_receipts r ON r.site_id=x.site_id AND r.connection_id=x.connection_id AND r.channel_id=x.broadcaster_id AND r.channel_generation=x.generation
+    AND r.start_version=x.current_start_version AND r.event_type=?
+   ORDER BY r.received_at_ms DESC,r.provider_message_id DESC LIMIT 20`).bind(site,target.connectionId,target.channelId,target.generation,Math.ceil(n/1000),...f.values,...sf.args,type).all<HistoryRow>();
+  if(!r.results.length)return {code:"authorization_or_storage_unavailable"};
+  const rows=r.results,history: {occurredAtMs:number;receivedAtMs:number;units:number;appliedSeconds:number}[]=[];
+  for(const x of rows){
+   if(x.current_start_version!==s.row.current_start_version||x.current_clock_version!==s.row.current_clock_version)return {code:"conflict"};
+   if(x.occurred_at_ms===null&&x.received_at_ms===null&&x.units===null&&x.applied_seconds===null&&rows.length===1)break;
+   if(typeof x.occurred_at_ms!=="number"||typeof x.received_at_ms!=="number"||typeof x.units!=="number"||typeof x.applied_seconds!=="number"||
+    !Number.isSafeInteger(x.occurred_at_ms)||!Number.isSafeInteger(x.received_at_ms)||x.occurred_at_ms<0||x.received_at_ms<x.occurred_at_ms||x.received_at_ms>n||x.received_at_ms-x.occurred_at_ms>=60000||
+    !Number.isSafeInteger(x.units)||x.units<0||x.units>1000000000||type==="channel.follow"&&x.units!==1||type==="channel.subscribe"&&x.units>1||((type==="channel.subscription.gift"||type==="channel.cheer")&&x.units===0)||
+    !Number.isSafeInteger(x.applied_seconds)||x.applied_seconds<0||x.applied_seconds>3600)return {code:"authorization_or_storage_unavailable"};
+   history.push({occurredAtMs:x.occurred_at_ms,receivedAtMs:x.received_at_ms,units:x.units,appliedSeconds:x.applied_seconds});
+  }
+  const fresh=await readAdminSnapshot(env,site,actor,type);
+  if(!fresh||fresh.context!==s.context||fresh.row.current_clock_version!==s.row.current_clock_version)return {code:"conflict"};
+  return {code:"ok",context:s.context,type,startVersion:s.row.current_start_version,clockVersion:s.row.current_clock_version,history};
+ }catch{return {code:"authorization_or_storage_unavailable"};}
+}
