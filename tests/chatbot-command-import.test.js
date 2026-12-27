@@ -447,7 +447,7 @@ test('portable v3 rejects a whole graph on malformed manifest, branch/ID collisi
  }
  const dup=previewChatbotPortableImport(JSON.stringify({...envelope,flows:[good,{...good,dependencies:{nodes:[],external:[]}}]}),draft,now);
  assert.deepEqual(dup.counts,{ready:0,skipped:2});
- for(const bad of [{...envelope,faqs:[]},{...envelope,version:2},{...envelope,version:1},{...envelope,version:4},{...envelope,flows:Array(41).fill(good)}])assert.equal(previewChatbotPortableImport(JSON.stringify(bad),draft,now).ok,false);
+ for(const bad of [{...envelope,faqs:[]},{...envelope,version:2},{...envelope,version:1},{...envelope,version:5},{...envelope,flows:Array(41).fill(good)}])assert.equal(previewChatbotPortableImport(JSON.stringify(bad),draft,now).ok,false);
  const sourceUnsupported=structuredClone(source);sourceUnsupported.nodes[0].variable='points.balance';sourceUnsupported.nodes[0].value=100;
  const unsupported=createChatbotPortableBundle({...draft,flows:[sourceUnsupported]},{version:3});assert.deepEqual(unsupported.counts,{ready:0,skipped:1});
  assert.equal(chatbotPortableExportVersion({...draft,flows:[sourceUnsupported]}),1);
@@ -589,7 +589,7 @@ test('temporal literal-argument command portable disabled, fixed UTC target excl
 test('portable module loads the same argument-policy dialect as both admin shells',async()=>{
  const fs=await import('node:fs/promises');
  const sources=await Promise.all(['public/admin-chatbot-import.js','public/admin-chatbot.js','public/assets/admin-tenant-chatbot.js'].map(x=>fs.readFile(new URL('../'+x,import.meta.url),'utf8')));
- for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=14-reply-pool/);
+ for(const source of sources)assert.match(source,/admin-chatbot-arguments\.js\?v=15-portable-v4/);
 });
 
 test('portable v2/v3 preserve explicit bounded typed fallback and reject malformed defaults',async()=>{
@@ -638,5 +638,27 @@ test('grouped literal keywords are not silently downgraded in portable bundles',
 test('fixed reply pool is explicitly excluded from portable V1–V3, not silently converted to viewer-supplied random choice',async()=>{
  const {createChatbotPortableBundle}=await import('../public/admin-chatbot-import.js');const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
  const draft={...structuredClone(emptyDraft),commands:[{id:'pool',trigger:'quote',template:'{{random.choice}}',replyPool:['Private owner quote A','Private owner quote B'],enabled:false},{id:'other',trigger:'other',template:'Other',enabled:false}]};
- for(const version of [1,2,3]){const result=createChatbotPortableBundle(draft,{version});assert.ok(result.ok);assert.deepEqual(result.bundle.commands.map(c=>c.trigger),['other']);assert.match(result.rows.find(r=>r.kind==='commands'&&r.status==='skipped').reason,/válaszlista/);assert.doesNotMatch(JSON.stringify(result.bundle),/Private owner quote/);}
+ for(const version of [1,2,3]){const result=createChatbotPortableBundle(draft,{version});assert.ok(result.ok);assert.deepEqual(result.bundle.commands.map(c=>c.trigger),['other']);assert.match(result.rows.find(r=>r.kind==='commands'&&r.status==='skipped').reason,/válaszlist/);assert.doesNotMatch(JSON.stringify(result.bundle),/Private owner quote/);}
+});
+
+test('portable V4 preserves the exact fixed reply pool, typed policy and ordered graphs as disabled local additions',async()=>{
+ const {emptyDraft,compileDraft,syntheticIdentity}=await import('../src/core/chatbot-workspace.ts');
+ const {createChatbotPortableBundle,chatbotPortableExportVersion,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');
+ const pool=['Quote A <img src=x>','Quote B'],policy={fields:[{kind:'integer',required:true,min:1,max:10}]},graph=portableGraph();
+ const source={...structuredClone(emptyDraft),commands:[{id:'quote',trigger:'quote',template:'{{random.choice}}',replyPool:pool,enabled:true},{id:'typed',trigger:'typed',template:'{{args[0]}}',argumentPolicy:policy,enabled:true}],flows:[graph]};
+ assert.equal(chatbotPortableExportVersion(source),4);
+ const exported=createChatbotPortableBundle(source,{version:4});assert.ok(exported.ok);assert.equal(exported.version,4);assert.deepEqual(exported.bundle.commands[0].replyPool,pool);assert.equal(exported.bundle.commands[0].argumentPolicy,null);
+ assert.equal(exported.bundle.commands[1].replyPool,null);assert.deepEqual(exported.bundle.commands[1].argumentPolicy,policy);assert.equal(exported.bundle.flows.length,1);assert.doesNotMatch(exported.text,/"id":"quote"|siteId|accessToken/);
+ const target={...structuredClone(emptyDraft),commands:[{id:'local',trigger:'local',template:'Local existing',enabled:true}]},original=JSON.stringify(target);
+ const preview=previewChatbotPortableImport(exported.text,target,Date.UTC(2030,0,1));assert.ok(preview.ok);assert.equal(preview.counts.ready,3);assert.equal(JSON.stringify(target),original);
+ const merged=appendChatbotPortableDraft(target,preview.additions);assert.ok(merged);assert.deepEqual(merged.commands[0],target.commands[0]);assert.deepEqual(merged.commands[1].replyPool,pool);assert.equal(merged.commands[1].enabled,false);assert.notEqual(merged.commands[1].id,'quote');assert.equal(merged.commands[2].replyPool,undefined);assert.deepEqual(merged.commands[2].argumentPolicy,policy);assert.ok(merged.flows.every(f=>!f.enabled));
+ assert.ok(compileDraft(merged,syntheticIdentity('target'),1).ok);
+ assert.equal(appendChatbotPortableDraft({...target,prefix:'?'},preview.additions),null);
+ for(const mutate of [r=>delete r.replyPool,r=>{r.replyPool=['one'];},r=>{r.replyPool=['A','a'];},r=>{r.replyPool=['a','/command'];},r=>{r.replyPool=['a','{{args.text}}'];},r=>{r.argumentPolicy=policy;},r=>{r.template='Other';},r=>{r.privateSecret='do-not-echo';}]){
+  const bad=structuredClone(exported.bundle);mutate(bad.commands[0]);const p=previewChatbotPortableImport(JSON.stringify(bad),target);assert.ok(p.ok);assert.equal(p.additions.commands.length,1);assert.equal(p.additions.commands[0].trigger,'typed');assert.doesNotMatch(JSON.stringify(p),/do-not-echo/);
+ }
+ const malformed={...source,commands:[{...source.commands[0],replyPool:null}]};assert.equal(chatbotPortableExportVersion(malformed),4);assert.deepEqual(createChatbotPortableBundle(malformed,{version:4}).bundle.commands,[]);
+ const timer={id:'pool-timer',enabled:false,timezone:'Europe/Budapest',schedule:{kind:'interval',anchorAt:Date.UTC(2030,0,1),intervalSeconds:600},startAt:null,endAt:null,livePolicy:'always',channelId:null,gameIds:[],quietHours:null,activity:null,cooldownSeconds:0,maxLatenessSeconds:60,priority:0,rotation:{mode:'sequential',items:[{id:'i',kind:'command',value:'quote',weight:1}]}};
+ const withTimer=createChatbotPortableBundle({...source,timers:[timer]},{version:4});assert.ok(withTimer.ok);assert.equal(withTimer.bundle.timers.length,0);assert.match(withTimer.rows.find(r=>r.kind==='timers').reason,/hivatkozott/);
+ const ordinary={...structuredClone(emptyDraft),commands:[source.commands[1]]};assert.equal(chatbotPortableExportVersion(ordinary),2);assert.equal(createChatbotPortableBundle(ordinary,{version:2}).bundle.commands[0].replyPool,undefined);
 });

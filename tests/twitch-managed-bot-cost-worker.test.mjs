@@ -1088,3 +1088,19 @@ test('BR-02/03 actual signed Worker fixed reply pool uses immutable tenant-local
  assert.equal(sends.length,2);assert.equal((await holdRows(db)).length,0);
  assert.ok(calls.every(path=>['GET /oauth2/validate','POST /oauth2/token','GET /helix/eventsub/subscriptions','POST /helix/chat/messages'].includes(path)),calls.join(','));
 });
+
+test('BR-02 actual bundled Worker portable V4 fixed pool save remains disabled and isolated, no provider actions',{skip:!bundle,timeout:60000},async t=>{
+ const [a,b]=tenants;const outboundCalls=[];
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:r=>{outboundCalls.push(r.method+' '+new URL(r.url).pathname);return new Response('Unexpected provider request',{status:500});},serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ const {createChatbotPortableBundle,chatbotPortableExportVersion,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');
+ const readDraft=async tenant=>JSON.parse(await db.prepare("SELECT draft_json FROM chatbot_configs WHERE site_id=?").bind(tenant.site).first('draft_json'));
+ const originalA=await readDraft(a),originalB=await readDraft(b),source={...emptyDraft,commands:[{id:'quote',trigger:'quote',template:'{{random.choice}}',replyPool:['Quote alpha','Quote beta'],enabled:true}]};
+ const exported=createChatbotPortableBundle(source,{version:chatbotPortableExportVersion(source)});assert.ok(exported.ok);assert.equal(exported.version,4);
+ const preview=previewChatbotPortableImport(exported.text,originalB);assert.ok(preview.ok);const merged=appendChatbotPortableDraft(originalB,preview.additions);assert.ok(merged);
+ assert.equal((await responseJson(await admin(mf,b,'save',{revision:1,draft:merged}))).data.revision,2);
+ const saved=await readDraft(b);assert.deepEqual(saved.commands.at(-1).replyPool,['Quote alpha','Quote beta']);assert.equal(saved.commands.at(-1).enabled,false);
+ assert.deepEqual(await readDraft(a),originalA);assert.deepEqual(saved.commands.slice(0,-1),originalB.commands);
+ assert.equal(await db.prepare("SELECT active_revision FROM chatbot_configs WHERE site_id=?").bind(b.site).first('active_revision'),null);
+ assert.deepEqual(outboundCalls,[]);
+});

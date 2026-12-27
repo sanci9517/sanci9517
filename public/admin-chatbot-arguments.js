@@ -269,7 +269,7 @@ export function mountCommandReplyPoolEditor(doc,{context,apply,notify}){
  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const root=el('details');root.className='bot-panel command-reply-pool';
  const title=el('summary','Rögzített véletlen válaszok / idézetek');
- const note=el('p','Írj 2–20 különböző, saját válaszszöveget, soronként legfeljebb 120 karakterrel. A bot egyet választ, csak pontos, paraméter nélküli parancsra. Nincs külső lekérés vagy dinamikus kód. A szimulátor az első sort mutatja; éles választás véletlen. A V1–V3 hordozható csomag ezt a külön beállítást nem exportálja.');
+ const note=el('p','Írj 2–20 különböző, saját válaszszöveget, soronként legfeljebb 120 karakterrel. A bot egyet választ, csak pontos, paraméter nélküli parancsra. Nincs külső lekérés vagy dinamikus kód. A szimulátor az első sort mutatja; éles választás véletlen. A V4 hordozható csomag megőrzi ezeket a saját szövegeket; régebbi verzióban a parancs kimarad.');
  const label=el('label','Rögzített válaszok (soronként egy)');const input=el('textarea');input.rows=5;input.maxLength=4820;label.append(input);
  const preview=el('div');preview.className='bot-cards';const state=el('p');state.setAttribute('role','status');
  const checkLabel=el('label');checkLabel.className='bot-check';const check=el('input');check.type='checkbox';checkLabel.append(check,el('span','Ezek a pontos szövegek kerülhetnek a chatbe az önálló parancs aktiválása után.'));

@@ -60,8 +60,8 @@ function fixture(s){
  };
  // Browser-relative dynamic module path mapped only in the VM harness. Native
  // fixture resolves the literal same-origin URL through its real module loader.
- const approvedImport="import('/admin-chatbot-import.js?v=21-reply-pool')";assert.ok(source.includes(approvedImport));
- const approvedArguments="import('/admin-chatbot-arguments.js?v=14-reply-pool')";assert.ok(source.includes(approvedArguments));
+ const approvedImport="import('/admin-chatbot-import.js?v=22-portable-v4')";assert.ok(source.includes(approvedImport));
+ const approvedArguments="import('/admin-chatbot-arguments.js?v=15-portable-v4')";assert.ok(source.includes(approvedArguments));
  const approvedPresets="import('/admin-chatbot-presets.js?v=2')";assert.ok(source.includes(approvedPresets));
  runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()').replaceAll(approvedPresets,'fixturePresets()').replaceAll(approvedArguments,'fixtureArguments()'),{fixtureImporter:async()=>actualImporter,fixturePresets:async()=>actualPresets,fixtureArguments:async()=>actualArguments,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
  const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
@@ -388,13 +388,13 @@ test('tenant portable v2 DOM contract: exact typed policy survives transfer, two
  await b.$('tenant-portable-export').fire('click');b.s.denied=true;await b.$('reload').fire('click');assert.equal(b.$('tenant-import-results').textContent,'');assert.equal(b.$('tenant-portable-download').disabled,true);
 });
 
-for(const version of [2,3])test(version===2?'native portable v2 mobile Chromium: first export second import, same ID and exact persisted policy, no activate':'native portable v3 mobile Chromium: first export second import, same ID and exact persisted policy/graph, no activate',async t=>{
+for(const version of [2,3,4])test(version===4?'native portable v4 mobile Chromium: first export second import, fixed pool plus typed graph and no activate':version===2?'native portable v2 mobile Chromium: first export second import, same ID and exact persisted policy, no activate':'native portable v3 mobile Chromium: first export second import, same ID and exact persisted policy/graph, no activate',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
  const policy={fields:[{kind:'integer',required:true,min:1,max:5},{kind:'choice',required:false,values:['piros','kék']}]};
  async function mount(siteId,primary){
   const s=stateFor(siteId),origin='https://'+siteId+'.test',page=await browser.newPage({viewport:{width:375,height:900},acceptDownloads:true}),errors=[];
   const flow=structuredClone(s.draft.flows[0]);flow.id=primary?'native-source-flow':'portable-flow-1';flow.trigger.reference=primary?'portable graph':'other keyword';flow.nodes[1].action.text=primary?'Only portable reply {{user.display_name}}':'Target own reply';
-  const cfg=compileDraft({...s.draft,flows:version===3?[flow]:[],commands:[primary?{id:'same-private-command',trigger:'typedportable',template:'Value {{args[0]}}',argumentPolicy:policy,enabled:true}:{id:'same-private-command',trigger:'other',template:'Target only',enabled:false}]},syntheticIdentity(siteId),1);
+  const cfg=compileDraft({...s.draft,flows:version>=3?[flow]:[],commands:[primary?{id:'same-private-command',trigger:'typedportable',template:'Value {{args[0]}}',argumentPolicy:policy,enabled:true}:{id:'same-private-command',trigger:'other',template:'Target only',enabled:false},...(primary&&version===4?[{id:'private-pool-id',trigger:'quote',template:'{{random.choice}}',replyPool:['Quote alpha','Quote beta'],enabled:true}]:[])]},syntheticIdentity(siteId),1);
   assert.ok(cfg.ok,JSON.stringify(cfg));s.draft=cfg.draft;page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url());assert.equal(u.origin,origin);const action=u.pathname.split('/').at(-1);
@@ -413,18 +413,21 @@ for(const version of [2,3])test(version===2?'native portable v2 mobile Chromium:
  }
  const a=await mount('portable-v'+version+'-primary',true),b=await mount('portable-v'+version+'-secondary',false),beforeA=await a.read(),beforeB=await b.read();
  await a.page.locator('#export').click();await a.page.waitForFunction(()=>!document.getElementById('portable-download').disabled);
- assert.match(await a.page.locator('#portable-summary').textContent(),new RegExp('V'+version+'.*'+(version===3?2:1)+' átvihető'));
+ assert.match(await a.page.locator('#portable-summary').textContent(),new RegExp('V'+version+'.*'+(version===4?3:version===3?2:1)+' átvihető'));
  const promise=a.page.waitForEvent('download');await a.page.locator('#portable-download').click();const dl=await promise;assert.equal(dl.suggestedFilename(),'sanci-chatbot-portable-v'+version+'.json');
- const bytes=await readFile(await dl.path()),bundle=JSON.parse(bytes);assert.equal(bundle.version,version);assert.deepEqual(bundle.commands[0].argumentPolicy,policy);assert.doesNotMatch(bytes.toString(),/same-private-command|portable-v[23]-primary|Target only|native-source-flow/);
- if(version===3){assert.equal(bundle.flows[0].trigger.reference,'portable graph');assert.deepEqual(bundle.flows[0].dependencies,{nodes:['node-1','node-2','node-3'],external:[]});}
+ const bytes=await readFile(await dl.path()),bundle=JSON.parse(bytes);assert.equal(bundle.version,version);assert.deepEqual(bundle.commands[0].argumentPolicy,policy);assert.doesNotMatch(bytes.toString(),/same-private-command|portable-v[234]-primary|Target only|native-source-flow|private-pool-id/);
+ if(version===4){assert.deepEqual(bundle.commands[1].replyPool,['Quote alpha','Quote beta']);assert.equal(bundle.commands[0].replyPool,null);}
+ if(version>=3){assert.equal(bundle.flows[0].trigger.reference,'portable graph');assert.deepEqual(bundle.flows[0].dependencies,{nodes:['node-1','node-2','node-3'],external:[]});}
  await b.page.locator('#tenant-import-source').selectOption('portable');
  await b.page.locator('#tenant-import-file').setInputFiles({name:'portable.json',mimeType:'application/json',buffer:bytes});await b.page.locator('#tenant-import-preview').click();await b.page.waitForFunction(()=>!document.getElementById('tenant-import-apply').disabled);
- assert.match(await b.page.locator('#tenant-import-summary').textContent(),new RegExp('V'+version+'.*'+(version===3?2:1)+' átvihető'));assert.deepEqual(await a.read(),beforeA);assert.deepEqual(await b.read(),beforeB);
+ assert.match(await b.page.locator('#tenant-import-summary').textContent(),new RegExp('V'+version+'.*'+(version===4?3:version===3?2:1)+' átvihető'));assert.deepEqual(await a.read(),beforeA);assert.deepEqual(await b.read(),beforeB);
  await b.page.locator('#tenant-import-apply').click();const local=await b.read();assert.deepEqual(local.commands[1].argumentPolicy,policy);assert.equal(local.commands[1].enabled,false);assert.deepEqual(local.commands[0],beforeB.commands[0]);assert.deepEqual(b.s.requests,['status']);
- if(version===3){const {dependencies,...graph}=bundle.flows[0];assert.deepEqual(local.flows[0],beforeB.flows[0]);assert.deepEqual(local.flows[1],{schemaVersion:1,id:'portable-flow-1-2',enabled:false,...graph});}
+ if(version===4){assert.deepEqual(local.commands[2].replyPool,['Quote alpha','Quote beta']);assert.equal(local.commands[2].enabled,false);}
+ if(version>=3){const {dependencies,...graph}=bundle.flows[0];assert.deepEqual(local.flows[0],beforeB.flows[0]);assert.deepEqual(local.flows[1],{schemaVersion:1,id:'portable-flow-1-2',enabled:false,...graph});}
  await b.page.locator('#save').click();await b.page.waitForFunction(()=>document.getElementById('status').textContent.includes('Piszkozat mentve: 2')||document.getElementById('draft-indicator').dataset.dirty==='false');
  assert.equal(b.s.revision,2);assert.deepEqual(b.s.draft.commands[1].argumentPolicy,policy);assert.deepEqual(a.s.draft,beforeA);assert.equal(a.s.revision,1);
- if(version===3){assert.equal(b.s.draft.flows[1].enabled,false);assert.deepEqual(b.s.draft.flows[1].nodes,bundle.flows[0].nodes);assert.deepEqual(b.s.draft.flows[1].edges,bundle.flows[0].edges);}
+ if(version===4){assert.deepEqual(b.s.draft.commands[2].replyPool,['Quote alpha','Quote beta']);assert.equal(b.s.draft.commands[2].enabled,false);}
+ if(version>=3){assert.equal(b.s.draft.flows[1].enabled,false);assert.deepEqual(b.s.draft.flows[1].nodes,bundle.flows[0].nodes);assert.deepEqual(b.s.draft.flows[1].edges,bundle.flows[0].edges);}
  for(const x of [a,b]){await x.page.setViewportSize({width:320,height:900});assert.equal(await x.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(x.errors,[]);}
  assert.deepEqual(a.s.requests,['status']);assert.deepEqual(b.s.requests,['status','save']);
 });

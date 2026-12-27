@@ -8,7 +8,7 @@
  * This module never executes provider variables, reads credentials, accesses
  * the network, mutates the current draft or enables an imported command.
  */
-import { normalizeCommandArgumentPolicy, argumentPolicyTemplateCompatible } from "./admin-chatbot-arguments.js?v=14-reply-pool";
+import { normalizeCommandArgumentPolicy, argumentPolicyTemplateCompatible, normalizeChatbotReplyPool } from "./admin-chatbot-arguments.js?v=15-portable-v4";
 
 export const MAX_CHATBOT_IMPORT_BYTES = 65536;
 const MAX_COMMANDS = 200;
@@ -316,7 +316,7 @@ export function previewChatbotCommandImport(source, text, draft) {
  * fields are not copied. All additions are disabled and require separate
  * normal save/activation; server compiler remains authoritative. */
 const PORTABLE_FORMAT = "sanci-chatbot-portable";
-const PORTABLE_VERSIONS = [1,2,3];
+const PORTABLE_VERSIONS = [1,2,3,4];
 const PORTABLE_COMMAND_KEYS = ["trigger","aliases","category","tags","availability","roles","globalCooldownSeconds","userCooldownSeconds","replyMode","template","locale"];
 const PORTABLE_ROLES = ["viewer","owner","moderator","subscriber","vip","founder"];
 const PORTABLE_MOD_ROLES = ["broadcaster","moderator","subscriber","vip","regular"];
@@ -354,7 +354,7 @@ function pTemplate(value,variables,limit=24){
   return staticSize<=500?{text,names}:null;
 }
 function pCommand(raw,prefix,source,version){
-  const keys=version>=2?[...PORTABLE_COMMAND_KEYS,"argumentPolicy"]:PORTABLE_COMMAND_KEYS;
+  const keys=version>=4?[...PORTABLE_COMMAND_KEYS,"argumentPolicy","replyPool"]:version>=2?[...PORTABLE_COMMAND_KEYS,"argumentPolicy"]:PORTABLE_COMMAND_KEYS;
   if(source?!pOwn(raw,[...keys,"id","enabled","pointsCost","actionRef","publicListed"]):!pExact(raw,keys))return null;
   if(source&&(typeof raw.id!=="string"||!SAFE_ID.test(raw.id)||raw.enabled!==undefined&&typeof raw.enabled!=="boolean"||raw.pointsCost!==undefined&&raw.pointsCost!==0||raw.actionRef!=null||raw.publicListed!==undefined&&typeof raw.publicListed!=="boolean"))return null;
   const trigger=token(raw.trigger,prefix),aliases=raw.aliases===undefined?[]:Array.isArray(raw.aliases)&&raw.aliases.length<=10?raw.aliases.map(t=>token(t,prefix)):null;
@@ -378,7 +378,15 @@ function pCommand(raw,prefix,source,version){
     if(!argumentPolicy||!argumentPolicyTemplateCompatible(argumentPolicy,template.names)||
        argumentPolicy.fields.some(f=>f.kind==="choice"&&f.values.some(v=>!pText(v,1,40))))return null;
   }
-  return {trigger,aliases,category,tags:cleanTags,availability,roles:{anyOf,allOf,noneOf,ownerBypass:role.ownerBypass===true},globalCooldownSeconds,userCooldownSeconds,replyMode,template:template.text,locale,...(version>=2?{argumentPolicy}:{})};
+  // V4 explicitly distinguishes no fixed pool (null) from bounded literal
+  // owner content. A malformed source or imported pool must not downgrade
+  // into an argument-based random choice.
+  let replyPool=null;
+  if(version>=4&&own(raw,"replyPool")&&(source||raw.replyPool!==null)){
+    replyPool=normalizeChatbotReplyPool(raw.replyPool);
+    if(!replyPool||raw.template!=="{{random.choice}}"||argumentPolicy!==null||raw.publicListed===true)return null;
+  }
+  return {trigger,aliases,category,tags:cleanTags,availability,roles:{anyOf,allOf,noneOf,ownerBypass:role.ownerBypass===true},globalCooldownSeconds,userCooldownSeconds,replyMode,template:template.text,locale,...(version>=2?{argumentPolicy}:{}),...(version>=4?{replyPool}:{})};
 }
 function pSchedule(v,source){
   if(!record(v))return null;
@@ -390,7 +398,7 @@ function pSchedule(v,source){
   return null;
 }
 function pTimerCommand(c,live){
-  return c&&c.argumentPolicy==null&&!c.roles.anyOf.length&&!c.roles.allOf.length&&!c.roles.noneOf.length&&!c.roles.ownerBypass&&c.replyMode==="chat"&&c.globalCooldownSeconds===0&&c.userCooldownSeconds===0&&
+  return c&&c.argumentPolicy==null&&c.replyPool==null&&!c.roles.anyOf.length&&!c.roles.allOf.length&&!c.roles.noneOf.length&&!c.roles.ownerBypass&&c.replyMode==="chat"&&c.globalCooldownSeconds===0&&c.userCooldownSeconds===0&&
     (c.availability==="always"||live===(c.availability==="live"?"live-only":"offline-only"))&&!!pTemplate(c.template,new Set());
 }
 function pTimer(raw,commands,source){
@@ -530,8 +538,8 @@ function pCommands(input,prefix,source,occupied,rows,version){
   const commands=[];
   projected.forEach((v,i)=>{
     const label=v?v.trigger:"",collision=v&&([v.trigger,...v.aliases].some(n=>seen.get(n)!==1||occupied.has(n))||source&&ids.get(input[i].id)!==1);
-    if(!v||collision){rows.push(pRow("commands",i,false,collision?PORTABLE_COLLISION:record(input[i])&&compoundToken(input[i].trigger,prefix)?"Az alparancs V1–V3 csomagban nem hordozható; kézzel kell létrehozni.":record(input[i])&&own(input[i],"replyPool")?"A rögzített válaszlista V1–V3 csomagban nem hordozható; kézzel kell létrehozni.":version===1&&record(input[i])&&own(input[i],"argumentPolicy")?"Nem hordozható a V1-ben: a típusos paraméterfeltételhez V2-csomag szükséges.":PORTABLE_SKIP,label));return;}
-    commands.push({row:v,index:i,sourceId:source?input[i].id:v.trigger});rows.push(pRow("commands",i,true,v.argumentPolicy?"Átvihető; a típusos paraméterfeltétel megmarad.":"Átvihető",label));
+    if(!v||collision){rows.push(pRow("commands",i,false,collision?PORTABLE_COLLISION:record(input[i])&&compoundToken(input[i].trigger,prefix)?"Az alparancs V1–V4 csomagban nem hordozható; kézzel kell létrehozni.":version<4&&record(input[i])&&own(input[i],"replyPool")?"A rögzített válaszlistához V4-csomag szükséges.":version===1&&record(input[i])&&own(input[i],"argumentPolicy")?"Nem hordozható a V1-ben: a típusos paraméterfeltételhez V2-csomag szükséges.":PORTABLE_SKIP,label));return;}
+    commands.push({row:v,index:i,sourceId:source?input[i].id:v.trigger});rows.push(pRow("commands",i,true,v.replyPool?"Átvihető; "+v.replyPool.length+" rögzített saját válasz megmarad.":v.argumentPolicy?"Átvihető; a típusos paraméterfeltétel megmarad.":"Átvihető",label));
   });
   return commands;
 }
@@ -540,11 +548,12 @@ function pCommands(input,prefix,source,occupied,rows,version){
 export function chatbotPortableExportVersion(draft){
   // Remain interoperable with old V1 consumers when no typed contract exists.
   // Never downgrade a typed (including malformed) source record by choosing V1.
+  if(Array.isArray(draft?.commands)&&draft.commands.some(c=>record(c)&&own(c,"replyPool")))return 4;
   if(Array.isArray(draft?.flows)&&draft.flows.some(f=>!pFaq(f,true)&&pFlow(f,true)))return 3;
   return Array.isArray(draft?.commands)&&draft.commands.some(c=>record(c)&&own(c,"argumentPolicy"))?2:1;
 }
 export function createChatbotPortableBundle(draft,options={version:1}){
-  if(!options||typeof options!=="object"||Array.isArray(options)||Object.keys(options).length!==1||!own(options,"version")||!PORTABLE_VERSIONS.includes(options.version))return failure("INVALID_PORTABLE_VERSION","Csak az 1-es, 2-es és 3-as csomagverzió támogatott.");
+  if(!options||typeof options!=="object"||Array.isArray(options)||Object.keys(options).length!==1||!own(options,"version")||!PORTABLE_VERSIONS.includes(options.version))return failure("INVALID_PORTABLE_VERSION","Csak az 1-es, 2-es, 3-as és 4-es csomagverzió támogatott.");
   const version=options.version;
   if(!portableDraftShape(draft))return failure("INVALID_DRAFT","A helyi piszkozat szerkezete nem ellenőrizhető.");
   const rows=[],commands=pCommands(draft.commands,draft.prefix,true,new Set(),rows,version),byId=new Map(commands.map(c=>[c.sourceId,c.row]));
@@ -556,7 +565,7 @@ export function createChatbotPortableBundle(draft,options={version:1}){
     if(k)keywordCount.set(k,(keywordCount.get(k)??0)+1);
     if(record(f)&&typeof f.id==="string")sourceFlowIds.set(f.id,(sourceFlowIds.get(f.id)??0)+1);
   }
-  if(version===3){
+  if(version>=3){
     // V3 keeps literal and conditional keywords in ONE ordered sequence:
     // separating the two would silently reorder first-match precedence.
     draft.flows.forEach((f,i)=>{
@@ -572,7 +581,7 @@ export function createChatbotPortableBundle(draft,options={version:1}){
     });
   }
   draft.moderation.rules.forEach((v,i)=>{const row=pRule(v,true);rows.push(pRow("rules",i,!!row,row?"Átvihető; kizárólag figyelmeztető szabály.":PORTABLE_SKIP,row?.kind??""));if(row)rules.push(row);});
-  const bundle={format:PORTABLE_FORMAT,version,prefix:draft.prefix,commands:commands.map(c=>c.row),timers,...(version===3?{flows}:{faqs}),rules};
+  const bundle={format:PORTABLE_FORMAT,version,prefix:draft.prefix,commands:commands.map(c=>c.row),timers,...(version>=3?{flows}:{faqs}),rules};
   const text=JSON.stringify(bundle);if(new TextEncoder().encode(text).byteLength>MAX_CHATBOT_IMPORT_BYTES)return failure("FILE_TOO_LARGE","A hordozható csomag meghaladja a 64 KiB-os korlátot.");
   return {ok:true,version,bundle,text,rows,counts:portableResult(rows)};
 }
@@ -583,8 +592,8 @@ function pId(base,ids){let id=base,n=2;while(ids.has(id))id=base+"-"+n++;ids.add
 export function previewChatbotPortableImport(text,draft,now=Date.now()){
   if(typeof text!=="string"||text.length>MAX_CHATBOT_IMPORT_BYTES||new TextEncoder().encode(text).byteLength>MAX_CHATBOT_IMPORT_BYTES)return failure("FILE_TOO_LARGE","Legfeljebb 64 KiB méretű JSON-csomag használható.");
   let bundle;try{bundle=JSON.parse(text.replace(/^\uFEFF/u,""));}catch{return failure("INVALID_JSON","Érvénytelen JSON-csomag.");}
-  const v3=record(bundle)&&bundle.version===3,limits=v3?{commands:200,timers:30,flows:WORKSPACE_FLOW_LIMIT,rules:32}:PORTABLE_LIMITS;
-  if(!pExact(bundle,["format","version","prefix",...Object.keys(limits)])||bundle.format!==PORTABLE_FORMAT||!PORTABLE_VERSIONS.includes(bundle.version)||typeof bundle.prefix!=="string"||!PREFIX.test(bundle.prefix)||Object.entries(limits).some(([k,max])=>!Array.isArray(bundle[k])||bundle[k].length>max))return failure("INVALID_PORTABLE_BUNDLE","Csak az 1-es, 2-es és 3-as verziójú, hordozható SANCI-csomag támogatott; a régi teljes konfiguráció nem importálható automatikus cserével.");
+  const v3=record(bundle)&&(bundle.version===3||bundle.version===4),limits=v3?{commands:200,timers:30,flows:WORKSPACE_FLOW_LIMIT,rules:32}:PORTABLE_LIMITS;
+  if(!pExact(bundle,["format","version","prefix",...Object.keys(limits)])||bundle.format!==PORTABLE_FORMAT||!PORTABLE_VERSIONS.includes(bundle.version)||typeof bundle.prefix!=="string"||!PREFIX.test(bundle.prefix)||Object.entries(limits).some(([k,max])=>!Array.isArray(bundle[k])||bundle[k].length>max))return failure("INVALID_PORTABLE_BUNDLE","Csak az 1-es, 2-es, 3-as és 4-es verziójú, hordozható SANCI-csomag támogatott; a régi teljes konfiguráció nem importálható automatikus cserével.");
   if(!portableDraftShape(draft)||!pTime(now))return failure("INVALID_DRAFT","A célpiszkozat szerkezete vagy ideje nem ellenőrizhető.");
   if(bundle.prefix!==draft.prefix)return failure("PREFIX_MISMATCH","A csomag és a célpiszkozat parancselőtagja eltér. Nem módosítjuk automatikusan.");
   const occupied=new Set(),commandIds=new Set(),timerIds=new Set(),flowIds=new Set(),ruleIds=new Set(),familyRoots=new Set(),compoundNames=new Set();
@@ -607,14 +616,14 @@ export function previewChatbotPortableImport(text,draft,now=Date.now()){
   const capacity=(kind,old,limit,value)=>old.length+additions[kind].length<limit&&projectedLength+JSON.stringify(value).length+256<=MAX_PROJECTED_DRAFT_CHARS;
   const append=(kind,v)=>{additions[kind].push(v);projectedLength+=JSON.stringify(v).length+256;};
   for(const c of pCommands(bundle.commands,bundle.prefix,false,occupied,rows,bundle.version)){
-    const {argumentPolicy,...fields}=c.row;
-    const cmd={id:pId("portable-command-"+c.row.trigger,commandIds),...fields,...(argumentPolicy?{argumentPolicy}:{}),enabled:false,pointsCost:0,actionRef:null};
+    const {argumentPolicy,replyPool,...fields}=c.row;
+    const cmd={id:pId("portable-command-"+c.row.trigger,commandIds),...fields,...(argumentPolicy?{argumentPolicy}:{}),...(replyPool?{replyPool}:{}),enabled:false,pointsCost:0,actionRef:null};
     if(!capacity("commands",draft.commands,200,cmd)){const row=rows.find(r=>r.kind==="commands"&&r.index===c.index);row.status="skipped";row.reason=REASONS.capacity;continue;}
     append("commands",cmd);byTrigger.set(c.row.trigger,{...c.row,id:cmd.id});
   }
   // Existing timers with portable equivalent content are not duplicated by
   // repeated imports. Compare shapes without source IDs or interval anchor.
-  const targetCommands=new Map(draft.commands.flatMap(c=>{const row=pCommand(c,draft.prefix,true,2);return row?[[c.id,row]]:[];}));
+  const targetCommands=new Map(draft.commands.flatMap(c=>{const row=pCommand(c,draft.prefix,true,4);return row?[[c.id,row]]:[];}));
   const timerSignatures=new Set(draft.timers.flatMap(t=>{const row=pTimer(t,targetCommands,true);return row?[JSON.stringify(row)]:[];}));
   bundle.timers.forEach((v,i)=>{
     const row=pTimer(v,byTrigger,false);if(!row){rows.push(pRow("timers",i,false,PORTABLE_DEPENDENCY));return;}
