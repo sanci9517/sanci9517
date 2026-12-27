@@ -59,6 +59,7 @@ import {readPointDropOverlay} from "./core/community-point-drop-runtime";
 import {publicPointDropRoute} from "./routes/public/point-drop";
 import {purgeExpiredViewerSessions} from "./core/twitch-viewer-session";
 import {viewerAuthRoute,viewerAuthCallback,VIEWER_CALLBACK_PATH} from "./routes/public/viewer-auth";
+import {viewerRedeemGrantAdminRoute,VIEWER_REDEEM_ADMIN_PATH} from "./routes/admin/viewer-redeem";
 import {viewerHistoryAdminRoute,VIEWER_HISTORY_ADMIN_PATH} from "./routes/admin/viewer-history";
 import {viewerGrantAdminRoute,VIEWER_GRANT_ADMIN_PATH} from "./routes/admin/viewer-auth";
 import {rewardWebPublicRoute} from "./routes/public/reward-web";
@@ -178,7 +179,7 @@ export default {
     if (pathname === "/api/public/chatbot-commands/v1" || pathname === "/chatbot/commands") return publicChatbotCommands(request,env,siteId);
     if(pathname==="/api/public/point-drop/v1"||pathname==="/community/point-drop")return publicPointDropRoute(request,env,siteId);
     if(pathname===VIEWER_CALLBACK_PATH)return viewerAuthCallback(request,env);
-    if(["/api/public/viewer/twitch/start","/api/public/viewer/twitch/session","/api/public/viewer/twitch/logout","/api/public/viewer/twitch/rewards"].includes(pathname))return viewerAuthRoute(request,env,siteId);
+    if(["/api/public/viewer/twitch/start","/api/public/viewer/twitch/session","/api/public/viewer/twitch/logout","/api/public/viewer/twitch/rewards","/api/public/viewer/twitch/redeem"].includes(pathname))return viewerAuthRoute(request,env,siteId);
     if(pathname==="/api/public/reward-shop/v1"||pathname==="/community/rewards")return rewardWebPublicRoute(request,env,siteId);
     if(pathname.startsWith("/api/public/reward-shop/v1/cover/"))return rewardWebPublicRoute(request,env,siteId);
     if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined);
@@ -243,6 +244,7 @@ export default {
     if(pathname===POINT_DROP_SESSION_ADMIN_PATH)return communityPointDropSessionRoute(request,env,siteId);
     if(pathname===POINT_DROP_CHAT_CONTROL_ADMIN_PATH)return communityPointDropChatControlRoute(request,env,siteId);
     if(pathname===REWARD_WEB_ADMIN_PATH)return communityRewardWebRoute(request,env,siteId);
+    if(pathname===VIEWER_REDEEM_ADMIN_PATH)return viewerRedeemGrantAdminRoute(request,env,siteId);
     if(pathname===VIEWER_HISTORY_ADMIN_PATH)return viewerHistoryAdminRoute(request,env,siteId);
     if(pathname===VIEWER_GRANT_ADMIN_PATH)return viewerGrantAdminRoute(request,env,siteId);
     if(pathname===REWARD_COVER_ADMIN_PATH)return communityRewardCoverRoute(request,env,siteId);

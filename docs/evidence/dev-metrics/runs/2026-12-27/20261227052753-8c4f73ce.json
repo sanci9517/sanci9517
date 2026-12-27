@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227052753-8c4f73ce",
+  "task": "BR09-web-redeem-final-validation",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T05:27:53.503Z",
+  "finished_at": "2026-12-27T05:38:37.802Z",
+  "wall_seconds": 644,
+  "paused_seconds": 0,
+  "measured_seconds": 644,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR09 separately consented web reward redemption; exact full local validation PASS",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-viewer-web-redemption-draft.md"
+  ],
+  "checks": "backend 886; Helix 288; extra 38; WEB013 170; Chromium 210; isolated Workerd 57; TypeScript; dry-run; plan22; trace396; migration safety",
+  "started_revision": "e116a774dc6a9f1040abba2372cf2bd3ff841524",
+  "finished_revision": "3fb305623f0db1847a259eac3a7a69b5db42eba1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

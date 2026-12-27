@@ -52,3 +52,19 @@ test('private own reward history is separate from the public catalogue; inert te
  await page.clock.runFor(60100);assert.equal(await page.locator('[data-viewer-history]').isVisible(),false);assert.equal(await page.locator('[data-viewer-items]').textContent(),'');assert.equal(calls.length,1);
  authorized=false;await page.getByRole('button',{name:'Saját pontjaim'}).click();await page.getByText('Nincs megerősített nézői munkamenet.',{exact:true}).waitFor();assert.equal(await page.locator('[data-viewer-history]').isVisible(),false);assert.equal(calls.length,2);
 });
+
+test('web redemption quote is visible only after private identity, confirmed once and retries same uncertain request ID',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||process.env.CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:375,height:812}}),origin='https://reward.test',prefix='/api/public/viewer/twitch/',api='/api/public/reward-shop/v1',key='a'.repeat(64),posts=[];
+ await page.route('**/*',async route=>{
+  const req=route.request(),u=new URL(req.url());assert.equal(u.origin,origin);
+  if(u.pathname==='/community/rewards')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<main data-reward-web-public data-api="${api}" data-cover-base="${api}/cover/"><aside data-viewer-login data-session="${prefix}session" data-rewards="${prefix}rewards" data-redeem="${prefix}redeem"><form data-viewer-start><button>Belépés Twitch-csel</button></form><button data-viewer-check>Saját pontjaim</button><form hidden data-viewer-logout><button>Kijelentkezés</button></form><p data-viewer-message role="status"></p><section hidden data-viewer-history><strong data-viewer-balance></strong><ul data-viewer-items></ul></section><div hidden data-viewer-redeem-preview><p data-redeem-summary></p><button data-redeem-confirm>Beváltás megerősítése</button><button data-redeem-cancel>Mégse</button></div><p data-redeem-result role="status"></p></aside><section data-catalogue-grid><article><h2>Own reward</h2><button hidden data-web-redeem data-reward-id="coffee" data-offer-key="${key}" data-cost="3" data-title="Own reward">Webes beváltás</button></article></section><p data-catalogue-status hidden></p></main>`});
+  if(u.pathname===prefix+'rewards')return route.fulfill({json:{ok:true,authenticated:true,balance:100,items:[]}});
+  if(u.pathname===prefix+'redeem'){posts.push(req.postDataJSON());return route.fulfill({status:posts.length===1?409:200,json:posts.length===1?{ok:false,code:'VIEWER_REDEEM_UNCONFIRMED'}:{ok:true,status:'already_reserved',rewardId:'coffee',cost:3}});}
+  return route.fulfill({status:404});
+ });
+ await page.goto(origin+'/community/rewards');await page.addScriptTag({content:script,type:'module'});const button=page.getByRole('button',{name:'Webes beváltás'});await button.waitFor();assert.equal(posts.length,0);
+ await button.click();assert.match(await page.locator('[data-redeem-summary]').textContent(),/Own reward.*3 virtuális pont/u);assert.equal(posts.length,0);await page.getByRole('button',{name:'Mégse'}).click();assert.equal(posts.length,0);
+ await button.click();await page.getByRole('button',{name:'Beváltás megerősítése'}).click();await page.getByText(/eredménye nem igazolható/u).waitFor();assert.equal(posts.length,1);assert.deepEqual(Object.keys(posts[0]).sort(),['confirm','offerKey','requestId','rewardId']);assert.equal(posts[0].confirm,true);
+ await page.getByRole('button',{name:'Saját pontjaim'}).click();await button.waitFor();await button.click();await page.getByRole('button',{name:'Beváltás megerősítése'}).click();await page.getByText('Ez a kérés már rögzítve volt.',{exact:true}).waitFor();assert.equal(posts.length,2);assert.equal(posts[0].requestId,posts[1].requestId);
+});

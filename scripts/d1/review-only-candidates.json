@@ -83,5 +83,10 @@
     "name": "0098_twitch_viewer_private_history_grants.sql",
     "path": "scripts/pending/0098_twitch_viewer_private_history_grants.sql",
     "sha256": "83293c04d212eaf8c362d49e1a37e95cb45bf3f0bdc80448109f9673979c68c4"
+  },
+  {
+    "name": "0099_twitch_viewer_web_reward_redemption.sql",
+    "path": "scripts/pending/0099_twitch_viewer_web_reward_redemption.sql",
+    "sha256": "e093f3ceaf6c96de7de0574ec3ca56f8bcba7a711873be3442e66a2804188f0e"
   }
 ]

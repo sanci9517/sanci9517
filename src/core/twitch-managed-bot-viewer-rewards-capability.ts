@@ -14,7 +14,11 @@ export async function managedViewerRewardsReady(env:ManagedViewerRewardFlags&Man
  try{
   const row=await env.DB.prepare(`SELECT 1 AS ready WHERE EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='twitch_managed_chatbot_reward_claims')
    AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='view' AND name='twitch_managed_reward_eligible')
-   AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='chatbot_reward_reservation_guard_v2' AND instr(sql,'twitch_managed_reward_eligible')>0)
+   AND (EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='chatbot_reward_reservation_guard_v2' AND instr(sql,'twitch_managed_reward_eligible')>0)
+    OR (EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='chatbot_reward_reservation_guard_v3' AND instr(sql,'twitch_managed_reward_eligible')>0 AND instr(sql,'twitch_viewer_web_reward_eligible')>0)
+     AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='view' AND name='twitch_viewer_web_reward_eligible')
+     AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='twitch_viewer_web_reward_claims')
+     AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='twitch_viewer_web_reward_claim_apply')))
    AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='twitch_managed_reward_claim_apply')
    AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='chatbot_reward_reservation_guard')`).first();
   return !!row&&managedViewerRewardFlag(env);
