@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {measureStructureOverflow,findStructureGapBands,compareRenderedNodeGeometry,hasExplicitParityStyle,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS} from '../core/structure-diagnostics.js';
+import {measureStructureOverflow,measureCanvasBoundaryOverflow,findStructureGapBands,compareRenderedNodeGeometry,hasExplicitParityStyle,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS} from '../core/structure-diagnostics.js';
 import {listProperties} from '../core/property-registry.js';
 
 test('measures horizontal and vertical overflow independently with a one pixel tolerance',()=>{
@@ -19,6 +19,20 @@ test('accepts a bounded tolerance and ignores invalid elements and dimensions wi
   assert.deepEqual(measureStructureOverflow(null),[]);
   assert.deepEqual(measureStructureOverflow({clientWidth:NaN,scrollWidth:10,clientHeight:0,scrollHeight:2}),[]);
   assert.deepEqual(measureStructureOverflow({get clientWidth(){throw new Error('unreadable')}}),[]);
+});
+
+test('reports rendered node crossings at the active canvas boundary independently from inner overflow',()=>{
+  const box=(left,top,right,bottom)=>({getBoundingClientRect:()=>({left,top,right,bottom})});
+  const canvas=box(100,50,500,450);
+  assert.deepEqual(measureCanvasBoundaryOverflow(box(120,70,480,430),canvas),[]);
+  assert.deepEqual(measureCanvasBoundaryOverflow(box(98,70,502,430),canvas),['x']);
+  assert.deepEqual(measureCanvasBoundaryOverflow(box(120,48,480,452),canvas),['y']);
+  assert.deepEqual(measureCanvasBoundaryOverflow(box(98,48,502,452),canvas),['x','y']);
+  assert.deepEqual(measureCanvasBoundaryOverflow(box(99.5,50,500.5,450),canvas),[],'one CSS pixel of fractional edge noise is ignored');
+  assert.deepEqual(measureCanvasBoundaryOverflow(box(90,60,510,440),canvas,10),[]);
+  assert.deepEqual(measureCanvasBoundaryOverflow(null,canvas),[]);
+  assert.deepEqual(measureCanvasBoundaryOverflow(box(0,0,10,10),null),[]);
+  assert.deepEqual(measureCanvasBoundaryOverflow({getBoundingClientRect(){throw Error('unreadable')}},canvas),[]);
 });
 
 test('describes stacking contexts without treating static z-index as a context', async()=>{

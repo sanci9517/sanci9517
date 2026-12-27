@@ -37,7 +37,7 @@ import {textRevealPlan,playTextReveal} from './core/text-reveal.js?v=20261222-re
 import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261209-editor-qa-round2-v1&yts=L';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
-import {measureStructureOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS,hasExplicitParityStyle} from './core/structure-diagnostics.js?v=20261224-editor-d06-parity-style-catalog-v2';
+import {measureStructureOverflow,measureCanvasBoundaryOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS,hasExplicitParityStyle} from './core/structure-diagnostics.js?v=20261227-editor-d06-canvas-boundary-v1';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
@@ -2090,8 +2090,52 @@ function renderStructureGapOverlay(target,nodes){
 }
 
 let structureDiagnosticsFrame=0,pendingStructureDiagnosticsTarget=null;
-function clearStructureDiagnostics(target=canvas.querySelector('.page-canvas')){removeStructureGapOverlay(target);for(const node of target?.querySelectorAll('.node')||[]){delete node.dataset.xrayGapCount;delete node.dataset.xrayOverflow;delete node.dataset.xrayStackingContext;delete node.dataset.xrayStackingReason;node.dataset.xrayLabel=node.dataset.xrayBaseLabel||''}const status=$('#structureModeStatus');if(status&&canvas.dataset.structureMode!=='xray'){const message='A szerkezetnézet kikapcsolva.';if(status.textContent!==message)status.textContent=message}}
-function scheduleStructureDiagnostics(target=canvas.querySelector('.page-canvas')){pendingStructureDiagnosticsTarget=target;if(structureDiagnosticsFrame)return;structureDiagnosticsFrame=requestAnimationFrame(()=>{structureDiagnosticsFrame=0;const current=pendingStructureDiagnosticsTarget;pendingStructureDiagnosticsTarget=null;if(!current?.isConnected||!canvas.contains(current))return;if(canvas.dataset.structureMode!=='xray'){clearStructureDiagnostics(current);return}removeStructureGapOverlay(current);canvas.dataset.structureMeasuring='true';let overflowing=0,stackingContexts=0,gapCount=0;try{const nodes=[...current.querySelectorAll('.node')];for(const node of nodes){const parentDisplay=node.parentElement?getComputedStyle(node.parentElement).display:'block';const stacking=describeStackingContext(getComputedStyle(node),{isRoot:node.dataset.xrayRoot==='true',isFlexOrGridItem:['grid','flex','inline-grid','inline-flex'].includes(parentDisplay)});if(stacking.creates){node.dataset.xrayStackingContext='true';node.dataset.xrayStackingReason=stacking.summary;stackingContexts++}else{delete node.dataset.xrayStackingContext;delete node.dataset.xrayStackingReason}const baseLabel=node.dataset.xrayBaseLabel||'';const stackingLabel=stacking.creates?`${baseLabel} · SC: ${stacking.summary}`:baseLabel;const axes=measureStructureOverflow(node);if(axes.length){node.dataset.xrayOverflow=axes.join('');node.dataset.xrayLabel=`${stackingLabel} · Túlcsordulás ${axes.map(axis=>axis.toUpperCase()).join('+')}`;overflowing++}else{delete node.dataset.xrayOverflow;node.dataset.xrayLabel=stackingLabel}}gapCount=renderStructureGapOverlay(current,nodes)}finally{delete canvas.dataset.structureMeasuring}const status=$('#structureModeStatus');if(status){const message=overflowing?`Szerkezetnézet: ${stackingContexts} stacking context; ${overflowing} réteg túlcsordul; ${gapCount} mért elemköz; a jelölés az X és Y tengelyt mutatja. A mód csak erre a munkamenetre szól.`:`Szerkezetnézet bekapcsolva. ${stackingContexts} stacking context; ${gapCount} mért elemköz; nincs észlelt túlcsordulás. A mód csak erre a munkamenetre szól.`;if(status.textContent!==message)status.textContent=message}})}
+function clearStructureDiagnostics(target=canvas.querySelector('.page-canvas')){
+ removeStructureGapOverlay(target);
+ for(const node of target?.querySelectorAll('.node')||[]){
+  delete node.dataset.xrayGapCount;delete node.dataset.xrayOverflow;delete node.dataset.xrayBoundaryOverflow;
+  delete node.dataset.xrayStackingContext;delete node.dataset.xrayStackingReason;
+  node.dataset.xrayLabel=node.dataset.xrayBaseLabel||'';
+ }
+ const status=$('#structureModeStatus');
+ if(status&&canvas.dataset.structureMode!=='xray'){const message='A szerkezetnézet kikapcsolva.';if(status.textContent!==message)status.textContent=message}
+}
+function scheduleStructureDiagnostics(target=canvas.querySelector('.page-canvas')){
+ pendingStructureDiagnosticsTarget=target;if(structureDiagnosticsFrame)return;
+ structureDiagnosticsFrame=requestAnimationFrame(()=>{
+  structureDiagnosticsFrame=0;const current=pendingStructureDiagnosticsTarget;pendingStructureDiagnosticsTarget=null;
+  if(!current?.isConnected||!canvas.contains(current))return;
+  if(canvas.dataset.structureMode!=='xray'){clearStructureDiagnostics(current);return}
+  removeStructureGapOverlay(current);canvas.dataset.structureMeasuring='true';
+  let overflowing=0,boundaryOverflowing=0,stackingContexts=0,gapCount=0;
+  try{
+   const nodes=[...current.querySelectorAll('.node')];
+   for(const node of nodes){
+    const parentDisplay=node.parentElement?getComputedStyle(node.parentElement).display:'block';
+    const stacking=describeStackingContext(getComputedStyle(node),{isRoot:node.dataset.xrayRoot==='true',isFlexOrGridItem:['grid','flex','inline-grid','inline-flex'].includes(parentDisplay)});
+    if(stacking.creates){node.dataset.xrayStackingContext='true';node.dataset.xrayStackingReason=stacking.summary;stackingContexts++}
+    else{delete node.dataset.xrayStackingContext;delete node.dataset.xrayStackingReason}
+    const baseLabel=node.dataset.xrayBaseLabel||'',stackingLabel=stacking.creates?`${baseLabel} · SC: ${stacking.summary}`:baseLabel;
+    const axes=measureStructureOverflow(node),boundaryAxes=node.dataset.xrayRoot==='true'?[]:measureCanvasBoundaryOverflow(node,current);
+    if(axes.length){node.dataset.xrayOverflow=axes.join('');overflowing++}else delete node.dataset.xrayOverflow;
+    if(boundaryAxes.length){node.dataset.xrayBoundaryOverflow=boundaryAxes.join('');boundaryOverflowing++}else delete node.dataset.xrayBoundaryOverflow;
+    const labels=[stackingLabel];if(axes.length)labels.push(`Túlcsordulás ${axes.map(axis=>axis.toUpperCase()).join('+')}`);
+    if(boundaryAxes.length)labels.push(`Vászonhatáron túl ${boundaryAxes.map(axis=>axis.toUpperCase()).join('+')}`);
+    node.dataset.xrayLabel=labels.join(' · ');
+   }
+   gapCount=renderStructureGapOverlay(current,nodes);
+  }finally{delete canvas.dataset.structureMeasuring}
+  const status=$('#structureModeStatus');
+  if(status){
+   const details=[`${stackingContexts} stacking context`,`${gapCount} mért elemköz`];
+   if(overflowing)details.push(`${overflowing} réteg túlcsordul a saját tartalmán belül`);
+   if(boundaryOverflowing)details.push(`${boundaryOverflowing} réteg a vászonhatáron túl`);
+   else if(!overflowing)details.push('nincs észlelt túlcsordulás');
+   const message=`Szerkezetnézet: ${details.join('; ')}. A jelölés az X és Y tengelyt mutatja. A mód csak erre a munkamenetre szól.`;
+   if(status.textContent!==message)status.textContent=message;
+  }
+ });
+}
 
 function canvasViewportSession(editor){
  if(!editor||editor.persistence?.accountChanged)return null;

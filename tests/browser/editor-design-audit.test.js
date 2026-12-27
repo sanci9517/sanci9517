@@ -137,7 +137,7 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   const xray=page.getByRole('button',{name:'Szerkezetnézet, X-ray'});
   assert.equal(await xray.getAttribute('aria-pressed'),'false');
   const writesBeforeXray=writes.length,revisionBeforeXray=await page.locator('#revision').textContent();
-  await page.evaluate(({rootId,linkId,routeLinkId,overflowId})=>{const root=document.querySelector(`.node[data-node-id="${rootId}"]`);root.style.display='grid';root.style.gridTemplateColumns='48px minmax(0, 1fr)';root.style.columnGap='16px';root.style.rowGap='20px';root.style.alignContent='start';const link=document.querySelector(`.node[data-node-id="${linkId}"]`);link.style.position='relative';link.style.zIndex='7';link.style.width='48px';link.style.height='80px';link.style.margin='0';const routeLink=document.querySelector(`.node[data-node-id="${routeLinkId}"]`);routeLink.style.height='80px';routeLink.style.margin='0';const item=document.querySelector(`.node[data-node-id="${overflowId}"]`);item.style.position='static';item.style.zIndex='4';item.style.width='48px';item.style.height='80px';item.style.minWidth='0';item.style.margin='0';const content=document.createElement('span');content.textContent='A long unbroken string that must overflow the node';content.style.whiteSpace='nowrap';item.append(content)}, {rootId:model.rootId,linkId:link.id,routeLinkId:routeLink.id,overflowId:overflowProbe.id});
+  await page.evaluate(({rootId,linkId,routeLinkId,overflowId})=>{const root=document.querySelector(`.node[data-node-id="${rootId}"]`);root.style.display='grid';root.style.gridTemplateColumns='48px minmax(0, 1fr)';root.style.columnGap='16px';root.style.rowGap='20px';root.style.alignContent='start';const link=document.querySelector(`.node[data-node-id="${linkId}"]`);link.style.position='relative';link.style.zIndex='7';link.style.width='48px';link.style.height='80px';link.style.margin='0';const routeLink=document.querySelector(`.node[data-node-id="${routeLinkId}"]`);routeLink.style.height='80px';routeLink.style.margin='0';const item=document.querySelector(`.node[data-node-id="${overflowId}"]`);item.style.position='static';item.style.zIndex='4';item.style.width='48px';item.style.height='80px';item.style.minWidth='0';item.style.margin='0';const content=document.createElement('span');content.textContent='A long unbroken string that must overflow the node';content.style.whiteSpace='nowrap';item.append(content);const probe=document.createElement('div');probe.className='node';probe.dataset.nodeId='viewport-overflow-probe';probe.style.cssText='position:absolute;left:1500px;top:0;width:24px;height:24px';document.querySelector('.page-canvas').append(probe)}, {rootId:model.rootId,linkId:link.id,routeLinkId:routeLink.id,overflowId:overflowProbe.id});
   await xray.click();
   assert.equal(await xray.getAttribute('aria-pressed'),'true');
   await page.waitForFunction(()=>/\d+ réteg túlcsordul/.test(document.querySelector('#structureModeStatus')?.textContent||''));
@@ -146,6 +146,10 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   await overflowMarker.waitFor({state:'attached'});
   assert.equal(await overflowMarker.getAttribute('data-xray-overflow'),'x','the diagnostic reports the overflowing horizontal axis');
   assert.match(await overflowMarker.getAttribute('data-xray-label'),/Túlcsordulás X/);
+  const boundaryMarker=page.locator('.node[data-node-id="viewport-overflow-probe"]');
+  assert.equal(await boundaryMarker.getAttribute('data-xray-boundary-overflow'),'x','the diagnostic separately reports a rendered node crossing the active viewport boundary');
+  assert.match(await boundaryMarker.getAttribute('data-xray-label'),/Vászonhatáron túl X/);
+  assert.match(await page.locator('#structureModeStatus').textContent(),/1 réteg a vászonhatáron túl/,'the live status counts boundary overflow separately from inner content overflow');
   assert.match(await node.getAttribute('data-xray-stacking-reason'),/z-index: 7/,'positioned z-index contexts are identified');
   assert.match(await overflowNode.getAttribute('data-xray-stacking-reason'),/flex\/grid item z-index: 4/,'grid item z-index contexts are identified independently');
   assert.match(await page.locator('#structureModeStatus').textContent(),/3 stacking context/,'the accessible live status counts the root and both diagnosed contexts');
@@ -177,6 +181,7 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   assert.equal(await rootNode.getAttribute('data-xray-gap-count'),null);
   assert.equal(await node.getAttribute('data-xray-stacking-context'),null,'turning X-ray off clears editor-only stacking markers');
   assert.equal(await node.getAttribute('data-xray-stacking-reason'),null);
+  assert.equal(await boundaryMarker.getAttribute('data-xray-boundary-overflow'),null,'turning X-ray off clears transient boundary markers');
   assert.doesNotMatch(await node.getAttribute('data-xray-label')||'',/SC:/,'the stored overlay label returns to its original value');
   assert.equal(await page.locator('#canvas').getAttribute('data-structure-mode'),null);
   await page.setViewportSize({width:375,height:800});

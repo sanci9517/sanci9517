@@ -19,6 +19,28 @@ export function measureStructureOverflow(element, tolerance = 1) {
   }
 }
 
+/** Read-only measurement of a rendered node crossing the active Canvas bounds. */
+export function measureCanvasBoundaryOverflow(element, canvas, tolerance = 1) {
+  if (!element || !canvas || (typeof element !== 'object' && typeof element !== 'function') ||
+      (typeof canvas !== 'object' && typeof canvas !== 'function')) return [];
+  const allowedTolerance = Number.isFinite(tolerance)
+    ? Math.min(100, Math.max(0, tolerance))
+    : 1;
+  try {
+    const nodeRect = element.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    const values = [nodeRect.left, nodeRect.right, nodeRect.top, nodeRect.bottom,
+      canvasRect.left, canvasRect.right, canvasRect.top, canvasRect.bottom];
+    if (!values.every(Number.isFinite)) return [];
+    const axes = [];
+    if (nodeRect.left < canvasRect.left - allowedTolerance || nodeRect.right > canvasRect.right + allowedTolerance) axes.push('x');
+    if (nodeRect.top < canvasRect.top - allowedTolerance || nodeRect.bottom > canvasRect.bottom + allowedTolerance) axes.push('y');
+    return axes;
+  } catch {
+    return [];
+  }
+}
+
 
 /**
  * Read-only description of CSS stacking contexts for the Editor X-ray overlay.
