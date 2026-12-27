@@ -16,7 +16,7 @@ async function browserFixture(t) {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ["--no-sandbox"] });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 320, height: 200 }, reducedMotion: "reduce" });
-  const errors = [], calls = [], others = [], mediaCalls = [], reportCalls=[],ttsClaimCalls=[];
+  const errors = [], calls = [], others = [], mediaCalls = [], reportCalls=[],ttsClaimCalls=[],testReceiptCalls=[];
   page.on("pageerror", e => errors.push(e.message));
   // Chromium is real; hardware output, OBS CEF and local speech availability are
   // intentionally mocked. This proves browser orchestration, not audible OBS.
@@ -48,6 +48,7 @@ async function browserFixture(t) {
       return route.fulfill(await handle(calls.length));
     }
     if(url.pathname==="/api/public/chatbot-overlay-tts-claim"){ttsClaimCalls.push({url:req.url(),headers:req.headers(),method:req.method(),body:req.postDataJSON()});return route.fulfill(await ttsHandle(ttsClaimCalls.length));}
+    if(url.pathname==="/api/public/chatbot-overlay-test-receipt"){testReceiptCalls.push({url:req.url(),headers:req.headers(),method:req.method(),body:req.postDataJSON()});return route.fulfill({status:204});}
     if(url.pathname==="/api/public/chatbot-overlay-media-report"){reportCalls.push({url:req.url(),headers:req.headers(),method:req.method(),body:req.postDataJSON()});return route.fulfill({status:204});}
     if(url.pathname==="/api/public/chatbot-overlay-media"){mediaCalls.push({url:req.url(),headers:req.headers(),method:req.method()});return route.fulfill(await mediaHandle(mediaCalls.length));}
     const filename = url.pathname === "/overlay/chatbot" ? "chatbot-overlay.html" : url.pathname.slice(1);
@@ -56,7 +57,7 @@ async function browserFixture(t) {
       headers: filename.endsWith(".html") ? { "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; frame-ancestors 'none'" } : {} });
   });
   const navigate = suffix => page.goto(origin + "/overlay/chatbot" + (suffix ?? "#" + token));
-  return { page, errors, calls, others, mediaCalls,reportCalls,ttsClaimCalls,navigate, respond: fn => { handle = fn; },respondMedia:fn=>{mediaHandle=fn;},respondTts:fn=>{ttsHandle=fn;} };
+  return { page, errors, calls, others, mediaCalls,reportCalls,ttsClaimCalls,testReceiptCalls,navigate, respond: fn => { handle = fn; },respondMedia:fn=>{mediaHandle=fn;},respondTts:fn=>{ttsHandle=fn;} };
 }
 const voiceHint=(grantId,locale,name)=>({voiceLocale:locale,voiceMatch:name?createHash("sha256").update(JSON.stringify(["tts-voice-v1",grantId,locale,name])).digest("hex"):null});
 const event = (kind, occurredAtMs, expiresAtMs, details) => ({ id: randomUUID(), kind, occurredAtMs, expiresAtMs, ...(details ? { details } : {}) });
@@ -421,11 +422,20 @@ test("OBS manual subathon uses only sampled time projection, local decay, pause 
 });
 
 test("managed OBS test is a separate silent synthetic signal, no fake provider detail, real event prioritized, reload dedup", async t=>{
- const {page,errors,navigate,respond}=await browserFixture(t);const now=Date.now();await page.clock.install({time:new Date(now)});
+ const {page,errors,navigate,respond,testReceiptCalls}=await browserFixture(t);const now=Date.now();await page.clock.install({time:new Date(now)});
  const testSignal=event("managed-test",now-100,now-100+60000),real=event("follow",now-50,now+60000),fake=event("managed-test",now-200,now-200+60000,{text:"Paid viewer",amount:10});
  respond(async()=>({status:200,json:payload([testSignal,real,fake],config)}));
  await navigate();await page.locator("#alert").waitFor({state:"visible"});assert.equal(await page.locator("#message").textContent(),"Új követés!");
  await page.clock.runFor(3100);assert.equal(await page.locator("#message").textContent(),"TESZT – OBS jelzés");assert.equal(await page.locator("#detail").isVisible(),false);assert.equal(await page.locator("#amount").isVisible(),false);
  await page.clock.runFor(600);assert.equal((await page.evaluate(()=>window.__speech)).length,1);assert.deepEqual(await page.evaluate(()=>window.__chimes),[660,880]);
- await page.clock.runFor(3000);assert.equal(await page.locator("#alert").isVisible(),false);await page.reload();await page.clock.runFor(300);assert.equal(await page.locator("#alert").isVisible(),false);assert.deepEqual(errors,[]);
+ await page.clock.runFor(3000);assert.equal(await page.locator("#alert").isVisible(),false);await page.reload();await page.clock.runFor(300);assert.equal(await page.locator("#alert").isVisible(),false);assert.deepEqual(errors,[]);assert.deepEqual(testReceiptCalls,[]);
+});
+
+test("only a visible advertised synthetic browser test reports one display, no retry after reload and no real alert receipt",async t=>{
+ const {page,errors,navigate,respond,testReceiptCalls}=await browserFixture(t);const now=Date.now();await page.clock.install({time:new Date(now)});
+ const testSignal={...event("managed-test",now-100,now-100+60000),displayReceipt:true},real={...event("follow",now-50,now+60000),displayReceipt:true};
+ respond(async()=>({status:200,json:payload([testSignal,real],config)}));await navigate();await page.locator("#alert").waitFor({state:"visible"});assert.equal(await page.locator("#message").textContent(),"Új követés!");await page.clock.runFor(2500);assert.deepEqual(testReceiptCalls,[]);
+ await page.clock.runFor(700);assert.equal(await page.locator("#message").textContent(),"TESZT – OBS jelzés");await page.clock.runFor(100);
+ assert.equal(testReceiptCalls.length,1);assert.equal(testReceiptCalls[0].method,"POST");assert.equal(testReceiptCalls[0].headers.authorization,"Bearer "+token);assert.deepEqual(testReceiptCalls[0].body,{eventId:testSignal.id});assert.ok(!testReceiptCalls[0].headers.cookie);
+ await page.clock.runFor(7000);await page.reload();await page.clock.runFor(4000);assert.equal(testReceiptCalls.length,1);assert.deepEqual(errors,[]);
 });

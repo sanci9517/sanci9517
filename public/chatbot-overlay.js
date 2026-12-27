@@ -61,7 +61,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
         !integer(value.occurredAtMs, 0, now) || !integer(value.expiresAtMs, now + 1, now + MAX_TTL) ||
         !integer(value.expiresAtMs - value.occurredAtMs, 1000, MAX_TTL)) return null;
     if(value.kind==="managed-test"&&(Object.hasOwn(value,"details")||value.expiresAtMs-value.occurredAtMs!==60000))return null;
-    return { id: value.id, kind: value.kind, occurredAtMs: value.occurredAtMs, expiresAtMs: value.expiresAtMs, details: normalizeDetails(value.details) };
+    return { id: value.id, kind: value.kind, occurredAtMs: value.occurredAtMs, expiresAtMs: value.expiresAtMs, details: normalizeDetails(value.details),displayReceipt:value.kind==="managed-test"&&value.displayReceipt===true };
   }
   function pruneSeen(now) {
     for (const [id, expiry] of seen) if (expiry <= now) seen.delete(id);
@@ -152,6 +152,17 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     alert.hidden = true; message.textContent = ""; detail.textContent = ""; amount.textContent = "";
     detail.hidden = true; amount.hidden = true; active = null;
   }
+  function reportTestDisplay(event){
+    // Report only a typed synthetic event after two visible render frames.
+    // A report is an authenticated browser observation, not proof of hardware
+    // output or viewer visibility. No retry or reporting of real events.
+    if(!event.displayReceipt||event.kind!=="managed-test"||typeof requestAnimationFrame!=="function")return;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(stopped||document.hidden||active?.id!==event.id||alert.hidden||event.expiresAtMs<=Date.now()||alert.getClientRects().length===0)return;
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),3000);
+      void fetch("/api/public/chatbot-overlay-test-receipt",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({eventId:event.id}),credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",redirect:"error",signal:controller.signal}).catch(()=>undefined).finally(()=>clearTimeout(timeout));
+    }));
+  }
   function playNext() {
     if (stopped || active) return;
     const now = Date.now();
@@ -168,7 +179,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
       amount.textContent = event.details?.amount === undefined ? "" : new Intl.NumberFormat(settings.locale).format(event.details.amount);
       amount.hidden = event.details?.amount === undefined;
       // All typed display fields use textContent, never markup.
-      alert.hidden = false;showAppearance();
+      alert.hidden = false;showAppearance();if(testOnly)reportTestDisplay(event);
       if (!testOnly && !settings.muted && settings.volume > 0) {
         if (settings.sound === "chime") void playChime(event);
         if (settings.tts) speechTimer = setTimeout(() => speak(event, label), settings.sound === "chime" ? 350 : 0);

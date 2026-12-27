@@ -1544,3 +1544,11 @@ test('managed OBS silent test exact staged tenant boundary and unrelated flags c
  for(const f of ['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY'])assert.equal(tenantAdministrationAllowed({...on,[f]:'disabled'},'site-a',path,'POST'),false);
  for(const method of ['PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(on,'site-a',path,method),false);
 });
+
+test('managed OBS display-receipt admin only exact read route, no admin write',async t=>{
+ const {env}=await fixture(t);env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY='enabled';
+ const path='/api/admin/chatbot/managed-obs-test-receipt';assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET'),true);
+ assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET',false,new URLSearchParams('siteId=site-b')),false);
+ for(const method of ['POST','PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(env,'site-a',path,method),false);
+ for(const f of ['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY'])assert.equal(tenantAdministrationAllowed({...env,[f]:'disabled'},'site-a',path,'GET'),false);
+});

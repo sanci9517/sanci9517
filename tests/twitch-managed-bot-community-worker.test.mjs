@@ -1081,3 +1081,42 @@ test('BR13 silent OBS test independent readiness disabled despite token and sett
  for(const tenant of [a,b]){const k=await createChatbotOverlayToken();await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,k.tokenHash,k.expiresAtMs).run();const path=tenant.origin+'/api/admin/chatbot/managed-obs-test',headers={Cookie:'sanci9517_session='+tenant.token};assert.equal((await mf.dispatchFetch(path,{headers})).status,503);assert.equal((await mf.dispatchFetch(path,{method:'POST',headers:{...headers,Origin:tenant.origin,'Content-Type':'application/json'},body:JSON.stringify({confirm:true,context:'a'.repeat(64)})})).status,403);}
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_events'),[]);
 });
+
+test('BR13 managed OBS display receipt actual Worker: exact current bearer, two Creators, one reported synthetic display, expiry and schema fence',{skip:!bundle,timeout:90000},async t=>{
+ const outbound=[];const mf=worker(async r=>{outbound.push(r.url);return new Response(null,{status:500});},{TWITCH_MANAGED_BOT_OVERLAY_TEST_READY:'enabled',TWITCH_MANAGED_BOT_OVERLAY_TEST_RECEIPT_READY:'enabled'});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;await execute(db,migration('0049_chatbot_overlay_alerts'));await execute(db,"CREATE TABLE IF NOT EXISTS site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,PRIMARY KEY(site_id,key));");
+ const id='12345678-1234-4abc-8abc-123456789abc',other='12345678-1234-4abc-9abc-123456789abc',keys=new Map(),now=Date.now()-50;
+ for(const tenant of [a,b]){let k=await createChatbotOverlayToken();keys.set(tenant.site,k);await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,k.tokenHash,k.expiresAtMs).run();
+ await db.prepare("INSERT INTO chatbot_overlay_events(site_id,overlay_id,event_id,kind,occurred_at_ms,expires_at_ms) VALUES(?,'main',?,'managed-test',?,?)").bind(tenant.site,id,now,now+60000).run();}
+ const admin=(tenant,options={})=>mf.dispatchFetch(tenant.origin+'/api/admin/chatbot/managed-obs-test-receipt'+(options.query??''),{method:options.method??'GET',headers:options.anon?{}:{Cookie:'sanci9517_session='+(options.cookie??tenant.token)},redirect:'manual'});
+ const obs=(tenant,token=keys.get(tenant.site).token)=>mf.dispatchFetch(tenant.origin+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+token},redirect:'manual'});
+ const report=(tenant,eventId=id,options={})=>mf.dispatchFetch(tenant.origin+'/api/public/chatbot-overlay-test-receipt'+(options.query??''),{method:options.method??'POST',headers:{Authorization:'Bearer '+(options.token??keys.get(tenant.site).token),Origin:options.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':options.fetchSite??'same-origin'},body:JSON.stringify(options.body??{eventId}),redirect:'manual'});
+ assert.equal((await admin(a)).status,503);assert.equal((await report(a)).status,404);
+ assert.ok(!Object.hasOwn((await responseJson(await obs(a))).events[0],'displayReceipt'),'missing schema does not advertise');
+ await execute(db,migration('0139_managed_obs_test_display_receipts'));
+ for(const tenant of [a,b]){assert.deepEqual(await responseJson(await admin(tenant)),{code:'ok',state:'waiting'});assert.equal((await responseJson(await obs(tenant))).events[0].displayReceipt,true);}
+ assert.equal((await admin(a,{anon:true})).status,401);assert.equal((await admin(a,{cookie:b.token})).status,401);assert.equal((await admin(a,{method:'POST'})).status,405);assert.equal((await admin(a,{query:'?siteId=site-other'})).status,404);
+ for(const opts of [{token:keys.get(b.site).token},{origin:b.origin},{fetchSite:'cross-site'},{query:'?eventId='+id},{body:{eventId:id,reportedAtMs:now}},{token:'invalid'}])assert.equal((await report(a,id,opts)).status,404);
+ assert.equal((await report(a,other)).status,404);
+ // A provider-shaped event cannot be acknowledged as a synthetic test.
+ await db.prepare("INSERT INTO chatbot_overlay_events VALUES(?,'main',?,'follow',?,?)").bind(a.site,other,now,now+60000).run();assert.equal((await report(a,other)).status,404);
+ const concurrent=await Promise.all([report(a),report(a)]);assert.deepEqual(concurrent.map(x=>x.status),[204,204]);
+ assert.deepEqual(await responseJson(await admin(a)),{code:'ok',state:'reported'});assert.deepEqual(await responseJson(await admin(b)),{code:'ok',state:'waiting'});
+ assert.equal((await rows(db,'SELECT * FROM managed_obs_test_display_receipts')).length,1);assert.equal((await report(b)).status,204);
+ assert.deepEqual((await rows(db,'SELECT site_id,event_id FROM managed_obs_test_display_receipts ORDER BY site_id')).map(x=>[x.site_id,x.event_id]),[[a.site,id],[b.site,id]]);
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.equal((await admin(b)).status,403);
+ await db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();await db.prepare("UPDATE chatbot_overlay_tokens SET enabled=0,revoked_at_ms=? WHERE site_id=?").bind(Date.now(),b.site).run();assert.equal((await report(b)).status,404);assert.equal((await obs(b)).status,404);
+ await db.prepare("CREATE TRIGGER unexpected_receipt BEFORE INSERT ON managed_obs_test_display_receipts BEGIN SELECT 1; END").run();assert.equal((await admin(a)).status,503);assert.equal((await report(a)).status,404);assert.ok(!Object.hasOwn((await responseJson(await obs(a))).events.find(e=>e.id===id),'displayReceipt'));await db.prepare("DROP TRIGGER unexpected_receipt").run();
+ await db.prepare("DELETE FROM chatbot_overlay_events WHERE site_id=? AND overlay_id='main' AND event_id=?").bind(a.site,id).run();assert.equal((await rows(db,'SELECT * FROM managed_obs_test_display_receipts WHERE site_id=?',a.site)).length,0);
+ const expiredNow=Date.now()-61000;await db.prepare("INSERT INTO chatbot_overlay_events VALUES(?,'main',?,'managed-test',?,?)").bind(a.site,id,expiredNow,expiredNow+60000).run();assert.equal((await report(a)).status,404);assert.deepEqual(await responseJson(await admin(a)),{code:'ok',state:'expired'});
+ for(const table of ['chatbot_overlay_settings','twitch_managed_chatbot_command_receipts','chatbot_loyalty_ledger'])assert.deepEqual(await rows(db,'SELECT * FROM '+table),[],table);
+ assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
+});
+
+test('BR13 receipt capability independently absent even with silent test and schema installed',{skip:!bundle,timeout:60000},async t=>{
+ const mf=worker(async()=>{throw Error('no provider')},{TWITCH_MANAGED_BOT_OVERLAY_TEST_READY:'enabled'});t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await seed(db);await execute(db,migration('0049_chatbot_overlay_alerts'));await execute(db,migration('0139_managed_obs_test_display_receipts'));
+ const [a]=tenants,k=await createChatbotOverlayToken(),id='12345678-1234-4abc-8abc-123456789abc',now=Date.now()-50;await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(a.site,k.tokenHash,k.expiresAtMs).run();await db.prepare("INSERT INTO chatbot_overlay_events VALUES(?,'main',?,'managed-test',?,?)").bind(a.site,id,now,now+60000).run();
+ const read=await mf.dispatchFetch(a.origin+'/api/admin/chatbot/managed-obs-test-receipt',{headers:{Cookie:'sanci9517_session='+a.token}});assert.equal(read.status,503);assert.equal((await read.json()).code,'disabled');
+ const r=await mf.dispatchFetch(a.origin+'/api/public/chatbot-overlay-test-receipt',{method:'POST',headers:{Authorization:'Bearer '+k.token,Origin:a.origin,'Content-Type':'application/json'},body:JSON.stringify({eventId:id})});assert.equal(r.status,404);
+ assert.deepEqual(await rows(db,'SELECT * FROM managed_obs_test_display_receipts'),[]);
+});

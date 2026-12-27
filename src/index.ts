@@ -1,3 +1,5 @@
+import {managedOBSTestReceiptReady,managedOBSTestReceiptStorageReady} from "./core/managed-obs-test-receipt";
+import {managedOBSTestReceiptAdminRoute,managedOBSTestReceiptPublicRoute,MANAGED_OBS_TEST_RECEIPT_ADMIN_PATH,MANAGED_OBS_TEST_RECEIPT_PUBLIC_PATH} from "./routes/admin/managed-obs-test-receipt";
 import {managedOBSTestReady} from "./core/managed-obs-test";
 import {expandPrivateAdminReadyPack} from "./core/private-admin-ready-pack.mjs";
 import {readGiveawayOverlay} from "./core/community-giveaway-public";
@@ -248,7 +250,8 @@ export default {
     if (pathname === MEDIA_OBS_STREAM_PATH) return mediaOBSStreamRoute(request,env,siteId);
     if (pathname === MEDIA_OBS_REPORT_PATH) return mediaOBSReportRoute(request,env,siteId);
     if (pathname === TTS_SPEECH_CLAIM_PATH) return ttsSpeechClaimRoute(request,env,siteId);
-    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined,env.CREATOR_QUIZ_OVERLAY_READY==="enabled"?()=>readQuizOverlay(env,siteId):undefined,env.CREATOR_COMMUNITY_GIVEAWAY_OVERLAY_READY==="enabled"?()=>readGiveawayOverlay(env,siteId):undefined,env.CREATOR_POLL_OVERLAY_READY==="enabled"?()=>readPollOverlay(env,siteId):undefined,env.CREATOR_MEDIA_OBS_GRANT_READY==="enabled"?()=>readMediaOBSReportProjection(env,siteId,request):undefined,env.CREATOR_MEDIA_OBS_TRANSPORT_READY==="enabled",env.CREATOR_TTS_SPEECH_CLAIM_READY==="enabled"?()=>readTtsSpeechClaimProjection(env,siteId,request):undefined,subathonOBSReady(env,siteId)?()=>readSubathonOBSProjection(env,siteId,request):undefined,managedOBSTestReady(env,siteId));
+    if(pathname===MANAGED_OBS_TEST_RECEIPT_PUBLIC_PATH)return managedOBSTestReceiptPublicRoute(request,env,siteId);
+    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined,env.CREATOR_QUIZ_OVERLAY_READY==="enabled"?()=>readQuizOverlay(env,siteId):undefined,env.CREATOR_COMMUNITY_GIVEAWAY_OVERLAY_READY==="enabled"?()=>readGiveawayOverlay(env,siteId):undefined,env.CREATOR_POLL_OVERLAY_READY==="enabled"?()=>readPollOverlay(env,siteId):undefined,env.CREATOR_MEDIA_OBS_GRANT_READY==="enabled"?()=>readMediaOBSReportProjection(env,siteId,request):undefined,env.CREATOR_MEDIA_OBS_TRANSPORT_READY==="enabled",env.CREATOR_TTS_SPEECH_CLAIM_READY==="enabled"?()=>readTtsSpeechClaimProjection(env,siteId,request):undefined,subathonOBSReady(env,siteId)?()=>readSubathonOBSProjection(env,siteId,request):undefined,managedOBSTestReady(env,siteId),managedOBSTestReceiptReady(env,siteId)?()=>managedOBSTestReceiptStorageReady(env,siteId):undefined);
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     // The registered provider callback lives on the platform host; signed managed routing selects the actual registered tenant.
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx,managedWebhookChecked);
@@ -313,6 +316,7 @@ export default {
     if(pathname===MANAGED_OBS_TOKEN_ADMIN_PATH)return managedOBSTokenAdminRoute(request,env,siteId);
     if(pathname===MANAGED_OBS_SETTINGS_ADMIN_PATH)return managedOBSSettingsAdminRoute(request,env,siteId);
     if(pathname===MANAGED_OBS_TEST_ADMIN_PATH)return managedOBSTestAdminRoute(request,env,siteId);
+    if(pathname===MANAGED_OBS_TEST_RECEIPT_ADMIN_PATH)return managedOBSTestReceiptAdminRoute(request,env,siteId);
     if(pathname===MANAGED_COMMAND_RUNTIME_ADMIN_PATH)return managedBotCommandRuntimeRoute(request,env,siteId);
     if(pathname===MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH)return managedBotCommandDiagnosticsRoute(request,env,siteId);
     if(pathname===POINT_DROP_SESSION_ADMIN_PATH)return communityPointDropSessionRoute(request,env,siteId);
