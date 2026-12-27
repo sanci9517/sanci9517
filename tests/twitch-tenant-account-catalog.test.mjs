@@ -62,6 +62,11 @@ async function fixture(t){
   if(method!=='GET'){
    assert.ok(db.prepare('SELECT count(*) n FROM audit_log WHERE entity_id=?').get((ch==='100'?A:B)+':'+ch).n,'audit before effect');
    const h=writeHook;writeHook=null;h?.();if(mode==='lost')throw Error('private network');
+   if(u.pathname==='/helix/whispers'){
+    assert.equal(method,'POST');assert.deepEqual(q,{from_user_id:ch,to_user_id:TARGET});assert.deepEqual(Object.keys(payload),['message']);assert.equal(payload.message,'Private '+ch+' <img src=x>');
+    if(mode==='whisper-denied')return Response.json({message:'PRIVATE_PROVIDER_RESPONSE'},{status:403});
+    return new Response(null,{status:204});
+   }
    if(u.pathname==='/helix/videos'){
     assert.equal(method,'DELETE');assert.deepEqual(q,{id:'7001'});assert.ok(videos[ch]);if(mode!=='vod-no-effect')videos[ch]=null;return Response.json({data:[mode==='vod-wrong-delete'?'7002':'7001']});
    }
@@ -510,4 +515,32 @@ test('own application authorization diagnostic intersects only current local sco
  f.mode('auth-foreign');await result(await route(),502);f.mode('auth-malformed');await result(await route(),502);f.mode('auth-oversized');await result(await route(),502);f.mode('auth-token-fail');await result(await route(),502);
  f.mode('auth-ungranted');const r=(await result(await route(),200)).data;assert.equal(r.hasAuthorized,false);assert.deepEqual(r.confirmedScopes,[]);assert.deepEqual(r.unconfirmedScopes,['channel:manage:videos','user:manage:blocked_users']);f.mode('ok');
  f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await route(),403);assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
+});
+
+
+test('manual own whisper exact current recipient and message: one-shot, separation, no private audit or delivery claim',async t=>{
+ const f=await fixture(t);f.env.TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY='enabled';
+ const scope='user:manage:whispers',read='whisper-send?kind=target&query=friend',body=ch=>({action:'whisper',confirmed:true,targetLogin:'friend',targetUserId:TARGET,message:'Private '+ch+' <img src=x>',expectedBroadcasterId:ch,expectedConnectionId:'link-'+ch});
+ await result(await f.route(read),403,'TWITCH_EXTRA_SCOPE_REQUIRED');
+ for(const site of [A,B])setOwnReadScopes(f,[scope],site);
+ for(const [site,ch] of [[A,'100'],[B,'101']]){
+  const target=(await result(await f.route(read,{site}),200)).data;
+  assert.equal(target.target.id,TARGET);assert.equal(target.target.name,'Friend '+ch);assert.equal(target.broadcasterId,ch);assert.equal(target.connectionId,'link-'+ch);assert.doesNotMatch(JSON.stringify(target),/PRIVATE_EMAIL|https:/);
+ }
+ const post=(ch='101',extra={},options={})=>f.route('whisper-send',{method:'POST',body:{...body(ch),...extra},...options});
+ let n=f.calls.length;
+ await result(await f.route(read,{actor:'a'}),401);await result(await f.route(read,{actor:'viewer'}),403);
+ await result(await post('101',{}, {actor:'a'}),401);await result(await post('101',{}, {actor:'viewer'}),403);await result(await post('101',{}, {headers:{Origin:OA}}),403);
+ for(const invalid of [{confirmed:false},{targetUserId:'0'},{targetLogin:'@friend'},{message:' Private 101 <img src=x>'},{message:'a\nb'},{message:'\u202eabc'},{message:'x'.repeat(501)},{expectedBroadcasterId:undefined},{expectedConnectionId:undefined},{senderId:'100'}])await result(await post('101',invalid),400);
+ await result(await post('101',{expectedBroadcasterId:'100'}),409);await result(await post('101',{expectedConnectionId:'link-100'}),409);
+ assert.equal(f.calls.length,n);
+ f.env.TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY='disabled';await result(await f.route(read),403);await result(await post(),403);assert.equal(f.calls.length,n);f.env.TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY='enabled';
+ f.mode('target-changed');await result(await post(),409,'TWITCH_WHISPER_PRECONDITION_FAILED');f.mode('ok');assert.equal(f.effects().length,0);
+ f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await post(),403);f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");assert.equal(f.effects().length,0);
+ f.mode('audit-fail');await result(await post(),503,'TWITCH_EXTRA_AUDIT_UNAVAILABLE');f.mode('ok');assert.equal(f.effects().length,0);
+ for(const [site,ch] of [[A,'100'],[B,'101']]){const sent=(await result(await post(ch,{}, {site}),200)).data;assert.deepEqual(sent,{accepted:true,deliveryConfirmed:false});assert.doesNotMatch(JSON.stringify(sent),/Private|friend|9001/);}
+ assert.deepEqual(f.effects().map(x=>[x.ch,x.method,x.q]),[['100','POST',{from_user_id:'100',to_user_id:TARGET}],['101','POST',{from_user_id:'101',to_user_id:TARGET}]]);
+ f.mode('lost');await result(await post(),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,3);
+ f.mode('whisper-denied');await result(await post(),403);assert.equal(f.effects().length,4);
+ assert.doesNotMatch(JSON.stringify(f.audit()),/Private|friend|9001|PRIVATE_PROVIDER_RESPONSE/);
 });

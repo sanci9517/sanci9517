@@ -2461,9 +2461,8 @@
       {action:"deactivate-extension",label:"Aktív Extension kikapcsolása",scope:extensionScopes,note:"Előbb olvasd be az aktív slotokat, majd add meg az aktuális azonosítót és verziót.",fields:extFields,transform:extensionRequest},
       {action:"replace-extension",label:"Aktív Extension cseréje telepítettre",scope:extensionScopes,note:"Előbb listázd az aktív és telepített Extensionöket. A rendszer ellenőrzi a meglévő slotot és az új Extension jogosultságát.",fields:[...extFields,{key:"newId",label:"Telepített új Extension ID-ja",maxLength:128},{key:"newVersion",label:"Új Extension verziója",maxLength:32}],transform:extensionRequest}
     ],granted,source);
-    extraWriteSection(card,"twitch-whisper-write","Privát Twitch-üzenet (Whisper)","user-extras",[
-      {action:"whisper",label:"Egyetlen privát üzenet küldése",scope:"user:manage:whispers",note:"Csak kézi, egyedi üzenet. Kézbesítést a Twitch válasza nem garantál.",fields:[{key:"targetUserId",label:"Címzett Twitch ID-ja",maxLength:32},{key:"message",label:"Privát üzenet",multiline:true,maxLength:500}]}
-    ],granted,source);
+    if(typeof window.mountTwitchWhisperManagement==="function"){const host=element("section","twitch-whisper-write");card.append(host);window.mountTwitchWhisperManagement(host,{enabled:true,initialScope:granted.includes("user:manage:whispers"),initialAccountId:verifiedNativeSource(source)});}
+
   }
 
   function renderTwitchChatSettings(card, canRead, canManage, source) {

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261227002652-3a75c0e3",
+  "task": "INT-011",
+  "trigger": "scheduled",
+  "started_at": "2026-12-27T00:26:52.315Z",
+  "finished_at": "2026-12-27T00:37:05.969Z",
+  "wall_seconds": 614,
+  "paused_seconds": 0,
+  "measured_seconds": 614,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Exact manual private Twitch whisper stage and both creator shells, no real consent or send",
+  "evidence": [
+    "docs/evidence/2026-12-27-twitch-manual-whisper.md"
+  ],
+  "checks": "backend832 Helix287 extra52 Workerd24 Chromium173+5 WEB013170 typecheck safety dryrun plan22 trace396 PASS",
+  "started_revision": "b2e1a8f81139372671bf2ca0646c372c5f399927",
+  "finished_revision": "ebc6064441ca3d4e7debfacab76a96291437b7d9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

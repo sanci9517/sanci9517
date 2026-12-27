@@ -1023,3 +1023,35 @@ test('INT-011 actual bundled Worker public Extension catalog: isolated explicit 
  assert.equal(reads.length,6);revoke=true;assert.equal((await request(b,'extension-live-channels')).status,403);assert.equal(reads.length,7);
  assert.deepEqual(unexpected,[]);assert.equal(await db.prepare("SELECT count(*) n FROM audit_log").first('n'),0);
 });
+
+test('INT-011 actual bundled Worker manual own whisper: two exact recipients, no private audit or delivery claim',{skip:!bundle,timeout:60000},async t=>{
+ const scoped=tenants.map(x=>({...x,scopes:['channel:bot','user:manage:whispers']})),[a,b]=scoped;
+ const effects=[],unexpected=[];let db,mode='ok';
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization'),tenant=scoped.find(t=>'Bearer tenant_access_'+t.suffix===auth||'OAuth tenant_access_'+t.suffix===auth);
+  if(tenant&&u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET')return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:tenant.scopes,expires_in:7200});
+  if(tenant&&u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/users'&&request.method==='GET'){
+   assert.deepEqual(Object.fromEntries(u.searchParams),{login:'friend'});
+   if(mode==='revoke'){mode='ok';await db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=? AND user_id=?").bind(tenant.site,'admin-'+tenant.suffix).run();}
+   return Response.json({data:[{id:mode==='changed'?'9002':'9001',login:'friend',display_name:'Friend '+tenant.suffix,broadcaster_type:'',created_at:'2025-01-01T00:00:00Z',profile_image_url:'https://static-cdn.jtvnw.net/jtv_user_pictures/test.png',email:'PRIVATE_EMAIL'}]});
+  }
+  if(tenant&&u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/whispers'&&request.method==='POST'){
+   assert.deepEqual(Object.fromEntries(u.searchParams),{from_user_id:tenant.channel,to_user_id:'9001'});
+   assert.deepEqual(await request.json(),{message:'Private '+tenant.suffix});assert.equal(await db.prepare("SELECT count(*) n FROM audit_log WHERE entity_id=? AND action='integration.twitch.user.whisper_requested'").bind(tenant.site+':'+tenant.channel).first('n'),1);
+   effects.push(tenant.channel);return new Response(null,{status:204});
+  }
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected provider request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_TENANT_MANAGEMENT_READ_READY:'enabled',TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'enabled',TWITCH_TENANT_MANAGEMENT_WRITE_READY:'enabled',TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY:'enabled'},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,scoped);
+ await execute(db,"ALTER TABLE site_twitch_connections ADD COLUMN connected_by_user_id TEXT;\nALTER TABLE site_twitch_connections ADD COLUMN refresh_lock_until TEXT;\nCREATE TABLE IF NOT EXISTS audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);");
+ for(const tenant of scoped)await db.prepare("UPDATE site_twitch_connections SET connected_by_user_id=? WHERE site_id=?").bind('admin-'+tenant.suffix,tenant.site).run();
+ const request=(tenant,body,token=tenant.token)=>mf.dispatchFetch(tenant.origin+'/api/integrations/twitch/whisper-send'+(body?'':'?kind=target&query=friend'),{method:body?'POST':'GET',headers:{Cookie:'sanci9517_session='+token,Origin:tenant.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),redirect:'manual'});
+ const change=tenant=>({action:'whisper',confirmed:true,targetLogin:'friend',targetUserId:'9001',message:'Private '+tenant.suffix,expectedBroadcasterId:tenant.channel,expectedConnectionId:'connection-'+tenant.suffix});
+ for(const tenant of scoped){const read=(await responseJson(await request(tenant),200)).data;assert.equal(read.target.name,'Friend '+tenant.suffix);assert.doesNotMatch(JSON.stringify(read),/PRIVATE_EMAIL|profile_image/);}
+ assert.equal((await request(b,change(b),a.token)).status,401);assert.equal((await request(b,{...change(b),expectedConnectionId:'connection-a'})).status,409);
+ mode='changed';assert.equal((await request(b,change(b))).status,409);mode='ok';assert.equal(effects.length,0);
+ for(const tenant of scoped){assert.deepEqual((await responseJson(await request(tenant,change(tenant)),200)).data,{accepted:true,deliveryConfirmed:false});}
+ mode='revoke';assert.equal((await request(b,change(b))).status,403);assert.deepEqual(effects,[a.channel,b.channel]);assert.deepEqual(unexpected,[]);
+ const audit=await rows(db,'SELECT entity_id,metadata_json FROM audit_log ORDER BY entity_id');assert.equal(audit.length,2);assert.doesNotMatch(JSON.stringify(audit),/Private|friend|9001/);
+});

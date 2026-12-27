@@ -1387,20 +1387,20 @@ A [hivatalos Helix reference](https://dev.twitch.tv/docs/api/reference/) 2026-12
 | Get Teams | [x] | T | `twitch-discovery.ts` / `catalog-read` exact own/public bounded; [Evidence](../evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md) |
 | Get Channel Teams | [x] | T | `twitch-discovery.ts` / `catalog-read` exact own/public bounded; [Evidence](../evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md) |
 | **Users** | | | |
-| Get Authorization By User | [x] | F | `twitch-user-extras.ts`; saját authorizáció |
+| Get Authorization By User | [x] | T | `authorization-read?kind=own`; saját app-lokális scope metszet, nincs új OAuth. [Evidence](../evidence/2026-12-27-twitch-local-authorization-diagnostic.md); valódi provider acceptance [ ] |
 | Get Users | [x] | T | `twitch-discovery.ts`; célzott raid/shoutout lookup; teljes batch keresés F |
 | Update User | [x] | T | `twitch-account-tools.ts` / `account-update` own, explicit confirm/exact readback/CAS, no retry; [Evidence](../evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md) |
 | Get User Block List | [x] | T | `twitch-account-tools.ts`; saját személyes blokklista, `account-read` GET és lapozás; `user:read:blocked_users` vagy meglévő `user:manage:blocked_users`; blokk írás továbbra F. [Lokális evidence](../evidence/2026-12-08-twitch-chatbot-parallel-next.md); élő acceptance [ ]. |
-| Block User | [x] | F | `twitch-account-tools.ts` |
-| Unblock User | [x] | F | `twitch-account-tools.ts` |
+| Block User | [x] | T | `account-blocks`; saját személyes blokklista, pontos cél és állapot, külön megerősítés. [Evidence](../evidence/2026-12-27-twitch-personal-account-blocks.md); valódi provider acceptance [ ] |
+| Unblock User | [x] | T | `account-blocks`; saját személyes blokklista, pontos cél és állapot, külön megerősítés. [Evidence](../evidence/2026-12-27-twitch-personal-account-blocks.md); valódi provider acceptance [ ] |
 | Get User Active Extensions | [x] | T | `extension-read?kind=active`; saját user token, hét hely (3 panel, 1 overlay, 3 component), nem látható hely nem igazoltan üres; [Evidence](../evidence/2026-12-08-twitch-tenant-extensions-guest-star-reads.md), [aktuális slot proof](../evidence/2026-12-27-twitch-third-component-slot.md); valódi provider acceptance [ ] |
 | Update User Extensions | [x] | T | `extension-update` exact POST; látható aktív slot kikapcsolása/cseréje, version/installed/current recheck, eltérő ID csak 7 látható aktív slotnál (2026-12-14 provider változás: 3 panel, 1 overlay, 3 component); üres/rejtett hely aktiválása nincs; [Evidence](../evidence/2026-12-09-twitch-tenant-extensions-guest-star-writes.md); valódi provider acceptance [ ] |
 | Get User Extensions | [x] | T | `extension-read?kind=installed`; saját user token + read scope; [Evidence](../evidence/2026-12-08-twitch-tenant-extensions-guest-star-reads.md); valódi provider acceptance [ ] |
 | **Videos** | | | |
 | Get Videos | [x] | T | `twitch-content-library.ts`; saját VOD; globális lista F |
-| Delete Videos | [x] | F | `twitch-account-tools.ts`; saját VOD törlés |
+| Delete Videos | [x] | T | `vod-delete`; egyetlen saját VOD, tételes előnézet és célhoz kötött megerősítés. [Evidence](../evidence/2026-12-27-twitch-owned-vod-delete.md); valódi provider acceptance [ ] |
 | **Whispers** | | | |
-| Send Whisper | [x] | F | `twitch-user-extras.ts` |
+| Send Whisper | [x] | T | `whisper-send` exact preview + POST, saját fiók, külön scope és kézi címzett/üzenet megerősítés, 204 nem kézbesítési bizonyíték. [Evidence](../evidence/2026-12-27-twitch-manual-whisper.md); valódi provider acceptance [ ] |
 
 **Továbbviteli szabály minden Helix sorhoz:** [ ] exact-scope/role/capability registry, [ ] paraméter- és pagination/limit matrix, [ ] célzott UI (vagy operator-only gate indoka), [ ] server-side site/actor/host/connection epoch + role revoke before/after, [ ] happy + forbidden + stale/revoked + timeout/429/unknown teszt, [ ] mock és valódi Worker ingress/D1, [ ] exact-source release smoke, [ ] valódi jogosult Twitch provider acceptance. Ha a Twitch API nem ad hozzáférést vagy a fiók nem eligible, külön BLOCKED/UNSUPPORTED, nem hamis PASS. K csak product-értelmes jogosult fejlesztői munkafelületre kerül; streamkulcs, Extension secret/JWT és app-szintű művelet normál creator UI-ban tiltott. A 20 K művelethez külön implementációs/biztonsági terv (vagy dokumentált, elfogadott non-applicable döntés) szükséges, az összes API-célból nem törölhetők hallgatólagosan.
 

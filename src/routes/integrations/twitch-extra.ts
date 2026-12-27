@@ -21,7 +21,7 @@ import { twitchTenantManagementMediaWriteAllowed, twitchTenantManagementChatWrit
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'account-update', 'account-blocks', 'vod-delete', 'authorization-read', 'catalog-read', 'moderated-channels', 'guest-star', 'guest-star-read', 'extension-read', 'extension-update', 'guest-star-update', 'power-up-read', 'power-up-update', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'account-update', 'account-blocks', 'vod-delete', 'whisper-send', 'authorization-read', 'catalog-read', 'moderated-channels', 'guest-star', 'guest-star-read', 'extension-read', 'extension-update', 'guest-star-update', 'power-up-read', 'power-up-update', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -152,11 +152,11 @@ export async function fencedTwitchRead(
 // Only endpoint-specific inputs are accepted; the server controls all actor IDs.
 export async function twitchExtraRoute(request: Request, env: Env, access: { siteId: string; user: { id: string } }, route: TwitchExtraRoute, readJson: (request: Request) => Promise<{ok:true;value:unknown}|{ok:false;status:400|413}>): Promise<Response> {
   const method = request.method;
-  const stagedOwnRead = route==='authorization-read' || route === 'guest-star-read' || route === 'extension-read' || route === 'power-up-read' || (route==='account-blocks'||route==='vod-delete')&&method==='GET';
-  const stagedOwnWrite = route === 'guest-star-update' || route === 'extension-update' || route === 'power-up-update' || (route==='account-blocks'||route==='vod-delete')&&method==='POST';
-  const ownWriteStage = () => twitchTenantManagementExtraReadAllowed(env,access.siteId)&&(route==='vod-delete'?twitchTenantManagementMediaWriteAllowed(env,access.siteId):twitchTenantManagementNativeSettingsWriteAllowed(env,access.siteId));
+  const stagedOwnRead = route==='authorization-read' || route === 'guest-star-read' || route === 'extension-read' || route === 'power-up-read' || (route==='account-blocks'||route==='vod-delete'||route==='whisper-send')&&method==='GET';
+  const stagedOwnWrite = route === 'guest-star-update' || route === 'extension-update' || route === 'power-up-update' || (route==='account-blocks'||route==='vod-delete'||route==='whisper-send')&&method==='POST';
+  const ownWriteStage = () => twitchTenantManagementExtraReadAllowed(env,access.siteId)&&(route==='vod-delete'?twitchTenantManagementMediaWriteAllowed(env,access.siteId):route==='whisper-send'?twitchTenantManagementChatWriteAllowed(env,access.siteId):twitchTenantManagementNativeSettingsWriteAllowed(env,access.siteId));
   const requireOwnWriteStage = () => {if(stagedOwnWrite&&!ownWriteStage())throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
-  const requireOwnReadStage = () => {if(stagedOwnRead&&(!twitchTenantManagementExtraReadAllowed(env,access.siteId)||(route==='power-up-read'||route==='account-blocks'||route==='vod-delete')&&!ownWriteStage()))throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
+  const requireOwnReadStage = () => {if(stagedOwnRead&&(!twitchTenantManagementExtraReadAllowed(env,access.siteId)||(route==='power-up-read'||route==='account-blocks'||route==='vod-delete'||route==='whisper-send')&&!ownWriteStage()))throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
   if (stagedOwnRead && method !== 'GET') return error('METHOD_NOT_ALLOWED',405);
   if (stagedOwnWrite && method !== 'POST') return error('METHOD_NOT_ALLOWED',405);
   if (method !== 'GET' && method !== 'POST') return error('METHOD_NOT_ALLOWED', 405);
@@ -524,6 +524,31 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       expectedConnectionId=expectedConnection;intent='account.delete-video';auditMetadata={videoId:expected.id};
       invoke=ctx=>executeTwitchConfirmedVideoDeletion({...ctx,expected});
     }
+  } else if (route === 'whisper-send') {
+    // One manually confirmed personal message. Never use bot credentials,
+    // persist the message/recipient in the audit, retry, or claim delivery.
+    if(!ownWriteStage())return error('SITE_FEATURE_UNAVAILABLE',403);
+    scopes=[TWITCH_WHISPERS_SCOPE];
+    if(method==='GET'){
+      const login=normalizeTwitchShoutoutLogin(query);
+      if(kind!=='target'||!login||cursor!==undefined||url.searchParams.size!==2)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      invoke=async ctx=>{
+        const target=await readTwitchShoutoutTarget({...ctx,targetLogin:login});
+        if(target&&!/^[1-9][0-9]{0,31}$/u.test(target.id))throw Error('TWITCH_USER_EXTRAS_INVALID_RESPONSE');
+        requireOwnReadStage();return {target,broadcasterId:ctx.broadcasterId,connectionId:ctx.connectionId};
+      };
+    }else{
+      if(body!.confirmed!==true)return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED',400);
+      const {confirmed:_confirmed,expectedConnectionId:expectedConnection,targetLogin,...input}=body!;
+      const action=normalizeTwitchUserExtraAction(input),login=normalizeTwitchShoutoutLogin(targetLogin);
+      if(!expectedBroadcasterId||typeof expectedConnection!=='string'||!/^[A-Za-z0-9_-]{1,120}$/u.test(expectedConnection)||!login||!action||action.action!=='whisper'||!/^[1-9][0-9]{0,31}$/u.test(action.targetUserId)||action.message!==input.message||/[\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(action.message))return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      expectedConnectionId=expectedConnection;intent='user.whisper';
+      invoke=async ctx=>{
+        const target=await readTwitchShoutoutTarget({...ctx,targetLogin:login});
+        if(!target||target.id!==action.targetUserId||target.id===ctx.broadcasterId)throw Error('TWITCH_WHISPER_PRECONDITION_FAILED');
+        return sendTwitchWhisper({...ctx,targetUserId:target.id,message:action.message});
+      };
+    }
   } else if (route === 'account-blocks') {
     // Exact personal account relationship, never channel moderation. Both
     // preview and a later write require the existing native settings stage.
@@ -830,11 +855,11 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     return ok(result);
   } catch (cause) {
     if(cause instanceof ExtraWriteDenied)return cause.response;
-    if(stagedOwnRead&&(!twitchTenantManagementExtraReadAllowed(env,access.siteId)||(route==='power-up-read'||route==='account-blocks'||route==='vod-delete')&&!ownWriteStage()))return error('SITE_FEATURE_UNAVAILABLE',403);
+    if(stagedOwnRead&&(!twitchTenantManagementExtraReadAllowed(env,access.siteId)||(route==='power-up-read'||route==='account-blocks'||route==='vod-delete'||route==='whisper-send')&&!ownWriteStage()))return error('SITE_FEATURE_UNAVAILABLE',403);
     if(stagedOwnWrite&&!ownWriteStage())return error('SITE_FEATURE_UNAVAILABLE',403);
     const code = cause instanceof Error ? cause.message : '';
     if(code==='TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED')return error(code,409);
-    if(code==='TWITCH_ACCOUNT_UPDATE_PRECONDITION_FAILED'||code==='TWITCH_ACCOUNT_BLOCK_PRECONDITION_FAILED'||code==='TWITCH_VOD_DELETE_PRECONDITION_FAILED')return error(code,409);
+    if(code==='TWITCH_ACCOUNT_UPDATE_PRECONDITION_FAILED'||code==='TWITCH_ACCOUNT_BLOCK_PRECONDITION_FAILED'||code==='TWITCH_VOD_DELETE_PRECONDITION_FAILED'||code==='TWITCH_WHISPER_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_RAID_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_SHOUTOUT_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_SUSPICIOUS_STATUS_PRECONDITION_FAILED')return error(code,409);

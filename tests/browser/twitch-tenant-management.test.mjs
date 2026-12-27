@@ -1262,7 +1262,7 @@ test('real mobile Chromium Power-up CRUD in first and secondary Creator admin, c
     const ix=items.findIndex(i=>i.id===body.id);assert.ok(ix>=0);assert.deepEqual(body.expected,Object.fromEntries(Object.entries(items[ix]).filter(([k])=>k!=='id')));if(body.action==='delete'){items.splice(ix,1);return r.fulfill({status:200,json:result({ok:true}).body});}assert.equal(body.action,'update');const item={id:body.id,...body.settings};items[ix]=item;return r.fulfill({status:200,json:result({ok:true,item}).body});}
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    let asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
-   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-authorization-diagnostic');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=35-public-extension-catalog');if(asset==='assets/twitch-power-up-management.js'||asset==='assets/twitch-power-up-management.css')assert.equal(url.search,'?v=1');
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-whisper-management');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=36-whisper-management');if(asset==='assets/twitch-power-up-management.js'||asset==='assets/twitch-power-up-management.css')assert.equal(url.search,'?v=1');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-power-up-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-native-settings-write-ready="disabled"','data-twitch-native-settings-write-ready="'+(stage?'enabled':'disabled')+'"');return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
   });
@@ -1302,7 +1302,7 @@ test('real mobile Chromium exact personal block management on both creator shell
    }
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
-   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-authorization-diagnostic');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=35-public-extension-catalog');
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-whisper-management');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=36-whisper-management');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-account-block-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-native-settings-write-ready="disabled"','data-twitch-native-settings-write-ready="'+(stage?'enabled':'disabled')+'"');return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
   });
@@ -1349,7 +1349,7 @@ test('real mobile Chromium exact own VOD deletion preview and typed target confi
    }
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
-   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-authorization-diagnostic');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=35-public-extension-catalog');
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-whisper-management');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=36-whisper-management');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-vod-delete-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="enabled"').replace('data-twitch-write-ready="disabled"','data-twitch-write-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-media-write-ready="disabled"','data-twitch-media-write-ready="'+(stage?'enabled':'disabled')+'"');
    return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
@@ -1395,7 +1395,7 @@ test('real mobile Chromium own app authorization diagnostic: local-only scope in
    }
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
-   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-authorization-diagnostic');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=35-public-extension-catalog');
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-whisper-management');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=36-whisper-management');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-authorization-diagnostic\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="'+(stage?'enabled':'disabled')+'"');
    return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
@@ -1411,6 +1411,51 @@ test('real mobile Chromium own app authorization diagnostic: local-only scope in
   h.mode('foreign');await h.read();assert.equal(await h.host.locator('details').count(),0);
   h.mode('not-authorized');await h.read();assert.match(await h.host.textContent(),/0 \/ 2/);
   h.mode('ok');await h.read();if(h===A)await h.page.getByRole('tab',{name:'Stream',exact:true}).click();else await h.page.getByRole('tab',{name:'Adás',exact:false}).first().click().catch(()=>h.page.locator('#broadcast-tab').click());await h.page.waitForFunction(()=>document.querySelector('.creator-authorization-diagnostic .authorization-results').children.length===0);
+ }
+ assert.deepEqual(errors,[]);
+});
+
+test('real mobile Chromium exact manual Whisper in both shells: recipient and text confirmation, no delivery claim or automatic resend',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const errors=[],scope='user:manage:whispers';
+ async function open(state,first=false,stage=true,granted=true){
+  const page=await browser.newPage({viewport:{width:375,height:900}}),calls=[],effects=[];let mode='ok';
+  const connection=()=>({connected:true,status:'connected',account:{id:state.id,name:state.name},scopes:granted&&mode!=='revoked'?[scope]:[],lastValidatedAt:now,accessTokenExpiresAt:'2099-01-01T00:00:00Z'});
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{errors.push('unexpected modal');void d.dismiss();});
+  await page.route('**/*',async r=>{
+   const req=r.request(),url=new URL(req.url()),path=url.pathname;assert.equal(url.origin,state.host,'no external load');
+   if(path==='/api/integrations')return r.fulfill({status:200,json:result({schemaReady:true,providers:[{provider:'twitch',configured:true,requestedScopes:[],connection:{id:'generation-'+state.id,...connection()}}]}).body});
+   if(path==='/api/integrations/twitch/connection'){assert.equal(req.method(),'GET');calls.push('connection');return r.fulfill({status:200,json:result({provider:'twitch',configured:true,connection:connection()}).body});}
+   if(path==='/api/integrations/twitch/whisper-send'){
+    assert.equal(stage,true);
+    if(req.method()==='GET'){assert.deepEqual(Object.fromEntries(url.searchParams),{kind:'target',query:'friend'});calls.push('target');return r.fulfill({status:200,json:result({broadcasterId:mode==='foreign'?'999':state.id,connectionId:'generation-'+state.id,target:{id:'9001',login:'friend',name:state.name+' <img src=x>'}}).body});}
+    assert.equal(req.method(),'POST');assert.equal(url.search,'');const body=req.postDataJSON();effects.push(body);assert.deepEqual(body,{action:'whisper',confirmed:true,targetLogin:'friend',targetUserId:'9001',message:'Private '+state.id+' <img src=x>',expectedBroadcasterId:state.id,expectedConnectionId:'generation-'+state.id});
+    if(mode==='uncertain')return r.fulfill({status:502,json:result('TWITCH_EXTRA_RESULT_UNCONFIRMED',502).body});
+    return r.fulfill({status:200,json:result({accepted:true,deliveryConfirmed:false}).body});
+   }
+   if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
+   const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
+   if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261227-whisper-management');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=36-whisper-management');
+   if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-whisper-management\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
+   let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="'+(stage?'enabled':'disabled')+'"').replace('data-twitch-chat-write-ready="disabled"','data-twitch-chat-write-ready="'+(stage?'enabled':'disabled')+'"');
+   return r.fulfill({status:200,body,contentType:asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'});
+  });
+  await page.goto(state.host+'/admin/twitch');await page.waitForLoadState('load');if(first)await page.getByRole('tab',{name:'Chat és chatbot'}).click();else await page.locator('#chat-tools-tab').click();
+  const host=page.locator('.creator-whisper-panel');await host.waitFor();return {page,host,calls,effects,mode(v){mode=v;},async read(){await host.getByLabel('Pontos címzett Twitch-felhasználóneve').fill('friend');await host.getByRole('button',{name:'Címzett ellenőrzése'}).click();await page.waitForFunction(()=>!document.querySelector('.creator-whisper-panel button').disabled);}};
+ }
+ const A=await open(a,true),B=await open(b),off=await open({...b,host:'https://tenant-disabled.test'},false,false);
+ await off.host.getByLabel('Pontos címzett Twitch-felhasználóneve').fill('friend');assert.equal(await off.host.getByRole('button',{name:'Címzett ellenőrzése'}).isDisabled(),true);assert.deepEqual(off.calls,[]);
+ for(const [h,state,peer] of [[A,a,B],[B,b,A]]){
+  assert.deepEqual(h.calls,[]);const peerBefore=peer.effects.length;
+  await h.read();assert.deepEqual(h.calls,['connection','target','connection']);assert.match(await h.host.textContent(),new RegExp(state.name));assert.equal(await h.host.locator('img').count(),0);
+  const message=h.host.getByLabel('Privát üzenet (1–500 karakter, egy sor)'),confirm=h.host.getByRole('checkbox'),send=h.host.getByRole('button',{name:'Egyetlen privát üzenet küldése'});
+  assert.equal(await send.isDisabled(),true);await message.fill('Private '+state.id+' <img src=x>');assert.equal(await send.isDisabled(),true);await confirm.check();assert.equal(await send.isDisabled(),false);
+  await message.fill('changed');assert.equal(await confirm.isChecked(),false);assert.equal(await send.isDisabled(),true);await message.fill('Private '+state.id+' <img src=x>');await confirm.check();
+  h.mode('uncertain');await send.click();await h.host.getByRole('status').filter({hasText:'Ne ismételd'}).waitFor();assert.equal(h.effects.length,1);assert.equal(await message.inputValue(),'');assert.equal(await send.isDisabled(),true);assert.equal(await confirm.isChecked(),false);
+  h.mode('foreign');await h.read();assert.equal(await message.isDisabled(),true);
+  h.mode('ok');await h.read();await message.fill('Private '+state.id+' <img src=x>');await confirm.check();await send.click();await h.host.getByRole('status').filter({hasText:'kézbesítés nem igazolt'}).waitFor();assert.equal(h.effects.length,2);assert.equal(peer.effects.length,peerBefore);assert.equal(await message.inputValue(),'');assert.equal(await send.isDisabled(),true);
+  await h.read();await message.fill('Private '+state.id+' <img src=x>');await confirm.check();if(h===A)await h.page.getByRole('tab',{name:'Áttekintés'}).click();else await h.page.locator('#connection-tab').click();await h.page.waitForFunction(()=>document.querySelector('.creator-whisper-panel textarea').value==='');assert.equal(h.effects.length,2);
+  assert.ok(await h.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
  }
  assert.deepEqual(errors,[]);
 });

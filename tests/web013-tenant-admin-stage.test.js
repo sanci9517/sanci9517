@@ -1472,3 +1472,16 @@ test("named counter review-only route exposes disabled status but no write or br
  assert.equal(tenantAdministrationAllowed(on,"site-a",route,"POST",false,new URLSearchParams("counter=wins")),false);
  for(const method of ["DELETE","PATCH","PUT","HEAD","OPTIONS"])assert.equal(tenantAdministrationAllowed(on,"site-a",route,method),false);
 });
+
+
+test('manual own private whisper is exact chat-write and extra-read staged, separate targeted OAuth scope',()=>{
+ const flags=['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY'];
+ const env=Object.fromEntries(flags.map(f=>[f,'enabled'])),path='/api/integrations/twitch/whisper-send',q=new URLSearchParams('kind=target&query=recipient');
+ assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET',false,q),true);assert.equal(tenantAdministrationAllowed(env,'site-a',path,'POST'),true);
+ for(const flag of flags){const off={...env,[flag]:'disabled'};assert.equal(tenantAdministrationAllowed(off,'site-a',path,'GET',false,q),false);assert.equal(tenantAdministrationAllowed(off,'site-a',path,'POST'),false);}
+ for(const raw of ['','kind=target','kind=target&query=Recipient','kind=target&query=a&query=b','kind=target&query=a&actor=42','kind=target&query=a&after=cursor'])assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET',false,new URLSearchParams(raw)),false);
+ assert.equal(tenantAdministrationAllowed(env,'site-a',path,'POST',false,q),false);for(const method of ['PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(env,'site-a',path,method,false,q),false);
+ const oauth={...env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'},scope=['user:manage:whispers'];
+ assert.equal(tenantTwitchOAuthScopesAllowed(oauth,'site-a',scope,true),true);assert.equal(tenantTwitchOAuthScopesAllowed(oauth,'site-a',scope,false),false);
+ for(const flag of [...flags,'TWITCH_TENANT_MANAGEMENT_OAUTH_READY'])assert.equal(tenantTwitchOAuthScopesAllowed({...oauth,[flag]:'disabled'},'site-a',scope,true),false);
+});
