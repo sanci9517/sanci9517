@@ -232,16 +232,32 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     pollState.append(title,list,clock);pollState.hidden=false;const received=performance.now(),tick=()=>{const elapsed=performance.now()-received;if(elapsed>=v.validForMs){clearPoll();return;}clock.textContent=v.voteCount+" szavazat"+(v.mode==="question"?" · "+Math.ceil(Math.max(0,v.remainingMs-elapsed)/1000)+" mp":"");};tick();pollDisplayTimer=setInterval(tick,250);
   }
   const mediaOBSState=document.getElementById("media-obs-state");let mediaOBSTimer=0,mediaPlayer=null,mediaURL=null,mediaLoad=null,mediaDesired=null,mediaAttempt=null,mediaEpoch=0;
+  let mediaObserved=null,mediaReportTimer=0,mediaReportLast=null,mediaReportController=null;
+  function clearMediaReport(abort=false){clearTimeout(mediaReportTimer);mediaReportTimer=0;mediaObserved=null;if(abort&&mediaReportController){mediaReportController.abort();mediaReportController=null;}}
+  function sendMediaReport(){
+    const v=mediaDesired,o=mediaObserved;if(stopped||document.hidden||!v||v.reportReady!==true||!o||v.version!==o.obsVersion||v.transportVersion!==o.transportVersion)return;
+    if(v.state==="playing"?!["playing","ended","unavailable"].includes(o.state):v.state==="paused"?!["paused","unavailable"].includes(o.state):true)return;
+    const now=Date.now(),key=v.version+":"+v.transportVersion+":"+o.state;if(mediaReportLast?.key===key&&now-mediaReportLast.at<10000)return;
+    if(mediaReportController){mediaReportController.abort();mediaReportController=null;}const c=new AbortController();mediaReportController=c;mediaReportLast={key,at:now};
+    const seconds=mediaPlayer?.currentTime,positionMs=Number.isFinite(seconds)?Math.max(0,Math.min(600000,Math.floor(seconds*1000))):o.positionMs;
+    const timeout=setTimeout(()=>c.abort(),3000);void fetch("/api/public/chatbot-overlay-media-report",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({obsVersion:v.version,transportVersion:v.transportVersion,reportNonce:crypto.randomUUID(),state:o.state,positionMs}),cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",signal:c.signal}).catch(()=>undefined).finally(()=>{clearTimeout(timeout);if(mediaReportController===c)mediaReportController=null;});
+    clearTimeout(mediaReportTimer);if(["playing","paused"].includes(o.state))mediaReportTimer=setTimeout(sendMediaReport,12000);
+  }
+  function observeMedia(state,player=mediaPlayer){
+    const v=mediaDesired;if(!v||v.reportReady!==true||stopped||document.hidden||player&&player!==mediaPlayer)return;
+    if(v.state==="playing"?!["playing","ended","unavailable"].includes(state):v.state==="paused"?!["paused","unavailable"].includes(state):true)return;
+    const pos=player?.currentTime;mediaObserved={obsVersion:v.version,transportVersion:v.transportVersion,state,positionMs:Number.isFinite(pos)?Math.max(0,Math.min(600000,Math.floor(pos*1000))):0};sendMediaReport();
+  }
   function releaseMediaPlayer(){
-    ++mediaEpoch;if(mediaLoad){mediaLoad.abort();mediaLoad=null;}
-    if(mediaPlayer){try{mediaPlayer.pause();mediaPlayer.removeAttribute("src");mediaPlayer.load();mediaPlayer.remove();}catch{}mediaPlayer=null;}
+    ++mediaEpoch;clearMediaReport();if(mediaLoad){mediaLoad.abort();mediaLoad=null;}
+    if(mediaPlayer){const old=mediaPlayer;mediaPlayer=null;try{old.pause();old.removeAttribute("src");old.load();old.remove();}catch{}}
     if(mediaURL){URL.revokeObjectURL(mediaURL);mediaURL=null;}
   }
-  function clearMediaOBS(){clearTimeout(mediaOBSTimer);mediaOBSTimer=0;mediaDesired=null;releaseMediaPlayer();if(mediaOBSState){mediaOBSState.hidden=true;mediaOBSState.replaceChildren();}}
+  function clearMediaOBS(){clearTimeout(mediaOBSTimer);mediaOBSTimer=0;mediaDesired=null;clearMediaReport(true);releaseMediaPlayer();if(mediaOBSState){mediaOBSState.hidden=true;mediaOBSState.replaceChildren();}}
   function mediaLabel(text){if(!mediaOBSState)return;let label=mediaOBSState.querySelector("span");if(!label){mediaOBSState.replaceChildren();label=document.createElement("span");mediaOBSState.append(label);}label.textContent=text;mediaOBSState.hidden=false;}
   const mediaMime={audio:new Set(["audio/wav","audio/mpeg","audio/ogg"]),video:new Set(["video/webm"])};
   function currentMedia(epoch,key){return !stopped&&!document.hidden&&mediaEpoch===epoch&&mediaDesired&&mediaDesired.version===key.version&&mediaDesired.transportVersion===key.transportVersion&&mediaDesired.state==="playing";}
-  function mediaFail(text){releaseMediaPlayer();mediaLabel(text);}
+  function mediaFail(text,state="unavailable"){observeMedia(state);releaseMediaPlayer();mediaLabel(text);}
   async function requestMediaPlay(player,v){
     const epoch=mediaEpoch;if(!currentMedia(epoch,v))return;
     try{await player.play();if(player!==mediaPlayer||!mediaDesired||mediaDesired.version!==v.version||mediaDesired.state!=="playing")player.pause();}
@@ -271,8 +287,10 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
         if(!d||!Number.isFinite(player.duration)||player.duration<=0||player.duration>600||d.positionMs/1000>=player.duration){mediaFail("Saját média · érvénytelen időtartam");return;}
         player.currentTime=d.positionMs/1000;player.volume=d.volume/100;player.muted=settings.muted;if(d.state==="playing")void requestMediaPlay(player,d);
       },{once:true});
+      player.addEventListener("playing",()=>observeMedia("playing",player));
+      player.addEventListener("pause",()=>observeMedia("paused",player));
       player.addEventListener("error",()=>{if(player===mediaPlayer)mediaFail("Saját média · lejátszás nem elérhető");});
-      player.addEventListener("ended",()=>{if(player===mediaPlayer)mediaFail("Saját média · lejátszás véget ért");});
+      player.addEventListener("ended",()=>{if(player===mediaPlayer)mediaFail("Saját média · lejátszás véget ért","ended");});
       mediaOBSState.append(player);player.src=mediaURL;
     }catch{if(currentMedia(epoch,v))mediaFail("Saját média · lejátszás nem elérhető");}finally{if(mediaLoad===controller)mediaLoad=null;}
   }
@@ -281,14 +299,14 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     if(!mediaOBSState||!isRecord(v)||!integer(v.version,1,1000)||!integer(v.expiresInMs,1,15000)){clearMediaOBS();return;}
     if(v.state==="prepared"&&Object.keys(v).sort().join(",")==="expiresInMs,state,version"){clearMediaOBS();mediaLabel("Saját média előkészítve");mediaOBSTimer=setTimeout(clearMediaOBS,v.expiresInMs);return;}
     const keys=Object.keys(v).sort().join(","),base="expiresInMs,mediaKind,positionMs,state,transportVersion,version,volume";
-    const exact=keys==="action,expiresInMs,mediaKind,positionMs,state,streamReady,transportVersion,version,volume"&&v.streamReady===true&&["start","pause","resume","volume"].includes(v.action);
+    const exact=(keys==="action,expiresInMs,mediaKind,positionMs,state,streamReady,transportVersion,version,volume"||keys==="action,expiresInMs,mediaKind,positionMs,reportReady,state,streamReady,transportVersion,version,volume"&&v.reportReady===true)&&v.streamReady===true&&["start","pause","resume","volume"].includes(v.action);
     if(!["playing","paused"].includes(v.state)||!(keys===base||exact)||!integer(v.transportVersion,1,1000)||!integer(v.positionMs,0,600000)||!integer(v.volume,0,100)||!["audio","video"].includes(v.mediaKind)){clearMediaOBS();return;}
     if(!exact||document.hidden){clearMediaOBS();mediaLabel(v.state==="playing"?"Saját média · indítás kért":"Saját média · szünet kért");mediaOBSTimer=setTimeout(clearMediaOBS,v.expiresInMs);return;}
     const previous=mediaDesired;
     if(previous&&(v.version<previous.version||v.version===previous.version&&v.transportVersion<previous.transportVersion)){clearMediaOBS();return;}
     if(previous&&(previous.version!==v.version||previous.mediaKind!==v.mediaKind))releaseMediaPlayer();
     if(mediaLoad&&previous&&previous.transportVersion!==v.transportVersion)releaseMediaPlayer();
-    mediaDesired=v;mediaLabel(v.state==="playing"?"Saját média · indítás kért":"Saját média · szünet kért");
+    const observation=mediaObserved;mediaDesired=v;if(v.reportReady!==true)clearMediaReport(true);else if(observation&&previous&&previous.version===v.version&&previous.transportVersion!==v.transportVersion&&previous.state===v.state&&["playing","paused"].includes(observation.state)&&mediaPlayer){observeMedia(observation.state,mediaPlayer);}else if(previous&&previous.transportVersion!==v.transportVersion)clearMediaReport(true);mediaLabel(v.state==="playing"?"Saját média · indítás kért":"Saját média · szünet kért");
     mediaOBSTimer=setTimeout(clearMediaOBS,v.expiresInMs);
     if(mediaPlayer){syncMediaPlayer(v,previous);return;}
     if(v.state!=="playing"||mediaLoad)return;

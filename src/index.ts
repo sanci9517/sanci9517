@@ -34,7 +34,12 @@ import {communityMediaOBSRoute,MEDIA_OBS_ADMIN_PATH} from "./routes/admin/commun
 import {communityMediaTransportRoute,MEDIA_TRANSPORT_ADMIN_PATH} from "./routes/admin/community-media-obs-transport";
 import {communityMediaPriorityRoute,MEDIA_PRIORITY_ADMIN_PATH} from "./routes/admin/community-media-queue-priority";
 import {communityMediaQueuePublicRoute,MEDIA_QUEUE_PUBLIC_ADMIN_PATH} from "./routes/admin/community-media-queue-public";
-import {MEDIA_OBS_STREAM_PATH,mediaOBSStreamRoute,readMediaOBSPlayerProjection} from "./core/community-media-obs-stream";
+import {communityMediaNowPlayingRoute,MEDIA_NOW_PLAYING_ADMIN_PATH} from "./routes/admin/community-media-now-playing";
+import {communityTtsDraftRoute,TTS_DRAFT_ADMIN_PATH} from "./routes/admin/community-tts-draft";
+import {communityTtsAdmissionRoute,TTS_ADMISSION_ADMIN_PATH} from "./routes/admin/community-tts-admission";
+import {communityTtsCandidatesRoute,TTS_CANDIDATES_ADMIN_PATH} from "./routes/admin/community-tts-candidates";
+import {MEDIA_OBS_STREAM_PATH,mediaOBSStreamRoute} from "./core/community-media-obs-stream";
+import {MEDIA_OBS_REPORT_PATH,mediaOBSReportRoute,readMediaOBSReportProjection} from "./core/community-media-obs-report";
 import {communityMediaPlaybackStreamRoute,MEDIA_PLAYBACK_STREAM_ADMIN_PATH} from "./routes/admin/community-media-playback-stream";
 import {communityQuizSessionRoute,QUIZ_SESSION_ADMIN_PATH} from "./routes/admin/community-quiz-sessions";
 import {communityPollSessionRoute,POLL_SESSION_ADMIN_PATH} from "./routes/admin/community-poll-sessions";
@@ -45,6 +50,7 @@ import {communityPollPublicRoute,POLL_PUBLIC_ADMIN_PATH} from "./routes/admin/co
 import {publicQuizRoute} from "./routes/public/quiz";
 import {publicPollRoute} from "./routes/public/poll";
 import {publicMediaQueueRoute} from "./routes/public/media-queue";
+import {publicMediaNowPlayingRoute} from "./routes/public/media-now-playing";
 import {communityQuotesRoute,QUOTE_LIBRARY_ADMIN_PATH} from "./routes/admin/community-quotes";
 import { namedCounterRoute, NAMED_COUNTER_ADMIN_PATH } from "./routes/admin/chatbot-named-counters";
 import { managedBotModerationDiagnosticsRoute, MANAGED_MODERATION_DIAGNOSTICS_ADMIN_PATH } from "./routes/admin/managed-bot-moderation-diagnostics";
@@ -213,12 +219,14 @@ export default {
     if(pathname==="/api/public/quiz/v1"||pathname==="/community/quiz")return publicQuizRoute(request,env,siteId);
     if(pathname==="/api/public/poll/v1"||pathname==="/community/poll")return publicPollRoute(request,env,siteId);
     if(pathname==="/api/public/media-queue/v1"||pathname==="/community/media-queue")return publicMediaQueueRoute(request,env,siteId);
+    if(pathname==="/api/public/media-now-playing/v1"||pathname==="/community/now-playing")return publicMediaNowPlayingRoute(request,env,siteId);
     if(pathname===VIEWER_CALLBACK_PATH)return viewerAuthCallback(request,env);
     if(["/api/public/viewer/twitch/start","/api/public/viewer/twitch/session","/api/public/viewer/twitch/logout","/api/public/viewer/twitch/rewards","/api/public/viewer/twitch/redeem"].includes(pathname))return viewerAuthRoute(request,env,siteId);
     if(pathname==="/api/public/reward-shop/v1"||pathname==="/community/rewards")return rewardWebPublicRoute(request,env,siteId);
     if(pathname.startsWith("/api/public/reward-shop/v1/cover/"))return rewardWebPublicRoute(request,env,siteId);
     if (pathname === MEDIA_OBS_STREAM_PATH) return mediaOBSStreamRoute(request,env,siteId);
-    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined,env.CREATOR_QUIZ_OVERLAY_READY==="enabled"?()=>readQuizOverlay(env,siteId):undefined,env.CREATOR_COMMUNITY_GIVEAWAY_OVERLAY_READY==="enabled"?()=>readGiveawayOverlay(env,siteId):undefined,env.CREATOR_POLL_OVERLAY_READY==="enabled"?()=>readPollOverlay(env,siteId):undefined,env.CREATOR_MEDIA_OBS_GRANT_READY==="enabled"?()=>readMediaOBSPlayerProjection(env,siteId,request):undefined,env.CREATOR_MEDIA_OBS_TRANSPORT_READY==="enabled");
+    if (pathname === MEDIA_OBS_REPORT_PATH) return mediaOBSReportRoute(request,env,siteId);
+    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId),env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'?'scoped':'legacy',env.TWITCH_MANAGED_BOT_POINT_DROP_OVERLAY_READY==='enabled'?()=>readPointDropOverlay(env,siteId):undefined,env.CREATOR_QUIZ_OVERLAY_READY==="enabled"?()=>readQuizOverlay(env,siteId):undefined,env.CREATOR_COMMUNITY_GIVEAWAY_OVERLAY_READY==="enabled"?()=>readGiveawayOverlay(env,siteId):undefined,env.CREATOR_POLL_OVERLAY_READY==="enabled"?()=>readPollOverlay(env,siteId):undefined,env.CREATOR_MEDIA_OBS_GRANT_READY==="enabled"?()=>readMediaOBSReportProjection(env,siteId,request):undefined,env.CREATOR_MEDIA_OBS_TRANSPORT_READY==="enabled");
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     // The registered provider callback lives on the platform host; signed managed routing selects the actual registered tenant.
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx,managedWebhookChecked);
@@ -295,6 +303,10 @@ export default {
     if(pathname===MEDIA_TRANSPORT_ADMIN_PATH)return communityMediaTransportRoute(request,env,siteId);
     if(pathname===MEDIA_PRIORITY_ADMIN_PATH)return communityMediaPriorityRoute(request,env,siteId);
     if(pathname===MEDIA_QUEUE_PUBLIC_ADMIN_PATH)return communityMediaQueuePublicRoute(request,env,siteId);
+    if(pathname===MEDIA_NOW_PLAYING_ADMIN_PATH)return communityMediaNowPlayingRoute(request,env,siteId);
+    if(pathname===TTS_DRAFT_ADMIN_PATH)return communityTtsDraftRoute(request,env,siteId);
+    if(pathname===TTS_ADMISSION_ADMIN_PATH)return communityTtsAdmissionRoute(request,env,siteId);
+    if(pathname===TTS_CANDIDATES_ADMIN_PATH)return communityTtsCandidatesRoute(request,env,siteId);
     if(pathname===MEDIA_PLAYBACK_STREAM_ADMIN_PATH)return communityMediaPlaybackStreamRoute(request,env,siteId);
     if(pathname===QUIZ_SESSION_ADMIN_PATH)return communityQuizSessionRoute(request,env,siteId);
     if(pathname===POLL_SESSION_ADMIN_PATH)return communityPollSessionRoute(request,env,siteId);

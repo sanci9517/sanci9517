@@ -1,4 +1,6 @@
 import {test} from 'node:test';
+import {validMediaNowPlayingAction,readMediaNowPlayingMetadata} from '../src/core/community-media-now-playing.ts';
+import {validMediaOBSReport,mediaOBSReportRoute} from '../src/core/community-media-obs-report.ts';
 import {communityMediaQueuePublicRoute} from '../src/routes/admin/community-media-queue-public.ts';
 import {validMediaQueuePublicAction,readMediaQueuePublicMetadata} from '../src/core/community-media-queue-public.ts';
 import {communityMediaPriorityRoute} from '../src/routes/admin/community-media-queue-priority.ts';
@@ -206,4 +208,14 @@ test('public metadata consent selects exact approved own title and fails closed 
  assert.equal((await data(await req('a','a',authorized(own.context,action),opt))).grant.state,'visible');const pub=await readMediaQueuePublicMetadata(env,'site-default');assert.deepEqual(pub.titles,['Own silent fixture']);assert.deepEqual(Object.keys(pub).sort(),['titles','validForMs']);assert.equal(await readMediaQueuePublicMetadata(env,'site-other'),null);
  const priority={priority:true},p=await data(await req('a','a',undefined,priority));await data(await req('a','a',authorized(p.context,{requestId:rId,catalogVersion:1,expectedVersion:0,priority:3,requestNonce:crypto.randomUUID()}),priority));assert.equal(await readMediaQueuePublicMetadata(env,'site-default'),null);
  const updated={...action,expectedVersion:1,selected:[{requestId:rId,catalogVersion:1,version:1}],requestNonce:crypto.randomUUID()};assert.equal((await data(await req('a','a',authorized(own.context,updated),opt))).grant.state,'visible');assert.ok(await readMediaQueuePublicMetadata(env,'site-default'));assert.equal((await data(await req('a','a',authorized(own.context,{action:'revoke',expectedVersion:2,requestNonce:crypto.randomUUID()}),opt))).grant.state,'revoked');assert.equal(await readMediaQueuePublicMetadata(env,'site-default'),null);assert.equal(gets.length,0);
+});
+
+
+test('OBS report input is exact, bounded, and unavailable in a default deployment',async()=>{
+ const v={obsVersion:1,transportVersion:1,reportNonce:crypto.randomUUID(),state:'playing',positionMs:0};assert.ok(validMediaOBSReport(v));for(const bad of [{...v,title:'private'},{...v,positionMs:600001},{...v,state:'confirmed audio'},{...v,obsVersion:0}])assert.equal(validMediaOBSReport(bad),false);const r=await mediaOBSReportRoute(new Request('https://a.test/api/public/chatbot-overlay-media-report',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://a.test'},body:JSON.stringify(v)}),{},'site-default');assert.equal(r.status,404);assert.equal(await r.text(),'');
+});
+
+
+test('now playing public title requires exact separately confirmed media grant',async()=>{
+ const v={action:'publish',expectedVersion:0,obsVersion:1,privateVersion:1,requestNonce:crypto.randomUUID(),titleConfirmed:true};assert.ok(validMediaNowPlayingAction(v));for(const bad of [{...v,titleConfirmed:false},{...v,viewerId:'123'},{...v,privateVersion:0}])assert.equal(validMediaNowPlayingAction(bad),false);assert.equal(await readMediaNowPlayingMetadata({},'site-default'),null);
 });

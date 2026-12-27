@@ -213,5 +213,30 @@
     "name": "0124_community_media_queue_public_grants.sql",
     "path": "scripts/pending/0124_community_media_queue_public_grants.sql",
     "sha256": "8cb330df223e34493e8014f26af192a8650cd4e67369d7ce9b2b4b2c63621270"
+  },
+  {
+    "name": "0125_community_media_obs_reports.sql",
+    "path": "scripts/pending/0125_community_media_obs_reports.sql",
+    "sha256": "05f6d0f8919203ae891e53747af6732abd55687e3cec75a627bcc01c9eca3eeb"
+  },
+  {
+    "name": "0126_community_media_now_playing_grants.sql",
+    "path": "scripts/pending/0126_community_media_now_playing_grants.sql",
+    "sha256": "386ed6bf46200d2441833e9be863dfed7de87f3989e5631833e4fdbfdd625caa"
+  },
+  {
+    "name": "0127_community_tts_profile_drafts.sql",
+    "path": "scripts/pending/0127_community_tts_profile_drafts.sql",
+    "sha256": "16bd57b1e017a0cdf2931879117e0d08368ebb9ee32f4694ecadb5c48402e98e"
+  },
+  {
+    "name": "0128_community_tts_admission_grants.sql",
+    "path": "scripts/pending/0128_community_tts_admission_grants.sql",
+    "sha256": "e4aa794bf52813fb7267dcd8262548b9a49eb80a31bb0fa1463cd6743609c8d9"
+  },
+  {
+    "name": "0129_community_tts_candidates.sql",
+    "path": "scripts/pending/0129_community_tts_candidates.sql",
+    "sha256": "87d8c68518e596f66afe06938b04be0e30e543383a6c82077453bb7e0d8f84e1"
   }
 ]

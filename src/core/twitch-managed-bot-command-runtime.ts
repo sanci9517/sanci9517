@@ -1,3 +1,4 @@
+import {ttsCandidateReady,maybeQueueSignedTtsCommand} from "./community-tts-candidates";
 import {managedMediaRequestTarget,mediaRequestAlias,mediaRequestFlag,readMediaRequestEvidence,mediaRequestStillCurrent} from "./community-media-request-chat";
 import {managedPollTarget,pollVoteOption,pollChatFlag,readPollChatEvidence,pollEvidenceStillCurrent} from "./community-poll-chat";
 import {managedQuizTarget,quizAnswerOption,quizChatFlag,readQuizChatEvidence,quizEvidenceStillCurrent} from "./community-quiz-chat";
@@ -123,6 +124,9 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   if(env.TWITCH_MANAGED_BOT_POINT_DROP_READY==="enabled"){try{const drop=await maybeClaimPointDrop(env,active,event,deliveryId,actualNow());if(drop.handled)return blocked("ignored");}catch{return blocked("storage_unavailable");}}
   if(env.TWITCH_MANAGED_BOT_POINT_DROP_CHAT_CONTROL_READY==="enabled"){try{if(await maybeHandlePointDropChatControl(env,active,event,deliveryId,actualNow()))return blocked("ignored");}catch{return blocked("storage_unavailable");}}
   const resolved=resolveChatbotCommand(config,event.text);
+  // Explicit !tts request has no provider reply or passive points. Existing
+  // authored commands always win; arbitrary viewer chat is never collected.
+  if(ttsCandidateReady(env,siteId)&&config.prefix==="!"&&resolved?.parsed.trigger==="tts"&&!resolved.command){try{await maybeQueueSignedTtsCommand(env,active,event,deliveryId,resolved.parsed.argsText,actualNow);}catch{}return blocked("ignored");}
   if(active.loyalty&&managedLoyaltyReady(env)&&!resolved?.command?.pointDropStatusDisclosure&&!resolved?.command?.rewardStatusDisclosure&&(!resolved?.command||managedCommunityQueueTarget(resolved.command)?.kind!=="giveaway"&&!managedQuizTarget(resolved.command)&&!managedPollTarget(resolved.command)&&!managedMediaRequestTarget(resolved.command))){
     try{await awardManagedBotLoyaltyActivity(env,active,event,deliveryId,actualNow());}catch{/* Point earning must never block command handling. */}
   }

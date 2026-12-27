@@ -16,7 +16,7 @@ async function browserFixture(t) {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ["--no-sandbox"] });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 320, height: 200 }, reducedMotion: "reduce" });
-  const errors = [], calls = [], others = [], mediaCalls = [];
+  const errors = [], calls = [], others = [], mediaCalls = [], reportCalls=[];
   page.on("pageerror", e => errors.push(e.message));
   // Chromium is real; hardware output, OBS CEF and local speech availability are
   // intentionally mocked. This proves browser orchestration, not audible OBS.
@@ -47,6 +47,7 @@ async function browserFixture(t) {
       calls.push({ method: req.method(), url: req.url(), headers: req.headers() });
       return route.fulfill(await handle(calls.length));
     }
+    if(url.pathname==="/api/public/chatbot-overlay-media-report"){reportCalls.push({url:req.url(),headers:req.headers(),method:req.method(),body:req.postDataJSON()});return route.fulfill({status:204});}
     if(url.pathname==="/api/public/chatbot-overlay-media"){mediaCalls.push({url:req.url(),headers:req.headers(),method:req.method()});return route.fulfill(await mediaHandle(mediaCalls.length));}
     const filename = url.pathname === "/overlay/chatbot" ? "chatbot-overlay.html" : url.pathname.slice(1);
     if (!mime[filename]) return route.fulfill({ status: 404, body: "not found" });
@@ -54,7 +55,7 @@ async function browserFixture(t) {
       headers: filename.endsWith(".html") ? { "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; frame-ancestors 'none'" } : {} });
   });
   const navigate = suffix => page.goto(origin + "/overlay/chatbot" + (suffix ?? "#" + token));
-  return { page, errors, calls, others, mediaCalls,navigate, respond: fn => { handle = fn; },respondMedia:fn=>{mediaHandle=fn;} };
+  return { page, errors, calls, others, mediaCalls,reportCalls,navigate, respond: fn => { handle = fn; },respondMedia:fn=>{mediaHandle=fn;} };
 }
 const event = (kind, occurredAtMs, expiresAtMs, details) => ({ id: randomUUID(), kind, occurredAtMs, expiresAtMs, ...(details ? { details } : {}) });
 
@@ -341,4 +342,21 @@ test("OBS media malformed stream is not retried on repeated or volume-only snaps
  const poll=async()=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(3100);await wait;};
  await poll();await poll();assert.equal(mediaCalls.length,1);assert.equal(await page.locator("audio,video").count(),0);
  await poll();await page.waitForFunction(()=>document.querySelector("#media-obs-state").textContent.includes("nem elérhető"));assert.equal(mediaCalls.length,2);await poll();await card.waitFor({state:"hidden"});assert.equal(await page.locator("audio,video").count(),0);assert.deepEqual(errors,[]);
+});
+
+
+test("OBS browser observations are separately ready, native-event driven, exact and stopped on withdrawal",async t=>{
+ const {page,errors,others,reportCalls,navigate,respond,respondMedia}=await browserFixture(t);await page.clock.install({time:new Date()});
+ const wav=Buffer.alloc(44+16000*2);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(wav.length-44,40);
+ await page.addInitScript(()=>{HTMLMediaElement.prototype.play=function(){this.dispatchEvent(new Event('playing'));return Promise.resolve()};HTMLMediaElement.prototype.pause=function(){this.dispatchEvent(new Event('pause'))};});respondMedia(async()=>({status:200,body:wav,headers:{"Content-Type":"audio/wav","Content-Length":String(wav.length)}}));
+ const q={state:"playing",version:1,transportVersion:1,positionMs:0,volume:35,mediaKind:"audio",expiresInMs:7000,streamReady:true,action:"start",reportReady:true};
+ respond(async n=>({status:200,json:{...payload([]),mediaOBS:n===1?{state:"prepared",version:1,expiresInMs:9000}:n>=2&&n<=6?q:n===7?{...q,state:"paused",action:"pause",transportVersion:2}:null}}));
+ await navigate();await page.locator("#media-obs-state").waitFor({state:"visible"});assert.equal(reportCalls.length,0);
+ const poll=async()=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(3100);await wait;};
+ const started=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay-media-report"));await poll();await started;assert.equal(reportCalls.length,1);assert.equal(reportCalls[0].body.state,"playing");assert.equal(reportCalls[0].body.transportVersion,1);await poll();await poll();await poll();assert.equal(reportCalls.length,1);
+ const heartbeat=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay-media-report"));await poll();await heartbeat;assert.equal(reportCalls.length,2);assert.equal(reportCalls[1].body.transportVersion,1);
+ const paused=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay-media-report"));await poll();await paused;assert.equal(reportCalls.length,3);assert.equal(reportCalls[2].body.state,"paused");assert.equal(reportCalls[2].body.transportVersion,2);
+ await poll();await page.locator("#media-obs-state").waitFor({state:"hidden"});await page.clock.runFor(30000);assert.equal(reportCalls.length,3);
+ for(const c of reportCalls){assert.equal(c.method,"POST");assert.equal(c.url,origin+"/api/public/chatbot-overlay-media-report");assert.equal(c.headers.authorization,"Bearer "+token);assert.equal(c.headers.cookie,undefined);assert.deepEqual(Object.keys(c.body).sort(),["obsVersion","positionMs","reportNonce","state","transportVersion"]);}
+ assert.notEqual(reportCalls[0].body.reportNonce,reportCalls[1].body.reportNonce);assert.deepEqual(errors,[]);assert.deepEqual(others,[]);
 });
