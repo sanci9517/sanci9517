@@ -258,3 +258,14 @@ test("OBS quiz question and result projections expire, revoke and reject leaked 
  await poll(3100);await card.waitFor({state:"visible"});assert.match(await card.textContent(),/Kék · 2 · helyes/);await page.clock.runFor(1300);assert.equal(await card.isVisible(),false);
  await poll(1800);await card.waitFor({state:"visible"});await poll(3100);await card.waitFor({state:"hidden"});assert.ok(calls.every(c=>c.method==="GET"&&c.headers.authorization==="Bearer "+token));assert.deepEqual(errors,[]);
 });
+
+test("OBS giveaway result is anonymous, sampled, expiry and revoke fail closed",async t=>{
+ const {page,errors,calls,navigate,respond}=await browserFixture(t);await page.clock.install({time:new Date()});
+ const q={title:"Saját sorsolás",drawNumber:1,eligibleCount:3,remainingCount:2,validForMs:9000};
+ respond(async n=>({status:200,json:{...payload([]),...(n===1?{giveawayResult:q}:n===2?{}:n===3?{giveawayResult:{...q,login:"private"}}:n===4?{giveawayResult:{...q,validForMs:1000}}:n===5?{giveawayResult:q}:{giveawayResult:null})}}));
+ await navigate();const card=page.locator("#giveaway-result-state");await card.waitFor({state:"visible"});assert.match(await card.textContent(),/Saját sorsolás.*1. húzás.*3 jelentkező.*2 még nem kiválasztott/u);
+ const poll=async(ms)=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(ms);await wait;};
+ await poll(3100);assert.equal(await card.isVisible(),true);await poll(3100);await card.waitFor({state:"hidden"});
+ await poll(3100);await card.waitFor({state:"visible"});await page.clock.runFor(1300);assert.equal(await card.isVisible(),false);
+ await poll(1800);await card.waitFor({state:"visible"});await poll(3100);await card.waitFor({state:"hidden"});assert.ok(calls.every(c=>c.method==="GET"&&c.headers.authorization==="Bearer "+token));assert.deepEqual(errors,[]);
+});

@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {readFile} from 'node:fs/promises';
+const script=await readFile(new URL('../../public/assets/admin-community-giveaway-public.js',import.meta.url),'utf8'),publicScript=await readFile(new URL('../../public/assets/community-giveaway-public.js',import.meta.url),'utf8');
+test('giveaway public admin separate anonymous grant, exact preview and revoke, never a winner login',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:375,height:812}}),calls=[],context='a'.repeat(64),id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';let grant=null;
+ await page.route('https://creator.test/**',async route=>{
+ const r=route.request(),u=new URL(r.url());if(u.pathname==='/admin/chatbot')return route.fulfill({contentType:'text/html',body:'<main><div id="commands"></div></main>'});assert.equal(u.pathname,'/api/admin/community/giveaway-public');calls.push(r.method());if(r.method()==='GET')return route.fulfill({json:{code:'ok',context,target:{roundId:id,title:'Saját',drawNumber:1,eligibleCount:3,version:'b'.repeat(64)},grant}});
+ const a=r.postDataJSON();assert.equal(a.confirm,true);assert.equal(a.context,context);assert.equal(a.expectedGrantVersion,grant?.version??0);if(a.action==='show'){assert.equal(a.roundId,id);assert.equal(a.drawNumber,1);assert.equal(a.expectedVersion,'b'.repeat(64));}assert.equal('login' in a,false);grant={version:a.expectedGrantVersion+1,state:a.action==='show'?'show':'revoked',drawNumber:1,expiresAtMs:Date.now()+60000,visible:a.action==='show'};return route.fulfill({json:{code:'ok',context,grantVersion:grant.version,action:a.action}});
+ });
+ await page.goto('https://creator.test/admin/chatbot');await page.addScriptTag({content:script});const p=page.locator('[data-giveaway-public]');await p.locator('summary').click();assert.equal(calls.length,0);const load=async()=>{await p.locator('[data-load]').click();await p.getByText('Saját eredmény és engedély ellenőrizve.').waitFor();};await load();await p.locator('[data-action]').selectOption('show');await p.locator('[data-preview]').click();assert.match(await p.locator('pre').textContent(),/Nyertesnév nem jelenik meg/);assert.deepEqual(calls,['GET']);await p.locator('[data-confirm]').click();await p.getByText(/Anonim engedély rögzítve/).waitFor();await load();await p.locator('[data-action]').selectOption('revoke');await p.locator('[data-preview]').click();await p.locator('[data-confirm]').click();await p.getByText(/A nyilvános engedély visszavonva/).waitFor();assert.deepEqual(calls,['GET','POST','GET','POST']);
+});
+test('public anonymous giveaway projection rejects extra identity, expires and clears on revoke',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width:375,height:812}}),calls=[];
+ let data={title:'Own <img src=bad>',drawNumber:1,eligibleCount:3,remainingCount:2,validForMs:10000};
+ await page.route('https://giveaway.test/**',async route=>{const u=new URL(route.request().url());if(u.pathname==='/community/giveaway-result')return route.fulfill({contentType:'text/html',body:'<main data-giveaway-public data-api="/api/public/giveaway-result/v1" data-valid="1000"><section data-content><h2 data-title>Initial</h2><p data-eligible></p><p data-draw></p><p data-remaining></p></section><p role="status" data-status hidden></p></main>'});assert.equal(u.pathname,'/api/public/giveaway-result/v1');calls.push(u.pathname);return route.fulfill(data?{json:{ok:true,data}}:{status:404,json:{ok:false}});});
+ await page.goto('https://giveaway.test/community/giveaway-result');await page.addScriptTag({type:'module',content:publicScript});await page.locator('[data-content]').waitFor({state:'hidden',timeout:3000});await page.locator('[data-title]').getByText(/Own <img/u).waitFor({timeout:8000});assert.equal(await page.locator('img').count(),0);
+ data={...data,login:'private'};await page.locator('[data-content]').waitFor({state:'hidden',timeout:8000});assert.equal(await page.locator('[data-title]').textContent(),'');data=null;assert.equal(calls.length,2);
+});
+
+test('OBS anonymous admin grant independently confirms separate route and public panel stays unchanged',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:375,height:812}}),calls=[],id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';let grant=null;
+ await page.route('https://obs.test/**',async route=>{
+ const r=route.request(),u=new URL(r.url());if(u.pathname==='/admin/chatbot')return route.fulfill({contentType:'text/html',body:'<main><div id="commands"></div></main>'});const overlay=u.pathname.endsWith('/giveaway-overlay'),context=(overlay?'a':'b').repeat(64);calls.push((overlay?'overlay':'public')+':'+r.method());if(r.method()==='GET')return route.fulfill({json:{code:'ok',context,target:{roundId:id,title:'Saját',drawNumber:1,eligibleCount:3,version:'b'.repeat(64)},grant:overlay?grant:null}});
+ const a=r.postDataJSON();assert.equal(overlay,true);assert.equal(a.context,context);assert.equal(a.confirm,true);grant={version:a.expectedGrantVersion+1,state:a.action==='show'?'show':'revoked',drawNumber:1,expiresAtMs:Date.now()+60000,visible:a.action==='show'};return route.fulfill({json:{code:'ok',context,grantVersion:grant.version,action:a.action}});
+ });
+ await page.goto('https://obs.test/admin/chatbot');await page.addScriptTag({content:script});const o=page.locator('[data-giveaway-overlay]'),p=page.locator('[data-giveaway-public]');await o.locator('summary').click();assert.equal(calls.length,0);await o.locator('[data-load]').click();await o.getByText('Saját eredmény és engedély ellenőrizve.').waitFor();await o.locator('[data-action]').selectOption('show');await o.locator('[data-preview]').click();await o.locator('[data-confirm]').click();await o.getByText(/Anonim OBS engedély rögzítve/).waitFor();
+ await p.locator('summary').click();await p.locator('[data-load]').click();await p.getByText('Nincs nyilvános engedély.').waitFor();assert.equal(grant.state,'show');assert.deepEqual(calls,['overlay:GET','overlay:POST','public:GET']);
+});

@@ -118,5 +118,25 @@
     "name": "0105_community_quiz_overlay_grants.sql",
     "path": "scripts/pending/0105_community_quiz_overlay_grants.sql",
     "sha256": "6f6da1f315f864d623922b4071a3830cd57dcebbb612acd545aff2d4c4fdb678"
+  },
+  {
+    "name": "0106_community_round_authoring_audit.sql",
+    "path": "scripts/pending/0106_community_round_authoring_audit.sql",
+    "sha256": "a7dfc3be8c56b4d4305338edd17128b6a2e416d836100e5cb5db98db6f2d9508"
+  },
+  {
+    "name": "0107_community_giveaway_managed_draws.sql",
+    "path": "scripts/pending/0107_community_giveaway_managed_draws.sql",
+    "sha256": "fd5a1a9e813987b0356494d8fb3f8756d5ffc770ea8ae993b221694ebb574064"
+  },
+  {
+    "name": "0108_community_giveaway_public_grants.sql",
+    "path": "scripts/pending/0108_community_giveaway_public_grants.sql",
+    "sha256": "d9144b7a0bc1b0bc31b23250173c65aa2705eff35338e506bc337d79d36494da"
+  },
+  {
+    "name": "0109_community_giveaway_overlay_grants.sql",
+    "path": "scripts/pending/0109_community_giveaway_overlay_grants.sql",
+    "sha256": "b71277508be9367a13254dc080a30e51c1b63303c58e3fa60df0b333e1ad1bb9"
   }
 ]
