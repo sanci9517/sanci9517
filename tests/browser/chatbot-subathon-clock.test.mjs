@@ -164,3 +164,28 @@ test('managed OBS live-alert no-code panel requires exact source and explicit pe
  await b.p.locator('[data-type]').selectOption('channel.raid');await b.p.locator('[data-load]').click();await b.p.getByText('Ellenőrzött saját eseménykapcsolat.').waitFor();await b.p.locator('[data-alert-enable]').click();assert.match(await b.p.locator('[data-proof] pre').textContent(),/Raid/);await b.p.locator('[data-confirm]').click();await b.p.getByText(/Az OBS-értesítés bekapcsolva/u).waitFor();assert.equal(b.enabled.get('channel.raid'),true);assert.equal(a.enabled.has('channel.raid'),false);
  for(const f of [a,b]){assert.equal(await f.page.locator('[data-subathon-event]').textContent(),'Clock rule unchanged');assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
 });
+
+test('read-only managed stream readiness mobile and desktop: explicit GET only, five own rows, no false display proof, stale clear',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());
+ const source=await readFile(new URL('../../public/assets/admin-chatbot-stream-readiness.js',import.meta.url),'utf8');
+ async function fixture(tenant,width){
+  const page=await browser.newPage({viewport:{width,height:812}}),calls=[];let fail=false;
+  await page.clock.install({time:new Date()});
+  await page.route('https://'+tenant+'.test/**',async route=>{
+   const r=route.request(),u=new URL(r.url());if(u.pathname==='/admin/chatbot')return route.fulfill({contentType:'text/html',body:'<main><section data-managed-provider-source>Existing source control</section><textarea id="draft">original</textarea></main>'});
+   assert.equal(u.pathname,'/api/admin/chatbot/managed-stream-readiness');assert.equal(u.search,'');calls.push(r.method());assert.equal(r.method(),'GET');
+   if(fail)return route.fulfill({status:503});
+   const types=['channel.follow','channel.subscribe','channel.subscription.gift','channel.cheer','channel.raid'];
+   return route.fulfill({json:{code:'ok',sources:types.map((type,i)=>({type,state:tenant==='a'||i===0?'matched':'not_subscribed',sourceActive:tenant==='a'||i===0,alertActive:tenant==='a'||i===0})),overlayToken:'active',chat:{localRegistration:'verified',activation:'active',activeRevision:32},timerRuntime:'ready',receipts24h:tenant==='a'?4:0,displayProof:'not_measured',checkedAtMs:Date.now()}});
+  });
+  await page.goto('https://'+tenant+'.test/admin/chatbot');await page.addScriptTag({content:source});const panel=page.locator('[data-managed-stream-readiness]');await panel.locator('summary').click();return {page,panel,calls,fail:()=>{fail=true;}};
+ }
+ const a=await fixture('a',375),b=await fixture('b',900);assert.deepEqual(a.calls,[]);assert.deepEqual(b.calls,[]);
+ await a.panel.locator('[data-load]').click();await a.panel.getByText('A saját készenléti állapot ellenőrizve. Több helyi pillanatfelvétel, nem tényleges adásteszt.').waitFor();
+ assert.equal(await a.panel.locator('[data-sources] li').count(),5);assert.match(await a.panel.locator('[data-sources]').textContent(),/Raid: Egyező Twitch-igazolás · saját forrás aktív · OBS engedélyezve/);
+ assert.match(await a.panel.locator('[data-result]').textContent(),/Tényleges OBS-megjelenítésNem mért/);assert.deepEqual(b.calls,[]);
+ await b.panel.locator('[data-load]').click();await b.panel.getByText(/A saját készenléti állapot ellenőrizve/u).waitFor();assert.match(await b.panel.locator('[data-sources]').textContent(),/Raid: Nincs kapcsolat/);
+ await a.page.clock.runFor(31000);assert.equal(await a.panel.locator('[data-sources]').isVisible(),false);assert.deepEqual(a.calls,['GET']);
+ a.fail();await a.panel.locator('[data-load]').click();await a.panel.getByText(/nem ellenőrizhető/u).waitFor();assert.equal(await a.panel.locator('[data-result]').isVisible(),false);
+ for(const f of [a,b]){assert.equal(await f.page.locator('#draft').inputValue(),'original');assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
+});

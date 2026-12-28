@@ -283,9 +283,21 @@ test("managed source reservation exact preview, fresh selected scope, current re
   const raidExpired=await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",newTime);assert.equal(raidExpired.canReconcile,true);assert.equal(raidExpired.canDelete,false);
   assert.deepEqual(await reconcileManagedProviderSource(env,"site-a",actor("a"),"channel.raid",raidExpired.context,true,raidFetcher,newTime),{code:"uncertain",state:"uncertain"});assert.equal(raidInventory,1);
   const raidRow=sqlite.prepare("SELECT state,create_id,challenge_id FROM twitch_managed_raid_source_attempts WHERE site_id='site-a'").get();assert.deepEqual({...raidRow},{state:"uncertain",create_id:failedRaid.id,challenge_id:null});assert.equal(await managedProviderSourceRuntimeAllowed(env,"site-a","channel.raid",failedRaid.transport.callback,failedRaid.id,newTime),false);
-  const raidCleanup=await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",newTime);assert.equal(raidCleanup.canDelete,true);assert.equal(raidCleanup.active,false);
-  assert.deepEqual(await deleteManagedProviderSource(env,"site-a",actor("a"),"channel.raid",raidCleanup.context,true,raidFetcher,newTime),{code:"accepted",state:"deleted"});assert.equal(raidDeletes,1);assert.equal(raidPosts,1);
-  assert.equal((await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",newTime)).available,true);
+  // The fake lifecycle clock must advance past the timestamp committed by
+  // reconcile. Its service includes actual async elapsed milliseconds.
+  // Reusing newTime may go backwards on a slower CI host and the real CAS
+  // correctly fails closed. Prove a deliberately stale clock sends no DELETE,
+  // then prove terminal cleanup using a fresh monotonic fixture timestamp.
+  const observedAt=sqlite.prepare("SELECT updated_at_ms FROM twitch_managed_raid_source_attempts WHERE site_id='site-a'").get().updated_at_ms;
+  const staleAt=observedAt-1000;
+  const staleCleanup=await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",staleAt);
+  assert.equal(staleCleanup.canDelete,true);
+  assert.equal((await deleteManagedProviderSource(env,"site-a",actor("a"),"channel.raid",staleCleanup.context,true,raidFetcher,staleAt)).code,"uncertain");
+  assert.equal(raidDeletes,0);assert.equal(sqlite.prepare("SELECT state FROM twitch_managed_raid_source_attempts WHERE site_id='site-a'").get().state,"uncertain");
+  const cleanupAt=observedAt+1000,raidCleanup=await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",cleanupAt);assert.equal(raidCleanup.canDelete,true);assert.equal(raidCleanup.active,false);
+  assert.deepEqual(await deleteManagedProviderSource(env,"site-a",actor("a"),"channel.raid",raidCleanup.context,true,raidFetcher,cleanupAt),{code:"accepted",state:"deleted"});assert.equal(raidDeletes,1);assert.equal(raidPosts,1);
+  const closedAt=sqlite.prepare("SELECT updated_at_ms FROM twitch_managed_raid_source_attempts WHERE site_id='site-a'").get().updated_at_ms;
+  assert.equal((await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",closedAt+1)).available,true);
 
  }finally{globalThis.fetch=realFetch;}
  assert.equal(sqlite.prepare("SELECT count(*) n FROM chatbot_provider_event_subscriptions").get().n,0);

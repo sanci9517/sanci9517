@@ -131,3 +131,15 @@ export async function purgeManagedProviderOverlayReceipts(env:Env,now=Date.now()
   await env.DB.prepare(`DELETE FROM managed_provider_overlay_receipts WHERE rowid IN (SELECT rowid FROM managed_provider_overlay_receipts WHERE received_at_ms<? LIMIT 500) AND ${sf.sql}`).bind(now-86400000,...sf.args).run();
  }catch{/* no unbounded cleanup */}
 }
+
+/** One private, explicit read of accepted/queued natural event receipts.
+ * Receipts are bounded/deduplicated; their existence is not OBS display proof. */
+export async function readManagedProviderOverlayReceiptCount(env:Env,site:string,actor:ManagedLifecycleActor,now=Date.now()):Promise<number|null>{
+ if(!managedProviderOverlayReady(env,site)||!actor.host||!Number.isSafeInteger(now)||now<86400000)return null;
+ try{
+  const schemas=await readSchema(env);if(!schemas)return null;
+  const sf=schemaFence(schemas),af=managedLifecycleRequestFence(env,site,actor,now);
+  const r=await env.DB.prepare(`SELECT (${sf.sql}) schema,(${af.sql}) authorized,(SELECT count(*) FROM (SELECT 1 FROM managed_provider_overlay_receipts WHERE site_id=? AND received_at_ms>=? AND received_at_ms<=? LIMIT 501)) n`).bind(...sf.args,...af.values,site,now-86400000,now).first<{n:number;schema:number;authorized:number}>();
+  return r&&r.schema===1&&r.authorized===1&&Number.isSafeInteger(r.n)&&r.n>=0&&r.n<=500?r.n:null;
+ }catch{return null;}
+}

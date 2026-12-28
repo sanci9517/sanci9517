@@ -1258,6 +1258,17 @@ for(const raid of [false,true])test(raid?'Managed live OBS raid actual Worker: e
   assert.equal((await signedEvent(b,'channel.raid','notification','raid-same')).status,204);
   assert.deepEqual((await obs(a)).events.filter(x=>x.kind==='raid').map(x=>x.details),[{text:'Raid fixture',amount:41}]);
   assert.deepEqual((await obs(b)).events.filter(x=>x.kind==='raid').map(x=>x.details),[{text:'Raid fixture',amount:41}]);
+  const readyPath='/api/admin/chatbot/managed-stream-readiness',readiness=(tenant,options={})=>mf.dispatchFetch(tenant.origin+readyPath+(options.query??''),{method:options.method??'GET',headers:{...(options.anonymous?{}:{Cookie:'sanci9517_session='+(options.token??tenant.token)}),...(options.cross?{'Sec-Fetch-Site':'cross-site'}:{})},redirect:'manual'});
+  const sa=await responseJson(await readiness(a)),sb=await responseJson(await readiness(b));
+  assert.equal(sa.code,'ok');assert.equal(sa.sources.length,5);assert(sa.sources.every(x=>x.state==='matched'&&x.sourceActive===true&&x.alertActive===true));
+  assert.equal(sb.sources.filter(x=>x.sourceActive===true&&x.alertActive===true).length,2);
+  assert.equal(sa.overlayToken,'active');assert.equal(sb.overlayToken,'active');assert.equal(sa.receipts24h,6);assert.equal(sb.receipts24h,2);assert.equal(sa.displayProof,'not_measured');
+  assert.equal(sa.chat.localRegistration,'verified');assert.doesNotMatch(JSON.stringify(sa),/cbov1_|token_hash|sourceAttemptId|Fixture viewer|Raid fixture|provider-a/);
+  assert.equal((await readiness(a,{token:b.token})).status,401);assert.equal((await readiness(a,{anonymous:true})).status,401);assert.equal((await readiness(a,{cross:true})).status,403);
+  assert.ok([403,405].includes((await readiness(a,{method:'POST'})).status));assert.ok([403,404].includes((await readiness(a,{query:'?site=site-other'})).status));
+  await execute(db,"CREATE TRIGGER managed_summary_fixture_drift AFTER UPDATE ON managed_provider_overlay_receipts BEGIN SELECT 1; END;");
+  const stale=await responseJson(await readiness(a));assert.equal(stale.receipts24h,null);assert(stale.sources.every(x=>x.sourceActive===true&&x.alertActive===null));
+  await execute(db,"DROP TRIGGER managed_summary_fixture_drift;");
   assert.equal((await rows(db,'SELECT * FROM twitch_managed_raid_source_attempts')).length,2);
   assert.equal((await rows(db,'SELECT * FROM twitch_managed_provider_source_attempts')).length,5);
   assert.equal((await rows(db,"SELECT * FROM managed_provider_overlay_grants WHERE event_type='channel.raid'")).length,0);

@@ -1557,3 +1557,13 @@ test('managed OBS display-receipt admin only exact read route, no admin write',a
  for(const method of ['POST','PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(env,'site-a',path,method),false);
  for(const f of ['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY'])assert.equal(tenantAdministrationAllowed({...env,[f]:'disabled'},'site-a',path,'GET'),false);
 });
+
+test('private managed stream readiness exact read-only tenant path, no preview/mutations or query override',async t=>{
+ const {env}=await fixture(t);env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY='enabled';
+ const path='/api/admin/chatbot/managed-stream-readiness';
+ assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET',false,new URLSearchParams()),true);
+ for(const method of ['POST','PUT','PATCH','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(env,'site-a',path,method,false,new URLSearchParams()),false);
+ for(const query of ['siteId=site-b','type=channel.raid','token=invalid'])assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET',false,new URLSearchParams(query)),false);
+ assert.equal(tenantAdministrationAllowed(env,'site-a',path,'GET',true,new URLSearchParams()),false);
+ assert.equal(tenantAdministrationAllowed({...env,TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'disabled'},'site-a',path,'GET',false,new URLSearchParams()),false);
+});

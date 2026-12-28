@@ -126,6 +126,7 @@ import {MANAGED_PROVIDER_SOURCE_CALLBACK_PATH} from "./core/twitch-managed-provi
 import {purgeManagedProviderOverlayReceipts} from "./core/managed-provider-overlay-alerts";
 import {managedProviderSourceWebhook} from "./core/twitch-managed-provider-source-store";
 import {managedProviderSourceAdminRoute,MANAGED_PROVIDER_SOURCE_ADMIN_PATH} from "./routes/admin/managed-provider-source";
+import {managedStreamReadinessRoute,MANAGED_STREAM_READINESS_PATH} from "./routes/admin/managed-stream-readiness";
 import {chatDockRoute,CHAT_DOCK_PAGE,CHAT_DOCK_API} from "./routes/admin/chat-dock";
 import {managedOBSTokenAdminRoute,MANAGED_OBS_TOKEN_ADMIN_PATH} from "./routes/admin/managed-obs-token";
 import {managedOBSSettingsAdminRoute,MANAGED_OBS_SETTINGS_ADMIN_PATH} from "./routes/admin/managed-obs-settings";
@@ -337,6 +338,7 @@ export default {
     if(pathname===SUBATHON_OBS_ADMIN_PATH)return communitySubathonOBSRoute(request,env,siteId);
     if(pathname===SUBATHON_EVENT_ADMIN_PATH||pathname===SUBATHON_EVENT_HISTORY_PATH)return communitySubathonEventRoute(request,env,siteId);
     if(pathname===MANAGED_PROVIDER_SOURCE_ADMIN_PATH)return managedProviderSourceAdminRoute(request,env,siteId);
+    if(pathname===MANAGED_STREAM_READINESS_PATH)return managedStreamReadinessRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_CATALOG_ADMIN_PATH)return communityMediaCatalogueRoute(request,env,siteId);
     if(pathname===MEDIA_REQUEST_REVIEW_ADMIN_PATH)return communityMediaReviewRoute(request,env,siteId);
     if(pathname===MEDIA_PLAYBACK_ADMIN_PATH)return communityMediaPlaybackRoute(request,env,siteId);
