@@ -112,7 +112,7 @@ test('tenant Admin shells always verify denial and tenant Twitch assets always v
    assert.ok(denied.includes('"'+path+'"'),path);
    assert.ok(!sources.includes(path),path);
  }
- for(const path of ['public/assets/admin-tenant-home.js','public/assets/admin-tenant-twitch.js','public/assets/admin-tenant-twitch.css','public/admin-integrations.js','public/assets/admin-native-eventsub-review.js','public/assets/admin-native-eventsub-review.css','public/assets/admin-tenant-chatbot.js','public/assets/admin-tenant-chatbot.css','public/admin-chatbot.js','public/admin-chatbot-community.js','public/admin-chatbot-timer-authoring.js','public/admin-chatbot.css','public/assets/admin-chatbot-community-review.css']){
+ for(const path of ['public/assets/admin-tenant-home.js','public/assets/admin-tenant-twitch.js','public/assets/admin-tenant-twitch.css','public/admin-integrations.js','public/assets/admin-native-eventsub-review.js','public/assets/admin-native-eventsub-review.css','public/assets/admin-tenant-chatbot.js','public/assets/admin-tenant-chatbot.css','public/admin-chatbot.js','public/admin-chatbot-community.js','public/admin-chatbot-timer-authoring.js','public/admin-managed-bot-registration.js','public/admin-chatbot.css','public/assets/admin-chatbot-community-review.css']){
    assert.ok(sources.includes(path),path);
  }
  assert.match(workflow,/protected_status" != "410"/u);

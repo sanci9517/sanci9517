@@ -519,7 +519,13 @@
   for(const [b,id] of [[refresh,"managed-timer-refresh"],[activate,"managed-timer-activate"],[pause,"managed-timer-pause"],[command,"managed-timer-command"]]){b.type="button";b.id=id;}
   actions.append(refresh,activate,pause,command);
   const info=make("p","A mentett szöveges időzítők külön engedélyezhetők: mindig, csak élő adásban vagy csak offline, illetve kiválasztott Twitch-kategóriában. Az aktuális játék ({{stream.game}}) és az adáshossz ({{stream.uptime}}, {{stream.uptime_human}}) friss, ellenőrzött élő adatból tölthető ki. Bizonytalan adatnál az adott időpont kimarad, utólag nem kerül sorra. Offline állapothoz friss, aláírt Twitch-esemény is szükséges. A rotáció parancshivatkozásként is használhat engedélyezett, mindenkinek elérhető, pont- és várakozási idő nélküli, normál chatválaszt adó parancsot, ha annak adásfeltétele is teljesül. Csak a fenti adásváltozók használhatók. A chataktivitási feltételhez külön szolgáltatási kapu szükséges; a közös bot az adott site hitelesített, korlátozott mintájából UTC-naponta legfeljebb 2000 megfigyelt üzenetet számol, így mindkét küszöb legfeljebb 2000 lehet. Ez nem teljes Twitch-forgalom vagy nézési idő. Egyéb változók és műveletek még nem támogatottak. A közös bot parancsmódjának szüneteltetése vagy új kiadása leállítja a korábbi időzítőkiadást is. Az időzítők szüneteltetése nem állítja le a parancsokat. Az elküldés alatt álló üzenet már nem vonható vissza.","note");
-  panel.append(heading,info,status,snapshot,note,actions,list);host.prepend(panel);
+  const compare=make("section","","bot-panel");compare.id="managed-timer-compare";compare.setAttribute("aria-labelledby","managed-timer-compare-title");
+  const compareTitle=make("h3","Mentett piszkozat és tárolt időzítőkiadás");compareTitle.id="managed-timer-compare-title";
+  const compareStatus=make("p","Az összevetés a helyi állapot ellenőrzésével kérhető le.","note");compareStatus.id="managed-timer-compare-status";compareStatus.setAttribute("role","status");
+  const compareLocal=make("p","","note");compareLocal.id="managed-timer-compare-local";
+  const compareRows=make("div","","bot-cards");compareRows.id="managed-timer-compare-rows";
+  compare.append(compareTitle,make("p","Csak olvasható konfiguráció-összevetés, nem Twitch-küldési vagy aktiválási igazolás. Nem állít vissza időzítőt és nem módosít piszkozatot.","note"),compareStatus,compareLocal,compareRows);
+  panel.append(heading,info,status,snapshot,note,actions,list,compare);host.prepend(panel);
   // This health shortcut shares the timer panel's single local state and
   // confirmed action. It never polls, activates, or pauses the parent command.
   const emergency=make("section","","bot-panel");emergency.id="managed-timer-emergency-control";emergency.setAttribute("aria-labelledby","managed-timer-emergency-title");
@@ -555,7 +561,44 @@
   };
   const integer=(n,min=0)=>Number.isSafeInteger(n)&&n>=min&&n<=2147483647;
   let current=null,busy=false,localRevision=null,stale=false,epoch=0,recoveryBusy=false,recoveryRequired=false,revoked=false;
+  let compareSample=null,comparePending=null,compareExpiry=null,compareEpoch=0,knownSavedIds=null;
+  const compareStates={unchanged:"Azonos beállítás",modified:"Módosult beállítás",added:"Új engedélyezett piszkozat",removed:"Hiányzik a mentett piszkozatból",disabled:"Csak kikapcsolt piszkozat", "disabled-in-draft":"A piszkozatban kikapcsolva"};
+  const compareFields={schedule:"Ütemezés",timezone:"Időzóna",window:"Kezdés / lejárat","stream-conditions":"Adásfeltételek","quiet-hours":"Csendes időszak",activity:"Chataktivitás","delivery-limits":"Korlátok / prioritás",rotation:"Üzenetrotáció","command-reference":"Parancshivatkozás vagy támogatottság"};
+  const compareId=v=>typeof v==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/u.test(v);
+  const exact=(v,keys)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+  function clearComparison(message="Az összevetés nem ellenőrizhető. Kérj új állapotot."){
+    compareSample=null;comparePending=null;compareEpoch++;if(compareExpiry!==null&&typeof clearTimeout==="function")clearTimeout(compareExpiry);compareExpiry=null;compareRows.replaceChildren();compareLocal.textContent="";compareStatus.textContent=message;
+  }
+  function reviewComparison(data){
+    const p=data?.comparison,keys=["version","scope","draftRevision","releaseRevision","timerActivationVersion","commandActivationVersion","draftCount","activeCount","rows"];
+    if(!data.active||data.paused!==false||data.status!=="active"||!exact(p,keys)||p.version!==1||p.scope!=="saved-draft-vs-stored-timer-release"||!integer(p.draftRevision,1)||p.draftRevision!==data.draftRevision||!integer(p.releaseRevision,1)||p.releaseRevision!==data.activeRevision||p.draftRevision<p.releaseRevision||!integer(p.timerActivationVersion,1)||p.timerActivationVersion!==data.timerActivationVersion||!integer(p.commandActivationVersion,1)||p.commandActivationVersion!==data.commandActivationVersion||!integer(p.activeCount,1)||p.activeCount>30||p.activeCount!==data.timerCount||!integer(p.draftCount)||p.draftCount>30||!Array.isArray(p.rows)||p.rows.length>60||!Array.isArray(data.timers)||data.timers.length!==p.activeCount)return null;
+    const seen=new Set(),activeIds=new Set(),draftIds=new Map(),observed=new Set(data.timers.map(t=>t?.id));if(observed.size!==p.activeCount||[...observed].some(id=>!compareId(id)))return null;
+    const rows=[];for(const row of p.rows){if(!exact(row,["id","state","fields","draftSupported"])||!compareId(row.id)||seen.has(row.id)||!Object.hasOwn(compareStates,row.state)||!Array.isArray(row.fields)||row.fields.length>9||new Set(row.fields).size!==row.fields.length||row.fields.some(f=>!Object.hasOwn(compareFields,f))||(row.state==="modified")!==(row.fields.length>0))return null;
+      const disabled=["removed","disabled","disabled-in-draft"].includes(row.state);if(disabled?row.draftSupported!==null:typeof row.draftSupported!=="boolean"||row.state==="unchanged"&&row.draftSupported!==true)return null;
+      seen.add(row.id);if(!["added","disabled"].includes(row.state))activeIds.add(row.id);if(row.state!=="removed")draftIds.set(row.id,!disabled);rows.push({id:row.id,state:row.state,fields:[...row.fields],draftSupported:row.draftSupported});}
+    if(activeIds.size!==p.activeCount||draftIds.size!==p.draftCount||[...activeIds].some(id=>!observed.has(id)))return null;
+    return {rows,activeCount:p.activeCount,draftCount:p.draftCount,draftIds};
+  }
+  function comparisonContext(){const field=document.getElementById("draft"),dirty=document.getElementById("draft-indicator")?.dataset.dirty;return field&&document.getElementById("save")?.disabled!==true&&typeof field.value==="string"&&field.value.length<=131072&&integer(localRevision,1)&&["true","false"].includes(dirty)?{revision:localRevision,text:field.value,dirty:dirty==="true"}:null;}
+  function localTimerIds(text){try{const local=JSON.parse(text);if(!Array.isArray(local.timers)||local.timers.length>30||local.timers.some(t=>!t||!compareId(t.id)||typeof t.enabled!=="boolean")||new Set(local.timers.map(t=>t.id)).size!==local.timers.length)return null;return new Map(local.timers.map(t=>[t.id,t.enabled]));}catch{return null;}}
+  function rememberSavedIds(){const c=comparisonContext();if(c&&!c.dirty){const ids=localTimerIds(c.text);knownSavedIds=ids?{revision:c.revision,ids}:null;}else if(c&&knownSavedIds?.revision!==c.revision)knownSavedIds=null;}
+  function showComparison(data,context,token){
+    if(token!==compareEpoch)return;clearComparison();const projection=reviewComparison(data),now=comparisonContext();
+    if(!projection||!context||!now||context.revision!==data.draftRevision||now.revision!==context.revision||now.text!==context.text||now.dirty!==context.dirty||document.hidden||host.hidden)return;
+    const ids=localTimerIds(now.text);if(!ids){clearComparison("A helyi piszkozat nem ellenőrizhető. Nincs összevetés.");return;}
+    const saved=now.dirty&&knownSavedIds?.revision===now.revision?knownSavedIds.ids:!now.dirty?ids:null;
+    if(!saved||saved.size!==projection.draftIds.size||[...saved].some(([id,on])=>projection.draftIds.get(id)!==on)){clearComparison("A mentett piszkozat azonosítói nem igazolhatók. Töltsd újra az állapotot.");return;}
+    const added=[...ids.keys()].filter(id=>!projection.draftIds.has(id)).length,removed=[...projection.draftIds.keys()].filter(id=>!ids.has(id)).length,toggled=[...ids].filter(([id,on])=>projection.draftIds.has(id)&&projection.draftIds.get(id)!==on).length;
+    if(!now.dirty&&(added||removed||toggled)){clearComparison("A helyi és mentett piszkozat nem egyezik. Töltsd újra az állapotot.");return;}
+    compareSample=now;const counts=Object.fromEntries(Object.keys(compareStates).map(key=>[key,projection.rows.filter(r=>r.state===key).length]));
+    compareStatus.textContent="Mentett v"+data.draftRevision+" ↔ tárolt v"+data.activeRevision+" · "+projection.draftCount+" mentett / "+projection.activeCount+" tárolt · "+Object.keys(counts).filter(k=>counts[k]).map(k=>compareStates[k]+": "+counts[k]).join(" · ");
+    compareLocal.textContent=now.dirty?"Mentetlen helyi piszkozat: "+ids.size+" időzítő, azonosító szerint +"+added+" / −"+removed+" / "+toggled+" engedélyezési változás. A fenti összevetés csak a mentett verzióra vonatkozik; a helyi tartalom nincs fordítóval igazolva.":"A helyi felület a mentett verziót mutatja. A tárolt kiadás nem élő Twitch-küldési bizonyíték.";
+    for(const row of projection.rows){const card=make("article","","bot-card");card.dataset.timerCompareState=row.state;card.append(make("strong",row.id),make("p",compareStates[row.state]));if(row.fields.length)card.append(make("p",row.fields.map(f=>compareFields[f]).join(" · "),"note"));if(row.draftSupported===false)card.append(make("p","A mentett időzítő jelenlegi támogatottsága nem igazolt.","note"));compareRows.append(card);}
+    if(typeof setTimeout==="function")compareExpiry=setTimeout(()=>clearComparison("Az összevetés lejárt. Kérj új állapotot."),60000);
+  }
+  function guardComparison(){const expected=compareSample??comparePending;if(!expected)return;const now=comparisonContext();if(!now||now.revision!==expected.revision||now.text!==expected.text||now.dirty!==expected.dirty||compareSample&&stale||revoked||recoveryBusy||recoveryRequired||document.hidden||host.hidden)clearComparison("A helyi nézet vagy a kiadás megváltozott. Kérj új összevetést.");}
   function update(){
+    guardComparison();rememberSavedIds();
     const dirty=document.getElementById("draft-indicator")?.dataset.dirty==="true",saving=document.getElementById("save")?.disabled===true;
     const mismatch=current&&localRevision!==current.draftRevision;
     activate.disabled=revoked||busy||recoveryBusy||recoveryRequired||stale||!current||!current.canActivate||!integer(current.commandActivationVersion,1)||dirty||saving||mismatch||localRevision===null;
@@ -583,27 +626,27 @@
     update();
   }
   function revoke(){
-    if(revoked)return;revoked=true;busy=false;localRevision=null;current=null;stale=true;epoch++;recoveryBusy=false;recoveryRequired=false;
-    list.replaceChildren();snapshot.textContent="";status.textContent="A munkaterület jogosultsága nem igazolható. Töltsd újra az oldalt.";update();
+    if(revoked)return;revoked=true;busy=false;localRevision=null;knownSavedIds=null;current=null;stale=true;epoch++;recoveryBusy=false;recoveryRequired=false;
+    clearComparison("A munkaterület jogosultsága nem igazolható.");list.replaceChildren();snapshot.textContent="";status.textContent="A munkaterület jogosultsága nem igazolható. Töltsd újra az oldalt.";update();
   }
   document.addEventListener("chatbot-workspace-invalidated",revoke);
   window.addEventListener("pagehide",revoke);
-  async function load(){
-    if(revoked||busy)return;busy=true;const observed=epoch;status.textContent="Helyi időzítőállapot lekérése…";update();
+  async function load(event){
+    if(revoked||busy)return;clearComparison("Helyi összevetés lekérése…");const context=event?.currentTarget===refresh?comparisonContext():null;comparePending=context;const comparisonToken=compareEpoch;busy=true;const observed=epoch;status.textContent="Helyi időzítőállapot lekérése…";update();
     try{
       const response=await fetch(endpoint,{credentials:"same-origin",cache:"no-store"});
       if(revoked)return;
       if([401,403].includes(response.status)){document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return;}
-      if(!response.ok){current=null;list.replaceChildren();snapshot.textContent="";status.textContent=response.status===404?"A közös időzítők éles futtatása még nincs engedélyezve.":messages.storage_unavailable;return;}
+      if(!response.ok){clearComparison();current=null;list.replaceChildren();snapshot.textContent="";status.textContent=response.status===404?"A közös időzítők éles futtatása még nincs engedélyezve.":messages.storage_unavailable;return;}
       const data=await response.json();if(revoked)return;
-      render(data);if(observed!==epoch)invalidateStale();
-    }catch{if(!revoked){current=null;list.replaceChildren();snapshot.textContent="";status.textContent=messages.storage_unavailable;}}
+      render(data);if(observed!==epoch)invalidateStale();else if(context&&!recoveryBusy&&!recoveryRequired)showComparison(data,context,comparisonToken);else clearComparison();
+    }catch{if(!revoked){clearComparison();current=null;list.replaceChildren();snapshot.textContent="";status.textContent=messages.storage_unavailable;}}
     finally{if(!revoked){busy=false;update();}}
   }
   async function post(action){
     if(revoked||busy||!current||(action==="activate"?activate.disabled:pause.disabled))return;
     if(!window.confirm(action==="activate"?"Engedélyezed a mentett időzítők éles küldését a közös bot számára?":"Szünetelteted az aktuális munkaterület közös botjának időzítőit? A parancsok működése nem változik. A már elküldés alatt álló kérés nem vonható vissza."))return;
-    const body=action==="activate"?{confirm:true,action,expectedDraftRevision:current.draftRevision,expectedCommandActivationVersion:current.commandActivationVersion,expectedTimerActivationVersion:current.timerActivationVersion}:{confirm:true,action,expectedTimerActivationVersion:current.timerActivationVersion};
+    clearComparison("Új helyi állapotellenőrzés szükséges.");const body=action==="activate"?{confirm:true,action,expectedDraftRevision:current.draftRevision,expectedCommandActivationVersion:current.commandActivationVersion,expectedTimerActivationVersion:current.timerActivationVersion}:{confirm:true,action,expectedTimerActivationVersion:current.timerActivationVersion};
     busy=true;const observed=epoch;status.textContent="Az állapot biztonságos módosítása…";update();
     try{
       const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -616,19 +659,22 @@
     finally{if(!revoked){busy=false;update();}}
   }
   document.addEventListener("chatbot-status",event=>{if(revoked)return;if(integer(event.detail?.draftRevision)){if(localRevision!==null&&localRevision!==event.detail.draftRevision){epoch++;invalidateStale();}localRevision=event.detail.draftRevision;}update();});
-  function invalidateStale(){stale=true;list.replaceChildren();snapshot.textContent="";status.textContent="A parancskiadás változott. Ellenőrizd újra az időzítők állapotát.";update();}
+  function invalidateStale(){clearComparison("A kiadás változott. Kérj új összevetést.");stale=true;list.replaceChildren();snapshot.textContent="";status.textContent="A parancskiadás változott. Ellenőrizd újra az időzítők állapotát.";update();}
   document.addEventListener("managed-command-state",event=>{if(revoked)return;if(current&&(current.commandActivationVersion!==event.detail?.activationVersion||!event.detail?.active)||busy&&!current){epoch++;invalidateStale();}});
   document.addEventListener("managed-command-state-changed",()=>{if(revoked)return;epoch++;if(current||busy)invalidateStale();});
   document.addEventListener("managed-registration-state",event=>{
     if(revoked)return;const d=event.detail;
     if(d?.available&&d.code==="recovery_required"){recoveryRequired=true;update();}
-    else if(d?.available&&["recovered","reconcile_required","provider_enabled"].includes(d.code)&&d.phase==="verified"){recoveryRequired=false;update();}
+    else if(d?.available&&["recovered","reconcile_required","provider_enabled"].includes(d.code)&&d.phase==="verified"){recoveryRequired=false;if(compareSample||comparePending)clearComparison("A csatornakapcsolat állapota megváltozott. Kérj új összevetést.");update();}
+    else if((d?.available===false||d?.phase&&d.phase!=="verified")&&(compareSample||comparePending))clearComparison("A csatornakapcsolat nem igazolt. Kérj új összevetést.");
   });
-  const invalidateRecovery=()=>{epoch++;stale=true;list.replaceChildren();snapshot.textContent="";status.textContent="A csatornakapcsolat helyreállítási művelete után ellenőrizd újra az időzítők állapotát.";update();};
+  const invalidateRecovery=()=>{clearComparison("A csatornakapcsolat változott. Kérj új összevetést.");epoch++;stale=true;list.replaceChildren();snapshot.textContent="";status.textContent="A csatornakapcsolat helyreállítási művelete után ellenőrizd újra az időzítők állapotát.";update();};
   document.addEventListener("managed-registration-recovery-started",()=>{if(revoked)return;recoveryBusy=true;recoveryRequired=true;invalidateRecovery();});
   document.addEventListener("managed-registration-recovery-finished",()=>{if(revoked)return;recoveryBusy=false;invalidateRecovery();});
   if(typeof revision!=="undefined"&&typeof loaded!=="undefined"&&loaded&&integer(revision))localRevision=revision;
   const indicator=document.getElementById("draft-indicator");if(indicator)new MutationObserver(update).observe(indicator,{attributes:true,attributeFilter:["data-dirty"]});
   const save=document.getElementById("save");if(save)new MutationObserver(update).observe(save,{attributes:true,attributeFilter:["disabled"]});
+  const draftField=document.getElementById("draft");for(const event of ["input","change","chatbot-draft-changed"])draftField?.addEventListener(event,()=>{if(comparePending||compareSample)clearComparison("A helyi piszkozat megváltozott. Kérj új összevetést.");});
+  document.addEventListener("visibilitychange",guardComparison);window.addEventListener("hashchange",()=>{if(compareSample||comparePending)clearComparison("A nézet megváltozott. Kérj új összevetést.");});new MutationObserver(guardComparison).observe(host,{attributes:true,attributeFilter:["hidden"]});
   refresh.addEventListener("click",load);activate.addEventListener("click",()=>post("activate"));pause.addEventListener("click",()=>post("pause"));command.addEventListener("click",()=>document.getElementById("bot-overview-tab")?.click());emergencyPause.addEventListener("click",()=>post("pause"));emergencyRefresh.addEventListener("click",load);update();
 })();

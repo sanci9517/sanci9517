@@ -868,6 +868,13 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-003','AUT-005','AUT-009']:
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _timer_authoring))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _timer_authoring_tests))
 
+# 49.7.A E/P1.2 continuation: bound, normalized own stored timer release vs saved draft comparison.
+_timer_compare = ['src/core/twitch-managed-bot-timer-comparison.ts','src/core/twitch-managed-bot-timer-store.ts','src/routes/admin/managed-bot-timer-runtime.ts','src/core/chatbot-workspace.ts','src/core/twitch-managed-bot-timer-capability.ts','public/admin-managed-bot-registration.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html']
+_timer_compare_tests = ['tests/twitch-managed-bot-tenant-workspace.test.mjs','tests/twitch-managed-bot-timer-store.test.mjs','tests/twitch-managed-bot-timer-runtime-route.test.mjs','tests/browser/chatbot-managed-timer-runtime.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs','tests/worker-production-source-smoke.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-003','AUT-005','AUT-008','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _timer_compare))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _timer_compare_tests))
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

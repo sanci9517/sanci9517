@@ -14,6 +14,7 @@ import {managedTimerSupported,managedTimerFeatureReady,managedTimerActivityReady
 import {managedTimerTenantContextFinalFence,type ManagedTimerTenantContext} from "./chatbot-tenant-context";
 import {isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
+import {compareManagedTimerRelease,type ManagedTimerComparison} from "./twitch-managed-bot-timer-comparison";
 import {MANAGED_TIMER_ACTIVITY_RETENTION_MS,MANAGED_TIMER_ACTIVITY_MAX_ROWS,managedActivityHashes,managedActivityScope,managedActivityStats} from "./twitch-managed-bot-timer-activity";
 
 const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=20000,MAX_TIMERS=30,SHARED_TIMER_GAP_MS=CHATBOT_MANAGED_TIMER_SPACING_MS;
@@ -103,10 +104,11 @@ async function states(db:DB,t:TimerRow,projection:"base"|"diagnostics"|"fairness
  return result.results;
 }
 export type ManagedTimerStatus=Readonly<{status:"active"|"paused"|"unavailable";active:boolean;paused:boolean;timerActivationVersion:number;commandActivationVersion:number;draftRevision:number;activeRevision:number|null;code:string;canActivate:boolean;eligibilityCode:string;timerCount:number;
- timers:readonly Readonly<{id:string;nextDueAt:number|null;lastProcessedAt:number|null;lastSuccessAt:number|null;lastResult:string|null;lastReason:string|null}>[]}>;
+ timers:readonly Readonly<{id:string;nextDueAt:number|null;lastProcessedAt:number|null;lastSuccessAt:number|null;lastResult:string|null;lastReason:string|null}>[];comparison?:ManagedTimerComparison|null}>;
 const status=(code:string,d:DraftRow|null=null,t:TimerControlRow|null=null,commandVersion=0,active=false,canActivate=false,eligibilityCode=code,timerCount=0,timers:ManagedTimerStatus["timers"]=[]):ManagedTimerStatus=>freeze({code,status:active?"active":t?.paused===1?"paused":"unavailable",active,paused:t?.paused!==0,timerActivationVersion:t?.timerActivationVersion??0,commandActivationVersion:commandVersion,draftRevision:d?.draftRevision??0,activeRevision:t?.draftRevision??null,canActivate,eligibilityCode,timerCount,timers});
-export async function readManagedTimerStatus(env:TimerEnv,siteId:string,now=Date.now()):Promise<ManagedTimerStatus>{
+export async function readManagedTimerStatus(env:TimerEnv,siteId:string,now=Date.now(),includeComparison=false):Promise<ManagedTimerStatus>{
  if(!managedTenantRuntimeAllowed(env,siteId)||!clock(now))return status("invalid");
+ const started=Date.now();
  let d:DraftRow|null=null,control:TimerControlRow|null=null;
  try{
   if(!await activeSite(env.DB,siteId))return status("invalid");
@@ -129,7 +131,20 @@ export async function readManagedTimerStatus(env:TimerEnv,siteId:string,now=Date
    return {id:timer.id,nextDueAt:nextChatbotTimerOccurrence(timer,now)?.scheduledAt??null,lastProcessedAt:s?.lastProcessedAt??null,lastSuccessAt:s?.lastSuccessAt??null,lastResult:s?.lastResult??null,lastReason:s?.lastReason??null};
   }):[];
   const code=active?"active":t?.paused===1?(eligible?"paused":c.code):t?"connection_changed":eligible?"not_activated":c.code;
-  return status(code,d,t,a?.activationVersion??0,active,canActivate,active&&!canActivate?"already_active":c.code,active?timers!.length:c.timers.length,items);
+  const result=status(code,d,t,a?.activationVersion??0,active,canActivate,active&&!canActivate?"already_active":c.code,active?timers!.length:c.timers.length,items);
+  if(!includeComparison)return result;
+  // Comparison has its own exact read fence. A failure is not an excuse to
+  // remove the independently verified emergency control or to infer equality.
+  let comparison:ManagedTimerComparison|null=null;
+  if(active&&t&&valid&&timers&&d&&typeof d.draftJson==="string"&&d.draftJson.length<=65536){try{
+   const compiled=compileDraft(JSON.parse(d.draftJson),{siteId:valid.registration.siteId,channelId:valid.registration.channelUserId,botUserId:valid.registration.botUserId},d.draftRevision);
+   if(compiled.ok){
+    const versions={draftRevision:d.draftRevision,releaseRevision:t.draftRevision,timerActivationVersion:t.timerActivationVersion,commandActivationVersion:t.commandActivationVersion};
+    const projected=compareManagedTimerRelease(timers,compiled.draft.timers,valid.config,compiled.commands,versions,managedTimerActivityReady(env));
+    if(projected){const at=now+Math.max(0,Date.now()-started),f=managedCommandActivationFence(valid,at),tf=timerFence(t);if(f.sql!=="0"&&await env.DB.prepare("SELECT 1 AS verified WHERE "+f.sql+" AND "+tf.sql+" AND EXISTS(SELECT 1 FROM chatbot_configs WHERE site_id=? AND draft_revision=? AND draft_json=?)").bind(...f.values,...tf.values,siteId,d.draftRevision,d.draftJson).first())comparison=projected;}
+   }
+  }catch{/* fail closed, leave independent runtime controls unchanged */}}
+  return freeze({...result,comparison});
  // Correlation/config/receipt diagnostics are optional for durable control.
  // Do not turn known unpaused storage into a fake paused/no-version status.
  }catch{return status("storage_unavailable",d,control);}

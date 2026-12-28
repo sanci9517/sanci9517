@@ -85,7 +85,8 @@
         "docs/evidence/2026-12-28-twitch-chatbot-managed-moderation-review.md",
         "docs/evidence/2026-12-28-twitch-native-eventsub-review.md",
         "docs/evidence/2026-12-28-twitch-community-lifecycle-review.md",
-        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md"
+        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md",
+        "docs/evidence/2026-12-29-twitch-timer-release-comparison.md"
       ]
     },
     {
@@ -1009,7 +1010,8 @@
         "docs/evidence/2026-12-28-twitch-chatbot-managed-moderation-review.md",
         "docs/evidence/2026-12-28-twitch-native-eventsub-review.md",
         "docs/evidence/2026-12-28-twitch-community-lifecycle-review.md",
-        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md"
+        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md",
+        "docs/evidence/2026-12-29-twitch-timer-release-comparison.md"
       ]
     },
     {
@@ -1182,7 +1184,8 @@
         "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md",
         "docs/evidence/2026-12-28-twitch-chatbot-managed-moderation-review.md",
         "docs/evidence/2026-12-28-twitch-community-lifecycle-review.md",
-        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md"
+        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md",
+        "docs/evidence/2026-12-29-twitch-timer-release-comparison.md"
       ]
     },
     {
@@ -1781,7 +1784,8 @@
         "docs/evidence/2026-12-26-twitch-chatbot-managed-command-flow.md",
         "docs/evidence/2026-12-28-twitch-starter-catalogue.md",
         "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
-        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md"
+        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md",
+        "docs/evidence/2026-12-29-twitch-timer-release-comparison.md"
       ]
     },
     {
@@ -1797,7 +1801,8 @@
       "id": "AUT-005",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md"
+        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md",
+        "docs/evidence/2026-12-29-twitch-timer-release-comparison.md"
       ]
     },
     {
@@ -1823,7 +1828,8 @@
         "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md",
         "docs/evidence/2026-12-28-twitch-chatbot-managed-moderation-review.md",
         "docs/evidence/2026-12-28-twitch-native-eventsub-review.md",
-        "docs/evidence/2026-12-28-twitch-community-lifecycle-review.md"
+        "docs/evidence/2026-12-28-twitch-community-lifecycle-review.md",
+        "docs/evidence/2026-12-29-twitch-timer-release-comparison.md"
       ]
     },
     {
@@ -1836,7 +1842,8 @@
         "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md",
         "docs/evidence/2026-12-28-twitch-chatbot-managed-moderation-review.md",
         "docs/evidence/2026-12-28-twitch-community-lifecycle-review.md",
-        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md"
+        "docs/evidence/2026-12-28-twitch-advanced-timer-authoring.md",
+        "docs/evidence/2026-12-29-twitch-timer-release-comparison.md"
       ]
     },
     {

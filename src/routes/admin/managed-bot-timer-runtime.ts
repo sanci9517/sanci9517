@@ -35,7 +35,7 @@ export async function managedBotTimerRuntimeRoute(request:Request,env:Env,siteId
   if(actor instanceof Response)return reject(actor.status);
   if(request.method==="GET"){
    const proof=await managedLifecycleActor(request,env,siteId,actor.id,true);if(!proof)return reject(403);
-   const result=await readManagedTimerStatus(env,siteId);
+   const result=await readManagedTimerStatus(env,siteId,Date.now(),true);
    if(!await managedLifecycleReadAllowed(env,siteId,proof))return reject(403);
    return Response.json(result,{headers});
   }
