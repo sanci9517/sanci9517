@@ -853,6 +853,13 @@ for _id in ['ADM-013','INT-011','INT-017','INT-020','AUT-008']:
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _native_review))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _native_review_tests))
 
+# 49.7.A E/P1.1: existing own community target/lifecycle/maintenance read and local preview review.
+_community_review = ['public/admin-chatbot-community.js','public/assets/admin-chatbot-community-review.css','public/admin-chatbot.html','public/admin-chatbot.js','public/admin-tenant-chatbot.html','public/assets/admin-tenant-chatbot.js','src/routes/admin/chatbot.ts','src/core/twitch-managed-bot-community-authoring.ts','src/core/twitch-managed-bot-community-lifecycle.ts','src/core/twitch-managed-bot-community-maintenance.ts']
+_community_review_tests = ['tests/chatbot-community-review.test.mjs','tests/browser/chatbot-community-authoring.test.js','tests/twitch-managed-bot-community-worker.test.mjs','tests/twitch-managed-bot-community-authoring.test.mjs','tests/twitch-managed-bot-community-lifecycle.test.mjs','tests/worker-production-source-smoke.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-008','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _community_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _community_review_tests))
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}
