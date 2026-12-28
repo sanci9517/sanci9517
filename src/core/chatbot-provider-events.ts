@@ -14,7 +14,7 @@
  */
 import type { Env } from "../types/env";
 import {normalizeChatbotOverlayDetails,type ChatbotOverlayDetails} from "./chatbot-overlay";
-import {managedProviderTypeReady,type ManagedProviderEventType} from "./managed-provider-source-policy";
+import {managedProviderTypeReady,type ManagedProviderEventType,matchesManagedProviderCondition} from "./managed-provider-source-policy";
 import {SUBATHON_EVENT_SCOPE,validSubathonEventFacts,type SubathonEventFacts,type SubathonEventType} from "./community-subathon-event-policy";
 import {MANAGED_PROVIDER_SOURCE_CALLBACK_PATH,isManagedProviderSourceCallbackUrl} from "./twitch-managed-provider-source-model";
 import {getValidTwitchAccessToken} from "./twitch-oauth";
@@ -167,9 +167,10 @@ function condition(type:ProviderEventType,channel:string):Record<string,string>{
  if(type==="channel.follow"||shoutoutEventType(type))return {broadcaster_user_id:channel,moderator_user_id:channel};
  return {broadcaster_user_id:channel};
 }
-function conditionChannel(type:ProviderEventType,input:unknown):string{
+function conditionChannel(type:ProviderEventType,input:unknown,managed=false):string{
  const got=rec(input),name=type==="channel.raid"?"to_broadcaster_user_id":"broadcaster_user_id";
  const channel=match(got[name],USER_ID),expected=condition(type,channel);
+ if(managed&&type==="channel.raid"){if(!matchesManagedProviderCondition("channel.raid",channel,got))fail("CONDITION_MISMATCH");return channel;}
  // Twitch returns reward_id="" for an unrestricted custom-reward subscription.
  // Only all-reward scope is supported; reward-specific routing happens in our
  // verified graph reference, never on a client-supplied callback condition.
@@ -439,7 +440,7 @@ export async function verifyChatbotProviderEvent(request:Request,env:Env,siteId:
  const sig=Uint8Array.from(fingerprint.match(/../gu)!.map(x=>parseInt(x,16)));
  if(!await crypto.subtle.verify("HMAC",await hmacKey(secret),sig,signed))fail("SIGNATURE_INVALID");
  let body:Obj;try{body=rec(JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(raw)));}catch{fail("INVALID_PAYLOAD");}
- const sub=rec(body.subscription),broadcasterId=conditionChannel(type,sub.condition),transport=rec(sub.transport),callback=callbackOf(transport.callback,true,managed);
+ const sub=rec(body.subscription),broadcasterId=conditionChannel(type,sub.condition,managed),transport=rec(sub.transport),callback=callbackOf(transport.callback,true,managed);
  if(sub.type!==type||sub.version!==version||transport.method!=="webhook"||requestedCallback!==callback)fail("PROVIDER_BINDING_MISMATCH");
  const providerSubscriptionId=match(sub.id,ID),base={deliveryId,occurredAtMs,fingerprint,type,providerSubscriptionId,broadcasterId,callback};
  let envelope:Envelope;

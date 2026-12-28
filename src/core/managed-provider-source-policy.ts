@@ -5,3 +5,12 @@ export const managedProviderTypeReady=(env:{TWITCH_MANAGED_PROVIDER_SOURCE_READY
 export const providerSourceTable=(type:ManagedProviderEventType)=>type==="channel.raid"?"twitch_managed_raid_source_attempts":"twitch_managed_provider_source_attempts";
 export const providerOverlayGrantTable=(type:ManagedProviderEventType)=>type==="channel.raid"?"managed_provider_raid_overlay_grants":"managed_provider_overlay_grants";
 export const managedProviderCondition=(type:ManagedProviderEventType,channel:string)=>type==="channel.raid"?{to_broadcaster_user_id:channel}:type==="channel.follow"?{broadcaster_user_id:channel,moderator_user_id:channel}:{broadcaster_user_id:channel};
+
+/** Twitch sends the unselected outgoing broadcaster as an empty string in
+ * incoming raid responses/callbacks. Requests still contain only the target. */
+export function matchesManagedProviderCondition(type:ManagedProviderEventType,channel:string,value:unknown):boolean{
+ if(!value||typeof value!=="object"||Array.isArray(value))return false;
+ const got=value as Record<string,unknown>,expected=managedProviderCondition(type,channel);
+ if(type==="channel.raid"&&Object.hasOwn(got,"from_broadcaster_user_id"))return Object.keys(got).length===2&&got.from_broadcaster_user_id===""&&got.to_broadcaster_user_id===channel;
+ return Object.keys(got).length===Object.keys(expected).length&&Object.entries(expected).every(([k,v])=>got[k]===v);
+}

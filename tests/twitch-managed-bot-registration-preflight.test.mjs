@@ -167,7 +167,7 @@ test("managed source reservation exact preview, fresh selected scope, current re
  INSERT INTO users VALUES('admin-a',1),('admin-b',1);INSERT INTO sessions VALUES('admin-a','session-a','2099-01-01'),('admin-b','session-b','2099-01-01');
  INSERT INTO site_memberships VALUES('site-a','admin-a','admin','active'),('site-b','admin-b','admin','active');
  INSERT INTO site_domains VALUES('a.test','site-a','verified','2026-01-01'),('b.test','site-b','verified','2026-01-01');`);
- for(const n of ["0057_twitch_managed_bot_registration_correlation","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery","0067_twitch_managed_registration_reconnect_recovery","0138_twitch_managed_provider_source_attempts"])sqlite.exec(readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8"));
+ for(const n of ["0057_twitch_managed_bot_registration_correlation","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery","0067_twitch_managed_registration_reconnect_recovery","0138_twitch_managed_provider_source_attempts","0141_managed_raid_source_and_overlay"])sqlite.exec(readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8"));
  for(const [who,channel] of [["a","100"],["b","300"]]){
   const site="site-"+who,conn="connection-"+who,attempt=who.repeat(32),sub="managed-"+who;
   sqlite.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?").run('["channel:bot","moderator:read:followers"]',site);
@@ -262,6 +262,30 @@ test("managed source reservation exact preview, fresh selected scope, current re
   assert.equal((await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.follow",newTime)).available,true);
   assert.deepEqual(await deleteManagedProviderSource(env,"site-b",actor("b"),"channel.follow",rb.context,true,cleanupFetcher,newTime),{code:"accepted",state:"deleted"});assert.equal(deletes,1);assert.equal(inventoryReads,2);
   assert.equal(await managedProviderSourceRuntimeAllowed(env,"site-b","channel.follow",readyB.callback,readyB.create_id,newTime),false);assert.equal(sourcePosts,2);
+  // Exact Twitch incoming-raid inventory has blank outgoing broadcaster.
+  // Verification-failed provider creation cannot be re-sent or promoted as
+  // matched. Recover only the authenticated own callback ID after lease;
+  // explicitly delete the failed subscription and verify local terminal state.
+  env.TWITCH_MANAGED_PROVIDER_RAID_READY="enabled";
+  let raidPosts=0,raidInventory=0,raidDeletes=0,failedRaid=null;
+  const raidFetcher=async(url,init)=>{
+   if(String(url)==="https://id.twitch.tv/oauth2/validate"){const token=init.headers.Authorization.replace(/^OAuth /,"");return Response.json(token==="operator_access"?operator:{...tenant,user_id:token==="tenant_access"?"100":"300",scopes:["channel:bot","moderator:read:followers"]});}
+   const u=new URL(String(url));assert.equal(u.origin,"https://api.twitch.tv");assert.equal(u.pathname,"/helix/eventsub/subscriptions");
+   if(init.method==="POST"){raidPosts++;const body=JSON.parse(init.body);assert.deepEqual(body.condition,{to_broadcaster_user_id:"100"});failedRaid={id:"raid-failed-a",status:"webhook_callback_verification_failed",type:"channel.raid",version:"1",condition:{to_broadcaster_user_id:"100",from_broadcaster_user_id:""},transport:{method:"webhook",callback:body.transport.callback}};return new Response(null,{status:500});}
+   if(init.method==="DELETE"){raidDeletes++;assert.equal(u.searchParams.get("id"),failedRaid.id);return new Response(null,{status:204});}
+   assert.equal(init.method,"GET");raidInventory++;assert.ok(u.searchParams.get("type")==="channel.raid"||u.searchParams.get("subscription_id")===failedRaid.id);return Response.json({data:[failedRaid],pagination:{}});
+  };
+  const raidPreview=await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",now+3000);
+  assert.equal(raidPreview.available,true);
+  assert.deepEqual(await createManagedProviderSource(env,"site-a",actor("a"),"channel.raid",raidPreview.context,true,raidFetcher,now+3000),{code:"uncertain",state:"uncertain"});assert.equal(raidPosts,1);
+  const raidEarly=await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",now+4000);assert.equal(raidEarly.canReconcile,false);
+  assert.equal((await reconcileManagedProviderSource(env,"site-a",actor("a"),"channel.raid",raidEarly.context,true,raidFetcher,now+4000)).code,"unavailable");assert.equal(raidInventory,0);
+  const raidExpired=await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",newTime);assert.equal(raidExpired.canReconcile,true);assert.equal(raidExpired.canDelete,false);
+  assert.deepEqual(await reconcileManagedProviderSource(env,"site-a",actor("a"),"channel.raid",raidExpired.context,true,raidFetcher,newTime),{code:"uncertain",state:"uncertain"});assert.equal(raidInventory,1);
+  const raidRow=sqlite.prepare("SELECT state,create_id,challenge_id FROM twitch_managed_raid_source_attempts WHERE site_id='site-a'").get();assert.deepEqual({...raidRow},{state:"uncertain",create_id:failedRaid.id,challenge_id:null});assert.equal(await managedProviderSourceRuntimeAllowed(env,"site-a","channel.raid",failedRaid.transport.callback,failedRaid.id,newTime),false);
+  const raidCleanup=await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",newTime);assert.equal(raidCleanup.canDelete,true);assert.equal(raidCleanup.active,false);
+  assert.deepEqual(await deleteManagedProviderSource(env,"site-a",actor("a"),"channel.raid",raidCleanup.context,true,raidFetcher,newTime),{code:"accepted",state:"deleted"});assert.equal(raidDeletes,1);assert.equal(raidPosts,1);
+  assert.equal((await readManagedProviderSourceCandidate(env,"site-a",actor("a"),"channel.raid",newTime)).available,true);
 
  }finally{globalThis.fetch=realFetch;}
  assert.equal(sqlite.prepare("SELECT count(*) n FROM chatbot_provider_event_subscriptions").get().n,0);

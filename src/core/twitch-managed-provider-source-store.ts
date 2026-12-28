@@ -1,5 +1,5 @@
 import type {Env} from "./../types/env";
-import {MANAGED_PROVIDER_SOURCE_SCOPE,type ManagedProviderEventType,managedProviderTypeReady,providerSourceTable,managedProviderCondition} from "./managed-provider-source-policy";
+import {MANAGED_PROVIDER_SOURCE_SCOPE,type ManagedProviderEventType,managedProviderTypeReady,providerSourceTable,managedProviderCondition,matchesManagedProviderCondition} from "./managed-provider-source-policy";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
 import {readManagedRegistrationChannel,readCurrentManagedRegistration} from "./twitch-managed-bot-registration-store";
@@ -138,8 +138,7 @@ function exactCreatedSource(value:unknown,record:ManagedProviderSourceRecord):st
  if(!Array.isArray(body.data)||body.data.length!==1||!body.data[0]||typeof body.data[0]!=="object"||Array.isArray(body.data[0]))return null;
  const row=body.data[0] as Record<string,unknown>,condition=row.condition as Record<string,unknown>,transport=row.transport as Record<string,unknown>;
  if(typeof row.id!=="string"||!providerId.test(row.id)||row.type!==record.eventType||row.version!==(record.eventType==="channel.follow"?"2":"1")||!["enabled","webhook_callback_verification_pending"].includes(String(row.status))||!condition||typeof condition!=="object"||Array.isArray(condition)||!transport||typeof transport!=="object"||Array.isArray(transport)||transport.method!=="webhook"||transport.callback!==record.callback)return null;
- const expected=managedProviderCondition(record.eventType,record.channelId);
- if(Object.keys(condition).length!==Object.keys(expected).length||Object.entries(expected).some(([k,v])=>condition[k]!==v))return null;
+ if(!matchesManagedProviderCondition(record.eventType,record.channelId,condition))return null;
  return row.id;
 }
 async function currentAttempt(env:Env,site:string,r:ManagedProviderSourceRecord){
@@ -301,6 +300,12 @@ export async function reconcileManagedProviderSource(env:Env,site:string,actor:M
   const fresh=await readCandidate(env,site,actor,type,current());if(!fresh||fresh.context!==context)return {code:"unavailable"};
   let result:ManagedProviderSourceRecord|null=null;
   if(found.code==="found"&&found.status==="enabled")result=await finishCreateObservation(env,site,actor,r,"reconcile",found.id,current(),r.version);
+  // A raid callback verification can fail before either proof is committed.
+  // Exact authenticated inventory for the original callback may identify a
+  // pending/revoked subscription for explicit cleanup, never activate it.
+  // Without a signed challenge this records only the observed ID, leaves
+  // the attempt uncertain, and lets the owner preview exact DELETE separately.
+  else if(type==="channel.raid"&&found.code==="found"&&!r.challengeId&&!r.createId)result=await finishCreateObservation(env,site,actor,r,"reconcile",found.id,current(),r.version);
   else if(found.code==="absent"&&!r.createId&&!r.challengeId)result=await finishCreateObservation(env,site,actor,r,"absent",null,current(),r.version);
   return result?{code:result.state==="matched"||result.state==="absent"?"accepted":"uncertain",state:result.state}:{code:"uncertain"};
  }catch{return {code:"uncertain"};}

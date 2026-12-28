@@ -1183,7 +1183,7 @@ for(const raid of [false,true])test(raid?'Managed live OBS raid actual Worker: e
   const body=await req.json(),tenant=tenants.find(t=>t.channel===(body.condition.to_broadcaster_user_id??body.condition.broadcaster_user_id));assert(tenant);assert(types.includes(body.type));
   assert.equal(body.version,body.type==='channel.follow'?'2':'1');assert.deepEqual(body.condition,body.type==='channel.raid'?{to_broadcaster_user_id:tenant.channel}:body.type==='channel.follow'?{broadcaster_user_id:tenant.channel,moderator_user_id:tenant.channel}:{broadcaster_user_id:tenant.channel});
   assert.equal(new URL(body.transport.callback).origin,tenant.origin);assert.equal(new URL(body.transport.callback).pathname,'/api/integrations/twitch/chatbot/managed-events/webhook');
-  const row={id:'alert-'+tenant.suffix+'-'+body.type.replaceAll('.','-'),status:'webhook_callback_verification_pending',type:body.type,version:body.version,condition:body.condition,transport:{method:'webhook',callback:body.transport.callback}};
+  const row={id:'alert-'+tenant.suffix+'-'+body.type.replaceAll('.','-'),status:'webhook_callback_verification_pending',type:body.type,version:body.version,condition:body.type==='channel.raid'?{...body.condition,from_broadcaster_user_id:''}:body.condition,transport:{method:'webhook',callback:body.transport.callback}};
   posts.push([tenant.site,body.type]);sources.set(tenant.site+body.type,{row,secret:body.transport.secret});return Response.json({data:[row]},{status:202});
  },{CREATOR_PRIVATE_ADMIN_READY_PACK:raid?PRIVATE_ADMIN_READY_PACK_V4_VALUE:PRIVATE_ADMIN_READY_PACK_V3_VALUE,TWITCH_CHATBOT_EVENTSUB_SECRET:secret});
  t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await seed(db,candidates,false,scopes);const [a,b]=tenants;
@@ -1194,7 +1194,7 @@ for(const raid of [false,true])test(raid?'Managed live OBS raid actual Worker: e
  const action=(type,context,action)=>({confirm:true,context,type,action});
  const signedEvent=async(tenant,type,kind='notification',delivery='identical-delivery',extra={},options={})=>{
   const item=sources.get(tenant.site+type);assert(item);
-  const stamp=new Date(options.at??Date.now()).toISOString(),subscription={...item.row,status:kind==='webhook_callback_verification'?'webhook_callback_verification_pending':kind==='revocation'?'authorization_revoked':'enabled'};
+  const stamp=new Date(options.at??Date.now()).toISOString(),subscription={...item.row,...(options.condition?{condition:options.condition}:{}),status:kind==='webhook_callback_verification'?'webhook_callback_verification_pending':kind==='revocation'?'authorization_revoked':'enabled'};
   const event=type==='channel.raid'?{to_broadcaster_user_id:tenant.channel,from_broadcaster_user_id:'900',from_broadcaster_user_name:'Raid fixture',viewers:41,...extra}:{broadcaster_user_id:tenant.channel,user_id:'900',user_name:'Fixture viewer',followed_at:stamp,is_gift:false,is_anonymous:false,bits:50,total:3,...extra};
   const body=kind==='webhook_callback_verification'?{subscription,challenge:'challenge'}:kind==='revocation'?{subscription}:{subscription,event};
   const raw=JSON.stringify(body),sig=createHmac('sha256',options.wrong?'invalid-secret':item.secret).update(delivery+stamp+raw).digest('hex');
@@ -1247,6 +1247,8 @@ for(const raid of [false,true])test(raid?'Managed live OBS raid actual Worker: e
   assert.equal((await signedEvent(a,'channel.raid','notification','raid-self',{from_broadcaster_user_id:a.channel})).status,403);
   assert.equal((await signedEvent(a,'channel.raid','notification','raid-bad',{}, {wrong:true})).status,403);
   assert.equal((await signedEvent(a,'channel.raid','notification','raid-peer',{}, {origin:b.origin})).status,403);
+  assert.equal((await signedEvent(a,'channel.raid','notification','raid-outgoing-condition',{}, {condition:{to_broadcaster_user_id:a.channel,from_broadcaster_user_id:'900'}})).status,403);
+  assert.equal((await signedEvent(a,'channel.raid','notification','raid-extra-condition',{}, {condition:{to_broadcaster_user_id:a.channel,from_broadcaster_user_id:'',unexpected:''}})).status,403);
   await execute(db,"CREATE TRIGGER managed_raid_fixture_drift AFTER UPDATE ON twitch_managed_raid_source_attempts BEGIN SELECT 1; END;");
   assert.equal((await signedEvent(a,'channel.raid','notification','raid-schema-drift')).status,403);
   await execute(db,"DROP TRIGGER managed_raid_fixture_drift;");
