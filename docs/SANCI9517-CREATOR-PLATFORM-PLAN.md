@@ -190,7 +190,7 @@ Többfelhasználós Brand & Creator rendszer; SANCI9517 az első tenant, nem kiv
 | Sorrend | Felhasználói eredmény | Kilépési feltétel |
 |---|---|---|
 | 1. Aktív | Stabil Admin, weboldal, Editor, média, publikálás | Teljes meglévő 77.44 acceptance, közös V3 Admin két külön fiókkal, önkiszolgáló indulás, Save/Publish külön, tenantbiztonság és publikus paritás igazolt; az egységes Creator Admin és funkcióparitás 2026-12-15-i kötelező kapui igazoltak az érintett modulokra |
-| 2. Következő | Twitch Management és chatbot együtt (BotRix: 49.7.D) | Engedélyezett API-k, OAuth/EventSub, parancs, moderáció, pontok és biztonságos élő teszt |
+| 2. Következő | Twitch Management és chatbot együtt (BotRix: 49.7.D; P0.1 PARTIAL, 12-28) | Engedélyezett API-k, OAuth/EventSub, parancs, moderáció, pontok és biztonságos élő teszt |
 | 3. Vár | YouTube, Kick, TikTok, Discord | Providerenként végponttól végpontig használható engedélyezett funkciók; nincs szimulált jogosultság |
 | 4. Vár | Adás és tartalom | OBS/overlay, menetrend, média, VOD/Shorts és Content Studio összekapcsolt folyamat |
 | 5. Vár | Közösség és üzlet | Hűség, tagság, szponzoráció, támogatás, shop/merch, analitika, kampányok, automatizáció |

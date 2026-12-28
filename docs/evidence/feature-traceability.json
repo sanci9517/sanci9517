@@ -121,6 +121,7 @@
     "public/assets/admin-media-retention-actions.js": "249bdf9033b6b7dba6f045a5ed2abd1c41c6060379380c583505f64cf4fdbd77",
     "public/assets/admin-media-workspace.js": "911eabc975f6fd316cf33c45077ba46b6c68491cc639f5f14bbcd53d14cea6cf",
     "public/assets/admin-media.js": "023cfe8e4ffb78da409ee06dc6b0b99116462d8f36f8b1f6c704f06d621e49b7",
+    "public/assets/admin-overlay-alert-preview.js": "6d1e3e1a7766e38c117fbf5cbe9c0e905b160c7f0140dd1b87d577a1cc1f1089",
     "public/assets/admin-tenant-chatbot-rewards.js": "18d888680eb78b75a32860359a5d629815cc82589adbb3d22668c3547d64c118",
     "public/assets/admin-tenant-chatbot.css": "506f74d57c9596dbd8d7e458b84473a2c80f467d8f9282564fc1136fefadee57",
     "public/assets/admin-tenant-chatbot.js": "990cb2e7dca35dd08b1a1f4dce9a03db68c17b52c876381d7d3b4b6ddd7f8073",
@@ -1167,11 +1168,22 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 19
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/routes/admin/managed-stream-readiness.ts",
+        "public/assets/admin-chatbot-stream-readiness.js",
+        "src/core/tenant-admin-boundary.ts",
+        "public/admin-chatbot.html",
+        "public/admin-tenant-chatbot.html",
+        "public/admin-community.html"
+      ],
+      "test_candidates": [
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/chatbot-studio-command-library.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -13532,7 +13544,23 @@
         "public/assets/twitch-authorization-diagnostic.css",
         "public/assets/twitch-whisper-management.js",
         "public/assets/twitch-whisper-management.css",
-        "public/admin-chatbot-presets.js"
+        "public/admin-chatbot-presets.js",
+        "src/core/managed-provider-source-policy.ts",
+        "src/core/twitch-managed-provider-source-store.ts",
+        "src/core/managed-provider-overlay-alerts.ts",
+        "src/routes/admin/managed-provider-source.ts",
+        "public/assets/admin-managed-provider-source.js",
+        "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+        "scripts/pending/0140_managed_provider_overlay_alerts.sql",
+        "scripts/pending/0141_managed_raid_source_and_overlay.sql",
+        "src/routes/admin/managed-stream-readiness.ts",
+        "public/assets/admin-chatbot-stream-readiness.js",
+        "src/core/managed-obs-visual.ts",
+        "src/routes/admin/managed-obs-visual.ts",
+        "public/assets/chatbot-overlay-visual.css",
+        "public/assets/admin-managed-obs-visual.js",
+        "public/assets/admin-overlay-alert-preview.js",
+        "scripts/pending/0142_managed_obs_visual_presets.sql"
       ],
       "test_candidates": [
         "tests/integration-crypto.test.js",
@@ -13726,7 +13754,10 @@
         "tests/twitch-managed-bot-moderation-delete-worker.test.mjs",
         "tests/browser/chatbot-studio-command-library.test.mjs",
         "tests/twitch-chat-transport-hardening.test.mjs",
-        "tests/chatbot-command-presets.test.js"
+        "tests/chatbot-command-presets.test.js",
+        "tests/browser/chatbot-subathon-clock.test.mjs",
+        "tests/browser/admin-managed-obs-settings.test.mjs",
+        "tests/browser/admin-overlay-alert-preview.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Unit and route regression coverage is recorded; exact-SHA Chromium CI and live release acceptance remain unverified.",
@@ -14092,11 +14123,25 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 193
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/managed-provider-source-policy.ts",
+        "src/core/twitch-managed-provider-source-store.ts",
+        "src/core/managed-provider-overlay-alerts.ts",
+        "src/routes/admin/managed-provider-source.ts",
+        "src/core/tenant-admin-boundary.ts",
+        "public/assets/admin-managed-provider-source.js",
+        "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+        "scripts/pending/0140_managed_provider_overlay_alerts.sql",
+        "scripts/pending/0141_managed_raid_source_and_overlay.sql"
+      ],
+      "test_candidates": [
+        "tests/twitch-managed-bot-registration-preflight.test.mjs",
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -14312,7 +14357,21 @@
         "scripts/pending/0035_social_provider_integrations.sql",
         "scripts/pending/0036_site_twitch_connections.sql",
         "scripts/d1/review-only-candidates.json",
-        "scripts/web013-migration-safety-gate.mjs"
+        "scripts/web013-migration-safety-gate.mjs",
+        "src/core/managed-provider-source-policy.ts",
+        "src/core/twitch-managed-provider-source-store.ts",
+        "src/core/managed-provider-overlay-alerts.ts",
+        "src/routes/admin/managed-provider-source.ts",
+        "src/core/tenant-admin-boundary.ts",
+        "public/assets/admin-managed-provider-source.js",
+        "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+        "scripts/pending/0140_managed_provider_overlay_alerts.sql",
+        "scripts/pending/0141_managed_raid_source_and_overlay.sql",
+        "src/routes/admin/managed-stream-readiness.ts",
+        "public/assets/admin-chatbot-stream-readiness.js",
+        "public/admin-chatbot.html",
+        "public/admin-tenant-chatbot.html",
+        "public/admin-community.html"
       ],
       "test_candidates": [
         "tests/integration-crypto.test.js",
@@ -14364,7 +14423,11 @@
         "tests/browser/creator-native-live-states.test.mjs",
         "tests/creator-live-route.test.js",
         "tests/editor-motion-state-validation.test.js",
-        "public/editor-v2/tests/expanded-interaction-states.test.js"
+        "public/editor-v2/tests/expanded-interaction-states.test.js",
+        "tests/twitch-managed-bot-registration-preflight.test.mjs",
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs",
+        "tests/browser/chatbot-studio-command-library.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -14524,11 +14587,25 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 221
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/managed-provider-source-policy.ts",
+        "src/core/twitch-managed-provider-source-store.ts",
+        "src/core/managed-provider-overlay-alerts.ts",
+        "src/routes/admin/managed-provider-source.ts",
+        "src/core/tenant-admin-boundary.ts",
+        "public/assets/admin-managed-provider-source.js",
+        "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+        "scripts/pending/0140_managed_provider_overlay_alerts.sql",
+        "scripts/pending/0141_managed_raid_source_and_overlay.sql"
+      ],
+      "test_candidates": [
+        "tests/twitch-managed-bot-registration-preflight.test.mjs",
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -14744,14 +14821,23 @@
         "public/chatbot-overlay.css",
         "public/assets/chatbot-overlay-visual.css",
         "public/assets/admin-managed-obs-visual.js",
-        "scripts/pending/0142_managed_obs_visual_presets.sql"
+        "scripts/pending/0142_managed_obs_visual_presets.sql",
+        "public/assets/admin-overlay-alert-preview.js",
+        "src/routes/admin/managed-stream-readiness.ts",
+        "public/assets/admin-chatbot-stream-readiness.js",
+        "public/admin-chatbot.html",
+        "public/admin-tenant-chatbot.html",
+        "public/admin-community.html"
       ],
       "test_candidates": [
         "tests/chatbot-overlay.test.js",
         "tests/twitch-managed-bot-community-worker.test.mjs",
         "tests/browser/admin-managed-obs-settings.test.mjs",
         "tests/browser/chatbot-overlay.test.js",
-        "tests/browser/creator-overlay-motion.test.mjs"
+        "tests/browser/creator-overlay-motion.test.mjs",
+        "tests/browser/admin-overlay-alert-preview.test.mjs",
+        "tests/browser/chatbot-studio-command-library.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -14816,11 +14902,32 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 232
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/chatbot-commands.ts",
+        "src/core/chatbot-workspace.ts",
+        "src/core/twitch-managed-bot-command-activation.ts",
+        "public/admin-chatbot-presets.js",
+        "public/admin-chatbot.js",
+        "public/assets/admin-tenant-chatbot.js",
+        "public/admin-chatbot.html",
+        "public/admin-tenant-chatbot.html",
+        "src/routes/admin/managed-stream-readiness.ts",
+        "public/assets/admin-chatbot-stream-readiness.js",
+        "src/core/tenant-admin-boundary.ts",
+        "public/admin-community.html"
+      ],
+      "test_candidates": [
+        "tests/chatbot-command-presets.test.js",
+        "tests/chatbot-commands.test.js",
+        "tests/twitch-managed-bot-command-activation.test.mjs",
+        "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs",
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/chatbot-studio-command-library.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -14848,12 +14955,23 @@
         "src/core/twitch-managed-bot-command-activation.ts",
         "src/core/twitch-managed-bot-timer-capability.ts",
         "src/core/tenant-admin-boundary.ts",
-        "public/assets/admin-chatbot-stream-readiness.js"
+        "public/assets/admin-chatbot-stream-readiness.js",
+        "public/admin-chatbot.html",
+        "public/admin-tenant-chatbot.html",
+        "public/admin-community.html",
+        "src/core/managed-provider-source-policy.ts",
+        "src/routes/admin/managed-provider-source.ts",
+        "public/assets/admin-managed-provider-source.js",
+        "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+        "scripts/pending/0140_managed_provider_overlay_alerts.sql",
+        "scripts/pending/0141_managed_raid_source_and_overlay.sql"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-community-worker.test.mjs",
         "tests/browser/chatbot-subathon-clock.test.mjs",
-        "tests/web013-tenant-admin-stage.test.js"
+        "tests/web013-tenant-admin-stage.test.js",
+        "tests/browser/chatbot-studio-command-library.test.mjs",
+        "tests/twitch-managed-bot-registration-preflight.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -14898,11 +15016,25 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 235
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/managed-obs-visual.ts",
+        "src/routes/admin/managed-obs-visual.ts",
+        "src/core/chatbot-overlay.ts",
+        "public/chatbot-overlay.js",
+        "public/assets/chatbot-overlay-visual.css",
+        "public/assets/admin-managed-obs-visual.js",
+        "public/assets/admin-overlay-alert-preview.js",
+        "scripts/pending/0142_managed_obs_visual_presets.sql"
+      ],
+      "test_candidates": [
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/admin-managed-obs-settings.test.mjs",
+        "tests/browser/admin-overlay-alert-preview.test.mjs",
+        "tests/browser/chatbot-studio-command-library.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -17941,11 +18073,25 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 381
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/managed-provider-source-policy.ts",
+        "src/core/twitch-managed-provider-source-store.ts",
+        "src/core/managed-provider-overlay-alerts.ts",
+        "src/routes/admin/managed-provider-source.ts",
+        "src/core/tenant-admin-boundary.ts",
+        "public/assets/admin-managed-provider-source.js",
+        "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+        "scripts/pending/0140_managed_provider_overlay_alerts.sql",
+        "scripts/pending/0141_managed_raid_source_and_overlay.sql"
+      ],
+      "test_candidates": [
+        "tests/twitch-managed-bot-registration-preflight.test.mjs",
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -17964,11 +18110,25 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 382
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/managed-provider-source-policy.ts",
+        "src/core/twitch-managed-provider-source-store.ts",
+        "src/core/managed-provider-overlay-alerts.ts",
+        "src/routes/admin/managed-provider-source.ts",
+        "src/core/tenant-admin-boundary.ts",
+        "public/assets/admin-managed-provider-source.js",
+        "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+        "scripts/pending/0140_managed_provider_overlay_alerts.sql",
+        "scripts/pending/0141_managed_raid_source_and_overlay.sql"
+      ],
+      "test_candidates": [
+        "tests/twitch-managed-bot-registration-preflight.test.mjs",
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -17987,11 +18147,29 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 383
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/chatbot-commands.ts",
+        "src/core/chatbot-workspace.ts",
+        "src/core/twitch-managed-bot-command-activation.ts",
+        "public/admin-chatbot-presets.js",
+        "public/admin-chatbot.js",
+        "public/assets/admin-tenant-chatbot.js",
+        "public/admin-chatbot.html",
+        "public/admin-tenant-chatbot.html",
+        "src/core/chatbot-flows.ts",
+        "src/core/twitch-managed-bot-keyword-flow.ts"
+      ],
+      "test_candidates": [
+        "tests/chatbot-command-presets.test.js",
+        "tests/chatbot-commands.test.js",
+        "tests/twitch-managed-bot-command-activation.test.mjs",
+        "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs",
+        "tests/chatbot-flows.test.js",
+        "tests/twitch-managed-bot-keyword-flow.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -18010,11 +18188,37 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 384
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/managed-provider-source-policy.ts",
+        "src/core/twitch-managed-provider-source-store.ts",
+        "src/core/managed-provider-overlay-alerts.ts",
+        "src/routes/admin/managed-provider-source.ts",
+        "src/core/tenant-admin-boundary.ts",
+        "public/assets/admin-managed-provider-source.js",
+        "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+        "scripts/pending/0140_managed_provider_overlay_alerts.sql",
+        "scripts/pending/0141_managed_raid_source_and_overlay.sql",
+        "src/core/chatbot-commands.ts",
+        "src/core/chatbot-workspace.ts",
+        "src/core/twitch-managed-bot-command-activation.ts",
+        "public/admin-chatbot-presets.js",
+        "public/admin-chatbot.js",
+        "public/assets/admin-tenant-chatbot.js",
+        "public/admin-chatbot.html",
+        "public/admin-tenant-chatbot.html"
+      ],
+      "test_candidates": [
+        "tests/twitch-managed-bot-registration-preflight.test.mjs",
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs",
+        "tests/chatbot-command-presets.test.js",
+        "tests/chatbot-commands.test.js",
+        "tests/twitch-managed-bot-command-activation.test.mjs",
+        "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -18056,11 +18260,25 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 386
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/managed-provider-source-policy.ts",
+        "src/core/twitch-managed-provider-source-store.ts",
+        "src/core/managed-provider-overlay-alerts.ts",
+        "src/routes/admin/managed-provider-source.ts",
+        "src/core/tenant-admin-boundary.ts",
+        "public/assets/admin-managed-provider-source.js",
+        "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+        "scripts/pending/0140_managed_provider_overlay_alerts.sql",
+        "scripts/pending/0141_managed_raid_source_and_overlay.sql"
+      ],
+      "test_candidates": [
+        "tests/twitch-managed-bot-registration-preflight.test.mjs",
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -18102,11 +18320,23 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 388
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/routes/admin/managed-stream-readiness.ts",
+        "public/assets/admin-chatbot-stream-readiness.js",
+        "src/core/tenant-admin-boundary.ts",
+        "public/admin-chatbot.html",
+        "public/admin-tenant-chatbot.html",
+        "public/admin-community.html",
+        "src/core/chatbot-private-activity-timeline.ts"
+      ],
+      "test_candidates": [
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/chatbot-studio-command-library.test.mjs",
+        "tests/browser/chatbot-subathon-clock.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -18125,11 +18355,37 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 389
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/core/chatbot-commands.ts",
+        "src/core/chatbot-workspace.ts",
+        "src/core/twitch-managed-bot-command-activation.ts",
+        "public/admin-chatbot-presets.js",
+        "public/admin-chatbot.js",
+        "public/assets/admin-tenant-chatbot.js",
+        "public/admin-chatbot.html",
+        "public/admin-tenant-chatbot.html",
+        "src/core/managed-obs-visual.ts",
+        "src/routes/admin/managed-obs-visual.ts",
+        "src/core/chatbot-overlay.ts",
+        "public/chatbot-overlay.js",
+        "public/assets/chatbot-overlay-visual.css",
+        "public/assets/admin-managed-obs-visual.js",
+        "public/assets/admin-overlay-alert-preview.js",
+        "scripts/pending/0142_managed_obs_visual_presets.sql"
+      ],
+      "test_candidates": [
+        "tests/chatbot-command-presets.test.js",
+        "tests/chatbot-commands.test.js",
+        "tests/twitch-managed-bot-command-activation.test.mjs",
+        "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs",
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/browser/admin-managed-obs-settings.test.mjs",
+        "tests/browser/admin-overlay-alert-preview.test.mjs",
+        "tests/browser/chatbot-studio-command-library.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {

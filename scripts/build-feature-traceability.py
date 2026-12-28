@@ -801,6 +801,31 @@ EXACT_TESTS['RES-013'] = ['tests/browser/creator-font-lifecycle.test.mjs','tests
 EXACT_SOURCES['INT-011'] = list(dict.fromkeys(EXACT_SOURCES['INT-011'] + ['public/admin-chatbot-presets.js']))
 EXACT_TESTS['INT-011'] = list(dict.fromkeys(EXACT_TESTS['INT-011'] + ['tests/chatbot-command-presets.test.js','tests/browser/chatbot-managed-tenant-automation-ui.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs']))
 
+# 2026-12-28 reconciliation: exact narrow released/fixture slices; none
+# certifies the complete domain contract. Preserve existing source paths.
+PARTIAL['INT'] = sorted(set(PARTIAL['INT']+[17]))
+PARTIAL['LIV'] = sorted(set(PARTIAL.get('LIV',[])+[6]))
+PARTIAL['ADM'] = sorted(set(PARTIAL['ADM']+[13]))
+PARTIAL['OBS'] = sorted(set(PARTIAL['OBS']+[7,10]))
+PARTIAL['AUT'] = sorted(set(PARTIAL.get('AUT',[])+[1,2,3,4,6,8,9]))
+_alerts = ['src/core/managed-provider-source-policy.ts','src/core/twitch-managed-provider-source-store.ts','src/core/managed-provider-overlay-alerts.ts','src/routes/admin/managed-provider-source.ts','src/core/tenant-admin-boundary.ts','public/assets/admin-managed-provider-source.js','scripts/pending/0138_twitch_managed_provider_source_attempts.sql','scripts/pending/0140_managed_provider_overlay_alerts.sql','scripts/pending/0141_managed_raid_source_and_overlay.sql']
+_alert_tests = ['tests/twitch-managed-bot-registration-preflight.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs','tests/browser/chatbot-subathon-clock.test.mjs']
+_readiness = ['src/routes/admin/managed-stream-readiness.ts','public/assets/admin-chatbot-stream-readiness.js','src/core/tenant-admin-boundary.ts','public/admin-chatbot.html','public/admin-tenant-chatbot.html','public/admin-community.html']
+_readiness_tests = ['tests/twitch-managed-bot-community-worker.test.mjs','tests/browser/chatbot-studio-command-library.test.mjs','tests/browser/chatbot-subathon-clock.test.mjs']
+_starter = ['src/core/chatbot-commands.ts','src/core/chatbot-workspace.ts','src/core/twitch-managed-bot-command-activation.ts','public/admin-chatbot-presets.js','public/admin-chatbot.js','public/assets/admin-tenant-chatbot.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html']
+_starter_tests = ['tests/chatbot-command-presets.test.js','tests/chatbot-commands.test.js','tests/twitch-managed-bot-command-activation.test.mjs','tests/browser/chatbot-managed-tenant-automation-ui.test.mjs']
+_appearance = ['src/core/managed-obs-visual.ts','src/routes/admin/managed-obs-visual.ts','src/core/chatbot-overlay.ts','public/chatbot-overlay.js','public/assets/chatbot-overlay-visual.css','public/assets/admin-managed-obs-visual.js','public/assets/admin-overlay-alert-preview.js','scripts/pending/0142_managed_obs_visual_presets.sql']
+_appearance_tests = ['tests/twitch-managed-bot-community-worker.test.mjs','tests/browser/admin-managed-obs-settings.test.mjs','tests/browser/admin-overlay-alert-preview.test.mjs','tests/browser/chatbot-studio-command-library.test.mjs']
+for _id,_src,_tests in [
+ ('INT-011',_alerts+_readiness+_starter+_appearance,_alert_tests+_readiness_tests+_starter_tests+_appearance_tests),
+ ('INT-017',_alerts,_alert_tests),('INT-020',_alerts+_readiness,_alert_tests+_readiness_tests),('LIV-006',_alerts,_alert_tests),('ADM-013',_readiness,_readiness_tests),
+ ('OBS-005',_appearance+_readiness,_appearance_tests+_readiness_tests),('OBS-006',_alerts,_alert_tests),('OBS-007',_starter+_readiness,_starter_tests+_readiness_tests),('OBS-008',_readiness+_alerts,_readiness_tests+_alert_tests),('OBS-010',_appearance,_appearance_tests),
+ ('AUT-001',_alerts,_alert_tests),('AUT-002',_alerts,_alert_tests),('AUT-003',_starter+['src/core/chatbot-flows.ts','src/core/twitch-managed-bot-keyword-flow.ts'],_starter_tests+['tests/chatbot-flows.test.js','tests/twitch-managed-bot-keyword-flow.test.mjs']),
+ ('AUT-004',_alerts+_starter,_alert_tests+_starter_tests),('AUT-006',_alerts,_alert_tests),('AUT-008',_readiness+['src/core/chatbot-private-activity-timeline.ts'],_readiness_tests),('AUT-009',_starter+_appearance,_starter_tests+_appearance_tests),
+]:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id, []) + _src))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id, []) + _tests))
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

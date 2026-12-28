@@ -74,8 +74,11 @@
     },
     {
       "id": "ADM-013",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-stream-readiness.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "WEB-001",
@@ -988,7 +991,12 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/2026-12-26-twitch-chatbot-command-context.md",
-        "docs/evidence/2026-12-26-twitch-chatbot-coordinated-release.md"
+        "docs/evidence/2026-12-26-twitch-chatbot-coordinated-release.md",
+        "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
+        "docs/evidence/2026-12-28-managed-raid-overlay.md",
+        "docs/evidence/2026-12-28-managed-stream-readiness.md",
+        "docs/evidence/2026-12-28-twitch-starter-catalogue.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
       ]
     },
     {
@@ -1018,8 +1026,12 @@
     },
     {
       "id": "INT-017",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
+        "docs/evidence/2026-12-28-managed-raid-overlay.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "INT-018",
@@ -1033,8 +1045,12 @@
     },
     {
       "id": "INT-020",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-stream-readiness.md",
+        "docs/evidence/2026-12-28-managed-raid-overlay.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "INT-021",
@@ -1068,8 +1084,12 @@
     },
     {
       "id": "LIV-006",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
+        "docs/evidence/2026-12-28-managed-raid-overlay.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "LIV-007",
@@ -1116,26 +1136,39 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-d06-obs-site-motion-reuse-2026-12-25.md",
-        "docs/evidence/editor-d06-adaptive-motion-2026-12-25.md"
+        "docs/evidence/editor-d06-adaptive-motion-2026-12-25.md",
+        "docs/evidence/2026-12-28-managed-obs-visual-presets.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
       ]
     },
     {
       "id": "OBS-006",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
+        "docs/evidence/2026-12-28-managed-raid-overlay.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "OBS-007",
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/2026-12-26-twitch-chatbot-command-context.md",
-        "docs/evidence/2026-12-26-twitch-chatbot-coordinated-release.md"
+        "docs/evidence/2026-12-26-twitch-chatbot-coordinated-release.md",
+        "docs/evidence/2026-12-28-twitch-starter-catalogue.md",
+        "docs/evidence/2026-12-28-managed-stream-readiness.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
       ]
     },
     {
       "id": "OBS-008",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-stream-readiness.md",
+        "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "OBS-009",
@@ -1144,8 +1177,11 @@
     },
     {
       "id": "OBS-010",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-obs-visual-presets.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "SCH-001",
@@ -1694,23 +1730,37 @@
     },
     {
       "id": "AUT-001",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "AUT-002",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "AUT-003",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-26-twitch-chatbot-managed-command-flow.md",
+        "docs/evidence/2026-12-28-twitch-starter-catalogue.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "AUT-004",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
+        "docs/evidence/2026-12-28-twitch-starter-catalogue.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "AUT-005",
@@ -1719,8 +1769,12 @@
     },
     {
       "id": "AUT-006",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
+        "docs/evidence/2026-12-28-managed-raid-overlay.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "AUT-007",
@@ -1729,13 +1783,20 @@
     },
     {
       "id": "AUT-008",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-managed-stream-readiness.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "AUT-009",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-twitch-starter-catalogue.md",
+        "docs/evidence/2026-12-28-managed-obs-visual-presets.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+      ]
     },
     {
       "id": "AUT-010",
