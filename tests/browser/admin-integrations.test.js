@@ -230,7 +230,7 @@ test("the integrations admin center scopes actions, status and provider errors w
       if (url.pathname === '/api/integrations/twitch/eventsub') {
         if ((init.method || 'GET') !== 'GET') { window.__eventsubWrites.push({ method: init.method, body: init.body ? JSON.parse(init.body) : null }); if(window.__eventsubUncertain)return json({ok:false,error:{code:"TWITCH_EVENTSUB_WRITE_UNCERTAIN"}},502); return json({ ok: true, data: { created: true } }); }
         window.__eventsubCalls++;
-        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 1, totalCost: 1, blockedByOtherCallbackTypes:["stream.offline"], truncated: false, webhookConfigured: true, supportedTypes: ['stream.online','stream.offline','channel.update'], events: [], subscriptions: [
+        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 1, totalCost: 1, blockedByOtherCallbackTypes:["stream.offline"], truncated: false, webhookConfigured: true, supportedTypes: ['stream.online','stream.offline','channel.update'], historyCorrelated:false,historyScope:'stored_site_channel_receipts',historyLimit:50,events: [], subscriptions: [
           { id: 'eventsub-browser-id', type: 'stream.online', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: true, createdAt: '2026-12-05T18:00:00.000Z', cost: 1, batchingEnabled: false },
         ] } });
       }
@@ -270,6 +270,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.route("https://creator.example.test/**", route => route.fulfill({ status: 200, contentType: "text/html", body: testPage }));
   await page.goto("https://creator.example.test/admin/integrations");
   await page.evaluate(networkStub);
+  await page.addScriptTag({path:resolve(publicRoot,"assets/admin-native-eventsub-review.js")});
   await page.addScriptTag({ path: jsPath });
   await page.getByRole("heading", { level: 1, name: "Integrációk" }).waitFor();
   const providerTabs = page.locator("#providerTabs [role=tab]");
@@ -331,6 +332,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "horizontal", "provider navigation returns to horizontal on desktop");
   await page.goto("https://creator.example.test/admin/twitch");
   await page.evaluate(networkStub);
+  await page.addScriptTag({path:resolve(publicRoot,"assets/admin-native-eventsub-review.js")});
   await page.addScriptTag({path:jsPath});
   await page.getByRole("heading",{level:1,name:"Twitch-kezelés"}).waitFor();
   await page.locator("#twitch-module-overview-tab").waitFor();
@@ -926,6 +928,7 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.goto("https://creator.example.test/admin/twitch?test=moderation#twitch-moderation");
   await page.evaluate(networkStub);
+  await page.addScriptTag({path:resolve(publicRoot,"assets/admin-native-eventsub-review.js")});
   await page.addScriptTag({ path: jsPath });
   await page.getByRole("heading", { level: 1, name: "Twitch-kezelés" }).waitFor();
   assert.equal(await page.locator("#providerTabs").isHidden(), true, "the dedicated Twitch destination hides unrelated provider navigation");
@@ -1140,7 +1143,7 @@ test("first-site native EventSub recovery is explicit, exact-ID, mobile-safe and
           const online=s.online==="new"?{type:"stream.online",action:"create"}:s.online==="challenge"?{type:"stream.online",action:"recover_create",subscriptionId:"new-proof-id"}:{type:"stream.online",action:"delete",subscriptionId:"new-proof-id"};
           const offline=s.offline==="pending"?{type:"stream.offline",action:"reconcile_delete",subscriptionId:"pending-delete-id"}:{type:"stream.offline",action:"blocked"};
           return json({transportScope:"app_webhook_conduit",total:subscriptions.length,totalCost:subscriptions.length,blockedByOtherCallbackTypes:[],truncated:false,webhookConfigured:true,
-            supportedTypes:["stream.online","stream.offline","channel.update"],historyCorrelated:true,events:[],subscriptions,
+            supportedTypes:["stream.online","stream.offline","channel.update"],historyCorrelated:true,historyScope:"stored_correlated_current_grant_receipts",historyLimit:50,events:[],subscriptions,
             correlationActions:s.invalid?[online,offline,{type:"channel.update",action:"recover_create",subscriptionId:"<img src=x onerror=alert(1)>"}]:[online,offline,{type:"channel.update",action:"blocked"}]});
         }
         const body=JSON.parse(init.body);s.writes.push({method:init.method,body});
@@ -1156,6 +1159,7 @@ test("first-site native EventSub recovery is explicit, exact-ID, mobile-safe and
       return json("NOT_FOUND",404);
     };
   });
+  await page.addScriptTag({path:resolve(publicRoot,"assets/admin-native-eventsub-review.js")});
   await page.addScriptTag({path:resolve(publicRoot,"admin-integrations.js")});
   await page.locator("#twitch-module-events-tab").click();
   const panel=page.locator(".twitch-eventsub");
@@ -1178,12 +1182,16 @@ test("first-site native EventSub recovery is explicit, exact-ID, mobile-safe and
   assert.equal(await confirmation.isHidden(),true);
   await confirmButton.evaluate(b=>b.dispatchEvent(new MouseEvent("click",{bubbles:true})));
   assert.equal(await page.evaluate(()=>window.__native.writes.length),0,"expired confirmation cannot send");
+  assert.equal(await create.isDisabled(),true,"expired snapshot cannot re-open a write preview");
+  await reload.click();await create.waitFor();await page.waitForFunction(()=>!document.querySelector('.eventsub-controls button').disabled);
   await create.click();
   await page.locator("#twitch-module-stream-tab").click();
   await page.locator("#twitch-module-events-tab").click();
   assert.equal(await confirmation.isHidden(),true,"leaving the module cancels the preview");
+  assert.equal(await create.isDisabled(),true,"closed private read snapshot must be refreshed");
+  await page.clock.fastForward(16000);await reload.click();await page.waitForFunction(()=>!document.querySelector('.eventsub-controls button').disabled);
   await create.click();
-  await reload.click();
+  await page.clock.fastForward(16000);await reload.click();
   assert.equal(await confirmation.isHidden(),true,"refresh invalidates previous preview");
   await create.click();
   await confirmButton.click();

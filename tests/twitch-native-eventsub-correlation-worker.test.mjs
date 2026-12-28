@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {execFileSync} from 'node:child_process';
 import {createHmac,randomUUID} from 'node:crypto';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
@@ -31,11 +32,11 @@ const migration=name=>readFileSync(new URL('../scripts/pending/'+name+'.sql',imp
 function statements(sql){return JSON.parse(execFileSync('python3',['-c',`import sqlite3,json,sys\nb='';out=[]\nfor line in sys.stdin.read().splitlines(True):\n b+=line\n if sqlite3.complete_statement(b):out.append(b);b=''\nassert not b.strip()\nprint(json.dumps(out))`],{input:sql+'\n',encoding:'utf8'}));}
 async function exec(db,sql){for(const stmt of statements(sql))await db.prepare(stmt).run();}
 async function rows(db,sql,...params){return (await db.prepare(sql).bind(...params).all()).results;}
-function worker(outbound,overrides={}){
+function worker(outbound,overrides={},assetReader=()=>new Response('Not found',{status:404})){
  return new Miniflare(convertV4MiniflareOptions({
   compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],
   d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,...overrides},outboundService:outbound,
-  serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}
+  serviceBindings:{ASSETS:assetReader}
  }));
 }
 async function seed(db,{candidate=true}={}){
@@ -138,8 +139,12 @@ function providerFixture(){
 const opts={skip:!bundle,timeout:60000};
 
 test('0074 real bundled Worker + D1: signed challenge/create, two-host ID collisions, redaction, revocation and exact deletion',opts,async t=>{
- const provider=providerFixture(),mf=worker(provider.handle);t.after(()=>mf.dispose());
+ const provider=providerFixture(),assetPaths=[],mf=worker(provider.handle,{},req=>{const path=new URL(req.url).pathname;assetPaths.push(path);if(!/^\/(?:admin-integrations\.html|admin-tenant-twitch\.html|assets\/admin-native-eventsub-review\.(?:js|css))$/u.test(path))return new Response('Not found',{status:404});return new Response(readFileSync(new URL('../public'+path,import.meta.url),'utf8'),{headers:{'Content-Type':path.endsWith('.html')?'text/html':path.endsWith('.css')?'text/css':'text/javascript'}});});t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB');await seed(db);
+ const reviewWindow={};runInNewContext(readFileSync(new URL('../public/assets/admin-native-eventsub-review.js',import.meta.url),'utf8'),{window:reviewWindow});
+ const getPage=(target,path,token=target.token)=>mf.dispatchFetch(target.origin+path,{headers:token?{Cookie:'sanci9517_session='+token}:{},redirect:'manual'});
+ for(const target of [a,b]){const r=await getPage(target,'/admin/twitch');assert.equal(r.status,200);assert.equal(assetPaths.at(-1),target===a?'/admin-integrations.html':'/admin-tenant-twitch.html');const html=await r.text();assert.match(html,/admin-native-eventsub-review\.js\?v=1/);assert.match(html,/admin-native-eventsub-review\.css\?v=1/);for(const ext of ['js','css']){const asset=await getPage(target,'/assets/admin-native-eventsub-review.'+ext+'?v=1');assert.equal(asset.status,200);assert.match(await asset.text(),ext==='js'?/NativeEventSubReview/:/native-eventsub-review/);}}
+ assert.equal((await getPage(a,'/admin/twitch',null)).status,302);assert.notEqual((await getPage(b,'/admin/twitch',a.token)).status,200);
  const legacy=await rows(db,"SELECT site_id,correlation_attempt_id,correlation_connection_id,correlation_subscription_id FROM twitch_eventsub_events ORDER BY site_id");
  assert.deepEqual(legacy,tenants.map(t=>({site_id:t.site,correlation_attempt_id:null,correlation_connection_id:null,correlation_subscription_id:null})));
  assert.equal((await admin(mf,b,'POST',createBody('stream.online'))).status,403);
@@ -185,6 +190,7 @@ test('0074 real bundled Worker + D1: signed challenge/create, two-host ID collis
   // an impossible duplicate-ID page; return each actual callback separately.
   provider.inventory=[sub(target),sub(other,'stream.offline','foreign-inventory-id')];
   const data=await json(await admin(mf,target));
+  const reviewed=reviewWindow.NativeEventSubReview.review(data,BROADCASTER);assert.equal(reviewed.events.length,1);assert.equal(reviewed.rows.length,1);assert.equal(reviewed.correlated,true);assert.doesNotMatch(JSON.stringify(reviewed),/collision-notification|foreign-inventory-id|Creator [AB]|fixture_native/);
   assert.equal(data.historyCorrelated,true);assert.equal(data.historyScope,'stored_correlated_current_grant_receipts');
   assert.deepEqual(data.events.map(e=>e.id),['collision-notification']);assert.equal(data.events[0].event.broadcasterName,target.name);
   assert.deepEqual(data.subscriptions.map(s=>s.id),['collision-sub']);
@@ -493,6 +499,7 @@ test('0074 flag ON without candidate schema fails closed before provider effects
     assert.equal((await signed(mf,a,ROOT)).status,204);
     assert.equal((await signed(mf,a,ROOT,{kind:'revocation',delivery:'legacy-advisory-revoke'})).status,204);
     const data=await json(await admin(mf,a));
+    const reviewWindow={};runInNewContext(readFileSync(new URL('../public/assets/admin-native-eventsub-review.js',import.meta.url),'utf8'),{window:reviewWindow});const reviewed=reviewWindow.NativeEventSubReview.review(data,BROADCASTER);assert.equal(reviewed.correlated,false);assert.equal(reviewed.events.length,2);assert.doesNotMatch(JSON.stringify(reviewed),/legacy-collision|collision-notification|private-never-return|legacy-title-site-other/);
     assert.equal(data.historyCorrelated,false);assert.equal(data.historyScope,'stored_site_channel_receipts');assert.equal(data.correlationActions,undefined);
     assert.deepEqual(new Set(data.events.map(e=>e.id)),new Set(['legacy-collision','collision-notification']));
     assert.doesNotMatch(JSON.stringify(data),/private-never-return|legacy-title-site-other/);

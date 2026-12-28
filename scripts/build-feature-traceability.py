@@ -846,6 +846,13 @@ for _id in ['ADM-011','ADM-013','INT-011','INT-020','OBS-007','AUT-008','AUT-009
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _mod_review))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _mod_review_tests))
 
+# 49.7.A E/P0.3: strict shared native EventSub read-only inventory/history UX.
+_native_review = ['public/assets/admin-native-eventsub-review.js','public/assets/admin-native-eventsub-review.css','public/admin-integrations.html','public/admin-integrations.js','public/admin-tenant-twitch.html','public/assets/admin-tenant-twitch.js','src/routes/integrations/twitch-eventsub-admin.ts','src/core/twitch-eventsub.ts']
+_native_review_tests = ['tests/native-eventsub-review.test.mjs','tests/browser/admin-integrations.test.js','tests/browser/twitch-tenant-management.test.mjs','tests/twitch-native-eventsub-correlation-worker.test.mjs','tests/twitch-tenant-management-read.test.mjs','tests/twitch-eventsub-admin-route.test.js','tests/integrations-admin-contract.test.js','tests/worker-production-source-smoke.test.mjs']
+for _id in ['ADM-013','INT-011','INT-017','INT-020','AUT-008']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _native_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _native_review_tests))
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

@@ -8,7 +8,7 @@
   const scope={broadcast:'channel:manage:broadcast',followers:'moderator:read:followers',subscriptions:'channel:read:subscriptions',goals:'channel:read:goals'};
   const formatCount=new Intl.NumberFormat('hu-HU');
   const dateFormat=new Intl.DateTimeFormat('hu-HU',{dateStyle:'medium',timeStyle:'short'});
-  let busy=false,epoch=0,verifiedRecord=null,broadcastSnapshot=null,consentRecord=null,scheduleSnapshot=null,chatSnapshot=null,pollsSnapshot=null,predictionsSnapshot=null,pointsSnapshot=null,redemptionSnapshot=null;
+  let busy=false,epoch=0,eventsubViewEpoch=0,verifiedRecord=null,broadcastSnapshot=null,consentRecord=null,scheduleSnapshot=null,chatSnapshot=null,pollsSnapshot=null,predictionsSnapshot=null,pointsSnapshot=null,redemptionSnapshot=null;
   const alternatives=(prefix,suffix)=>[prefix+':read:'+suffix,prefix+':manage:'+suffix];
   const autoModScopes=alternatives('moderator','automod_settings'),shieldScopes=alternatives('moderator','shield_mode');
   const extraReadEnabled=main.dataset.twitchExtraReadReady==='enabled';
@@ -164,7 +164,7 @@
     return body.data;
   }
   const emptyHosts=['connection-details','connection-scopes','broadcast-details','live-details','schedule-items','insight-metrics','insight-goals','insight-videos','insight-clips'];
-  function clear(){for(const [id] of createDialogs)dismissCreate(id);nativeReadEpoch++;resetNativeWrite();window.dispatchEvent?.(new Event('twitch-context-invalidated'));extraCursor.clear();catalogPageQuery.clear();for(const key of Object.keys(catalogQueries))$(key+'-query').value='';resetAccountWrite();donationCampaignId=null;resetClipDownload();for(const id of emptyHosts)$(id).replaceChildren();$('schedule-vacation').textContent='';
+  function clear(){eventsubViewEpoch++;for(const [id] of createDialogs)dismissCreate(id);nativeReadEpoch++;resetNativeWrite();window.dispatchEvent?.(new Event('twitch-context-invalidated'));extraCursor.clear();catalogPageQuery.clear();for(const key of Object.keys(catalogQueries))$(key+'-query').value='';resetAccountWrite();donationCampaignId=null;resetClipDownload();for(const id of emptyHosts)$(id).replaceChildren();$('schedule-vacation').textContent='';
     for(const key of Object.keys(tools)){$(key+'-items').replaceChildren();setState(key+'-state','Még nincs lekérés.');}
     verifiedRecord=null;broadcastSnapshot=null;consentRecord=null;resetSchedule();resetChatSettings();resetInteraction('polls');resetInteraction('predictions');resetInteraction('channel-points');resetModeration();resetChatMedia();resetPinned();resetShoutout();resetRaid();resetSuspicious();resetChatDelete();resetAutoModCheck();resetAutoModReview();resetPolicy();$('twitch-oauth-options').replaceChildren();$('broadcast-title-input').value='';$('broadcast-tags-input').value='';setState('broadcast-write-state','Előbb kérj friss adásbeállításokat.');setState('twitch-oauth-state','Előbb ellenőrizd a saját kapcsolatot.');syncControls();}
 
@@ -446,27 +446,11 @@
         },20);break;
       }
       case 'eventsub':{
-        const types=new Set(['stream.online','stream.offline','channel.update']);
-        if(!data||typeof data.webhookConfigured!=='boolean'||typeof data.truncated!=='boolean'||!Array.isArray(data.subscriptions)||data.subscriptions.length>1000||!Array.isArray(data.events)||data.events.length>50||!Array.isArray(data.blockedByOtherCallbackTypes)||data.blockedByOtherCallbackTypes.length>3||new Set(data.blockedByOtherCallbackTypes).size!==data.blockedByOtherCallbackTypes.length||data.blockedByOtherCallbackTypes.some(t=>!types.has(t)))invalid();
-        const historyKnown=data.historyCorrelated!==undefined||data.historyScope!==undefined||data.historyLimit!==undefined;
-        if(historyKnown&&(typeof data.historyCorrelated!=='boolean'||data.historyLimit!==50||data.historyScope!==(data.historyCorrelated?'stored_correlated_current_grant_receipts':'stored_site_channel_receipts')))invalid();
-        const correlated=historyKnown&&data.historyCorrelated===true;
-        for(const row of data.subscriptions){if(!row||!types.has(row.type)||!boundedText(row.status,128)||!boundedText(row.version,16)||!communityDate(row.createdAt)||!['webhook','conduit'].includes(row.transportMethod)||row.managedByThisSite!==true)invalid();}
-        for(const row of data.events){if(!row||!types.has(row.type)||!communityDate(row.occurredAt)||!communityDate(row.receivedAt))invalid();}
-        card(host,'Saját EventSub-lekérés',[data.webhookConfigured?'Webhook konfigurálva':'Webhook nincs konfigurálva',data.truncated?'Részleges előfizetéslista':'Előfizetési pillanatfelvétel','Tárolt előzmények: '+(correlated?'Az aktuális kapcsolat igazolt eseményei':historyKnown?'Csatornaelőzmények, nem igazolt jelenlegi előfizetés':'Az előzmények kapcsolata nem igazolt'),'A tárolt esemény nem igazolja az élő kézbesítést.']);
-        const labels={'stream.online':'Adás indulása','stream.offline':'Adás vége','channel.update':'Csatorna módosítása'};
-        for(const type of types){
-          const current=data.subscriptions.filter(row=>row.type===type&&row.version===(type==='channel.update'?'2':'1')&&row.transportMethod==='webhook');
-          const enabled=current.filter(row=>row.status==='enabled').length,pending=current.some(row=>row.status==='webhook_callback_verification_pending');
-          const receipt=data.events.filter(row=>row.type===type).reduce((latest,row)=>!latest||Date.parse(row.receivedAt)>Date.parse(latest.receivedAt)?row:latest,null);
-          const state=data.truncated?'Részleges lista, teljes állapot nem igazolt':enabled>1?'Több aktív előfizetés, ellenőrzés szükséges':enabled===1?'Aktív előfizetés a Twitch szerint':pending?'Webhook ellenőrzésre vár':data.blockedByOtherCallbackTypes.includes(type)?'Más callback miatt blokkolt':current.length?'Nincs aktív előfizetés':'Nincs listázott saját webhook';
-          card(host,labels[type]+' · '+type,[state,receipt?'Legutóbbi tárolt beérkezés: '+date(receipt.receivedAt):'Nincs tárolt beérkezés az előzményablakban']);
-        }
-        for(const row of data.subscriptions)card(host,row.type,['Verzió: '+row.version,'Állapot: '+row.status,'Létrehozva: '+date(row.createdAt),row.transportMethod,'A webhelyhez kezelt']);
-        if(!data.subscriptions.length)host.append(node('p','Nincs listázott előfizetés.','note'));
-        for(const row of data.events)card(host,'Tárolt esemény: '+row.type,['Esemény: '+date(row.occurredAt),'Beérkezés: '+date(row.receivedAt)]);
-        if(!data.events.length)host.append(node('p','Nincs tárolt esemény.','note'));
-        partial=data.truncated;break;
+        const reviewer=window.NativeEventSubReview;if(!reviewer)invalid();
+        const review=reviewer.review(data,verifiedRecord?.connection?.account?.id),record=verifiedRecord,at=Date.now();
+        let pane;pane=reviewer.render(document,host,review,{isCurrent:()=>(!pane||(host.firstChild??host.children?.[0])===pane)&&verifiedRecord&&sameAccount(record,verifiedRecord)&&Date.now()-at<=60000});
+        if(typeof setTimeout==='function')setTimeout(()=>{if((host.firstChild??host.children?.[0])===pane){host.replaceChildren();setState('eventsub-state','A pillanatfelvétel lejárt. Kérj új lekérést.','warning');}},60000);
+        partial=review.truncated;break;
       }
       case 'moderated-directory':listPage(host,data?.items,100,data?.nextCursor,item=>{
         if(typeof item.id!=='string'||!/^\d{1,32}$/u.test(item.id)||typeof item.login!=='string'||!/^[A-Za-z0-9_]{1,25}$/u.test(item.login)||!present(item.name)||item.name.length>200)invalid();
@@ -614,7 +598,7 @@
     if(key==='own-clips'&&!busy)resetClipDownload();
     if(busy||!Object.hasOwn(tools,key)||afterCursor!==null&&(!cursorValue(afterCursor)||extraCursor.get(key)!==afterCursor))return;
     let query=null;if(Object.hasOwn(catalogQueries,key)){query=catalogQuery(key);if(query===null||afterCursor!==null&&query!==catalogPageQuery.get(key)){resetCatalogQuery(key);toolReadState(key,'Adj meg pontos Twitch-azonosítót vagy 2–80 karakteres keresést.','error');return;}catalogPageQuery.set(key,query);}
-    const observedEpoch=begin(),observedNativeEpoch=nativeReadEpoch;if(Object.hasOwn(nativeWriteSnapshots,key))resetNativeWrite(key);const stale=()=>observedEpoch!==epoch||nativeReadKeys.includes(key)&&observedNativeEpoch!==nativeReadEpoch;extraCursor.delete(key);if(key==='charity-donations'&&afterCursor===null)donationCampaignId=null;const host=$(key+'-items');if(Object.hasOwn(accountSnapshots,key))resetAccountWrite(key);if(key==='channel-policy')resetPolicy();if(key==='pinned')resetPinned();if(key==='chat-settings')resetChatSettings();if(['polls','predictions','channel-points'].includes(key))resetInteraction(key);resetModeration(key);if(key==='ads')resetAds();host.replaceChildren();toolReadState(key,'A saját kapcsolat ellenőrzése folyamatban…');
+    const observedEpoch=begin(),observedNativeEpoch=nativeReadEpoch,observedEventsubEpoch=eventsubViewEpoch;if(Object.hasOwn(nativeWriteSnapshots,key))resetNativeWrite(key);const stale=()=>observedEpoch!==epoch||nativeReadKeys.includes(key)&&observedNativeEpoch!==nativeReadEpoch||key==='eventsub'&&observedEventsubEpoch!==eventsubViewEpoch;extraCursor.delete(key);if(key==='charity-donations'&&afterCursor===null)donationCampaignId=null;const host=$(key+'-items');if(Object.hasOwn(accountSnapshots,key))resetAccountWrite(key);if(key==='channel-policy')resetPolicy();if(key==='pinned')resetPinned();if(key==='chat-settings')resetChatSettings();if(['polls','predictions','channel-points'].includes(key))resetInteraction(key);resetModeration(key);if(key==='ads')resetAds();host.replaceChildren();toolReadState(key,'A saját kapcsolat ellenőrzése folyamatban…');
     try{
       const before=normalizeConnection(await get('connection'));if(stale())return;
       if(verifiedRecord&&!sameAccount(verifiedRecord,before)){invalidateView('A kapcsolat vagy az engedély időközben megváltozott. Kérj új lekérést.');toolReadState(key,'A korábbi adat nem jeleníthető meg. Kérj új lekérést.','error');return;}
@@ -1610,7 +1594,7 @@
   if(typeof window.mountTwitchPowerUpManagement==='function')window.mountTwitchPowerUpManagement($('power-up-management'),{enabled:nativeWriteEnabled});
   $('extra-read-tab').hidden=!extraReadEnabled;$('pinned-write-panel').hidden=!pinnedWriteEnabled;for(const [id,action] of [['pinned-update','update-pin'],['pinned-unpin','unpin'],['pinned-delete','delete-message']])$(id).addEventListener('click',()=>pinnedWrite(action));
   const tabs=[...document.querySelectorAll('[role="tab"]')].filter(tab=>tab.getAttribute('aria-controls')!=='extra-read-panel'||extraReadEnabled);
-  function select(index,focus=false){for(const [id] of createDialogs)if($(id+'-dialog').open)dismissCreate(id,true);if(extraReadEnabled&&tabs[index].getAttribute('aria-controls')!=='extra-read-panel'&&$('extra-read-tab').getAttribute('aria-selected')==='true')closeNativeReads();if(tabs[index].getAttribute('aria-controls')!=='moderation-panel'){if(reviewEnabled){resetAutoModReview('A privát nézet bezárva. Kérj új lekérést.');syncAutoModReviewControls();}if(suspiciousEnabled){resetSuspicious();syncSuspiciousControls();}}tabs.forEach((tab,i)=>{const current=i===index;tab.setAttribute('aria-selected',String(current));tab.tabIndex=current?0:-1;$(tab.getAttribute('aria-controls')).hidden=!current;});if(focus)tabs[index].focus();syncNativeWrites();}
+  function select(index,focus=false){if(tabs[index].getAttribute('aria-controls')!=='connection-panel'&&$('connection-tab').getAttribute('aria-selected')==='true'){eventsubViewEpoch++;$('eventsub-items').replaceChildren();setState('eventsub-state','A nézet bezárva. Kérj új lekérést.','warning');}for(const [id] of createDialogs)if($(id+'-dialog').open)dismissCreate(id,true);if(extraReadEnabled&&tabs[index].getAttribute('aria-controls')!=='extra-read-panel'&&$('extra-read-tab').getAttribute('aria-selected')==='true')closeNativeReads();if(tabs[index].getAttribute('aria-controls')!=='moderation-panel'){if(reviewEnabled){resetAutoModReview('A privát nézet bezárva. Kérj új lekérést.');syncAutoModReviewControls();}if(suspiciousEnabled){resetSuspicious();syncSuspiciousControls();}}tabs.forEach((tab,i)=>{const current=i===index;tab.setAttribute('aria-selected',String(current));tab.tabIndex=current?0:-1;$(tab.getAttribute('aria-controls')).hidden=!current;});if(focus)tabs[index].focus();syncNativeWrites();}
   tabs.forEach((tab,i)=>{tab.addEventListener('click',()=>select(i));tab.addEventListener('keydown',e=>{let next;if(e.key==='ArrowRight')next=(i+1)%tabs.length;else if(e.key==='ArrowLeft')next=(i-1+tabs.length)%tabs.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=tabs.length-1;else return;e.preventDefault();select(next,true);});});
   $('chatbot-link').hidden=main.dataset.managedChatbot!=='enabled';
   for(const key of ['moderation-target','moderation-controls','moderation-bans','moderators','vips','blocked-terms','unban-requests'])$(key+(key==='moderation-target'?'-panel':'-write-panel')).hidden=!moderationWriteEnabled;
@@ -1625,6 +1609,7 @@
   refresh.addEventListener('click',load);
   // Prevent a cached private snapshot from appearing before the restored
   // document checks its session. Incrementing the epoch also fences late reads.
+  document.addEventListener?.('visibilitychange',()=>{if(document.hidden){eventsubViewEpoch++;$('eventsub-items').replaceChildren();setState('eventsub-state','A pillanatfelvétel új lekérést igényel.','warning');}});
   window.addEventListener('pagehide',()=>{epoch++;busy=true;main.hidden=true;main.inert=true;clear();});
   window.addEventListener('pageshow',event=>{if(!event.persisted)return;epoch++;busy=false;clear();main.hidden=false;main.inert=false;setState('connection-state','A munkamenetet új lekéréssel ellenőrizd.');noData('Az előző munkamenet adatai nem jeleníthetők meg.');setState('twitch-status','Kérj új lekérést a saját kapcsolat ellenőrzéséhez.');});
   // Deliberately no load() here: every provider read starts from explicit UI action.

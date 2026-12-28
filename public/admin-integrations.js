@@ -3309,7 +3309,9 @@
     const note = element("p", "card-help", "A kezelhető eseménytípusok: élő adás indul/leáll és csatornaadat frissül. A webhook HMAC-aláírást, időbélyeget, csatornatulajdonost és ismétlődő üzenetazonosítót ellenőriz. A chat-, feliratkozói, moderációs és WebSocket események külön jogosultsági modulok.");
     section.append(heading, status, controls, confirmation, list, eventHeading, events, reload, note); card.append(section);
     let loading = false, lastRequestedAt = 0, cooldownTimer = 0, webhookConfigured = false, incomplete = true, writeFence = false;
-    let accessInvalidated = false, fresh = false, recoveryNotice = "", pendingConfirmation = null, snapshotVersion = 0, confirmationTimer = 0;
+    let accessInvalidated = false, fresh = false, recoveryNotice = "", pendingConfirmation = null, snapshotVersion = 0, confirmationTimer = 0, reviewTimer=0, reviewEpoch=0;
+    function clearReview(){clearTimeout(reviewTimer);reviewEpoch++;fresh=false;list.replaceChildren();events.replaceChildren();syncControls();}
+    function expireReview(){const hadPreview=!!pendingConfirmation;clearConfirmation();clearReview();status.textContent=(hadPreview?"Az előnézet lejárt. Nem küldtünk Twitch-kérést. ":"")+"Az EventSub pillanatfelvétel lejárt. Kérj új lekérést.";}
     function clearConfirmation(message) {
       const old = pendingConfirmation; pendingConfirmation = null;
       clearTimeout(confirmationTimer); confirmation.hidden = true; confirmAction.disabled = true;
@@ -3338,12 +3340,17 @@
     // Leaving the module, refreshing, switching accounts or losing the
     // session invalidates it. The server independently revalidates the
     // current tenant grant, exact broadcaster and correlation state.
+    let wasVisible=section.isConnected&&!section.closest("[hidden]");
     const previewObserver=new MutationObserver(()=>{
-      if(pendingConfirmation&&(!section.isConnected||section.closest("[hidden]")))clearConfirmation("Az előnézet megszakadt. Nem küldtünk Twitch-kérést.");
-      if(!section.isConnected)previewObserver.disconnect();
+      const visible=section.isConnected&&!section.closest("[hidden]");
+      if(pendingConfirmation&&!visible)clearConfirmation("Az előnézet megszakadt. Nem küldtünk Twitch-kérést.");
+      if(wasVisible&&!visible){clearReview();status.textContent="Az EventSub nézet bezárva. Kérj új lekérést.";}
+      wasVisible=visible;if(!section.isConnected){clearReview();document.removeEventListener("visibilitychange",onVisibility);previewObserver.disconnect();}
     });
     previewObserver.observe(card.closest("[role=tabpanel]")||card,{subtree:true,attributes:true,attributeFilter:["hidden"],childList:true});
-    window.addEventListener("pagehide",()=>clearConfirmation(),{once:true});
+    window.addEventListener("pagehide",()=>{clearConfirmation();clearReview();accessInvalidated=true;syncControls();},{once:true});
+    function onVisibility(){if(document.hidden&&section.isConnected){clearConfirmation();clearReview();status.textContent="Az EventSub pillanatfelvétel új lekérést igényel.";}}
+    document.addEventListener("visibilitychange",onVisibility);
 
     const eventTypes = ["stream.online", "stream.offline", "channel.update"];
     function syncControls() {
@@ -3362,26 +3369,16 @@
     reload.addEventListener("click", () => { void load(); });
     async function load() {
       if (loading || Date.now() - lastRequestedAt < 15_000) return;
-      clearConfirmation(); snapshotVersion++; loading = true; fresh = false; lastRequestedAt = Date.now(); syncControls(); updateReloadButton(); status.textContent = "Az EventSub állapot frissül…";
+      clearConfirmation(); clearReview(); const readEpoch=reviewEpoch; snapshotVersion++; loading = true; fresh = false; lastRequestedAt = Date.now(); syncControls(); updateReloadButton(); status.textContent = "Az EventSub állapot frissül…";
       try {
         const result = await api("/api/integrations/twitch/eventsub");
-        const rows = result?.subscriptions;
-        const blockedTypes=result?.blockedByOtherCallbackTypes;
-        if (!Array.isArray(blockedTypes)||blockedTypes.length>3||new Set(blockedTypes).size!==blockedTypes.length||blockedTypes.some(type=>!["stream.online","stream.offline","channel.update"].includes(type)))throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
-        if (!Array.isArray(rows) || rows.length > 2_000 || Number(result.total) !== rows.length ||
-            !Number.isSafeInteger(Number(result.totalCost)) || Number(result.totalCost) < 0 || typeof result.truncated !== "boolean" ||
-            result.transportScope !== "app_webhook_conduit") throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
-        const allowedStatus = new Set(["enabled", "webhook_callback_verification_pending", "webhook_callback_verification_failed", "notification_failures_exceeded", "authorization_revoked", "moderator_removed", "guest_star_moderator_removed", "user_removed", "chat_user_banned", "version_removed", "beta_maintenance", "websocket_disconnected", "websocket_failed_ping_pong", "websocket_received_inbound_traffic", "websocket_connection_unused", "websocket_internal_error", "websocket_network_timeout", "websocket_network_error", "websocket_failed_to_reconnect", "conduit_deleted"]);
-        for (const item of rows) {
-          if (!item || typeof item !== "object" || typeof item.id !== "string" || !/^[A-Za-z0-9-]{1,80}$/u.test(item.id) ||
-              !allowedStatus.has(item.status) || typeof item.type !== "string" || !/^[a-z][a-z0-9_.]{0,100}$/u.test(item.type) ||
-              typeof item.version !== "string" || !/^\d{1,4}$/u.test(item.version) || !["webhook", "websocket", "conduit"].includes(item.transportMethod) ||
-              item.managedByThisSite !== true || !Number.isSafeInteger(Number(item.cost)) || Number(item.cost) < 0 || typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt))) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
-        }
+        if(readEpoch!==reviewEpoch||accessInvalidated||!section.isConnected)return;
+        const reviewer=window.NativeEventSubReview;if(!reviewer)throw Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+        const reviewed=reviewer.review(result,sourceId),rows=reviewed.rows,blockedTypes=reviewed.blocked;
         // The correlated first-site API projects one exact current action
         // per type. Missing/malformed projections never fall back to a
         // provider inventory write or allow manually entering an arbitrary ID.
-        const correlated = result.historyCorrelated === true;
+        const correlated = reviewed.correlated;
         const projection = result.correlationActions;
         const actions = new Map();
         if (projection !== undefined || (correlated && result.webhookConfigured === true)) {
@@ -3442,7 +3439,7 @@
           async function executeConfirmed() {
             if (loading || !fresh || accessInvalidated || incomplete || !controls.contains(action) ||
                 !section.isConnected || section.closest("[hidden]") || (writeFence&&!recovery))return;
-            loading = true; fresh = false; recoveryNotice = ""; syncControls(); updateReloadButton();
+            const actionEpoch=reviewEpoch;loading = true; fresh = false; recoveryNotice = ""; syncControls(); updateReloadButton();
             status.textContent = recovery ? `${type}: pontos Twitch-ellenőrzés folyamatban, új provider-módosítás nélkül…` : `${type} EventSub-művelet folyamatban…`;
             try {
               const body = operation === "delete" ? {id:exactId,confirmed:true,expectedBroadcasterId:sourceId} :
@@ -3460,47 +3457,33 @@
                   "A Twitch pontos lekérdezése már nem tartalmazza az előfizetést; a helyi törlési állapot lezárult. Új törlést nem küldtünk.";
               }
               status.textContent = recoveryNotice || `${type}: a Twitch feldolgozta a webhook-előfizetési kérelmet.`;
+              if(actionEpoch!==reviewEpoch||accessInvalidated||!section.isConnected||section.closest("[hidden]")){clearReview();return;}
               lastRequestedAt = 0; loading = false; updateReloadButton(); await load();
             } catch (cause) {
-              if(twitchWriteAccessChanged(cause)){writeFence=true;accessInvalidated=true;list.replaceChildren();events.replaceChildren();status.textContent=twitchWriteAccessMessage(cause);
+              if(twitchWriteAccessChanged(cause)){writeFence=true;accessInvalidated=true;clearReview();status.textContent=twitchWriteAccessMessage(cause);
               }else if(cause instanceof TypeError||["TWITCH_EVENTSUB_WRITE_UNCERTAIN","TWITCH_EVENTSUB_ALREADY_EXISTS","TWITCH_EVENTSUB_CORRELATION_BLOCKED","TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND"].includes(cause?.message)){
-                writeFence=true;
+                writeFence=true;clearReview();
                 status.textContent=recovery?"Az egyeztetés még nem igazolható. Nem küldtünk új létrehozási vagy törlési kérést. Frissítsd az állapotot, mielőtt újra ellenőriznéd.":cause.message==="TWITCH_EVENTSUB_WRITE_UNCERTAIN"?"A Twitch webhook-művelet eredménye bizonytalan. Ne ismételd meg: ellenőrizd a Twitch előfizetést és frissítsd az állapotot. Ha elérhető, a pontos egyeztetést válaszd.":cause.message==="TWITCH_EVENTSUB_ALREADY_EXISTS"?"Az előfizetés már létezik. Ellenőrizd a Twitch állapotát és töltsd újra az oldalt.":"Az előfizetés művelete nem igazolható; frissítsd az állapotot, ne ismételd meg a módosítást.";
               }else if (recovery) {
                 status.textContent = "A Twitch pontos lekérdezése nem sikerült. Új módosítást nem küldtünk; frissítsd az állapotot.";
               }else {
-                fresh=true;
+                fresh=actionEpoch===reviewEpoch&&!accessInvalidated&&section.isConnected&&!section.closest("[hidden]");
                 status.textContent = cause?.message === "TWITCH_EVENTSUB_NOT_CONFIGURED" ? "A webhook titkos kulcsa nincs beállítva a szerveren; előfizetés nem jött létre." : cause?.message === "TWITCH_EVENTSUB_CALLBACK_CONFLICT" ? "Ehhez az eseménytípushoz már más webhook-végpont tartozik. Előbb ellenőrizd azt a Twitch alkalmazás kezelőfelületén." : "A Twitch nem fogadta el a webhook-műveletet. Ellenőrizd az előfizetés állapotát, majd próbáld újra.";
               }
             } finally { loading = false; syncControls(); updateReloadButton(); }
           }
           controls.append(action);
         }
-        for (const item of rows) {
-          const entry = element("article", "eventsub-entry");
-          entry.append(element("strong", "", item.type), element("span", "", `v${item.version} · ${item.transportMethod} · ${item.status} · ${item.managedByThisSite ? "az oldal kezeli" : "nem ez a modul kezeli"}`),
-            element("span", "", `Költség: ${Number(item.cost)} · Létrehozva: ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.createdAt))}`));
-          list.append(entry);
-        }
-        events.replaceChildren();
-        const eventRows = Array.isArray(result.events) ? result.events.slice(0, 50) : [];
-        for (const item of eventRows) {
-          if (!item || typeof item.id !== "string" || typeof item.type !== "string" || !["stream.online", "stream.offline", "channel.update"].includes(item.type) || typeof item.receivedAt !== "string") continue;
-          const entry = element("article", "eventsub-entry");
-          const detail = item.event && typeof item.event === "object" ? item.event : {};
-          entry.append(element("strong", "", item.type), element("span", "", `${typeof detail.title === "string" ? detail.title : typeof detail.category_name === "string" ? detail.category_name : "Csatornaesemény"} · ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.receivedAt))}`));
-          events.append(entry);
-        }
+        reviewer.render(document,list,reviewed,{historyHost:events,isCurrent:()=>readEpoch===reviewEpoch&&!accessInvalidated&&section.isConnected});
         status.textContent = result.truncated ? `Az első ${result.total} előfizetés látható; a Twitch oldaljelzője miatt a lista részleges.` : rows.length ? `Ezen a webhelyen ${rows.length} előfizetés (${rows.filter(item => item.status === "enabled").length} aktív).` : "Ezen a webhelyen nem található saját EventSub-előfizetés ehhez a csatornához.";
         if (recoveryNotice) status.textContent += " " + recoveryNotice;
         if (correlated) status.textContent += " Csak pontosan igazolható webhook-művelet engedélyezett. A létrehozás vagy törlés ellenőrzése nem küld új Twitch-módosítást; a zárolt állapot nem jelent újralétrehozási engedélyt.";
         if(writeFence)status.textContent+=" Korábbi bizonytalan vagy elavult művelet miatt új módosítás tiltva. Csak a friss állapot által felajánlott pontos egyeztetést válaszd.";
         if (result.truncated) status.textContent+=" A módosítás részleges listából nem engedélyezett.";
         if (!result.webhookConfigured) status.textContent += " A webhooktitok még nincs beállítva, ezért az előfizetésgombok tiltva vannak.";
-        if (!eventRows.length) events.append(element("p", "card-help", "Még nincs rögzített csatornaesemény."));
-        fresh = true;
+        fresh = true;reviewTimer=setTimeout(()=>{if(readEpoch===reviewEpoch)expireReview();},60000);
       } catch (cause) {
-        incomplete=true;list.replaceChildren();events.replaceChildren();
+        if(readEpoch!==reviewEpoch)return;incomplete=true;clearReview();
         if(twitchWriteAccessChanged(cause)){writeFence=true;accessInvalidated=true;}
         controls.querySelectorAll("button").forEach(button=>button.disabled=true);
         const message = cause?.message;
