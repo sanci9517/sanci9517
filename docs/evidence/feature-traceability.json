@@ -44,8 +44,9 @@
     "public/admin-chatbot-community.js": "9530436207e0ef06b20c9205d685405ddb084a149c36c47fdbba86ac4d896751",
     "public/admin-chatbot-controls.js": "710afa0cf5c8ac0e59255d04948c974689a129bd0c53d00e047f61c518c2eaaa",
     "public/admin-chatbot-enhancements.js": "38a55e400b31508d9aea5aa26e5020a14dbbf06721e40886602135a2301b16db",
+    "public/admin-chatbot-faq-batch.js": "27603d33e0d8689b091526a1fbff6f045c4a9cc5342916bf810d390bb4d6d740",
     "public/admin-chatbot-flow.css": "aa23d0c3aee0f0f3ee033533a0f5c0487e10437ff46357f31887e64a2d18c2ae",
-    "public/admin-chatbot-flow.js": "ec0e9132fd796d3d2c0e24eb5605c93e82bd4b9af4ef2064d1b3a34272f4016e",
+    "public/admin-chatbot-flow.js": "adcfcf5309639df8197636d8cf984d7f56692142afa9303c445959ca8dc85322",
     "public/admin-chatbot-health.js": "5cd7063283980b49c61242fbdb6450cb95b326b7f23203685b70531a539d63e1",
     "public/admin-chatbot-import.js": "005107b7e5b43245e0f7d9c4e019768ceea80aa9e79fea3d804a8fe4b6762b53",
     "public/admin-chatbot-moderation-review.css": "04548ecc717f9c5f13bec7d4b826b01db9b2b4e7697569bc0e2196619761a658",
@@ -53,8 +54,8 @@
     "public/admin-chatbot-presets.js": "61582379682c84ebf3ba11e6e6d034efe5e862f1036ef9a09610cb48d6d04535",
     "public/admin-chatbot-simulator.js": "c757495b61e683ab1238184a89b029e643207c06a8fbccfe4004741a2c265a95",
     "public/admin-chatbot-timer-authoring.js": "2c856943c95e703b8de11a8961e98db53392757b93c3e596c54fde977f0945bf",
-    "public/admin-chatbot.css": "e487ecfe0d900b250e951a9294b83aeebdd34d83eedaa465b97ecea253f325ee",
-    "public/admin-chatbot.html": "84a36bdb3c6ad44b2df93dc2e07fa4bf3393e1bde008e6786ee3c8007e83302f",
+    "public/admin-chatbot.css": "d4b8feb85fd543e1b8e4e924e2764fccb5a58667a16b39ae3ffaf169cd0336a6",
+    "public/admin-chatbot.html": "6a90b55bc869ff120ae9202c969e84280ef5cb7b07449417939147a5e8fc1eb4",
     "public/admin-chatbot.js": "7d0b736dd7efb27671118ee1f525715d57b9a18368b6c63ab00877390464fbd2",
     "public/admin-community.html": "18dd438c867c9785fa8679cecd361d5100e3354c1a347cd1638d85c68327366a",
     "public/admin-forms.html": "73fcc411b1486e60a8d6e8ae913352a2e5ee2fea800499ccbadfcf3fedaa6908",
@@ -66,7 +67,7 @@
     "public/admin-managed-bot-registration.js": "1af4aa3f6b461204b600b49c2b2b370e49353c51660c968faedf193e23053711",
     "public/admin-media.html": "e9e581fdb19f033c070dcf1430b12813fa0c04e1da2a34932ec7cffb5ac49036",
     "public/admin-stream-workspace.css": "e880597231fd1d43e00f6515fae110bd3146231910cbb6a8e21a1aae98c02840",
-    "public/admin-tenant-chatbot.html": "e8def2ad9efa0dbbfb968901bdb5d8fd4a890e613c2f6cc35c12d654e5917cc8",
+    "public/admin-tenant-chatbot.html": "733b62e3c3bba854e243ce4d1f51a6baed7ce2e7157899ad5b4c451270ccbeab",
     "public/admin-tenant-home.html": "1ee037c73371119a060899881278a3858d80ac2b36aa70a81e26c600a66a9787",
     "public/admin-tenant-twitch.html": "bf172031dc99a9c4aba0920757490f320337bb4e2007b2c88c75c29063ff189c",
     "public/admin-youtube-studio.css": "f08f57b7962ff663fbf2570123954253e9daab1a3a7fc6c0c531c952ac8d0759",
@@ -132,7 +133,7 @@
     "public/assets/admin-overlay-alert-preview.js": "b5ffb29d6e2d8464f3a175302f32c99d4af5f2f092d52ac62e46746e8ea074f7",
     "public/assets/admin-tenant-chatbot-rewards.js": "18d888680eb78b75a32860359a5d629815cc82589adbb3d22668c3547d64c118",
     "public/assets/admin-tenant-chatbot.css": "506f74d57c9596dbd8d7e458b84473a2c80f467d8f9282564fc1136fefadee57",
-    "public/assets/admin-tenant-chatbot.js": "5a1305d289ebce6bf2b27ae91f0a7a30243b87a6e6f1b328c54ecf9624505e48",
+    "public/assets/admin-tenant-chatbot.js": "4f26bd164e692204086e89073b0d986754ec8395bbfa31fbdf06bd763e883924",
     "public/assets/admin-tenant-home.css": "657731c3662589029428f14488b3466ad554eb3af71eddf78517a9f4b5e810b3",
     "public/assets/admin-tenant-home.js": "c82806dd4d9a13a4195db5b9ea72bdf7568d9e58ecfa6231d42ee3672c5f23b8",
     "public/assets/admin-tenant-twitch.css": "1f058a102b2e6445c1ec338a80fb69c3f6142438e29063d41680c9f4e2322dff",
@@ -575,7 +576,7 @@
     "src/core/site-presentation.ts": "7beb286d13a055e59a8b76036315f44114c08693b71dc8a4b86303cbe2c0d25e",
     "src/core/site-scoped-settings.ts": "2b6951f18a6815f9b89c096dd5aaee7e848ae4e30d727a7f13e52f3d98931475",
     "src/core/social-integrations.ts": "d29498c0f47e3e671ca7a3413b5fec2adb73a45f9ca7ca3916a1c980a2e8f5e1",
-    "src/core/tenant-admin-boundary.ts": "499d199840de64937c7a6d6626351cc54a347481fa8abd2419adefe8783ac103",
+    "src/core/tenant-admin-boundary.ts": "a3adf3023b8ea4533b4a4e1d3b488695ab56e5223e48d3ce89ea84feef1f54f2",
     "src/core/twitch-account-tools.ts": "53cc1b546e77e3860165ff9b11d4b59158ecba00b5abe2b9dbf146ea3357a506",
     "src/core/twitch-audience.ts": "34488ee94695495c49502661b38ee95b34925c561e4ab90c53fb2c5cf560e0ca",
     "src/core/twitch-automod-review-eventsub.ts": "dd733ca4db4ed9e72be8db19ac9b98d1610427b0cfda8022b89147a365975d9d",
@@ -837,7 +838,7 @@
     "tests/media-api.test.js": "8590babe9ce9fe58279d54f4194378e73924fc72af9b7c9d9c6107c95cbbd06d",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
     "tests/svg-sanitizer.test.js": "fb926268a504dd3af9d6b5f2c5a108a60059bada15593e47540466a84204b48e",
-    "tests/twitch-managed-bot-community-worker.test.mjs": "d6ff2ab80abb92808372ef567e6218efa934b3b395fb1f5b66db31288e37bd81",
+    "tests/twitch-managed-bot-community-worker.test.mjs": "9de66e3bf1df0e851afc4ec31919847c579b376ddb91bfe90147878580030c24",
     "tests/twitch-viewer-oauth.test.js": "7ea930ed7fb970470d78fb3b7fa805298e5aef8049df5f643d3e2f9c090b76ff",
     "tests/twitch-viewer-session.test.js": "0cb0a40868b7bd4e1449aa28ad7c20ef611a22f92725a46f72ce693d5d3ed60e",
     "tests/twitch-viewer-web-redeem-wip.test.js": "d5a6bd1fbf6dffcd412c40bcdc22fd7ae1a40d67b871e52c9d4b62be0f0f577f",
@@ -1245,7 +1246,10 @@
         "src/routes/admin/managed-bot-timer-runtime.ts",
         "src/core/chatbot-workspace.ts",
         "src/core/twitch-managed-bot-timer-capability.ts",
-        "public/admin-managed-bot-registration.js"
+        "public/admin-managed-bot-registration.js",
+        "public/admin-chatbot-faq-batch.js",
+        "public/admin-chatbot-flow.js",
+        "src/core/chatbot-keywords.ts"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-community-worker.test.mjs",
@@ -1280,7 +1284,11 @@
         "tests/twitch-managed-bot-tenant-workspace.test.mjs",
         "tests/twitch-managed-bot-timer-store.test.mjs",
         "tests/twitch-managed-bot-timer-runtime-route.test.mjs",
-        "tests/browser/chatbot-managed-timer-runtime.test.mjs"
+        "tests/browser/chatbot-managed-timer-runtime.test.mjs",
+        "tests/chatbot-faq-batch.test.js",
+        "tests/browser/chatbot-studio-flow-quickstart.test.mjs",
+        "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs",
+        "tests/browser/chatbot-managed-tenant-workspace.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -13670,7 +13678,8 @@
         "public/admin-chatbot-timer-authoring.js",
         "public/assets/admin-chatbot-timer-preview.js",
         "src/core/twitch-managed-bot-timer-comparison.ts",
-        "src/routes/admin/managed-bot-timer-runtime.ts"
+        "src/routes/admin/managed-bot-timer-runtime.ts",
+        "public/admin-chatbot-faq-batch.js"
       ],
       "test_candidates": [
         "tests/integration-crypto.test.js",
@@ -13878,7 +13887,8 @@
         "tests/browser/chatbot-studio-timer-library.test.mjs",
         "tests/browser/chatbot-studio-timer-agenda.test.mjs",
         "tests/browser/chatbot-timer-schedule-preview.test.js",
-        "tests/twitch-managed-bot-timer-runtime-route.test.mjs"
+        "tests/twitch-managed-bot-timer-runtime-route.test.mjs",
+        "tests/chatbot-faq-batch.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Unit and route regression coverage is recorded; exact-SHA Chromium CI and live release acceptance remain unverified.",
@@ -15113,7 +15123,10 @@
         "src/core/twitch-managed-bot-timer-store.ts",
         "src/routes/admin/managed-bot-timer-runtime.ts",
         "src/core/twitch-managed-bot-timer-capability.ts",
-        "public/admin-managed-bot-registration.js"
+        "public/admin-managed-bot-registration.js",
+        "public/admin-chatbot-faq-batch.js",
+        "public/admin-chatbot-flow.js",
+        "src/core/chatbot-keywords.ts"
       ],
       "test_candidates": [
         "tests/chatbot-command-presets.test.js",
@@ -15144,7 +15157,10 @@
         "tests/twitch-managed-bot-tenant-workspace.test.mjs",
         "tests/twitch-managed-bot-timer-store.test.mjs",
         "tests/twitch-managed-bot-timer-runtime-route.test.mjs",
-        "tests/browser/chatbot-managed-timer-runtime.test.mjs"
+        "tests/browser/chatbot-managed-timer-runtime.test.mjs",
+        "tests/chatbot-faq-batch.test.js",
+        "tests/browser/chatbot-studio-flow-quickstart.test.mjs",
+        "tests/browser/chatbot-managed-tenant-workspace.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -18383,12 +18399,25 @@
         "public/assets/admin-managed-provider-source.js",
         "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
         "scripts/pending/0140_managed_provider_overlay_alerts.sql",
-        "scripts/pending/0141_managed_raid_source_and_overlay.sql"
+        "scripts/pending/0141_managed_raid_source_and_overlay.sql",
+        "public/admin-chatbot-faq-batch.js",
+        "public/admin-chatbot-flow.js",
+        "public/admin-chatbot.css",
+        "public/admin-chatbot.html",
+        "public/admin-tenant-chatbot.html",
+        "public/assets/admin-tenant-chatbot.js",
+        "src/core/chatbot-keywords.ts",
+        "src/core/chatbot-workspace.ts"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-registration-preflight.test.mjs",
         "tests/twitch-managed-bot-community-worker.test.mjs",
-        "tests/browser/chatbot-subathon-clock.test.mjs"
+        "tests/browser/chatbot-subathon-clock.test.mjs",
+        "tests/chatbot-faq-batch.test.js",
+        "tests/browser/chatbot-studio-flow-quickstart.test.mjs",
+        "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs",
+        "tests/browser/chatbot-managed-tenant-workspace.test.mjs",
+        "tests/worker-production-source-smoke.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -18432,7 +18461,10 @@
         "src/core/twitch-managed-bot-timer-store.ts",
         "src/routes/admin/managed-bot-timer-runtime.ts",
         "src/core/twitch-managed-bot-timer-capability.ts",
-        "public/admin-managed-bot-registration.js"
+        "public/admin-managed-bot-registration.js",
+        "public/admin-chatbot-faq-batch.js",
+        "public/admin-chatbot-flow.js",
+        "src/core/chatbot-keywords.ts"
       ],
       "test_candidates": [
         "tests/chatbot-command-presets.test.js",
@@ -18452,7 +18484,10 @@
         "tests/twitch-managed-bot-tenant-workspace.test.mjs",
         "tests/twitch-managed-bot-timer-store.test.mjs",
         "tests/twitch-managed-bot-timer-runtime-route.test.mjs",
-        "tests/browser/chatbot-managed-timer-runtime.test.mjs"
+        "tests/browser/chatbot-managed-timer-runtime.test.mjs",
+        "tests/chatbot-faq-batch.test.js",
+        "tests/browser/chatbot-studio-flow-quickstart.test.mjs",
+        "tests/browser/chatbot-managed-tenant-workspace.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -18492,7 +18527,11 @@
         "public/admin-chatbot.js",
         "public/assets/admin-tenant-chatbot.js",
         "public/admin-chatbot.html",
-        "public/admin-tenant-chatbot.html"
+        "public/admin-tenant-chatbot.html",
+        "public/admin-chatbot-faq-batch.js",
+        "public/admin-chatbot-flow.js",
+        "public/admin-chatbot.css",
+        "src/core/chatbot-keywords.ts"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-registration-preflight.test.mjs",
@@ -18501,7 +18540,11 @@
         "tests/chatbot-command-presets.test.js",
         "tests/chatbot-commands.test.js",
         "tests/twitch-managed-bot-command-activation.test.mjs",
-        "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs"
+        "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs",
+        "tests/chatbot-faq-batch.test.js",
+        "tests/browser/chatbot-studio-flow-quickstart.test.mjs",
+        "tests/browser/chatbot-managed-tenant-workspace.test.mjs",
+        "tests/worker-production-source-smoke.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -18770,7 +18813,10 @@
         "src/core/twitch-managed-bot-timer-store.ts",
         "src/routes/admin/managed-bot-timer-runtime.ts",
         "src/core/twitch-managed-bot-timer-capability.ts",
-        "public/admin-managed-bot-registration.js"
+        "public/admin-managed-bot-registration.js",
+        "public/admin-chatbot-faq-batch.js",
+        "public/admin-chatbot-flow.js",
+        "src/core/chatbot-keywords.ts"
       ],
       "test_candidates": [
         "tests/chatbot-command-presets.test.js",
@@ -18802,7 +18848,10 @@
         "tests/twitch-managed-bot-tenant-workspace.test.mjs",
         "tests/twitch-managed-bot-timer-store.test.mjs",
         "tests/twitch-managed-bot-timer-runtime-route.test.mjs",
-        "tests/browser/chatbot-managed-timer-runtime.test.mjs"
+        "tests/browser/chatbot-managed-timer-runtime.test.mjs",
+        "tests/chatbot-faq-batch.test.js",
+        "tests/browser/chatbot-studio-flow-quickstart.test.mjs",
+        "tests/browser/chatbot-managed-tenant-workspace.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",

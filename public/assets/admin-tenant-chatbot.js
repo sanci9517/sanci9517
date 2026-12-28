@@ -5,7 +5,7 @@
   const $=id=>document.getElementById(id);
   const status=$('status'),editor=$('draft'),indicator=$('draft-indicator');
   const maxRevision=2147483647;
-  let publicCatalogueUi=null;
+  let publicCatalogueUi=null,faqBatchUi=null;
   let workspaceSuspended=false,pointsAdjustLocked=false,viewerReleaseEpoch=0,simulatorUi=null;
   let importEpoch=0,importReading=false,importPending=null,starterUi=null,communityQueueUi=null,commandCompatibility=null,commandArgumentUi=null;
   let loaded=false,busy=false,revision=0,snapshot='',state=null,editing=null,comparison=null,faqEdit=null,faqEditable=false,loyaltyEditable=false,modEditable=false,modSwitchAllowed=false,modEdit=null,timerEdit=null,timerEditable=false,commandEditable=false;
@@ -46,7 +46,7 @@
     for(const id of ['tenant-command-trigger','tenant-command-template','tenant-command-category','tenant-command-tags','tenant-command-aliases','tenant-command-availability','tenant-command-reply-mode','tenant-command-global-cooldown','tenant-command-user-cooldown','tenant-command-owner-bypass','tenant-command-variable','tenant-command-insert-variable','tenant-add-command','tenant-cancel-command','tenant-command-open',...commandRoleInputs])$(id).disabled=!loaded||busy||!commandEditable;
     syncCostCommands();
     syncImport();
-    starterUi?.sync();communityQueueUi?.sync();simulatorUi?.sync();publicCatalogueUi?.sync();
+    starterUi?.sync();communityQueueUi?.sync();simulatorUi?.sync();publicCatalogueUi?.sync();faqBatchUi?.sync();
     const queueBlocked=loaded&&!dirty()&&commandCompatibility?.draftRevision===revision&&commandCompatibility.queueBlocked===true;
     $('tenant-community-queue-block').hidden=!queueBlocked;$('tenant-community-queue-block').textContent=queueBlocked?'Várólistás speciális művelet: a pontosan hozzárendelt, igazolt forduló és külön engedélyezett üzemeltetői kapu szükséges. A mentett kiadáshoz ez jelenleg nem igazolt; nem aktiválható.':'';
     for(const id of ['tenant-command-category-filter','tenant-command-tag-filter','tenant-command-sort'])$(id).disabled=!loaded||busy||!commandEditable;
@@ -566,6 +566,10 @@ function pointLevelText(v){
     }
     showCount('faq',shown,d.flows.length,'Még nincs GYIK vagy más folyamat.');
   }
+  const faqBatchHost=$('tenant-faq-batch-host');
+  if(faqBatchHost&&window.ChatbotFaqBatch){const batchContext=()=>loaded&&!busy&&!workspaceSuspended&&faqEditable?{revision,snapshot:editor.value}:null;faqBatchUi=window.ChatbotFaqBatch.mount(document,{prefix:'tenant-faq',state:{rows:[{keyword:'',reply:''}],open:false},context:batchContext,readDraft,applyDraft:(next,expected,candidates)=>{const c=batchContext();if(!c||c.revision!==expected.revision||c.snapshot!==expected.snapshot)return false;updateDraft(next);return JSON.stringify(readDraft())===JSON.stringify(next);},notify:notice});faqBatchHost.append(faqBatchUi.element);faqBatchUi.sync();}
+  for(const event of ['input','change','chatbot-draft-changed'])editor.addEventListener(event,()=>faqBatchUi?.invalidate('A helyi piszkozat megváltozott. Készíts új előnézetet.'));
+  document.addEventListener('chatbot-workspace-invalidated',()=>faqBatchUi?.revoke());window.addEventListener?.('pagehide',()=>faqBatchUi?.revoke());document.addEventListener?.('visibilitychange',()=>{if(document.hidden)faqBatchUi?.invalidate('A nézet inaktív. Készíts új előnézetet.');});window.addEventListener?.('hashchange',()=>faqBatchUi?.invalidate('A nézet megváltozott. Készíts új előnézetet.'));
   function loyaltyPolicy(raw){
     if(raw===undefined)return {enabled:false,award:1,dailyCap:50,minIntervalSeconds:60};
     if(!exactKeys(raw,['enabled','award','dailyCap','minIntervalSeconds'])||typeof raw.enabled!=='boolean'||!integer(raw.award,1)||raw.award>100||!integer(raw.dailyCap,1)||raw.dailyCap>1000||raw.award>raw.dailyCap||!integer(raw.minIntervalSeconds,30)||raw.minIntervalSeconds>86400)return null;

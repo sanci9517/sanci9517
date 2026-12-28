@@ -146,7 +146,7 @@
     try {if(mutator(d,f,index,node)===false)return;} catch {notify('A művelet nem hajtható végre ezen a piszkozaton.');return;}
     const json=JSON.stringify(d,null,2);if(JSON.stringify(d).length>65536){notify('A teljes piszkozat meghaladná a 64 KiB-os korlátot.');return;}
     if(draftBox.value!==json){simulationSnapshot=null;simulationResult=null;faqTested=false;draftBox.value=json;ownWrite=true;try{draftBox.dispatchEvent(new Event('chatbot-draft-changed'));}finally{ownWrite=false;}}
-    if(refresh)render();else {const current=ensureSelection(d);updateOverview(d,current.f);renderTrace();const faq=document.getElementById('cb-flow-faq');if(faq)faq.replaceWith(faqWorkspace(d));}
+    if(refresh)render();else {const current=ensureSelection(d);updateOverview(d,current.f);renderTrace();const faq=document.getElementById('cb-flow-faq');if(faq){faqBatchUi?.destroy();faq.replaceWith(faqWorkspace(d));faqBatchUi?.sync();}}
   }
   function mutateNode(fn,refresh=true){writeDraft((_d,f,_i,n)=>{if(!flowShape(f)||!n)return false;fn(n,f);},{refresh});}
   function manipulateFlow(fn,refresh=true){writeDraft((_d,f)=>{if(!flowShape(f))return false;fn(f);},{refresh});}
@@ -241,7 +241,7 @@
   }
   // A beginner can manage keyword/FAQ responses without learning the graph
   // first. The same flow array is the sole source of truth; no second model.
-  let faqSearch='',faqFilter='all',faqSample='',faqTested=false,faqRows=[{keyword:'',reply:''}],faqBatchOpen=false,faqSampleOpen=false,faqInvalidate=null;
+  let faqSearch='',faqFilter='all',faqSample='',faqTested=false,faqSampleOpen=false,faqInvalidate=null,faqBatchUi=null,faqBatchRevoked=false;const faqBatchState={rows:[{keyword:'',reply:''}],open:false};
   const keywordEntries=d=>d.flows.flatMap((f,index)=>f?.trigger?.kind==='chat.keyword'?[{f,index,word:normalizeKeyword(f.trigger.reference)}]:[]);
   const simpleReply=f=>flowShape(f)&&f.nodes.length===1&&f.entry===f.nodes[0].id&&f.edges.length===0&&f.nodes[0].kind==='action'&&f.nodes[0].action?.kind==='chat.reply'&&typeof f.nodes[0].action.text==='string'?f.nodes[0].action.text:null;
   const managedFaqCompatible=f=>{
@@ -413,56 +413,10 @@
       inputField('cb-flow-faq-sample','Minta chatüzenet',faqSample,v=>{faqSample=v;faqTested=false;drawMessage();},{maxLength:1000,placeholder:'Hol találom a szabályt?'}),
       button('Mintaüzenet ellenőrzése',()=>{if(!stayFresh())return;faqTested=true;drawMessage();},{id:'cb-flow-faq-test'}),match);
     box.append(sampleBox);
-    // Bulk create: a reviewed group of plain reply flows, all disabled. Never
-    // replace an existing flow or send a provider request.
-    const batch=element('details','cb-flow-faq-batch');batch.id='cb-flow-faq-batch';batch.open=faqBatchOpen;
-    batch.addEventListener('toggle',()=>{faqBatchOpen=batch.open;});
-    batch.append(element('summary','','Több GYIK-válasz hozzáadása egyszerre'),element('p','cb-flow-hint','Add meg a kulcsszó–válasz párokat, majd ellenőrizd az előnézetet. Az azonos kulcsszavak nem kerülnek kétszer a piszkozatba. Minden új folyamat kikapcsolt állapotban készül.'));
-    const fields=element('div','cb-flow-faq-batch-fields'),previewArea=element('div','cb-flow-notice'),batchStatus=element('p','cb-flow-hint');batchStatus.id='cb-flow-faq-batch-status';batchStatus.setAttribute('role','status');previewArea.id='cb-flow-faq-batch-preview-result';
-    let pending=null;
-    const invalidateBatch=()=>{pending=null;apply.disabled=true;previewArea.replaceChildren();batchStatus.textContent='A hozzáadáshoz készíts új előnézetet.';};
-    faqInvalidate=()=>{faqTested=false;match.replaceChildren(element('p','cb-flow-hint','A piszkozat változott; frissítsd a listát és próbáld ismét.'));invalidateBatch();drawRows();};
-    const renderFields=()=>{
-      fields.replaceChildren();
-      for(const [i,row] of faqRows.entries()){
-        const group=element('div','cb-flow-faq-card');
-        group.append(inputField('cb-flow-faq-key-'+i,(i+1)+'. kulcsszó',row.keyword,v=>{row.keyword=v;invalidateBatch();},{maxLength:80,placeholder:'pl. discord'}),
-          inputField('cb-flow-faq-reply-'+i,'Chatválasz',row.reply,v=>{row.reply=v;invalidateBatch();},{multiline:true,maxLength:1000,placeholder:'A közösségünk elérhetősége: …'}),
-          button('Sor eltávolítása',()=>{faqRows.splice(i,1);renderFields();invalidateBatch();},{disabled:faqRows.length===1}));fields.append(group);
-      }
-      add.disabled=faqRows.length>=max.flows;
-    };
-    const add=button('+ Új GYIK-sor',()=>{if(faqRows.length>=max.flows)return;faqRows.push({keyword:'',reply:''});renderFields();invalidateBatch();document.getElementById('cb-flow-faq-key-'+(faqRows.length-1))?.focus();},{id:'cb-flow-faq-batch-add'});
-    const preview=button('Párok előnézete',()=>{
-      invalidateBatch();if(!stayFresh())return;
-      try{
-        const occupied=new Set(entries.map(x=>x.word).filter(Boolean)),candidates=[];
-        for(const [i,row] of faqRows.entries()){
-          if(!row.keyword.trim()&&!row.reply.trim())continue;
-          try{
-            const f=draftFaqFlow(row.keyword,row.reply),word=f.trigger.reference;
-            if(occupied.has(word))throw Error('Ez a kulcsszó már szerepel a piszkozatban vagy a tömbben.');
-            const errors=[...validate(d,f),...runtimeReasons(f)];if(errors.length)throw Error(errors.join(' '));
-            occupied.add(word);candidates.push(f);
-          }catch(e){throw Error((i+1)+'. sor: '+e.message);}
-        }
-        if(!candidates.length)throw Error('Legalább egy teljes kulcsszó–válasz pár szükséges.');
-        checkFaqCapacity(d,candidates);
-        const ol=element('ol');for(const f of candidates)ol.append(element('li','',f.trigger.reference+' → '+simpleReply(f)));
-        previewArea.append(element('strong','',candidates.length+' kikapcsolt folyamat'),ol);
-        pending={snapshot,rows:JSON.stringify(faqRows),candidates};apply.disabled=false;batchStatus.textContent='Ellenőrizd a válaszokat. Az aktív kiadás változatlan.';
-      }catch(e){batchStatus.textContent=e.message;}
-    },{id:'cb-flow-faq-batch-preview'});
-    const apply=button('Párok hozzáadása a piszkozathoz',()=>{
-      if(!pending||saveButton.disabled||!stayFresh()||pending.snapshot!==draftBox.value||pending.rows!==JSON.stringify(faqRows))return;
-      const candidates=pending.candidates;invalidateBatch();
-      const old=faqRows;faqRows=[{keyword:'',reply:''}];faqTested=false;faqBatchOpen=batch.open;
-      writeDraft(current=>{if(current.flows.length+candidates.length>max.flows||candidates.some(f=>quickConflict(current,f)))return false;current.flows.push(...candidates);});
-      const saved=readDraft()?.flows??[];
-      if(candidates.every(f=>saved.some(item=>item?.id===f.id))){const live=document.getElementById('cb-flow-faq-status');if(live){live.textContent=candidates.length+' kikapcsolt GYIK-folyamat hozzáadva. Még nincs mentve.';live.tabIndex=-1;live.focus();}}
-      else {faqRows=old;render();const live=document.getElementById('cb-flow-faq-status');if(live)live.textContent='A hozzáadás nem történt meg. Ellenőrizd a piszkozatot.';}
-    },{id:'cb-flow-faq-batch-apply',disabled:true});
-    const controls=element('div','cb-flow-toolbar');controls.append(add,preview,apply);batch.append(fields,controls,batchStatus,previewArea);renderFields();box.append(batch);
+    // Shared local-only batch UI, same exact planner in the secondary shell.
+    const batchContext=()=>!faqBatchRevoked&&!saveButton.disabled&&typeof revision!=="undefined"&&Number.isSafeInteger(revision)?{revision,snapshot:draftBox.value}:null;
+    if(window.ChatbotFaqBatch){faqBatchUi=window.ChatbotFaqBatch.mount(document,{prefix:"cb-flow-faq",state:faqBatchState,context:batchContext,readDraft,makeFlow:(word,reply,current)=>{const f=draftFaqFlow(word,reply),errors=[...validate(current,f),...runtimeReasons(f)];if(errors.length)throw Error(errors.join(' '));return f;},help:"A válasz változóját a meglévő szerkesztő szabályai ellenőrzik.",applyDraft:(next,expected,candidates)=>{const before=batchContext();if(!before||before.revision!==expected.revision||before.snapshot!==expected.snapshot)return false;writeDraft(current=>{const c=batchContext();if(!c||c.revision!==expected.revision||c.snapshot!==expected.snapshot)return false;current.flows=next.flows;});return JSON.stringify(readDraft())===JSON.stringify(next);},notify:message=>{const live=document.getElementById('cb-flow-faq-status');if(live){live.textContent=message;live.tabIndex=-1;live.focus();}}});box.append(faqBatchUi.element);}else box.append(element('p','cb-flow-hint','A tömeges előnézet nem elérhető. Töltsd újra az oldalt.'));
+    faqInvalidate=()=>{faqTested=false;match.replaceChildren(element('p','cb-flow-hint','A piszkozat változott; frissítsd a listát és próbáld ismét.'));faqBatchUi?.invalidate();drawRows();};
     drawRows();drawMessage();return box;
   }
   function chooseTrigger(kind,d) {
@@ -680,7 +634,7 @@
   }
   function render(){
     if(graphObserver)graphObserver.disconnect();if(graphFrame)cancelAnimationFrame(graphFrame);checkList=null;eligibility=null;traceArea=null;graphCards=new Map();
-    quickInvalidate=null;faqInvalidate=null;root.replaceChildren();const header=element('div','cb-flow-heading');const heading=element('h2','','Vizuális automatizációs szerkesztő');heading.id='chatbot-flow-title';header.append(heading,element('p','cb-flow-hint','Indítóesemény → feltételek és műveletek → kapcsolt ágak. Válassz sablont, szerkeszd a gráfot, futtass száraz próbát, majd mentsd a piszkozatot.'));root.append(header);
+    quickInvalidate=null;faqInvalidate=null;faqBatchUi?.destroy();faqBatchUi=null;root.replaceChildren();const header=element('div','cb-flow-heading');const heading=element('h2','','Vizuális automatizációs szerkesztő');heading.id='chatbot-flow-title';header.append(heading,element('p','cb-flow-hint','Indítóesemény → feltételek és műveletek → kapcsolt ágak. Válassz sablont, szerkeszd a gráfot, futtass száraz próbát, majd mentsd a piszkozatot.'));root.append(header);
     const feedback=element('p','cb-flow-local-status','');feedback.id='cb-flow-local-status';feedback.setAttribute('role','status');root.append(feedback);
     if(saveButton.disabled){root.append(element('p','','A szerkesztő a piszkozat betöltése után érhető el.'));return;}
     const d=readDraft();if(!d){root.append(element('p','cb-flow-fail','A haladó JSON nem érvényes. Javítsd, majd nyisd meg ismét a vizuális szerkesztőt. A meglévő piszkozat nem változott.'));return;}
@@ -689,7 +643,7 @@
     const tools=element('div','cb-flow-toolbar');
     tools.append(selectField('cb-flow-template','Új folyamat sablonja',[['reply','Egyszerű parancsválasz'],['role','Moderátor feltétel'],['overlay','Késleltetett overlay'],['raid','Raid köszöntés · külön EventSub szükséges'],['blank','Üres folyamat']],chosenTemplate,v=>{chosenTemplate=v;}),button('+ Folyamat létrehozása',()=>writeDraft(dd=>{if(dd.flows.length>=max.flows){notify('Legfeljebb '+max.flows+' folyamat menthető.');return false;}const next=template(chosenTemplate,dd);dd.flows.push(next);selectedFlow=next.id;selectedNode=next.entry;}),{id:'cb-flow-add',disabled:d.flows.length>=max.flows}));
     const paired=element('div');if(window.ChatbotManagedCommandFlow)window.ChatbotManagedCommandFlow.mount(paired,{read:readDraft,ready:()=>!saveButton.disabled,apply:(next,message)=>{writeDraft(dd=>{dd.commands=next.commands;dd.flows=next.flows;});notify(message);}});
-    root.append(faqWorkspace(d),paired,quickStart(d),tools,element('p','cb-flow-hint',`${d.flows.length} / ${max.flows} folyamat · Az új folyamatok mindig kikapcsolt állapotban készülnek.`));
+    root.append(faqWorkspace(d),paired,quickStart(d),tools,element('p','cb-flow-hint',`${d.flows.length} / ${max.flows} folyamat · Az új folyamatok mindig kikapcsolt állapotban készülnek.`));faqBatchUi?.sync();
     if(!d.flows.length){root.append(element('p','cb-flow-empty','Még nincs automatizáció. A fenti sablonokkal kezdheted el, majd a csomópontok kapcsolatait szerkesztheted.'));return;}
     const selection=element('div','cb-flow-selection');
     selection.append(selectField('cb-flow-picker','Folyamat kiválasztása',d.flows.map((flow,i)=>[String(i),`${i+1}. ${typeof flow?.trigger?.kind==='string'&&own(triggers,flow.trigger.kind)?triggers[flow.trigger.kind]:'Érvénytelen folyamat'} · ${displayId(flow?.id)}`]),String(index),v=>{selectedFlow=d.flows[Number(v)]?.id??null;selectedNode=null;render();}),button('Duplikálás',()=>writeDraft((dd,ff)=>{if(!flowShape(ff)||dd.flows.length>=max.flows)return false;const next=JSON.parse(JSON.stringify(ff));next.id=newId('flow');next.enabled=false;dd.flows.push(next);selectedFlow=next.id;selectedNode=next.entry;}),{disabled:!flowShape(f)||d.flows.length>=max.flows,id:'cb-flow-duplicate'}),button('Folyamat törlése',()=>{if(!confirm('Törlöd a kiválasztott folyamatot a piszkozatból? Az aktív kiadás nem változik.'))return;writeDraft((dd,_ff,i)=>{dd.flows.splice(i,1);selectedFlow=null;selectedNode=null;});},{className:'danger',id:'cb-flow-delete'}));root.append(selection);
@@ -714,6 +668,7 @@
   const refresh=()=>{if(!ownWrite){faqTested=false;render();}};
   draftBox.addEventListener('chatbot-draft-changed',refresh);draftBox.addEventListener('change',refresh);draftBox.addEventListener('input',()=>{quickInvalidate?.();faqInvalidate?.();});
   new MutationObserver(refresh).observe(saveButton,{attributes:true,attributeFilter:['disabled']});
+  document.addEventListener('chatbot-workspace-invalidated',()=>{faqBatchRevoked=true;faqBatchUi?.revoke();});window.addEventListener('pagehide',()=>{faqBatchRevoked=true;faqBatchUi?.revoke();});document.addEventListener('visibilitychange',()=>{if(document.hidden)faqBatchUi?.invalidate('A nézet inaktív. Készíts új előnézetet.');});window.addEventListener('hashchange',()=>faqBatchUi?.invalidate('A nézet megváltozott. Készíts új előnézetet.'));const faqPanel=document.getElementById('bot-automation-panel');if(faqPanel)new MutationObserver(()=>{if(faqPanel.hidden)faqBatchUi?.invalidate('A nézet inaktív. Készíts új előnézetet.');}).observe(faqPanel,{attributes:true,attributeFilter:['hidden']});
   simulateButton.addEventListener('click',()=>{simulationSnapshot=null;simulationResult=null;renderTrace();},{capture:true});
   simulatorResult?.addEventListener('chatbot-simulation-invalidated',()=>{simulationSnapshot=null;simulationResult=null;renderTrace();});
   simulatorResult?.addEventListener('chatbot-simulation-complete',event=>{

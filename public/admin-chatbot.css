@@ -338,3 +338,18 @@ body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-comm
 .shared-timer-authoring .shared-timer-rotation{min-width:0;display:grid;gap:12px}
 .shared-timer-authoring input,.shared-timer-authoring select{min-width:0;max-width:100%}
 @media(max-width:550px){.shared-timer-authoring .bot-fields{grid-template-columns:minmax(0,1fr)}}
+
+/* Shared FAQ batch: compact editable rows, same responsive V3 structure in both shells. */
+.shared-faq-batch{margin-block:12px;min-width:0}
+.shared-faq-batch>summary{cursor:pointer;min-height:44px;padding-block:10px;font-weight:650}
+.shared-faq-batch .cb-flow-faq-batch-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
+.shared-faq-batch .cb-flow-faq-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:10px;min-height:0;min-width:0}
+.shared-faq-batch .cb-flow-field{display:grid;gap:6px;margin:0;min-width:0;min-height:0}
+.shared-faq-batch .cb-flow-field textarea{min-height:88px;resize:vertical}
+.shared-faq-batch .cb-flow-field input,.shared-faq-batch .cb-flow-field textarea{max-width:100%;min-width:0}
+.shared-faq-batch .cb-flow-toolbar{margin-block:12px;flex-wrap:wrap}
+.shared-faq-batch .cb-flow-notice li{overflow-wrap:anywhere;white-space:pre-wrap}
+@media(max-width:480px){.shared-faq-batch .cb-flow-toolbar button{width:100%}.shared-faq-batch .cb-flow-faq-batch-fields{grid-template-columns:minmax(0,1fr)}}
+/* The primary graph editor uses a large flex basis for its other inspector fields;
+   batch form rows have compact natural-height labels in both shells. */
+#chatbot-flow-editor .shared-faq-batch .cb-flow-field,.shared-faq-batch .cb-flow-field{flex:0 0 auto;align-content:start;margin:0}

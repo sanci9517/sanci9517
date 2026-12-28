@@ -875,6 +875,13 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-003','AUT-005','AUT-008','AUT-009
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _timer_compare))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _timer_compare_tests))
 
+# 49.7.A E/P1.2 FAQ batch shared exact local Unicode phrase/alias authoring.
+_faq_batch = ['public/admin-chatbot-faq-batch.js','public/admin-chatbot-flow.js','public/admin-chatbot.css','public/admin-chatbot.html','public/admin-tenant-chatbot.html','public/assets/admin-tenant-chatbot.js','src/core/tenant-admin-boundary.ts','src/core/chatbot-keywords.ts','src/core/chatbot-workspace.ts']
+_faq_batch_tests = ['tests/chatbot-faq-batch.test.js','tests/browser/chatbot-studio-flow-quickstart.test.mjs','tests/browser/chatbot-managed-tenant-automation-ui.test.mjs','tests/browser/chatbot-managed-tenant-workspace.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs','tests/worker-production-source-smoke.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-002','AUT-003','AUT-004','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _faq_batch))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _faq_batch_tests))
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}
