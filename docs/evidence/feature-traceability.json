@@ -1146,6 +1146,7 @@
         "tests/browser/admin-managed-obs-token.test.mjs",
         "tests/browser/admin-overlay-alert-preview.test.mjs",
         "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/chatbot-managed-activity-timeline.test.js",
         "tests/chatbot-moderation-review.test.mjs",
         "tests/twitch-managed-bot-moderation-diagnostics.test.mjs",
         "tests/browser/admin-chatbot.test.js",
@@ -1220,6 +1221,7 @@
         "tests/browser/chatbot-subathon-clock.test.mjs",
         "tests/browser/admin-managed-obs-token.test.mjs",
         "tests/browser/admin-overlay-alert-preview.test.mjs",
+        "tests/chatbot-managed-activity-timeline.test.js",
         "tests/chatbot-moderation-review.test.mjs",
         "tests/twitch-managed-bot-moderation-diagnostics.test.mjs",
         "tests/browser/admin-chatbot.test.js",
@@ -13806,6 +13808,7 @@
         "tests/browser/admin-managed-obs-settings.test.mjs",
         "tests/browser/admin-overlay-alert-preview.test.mjs",
         "tests/browser/admin-managed-obs-token.test.mjs",
+        "tests/chatbot-managed-activity-timeline.test.js",
         "tests/chatbot-moderation-review.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
@@ -14491,6 +14494,7 @@
         "tests/browser/chatbot-studio-command-library.test.mjs",
         "tests/browser/admin-managed-obs-token.test.mjs",
         "tests/browser/admin-overlay-alert-preview.test.mjs",
+        "tests/chatbot-managed-activity-timeline.test.js",
         "tests/chatbot-moderation-review.test.mjs",
         "tests/twitch-managed-bot-moderation-diagnostics.test.mjs",
         "tests/browser/admin-chatbot.test.js",
@@ -15009,6 +15013,7 @@
         "tests/browser/chatbot-subathon-clock.test.mjs",
         "tests/browser/admin-managed-obs-token.test.mjs",
         "tests/browser/admin-overlay-alert-preview.test.mjs",
+        "tests/chatbot-managed-activity-timeline.test.js",
         "tests/chatbot-moderation-review.test.mjs",
         "tests/twitch-managed-bot-moderation-diagnostics.test.mjs",
         "tests/browser/admin-chatbot.test.js",
@@ -16710,6 +16715,7 @@
         "src/routes/admin/managed-bot-moderation-diagnostics.ts"
       ],
       "test_candidates": [
+        "tests/chatbot-managed-activity-timeline.test.js",
         "tests/chatbot-moderation-review.test.mjs",
         "tests/twitch-managed-bot-moderation-diagnostics.test.mjs",
         "tests/browser/admin-chatbot.test.js",
@@ -16796,6 +16802,7 @@
         "src/routes/admin/managed-bot-moderation-diagnostics.ts"
       ],
       "test_candidates": [
+        "tests/chatbot-managed-activity-timeline.test.js",
         "tests/chatbot-moderation-review.test.mjs",
         "tests/twitch-managed-bot-moderation-diagnostics.test.mjs",
         "tests/browser/admin-chatbot.test.js",
@@ -18476,6 +18483,7 @@
         "tests/browser/chatbot-subathon-clock.test.mjs",
         "tests/browser/admin-managed-obs-token.test.mjs",
         "tests/browser/admin-overlay-alert-preview.test.mjs",
+        "tests/chatbot-managed-activity-timeline.test.js",
         "tests/chatbot-moderation-review.test.mjs",
         "tests/twitch-managed-bot-moderation-diagnostics.test.mjs",
         "tests/browser/admin-chatbot.test.js",
@@ -18543,6 +18551,7 @@
         "tests/browser/chatbot-studio-command-library.test.mjs",
         "tests/browser/chatbot-subathon-clock.test.mjs",
         "tests/browser/admin-managed-obs-token.test.mjs",
+        "tests/chatbot-managed-activity-timeline.test.js",
         "tests/chatbot-moderation-review.test.mjs",
         "tests/twitch-managed-bot-moderation-diagnostics.test.mjs",
         "tests/browser/admin-chatbot.test.js",

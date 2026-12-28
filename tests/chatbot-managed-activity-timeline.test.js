@@ -166,9 +166,9 @@ test("site, exact grant, provider binding and authorization races discard timeli
 
 test("shared health DOM renders the bounded timeline only after manual GET, and drops stale or malformed samples",async()=>{
  const {runInNewContext}=await import("node:vm");
- const source=readFileSync(new URL("../public/admin-chatbot-health.js",import.meta.url),"utf8");
+ const source=readFileSync(new URL("../public/admin-chatbot-moderation-review.js",import.meta.url),"utf8")+"\n"+readFileSync(new URL("../public/admin-chatbot-health.js",import.meta.url),"utf8");
  class Node{
-  constructor(tag){this.tag=tag;this.text="";this.children=[];this.handlers={};this.hidden=false;this.disabled=false;this.classList={add(){}};}
+  constructor(tag){this.tag=tag;this.text="";this.children=[];this.handlers={};this.hidden=false;this.disabled=false;this.dataset={};this.classList={add(){}};}
   get textContent(){return this.text+this.children.map(n=>n.textContent).join("");}
   set textContent(v){this.text=String(v);this.children=[];}
   get childElementCount(){return this.children.length;}
@@ -189,7 +189,7 @@ test("shared health DOM renders the bounded timeline only after manual GET, and 
   }};
   const zero={total:0,allow:0,dryRun:0,cancelled:0,pendingRecent:0,pendingStale:0,proposals:{warn:0,delete:0,timeout:0,ban:0}};
   const deleteCounts=Object.fromEntries(["reserved","dispatching","dispatch_cancelled","dispatch_grant_unverified","role_missing","shared_chat_blocked","executed","provider_rejected","provider_auth_failed","provider_rate_limited","provider_uncertain"].map(k=>[k,k==="executed"?1:k==="provider_uncertain"?2:0]));
-  const moderation={source:"stored_managed_moderation_sample",code:"ready",runtimeGate:"ready",enforcement:{available:false,automaticBanAvailable:false,code:"managed_delete_review_gate"},complete:true,sampledRows:3,futureRows:0,unclassifiedRows:0,windows:{last24h:zero,last48h:zero},storedActivation:{activationVersion:1,draftRevision:1,paused:false,policyMode:"enforce-delete-review",rules:[]},deleteReview:{stage:true,releaseCurrentActor:true,windows:{last24h:structuredClone(deleteCounts),last48h:structuredClone(deleteCounts)}}};
+  const moderation={source:"stored_managed_moderation_sample",code:"ready",runtimeGate:"ready",enforcement:{available:false,automaticBanAvailable:false,code:"managed_delete_review_gate",operatorGrantProfile:"moderation",operatorGrantReady:true,missingOperatorScopes:[]},complete:true,sampledRows:3,futureRows:0,unclassifiedRows:0,windows:{last24h:zero,last48h:zero},storedActivation:{activationVersion:1,draftRevision:1,paused:false,policyMode:"enforce-delete-review",rules:[]},releases:[],omittedReleases:0,sharedSamplingQuota:{lastMinute:{used:1,limit:100,remaining:99},last24h:{used:3,limit:600,remaining:597}},deleteReview:{stage:true,releaseCurrentActor:true,windows:{last24h:structuredClone(deleteCounts),last48h:structuredClone(deleteCounts)}}};
   const listeners={},doc={getElementById:id=>id==="chatbot-health"?host:null,createElement:tag=>new Node(tag),createTextNode:v=>{const n=new Node("text");n.textContent=v;return n;},addEventListener:(type,fn)=>listeners[type]=fn};
   runInNewContext(source,{document:doc,window:{addEventListener:(type,fn)=>listeners[type]=fn},fetch:async(url,opts)=>{
    assert.ok(["/api/admin/chatbot/health","/api/admin/chatbot/managed-moderation-diagnostics"].includes(url));assert.equal(opts.credentials,"same-origin");assert.equal(opts.cache,"no-store");requests++;

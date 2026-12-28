@@ -841,7 +841,7 @@ for _id,_path in [('INT-017','public/assets/admin-managed-provider-source.js'),(
 PARTIAL['COM'] = sorted(set(PARTIAL.get('COM',[])+[9,12]))
 # This is the diagnostic read-only slice, not policy/enforcement parity.
 _mod_review = ['public/admin-chatbot-moderation-review.js','public/admin-chatbot-moderation-review.css','public/admin-chatbot-health.js','public/assets/admin-tenant-chatbot.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html','src/core/tenant-admin-boundary.ts','src/core/twitch-managed-bot-moderation-diagnostics.ts','src/routes/admin/managed-bot-moderation-diagnostics.ts']
-_mod_review_tests = ['tests/chatbot-moderation-review.test.mjs','tests/twitch-managed-bot-moderation-diagnostics.test.mjs','tests/browser/admin-chatbot.test.js','tests/browser/chatbot-managed-tenant-moderation-ui.test.mjs','tests/browser/chatbot-private-activity-timeline.test.js','tests/twitch-managed-bot-community-worker.test.mjs']
+_mod_review_tests = ['tests/chatbot-managed-activity-timeline.test.js','tests/chatbot-moderation-review.test.mjs','tests/twitch-managed-bot-moderation-diagnostics.test.mjs','tests/browser/admin-chatbot.test.js','tests/browser/chatbot-managed-tenant-moderation-ui.test.mjs','tests/browser/chatbot-private-activity-timeline.test.js','tests/twitch-managed-bot-community-worker.test.mjs']
 for _id in ['ADM-011','ADM-013','INT-011','INT-020','OBS-007','AUT-008','AUT-009','COM-009','COM-012']:
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _mod_review))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _mod_review_tests))
