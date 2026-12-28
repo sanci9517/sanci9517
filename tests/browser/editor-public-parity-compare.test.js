@@ -231,3 +231,44 @@ for(const {authored,siteId,dynamic=false} of [{authored:false,siteId:'site-defau
  }
  assert.deepEqual(writes.filter(([,path])=>path!=='/api/admin/editor/preferences'),[],'only viewport preference writes may occur');
 });
+
+test('D06 manual regression: classic scrollbar, native Flex/Grid, fixed-height multiline text and complex invitation agree at 1px',async t=>{
+ const p=createPage({name:'D06 fixture',slug:'d06-fixture'}),root=p.nodes[p.rootId];root.metadata.editorRootVersion=1;root.style.minHeight='95vh';
+ const add=(type,parent,props={},style={},metadata={})=>{const x=createNode(type,{parentId:parent.id,props,style,metadata});p.nodes[x.id]=x;parent.children.push(x.id);return x;};
+ const text='Hosszú próbacímsor, amely számos szóból áll, ezért kétsoros megjelenítéskor a harmadik és minden későbbi sor nem látható.';
+ const heading=add('heading',root,{text,level:2});heading.responsive.mobile={width:'320px',height:'104px',fontFamily:'Arial',fontSize:'32px',fontWeight:'700',textAlign:'center',lineClamp:'2',textOverflow:'ellipsis',borderWidth:'2px',borderStyle:'solid',borderColor:'#112233'};
+ add('heading',root,{text:'Második próbacím',level:2});
+ const flex=add('flex',root,{}, {display:'flex'}),grid=add('grid',flex,{}, {display:'grid'});grid.responsive.mobile={rowGap:'12px'};
+ add('richtext',grid,{richText:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'Szintetikus próbaszöveg első bekezdés.\nMásodik próbasor.',marks:[]}]}]}});
+ add('sponsor',root,{target:'_self',columns:'4',title:'Szintetikus felhívás',headingLevel:'2',description:'Hosszabb technikai tesztszöveg a látogatói elrendezés ellenőrzésére, nem valós szponzor.',sponsorPurpose:'invitation',sponsorInvitationStyle:'handwritten',ctaLabel:'Tovább',href:'#test-anchor',sponsorLayout:'loop',sponsorCardWidth:'standard',sponsorMotionSpeed:'normal',sponsorMotionDirection:'left',sponsorMotionGap:'normal',sponsorEdgeFade:'none',items:[],text:'Sponsor'}, {}, {contentVersion:1});
+ add('text',root,{text:'Elkülönített teszt'}, {height:'320px'});
+ const footer=add('flex',root,{}, {display:'flex',flexDirection:'row',justifyContent:'space-between'});
+ const spaced=add('text',footer,{text:'A  B  C'}, {fontSize:'12px',fontWeight:'800',letterSpacing:'0.13em'});
+ add('heading',footer,{text:'Keskeny címsor',level:2},{fontSize:'25px'});
+ const doc={type:'sanci-page-document',schemaVersion:1,siteId:'site-default',activePageId:p.id,revision:4,pages:{[p.id]:p}},binding='a'.repeat(64),writes=[];
+ const server=createServer(async(req,res)=>{const u=new URL(req.url,'http://localhost'),json=d=>{res.setHeader('content-type','application/json');return res.end(JSON.stringify(d))};const path=u.pathname;if(req.method!=='GET')writes.push([req.method,path]);
+  if(path==='/api/admin/editor')return json({ok:true,data:{page:{id:p.id,slug:p.slug,title:p.name,revision:4,document:doc},revisions:[]}});
+  if(path==='/api/admin/pages')return json({ok:true,data:[{id:p.id,slug:p.slug,title:p.name,revision:4,isPublished:false}]});
+  if(path==='/api/admin/editor/preferences')return json({ok:true,data:{version:1,paletteFavoriteTypes:[]}});
+  if(path==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'local',role:'admin',displayName:'QA'}}});
+  if(path==='/api/public/pages')return json({ok:true,data:{id:p.id,slug:p.slug,title:p.name,description:'',content:p,preview:{binding,pageId:p.id}}});
+  if(path.startsWith('/api/'))return json({ok:true,data:{items:[],tokens:{},siteName:'QA'}});
+  const file=resolve(publicRoot,'.'+(path==='/p/'+p.slug?'/visual-page.html':path));if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+  try{let data=await readFile(file);if(path==='/p/'+p.slug)data=String(data).replace('__SANCI_SHELL__','1').replace('</head>',`<meta name="sanci-draft-binding" content="${binding}"><meta name="sanci-draft-page-id" content="${p.id}"></head>`);res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'}[extname(file)]||'application/octet-stream');res.end(data)}catch{res.writeHead(404).end()}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({headless:true,ignoreDefaultArgs:['--hide-scrollbars'],executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox','--disable-features=OverlayScrollbar']});t.after(async()=>{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r))});
+ const context=await browser.newContext({viewport:{width:1440,height:900}}),editor=await context.newPage();await editor.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');await editor.locator('.node[data-node-id="'+p.rootId+'"]').waitFor();
+ let classicScrollbar=false;
+ for(const [width,height] of [[1440,900],[768,1024],[720,580],[390,844]]){
+  if(!await editor.locator('#canvasWidth').isVisible())await editor.locator('#canvasMode').click();await editor.locator('#canvasWidth').fill(String(width));await editor.locator('#canvasHeight').fill(String(height));await editor.locator('#applyCanvasWidth').click();
+  const device=await editor.locator('.page-canvas').getAttribute('data-device'),previewP=context.waitForEvent('page');await editor.locator('#openPublicParity').click();const preview=await previewP;
+  const frame=preview.frameLocator('iframe[data-preview-viewport="'+device+'"]');await frame.locator('#content-canvas [data-node-id="'+heading.id+'"]').waitFor();await editor.waitForFunction(()=>/réteg összevetve|biztonságosan megszakadt/.test(document.querySelector('#publicParityStatus')?.textContent||''));
+  assert.match(await editor.locator('#publicParityStatus').textContent(),/Nincs mért eltérés/,JSON.stringify({width,height,rows:await editor.locator('#publicParityResults li').allTextContents()}));
+  const rootMinHeight=await frame.locator('[data-node-id="'+root.id+'"]').evaluate(el=>parseFloat(getComputedStyle(el).minHeight));assert.ok(Math.abs(rootMinHeight-height*.95)<.1);assert.equal(await frame.locator('[data-node-id="'+spaced.id+'"]').evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
+  const viewport=await frame.locator('html').evaluate(el=>({width:el.ownerDocument.defaultView.innerWidth,client:el.clientWidth}));assert.equal(viewport.width,width);if(viewport.width-viewport.client>0)classicScrollbar=true;
+  for(const node of [flex,grid])assert.deepEqual(await frame.locator('[data-node-id="'+node.id+'"]').evaluate(el=>({padding:getComputedStyle(el).padding,visualCard:el.classList.contains('visual-card')})),{padding:'0px',visualCard:false});
+  if(width===390){const node=frame.locator('[data-node-id="'+heading.id+'"]');const surface=node.locator(':scope > .public-plain-text-clamp');assert.equal(await surface.textContent(),text);const box=await surface.evaluate(el=>({height:el.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(el).lineHeight),outer:el.parentElement.getBoundingClientRect().height,clamp:getComputedStyle(el).webkitLineClamp,scroll:el.scrollHeight}));assert.equal(box.outer,104);assert.equal(box.clamp,'2');assert.ok(box.height<=box.lineHeight*2+1&&box.scroll>box.height,JSON.stringify(box));}
+  await preview.close();await editor.locator('#closePublicParity').click();
+ }
+ assert.equal(classicScrollbar,true,'the reproduction includes a real non-overlay viewport scrollbar');assert.deepEqual(writes.filter(([,path])=>path!=='/api/admin/editor/preferences'),[]);
+});

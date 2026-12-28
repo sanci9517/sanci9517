@@ -3,7 +3,7 @@ import {
   normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS, INSPECTOR_SHADOW_BOUNDS,
   parseInspectorShadows, formatInspectorShadows, MAX_INSPECTOR_SHADOW_LAYERS, inspectorColorChannels, inspectorColorWithAlpha,
   parseInspectorFluidDimension,formatInspectorFluidDimension,fluidDimensionLimit
-} from '../core/property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+} from '../core/property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1';
 import {TOKEN_SPECS,compatibleTokens,parseTokenReference,tokenReference,tokenValue,defaultTokens} from '../core/design-tokens.js?v=20261222-res013-font-registry-v2&yts=L';
 import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1';
 import {fontAssetId,fontAssetToken} from '../core/font-registry.js?v=20261222-res013-font-registry-v3';
@@ -458,13 +458,14 @@ export function renderPropertyInput(property, label, current, onChange, {
     if(special)unit.value=String(current).trim();
     else if(match){const selected=match[2]||'px';if([...unit.options].some(option=>option.value===selected))unit.value=selected;else unit.value=''}
     else unit.value=(property.units||[]).find(choice=>choice!=='auto'&&choice!=='0')||'';
+    const syncUnitBound=()=>{if(contract.maxByUnit){const maximum=contract.maxByUnit[unit.value];if(Number.isFinite(maximum))number.max=String(maximum);else number.removeAttribute('max');}};syncUnitBound();
     const currentText=typeof current==='string'||typeof current==='number'?String(current):'';
     if(currentText){try{normalizeInspectorValue(property,currentText)}catch{
       const note=storedWarning();note.hidden=false;note.textContent='A régi érték nem állítható be ezzel a számos vezérlővel: '+currentText.slice(0,80)+'. Új érték megadása helyettesíti.';wrap.append(note);
     }}
     number.disabled=special;
     unit.onchange=()=>{
-      number.disabled=keywords.includes(unit.value);
+      syncUnitBound();number.disabled=keywords.includes(unit.value);
       if(keywords.includes(unit.value)){number.value='';save(unit.value);}
       else if(number.value){if(unit.value)save(number.value+unit.value);else reportFailure('Válassz mértékegységet.');}
       // Unit-only edits on an unfilled field are preparatory; no model write.

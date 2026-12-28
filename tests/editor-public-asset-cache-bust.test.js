@@ -40,7 +40,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1"/,
     'the deployed HTML must request the current X-ray stacking-label and visitor-comparison stylesheet');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -365,7 +365,7 @@ test('canonical route and site shell use the same release keys in both entrypoin
 test('visual fidelity assets and static site shell have consistent cache keys',async()=>{
  const [editor,app,templates,publicHtml,renderer,worker]=await Promise.all(['index.html','app.js','core/sanci-native-templates.js','../visual-page.html','../assets/page-renderer.js','../../src/routes/public/sanci-brand.ts'].map(path=>readFile(resolve(root,path),'utf8')));
  for(const html of [editor,publicHtml])assert.ok(html.includes('/assets/sanci-v3/type/type.css'));
- const elementContentVersion='20261226-rive-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1&next-type=v1&yts=L';
+ const elementContentVersion='20261226-rive-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&brand-fit=v1&avid-layout=v1&next-type=v1&yts=L&d06-manual-repair=v1';
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
  const authoredContentVersion='20261224-d06-icon-media-v1';

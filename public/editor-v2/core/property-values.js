@@ -178,7 +178,7 @@ export function getInspectorValueContract(property) {
   }
   else if(type==='dimension') contract=property.key==='rotate'
     ? {kind:'dimension',units:Object.freeze(['deg']),min:-360,max:360}
-    : {kind:'dimension',units:Object.freeze([...(property.units||[])]),allowsZero:true,allowsAuto:Boolean(property.units?.includes('auto')),negative:['x','y','letterSpacing','wordSpacing','textIndent'].includes(property.key),...(property.fluidUnits?.length?{fluidFunctions:FLUID_SIZE_FUNCTIONS,fluidUnits:Object.freeze([...property.fluidUnits])}:{}),...(property.intrinsicKeywords?.length?{intrinsicKeywords:Object.freeze([...property.intrinsicKeywords])}:{})};
+    : {kind:'dimension',units:Object.freeze([...(property.units||[])]),allowsZero:true,allowsAuto:Boolean(property.units?.includes('auto')),negative:['x','y','letterSpacing','wordSpacing','textIndent'].includes(property.key),...(property.key==='fontSize'?{maxByUnit:Object.freeze(Object.fromEntries((property.units||[]).map(unit=>[unit,fluidDimensionLimit(property,unit)])))}:{}),...(property.fluidUnits?.length?{fluidFunctions:FLUID_SIZE_FUNCTIONS,fluidUnits:Object.freeze([...property.fluidUnits])}:{}),...(property.intrinsicKeywords?.length?{intrinsicKeywords:Object.freeze([...property.intrinsicKeywords])}:{})};
   else if(type==='box') contract={kind:'box',maxParts:4,units:Object.freeze(['px','%','vh','vw','rem','em']),allowsAuto:property.key==='margin',negativeMargin:property.key==='margin',negativePadding:false};
   else if(type==='asset') contract={kind:'asset-id',format:'uuid',allowsNone:true};
   else if(type==='color') contract={kind:'color',formats:Object.freeze(['hex','transparent']),hexDigitCounts:Object.freeze([3,4,6,8])};
@@ -233,6 +233,7 @@ export function normalizeInspectorValue(property, input) {
     if (value === '0') return '0';
     const unit = value.match(/[a-z%]+$/i)?.[0] || '';
     if (unit && !property.units?.includes(unit)) throw new Error('Ez a mértékegység nem támogatott.');
+    if(property.key==='fontSize'&&unit&&parseFloat(value)>fluidDimensionLimit(property,unit))throw new Error('A betűméret a támogatott tartományon kívül van.');
     return value;
   }
   if (type === 'box') {

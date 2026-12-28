@@ -52,7 +52,7 @@ test('root Inspector hides flex/grid item fields because its published wrapper i
 test('Inspector value contracts expose the validator bounds and enumerations without inventing defaults',()=>{
  const byId=id=>getElementInspectorContract('text').fields.find(field=>field.id===id);
  assert.deepEqual(byId('typography.textAlign').valueContract,{kind:'enum',values:['left','center','right','justify'],tokens:[],required:true,trimmed:true});
- assert.deepEqual(byId('typography.fontSize').valueContract,{kind:'dimension',units:['px','rem','em','vw'],allowsZero:true,allowsAuto:false,negative:false,fluidFunctions:['clamp','min','max'],fluidUnits:['px','rem','em','vw'],tokens:['typography.bodySize','typography.headingSize'],required:true,trimmed:true});
+ assert.deepEqual(byId('typography.fontSize').valueContract,{kind:'dimension',units:['px','rem','em','vw'],allowsZero:true,allowsAuto:false,negative:false,maxByUnit:{px:512,rem:32,em:32,vw:100},fluidFunctions:['clamp','min','max'],fluidUnits:['px','rem','em','vw'],tokens:['typography.bodySize','typography.headingSize'],required:true,trimmed:true});
  assert.deepEqual(byId('typography.lineHeight').valueContract,{kind:'number',min:0.5,max:5,step:0.1,tokens:['typography.lineHeight'],required:true,trimmed:true});
  assert.deepEqual(byId('background.color').valueContract,{kind:'color',formats:['hex','transparent'],hexDigitCounts:[3,4,6,8],tokens:['colors.primary','colors.text','colors.surface','colors.border'],required:true,trimmed:true});
  assert.deepEqual(byId('position.zIndex').valueContract,{kind:'number',min:-9999,max:9999,step:1,integer:true,tokens:[],required:true,trimmed:true});
@@ -87,6 +87,8 @@ test('Inspector value contracts match required, trimming, and literal content-te
  }
  assert.equal(normalizeInspectorValue(getProperty('typography.textAlign'),' center '),'center');
  assert.equal(normalizeInspectorValue(getProperty('typography.fontSize'),' 24px '),'24px');
+ for(const val of ['999999px','513px','33rem','33em','101vw'])assert.throws(()=>normalizeInspectorValue(getProperty('typography.fontSize'),val),/tartományon kívül/);
+ for(const val of ['512px','32rem','32em','100vw'])assert.equal(normalizeInspectorValue(getProperty('typography.fontSize'),val),val);
  assert.equal(normalizeInspectorValue(getProperty('advanced.nodeName'),' hello '),'hello');
 });
 test('unknown types are explicitly unavailable while known incomplete types stay planned',()=>{

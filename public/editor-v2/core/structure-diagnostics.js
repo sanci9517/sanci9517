@@ -162,6 +162,20 @@ export function hasExplicitParityStyle(node,key,device='desktop'){
   const order=device==='mobile'?['mobile','tablet','desktop']:device==='tablet'?['tablet','desktop']:['desktop'];
   return order.some(scope=>authored(node.responsive?.[scope]?.[key]));
 }
+// DOM CSSOM exposes the interoperable line clamp under its prefixed property
+// even when the unprefixed shorthand is not implemented. Measure the actual
+// text surface rather than its authoring/geometry wrapper. Unsupported CSSOM
+// fields are empty strings, not undefined protocol values.
+export function parityComputedValue(style,key,textSurfaceStyle=null){
+  const surface=textSurfaceStyle&&['whiteSpace','textOverflow','lineClamp'].includes(key)?textSurfaceStyle:style;
+  if(key==='lineClamp')return typeof surface.lineClamp==='string'&&surface.lineClamp?surface.lineClamp:(surface.webkitLineClamp||'');
+  const value=surface[key];return typeof value==='string'?value:'';
+}
+// Only compensate for a real browser scrollbar in the requested viewport,
+// never derive this dimension from measured node boxes.
+export function validParityContentWidth(width,contentWidth){
+  return Number.isInteger(width)&&Number.isInteger(contentWidth)&&contentWidth>0&&contentWidth<=width&&width-contentWidth<=40;
+}
 const finiteRect=value=>value&&['left','top','width','height'].every(key=>Number.isFinite(value[key]))&&value.width>=0&&value.height>=0;
 
 /**

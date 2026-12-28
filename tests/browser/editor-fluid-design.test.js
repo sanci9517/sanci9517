@@ -78,6 +78,11 @@ test('fluid typography and layout are edited with typed controls and computed at
   const initial=await visual(publicNode);
   await choose('desktop');
   const f=await open('typography.fontSize');
+  const numeric=f.locator('.dimension-controls input[type=number]');
+  assert.equal(await numeric.getAttribute('max'),'512');
+  await numeric.fill('999999');await numeric.press('Tab');
+  assert.equal(await numeric.getAttribute('aria-invalid'),'true');
+  same((await visual(canvas)).fontSize,20,'oversized direct font input must not mutate Canvas');
   let form=await setFormula(f,'clamp',[[4,'rem'],[1,'rem'],[2,'rem']],3);
   await form.locator('[data-fluid-apply]').click();
   assert.equal(await form.locator('[data-fluid-number="0"]').getAttribute('aria-invalid'),'true');

@@ -128,7 +128,8 @@ export function mountPublishedTextReveal(root,page,device,{resolveStyle,resolveT
     if(!plan||nodes>=TEXT_REVEAL_LIMITS.maxNodes||segments+plan.count>TEXT_REVEAL_LIMITS.maxPageSegments)continue;
     if(!runnable())continue;
     nodes++;segments+=plan.count;
-    if(plan.trigger==='in-view'&&observer){pending.set(element,plan);observer.observe(element);}else start(element,plan);
+    const surface=element.querySelector(':scope > .public-plain-text-clamp')||element;
+    if(plan.trigger==='in-view'&&observer){pending.set(surface,plan);observer.observe(surface);}else start(surface,plan);
   }
   const motionChange=event=>{if(event.matches)stopAll();};
   const hide=()=>{if(doc.hidden)stopAll();};

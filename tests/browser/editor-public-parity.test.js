@@ -143,6 +143,7 @@ test('canonical first paint is silent, loads public page and tokens concurrently
   assert.equal(await page.locator('#public-page-loading .loading-mark').isVisible(),false);
   const status=page.locator('#public-page-loading-message');
   assert.equal(await status.getAttribute('aria-live'),'polite');
+  assert.equal(await status.textContent(),'','pending navigation has no redundant loading announcement');
   assert.match(await status.evaluate(el=>getComputedStyle(el).clipPath),/inset\(50%\)/);
   assert.equal((await status.boundingBox()).width,1);
   assert.equal(await page.locator('header.site-header').isVisible(),false);

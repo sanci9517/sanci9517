@@ -642,13 +642,13 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
     // to be replaced. Wait for the exact expected computed presentation on
     // the currently connected node, not merely an old matching ID.
     const expected=width===390?{whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'ellipsis',webkitLineClamp:'none'}:width===768?{whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'clip',webkitLineClamp:'none'}:{whiteSpace:'normal',overflowX:'hidden',textOverflow:'clip',webkitLineClamp:'2'};
-    await live.waitForFunction(({id,expected})=>{const el=document.querySelector('.visual-editor-node[data-node-id="'+id+'"]');if(!el?.isConnected)return false;const computed=getComputedStyle(el);return Object.entries(expected).every(([key,value])=>computed[key]===value)}, {id:children[0],expected});
+    await live.waitForFunction(({id,expected})=>{const el=document.querySelector('.visual-editor-node[data-node-id="'+id+'"]');if(!el?.isConnected)return false;const surface=expected.webkitLineClamp==='2'?el.querySelector(':scope > .public-plain-text-clamp'):el;if(!surface)return false;const computed=getComputedStyle(surface);return Object.entries(expected).every(([key,value])=>computed[key]===value)}, {id:children[0],expected});
   };
   assert.deepEqual(await css(publicNode(children[0]),presentationKeys),{whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'ellipsis',webkitLineClamp:'none'},'published mobile keeps its independent ellipsis setting');
   await activateLiveWidth(768);
   assert.deepEqual(await css(publicNode(children[0]),presentationKeys),{whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'clip',webkitLineClamp:'none'},'published tablet clips to one line');
   await activateLiveWidth(1366);
-  assert.deepEqual(await css(publicNode(children[0]),presentationKeys),{whiteSpace:'normal',overflowX:'hidden',textOverflow:'clip',webkitLineClamp:'2'},'published desktop clamp overrides ellipsis and matches the Canvas');
+  assert.deepEqual(await css(publicNode(children[0]).locator(':scope > .public-plain-text-clamp'),presentationKeys),{whiteSpace:'normal',overflowX:'hidden',textOverflow:'clip',webkitLineClamp:'2'},'published desktop clamp uses its own content surface and matches the Canvas');
   assert.equal(await publicNode(children[0]).textContent(),exactText,'all published clipping modes preserve the full public text');
   await activateLiveWidth(390);
   assert.deepEqual(await css(publicNode(children[1]),logicalSizeKeys),await css(canvas(children[1]),logicalSizeKeys));

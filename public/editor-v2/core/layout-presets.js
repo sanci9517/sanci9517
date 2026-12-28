@@ -28,6 +28,15 @@ export function isManagedLayout(node) {
   return LAYOUT_TYPES.includes(node?.type) && node.metadata?.layoutVersion === LAYOUT_VERSION;
 }
 
+// Native Flex/Grid palette nodes in modern authored documents intentionally have
+// a plain display value before a layout preset is chosen. Do not silently add
+// a legacy card's padding/border or mobile fallback to these containers.
+export function isRenderManagedLayout(node,page) {
+  const root=page?.nodes?.[page.rootId];
+  return isManagedLayout(node)||Boolean(root?.metadata?.editorRootVersion===1&&
+    ['flex','grid'].includes(node?.type)&&node.style?.display===node.type);
+}
+
 export function layoutMode(node, device='desktop') {
   const display=resolveNodeStyle(node,device).display;
   return ['flex','inline-flex'].includes(display)?'flex':['grid','inline-grid'].includes(display)?'grid':'block';

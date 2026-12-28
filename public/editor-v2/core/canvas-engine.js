@@ -11,7 +11,7 @@ import { contentDefaults } from './authored-content.js?v=20261224-d06-icon-media
 import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261205-motion-components-v1&yts=L';
 import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {previewFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {previewFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1';
 import {fontFamilyStack} from './font-registry.js?v=20261222-res013-font-registry-v3';
 export {legacyBackgroundColor} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 
@@ -219,7 +219,7 @@ export function textPresentationStyle(node,style=resolveNodeStyle(node)){
   return out;
 }
 
-export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth,rootMinHeight=400}={}) {
+export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth,viewportHeight,rootMinHeight=400}={}) {
   const style = resolveNodeStyle(node, device);
   element.style.cssText = '';
 
@@ -255,7 +255,7 @@ export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth
     // turn that absence into an Editor-only fallback declaration.
     if(property==='fontFamily'&&!raw)continue;
     const fluidProperty=getFluidDimensionProperty(property);
-    const value=property==='fontFamily'?fontFamilyStack(raw):fluidProperty?previewFluidDimension(fluidProperty,raw,viewportWidth):raw;
+    const value=property==='fontFamily'?fontFamilyStack(raw):Number.isFinite(viewportHeight)&&/^-?\d+(?:\.\d+)?vh$/.test(raw)?`${Number((parseFloat(raw)*viewportHeight/100).toFixed(4))}px`:fluidProperty?previewFluidDimension(fluidProperty,raw,viewportWidth):raw;
     if (!cssProperty || value === '') continue;
     // CSSOM uses the leading-hyphen vendor spelling; this also matches the
     // public STYLE_MAP declaration serializer.

@@ -123,7 +123,8 @@ async function measureSaveAndStatusContrast(page){
     const luminance=color=>{const channels=color.match(/[\d.]+/g).slice(0,3).map(Number).map(value=>value/255).map(value=>value<=.04045?value/12.92:((value+.055)/1.055)**2.4);return .2126*channels[0]+.7152*channels[1]+.0722*channels[2]};
     const ratio=(foreground,background)=>{const a=luminance(foreground),b=luminance(background);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
     const save=getComputedStyle(document.querySelector('#save')),status=getComputedStyle(document.querySelector('#saveStatus'));
-    return {save:ratio(save.color,save.backgroundColor),status:ratio(status.color,getComputedStyle(document.querySelector('.topbar')).backgroundColor)};
+    const rail=document.querySelector('.tool-rail'),tab=rail.querySelector('.rail-btn[aria-selected="false"]:not(:hover):not(:disabled)');
+    return {save:ratio(save.color,save.backgroundColor),status:ratio(status.color,getComputedStyle(document.querySelector('.topbar')).backgroundColor),rail:ratio(getComputedStyle(tab).color,getComputedStyle(rail).backgroundColor)};
   });
 }
 
@@ -391,6 +392,7 @@ test('workspace color mode syncs per account without changing authored canvas st
   const authoredButton=page.locator('.page-canvas button').first();
   const darkChromeContrast=await measureSaveAndStatusContrast(page);
   assert.ok(darkChromeContrast.save>=4.5,`dark Save button text contrast ${darkChromeContrast.save.toFixed(2)}:1`);
+  assert.ok(darkChromeContrast.rail>=4.5,`dark inactive rail contrast ${darkChromeContrast.rail.toFixed(2)}:1`);
   await authoredButton.focus();
   const authoredButtonBefore=await authoredButton.evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor,colorScheme:getComputedStyle(element).colorScheme}));
   await openPreferences(page);
@@ -400,6 +402,7 @@ test('workspace color mode syncs per account without changing authored canvas st
   const lightChromeContrast=await measureSaveAndStatusContrast(page);
   assert.ok(lightChromeContrast.save>=4.5,`light Save button text contrast ${lightChromeContrast.save.toFixed(2)}:1`);
   assert.ok(lightChromeContrast.status>=4.5,`light saved status contrast ${lightChromeContrast.status.toFixed(2)}:1`);
+  assert.ok(lightChromeContrast.rail>=4.5,`light inactive rail contrast ${lightChromeContrast.rail.toFixed(2)}:1`);
   assert.equal(await page.locator('.canvas-toolbar button').first().evaluate(element=>getComputedStyle(element).colorScheme),'light','the Editor canvas toolbar receives native light controls');
   await page.waitForFunction(async()=>{
     const response=await fetch('/api/admin/editor/preferences',{cache:'no-store'}).then(result=>result.json());
