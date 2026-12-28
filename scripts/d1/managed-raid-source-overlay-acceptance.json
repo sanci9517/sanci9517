@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "stage": "managed-incoming-raid-source-and-overlay",
+  "approval": "owner-confirmed-raid-source-existing-channel-bot-grant",
+  "verifiedSource": "3d5303593e5b46011c6b6e6c36fe6ad7c0a93e4c",
+  "previousCI": "6/6 exact SUCCESS after one isolated shard rerun",
+  "checkedAt": "2026-12-28T18:47:16.400Z",
+  "migrationSha256": "c1d7891b382599a304b3d7fd9111e7d7b2a853df1fe1625a196eff1d4951dff8",
+  "objects": [
+    {
+      "type": "table",
+      "name": "managed_provider_raid_overlay_grants",
+      "sha256": "669bf1ff4d998470a73314cbf8137bafae462f716ff6e4a9ee4c04de3c614682"
+    },
+    {
+      "type": "table",
+      "name": "twitch_managed_raid_source_attempts",
+      "sha256": "70d388b47dac55a232189717b43259fb6b453e0b4f0bf2843ceb2064559856b8"
+    },
+    {
+      "type": "index",
+      "name": "twitch_managed_raid_source_current",
+      "sha256": "ed20b63d819331d6c958546d1844bc8a128a06ba602afced3c423e483ed50986"
+    },
+    {
+      "type": "trigger",
+      "name": "twitch_managed_raid_source_disable",
+      "sha256": "1f33dd3ec2577a0b8a6a9c5b1c393db19da16b7b1fe9966c2586d32d3ecae911"
+    },
+    {
+      "type": "index",
+      "name": "twitch_managed_raid_source_global_time",
+      "sha256": "4fb795650dbf886ab9d68000b63012b4b397765af03d5f5389ea735027a68bf7"
+    },
+    {
+      "type": "trigger",
+      "name": "twitch_managed_raid_source_immutable_delete",
+      "sha256": "64c9c2ab6af2f87697a1a678e5665524ae245166242e91564f774f729605b6f0"
+    },
+    {
+      "type": "trigger",
+      "name": "twitch_managed_raid_source_insert_guard",
+      "sha256": "fb6741f9772e3c4a8bf49dc98bdcce951f225fdb50a74eff1de6375cbf899a85"
+    },
+    {
+      "type": "trigger",
+      "name": "twitch_managed_raid_source_publish",
+      "sha256": "04b18c1b0a5bed986f02e41ed00febf1e825bf24ad8eb4e71eb5ade065f28d0e"
+    },
+    {
+      "type": "index",
+      "name": "twitch_managed_raid_source_site_time",
+      "sha256": "b703a881ee6fbcdbfdc520391a7bfb25fd55e9c71b8ea31380b679821610f1bf"
+    },
+    {
+      "type": "trigger",
+      "name": "twitch_managed_raid_source_update_guard",
+      "sha256": "e4855a4024e7122950afde07a89e2805a485f74877459e91c01b1985739532ed"
+    }
+  ],
+  "ledgerBefore": 92,
+  "ledgerAfter": 93,
+  "ledgerId": 93,
+  "existingMatchedAndEnabledGrants": 4,
+  "newRowsAtReadback": 0,
+  "existingDataUnchanged": true,
+  "recoveryPointVerified": true,
+  "localWorkerAndBrowserAcceptance": "pass",
+  "nativeEventType": "channel.raid",
+  "providerCondition": "to_broadcaster_user_id",
+  "additionalOAuthScopes": [],
+  "explicitPerSourceAlertConsent": true,
+  "actualProviderAcceptance": "open",
+  "actualNaturalEventAcceptance": "open",
+  "newServiceCost": 0
+}

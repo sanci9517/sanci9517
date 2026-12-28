@@ -293,5 +293,10 @@
     "name": "0140_managed_provider_overlay_alerts.sql",
     "path": "scripts/pending/0140_managed_provider_overlay_alerts.sql",
     "sha256": "853232444982422c7e4c947daf75632fc67f9db9c80ba88a81b73aa6e71ac15d"
+  },
+  {
+    "name": "0141_managed_raid_source_and_overlay.sql",
+    "path": "scripts/pending/0141_managed_raid_source_and_overlay.sql",
+    "sha256": "c1d7891b382599a304b3d7fd9111e7d7b2a853df1fe1625a196eff1d4951dff8"
   }
 ]

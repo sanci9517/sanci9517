@@ -1501,6 +1501,11 @@ test('managed provider source review is exact tenant path, type and method gated
   for(const method of ['GET','POST'])assert.equal(tenantAdministrationAllowed(on,'site-a',path,method,false,new URLSearchParams(raw)),false);
  }
  assert.equal(tenantAdministrationAllowed(on,'site-a',path,'POST',true,new URLSearchParams('type=channel.follow')),false);
+ const raid={...on,TWITCH_MANAGED_PROVIDER_RAID_READY:'enabled'},q=new URLSearchParams('type=channel.raid');
+ for(const method of ['GET','POST'])assert.equal(tenantAdministrationAllowed(raid,'site-a',path,method,false,q),true);
+ for(const method of ['PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(raid,'site-a',path,method,false,q),false);
+ assert.equal(tenantAdministrationAllowed(raid,'site-a','/api/admin/community/subathon-event','POST',false,q),false);
+ assert.equal(tenantAdministrationAllowed({...raid,TWITCH_MANAGED_PROVIDER_SOURCE_READY:'disabled'},'site-a',path,'GET',false,q),false);
 });
 
 test('official chat dock path, static assets and API stay within exact read-only tenant gate',async t=>{

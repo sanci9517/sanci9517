@@ -447,3 +447,17 @@ test("only a visible advertised synthetic browser test reports one display, no r
  assert.equal(testReceiptCalls.length,1);assert.equal(testReceiptCalls[0].method,"POST");assert.equal(testReceiptCalls[0].headers.authorization,"Bearer "+token);assert.deepEqual(testReceiptCalls[0].body,{eventId:testSignal.id});assert.ok(!testReceiptCalls[0].headers.cookie);
  await page.clock.runFor(7000);await page.reload();await page.clock.runFor(4000);assert.equal(testReceiptCalls.length,1);assert.deepEqual(errors,[]);
 });
+
+test("OBS signed raid projection renders exact source display name and viewer count once",async t=>{
+ const {page,errors,calls,navigate,respond}=await browserFixture(t);const now=Date.now();
+ await page.clock.install({time:new Date(now)});
+ const raid=event("raid",now,now+30000,{text:"Raid fixture",amount:41});
+ respond(async()=>({status:200,json:payload([raid,raid],config)}));
+ await navigate();await page.locator("#alert").waitFor({state:"visible"});
+ assert.equal(await page.locator("#message").textContent(),"Raid érkezett!");
+ assert.equal(await page.locator("#detail").textContent(),"Raid fixture");
+ assert.equal(await page.locator("#amount").textContent(),"41");
+ await page.clock.runFor(450);assert.deepEqual((await page.evaluate(()=>window.__speech)).map(x=>x.text),["Raid érkezett! Raid fixture 41"]);
+ await page.clock.runFor(6000);await page.locator("#alert").waitFor({state:"hidden"});
+ assert.ok(calls.length>=2);assert.equal((await page.evaluate(()=>window.__speech)).length,1);assert.deepEqual(errors,[]);
+});

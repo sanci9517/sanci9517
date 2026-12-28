@@ -161,5 +161,6 @@ test('managed OBS live-alert no-code panel requires exact source and explicit pe
  await a.p.locator('[data-load]').click();await a.p.getByText('A saját OBS-értesítés aktív.').waitFor();await a.p.locator('[data-alert-disable]').click();await a.p.locator('[data-confirm]').click();
  await a.p.getByText(/Az OBS-értesítés kikapcsolva/u).waitFor();assert.equal(a.enabled.get('channel.cheer'),false);
  await b.p.locator('[data-load]').click();await b.p.getByText('Ellenőrzött saját eseménykapcsolat.').waitFor();assert.equal(await b.p.locator('[data-alert-enable]').isDisabled(),false);assert.equal(await b.p.locator('[data-alert-disable]').isDisabled(),true);
+ await b.p.locator('[data-type]').selectOption('channel.raid');await b.p.locator('[data-load]').click();await b.p.getByText('Ellenőrzött saját eseménykapcsolat.').waitFor();await b.p.locator('[data-alert-enable]').click();assert.match(await b.p.locator('[data-proof] pre').textContent(),/Raid/);await b.p.locator('[data-confirm]').click();await b.p.getByText(/Az OBS-értesítés bekapcsolva/u).waitFor();assert.equal(b.enabled.get('channel.raid'),true);assert.equal(a.enabled.has('channel.raid'),false);
  for(const f of [a,b]){assert.equal(await f.page.locator('[data-subathon-event]').textContent(),'Clock rule unchanged');assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
 });

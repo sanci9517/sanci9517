@@ -729,6 +729,12 @@ add_editor_scope(['OBS-005'],
 add_editor_scope(['EDT-040','QA-005'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/motion-audit.js','public/editor-v2/core/text-reveal.js','public/editor-v2/core/svg-line-draw.js','public/editor-v2/core/lottie-vector-runtime.js','public/assets/page-renderer.js'],
     ['tests/browser/editor-native-motion-budget.test.js','tests/browser/lottie-vector-runtime.test.js','tests/browser/creator-native-interaction-states.test.mjs','tests/browser/creator-lottie-vector.test.mjs','tests/browser/creator-sticky-release.test.mjs'])
+# BR-13 OBS-006 exact managed provider alert source slice; acceptance remains
+# unverified for natural events/real display. Do not equate this with Editor or
+# broad device metadata, recording only source and test references.
+PARTIAL['OBS'] = sorted(set(PARTIAL.get('OBS',[])+[6]))
+EXACT_SOURCES['OBS-006'] = ['src/core/managed-provider-source-policy.ts','src/core/twitch-managed-provider-source-store.ts','src/core/twitch-managed-bot-registration-preflight.ts','src/core/chatbot-provider-events.ts','src/core/managed-provider-overlay-alerts.ts','src/routes/admin/managed-provider-source.ts','src/core/tenant-admin-boundary.ts','public/assets/admin-managed-provider-source.js','src/core/chatbot-overlay.ts','public/chatbot-overlay.js','scripts/pending/0138_twitch_managed_provider_source_attempts.sql','scripts/pending/0140_managed_provider_overlay_alerts.sql','scripts/pending/0141_managed_raid_source_and_overlay.sql']
+EXACT_TESTS['OBS-006'] = ['tests/twitch-managed-bot-community-worker.test.mjs','tests/twitch-managed-bot-registration-preflight.test.mjs','tests/browser/chatbot-subathon-clock.test.mjs','tests/browser/chatbot-overlay.test.js','tests/web013-tenant-admin-stage.test.js']
 # D-06 actual Chromium effective zoom and additional engine acceptance harness.
 add_editor_scope(['EDT-040','QA-005'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/lottie-vector-runtime.js'],

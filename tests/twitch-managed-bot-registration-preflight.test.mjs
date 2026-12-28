@@ -142,6 +142,18 @@ test("managed dedicated source exact selected scope proof is separate, credentia
  sqlite.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(["channel:bot"]));assert.equal(await proof.stillCurrent(),false);
  sqlite.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(before[0].scopes_json);env.TWITCH_MANAGED_PROVIDER_SOURCE_READY=undefined;assert.equal(await proof.stillCurrent(),false);
 });
+test("managed raid preflight requires exact current channel bot proof but no additional OAuth scope",async()=>{
+ const {env,sqlite}=await setup();const p=provider();env.TWITCH_MANAGED_PROVIDER_SOURCE_READY="enabled";
+ assert.equal((await readManagedProviderSourceProof(env,"site-a","channel.raid",p.fetcher,now)).code,"configuration_invalid");assert.deepEqual(p.calls,[]);
+ env.TWITCH_MANAGED_PROVIDER_RAID_READY="enabled";
+ const before=sqlite.prepare("SELECT * FROM site_twitch_connections ORDER BY id").all();
+ const exact=provider(token=>Response.json(token==="operator_access"?operator:{...tenant,scopes:["channel:bot"]}));
+ const result=await readManagedProviderSourceProof(env,"site-a","channel.raid",exact.fetcher,now);
+ assert.equal(result.ok,true);assert.equal(result.proof.eventType,"channel.raid");assert.equal(result.proof.scope,"");assert.equal(await result.proof.stillCurrent(),true);
+ assert.equal((await readManagedProviderSourceProof(env,"site-a","channel.follow",exact.fetcher,now)).ok,false);
+ assert.deepEqual(sqlite.prepare("SELECT * FROM site_twitch_connections ORDER BY id").all(),before);
+ env.TWITCH_MANAGED_PROVIDER_RAID_READY=undefined;assert.equal(await result.proof.stillCurrent(),false);
+});
 import {createHmac} from "node:crypto";
 import {deriveChatbotProviderEventSecret,verifyChatbotProviderEvent} from "../src/core/chatbot-provider-events.ts";
 import {resolveRequestSite} from "../src/core/site-domain.ts";
