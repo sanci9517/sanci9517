@@ -95,8 +95,8 @@ async function terminal(db,site,id,expect){
 }
 
 
-function worker(outbound,overrides={}){
- return new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,...overrides},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+function worker(outbound,overrides={},assets=()=>new Response('Not found',{status:404})){
+ return new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,...overrides},outboundService:outbound,serviceBindings:{ASSETS:assets}}));
 }
 function fixtureProvider(sends,unexpected,beforeSubscription=async()=>{},afterSend=()=>null){
  return async request=>{
@@ -1337,4 +1337,20 @@ test('BR13 independent managed OBS visual preset actual Worker: explicit two Cre
  await db.prepare("DROP TRIGGER unexpected_obs_visual").run();
  assert.deepEqual(await rows(db,'SELECT * FROM managed_obs_visual_presets ORDER BY site_id'),before);
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_settings'),[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_events'),unchangedEvents);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
+});
+
+test('managed OBS visual and readiness authenticated actual Worker assets on canonical, tenant, community routes',{skip:!bundle,timeout:60000},async t=>{
+ const outbound=[],assets=[];const mf=worker(async r=>{outbound.push(r.url);throw Error('provider must never be reached');},{CREATOR_PRIVATE_ADMIN_READY_PACK:PRIVATE_ADMIN_READY_PACK_V5_VALUE},req=>{
+  const path=new URL(req.url).pathname;assets.push(path);
+  if(!/^\/(?:admin-(?:tenant-)?chatbot\.html|admin-community\.html|assets\/admin-(?:managed-obs-visual|chatbot-stream-readiness)\.js)$/.test(path))return new Response('Not found',{status:404});
+  return new Response(readFileSync(new URL('../public'+path,import.meta.url),'utf8'),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/javascript'}});
+ });t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
+ const dispatch=(tenant,path,token=tenant.token)=>mf.dispatchFetch(tenant.origin+path,{headers:token?{Cookie:'sanci9517_session='+token}:{},redirect:'manual'});
+ for(const [tenant,path,asset] of [[a,'/admin/chatbot','/admin-chatbot.html'],[b,'/admin/chatbot','/admin-tenant-chatbot.html'],[a,'/admin/community','/admin-community.html']]){
+  const response=await dispatch(tenant,path),html=await response.text();assert.equal(response.status,200,html.slice(0,200));assert.equal(assets.at(-1),asset);assert.match(response.headers.get('cache-control')??'',/no-store/);
+  assert.match(html,/admin-managed-obs-visual\.js\?v=2-workspace/);assert.match(html,/admin-chatbot-stream-readiness\.js\?v=2-workspace/);
+  if(tenant===b)assert.match(html,/id="bot-overlays-panel"/);
+  for(const [js,host] of [['admin-managed-obs-visual','bot-overlays-panel'],['admin-chatbot-stream-readiness','bot-health-panel']]){const r=await dispatch(tenant,'/assets/'+js+'.js?v=2-workspace');assert.equal(r.status,200);assert.match(await r.text(),new RegExp('getElementById\\("'+host+'"\\)'));}
+ }
+ assert.equal((await dispatch(a,'/admin/chatbot',null)).status,302);assert.notEqual((await dispatch(b,'/admin/chatbot',a.token)).status,200);assert.deepEqual(outbound,[]);
 });

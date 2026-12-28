@@ -1,8 +1,9 @@
 (()=>{"use strict";
-const anchor=document.querySelector("[data-managed-provider-source]")||document.querySelector("[data-subathon-event]")||document.getElementById("commands")||document.getElementById("tenant-command-list")||document.querySelector("main");if(!anchor)return;
+const host=document.getElementById("bot-health-panel");
+const anchor=host||document.querySelector("[data-managed-provider-source]")||document.querySelector("[data-subathon-event]")||document.getElementById("commands")||document.getElementById("tenant-command-list")||document.querySelector("main");if(!anchor)return;
 const panel=document.createElement("section");panel.dataset.managedStreamReadiness="true";panel.className="creator-quote-library";
 panel.innerHTML='<details><summary>Stream · saját készenléti ellenőrzés</summary><p>Egyetlen privát, helyi ellenőrzés. Nem küld Twitch-üzenetet, nem hoz létre kapcsolatot vagy riasztást, és nem bizonyítja az OBS tényleges megjelenítését.</p><button type="button" data-load>Ellenőrzés</button><p role="status" data-status>Még nincs betöltve.</p><dl data-result hidden></dl><ul data-sources hidden></ul></details>';
-if(anchor.matches("main"))anchor.append(panel);else anchor.before(panel);
+if(host||anchor.matches("main"))anchor.append(panel);else anchor.before(panel);
 const $=s=>panel.querySelector(s),details=$("details"),load=$("[data-load]"),status=$("[data-status]"),result=$("[data-result]"),list=$("[data-sources]");
 const types=["channel.follow","channel.subscribe","channel.subscription.gift","channel.cheer","channel.raid"],labels=["Követés","Feliratkozás","Ajándék feliratkozás","Bits","Raid"],states=["not_subscribed","submitted","matched","uncertain","blocked","revoked","delete_pending","deleted","absent","disabled","unavailable"],stateLabel={not_subscribed:"Nincs kapcsolat",submitted:"Visszaigazolásra vár",matched:"Egyező Twitch-igazolás",uncertain:"Bizonytalan",blocked:"Blokkolt",revoked:"Visszavont",delete_pending:"Törlés függőben",deleted:"Törölve",absent:"Nincs kapcsolat",disabled:"Kikapcsolt",unavailable:"Nem ellenőrizhető"};
 const exact=(d,k)=>d&&typeof d==="object"&&!Array.isArray(d)&&Object.keys(d).sort().join(",")===[...k].sort().join(",");

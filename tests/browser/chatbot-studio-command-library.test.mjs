@@ -136,3 +136,37 @@ test("bulk public catalogue selection is preview-only, excludes disabled command
  assert.deepEqual(await parse(),d);
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);
 });
+
+test("managed readiness and appearance mount in actual workspace tabs, tenant sections, and community fallback",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ for(const [name,file,width] of [["canonical","admin-chatbot.html",1280],["tenant","admin-tenant-chatbot.html",390],["community","admin-community.html",390]]){
+  const page=await browser.newPage({viewport:{width,height:900}}),calls=[];
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('https://'+name+'.test/**',async route=>{
+   const req=route.request(),path=new URL(req.url()).pathname;
+   if(path==='/api/auth/session')return route.fulfill({json:{ok:true,data:{authenticated:true,user:{id:'fixture-user',role:'admin'}}}});
+   if(path==='/api/admin/chatbot/managed-obs-visual'){calls.push([req.method(),path]);return route.fulfill({json:{code:'ok',context:'a'.repeat(64),preset:'original',stored:false,active:false,canSave:true}});}
+   if(path==='/api/admin/chatbot/managed-stream-readiness'){calls.push([req.method(),path]);return route.fulfill({json:{code:'ok',sources:['channel.follow','channel.subscribe','channel.subscription.gift','channel.cheer','channel.raid'].map(type=>({type,state:'matched',sourceActive:true,alertActive:true})),overlayToken:'active',chat:{localRegistration:'verified',activation:'active',activeRevision:32},timerRuntime:'ready',receipts24h:0,displayProof:'not_measured',checkedAtMs:Date.now()}});}
+   if(path==='/api/admin/chatbot/status')return route.fulfill({json:{ok:true,data:{draftRevision:1,draft:{prefix:'!',commands:[],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+   if(path.startsWith('/api/'))return route.fulfill({status:403,json:{ok:false,error:'fixture-only'}});
+   const f=path==='/admin/chatbot'||path==='/admin/community'?file:path.slice(1);
+   if(!/^(?:admin-[\w-]+\.(?:html|css|js)|assets\/[\w-]+\.(?:js|css))$/.test(f)){return route.fulfill({status:404});}
+   try{return route.fulfill({status:200,body:await readFile(new URL(f,base),'utf8'),contentType:f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':'text/css'});}catch{return route.fulfill({status:404});}
+  });
+  const route=name==='community'?'/admin/community':'/admin/chatbot';
+  await page.goto('https://'+name+'.test'+route+(name==='canonical'?'#bot-overlays':''));
+  const visual=page.locator('[data-managed-o-b-s-visual]'),readiness=page.locator('[data-managed-stream-readiness]');
+  assert.equal(await visual.count(),1,name+JSON.stringify({errors,dom:await page.evaluate(()=>({scripts:[...document.scripts].map(x=>x.src).filter(x=>x.includes("visual")||x.includes("readiness")),title:document.title,main:!!document.querySelector("main"),host:!!document.getElementById("bot-overlays-panel")}))}));assert.equal(await readiness.count(),1,name);assert.deepEqual(calls,[],name);
+  if(name!=='community'){
+   assert.equal(await page.locator('#bot-overlays-panel [data-managed-o-b-s-visual]').count(),1,name);
+   assert.equal(await page.locator('#bot-health-panel [data-managed-stream-readiness]').count(),1,name);
+   assert.equal(await page.locator('#bot-commands-panel [data-managed-o-b-s-visual],#bot-commands-panel [data-managed-stream-readiness]').count(),0,name);
+   await page.locator('#bot-overlays-tab').click();
+  }
+  await visual.locator('summary').click();await visual.locator('[data-load]').click();await visual.getByText('A saját megjelenés ellenőrizve.').waitFor();assert.equal(await visual.locator('[data-preset]').inputValue(),'original');
+  if(name!=='community')await page.locator('#bot-health-tab').click();
+  await readiness.locator('summary').click();await readiness.locator('[data-load]').click();await readiness.getByText(/A saját készenléti állapot ellenőrizve/u).waitFor();assert.equal(await readiness.locator('[data-sources] li').count(),5);
+  assert.deepEqual(calls,[['GET','/api/admin/chatbot/managed-obs-visual'],['GET','/api/admin/chatbot/managed-stream-readiness']],name);
+  assert.deepEqual(errors,[],name);await page.close();
+ }
+});
