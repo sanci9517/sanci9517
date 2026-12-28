@@ -211,6 +211,9 @@ for(const {authored,siteId,dynamic=false} of [{authored:false,siteId:'site-defau
   let diagnosis=null;if(dynamic&&!/Nincs mért eltérés/.test(parityStatus)){diagnosis={canvas:await editor.evaluate(()=>window.__visitorScheduleMeasurements.at(-1)),visitor:await frame.locator('.visual-schedule').evaluate(e=>[e,...e.querySelectorAll('*')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return{tag:n.tagName,cls:n.className,w:r.width,h:r.height,font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,line:s.lineHeight,margin:s.margin,padding:s.padding,wrap:s.whiteSpace,display:s.display}}))};}
   assert.match(parityStatus,/Nincs mért eltérés/,JSON.stringify({width,height,rows:await editor.locator('#publicParityResults li').allTextContents(),diagnosis}));
   if(dynamic){
+   const canvasScheduleFont=await editor.evaluate(()=>window.__visitorScheduleMeasurements.at(-1)?.[0]?.font);
+   const publicScheduleFont=await frame.locator('.visual-schedule').evaluate(el=>getComputedStyle(el).fontFamily);
+   assert.equal(canvasScheduleFont,publicScheduleFont,'visitor Schedule must inherit the same actual page font, no site-specific override');
    const visitor=await editor.evaluate(()=>window.__visitorStates.at(-1));
    assert.ok(visitor&&visitor.inert);assert.match(visitor.text,dynamic==='failed'?/Az adásrend átmenetileg nem tölthető be/:/Valós látogatói tesztesemény/);assert.match(visitor.text,dynamic==='week'?/Az űrlap beküldése előnézetben ki van kapcsolva/:/A beküldési űrlap a publikált verziót használja/);
    assert.equal(visitor.fields,0);assert.equal(await editor.locator('[data-visitor-comparison]').count(),0);
