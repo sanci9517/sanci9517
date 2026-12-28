@@ -262,73 +262,41 @@
  const managedStatus=element("p","Még nincs lekérés.");managedStatus.id="managed-moderation-diagnostics-status";managedStatus.setAttribute("role","status");managedStatus.setAttribute("aria-live","polite");
  const managedResults=element("div",undefined,"bot-cards");managedResults.id="managed-moderation-diagnostics-results";
  managed.append(managedTitle,element("p","Kizárólag helyi, korlátozott minta; a külön engedélyezésű egyedi üzenettörlés nyugtái nem próbaminták. Ez a jelentés nem aktivál moderációt, nem küld figyelmeztetést, időkorlátot vagy tiltást. A javaslatok számából nem következik tényleges Twitch-szankció. A korábbi, eredetjelölés nélküli nyugtákat nem tulajdonítjuk a közös botnak.","note"),managedRefresh,managedStatus,managedResults);host.after(managed);
- const kinds={link:"Link",phrase:"Kifejezés",caps:"Nagybetűk",repetition:"Ismétlés",symbol:"Szimbólumok",emote:"Emote",flood:"Üzenetáradat",duplicate:"Duplikált üzenet",long:"Hosszú üzenet"};
- const gates={ready:"Helyi üzemeltetői kapu elérhető",disabled:"Üzemeltetői kapu zárva",configuration_invalid:"Szerverkonfiguráció érvénytelen"};
- const uint=v=>Number.isSafeInteger(v)&&v>=0;
- const allowScope=s=>["user:read:moderated_channels","moderator:manage:warnings","moderator:manage:chat_messages","moderator:manage:banned_users"].includes(s);
- const validCounts=c=>c&&["total","allow","dryRun","cancelled","pendingRecent","pendingStale"].every(k=>uint(c[k]))&&["warn","delete","timeout","ban"].every(k=>uint(c.proposals?.[k]))&&c.total===c.allow+c.dryRun+c.cancelled+c.pendingRecent+c.pendingStale&&c.dryRun===c.proposals.warn+c.proposals.delete+c.proposals.timeout+c.proposals.ban;
- const countRows=c=>[["Összes közös nyugta",fmt(c.total)],["Engedélyezett minta",fmt(c.allow)],["Próbajavaslat",fmt(c.dryRun)],["Megszakított",fmt(c.cancelled)],["Függő (friss)",fmt(c.pendingRecent)],["Függő (régi)",fmt(c.pendingStale)],["Javasolt figyelmeztetés",fmt(c.proposals.warn)],["Javasolt üzenettörlés",fmt(c.proposals.delete)],["Javasolt időkorlát",fmt(c.proposals.timeout)],["Javasolt tiltás",fmt(c.proposals.ban)]];
- const validVersion=n=>uint(n)&&n>0;
- const deleteLabels={reserved:"Lefoglalt",dispatching:"Küldés alatt",dispatch_cancelled:"Megszakítva",dispatch_grant_unverified:"Engedély nem igazolt",role_missing:"Szerepkör hiányzik",shared_chat_blocked:"Shared Chat blokkolva",executed:"Szolgáltatói siker rögzítve",provider_rejected:"Twitch elutasította",provider_auth_failed:"Twitch hitelesítési hiba",provider_rate_limited:"Twitch korlátozta",provider_uncertain:"Bizonytalan kimenetel"};
- function deleteReviewCard(d){
-  const review=d.deleteReview;
-  if(review===undefined){if(d.enforcement.code==="managed_delete_review_gate")throw Error("unavailable");return null;}
-  if(!review||typeof review.stage!=="boolean"||typeof review.releaseCurrentActor!=="boolean"||review.releaseCurrentActor&&!review.stage||review.stage&&d.enforcement.code!=="managed_delete_review_gate")throw Error("unavailable");
-  const w=review.windows,keys=Object.keys(deleteLabels);
-  if(!w||!keys.every(k=>uint(w.last24h?.[k])&&uint(w.last48h?.[k])&&w.last24h[k]<=w.last48h[k]&&w.last48h[k]<=4001))throw Error("unavailable");
-  const total=keys.reduce((n,k)=>n+w.last48h[k],0);
-  if(!uint(d.sampledRows)||!uint(d.futureRows)||!uint(d.unclassifiedRows)||total+d.windows.last48h.total+d.futureRows+d.unclassifiedRows!==d.sampledRows||d.sampledRows>4001)throw Error("unavailable");
-  return card("Egyedi üzenettörlés · tárolt nyugták · 24 / 48 óra",[
-   ["Helyi külön kapu",review.stage?"Nyitott (nem élő igazolás)":"Zárt"],["Kiadás szerepköre helyben igazolt",yes(review.releaseCurrentActor)],
-   ...keys.map(k=>[deleteLabels[k],fmt(w.last24h[k])+" / "+fmt(w.last48h[k])])
-  ],["A törlési nyugták nem próba-javaslatok. Nincs automatikus újrapróbálkozás. A jelentés nem igazol élő jogosultságot és nem aktivál szankciót."]);
- }
- function renderManaged(d){
-  managedResults.replaceChildren();
-  if(d?.source!=="stored_managed_moderation_sample"||!["ready","disabled"].includes(d.code)||!Object.hasOwn(gates,d.runtimeGate)||d.enforcement?.available!==false||!["managed_dry_run_only","managed_delete_review_gate"].includes(d.enforcement?.code)||d.enforcement?.automaticBanAvailable!==false)throw Error("unavailable");
-  const cards=[card("Közös moderáció elérhetősége",[["Üzemeltetői állapot",gates[d.runtimeGate]],["Éles moderáció",d.enforcement.code==="managed_delete_review_gate"?"Külön ellenőrzésű törlési jelölt; nem élő igazolás":"Nem érhető el"],["Automatikus tiltás","Nem érhető el"],["Tárolt üzemeltetői engedélyprofil",d.enforcement.operatorGrantProfile==="chat"?"Csak chat":d.enforcement.operatorGrantProfile==="moderation"?"Chat és moderáció":"Nem igazolt"],["Tárolt teljes moderációs profil friss",yes(d.enforcement.operatorGrantReady)],["Hiányzó üzemeltetői scope-ok (tárolt profil)",Array.isArray(d.enforcement.missingOperatorScopes)?d.enforcement.missingOperatorScopes.filter(allowScope).join(", ")||(d.enforcement.missingOperatorScopes.length===0&&d.enforcement.operatorGrantProfile==="moderation"?"Nincs hiányzó a tárolt profilban":"Nem állapítható meg"):"Nem állapítható meg"]],["Ez nem friss Twitch-token- vagy moderátori szerepkörellenőrzés, és nem engedélyezi a szankciókat."]) ];
-  if(d.code==="disabled"){managedResults.append(...cards);managedStatus.textContent="A tárolt központi minta szolgáltatása még nincs engedélyezve.";return;}
-  if(typeof d.complete!=="boolean"||!uint(d.sampledRows)||!uint(d.futureRows)||!uint(d.unclassifiedRows)||!validCounts(d.windows?.last24h)||!validCounts(d.windows?.last48h))throw Error("unavailable");
-  cards.push(card("Minta határai", [["Lekért nyugták",fmt(d.sampledRows)],["Eredetjelölés nélküli / saját bot nyugták",fmt(d.unclassifiedRows)],["Jövőbeli időbélyeggel elvetett nyugták",fmt(d.futureRows)],["Korlátozott helyi lekérdezés teljes",yes(d.complete)]],[d.complete?"A helyi lekérdezés a vizsgált, tárolt nyugtákon belül teljes. A teljes Twitch-chatforgalomról nem ad információt.":"A minta hiányos vagy időbélyeghibás. A számlálók nem bizonyítják a teljes megfigyelt forgalmat; a fennmaradó mintakeret ismeretlen."]));
-  cards.push(card("Utolsó 24 óra · közös minta",countRows(d.windows.last24h)),card("Utolsó 48 óra · közös minta",countRows(d.windows.last48h)));
-  const deleteCard=deleteReviewCard(d);if(deleteCard)cards.push(deleteCard);
-  const a=d.storedActivation;
-  if(a===null)cards.push(card("Rögzített parancskiadás",[["Mentett aktiválás","Nincs"]]));
-  else{
-   if(!a||!validVersion(a.activationVersion)||!validVersion(a.draftRevision)||typeof a.paused!=="boolean"||!["dry-run","none","enforce-delete-review"].includes(a.policyMode)||a.policyMode==="enforce-delete-review"&&d.enforcement.code!=="managed_delete_review_gate"||!Array.isArray(a.rules)||a.rules.length>32)throw Error("unavailable");
-   const rows=[["Aktiválási verzió",fmt(a.activationVersion)],["Piszkozatverzió",fmt(a.draftRevision)],["Szünetel",yes(a.paused)],["Rögzített moderáció",a.policyMode==="dry-run"?"Próbaüzem":a.policyMode==="enforce-delete-review"?"Egyedi törlés · ellenőrzött jelölt":"Nincs"]];
-   cards.push(card("Rögzített parancskiadás",rows,["A rögzített állapot nem jelent élő kapcsolatot."]));
-   const ruleRows=[];for(const r of a.rules){if(!r||!Object.hasOwn(kinds,r.kind)||typeof r.id!=="string"||! /^[A-Za-z0-9_.:-]{1,64}$/.test(r.id)||!uint(r.selectedLast24h)||!uint(r.selectedLast48h))continue;ruleRows.push([kinds[r.kind]+" · "+r.id,fmt(r.selectedLast24h)+" / "+fmt(r.selectedLast48h)]);}
-   cards.push(card("Kiválasztott legerősebb szabály · 24 / 48 óra",ruleRows.length?ruleRows:[["Engedélyezett szabály","Nincs"]],["Csak a kiválasztott próbaművelet szabályának számlálója; nem az összes egyezés."]));
-  }
-  const quota=d.sharedSamplingQuota,quotaRows=[];
-  for(const [key,label] of [["lastMinute","Utolsó perc"],["last24h","Utolsó 24 óra"]]){const q=quota?.[key];quotaRows.push([label,fmt(q?.used)+" / "+fmt(q?.limit)+" · maradt: "+(d.complete?fmt(q?.remaining):"Ismeretlen")]);}
-  cards.push(card("Megosztott helyi mintavételi keret",quotaRows,["A saját és közös bot helyi mintavételi nyugtáit együtt számolja; nem Twitch- vagy Cloudflare-kvóta."]));
-  if(Array.isArray(d.releases)&&d.releases.length<=20&&uint(d.omittedReleases)){const rows=[];for(const r of d.releases)if(validVersion(r?.activationVersion)&&validVersion(r?.draftRevision)&&validCounts(r?.windows?.last24h)&&validCounts(r?.windows?.last48h))rows.push(["Aktiválás "+fmt(r.activationVersion)+" · piszkozat "+fmt(r.draftRevision),fmt(r.windows.last24h.total)+" / "+fmt(r.windows.last48h.total)]);cards.push(card("Kiadásonkénti közös nyugták · 24 / 48 óra",rows.length?rows:[["Nyugta","Nincs"]],["További, kihagyott kiadások: "+fmt(d.omittedReleases)]));}
-  managedResults.append(...cards);managedStatus.textContent=d.complete?"Helyi próbaminta lekérve. Frissítés csak a gomb megnyomásával.":"Korlátozott helyi próbaminta lekérve. Nincs teljes megfigyelési bizonyíték.";
+ let moderationVersion=null,moderationTimer=0,moderationDraftRevision=null;
+ const stopModerationTimer=()=>{if(typeof clearTimeout==='function')clearTimeout(moderationTimer);moderationTimer=0;};
+ function draftContext(){try{const input=document.getElementById('draft'),indicator=document.getElementById('draft-indicator'),dirty=indicator?.dataset?.dirty;if(!input||!['true','false'].includes(dirty)||!Number.isSafeInteger(moderationDraftRevision))return null;return {revision:moderationDraftRevision,dirty:dirty==='true',moderation:JSON.parse(input.value)?.moderation};}catch{return null;}}
+ function renderManaged(raw){
+  managedResults.replaceChildren();const review=window.ChatbotManagedModerationReview;if(!review)throw Error('unavailable');
+  const data=review.review(raw),epoch=moderationEpoch;moderationVersion=data.activation?{activationVersion:data.activation.activationVersion,draftRevision:data.activation.draftRevision,paused:data.activation.paused}:null;
+  review.render(document,managedResults,data,review.compareDraft(data.activation,draftContext()),()=>epoch===moderationEpoch&&!workspaceInvalidated);
+  managedStatus.textContent=data.code==='disabled'?'A tárolt központi minta szolgáltatása még nincs engedélyezve.':data.complete?'Helyi próbaminta lekérve. Frissítés csak a gomb megnyomásával.':'Korlátozott helyi próbaminta lekérve. Nincs teljes megfigyelési bizonyíték.';
+  stopModerationTimer();if(typeof setTimeout==='function')moderationTimer=setTimeout(()=>{if(epoch===moderationEpoch&&!workspaceInvalidated)invalidateModeration();},60000);
  }
  let moderationEpoch=0;
  const invalidateModeration=()=>{
   if(!workspaceInvalidated&&!managedRefresh.disabled&&!managedResults.childElementCount)return;
-  moderationEpoch++;managedResults.replaceChildren();managedStatus.textContent=workspaceInvalidated?accessMessage:"A moderációs minta új lekérést igényel.";managedRefresh.disabled=workspaceInvalidated;managedResults.removeAttribute("aria-busy");
+  moderationEpoch++;moderationVersion=null;stopModerationTimer();managedResults.replaceChildren();managedStatus.textContent=workspaceInvalidated?accessMessage:"A moderációs minta új lekérést igényel.";managedRefresh.disabled=workspaceInvalidated;managedResults.removeAttribute("aria-busy");
  };
  // Soft same-workspace changes allow another explicitly requested report.
  // Hard invalidation clears both reports and disables their detached handlers,
  // including a response whose JSON is still being decoded. Never reauthorize
  // from a delayed status event, never automatically retry a read.
  const invalidateReports=()=>{invalidateHealth();invalidateModeration();};
- const lockReports=()=>{if(workspaceInvalidated)return;workspaceInvalidated=true;invalidateReports();};
+ const lockReports=()=>{if(workspaceInvalidated)return;workspaceInvalidated=true;moderationDraftRevision=null;invalidateReports();};
  function accessDenied(response){
   if(![401,403].includes(response.status))return false;
   lockReports();document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return true;
  }
  window.addEventListener("pagehide",lockReports);
  document.addEventListener("chatbot-workspace-invalidated",lockReports);
- for(const type of ["managed-command-state-changed","chatbot-status","managed-registration-recovery-started","managed-registration-recovery-finished"])document.addEventListener(type,()=>{if(!workspaceInvalidated)invalidateReports();});
+ for(const type of ["managed-command-state-changed","chatbot-status","managed-registration-recovery-started","managed-registration-recovery-finished"])document.addEventListener(type,event=>{if(workspaceInvalidated)return;if(type==='chatbot-status')moderationDraftRevision=Number.isSafeInteger(event?.detail?.draftRevision)&&event.detail.draftRevision>0?event.detail.draftRevision:null;invalidateReports();});
+ document.addEventListener('managed-command-state',event=>{if(moderationVersion){const v=event?.detail;if(v?.activationVersion!==moderationVersion.activationVersion||v?.paused!==moderationVersion.paused||!moderationVersion.paused&&v?.activeRevision!==moderationVersion.draftRevision)invalidateModeration();}});
+ for(const event of ['input','change','chatbot-draft-changed'])document.getElementById('draft')?.addEventListener(event,()=>{if(!workspaceInvalidated)invalidateModeration();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!workspaceInvalidated)invalidateModeration();});
  managedRefresh.onclick=async()=>{
-  if(workspaceInvalidated||managedRefresh.disabled)return;const epoch=++moderationEpoch;managedRefresh.disabled=true;managedResults.replaceChildren();managedResults.setAttribute("aria-busy","true");managedStatus.textContent="Központi próbaminta lekérése…";
+  if(workspaceInvalidated||managedRefresh.disabled)return;const epoch=++moderationEpoch;moderationVersion=null;stopModerationTimer();managedRefresh.disabled=true;managedResults.replaceChildren();managedResults.setAttribute("aria-busy","true");managedStatus.textContent="Központi próbaminta lekérése…";
   try{const response=await fetch("/api/admin/chatbot/managed-moderation-diagnostics",{credentials:"same-origin",cache:"no-store"});if(epoch!==moderationEpoch||workspaceInvalidated)return;if(accessDenied(response))return;if(!response.ok)throw Error("unavailable");const data=await response.json();if(epoch!==moderationEpoch||workspaceInvalidated)return;renderManaged(data);}
-  catch{if(epoch!==moderationEpoch||workspaceInvalidated)return;managedResults.replaceChildren();managedStatus.textContent="A központi moderációs minta most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
+  catch{if(epoch!==moderationEpoch||workspaceInvalidated)return;moderationVersion=null;stopModerationTimer();managedResults.replaceChildren();managedStatus.textContent="A központi moderációs minta most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
   finally{if(epoch===moderationEpoch&&!workspaceInvalidated){managedRefresh.disabled=false;managedResults.removeAttribute("aria-busy");}}
  };
 })();

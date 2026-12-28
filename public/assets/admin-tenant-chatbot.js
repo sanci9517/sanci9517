@@ -724,47 +724,17 @@ function pointLevelText(v){
   }
   // The endpoint returns only the bounded provenance-tagged stored sample.
   // Never attach selected-rule counts to a mismatching or unsaved draft.
-  let modSampleEpoch=0,modSampleVersion=null;
+  let modSampleEpoch=0,modSampleVersion=null,modSampleTimer=0;
   function clearModerationSample(message='Még nincs lekért minta.'){
-    modSampleEpoch++;modSampleVersion=null;$('tenant-mod-sample-results').replaceChildren();$('tenant-mod-sample-status').textContent=message;
+    modSampleEpoch++;modSampleVersion=null;if(typeof clearTimeout==='function')clearTimeout(modSampleTimer);modSampleTimer=0;$('tenant-mod-sample-results').replaceChildren();$('tenant-mod-sample-status').textContent=message;
   }
-  const sampleInt=n=>Number.isSafeInteger(n)&&n>=0&&n<=4001;
-  function sampleCounts(c){
-    return c&&['total','allow','dryRun','cancelled','pendingRecent','pendingStale'].every(k=>sampleInt(c[k]))&&['warn','delete','timeout','ban'].every(k=>sampleInt(c.proposals?.[k]))&&c.total===c.allow+c.dryRun+c.cancelled+c.pendingRecent+c.pendingStale&&c.dryRun===c.proposals.warn+c.proposals.delete+c.proposals.timeout+c.proposals.ban;
-  }
-  function showModerationSample(d){
-    if(d?.source!=='stored_managed_moderation_sample'||!['ready','disabled'].includes(d.code)||!['ready','disabled','configuration_invalid'].includes(d.runtimeGate)||d.enforcement?.available!==false||d.enforcement?.automaticBanAvailable!==false||!['managed_dry_run_only','managed_delete_review_gate'].includes(d.enforcement?.code))throw Error('A tárolt próbaminta nem ellenőrizhető.');
-    if(d.code==='disabled'){$('tenant-mod-sample-status').textContent='A tárolt központi próbaminta szolgáltatása nincs engedélyezve.';return;}
-    const w=d.windows,a=d.storedActivation,review=d.deleteReview;
-    const deleteKeys=['reserved','dispatching','dispatch_cancelled','dispatch_grant_unverified','role_missing','shared_chat_blocked','executed','provider_rejected','provider_auth_failed','provider_rate_limited','provider_uncertain'];
-    let deleteTotal=0;
-    if(review!==undefined){
-      if(!review||typeof review.stage!=='boolean'||typeof review.releaseCurrentActor!=='boolean'||review.releaseCurrentActor&&!review.stage||review.stage&&d.enforcement.code!=='managed_delete_review_gate'||!deleteKeys.every(k=>sampleInt(review.windows?.last24h?.[k])&&sampleInt(review.windows?.last48h?.[k])&&review.windows.last24h[k]<=review.windows.last48h[k]))throw Error('A tárolt törlési minta nem ellenőrizhető.');
-      deleteTotal=deleteKeys.reduce((n,k)=>n+review.windows.last48h[k],0);
-    }else if(d.enforcement.code==='managed_delete_review_gate')throw Error('A tárolt törlési minta nem ellenőrizhető.');
-    if(typeof d.complete!=='boolean'||![d.sampledRows,d.futureRows,d.unclassifiedRows].every(sampleInt)||!sampleCounts(w?.last24h)||!sampleCounts(w?.last48h)||d.sampledRows!==w.last48h.total+d.futureRows+d.unclassifiedRows+deleteTotal||w.last24h.total>w.last48h.total||d.complete&&(d.futureRows!==0||d.sampledRows>=4001))throw Error('A tárolt próbaminta nem ellenőrizhető.');
-    if(a!==null&&(!a||!integer(a.activationVersion,1)||!integer(a.draftRevision,1)||typeof a.paused!=='boolean'||!['dry-run','none','enforce-delete-review'].includes(a.policyMode)||a.policyMode==='enforce-delete-review'&&d.enforcement.code!=='managed_delete_review_gate'||!Array.isArray(a.rules)||a.rules.length>32||a.policyMode==='none'&&a.rules.length!==0||a.rules.some(r=>!r||!moderationRuleId(r.id)||!Object.hasOwn(modSpecs,r.kind)||!sampleInt(r.selectedLast24h)||!sampleInt(r.selectedLast48h)||r.selectedLast24h>r.selectedLast48h)||new Set(a.rules.map(r=>r.id)).size!==a.rules.length||a.rules.reduce((n,r)=>n+r.selectedLast48h,0)>w.last48h.dryRun||a.rules.reduce((n,r)=>n+r.selectedLast24h,0)>w.last24h.dryRun))throw Error('A tárolt szabályminta nem ellenőrizhető.');
-    const cards=[];
-    const card=element('article');card.className='bot-card';card.append(element('strong','Tárolt közös minta · 24 / 48 óra'));
-    const line=(label,key)=>element('p',label+': '+w.last24h[key]+' / '+w.last48h[key]);
-    card.append(line('Összes közös nyugta','total'),line('Próbajavaslat','dryRun'),line('Megszakított','cancelled'),line('Régi függő','pendingStale'),element('p','Eredetjelölés nélküli vagy saját bot nyugták: '+d.unclassifiedRows+' · jövőbeli időbélyeggel elvetve: '+d.futureRows),element('p',d.complete?'A tárolt minta lekérdezési ablakon belül teljes, a tényleges chatforgalomról nem ad teljes képet.':'Hiányos vagy bizonytalan minta. A számok nem teljes megfigyelési bizonyíték.'));cards.push(card);
-    if(review){
-      const deletion=element('article');deletion.className='bot-card';deletion.append(element('strong','Egyedi üzenettörlés · külön nyugták · 24 / 48 óra'));
-      const label={reserved:'Lefoglalt',dispatching:'Küldés alatt',dispatch_cancelled:'Megszakítva',dispatch_grant_unverified:'Engedély nem igazolt',role_missing:'Szerepkör hiányzik',shared_chat_blocked:'Shared Chat blokkolva',executed:'Szolgáltatói siker rögzítve',provider_rejected:'Twitch elutasította',provider_auth_failed:'Twitch hitelesítési hiba',provider_rate_limited:'Twitch korlátozta',provider_uncertain:'Bizonytalan kimenetel'};
-      deletion.append(element('p',review.stage?'Helyi külön kapu nyitott; nem élő igazolás.':'Helyi külön kapu zárt.'),element('p','Kiadás szerepköre helyben igazolt: '+(review.releaseCurrentActor?'Igen':'Nem')));
-      for(const k of deleteKeys)deletion.append(element('p',label[k]+': '+review.windows.last24h[k]+' / '+review.windows.last48h[k]));
-      deletion.append(element('p','Nem próba-javaslatok. Nincs automatikus újrapróbálkozás vagy aktiválás.'));cards.push(deletion);
-    }
-    if(a===null){cards.push(element('p','Nincs rögzített közös bot parancskiadás.'));}
-    else{
-      modSampleVersion={activationVersion:a.activationVersion,paused:a.paused};const activation=element('article');activation.className='bot-card';
-      const m=moderationPolicy(readDraft()),enabled=m?.mode==='dry-run'?m.rules.filter(r=>r.enabled):[],matchesDraft=a.policyMode==='dry-run'&&loaded&&!dirty()&&a.draftRevision===revision&&!!m&&m.mode==='dry-run'&&enabled.length===a.rules.length&&enabled.every(r=>a.rules.some(x=>x.id===r.id&&x.kind===r.kind));
-      activation.append(element('strong','Rögzített kiadás: '+a.activationVersion+' · piszkozat: '+a.draftRevision),element('p',a.paused?'A tárolt kiadás szünetel.':'A tárolt kiadás nincs szüneteltetve. Ez nem igazol élő Twitch-kapcsolatot.'),element('p',matchesDraft?'A mentett piszkozat verziója és az engedélyezett szabályazonosságok egyeznek.':'Eltérő vagy mentetlen piszkozat · az alábbi nyugták kizárólag a tárolt kiadáshoz tartoznak.'));
-      if(!a.rules.length)activation.append(element('p','Nincs engedélyezett szabály a tárolt kiadásban.'));
-      for(const r of a.rules)activation.append(element('p',modSpecs[r.kind].label+' · '+r.id+' · kiválasztva 24 / 48 óra: '+r.selectedLast24h+' / '+r.selectedLast48h));
-      cards.push(activation);
-    }
-    $('tenant-mod-sample-results').replaceChildren(...cards);$('tenant-mod-sample-status').textContent=(d.runtimeGate==='ready'?'Helyi üzemeltetői kapu elérhető. ':'A helyi üzemeltetői kapu nem igazoltan nyitott. ')+(d.complete?'Tárolt próbaminta lekérve.':'Korlátozott próbaminta lekérve.')+(review?' Külön törlési nyugták; nem élő jogosultsági jelentés.':' Éles szankció nem támogatott.');
+  function showModerationSample(raw){
+    const review=window.ChatbotManagedModerationReview;if(!review)throw Error('A tárolt próbaminta nem ellenőrizhető.');const data=review.review(raw),epoch=modSampleEpoch;
+    modSampleVersion=data.activation?{activationVersion:data.activation.activationVersion,draftRevision:data.activation.draftRevision,paused:data.activation.paused}:null;
+    let context=null;try{context={revision,dirty:dirty(),moderation:moderationPolicy(readDraft())};}catch{}
+    review.render(document,$('tenant-mod-sample-results'),data,review.compareDraft(data.activation,context),()=>epoch===modSampleEpoch&&loaded&&!workspaceSuspended);
+    $('tenant-mod-sample-status').textContent=data.code==='disabled'?'A tárolt központi próbaminta szolgáltatása nincs engedélyezve.':(data.gate==='ready'?'Helyi üzemeltetői kapu elérhető. ':'A helyi üzemeltetői kapu nem igazoltan nyitott. ')+(data.complete?'Tárolt próbaminta lekérve.':'Korlátozott próbaminta lekérve.')+(data.deletion?' Külön törlési nyugták; nem élő jogosultsági jelentés.':' Éles szankció nem támogatott.');
+    if(typeof setTimeout==='function')modSampleTimer=setTimeout(()=>{if(epoch===modSampleEpoch&&loaded&&!workspaceSuspended)clearModerationSample('A tárolt próbaminta lejárt. Kérj új mintát.');},60000);
   }
   $('tenant-mod-sample-refresh').addEventListener('click',async()=>{
     if(!loaded||busy||workspaceSuspended)return;
@@ -779,7 +749,8 @@ function pointLevelText(v){
     finally{busy=false;sync();}
   });
   document.addEventListener?.('managed-command-state-changed',()=>{clearModerationSample('A parancskiadás állapota változott. Kérj új mintát.');clearViewerRelease();});
-  document.addEventListener?.('managed-command-state',event=>{if(modSampleVersion&&(event.detail?.activationVersion!==modSampleVersion.activationVersion||event.detail?.paused!==modSampleVersion.paused))clearModerationSample('A tárolt parancskiadás állapota változott vagy nem igazolható. Kérj új mintát.');});
+  document.addEventListener?.('visibilitychange',()=>{if(document.hidden)clearModerationSample('A nézet inaktív. Kérj új mintát.');});
+  document.addEventListener?.('managed-command-state',event=>{if(modSampleVersion&&(event.detail?.activationVersion!==modSampleVersion.activationVersion||event.detail?.paused!==modSampleVersion.paused||!modSampleVersion.paused&&event.detail?.activeRevision!==modSampleVersion.draftRevision))clearModerationSample('A tárolt parancskiadás állapota változott vagy nem igazolható. Kérj új mintát.');});
   document.addEventListener?.('managed-command-state',event=>{
     const a=state?.managedViewerRewards?.storedActivation??state?.managedCostCommands?.storedActivation;
     if(a&&(event.detail?.activationVersion!==a.activationVersion||event.detail?.activeRevision!==a.draftRevision||event.detail?.paused!==a.paused))clearViewerRelease();

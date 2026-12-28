@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {runInNewContext} from "node:vm";
-const source=await readFile(new URL("../../public/admin-chatbot-health.js",import.meta.url),"utf8");
+const source=await readFile(new URL("../../public/admin-chatbot-moderation-review.js",import.meta.url),"utf8")+"\n"+await readFile(new URL("../../public/admin-chatbot-health.js",import.meta.url),"utf8");
 const sampleAt=Date.UTC(2026,11,8),day=86400000;
 function mount(managedOnly){
  class Node{
