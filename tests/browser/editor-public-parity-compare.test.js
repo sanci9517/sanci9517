@@ -242,6 +242,10 @@ test('D06 manual regression: classic scrollbar, native Flex/Grid, fixed-height m
  add('richtext',grid,{richText:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'Szintetikus próbaszöveg első bekezdés.\nMásodik próbasor.',marks:[]}]}]}});
  add('sponsor',root,{target:'_self',columns:'4',title:'Szintetikus felhívás',headingLevel:'2',description:'Hosszabb technikai tesztszöveg a látogatói elrendezés ellenőrzésére, nem valós szponzor.',sponsorPurpose:'invitation',sponsorInvitationStyle:'handwritten',ctaLabel:'Tovább',href:'#test-anchor',sponsorLayout:'loop',sponsorCardWidth:'standard',sponsorMotionSpeed:'normal',sponsorMotionDirection:'left',sponsorMotionGap:'normal',sponsorEdgeFade:'none',items:[],text:'Sponsor'}, {}, {contentVersion:1});
  add('text',root,{text:'Elkülönített teszt'}, {height:'320px'});
+ const search=add('search',root,{ariaLabel:'QA keresés',placeholder:'Oldalcím',buttonText:'Keresés'},{},{contentVersion:1});
+ const dropdown=add('dropdown',root,{ariaLabel:'QA lenyíló',items:[{title:'QA rész',text:''}],openFirst:false},{},{contentVersion:1});
+ const nestedSearch=add('search',dropdown,{ariaLabel:'QA belső keresés',placeholder:'Oldalcím',buttonText:'Keresés'},{},{contentVersion:1});
+ add('button',dropdown,{text:'QA gomb',href:'#test-anchor'}, {}, {contentVersion:1});
  const footer=add('flex',root,{}, {display:'flex',flexDirection:'row',justifyContent:'space-between'});
  const spaced=add('text',footer,{text:'A  B  C'}, {fontSize:'12px',fontWeight:'800',letterSpacing:'0.13em'});
  add('heading',footer,{text:'Keskeny címsor',level:2},{fontSize:'25px'});
@@ -264,6 +268,8 @@ test('D06 manual regression: classic scrollbar, native Flex/Grid, fixed-height m
   const device=await editor.locator('.page-canvas').getAttribute('data-device'),previewP=context.waitForEvent('page');await editor.locator('#openPublicParity').click();const preview=await previewP;
   const frame=preview.frameLocator('iframe[data-preview-viewport="'+device+'"]');await frame.locator('#content-canvas [data-node-id="'+heading.id+'"]').waitFor();await editor.waitForFunction(()=>/réteg összevetve|biztonságosan megszakadt/.test(document.querySelector('#publicParityStatus')?.textContent||''));
   assert.match(await editor.locator('#publicParityStatus').textContent(),/Nincs mért eltérés/,JSON.stringify({width,height,rows:await editor.locator('#publicParityResults li').allTextContents()}));
+  for(const item of [search,nestedSearch]){const n=frame.locator('[data-node-id="'+item.id+'"] .creator-page-search-status');assert.equal(await n.textContent(),'','visitor search starts without authoring instructions');}
+  assert.match(await editor.locator('.page-canvas [data-node-id="'+search.id+'"] .creator-page-search-status').textContent(),/A vásznon az előnézet nem indít hálózati kérést/,'ordinary Editor guidance remains');
   const rootMinHeight=await frame.locator('[data-node-id="'+root.id+'"]').evaluate(el=>parseFloat(getComputedStyle(el).minHeight));assert.ok(Math.abs(rootMinHeight-height*.95)<.1);assert.equal(await frame.locator('[data-node-id="'+spaced.id+'"]').evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
   const viewport=await frame.locator('html').evaluate(el=>({width:el.ownerDocument.defaultView.innerWidth,client:el.clientWidth}));assert.equal(viewport.width,width);if(viewport.width-viewport.client>0)classicScrollbar=true;
   for(const node of [flex,grid])assert.deepEqual(await frame.locator('[data-node-id="'+node.id+'"]').evaluate(el=>({padding:getComputedStyle(el).padding,visualCard:el.classList.contains('visual-card')})),{padding:'0px',visualCard:false});

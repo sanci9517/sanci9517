@@ -2041,10 +2041,11 @@ function renderNode(currentPage,id,managed=false,comparison=null){const node=get
     // adding a blank host would become an extra Flex/Grid item and create a
     // phantom gap that does not exist on the published page.
     const visitorForm=Boolean(comparison&&node.type==='form');
+    const visitorSearch=Boolean(comparison&&node.type==='search');
     const formPreview=!visitorForm&&boundForm(node)?featureScope().previews.get(boundForm(node)):null;
-    const markup=visitorForm?authoredNodeHtml(node,{device:state.viewport.device,editor:false,preview:true,pageId:currentPage.id,reducedMotion:prefersReducedMotion()}):authoredNodeHtml(node,{device:state.viewport.device,editor:true,reducedMotion:prefersReducedMotion(),formPreviewDefinition:formPreview?.definition,formPreviewStatus:formPreview?.status,formCheckedPreview:!comparison&&state.selection.primaryId===id&&statePreview==='checked'&&listNodeStates(node).includes('checked')});
+    const markup=visitorForm||visitorSearch?authoredNodeHtml(node,{device:state.viewport.device,editor:false,preview:true,pageId:currentPage.id,reducedMotion:prefersReducedMotion()}):authoredNodeHtml(node,{device:state.viewport.device,editor:true,reducedMotion:prefersReducedMotion(),formPreviewDefinition:formPreview?.definition,formPreviewStatus:formPreview?.status,formCheckedPreview:!comparison&&state.selection.primaryId===id&&statePreview==='checked'&&listNodeStates(node).includes('checked')});
     if(markup){
-      const host=document.createElement('div');host.className='node-content creator-content-host';host.innerHTML=markup;if(visitorForm){for(const mount of host.querySelectorAll('[data-public-form-id][data-public-page-id]')){const note=document.createElement('p');note.setAttribute('role','note');note.textContent='Az űrlap beküldése előnézetben ki van kapcsolva.';mount.replaceChildren(note)}}initContentInteractions(host);
+      const host=document.createElement('div');host.className='node-content creator-content-host';host.innerHTML=markup;if(visitorSearch){host.inert=true;const search=host.querySelector('.creator-page-search');if(search)search.dataset.searchEditor='1';}if(visitorForm){for(const mount of host.querySelectorAll('[data-public-form-id][data-public-page-id]')){const note=document.createElement('p');note.setAttribute('role','note');note.textContent='Az űrlap beküldése előnézetben ki van kapcsolva.';mount.replaceChildren(note)}}initContentInteractions(host);
       host.addEventListener('click',event=>{if(event.target.closest('a'))event.preventDefault()});
       host.addEventListener('pointerdown',event=>{if(event.target.closest('button,summary,video,audio'))event.stopPropagation()});el.append(host);
     }
@@ -5839,6 +5840,10 @@ async function measureVisitorCanvas(current,pending){
  pc.append(renderNode(current,current.rootId,false,data));applyStateStyles(pc,current,pending.device);
  pending.comparisonCanvas=pc;canvas.append(pc);
  try{
+  // The comparison creates new text surfaces. Trigger layout, then wait for
+  // their actual font faces instead of measuring a transient fallback font.
+  pc.getBoundingClientRect();
+  if(document.fonts?.ready){let fontTimer;try{const ready=await Promise.race([document.fonts.ready.then(()=>true),new Promise(resolve=>{fontTimer=setTimeout(()=>resolve(false),5000)})]);if(!ready)throw Error('VISITOR_FONT_TIMEOUT');}finally{clearTimeout(fontTimer)}}
   const images=[...pc.querySelectorAll('img')].filter(image=>/^\/api\/admin\/media\?id=[0-9a-f-]{36}$/i.test(image.getAttribute('src')||''));
   for(const image of images)image.loading='eager';
   let timer;try{await Promise.race([Promise.allSettled(images.map(image=>image.decode())),new Promise(resolve=>{timer=setTimeout(resolve,3000)})])}finally{clearTimeout(timer)}

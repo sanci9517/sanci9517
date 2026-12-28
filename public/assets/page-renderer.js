@@ -691,6 +691,9 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   // Measure only after the hydration cover is withdrawn. Its temporary
   // overflow:hidden otherwise suppresses the classic viewport scrollbar.
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  // Use the rendered font faces for parity, not a transient fallback while
+  // a webfont is loading. Timeout fails closed rather than inventing geometry.
+  if(document.fonts?.ready){let fontTimer;try{const ready=await Promise.race([document.fonts.ready.then(()=>true),new Promise(resolve=>{fontTimer=setTimeout(()=>resolve(false),5000)})]);if(!ready)return;}finally{clearTimeout(fontTimer)}}
   if(!root.isConnected||currentDevice!==device||window.innerWidth!==width||window.innerHeight!==height)return;
   const contentWidth=document.documentElement.clientWidth;if(!validParityContentWidth(width,contentWidth))return;
   const origin=root.getBoundingClientRect(),nodes=[];
