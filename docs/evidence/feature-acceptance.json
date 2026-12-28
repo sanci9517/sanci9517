@@ -64,8 +64,10 @@
     },
     {
       "id": "ADM-011",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
+      ]
     },
     {
       "id": "ADM-012",
@@ -77,7 +79,8 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/2026-12-28-managed-stream-readiness.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {
@@ -996,7 +999,8 @@
         "docs/evidence/2026-12-28-managed-raid-overlay.md",
         "docs/evidence/2026-12-28-managed-stream-readiness.md",
         "docs/evidence/2026-12-28-twitch-starter-catalogue.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {
@@ -1030,7 +1034,8 @@
       "evidence": [
         "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
         "docs/evidence/2026-12-28-managed-raid-overlay.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {
@@ -1049,7 +1054,8 @@
       "evidence": [
         "docs/evidence/2026-12-28-managed-stream-readiness.md",
         "docs/evidence/2026-12-28-managed-raid-overlay.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {
@@ -1138,7 +1144,8 @@
         "docs/evidence/editor-d06-obs-site-motion-reuse-2026-12-25.md",
         "docs/evidence/editor-d06-adaptive-motion-2026-12-25.md",
         "docs/evidence/2026-12-28-managed-obs-visual-presets.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {
@@ -1147,7 +1154,8 @@
       "evidence": [
         "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
         "docs/evidence/2026-12-28-managed-raid-overlay.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {
@@ -1158,7 +1166,8 @@
         "docs/evidence/2026-12-26-twitch-chatbot-coordinated-release.md",
         "docs/evidence/2026-12-28-twitch-starter-catalogue.md",
         "docs/evidence/2026-12-28-managed-stream-readiness.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {
@@ -1167,7 +1176,8 @@
       "evidence": [
         "docs/evidence/2026-12-28-managed-stream-readiness.md",
         "docs/evidence/2026-12-28-managed-provider-overlay-live-alerts.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {
@@ -1180,7 +1190,8 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/2026-12-28-managed-obs-visual-presets.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {
@@ -1786,7 +1797,8 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/2026-12-28-managed-stream-readiness.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {
@@ -1795,7 +1807,8 @@
       "evidence": [
         "docs/evidence/2026-12-28-twitch-starter-catalogue.md",
         "docs/evidence/2026-12-28-managed-obs-visual-presets.md",
-        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md"
+        "docs/evidence/2026-12-28-twitch-chatbot-current-plan-reconciliation.md",
+        "docs/evidence/2026-12-28-twitch-chatbot-guided-readiness.md"
       ]
     },
     {

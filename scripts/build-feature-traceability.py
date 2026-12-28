@@ -826,6 +826,17 @@ for _id,_src,_tests in [
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id, []) + _src))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id, []) + _tests))
 
+# 49.7.A E/P0.1 existing readiness guidance and canonical task navigation.
+# The same API and synthetic components are reused; this is not full onboarding.
+_guided = ['public/assets/admin-chatbot-stream-readiness.js','public/assets/admin-managed-provider-source.js','public/assets/admin-managed-obs-token.js','public/assets/admin-overlay-alert-preview.js','public/admin-chatbot-simulator.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html','public/admin-community.html']
+_guided_tests = ['tests/browser/chatbot-studio-command-library.test.mjs','tests/browser/chatbot-subathon-clock.test.mjs','tests/browser/admin-managed-obs-token.test.mjs','tests/browser/admin-overlay-alert-preview.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs']
+for _id in ['ADM-011','ADM-013','INT-011','INT-020','OBS-007','OBS-008','AUT-008','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _guided))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _guided_tests))
+for _id,_path in [('INT-017','public/assets/admin-managed-provider-source.js'),('OBS-006','public/assets/admin-managed-provider-source.js'),('OBS-005','public/assets/admin-managed-obs-token.js'),('OBS-010','public/assets/admin-overlay-alert-preview.js')]:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,[]) + [_path]))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _guided_tests))
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

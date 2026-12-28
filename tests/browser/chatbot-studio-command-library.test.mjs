@@ -137,17 +137,19 @@ test("bulk public catalogue selection is preview-only, excludes disabled command
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);assert.deepEqual(dialogs,[]);
 });
 
-test("managed readiness and appearance mount in actual workspace tabs, tenant sections, and community fallback",async t=>{
+test("managed readiness guided recovery, safe local simulations and appearance mount in actual workspace tabs, tenant and community",async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  for(const [name,file,width] of [["canonical","admin-chatbot.html",1280],["tenant","admin-tenant-chatbot.html",390],["community","admin-community.html",390]]){
-  const page=await browser.newPage({viewport:{width,height:900}}),calls=[];
+  const page=await browser.newPage({viewport:{width,height:900}}),calls=[],effects=[];
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://'+name+'.test/**',async route=>{
    const req=route.request(),path=new URL(req.url()).pathname;
    if(path==='/api/auth/session')return route.fulfill({json:{ok:true,data:{authenticated:true,user:{id:'fixture-user',role:'admin'}}}});
    if(path==='/api/admin/chatbot/managed-obs-visual'){calls.push([req.method(),path]);return route.fulfill({json:{code:'ok',context:'a'.repeat(64),preset:'original',stored:false,active:false,canSave:true}});}
-   if(path==='/api/admin/chatbot/managed-stream-readiness'){calls.push([req.method(),path]);return route.fulfill({json:{code:'ok',sources:['channel.follow','channel.subscribe','channel.subscription.gift','channel.cheer','channel.raid'].map(type=>({type,state:'matched',sourceActive:true,alertActive:true})),overlayToken:'active',chat:{localRegistration:'verified',activation:'active',activeRevision:32},timerRuntime:'ready',receipts24h:0,displayProof:'not_measured',checkedAtMs:Date.now()}});}
-   if(path==='/api/admin/chatbot/status')return route.fulfill({json:{ok:true,data:{draftRevision:1,draft:{prefix:'!',commands:[],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+   if(path==='/api/admin/chatbot/managed-stream-readiness'){calls.push([req.method(),path]);const peer=name==='tenant';return route.fulfill({json:{code:'ok',sources:['channel.follow','channel.subscribe','channel.subscription.gift','channel.cheer','channel.raid'].map((type,i)=>({type,state:peer?['uncertain','submitted','delete_pending','blocked','matched'][i]:'matched',sourceActive:!peer||i===4,alertActive:!peer})),overlayToken:peer?'expired':'active',chat:{localRegistration:peer?'not_verified':'verified',activation:peer?'paused':'active',activeRevision:peer?null:32},timerRuntime:peer?'not_active':'ready',receipts24h:0,displayProof:'not_measured',checkedAtMs:Date.now()}});}
+   if(path==='/api/admin/chatbot/simulate'){calls.push([req.method(),path]);assert.equal(req.method(),'POST');assert.equal(req.postDataJSON().text,'!hello');return route.fulfill({json:{ok:true,data:{simulationOnly:true,command:{status:'ready',intent:{message:'Helyi minta '+name}},moderation:{status:'allow'},timers:[],flows:[]}}});}
+   if(/\/(?:managed-provider-source|managed-obs-token|managed-obs-test|managed-obs-settings|save|activate|pause|overlay-test)(?:$|\/)/u.test(path))effects.push([req.method(),path]);
+   if(path==='/api/admin/chatbot/status')return route.fulfill({json:{ok:true,data:{draftRevision:1,tenantOAuthRedirectConfigured:false,managedPointsReadAvailable:false,draft:{prefix:'!',commands:[{id:'sample-command',trigger:'hello',template:'Helyi minta',enabled:true}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
    if(path.startsWith('/api/'))return route.fulfill({status:403,json:{ok:false,error:'fixture-only'}});
    const f=path==='/admin/chatbot'||path==='/admin/community'?file:path.slice(1);
    if(!/^(?:admin-[\w-]+\.(?:html|css|js)|assets\/[\w-]+\.(?:js|css))$/.test(f)){return route.fulfill({status:404});}
@@ -156,10 +158,12 @@ test("managed readiness and appearance mount in actual workspace tabs, tenant se
   const route=name==='community'?'/admin/community':'/admin/chatbot';
   await page.goto('https://'+name+'.test'+route+(name==='canonical'?'#bot-overlays':''));
   const visual=page.locator('[data-managed-o-b-s-visual]'),readiness=page.locator('[data-managed-stream-readiness]');
-  assert.equal(await visual.count(),1,name+JSON.stringify({errors,dom:await page.evaluate(()=>({scripts:[...document.scripts].map(x=>x.src).filter(x=>x.includes("visual")||x.includes("readiness")),title:document.title,main:!!document.querySelector("main"),host:!!document.getElementById("bot-overlays-panel")}))}));assert.equal(await readiness.count(),1,name);assert.deepEqual(calls,[],name);
+  assert.equal(await visual.count(),1,name+JSON.stringify({errors,dom:await page.evaluate(()=>({scripts:[...document.scripts].map(x=>x.src).filter(x=>x.includes("visual")||x.includes("readiness")),title:document.title,main:!!document.querySelector("main"),host:!!document.getElementById("bot-overlays-panel")}))}));assert.equal(await readiness.count(),1,name);assert.deepEqual(calls,[],name);assert.deepEqual(effects,[],name);
   if(name!=='community'){
    assert.equal(await page.locator('#bot-overlays-panel [data-managed-o-b-s-visual]').count(),1,name);
    assert.equal(await page.locator('#bot-health-panel [data-managed-stream-readiness]').count(),1,name);
+   assert.equal(await page.locator('#bot-events-panel [data-managed-provider-source]').count(),1,name);
+   for(const selector of ['[data-managed-o-b-s-token]','[data-managed-o-b-s-presentation]','[data-managed-o-b-s-test]','[data-detached-alert-preview]'])assert.equal(await page.locator('#bot-overlays-panel '+selector).count(),1,name+selector);
    assert.equal(await page.locator('#bot-commands-panel [data-managed-o-b-s-visual],#bot-commands-panel [data-managed-stream-readiness]').count(),0,name);
    await page.locator('#bot-overlays-tab').click();
   }
@@ -167,6 +171,25 @@ test("managed readiness and appearance mount in actual workspace tabs, tenant se
   if(name!=='community')await page.locator('#bot-health-tab').click();
   await readiness.locator('summary').click();await readiness.locator('[data-load]').click();await readiness.getByText(/A saját készenléti állapot ellenőrizve/u).waitFor();assert.equal(await readiness.locator('[data-sources] li').count(),5);
   assert.deepEqual(calls,[['GET','/api/admin/chatbot/managed-obs-visual'],['GET','/api/admin/chatbot/managed-stream-readiness']],name);
+  const guide=readiness.locator('[data-guide]');assert.equal(await guide.isVisible(),true);assert.match(await guide.textContent(),/tényleges OBS-megjelenítés külön bizonyíték/u);
+  if(name==='tenant'){const text=await guide.textContent();for(const phrase of ['Bizonytalan korábbi művelet','Ne ismételd meg a létrehozást','Törlés igazolására vár','Ellentmondó kapcsolat','előbb a saját OBS-forrást ellenőrizd','A parancskiadás szünetel','aktuális engedélyt és moderátori állapotot'])assert.ok(text.includes(phrase),phrase);assert.match(text,/0\/5 helyileg/);}
+  else assert.match(await guide.textContent(),/5\/5 helyileg/);
+  const refresh=async()=>{if(name!=='community')await page.locator('#bot-health-tab').click();if(!(await readiness.locator('details').getAttribute('open')!==null))await readiness.locator('summary').click();await readiness.locator('[data-load]').click();await guide.waitFor({state:'visible'});};
+  const before=await page.locator('#draft').count()?await page.locator('#draft').inputValue():null;
+  const chooseSource=guide.locator('[data-destination="sources"][data-source-type="channel.raid"]');await chooseSource.click();
+  const source=page.locator('[data-managed-provider-source]');assert.equal(await source.locator('[data-type]').inputValue(),'channel.raid');assert.equal(await source.locator('[data-load]').isVisible(),true);
+  assert.equal(await guide.isVisible(),false);assert.equal(calls.length,2);assert.deepEqual(effects,[]);
+  if(name!=='community'){
+   if(name==='canonical')assert.equal(await page.locator('#bot-events-tab').getAttribute('aria-selected'),'true');
+   if(name==='tenant'){await refresh();await guide.locator('[data-destination="token"]').click();assert.equal(await page.locator('[data-managed-o-b-s-token] [data-load]').isVisible(),true);assert.deepEqual(effects,[]);}
+   await refresh();await guide.locator('[data-destination="simulation"]').click();
+   const msg=page.locator(name==='canonical'?'#message':'#tenant-sim-message'),run=page.locator(name==='canonical'?'#simulate':'#tenant-simulate');assert.equal(await msg.isVisible(),true,name+' visible');assert.equal(await msg.evaluate(el=>document.activeElement===el),true,name+' focus '+JSON.stringify(await page.evaluate(()=>({active:document.activeElement?.outerHTML.slice(0,120),disabled:document.querySelector('#tenant-sim-message,#message')?.disabled,status:document.querySelector('#status')?.textContent,hash:location.hash}))));assert.equal(await msg.isEnabled(),true,name+' input enabled');const beforeRun=calls.length;
+   await msg.fill('!hello');assert.equal(await run.isEnabled(),true,name+' run enabled');await run.click();await page.getByText('Helyi minta '+name,{exact:true}).waitFor();assert.equal(calls.length,beforeRun+1);assert.deepEqual(calls.at(-1),['POST','/api/admin/chatbot/simulate']);
+   assert.equal(await page.locator('#draft').inputValue(),before);assert.deepEqual(effects,[]);
+  }
+  await refresh();const beforeVisual=calls.length;await guide.locator('[data-destination="preview"]').click();const preview=page.locator('[data-detached-alert-preview]');assert.equal(await preview.locator('[data-play]').isVisible(),true);assert.equal(await preview.locator('[data-alert]').isVisible(),false);await preview.locator('[data-kind]').selectOption('raid');await preview.locator('[data-play]').click();assert.equal(await preview.locator('[data-alert]').isVisible(),true);assert.match(await preview.locator('[data-alert]').textContent(),/HELYI PRÓBA · NEM ÉLŐ/);assert.equal(calls.length,beforeVisual);assert.deepEqual(effects,[]);
+  for(const w of [320,390,1280]){await page.setViewportSize({width:w,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),name+' '+w);}
+  await refresh();await page.evaluate(()=>document.dispatchEvent(new Event('chatbot-workspace-invalidated')));assert.equal(await guide.isVisible(),false);assert.equal(await guide.locator('button').count(),0);assert.deepEqual(effects,[]);
   assert.deepEqual(errors,[],name);await page.close();
  }
 });

@@ -1339,19 +1339,25 @@ test('BR13 independent managed OBS visual preset actual Worker: explicit two Cre
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_settings'),[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_events'),unchangedEvents);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });
 
-test('managed OBS visual and readiness authenticated actual Worker assets on canonical, tenant, community routes',{skip:!bundle,timeout:60000},async t=>{
+test('managed guided readiness and appearance authenticated actual Worker assets and synthetic admin route',{skip:!bundle,timeout:60000},async t=>{
  const outbound=[],assets=[];const mf=worker(async r=>{outbound.push(r.url);throw Error('provider must never be reached');},{CREATOR_PRIVATE_ADMIN_READY_PACK:PRIVATE_ADMIN_READY_PACK_V5_VALUE},req=>{
   const path=new URL(req.url).pathname;assets.push(path);
-  if(!/^\/(?:admin-(?:tenant-)?chatbot\.html|admin-community\.html|admin-chatbot(?:-presets)?\.js|assets\/admin-(?:managed-obs-visual|chatbot-stream-readiness|tenant-chatbot)\.js)$/.test(path))return new Response('Not found',{status:404});
+  if(!/^\/(?:admin-(?:tenant-)?chatbot\.html|admin-community\.html|admin-chatbot(?:-presets)?\.js|assets\/admin-(?:managed-obs-visual|chatbot-stream-readiness|tenant-chatbot|managed-obs-token|managed-provider-source|overlay-alert-preview)\.js)$/.test(path))return new Response('Not found',{status:404});
   return new Response(readFileSync(new URL('../public'+path,import.meta.url),'utf8'),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/javascript'}});
  });t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
  const dispatch=(tenant,path,token=tenant.token)=>mf.dispatchFetch(tenant.origin+path,{headers:token?{Cookie:'sanci9517_session='+token}:{},redirect:'manual'});
  for(const [tenant,path,asset] of [[a,'/admin/chatbot','/admin-chatbot.html'],[b,'/admin/chatbot','/admin-tenant-chatbot.html'],[a,'/admin/community','/admin-community.html']]){
   const response=await dispatch(tenant,path),html=await response.text();assert.equal(response.status,200,html.slice(0,200));assert.equal(assets.at(-1),asset);assert.match(response.headers.get('cache-control')??'',/no-store/);
-  assert.match(html,/admin-managed-obs-visual\.js\?v=2-workspace/);assert.match(html,/admin-chatbot-stream-readiness\.js\?v=2-workspace/);
-  if(tenant===b)assert.match(html,/id="bot-overlays-panel"/);
+  assert.match(html,/admin-managed-obs-visual\.js\?v=2-workspace/);assert.match(html,/admin-chatbot-stream-readiness\.js\?v=3-guided/);
+  if(tenant===b){assert.match(html,/id="bot-overlays-panel"/);assert.match(html,/id="bot-events-panel"/);}
   if(path==='/admin/chatbot'){assert.match(html,/id="twitch-starter-pack"/);assert.match(html,/id="twitch-starter-locale"/);const host=tenant===a?'/admin-chatbot.js?v=75-starter-catalogue':'/assets/admin-tenant-chatbot.js?v=54-starter-catalogue';assert.ok(html.includes(host));const h=await dispatch(tenant,host);assert.equal(h.status,200);assert.match(await h.text(),/admin-chatbot-presets\.js\?v=3-catalogue/);const module=await dispatch(tenant,'/admin-chatbot-presets.js?v=3-catalogue');assert.equal(module.status,200);assert.match(await module.text(),/catalogueOptions/);}
-  for(const [js,host] of [['admin-managed-obs-visual','bot-overlays-panel'],['admin-chatbot-stream-readiness','bot-health-panel']]){const r=await dispatch(tenant,'/assets/'+js+'.js?v=2-workspace');assert.equal(r.status,200);assert.match(await r.text(),new RegExp('getElementById\\("'+host+'"\\)'));}
+  for(const [js,host,v] of [['admin-managed-obs-visual','bot-overlays-panel','2-workspace'],['admin-chatbot-stream-readiness','bot-health-panel','3-guided'],['admin-managed-obs-token','bot-overlays-panel','2-workspace'],['admin-managed-provider-source','bot-events-panel','4-workspace'],['admin-overlay-alert-preview','bot-overlays-panel','2-workspace']]){assert.ok(html.includes(js+'.js?v='+v));const r=await dispatch(tenant,'/assets/'+js+'.js?v='+v);assert.equal(r.status,200);assert.match(await r.text(),new RegExp('getElementById\\("'+host+'"\\)'));}
  }
- assert.equal((await dispatch(a,'/admin/chatbot',null)).status,302);assert.notEqual((await dispatch(b,'/admin/chatbot',a.token)).status,200);assert.deepEqual(outbound,[]);
+ assert.equal((await dispatch(a,'/admin/chatbot',null)).status,302);assert.notEqual((await dispatch(b,'/admin/chatbot',a.token)).status,200);
+ const before=await rows(db,'SELECT site_id,draft_revision,draft_json,active_revision,active_json,paused FROM chatbot_configs ORDER BY site_id');
+ const body=tenant=>({revision:1,draft:{...structuredClone(emptyDraft),commands:[{id:'sample-command',trigger:'hello',template:'Fixture '+tenant.suffix,enabled:true}]},text:'!hello',badges:[],liveStatus:'unknown'});
+ for(const tenant of [a,b]){const result=await responseJson(await admin(mf,tenant,'simulate',body(tenant)));assert(result.data.simulationOnly);assert.equal(result.data.command.status,'ready');assert.equal(result.data.command.intent.message,'Fixture '+tenant.suffix);}
+ assert.ok([401,403].includes((await admin(mf,a,'simulate',body(a),{token:b.token})).status));
+ assert.ok([401,403].includes((await admin(mf,b,'simulate',body(b),{headerOrigin:a.origin})).status));
+ assert.deepEqual(await rows(db,'SELECT site_id,draft_revision,draft_json,active_revision,active_json,paused FROM chatbot_configs ORDER BY site_id'),before);assert.deepEqual(outbound,[]);
 });
