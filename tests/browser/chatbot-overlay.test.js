@@ -9,7 +9,7 @@ const token = "cbov1_" + "b".repeat(64);
 const base = new URL("../../public/", import.meta.url);
 const defaults = { sound: "off", tts: false, muted: false, volume: 35, durationMs: 5000, locale: "hu-HU" };
 const config = { ...defaults, sound: "chime", tts: true, durationMs: 3000, volume: 40 };
-const mime = { "chatbot-overlay.html": "text/html", "chatbot-overlay.js": "text/javascript", "chatbot-overlay.css": "text/css", "editor-v2/core/site-motion-policy.js":"text/javascript","assets/chatbot-overlay-labels.js":"text/javascript" };
+const mime = { "chatbot-overlay.html": "text/html", "chatbot-overlay.js": "text/javascript", "chatbot-overlay.css": "text/css", "assets/chatbot-overlay-visual.css": "text/css", "editor-v2/core/site-motion-policy.js":"text/javascript","assets/chatbot-overlay-labels.js":"text/javascript" };
 const payload = (events, settings = defaults) => ({ ok: true, events, settings, pollAfterMs: 2000 });
 
 async function browserFixture(t) {
@@ -460,4 +460,34 @@ test("OBS signed raid projection renders exact source display name and viewer co
  await page.clock.runFor(450);assert.deepEqual((await page.evaluate(()=>window.__speech)).map(x=>x.text),["Raid érkezett! Raid fixture 41"]);
  await page.clock.runFor(6000);await page.locator("#alert").waitFor({state:"hidden"});
  assert.ok(calls.length>=2);assert.equal((await page.evaluate(()=>window.__speech)).length,1);assert.deepEqual(errors,[]);
+});
+
+test("OBS visual opt-in presets preserve default, 520x300 compact fit and fallback on expired invalid projection",async t=>{
+ const {page,errors,navigate,respond}=await browserFixture(t);await page.setViewportSize({width:520,height:300});
+ const now=Date.now();await page.clock.install({time:new Date(now)});
+ const raid=event("raid",now,now+30000,{text:"Raid fixture",amount:50});
+ respond(async count=>({status:200,json:{...payload([raid],defaults),...(count===2?{visual:{preset:"compact-contrast",validForMs:20000}}:count===3?{visual:{preset:"<style>",validForMs:20000}}:{})}}));
+ await navigate();await page.locator("#alert").waitFor({state:"visible"});
+ const base=await page.locator("#message").evaluate(el=>parseFloat(getComputedStyle(el).fontSize));assert.equal(await page.locator("#alert").getAttribute("data-visual-preset"),null);
+ const sampled=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay")&&r.status()===200);
+ await page.clock.runFor(3000);await sampled;await page.locator("#alert[data-visual-preset='compact-contrast']").waitFor({state:"visible"});
+ const large=await page.locator("#message").evaluate(el=>parseFloat(getComputedStyle(el).fontSize));assert.ok(large>base);
+ const size=await page.locator("#alert").boundingBox();assert.ok(size.width<=440&&size.y+size.height<=300);
+ assert.equal(await page.locator("#amount").textContent(),"50");assert.equal(await page.locator("#detail").textContent(),"Raid fixture");
+ const next=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay")&&r.status()===200);
+ await page.clock.runFor(3000);await next;await page.waitForFunction(()=>!document.getElementById("alert").hasAttribute("data-visual-preset"));assert.equal(await page.locator("#message").evaluate(el=>parseFloat(getComputedStyle(el).fontSize)),base);
+ assert.equal(await page.locator("#alert").isVisible(),false);assert.deepEqual(errors,[]);
+});
+
+test("OBS large high-contrast preserves 520x300 viewport with long details and expires to original",async t=>{
+ const {page,errors,navigate,respond}=await browserFixture(t);await page.setViewportSize({width:520,height:300});
+ const now=Date.now();await page.clock.install({time:new Date(now)});
+ const eventLong=event("resub",now,now+30000,{text:"Hosszú biztonságos név ".repeat(5).trim(),amount:123456});
+ respond(async count=>({status:200,json:{...payload([eventLong],defaults),...(count===1?{visual:{preset:"large-contrast",validForMs:1000}}:{})}}));
+ await navigate();await page.locator("#alert[data-visual-preset='large-contrast']").waitFor({state:"visible"});
+ const card=await page.locator("#alert").boundingBox();assert.ok(card.width<=440&&card.y+card.height<=300,JSON.stringify(card));
+ assert.equal(await page.locator("#amount").textContent(),"123 456");
+ const readable=await page.locator("#message").evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+ await page.clock.runFor(1100);await page.waitForFunction(()=>!document.getElementById("alert").hasAttribute("data-visual-preset"));
+ assert.equal(await page.locator("#alert").isVisible(),true);assert.ok((await page.locator("#message").evaluate(el=>parseFloat(getComputedStyle(el).fontSize)))<readable);assert.deepEqual(errors,[]);
 });

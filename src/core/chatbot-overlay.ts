@@ -171,7 +171,7 @@ function projectPointDrop(value:unknown):PointDropOverlayProjection|null{
 }
 
 
-export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>, motionSource?:'scoped'|'legacy',pointDrop?:()=>Promise<PointDropOverlayProjection|null>,quiz?:()=>Promise<QuizPublicProjection|null>,giveaway?:()=>Promise<GiveawayPublicProjection|null>,poll?:()=>Promise<PollPublicProjection|null>,mediaOBS?:()=>Promise<{state:string;version:number;expiresInMs:number}|null>,mediaOBSFaster=false,ttsSpeech?:()=>Promise<{grantId:string;grantVersion:number;claimed:boolean;validForMs:number;voiceLocale:string;voiceMatch:string|null;transportVersion?:number;desiredState?:"playing"|"paused"}|null>,subathon?:()=>Promise<{version:number;state:"running"|"paused"|"ended";remainingMs:number;clockVersion:number;expiresInMs:number}|null>,allowManagedTest=false,testReceiptStorageReady?:()=>Promise<boolean>): Promise<Response> {
+export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>, motionSource?:'scoped'|'legacy',pointDrop?:()=>Promise<PointDropOverlayProjection|null>,quiz?:()=>Promise<QuizPublicProjection|null>,giveaway?:()=>Promise<GiveawayPublicProjection|null>,poll?:()=>Promise<PollPublicProjection|null>,mediaOBS?:()=>Promise<{state:string;version:number;expiresInMs:number}|null>,mediaOBSFaster=false,ttsSpeech?:()=>Promise<{grantId:string;grantVersion:number;claimed:boolean;validForMs:number;voiceLocale:string;voiceMatch:string|null;transportVersion?:number;desiredState?:"playing"|"paused"}|null>,subathon?:()=>Promise<{version:number;state:"running"|"paused"|"ended";remainingMs:number;clockVersion:number;expiresInMs:number}|null>,allowManagedTest=false,testReceiptStorageReady?:()=>Promise<boolean>,visual?: (hash:string,now:number)=>Promise<{preset:"compact-contrast"|"large-contrast";validForMs:number}|null>): Promise<Response> {
   const started=Date.now();
   if (request.method !== "GET") return response({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" });
   // Reject all query parameters, even when valid Authorization is present.
@@ -251,7 +251,9 @@ export async function readChatbotOverlay(request: Request, db: D1Database, siteI
     const subathonSnapshot=subathonSampled?{subathon:await subathon().catch(()=>null)}:{};
     const giveawaySampled=giveaway&&typeof sample==="number"&&[1,6,11,16,21,26].includes(sample);
     const giveawaySnapshot=giveawaySampled?{giveawayResult:await giveaway().catch(()=>null)}:{};
-    if(sampled||quizSampled||giveawaySampled||pollSampled||mediaOBSSampled||ttsSampled||subathonSampled){
+    const visualSampled=visual&&typeof sample==="number"&&[1,6,11,16,21,26].includes(sample);
+    const visualSnapshot=visualSampled?{visual:await visual(hash,now+Math.max(0,Date.now()-started)).catch(()=>null)}:{};
+    if(sampled||quizSampled||giveawaySampled||pollSampled||mediaOBSSampled||ttsSampled||subathonSampled||visualSampled){
       const current=await db.prepare("SELECT 1 AS authorized FROM chatbot_overlay_tokens WHERE site_id=? AND overlay_id=? AND token_hash=? AND enabled=1 AND revoked_at_ms IS NULL AND expires_at_ms>?").bind(siteId,overlayId,hash,now+Math.max(0,Date.now()-started)).first<{authorized:number}>();
       if(!current)return missing();
     }
@@ -260,7 +262,7 @@ export async function readChatbotOverlay(request: Request, db: D1Database, siteI
     const events=projectChatbotOverlayEvents(queried.results,siteId,overlayId,now,allowManagedTest);
     const testReceipt=events.some(e=>e.kind===MANAGED_OBS_TEST_KIND)&&testReceiptStorageReady&&await testReceiptStorageReady().catch(()=>false);
     if(testReceipt){const current=await db.prepare("SELECT 1 AS authorized FROM chatbot_overlay_tokens WHERE site_id=? AND overlay_id=? AND token_hash=? AND enabled=1 AND revoked_at_ms IS NULL AND expires_at_ms>?").bind(siteId,overlayId,hash,now+Math.max(0,Date.now()-started)).first<{authorized:number}>();if(!current)return missing();}
-    return response({ ...communitySnapshot, ...pointDropSnapshot, ...quizSnapshot, ...giveawaySnapshot, ...pollSnapshot, ...mediaOBSSnapshot, ...ttsSnapshot, ...subathonSnapshot, ...motion, ok: true, events: testReceipt?events.map(e=>e.kind===MANAGED_OBS_TEST_KIND?{...e,displayReceipt:true}:e):events, pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
+    return response({ ...communitySnapshot, ...pointDropSnapshot, ...quizSnapshot, ...giveawaySnapshot, ...pollSnapshot, ...mediaOBSSnapshot, ...ttsSnapshot, ...subathonSnapshot, ...visualSnapshot, ...motion, ok: true, events: testReceipt?events.map(e=>e.kind===MANAGED_OBS_TEST_KIND?{...e,displayReceipt:true}:e):events, pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
   } catch {
     // Don't expose SQL errors, hashed credentials, or request details.
     return response({ ok: false, code: "OVERLAY_STORAGE_UNAVAILABLE" }, 503);

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "stage": "managed-obs-visual-presets-only",
+  "approval": "owner-confirmed-exact-additive-0142-and-three-appearance-presets",
+  "verifiedSource": "41f7ffd6a634a2ff5032ba60c30817dc7e9aaf23",
+  "checkedAt": "2026-12-28T19:39:57.429Z",
+  "migrationSha256": "8fd6ebf3b6836441a74b879def6caf14d6506eda275b09b07bef5ef1655a17a5",
+  "schemaSha256": {
+    "managed_obs_visual_presets": "27afc624cf94931ef7d9f50a7517b97eb1cf4add552e5aed4802df2c6960008c",
+    "chatbot_overlay_tokens": "dc0a4af07dfb90bf480945d61f06d94d5231df870ec526402f253dd9c923c90a"
+  },
+  "ledgerBefore": 93,
+  "ledgerAfter": 94,
+  "ledgerId": 94,
+  "newRowsAtReadback": 0,
+  "existingGrants": 5,
+  "existingOverlayTokens": 1,
+  "existingSoundSettings": 1,
+  "verifiedChatRegistrations": 1,
+  "existingDataUnchanged": true,
+  "recoveryPointVerified": true,
+  "explicitPresetConsent": true,
+  "defaultUnchanged": true,
+  "presets": [
+    "original",
+    "compact-contrast",
+    "large-contrast"
+  ],
+  "testReceipt0139Applied": false,
+  "additionalOAuthScopes": [],
+  "newServiceCost": 0,
+  "localWorkerAndBrowserAcceptance": "pass",
+  "actualAdminAcceptance": "open",
+  "actualPresetOptIn": "not_requested"
+}

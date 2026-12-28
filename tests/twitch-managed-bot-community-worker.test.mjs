@@ -1,4 +1,4 @@
-import {PRIVATE_ADMIN_READY_PACK_VALUE,PRIVATE_ADMIN_READY_PACK_V2_VALUE,PRIVATE_ADMIN_READY_PACK_V3_VALUE,PRIVATE_ADMIN_READY_PACK_V4_VALUE} from '../src/core/private-admin-ready-pack.mjs';
+import {PRIVATE_ADMIN_READY_PACK_VALUE,PRIVATE_ADMIN_READY_PACK_V2_VALUE,PRIVATE_ADMIN_READY_PACK_V3_VALUE,PRIVATE_ADMIN_READY_PACK_V4_VALUE,PRIVATE_ADMIN_READY_PACK_V5_VALUE} from '../src/core/private-admin-ready-pack.mjs';
 import {createChatbotOverlayToken} from "../src/core/chatbot-overlay.ts";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -1293,4 +1293,48 @@ for(const raid of [false,true])test(raid?'Managed live OBS raid actual Worker: e
  assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);
  assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
  assert.equal(posts.length,raid?7:5);
+});
+
+test('BR13 independent managed OBS visual preset actual Worker: explicit two Creator token-bound consent, default unchanged and no provider effects',{skip:!bundle,timeout:90000},async t=>{
+ const outbound=[];const mf=worker(async r=>{outbound.push(r.url);return new Response(null,{status:500});},{CREATOR_PRIVATE_ADMIN_READY_PACK:PRIVATE_ADMIN_READY_PACK_V5_VALUE});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
+ await execute(db,migration('0049_chatbot_overlay_alerts'));await execute(db,migration('0142_managed_obs_visual_presets'));
+ await execute(db,"CREATE TABLE IF NOT EXISTS site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,PRIMARY KEY(site_id,key));");
+ const path='/api/admin/chatbot/managed-obs-visual',req=(tenant,body,options={})=>mf.dispatchFetch(tenant.origin+path+(options.query??''),{method:body===undefined?'GET':'POST',headers:{...(options.anonymous?{}:{Cookie:'sanci9517_session='+(options.token??tenant.token)}),...(body===undefined?{}:{Origin:options.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ const tokens=new Map();const token=async tenant=>{const k=await createChatbotOverlayToken();tokens.set(tenant.site,k);return k;};
+ const poll=async(tenant,key=tokens.get(tenant.site).token,status=200)=>{
+  await db.prepare("UPDATE chatbot_overlay_tokens SET rate_count=5,rate_window_start_ms=? WHERE site_id=? AND overlay_id='main'").bind(Math.floor(Date.now()/60000)*60000,tenant.site).run();
+  return responseJson(await mf.dispatchFetch(tenant.origin+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+key},redirect:'manual'}),status);
+ };
+ const action=(snapshot,preset)=>({confirm:true,context:snapshot.context,preset});
+ const absent=await responseJson(await req(a));assert.deepEqual({preset:absent.preset,active:absent.active,stored:absent.stored,canSave:absent.canSave},{preset:'original',active:false,stored:false,canSave:false});
+ assert.equal((await req(a,action(absent,'compact-contrast'))).status,409);
+ for(const tenant of [a,b]){const k=await token(tenant);await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,k.tokenHash,k.expiresAtMs).run();}
+ const ra=await responseJson(await req(a)),rb=await responseJson(await req(b));assert(ra.canSave&&rb.canSave);assert.notEqual(ra.context,rb.context);
+ assert.deepEqual(Object.keys(ra).sort(),['active','canSave','code','context','preset','stored']);
+ const orig=await poll(a);assert.equal(orig.visual,null);assert.deepEqual(orig.settings,{sound:'off',tts:false,muted:false,volume:35,durationMs:5000,locale:'hu-HU'});
+ assert.equal((await responseJson(await req(a))).context,ra.context,'OBS polling counter excluded');
+ assert.equal((await req(a,undefined,{anonymous:true})).status,401);assert.equal((await req(a,undefined,{token:b.token})).status,401);assert.equal((await req(a,undefined,{query:'?siteId=site-other'})).status,404);
+ assert.equal((await req(a,action(rb,'compact-contrast'))).status,409);assert.equal((await req(a,action(ra,'compact-contrast'),{origin:b.origin})).status,403);
+ assert.equal((await req(a,action(ra,'<style>'))).status,400);assert.equal((await req(a,{...action(ra,'compact-contrast'),confirm:false})).status,400);
+ assert.equal((await req(a,{...action(ra,'compact-contrast'),width:1000})).status,400);
+ const saved=await responseJson(await req(a,action(ra,'compact-contrast')));assert(saved.active&&saved.canSave&&saved.stored);assert.equal(saved.preset,'compact-contrast');assert.equal((await req(a,action(ra,'large-contrast'))).status,409);
+ const aProjection=await poll(a);assert.deepEqual(aProjection.visual,{preset:'compact-contrast',validForMs:20000});assert.deepEqual(aProjection.settings,orig.settings);assert.doesNotMatch(JSON.stringify(aProjection.visual),/token|hash|actor|site/);
+ assert.equal((await poll(b)).visual,null);assert.equal((await poll(b,tokens.get(a.site).token,404)).ok,false);
+ const bs=await responseJson(await req(b,action(rb,'large-contrast')));assert.equal(bs.preset,'large-contrast');assert.deepEqual((await poll(b)).visual,{preset:'large-contrast',validForMs:20000});
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.equal((await poll(b)).visual,null);assert.equal((await req(b,action(bs,'original'))).status,403);
+ await db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();
+ const freshB=await responseJson(await req(b));const rotated=await token(b);await db.prepare("UPDATE chatbot_overlay_tokens SET token_hash=?,expires_at_ms=? WHERE site_id=? AND overlay_id='main'").bind(rotated.tokenHash,rotated.expiresAtMs,b.site).run();
+ assert.equal((await req(b,action(freshB,'compact-contrast'))).status,409);assert.equal((await poll(b)).visual,null);const afterRotate=await responseJson(await req(b));assert(afterRotate.stored&&!afterRotate.active&&afterRotate.canSave);assert.equal(afterRotate.preset,'original');
+ const reset=await responseJson(await req(a,action(saved,'original')));assert.equal(reset.preset,'original');assert.equal((await poll(a)).visual,null);
+ const ready=await responseJson(await req(a,action(reset,'large-contrast')));assert.equal(ready.preset,'large-contrast');
+ const before=await rows(db,'SELECT * FROM managed_obs_visual_presets ORDER BY site_id');
+ const existingEvent=await db.prepare("INSERT INTO chatbot_overlay_events(site_id,overlay_id,event_id,kind,occurred_at_ms,expires_at_ms) VALUES(?,'main','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','raid',?,?)").bind(a.site,Date.now()-1,Date.now()+30000).run();assert.equal(existingEvent.meta.changes,1);
+ const unchangedEvents=await rows(db,'SELECT * FROM chatbot_overlay_events');
+ await db.prepare("CREATE TRIGGER unexpected_obs_visual BEFORE UPDATE ON managed_obs_visual_presets BEGIN SELECT 1; END").run();
+ assert.equal((await req(a)).status,503);assert.equal((await req(a,action(ready,'compact-contrast'))).status,409);
+ const drift=await poll(a);assert.equal(drift.visual,null);assert.deepEqual(drift.settings,orig.settings);assert.equal(drift.events.length,1);assert.equal(drift.events[0].kind,"raid");
+ await db.prepare("DROP TRIGGER unexpected_obs_visual").run();
+ assert.deepEqual(await rows(db,'SELECT * FROM managed_obs_visual_presets ORDER BY site_id'),before);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_settings'),[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_overlay_events'),unchangedEvents);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });

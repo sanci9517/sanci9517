@@ -1,0 +1,36 @@
+/* Explicit, allowlisted alert presets only. No positioning, body, sound,
+   widget, token, hidden-state or default overlay style is overridden. */
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="compact-contrast"]:not([hidden]),
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="large-contrast"]:not([hidden]){
+ box-sizing:border-box;display:flex;align-items:center;width:max-content;max-width:min(440px,100%,calc(100vw - 32px));gap:14px;padding:18px 22px;background:#101018;border:3px solid var(--accent,#f38693);border-radius:16px;box-shadow:0 6px 24px #000b;color:#fff
+}
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="compact-contrast"] :is(#message,[data-visual-title]),
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="large-contrast"] :is(#message,[data-visual-title]){
+ font-size:clamp(23px,5.5vw,36px);line-height:1.15;font-weight:800;text-shadow:0 2px 6px #000;overflow-wrap:anywhere
+}
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="compact-contrast"] :is(#detail,#amount,[data-visual-detail],[data-visual-amount]),
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="large-contrast"] :is(#detail,#amount,[data-visual-detail],[data-visual-amount]){
+ font-size:clamp(19px,4.6vw,29px);line-height:1.2;font-weight:700;margin-top:6px;text-shadow:0 2px 4px #000;overflow-wrap:anywhere
+}
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="compact-contrast"] :is(#mark,[data-visual-mark]),
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="large-contrast"] :is(#mark,[data-visual-mark]){font-size:clamp(26px,5vw,40px);flex:none;color:var(--accent,#f38693)}
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="compact-contrast"] small,
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="large-contrast"] small{font-size:14px;letter-spacing:2px;color:#fff}
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="large-contrast"]:not([hidden]){gap:16px;padding:20px 24px}
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="large-contrast"] :is(#message,[data-visual-title]){font-size:clamp(24px,6.2vw,45px)}
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="large-contrast"] :is(#detail,#amount,[data-visual-detail],[data-visual-amount]){font-size:clamp(20px,5.2vw,34px)}
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset="large-contrast"] :is(#mark,[data-visual-mark]){font-size:clamp(28px,6vw,48px)}
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset] :is(#content,[data-visual-content]){min-width:0;overflow-wrap:anywhere}
+/* Cap only oversized opt-in labels visually; full text remains available to
+   the isolated accessible announcement. Do not unhide detail/amount. */
+:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset] :is(#detail:not([hidden]),[data-visual-detail]){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+@media(max-width:360px){:is(#alert,[data-managed-obs-visual-preview])[data-visual-preset]:not([hidden]){gap:10px;padding:12px 14px}}
+/* Private admin sample, never the live card, never initiates an event. */
+[data-managed-obs-visual-preview]{--accent:#f6cb78;background:linear-gradient(135deg,#17161bef,#331b24ed);border:2px solid var(--accent);border-radius:18px;display:flex;align-items:center;gap:12px;padding:14px 18px;max-width:100%;width:max-content;color:white;box-sizing:border-box;margin:10px 0;font:700 22px system-ui}
+[data-managed-obs-visual-preview] [data-visual-content]{min-width:0;overflow-wrap:anywhere}
+[data-managed-obs-visual-preview] :is(small,strong,[data-visual-detail],[data-visual-amount]){display:block}
+[data-managed-obs-visual-preview] small{font-size:12px;letter-spacing:3px;color:#dfcfd6}
+[data-managed-obs-visual-preview] [data-visual-title]{font-size:28px;line-height:1.2}
+[data-managed-obs-visual-preview] :is([data-visual-detail],[data-visual-amount]){font-size:19px;font-weight:550;margin-top:5px}
+[data-managed-obs-visual-preview] :is([data-visual-mark],[data-visual-amount]){color:var(--accent)}
+[data-managed-obs-visual-preview] [data-visual-mark]{font-size:40px;flex:none}

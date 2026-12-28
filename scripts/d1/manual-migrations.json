@@ -298,5 +298,10 @@
     "name": "0141_managed_raid_source_and_overlay.sql",
     "path": "scripts/pending/0141_managed_raid_source_and_overlay.sql",
     "sha256": "c1d7891b382599a304b3d7fd9111e7d7b2a853df1fe1625a196eff1d4951dff8"
+  },
+  {
+    "name": "0142_managed_obs_visual_presets.sql",
+    "path": "scripts/pending/0142_managed_obs_visual_presets.sql",
+    "sha256": "8fd6ebf3b6836441a74b879def6caf14d6506eda275b09b07bef5ef1655a17a5"
   }
 ]

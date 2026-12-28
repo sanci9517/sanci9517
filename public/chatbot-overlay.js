@@ -33,6 +33,14 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
 
   const integer = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
   const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  let visualTimer=0;
+  function clearVisual(){clearTimeout(visualTimer);visualTimer=0;delete alert.dataset.visualPreset;}
+  function updateVisual(value){
+    clearVisual();
+    if(!isRecord(value)||Object.keys(value).sort().join(",")!=="preset,validForMs"||!["compact-contrast","large-contrast"].includes(value.preset)||!integer(value.validForMs,1,20000))return;
+    alert.dataset.visualPreset=value.preset;
+    visualTimer=setTimeout(clearVisual,value.validForMs);
+  }
   function normalizeSettings(value) {
     if (!isRecord(value) || Object.keys(value).length !== 6 ||
         !["sound", "tts", "muted", "volume", "durationMs", "locale"].every(k => Object.hasOwn(value, k)) ||
@@ -385,6 +393,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
     const title=document.createElement("strong"),line=document.createElement("span");title.textContent=v.title;line.textContent=v.drawNumber+". húzás · "+v.eligibleCount+" jelentkező · "+v.remainingCount+" még nem kiválasztott";giveawayResult.append(title,line);giveawayResult.hidden=false;giveawayTimer=setTimeout(clearGiveawayResult,v.validForMs);
   }
   function stop() {
+    clearVisual();
     stopped = true; clearTimeout(pollTimer); queue.length = 0; finish();clearCommunity();clearPointDrop();clearQuiz();clearPoll();clearMediaOBS();clearTtsGrant();clearGiveawayResult();clearSubathon();
     if (audio) { try { void audio.close().catch(() => {}); } catch {} audio = null; }
   }
@@ -414,6 +423,7 @@ import {visitorMotionPolicy,siteMotionFactor,SITE_MOTION_POLICIES} from './edito
           if (!body || body.ok !== true || !Array.isArray(body.events)) throw Error("invalid");
           if (stopped) return;
           updateSettings(normalizeSettings(body.settings));updateMotion(body.motionPolicy);
+          if(Object.hasOwn(body,"visual"))updateVisual(body.visual);
           if(Object.hasOwn(body,"community"))renderCommunity(body.community);
           if(Object.hasOwn(body,"pointDrop"))renderPointDrop(body.pointDrop);
           if(Object.hasOwn(body,"quiz"))renderQuiz(body.quiz);

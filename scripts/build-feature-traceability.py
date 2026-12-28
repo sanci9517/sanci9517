@@ -740,6 +740,11 @@ EXACT_TESTS['OBS-006'] = ['tests/twitch-managed-bot-community-worker.test.mjs','
 PARTIAL['OBS'] = sorted(set(PARTIAL.get('OBS',[])+[8]))
 EXACT_SOURCES['OBS-008'] = ['src/routes/admin/managed-stream-readiness.ts','src/core/twitch-managed-provider-source-store.ts','src/core/managed-provider-overlay-alerts.ts','src/core/managed-obs-token.ts','src/core/twitch-managed-bot-command-activation.ts','src/core/twitch-managed-bot-timer-capability.ts','src/core/tenant-admin-boundary.ts','public/assets/admin-chatbot-stream-readiness.js']
 EXACT_TESTS['OBS-008'] = ['tests/twitch-managed-bot-community-worker.test.mjs','tests/browser/chatbot-subathon-clock.test.mjs','tests/web013-tenant-admin-stage.test.js']
+# OBS-005 private visual presets are a narrow source slice; real account
+# application, OBS and wider browser-source lifecycle remain distinct.
+PARTIAL['OBS'] = sorted(set(PARTIAL.get('OBS',[])+[5]))
+EXACT_SOURCES['OBS-005'] = ['src/core/managed-obs-visual.ts','src/routes/admin/managed-obs-visual.ts','src/core/chatbot-overlay.ts','src/core/managed-obs-settings.ts','src/core/managed-obs-token.ts','src/core/tenant-admin-boundary.ts','public/chatbot-overlay.html','public/chatbot-overlay.js','public/chatbot-overlay.css','public/assets/chatbot-overlay-visual.css','public/assets/admin-managed-obs-visual.js','scripts/pending/0142_managed_obs_visual_presets.sql']
+EXACT_TESTS['OBS-005'] = ['tests/chatbot-overlay.test.js','tests/twitch-managed-bot-community-worker.test.mjs','tests/browser/admin-managed-obs-settings.test.mjs','tests/browser/chatbot-overlay.test.js','tests/browser/creator-overlay-motion.test.mjs']
 # D-06 actual Chromium effective zoom and additional engine acceptance harness.
 add_editor_scope(['EDT-040','QA-005'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/core/lottie-vector-runtime.js'],
