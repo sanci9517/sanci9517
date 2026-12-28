@@ -1,4 +1,4 @@
-import {expandPrivateAdminReadyPack,validPrivateAdminReadyPack,PRIVATE_ADMIN_READY_LOGICAL_FLAGS,PRIVATE_ADMIN_READY_PACK_KEY,PRIVATE_ADMIN_READY_PACK_VALUE,PRIVATE_ADMIN_READY_PACK_V2_VALUE,PRIVATE_ADMIN_READY_V2_FLAGS,OBS_ADMIN_READY_FLAGS} from "../src/core/private-admin-ready-pack.mjs";
+import {expandPrivateAdminReadyPack,validPrivateAdminReadyPack,PRIVATE_ADMIN_READY_LOGICAL_FLAGS,PRIVATE_ADMIN_READY_PACK_KEY,PRIVATE_ADMIN_READY_PACK_VALUE,PRIVATE_ADMIN_READY_PACK_V2_VALUE,PRIVATE_ADMIN_READY_V2_FLAGS,OBS_ADMIN_READY_FLAGS,PRIVATE_ADMIN_READY_PACK_V3_VALUE,PRIVATE_ADMIN_READY_V3_FLAGS,MANAGED_PROVIDER_READY_FLAGS} from "../src/core/private-admin-ready-pack.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -36,7 +36,7 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
     const proof=JSON.parse(read("../scripts/d1/admin-only-stage-"+name.slice(0,4)+"-acceptance.json"));assert.ok(validAdminOnlyCommunityStageProof(name,proof));
     if(Object.hasOwn(config.vars,stageFlags[i])){assert.equal(config.vars[stageFlags[i]],"enabled");verifiedStageFlags.push(stageFlags[i]);}
   }
-  assert.deepEqual(Object.keys(config.vars).sort(), [...["COMMUNITY_CHAT_INGRESS_READY", "COMMUNITY_GIVEAWAYS_ENABLED", "COMMUNITY_PARTICIPATION_ENABLED", "COMMUNITY_RETENTION_ENABLED", "CREATOR_SIGNUP_LIMIT", "CREATOR_SIGNUP_ORIGIN", "CREATOR_TURNSTILE_KEY", "PLATFORM_OWNER_BINDING", "PLATFORM_OWNER_ORIGIN", "SITE_MEMBERSHIP_ENFORCEMENT", "SITE_SCOPED_SETTINGS_ENABLED", "TWITCH_AUTOMOD_REVIEW_ENABLED", "TWITCH_EVENTSUB_CORRELATION_READY", "TWITCH_EVENTSUB_DELIVERY_READY", "TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY", "TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY", "TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY", "TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE", "TWITCH_MANAGED_BOT_ENABLED", "TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY", "TWITCH_MANAGED_BOT_MAINTENANCE_READY", "TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_MUTATION_READY", "TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_READ_READY", "TWITCH_MANAGED_BOT_NAMED_COUNTER_READY", "TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY", "TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI", "TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL", "TWITCH_MANAGED_BOT_REGISTRATION_READY", "TWITCH_MANAGED_BOT_SCHEMA_READY", "TWITCH_MANAGED_BOT_STREAM_FLOW_READY", "TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY", "TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY", "TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY", "TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY", "TWITCH_MANAGED_BOT_USER_ID", "TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY", "TWITCH_PUBLIC_COUNTER_AUTO_REFRESH_READY", "TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY", "TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_OAUTH_READY", "TWITCH_TENANT_MANAGEMENT_PINNED_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_READ_READY", "TWITCH_TENANT_MANAGEMENT_WRITE_READY", "YOUTUBE_STUDIO_READY", "YOUTUBE_STUDIO_WRITE_READY", "YOUTUBE_TENANT_STUDIO_READY", "YOUTUBE_TENANT_STUDIO_WRITE_READY"],...verifiedStageFlags,...OBS_ADMIN_READY_FLAGS].sort());
+  assert.deepEqual(Object.keys(config.vars).sort(), [...["COMMUNITY_CHAT_INGRESS_READY", "COMMUNITY_GIVEAWAYS_ENABLED", "COMMUNITY_PARTICIPATION_ENABLED", "COMMUNITY_RETENTION_ENABLED", "CREATOR_SIGNUP_LIMIT", "CREATOR_SIGNUP_ORIGIN", "CREATOR_TURNSTILE_KEY", "PLATFORM_OWNER_BINDING", "PLATFORM_OWNER_ORIGIN", "SITE_MEMBERSHIP_ENFORCEMENT", "SITE_SCOPED_SETTINGS_ENABLED", "TWITCH_AUTOMOD_REVIEW_ENABLED", "TWITCH_EVENTSUB_CORRELATION_READY", "TWITCH_EVENTSUB_DELIVERY_READY", "TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY", "TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY", "TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY", "TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE", "TWITCH_MANAGED_BOT_ENABLED", "TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY", "TWITCH_MANAGED_BOT_MAINTENANCE_READY", "TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_MUTATION_READY", "TWITCH_MANAGED_BOT_NAMED_COUNTER_COMMAND_READ_READY", "TWITCH_MANAGED_BOT_NAMED_COUNTER_READY", "TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY", "TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI", "TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL", "TWITCH_MANAGED_BOT_REGISTRATION_READY", "TWITCH_MANAGED_BOT_SCHEMA_READY", "TWITCH_MANAGED_BOT_STREAM_FLOW_READY", "TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY", "TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY", "TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY", "TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY", "TWITCH_MANAGED_BOT_USER_ID", "TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY", "TWITCH_PUBLIC_COUNTER_AUTO_REFRESH_READY", "TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY", "TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_OAUTH_READY", "TWITCH_TENANT_MANAGEMENT_PINNED_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY", "TWITCH_TENANT_MANAGEMENT_READ_READY", "TWITCH_TENANT_MANAGEMENT_WRITE_READY", "YOUTUBE_STUDIO_READY", "YOUTUBE_STUDIO_WRITE_READY", "YOUTUBE_TENANT_STUDIO_READY", "YOUTUBE_TENANT_STUDIO_WRITE_READY"],...verifiedStageFlags,...OBS_ADMIN_READY_FLAGS,...MANAGED_PROVIDER_READY_FLAGS].sort());
   assert.equal(config.vars.CREATOR_SIGNUP_ORIGIN, config.vars.PLATFORM_OWNER_ORIGIN);
   assert.equal(config.vars.CREATOR_SIGNUP_LIMIT, "2");
   // Only the public widget sitekey may appear in client-facing configuration.
@@ -69,7 +69,14 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const manual = JSON.parse(read("../scripts/d1/manual-migrations.json"));
   const latestManualMigration = manual.at(-1)?.name.match(/^(\d{4})_/)?.[1];
   assert.ok(latestManualMigration, "the exact-hash manual migration ledger has a latest numbered migration");
-  assert.equal(latestManualMigration, [...adminOnlyCommunityStageNames.filter(n=>manual.some(e=>e.name===n))].at(-1)?.slice(0,4)??"0083");
+  assert.equal(latestManualMigration,"0140");
+  const sourceProof=JSON.parse(read("../scripts/d1/managed-provider-overlay-alerts-acceptance.json"));
+  assert.equal(sourceProof.objects.length,13);assert.equal(sourceProof.ledgerAfter,92);assert.equal(sourceProof.explicitPerSourceAlertConsent,true);
+  for(const name of ["0138_twitch_managed_provider_source_attempts.sql","0140_managed_provider_overlay_alerts.sql"]){
+    const path="scripts/pending/"+name,sha256=createHash("sha256").update(read("../"+path)).digest("hex");
+    assert.deepEqual(manual.find(e=>e.name===name),{name,path,sha256});assert.equal(sourceProof.migrationSha256[name],sha256);
+    assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(name));assert.ok(!JSON.parse(read("../scripts/d1/review-only-candidates.json")).some(e=>e.name===name));
+  }
   const mutationName="0083_chatbot_named_counter_command_effects.sql",mutationPath="scripts/pending/"+mutationName;
   assert.deepEqual(manual.find(e=>e.name===mutationName),{name:mutationName,path:mutationPath,sha256:createHash("sha256").update(read("../"+mutationPath)).digest("hex")});
   assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(mutationName));
@@ -174,11 +181,11 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
 
 test("private admin pack is exact, finite, conflict-safe and preserves other binding identities",()=>{
   const raw=JSON.parse(read("../wrangler.jsonc")).vars;
-  assert.equal(raw[PRIVATE_ADMIN_READY_PACK_KEY],PRIVATE_ADMIN_READY_PACK_V2_VALUE);
+  assert.equal(raw[PRIVATE_ADMIN_READY_PACK_KEY],PRIVATE_ADMIN_READY_PACK_V3_VALUE);
   assert.ok(validPrivateAdminReadyPack(raw));
-  assert.equal(Object.keys(raw).length, Object.keys(expandPrivateAdminReadyPack(raw)).length-9);
+  assert.equal(Object.keys(raw).length, Object.keys(expandPrivateAdminReadyPack(raw)).length-11);
   assert.equal(Object.keys(raw).length,52);
-  for(const key of PRIVATE_ADMIN_READY_V2_FLAGS) assert.ok(!Object.hasOwn(raw,key));
+  for(const key of PRIVATE_ADMIN_READY_V3_FLAGS) assert.ok(!Object.hasOwn(raw,key));
   const db={}, legacy={DB:db,TWITCH_MANAGED_BOT_NAMED_COUNTER_READY:"enabled"};
   assert.equal(expandPrivateAdminReadyPack(legacy),legacy);
   const env={DB:db,OTHER:"enabled",[PRIVATE_ADMIN_READY_PACK_KEY]:PRIVATE_ADMIN_READY_PACK_VALUE};
@@ -195,6 +202,13 @@ test("private admin pack is exact, finite, conflict-safe and preserves other bin
   for(const key of OBS_ADMIN_READY_FLAGS)assert.equal(validPrivateAdminReadyPack({...env,[key]:"enabled"}),false);
   assert.deepEqual(expandPrivateAdminReadyPack({...v2,TWITCH_MANAGED_BOT_OVERLAY_SETTINGS_READY:"enabled"}),{DB:db,OTHER:"enabled"});
   assert.equal(expanded2.TWITCH_MANAGED_BOT_OVERLAY_TEST_RECEIPT_READY,undefined);
+  for(const key of MANAGED_PROVIDER_READY_FLAGS){assert.equal(expanded2[key],undefined);assert.equal(expanded[key],undefined);}
+  const v3={...env,[PRIVATE_ADMIN_READY_PACK_KEY]:PRIVATE_ADMIN_READY_PACK_V3_VALUE},expanded3=expandPrivateAdminReadyPack(v3);
+  assert.deepEqual(Object.keys(expanded3).sort(),["DB","OTHER",...PRIVATE_ADMIN_READY_V3_FLAGS].sort());assert.equal(expanded3.DB,db);
+  for(const key of PRIVATE_ADMIN_READY_V3_FLAGS){assert.equal(expanded3[key],"enabled");assert.equal(validPrivateAdminReadyPack({...v3,[key]:"enabled"}),false);assert.deepEqual(expandPrivateAdminReadyPack({...v3,[key]:"enabled"}),{DB:db,OTHER:"enabled"});}
+  for(const key of ["TWITCH_MANAGED_BOT_OVERLAY_TEST_RECEIPT_READY","CREATOR_SUBATHON_CLOCK_READY","CREATOR_SUBATHON_EVENT_READY"])assert.equal(expanded3[key],undefined);
+  assert.deepEqual(MANAGED_PROVIDER_READY_FLAGS,["TWITCH_MANAGED_PROVIDER_SOURCE_READY","TWITCH_MANAGED_PROVIDER_OVERLAY_READY"]);
+  assert.deepEqual(PRIVATE_ADMIN_READY_V3_FLAGS,[...PRIVATE_ADMIN_READY_V2_FLAGS,...MANAGED_PROVIDER_READY_FLAGS]);
   const proof=JSON.parse(read("../scripts/d1/managed-obs-three-admin-acceptance.json"));
   assert.equal(createHash("sha256").update(read("../scripts/d1/managed-obs-three-admin-acceptance.json")).digest("hex"),"08e6fd9cbe48dabf19760aa34092512dacf690f2184eaf8ef7b63a62141287dc");
   assert.deepEqual(proof.activatedCapabilities,OBS_ADMIN_READY_FLAGS);assert.equal(proof.rowsWritten,0);assert.equal(proof.schemaTriggers,0);assert.equal(proof.readOnlyMetadata.receipt_objects,0);assert.equal(Object.keys(proof.schemaSha256).length,4);

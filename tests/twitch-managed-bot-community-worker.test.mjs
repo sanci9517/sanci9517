@@ -1,4 +1,4 @@
-import {PRIVATE_ADMIN_READY_PACK_VALUE,PRIVATE_ADMIN_READY_PACK_V2_VALUE} from '../src/core/private-admin-ready-pack.mjs';
+import {PRIVATE_ADMIN_READY_PACK_VALUE,PRIVATE_ADMIN_READY_PACK_V2_VALUE,PRIVATE_ADMIN_READY_PACK_V3_VALUE} from '../src/core/private-admin-ready-pack.mjs';
 import {createChatbotOverlayToken} from "../src/core/chatbot-overlay.ts";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -1185,7 +1185,7 @@ test('Managed live OBS alerts actual Worker: explicit per-source consent, all ma
   assert.equal(new URL(body.transport.callback).origin,tenant.origin);assert.equal(new URL(body.transport.callback).pathname,'/api/integrations/twitch/chatbot/managed-events/webhook');
   const row={id:'alert-'+tenant.suffix+'-'+body.type.replaceAll('.','-'),status:'webhook_callback_verification_pending',type:body.type,version:body.version,condition:body.condition,transport:{method:'webhook',callback:body.transport.callback}};
   posts.push([tenant.site,body.type]);sources.set(tenant.site+body.type,{row,secret:body.transport.secret});return Response.json({data:[row]},{status:202});
- },{TWITCH_MANAGED_PROVIDER_SOURCE_READY:'enabled',TWITCH_MANAGED_PROVIDER_OVERLAY_READY:'enabled',TWITCH_CHATBOT_EVENTSUB_SECRET:secret});
+ },{CREATOR_PRIVATE_ADMIN_READY_PACK:PRIVATE_ADMIN_READY_PACK_V3_VALUE,TWITCH_CHATBOT_EVENTSUB_SECRET:secret});
  t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await seed(db,candidates,false,scopes);const [a,b]=tenants;
  for(const n of ['0046_chatbot_provider_events','0049_chatbot_overlay_alerts','0051_chatbot_provider_redemptions','0053_chatbot_provider_aggregates','0138_twitch_managed_provider_source_attempts','0140_managed_provider_overlay_alerts'])await execute(db,migration(n));
  await execute(db,"CREATE TABLE IF NOT EXISTS site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,PRIMARY KEY(site_id,key));");

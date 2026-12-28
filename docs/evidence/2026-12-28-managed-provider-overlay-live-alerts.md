@@ -18,3 +18,9 @@ Read-only D1 preflight: ledger 90, 2 sites, one overlay token, one setting, 2 ev
 - Exact migration safety gate, types, Wrangler dry-run, canonical 396-source trace and master structural check PASS.
 - Two actual Chromium fixture tests, and two actual bundled Worker tests including legacy/subathon isolation and managed source→OBS HTTP readback: PASS on candidate and final configured bundle (2/2).
 - Current branch `v2/foundation`, verified starting SHA `86c436dc52fcab689895e9b0bb11397bf7c52a07`. Prior Worker version `3552cd4c-727e-42a5-995d-8221917d90ac` (rollback deployment); production release/CI/live asset readback not yet certified by this pre-release evidence. Do not treat this note as proof of deployment or natural events.
+
+## Free-tier activation pack follow-up
+
+Initial exact commit `1e7d1ff4bdff46fef2968032fb6e9c5a70c06da5` triggered automatic Cloudflare build `997c9f05-1f38-4036-8f69-0a990361cd84`. Build/typecheck and migration gate passed but deployment was rejected with Workers Free binding limit error 10055 (66 vs 64). Previous production continued at 100%; no source grants or migrations were repeated. Keep free plan: production prior settings are 52 text + 12 secrets; raw v3 config remains 52 text variables with only two new logical flags included in the exact versioned readiness pack. V1/V2 remain independently compatible and malformed/direct-conflict packs fail closed; the same migration proof gates both new capabilities. Corrected exact activation contract includes the verified schema and only these additional flags. 71 activation/migration tests PASS. Natural Twitch and real display acceptance still OPEN.
+
+Follow-up actual bundle: legacy managed source/subathon isolation, existing v2 OBS administration, v3 four-source signed event→overlay exact readback 3/3 PASS. Additional production readiness/schema/migration-chain 16/16 PASS, Wrangler dry-run/TypeScript/canonical checks PASS. No further D1 write.

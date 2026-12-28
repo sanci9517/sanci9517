@@ -808,13 +808,13 @@
     "tests/media-api.test.js": "8590babe9ce9fe58279d54f4194378e73924fc72af9b7c9d9c6107c95cbbd06d",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
     "tests/svg-sanitizer.test.js": "fb926268a504dd3af9d6b5f2c5a108a60059bada15593e47540466a84204b48e",
-    "tests/twitch-managed-bot-community-worker.test.mjs": "5bd3a2ff534fdcbb130820ed2a34e29cb04f6566232d4d7d14f385819bd3f637",
+    "tests/twitch-managed-bot-community-worker.test.mjs": "d0f62be5f508f697106d2aa21740aba55c6d040910d737df463788b8c40e48a0",
     "tests/twitch-viewer-oauth.test.js": "7ea930ed7fb970470d78fb3b7fa805298e5aef8049df5f643d3e2f9c090b76ff",
     "tests/twitch-viewer-session.test.js": "0cb0a40868b7bd4e1449aa28ad7c20ef611a22f92725a46f72ce693d5d3ed60e",
     "tests/twitch-viewer-web-redeem-wip.test.js": "d5a6bd1fbf6dffcd412c40bcdc22fd7ae1a40d67b871e52c9d4b62be0f0f577f",
-    "tests/web013-live-activation-contract.test.js": "19019bbbde079e160e2074d2e9a84aec9f537b4ddfaf585749ec32b469f4df28",
+    "tests/web013-live-activation-contract.test.js": "c4f9899518d4f2240ac0690dbb935ef882a274ee128d079789d70169b5f58909",
     "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138",
-    "wrangler.jsonc": "454e9cfceb4291ad2408ed75ec109d1d71b03ded1a80be9361cfb0c97bf1bab0"
+    "wrangler.jsonc": "0a8c5f4afc2363f9777eafdfa399e43ae4b58977c1f1a15ca9c7a0db9166bb5a"
   },
   "schema_version": 1,
   "kind": "source-traceability-not-acceptance",
