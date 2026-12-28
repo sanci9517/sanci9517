@@ -283,5 +283,15 @@
     "name": "0127_community_tts_profile_drafts.sql",
     "path": "scripts/pending/0127_community_tts_profile_drafts.sql",
     "sha256": "16bd57b1e017a0cdf2931879117e0d08368ebb9ee32f4694ecadb5c48402e98e"
+  },
+  {
+    "name": "0138_twitch_managed_provider_source_attempts.sql",
+    "path": "scripts/pending/0138_twitch_managed_provider_source_attempts.sql",
+    "sha256": "3991d1433520fc57fba381dcbc9a5812668e00bcf8f4d9f648e97fccc79b07c5"
+  },
+  {
+    "name": "0140_managed_provider_overlay_alerts.sql",
+    "path": "scripts/pending/0140_managed_provider_overlay_alerts.sql",
+    "sha256": "853232444982422c7e4c947daf75632fc67f9db9c80ba88a81b73aa6e71ac15d"
   }
 ]

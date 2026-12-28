@@ -1166,3 +1166,91 @@ test('three approved OBS admin capabilities packed v2 coexist with prior seven, 
  for(const table of ['chatbot_overlay_settings','chatbot_overlay_events','chatbot_overlay_event_details','chatbot_loyalty_ledger','twitch_managed_chatbot_command_receipts','community_quote_library','community_point_drop_drafts','community_quiz_draft_revisions','community_poll_draft_revisions','community_visual_choice_audit','community_tts_profile_drafts'])assert.deepEqual(await rows(db,'SELECT * FROM '+table),[],table);
  assert.deepEqual(outbound,[]);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });
+
+test('Managed live OBS alerts actual Worker: explicit per-source consent, all managed types, isolated dedup, no chat or points',{skip:!bundle,timeout:90000},async t=>{
+ const secret='managed_alert_fixture_root_123456789012345',sources=new Map(),posts=[];
+ const scopes=['channel:bot','moderator:read:followers','channel:read:subscriptions','bits:read'];
+ const types=['channel.follow','channel.subscribe','channel.subscription.gift','channel.cheer'];
+ const mf=worker(async req=>{
+  const u=new URL(req.url),auth=req.headers.get('Authorization');
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&req.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);assert(tenant);
+   return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes,expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&req.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  assert.equal(u.origin,'https://api.twitch.tv');assert.equal(u.pathname,'/helix/eventsub/subscriptions');assert.equal(auth,'Bearer app_access');assert.equal(req.method,'POST');
+  const body=await req.json(),tenant=tenants.find(t=>t.channel===body.condition.broadcaster_user_id);assert(tenant);assert(types.includes(body.type));
+  assert.equal(body.version,body.type==='channel.follow'?'2':'1');assert.deepEqual(body.condition,body.type==='channel.follow'?{broadcaster_user_id:tenant.channel,moderator_user_id:tenant.channel}:{broadcaster_user_id:tenant.channel});
+  assert.equal(new URL(body.transport.callback).origin,tenant.origin);assert.equal(new URL(body.transport.callback).pathname,'/api/integrations/twitch/chatbot/managed-events/webhook');
+  const row={id:'alert-'+tenant.suffix+'-'+body.type.replaceAll('.','-'),status:'webhook_callback_verification_pending',type:body.type,version:body.version,condition:body.condition,transport:{method:'webhook',callback:body.transport.callback}};
+  posts.push([tenant.site,body.type]);sources.set(tenant.site+body.type,{row,secret:body.transport.secret});return Response.json({data:[row]},{status:202});
+ },{TWITCH_MANAGED_PROVIDER_SOURCE_READY:'enabled',TWITCH_MANAGED_PROVIDER_OVERLAY_READY:'enabled',TWITCH_CHATBOT_EVENTSUB_SECRET:secret});
+ t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await seed(db,candidates,false,scopes);const [a,b]=tenants;
+ for(const n of ['0046_chatbot_provider_events','0049_chatbot_overlay_alerts','0051_chatbot_provider_redemptions','0053_chatbot_provider_aggregates','0138_twitch_managed_provider_source_attempts','0140_managed_provider_overlay_alerts'])await execute(db,migration(n));
+ await execute(db,"CREATE TABLE IF NOT EXISTS site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,PRIMARY KEY(site_id,key));");
+ const tokens=new Map();for(const tenant of tenants){const tk=await createChatbotOverlayToken();tokens.set(tenant.site,tk.token);await db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?)").bind(tenant.site,tk.tokenHash,tk.expiresAtMs).run();}
+ const req=(tenant,type,body,options={})=>mf.dispatchFetch(tenant.origin+'/api/admin/chatbot/managed-provider-source?type='+type,{method:body===undefined?'GET':'POST',headers:{Cookie:'sanci9517_session='+(options.token??tenant.token),...(body===undefined?{}:{Origin:options.origin??tenant.origin,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'manual'});
+ const action=(type,context,action)=>({confirm:true,context,type,action});
+ const signedEvent=async(tenant,type,kind='notification',delivery='identical-delivery',extra={},options={})=>{
+  const item=sources.get(tenant.site+type);assert(item);
+  const stamp=new Date(options.at??Date.now()).toISOString(),subscription={...item.row,status:kind==='webhook_callback_verification'?'webhook_callback_verification_pending':kind==='revocation'?'authorization_revoked':'enabled'};
+  const event={broadcaster_user_id:tenant.channel,user_id:'900',user_name:'Fixture viewer',followed_at:stamp,is_gift:false,is_anonymous:false,bits:50,total:3,...extra};
+  const body=kind==='webhook_callback_verification'?{subscription,challenge:'challenge'}:kind==='revocation'?{subscription}:{subscription,event};
+  const raw=JSON.stringify(body),sig=createHmac('sha256',options.wrong?'invalid-secret':item.secret).update(delivery+stamp+raw).digest('hex');
+  return mf.dispatchFetch(item.row.transport.callback.replace(tenant.origin,options.origin??tenant.origin),{method:'POST',headers:{'Twitch-Eventsub-Message-Id':delivery,'Twitch-Eventsub-Message-Timestamp':stamp,'Twitch-Eventsub-Message-Signature':'sha256='+sig,'Twitch-Eventsub-Message-Type':kind,'Twitch-Eventsub-Subscription-Type':type,'Twitch-Eventsub-Subscription-Version':item.row.version,'Content-Type':'application/json'},body:raw,redirect:'manual'});
+ };
+ const obs=async(tenant,token=tokens.get(tenant.site),status=200)=>responseJson(await mf.dispatchFetch(tenant.origin+'/api/public/chatbot-overlay',{headers:{Authorization:'Bearer '+token}}),status);
+ const activateSource=async(tenant,type)=>{
+  const initial=await responseJson(await req(tenant,type));assert(initial.available);assert(initial.alert&&!initial.alert.active&&!initial.alert.canEnable);
+  assert.deepEqual(await responseJson(await req(tenant,type,action(type,initial.context,'create'))),{code:'accepted',state:'submitted'});
+  const challenge=await signedEvent(tenant,type,'webhook_callback_verification','challenge-'+tenant.suffix+'-'+type.replaceAll('.','-'));assert.equal(challenge.status,200);assert.equal(await challenge.text(),'challenge');
+  sources.get(tenant.site+type).row.status='enabled';
+  const after=await responseJson(await req(tenant,type));assert(after.active&&after.alert.canEnable&&!after.alert.active);return after;
+ };
+ const followA=await activateSource(a,types[0]),followB=await activateSource(b,types[0]);
+ assert.equal((await signedEvent(a,types[0],'notification','before-consent')).status,204);
+ assert.equal((await obs(a)).events.length,0);
+ assert.equal((await req(a,types[0],action(types[0],followB.alert.context,'alert-enable'))).status,503);
+ assert.equal((await req(a,types[0],action(types[0],followA.alert.context,'alert-enable'),{origin:b.origin})).status,403);
+ assert.equal((await req(a,types[0],{...action(types[0],followA.alert.context,'alert-enable'),confirm:false})).status,400);
+ assert.deepEqual(await responseJson(await req(a,types[0],action(types[0],followA.alert.context,'alert-enable'))),{code:'accepted',alertActive:true});
+ assert.equal((await req(a,types[0],action(types[0],followA.alert.context,'alert-enable'))).status,503);
+ assert.equal((await signedEvent(a,types[0],'notification','bad',{}, {wrong:true})).status,403);
+ assert.equal((await signedEvent(a,types[0],'notification','cross',{}, {origin:b.origin})).status,403);
+ assert.equal((await signedEvent(a,types[0],'notification','identical-delivery')).status,204);
+ assert.equal((await signedEvent(a,types[0],'notification','identical-delivery')).status,204);
+ assert.equal((await signedEvent(b,types[0],'notification','identical-delivery')).status,204);
+ let events=(await obs(a)).events;assert.equal(events.length,1);assert.equal(events[0].kind,'follow');assert.deepEqual(events[0].details,{text:'Fixture viewer'});assert.equal((await obs(b)).events.length,0);
+ assert.deepEqual(await responseJson(await req(b,types[0],action(types[0],followB.alert.context,'alert-enable'))),{code:'accepted',alertActive:true});
+ assert.equal((await signedEvent(b,types[0],'notification','identical-delivery')).status,204);
+ assert.equal((await obs(b)).events.length,1);assert.equal((await obs(a)).events.length,1);assert.equal((await obs(a,tokens.get(b.site),404)).ok,false);
+ for(const type of types.slice(1)){
+  const s=await activateSource(a,type);
+  assert.deepEqual(await responseJson(await req(a,type,action(type,s.alert.context,'alert-enable'))),{code:'accepted',alertActive:true});
+  assert.equal((await signedEvent(a,type,'notification','live-'+type.replaceAll('.','-'))).status,204);
+ }
+ assert.equal((await signedEvent(a,types[1],'notification','gift-recipient',{is_gift:true})).status,204);
+ assert.equal((await signedEvent(a,types[3],'notification','anon-cheer',{is_anonymous:true,user_id:null,user_name:null,bits:7})).status,204);
+ events=(await obs(a)).events;assert.equal(events.length,5);assert.equal(events.filter(x=>x.kind==='sub').length,2);
+ assert(events.some(x=>x.kind==='sub'&&x.details?.amount===3));
+ assert(events.some(x=>x.kind==='cheer'&&x.details?.amount===50&&x.details?.text==='Fixture viewer'));
+ assert(events.some(x=>x.kind==='cheer'&&x.details?.amount===7&&x.details?.text===undefined));
+ const current=await responseJson(await req(a,types[0]));
+ assert.deepEqual(await responseJson(await req(a,types[0],action(types[0],current.alert.context,'alert-disable'))),{code:'accepted',alertActive:false});
+ assert.equal((await signedEvent(a,types[0],'notification','after-disable')).status,204);
+ await db.prepare("UPDATE chatbot_overlay_tokens SET enabled=0 WHERE site_id=?").bind(b.site).run();
+ assert.equal((await signedEvent(b,types[0],'notification','after-token-revoke')).status,204);
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-a'").bind(a.site).run();
+ assert.equal((await signedEvent(a,types[3],'notification','after-role-revoke')).status,403);
+ await db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id=? AND user_id='admin-a'").bind(a.site).run();
+ assert.equal((await signedEvent(a,types[3],'revocation','source-revocation')).status,204);
+ assert.equal((await signedEvent(a,types[3],'notification','after-revocation')).status,403);
+ assert.equal((await obs(a)).events.length,5);
+ assert.equal((await rows(db,'SELECT * FROM managed_provider_overlay_receipts')).length,6);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_provider_event_receipts'),[]);
+ assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_receipts'),[]);
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger'),[]);
+ assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
+ assert.equal(posts.length,5);
+});

@@ -242,6 +242,10 @@ export async function managedProviderSourceWebhook(request:Request,env:Env,site:
    return result.kind==="challenge"?new Response(result.challenge,{status:200,headers:{...headers,"Content-Type":"text/plain; charset=utf-8"}}):reject(204);
   }
   if(!await managedProviderSourceRuntimeAllowed(env,site,proof.type,proof.callback,proof.providerSubscriptionId,now))return reject(403);
+  if(env.TWITCH_MANAGED_PROVIDER_OVERLAY_READY==="enabled"){
+   const {emitManagedProviderOverlayAlert}=await import("./managed-provider-overlay-alerts");
+   await emitManagedProviderOverlayAlert(env,site,evt,now);
+  }
   // Current rule's independent provider/clock/actor/host/receipt fences
   // remain mandatory. No legacy flow, chat, award, payment or registration.
   if(env.CREATOR_SUBATHON_EVENT_READY==="enabled"){

@@ -13,6 +13,7 @@
  * https://dev.twitch.tv/docs/eventsub/handling-webhook-events/
  */
 import type { Env } from "../types/env";
+import {normalizeChatbotOverlayDetails,type ChatbotOverlayDetails} from "./chatbot-overlay";
 import {SUBATHON_EVENT_SCOPE,validSubathonEventFacts,type SubathonEventFacts,type SubathonEventType} from "./community-subathon-event-policy";
 import {MANAGED_PROVIDER_SOURCE_CALLBACK_PATH,isManagedProviderSourceCallbackUrl} from "./twitch-managed-provider-source-model";
 import {getValidTwitchAccessToken} from "./twitch-oauth";
@@ -74,7 +75,7 @@ type AggregateEvent={occurrenceId:string;amount:number;level:number|null};
 type Envelope={deliveryId:string;occurredAtMs:number;fingerprint:string;type:ProviderEventType;providerSubscriptionId:string;broadcasterId:string;callback:string}&({kind:"challenge";challenge:string}|{kind:"revocation"}|{kind:"event";variables:Vars;nativeRedemption?:Readonly<NativeRedemption>;aggregateEvent?:Readonly<AggregateEvent>;powerEvent?:PowerEventProjection;adBreak?:AdBreakProjection;shoutout?:ShoutoutProjection;hypeProgress?:HypeProgressProjection;goal?:GoalProjection});
 const trusted=new WeakSet<Envelope>();
 // Internal source-creation callback proof; never accept a structural copy.
-type VerifiedManagedSourceCallback=Readonly<{siteId:string;generation:string;type:SubathonEventType;kind:"challenge"|"revocation"|"event";providerSubscriptionId:string;broadcasterId:string;callback:string;deliveryId:string;occurredAtMs:number;challenge?:string}>;
+type VerifiedManagedSourceCallback=Readonly<{siteId:string;generation:string;type:SubathonEventType;kind:"challenge"|"revocation"|"event";providerSubscriptionId:string;broadcasterId:string;callback:string;deliveryId:string;occurredAtMs:number;challenge?:string;alert?:Readonly<ChatbotOverlayDetails>}>;
 const managedSourceCallbackProofs=new WeakMap<Envelope,{root:string;proof:VerifiedManagedSourceCallback}>();
 export function readVerifiedManagedSourceCallback(env:Env,siteId:string,evt:unknown):VerifiedManagedSourceCallback|null{
  if(env.TWITCH_MANAGED_PROVIDER_SOURCE_READY!=="enabled"||!evt||typeof evt!=="object"||!trusted.has(evt as Envelope))return null;
@@ -499,7 +500,19 @@ export async function verifyChatbotProviderEvent(request:Request,env:Env,siteId:
  }
  if(envelope.kind==="event")await rememberSubathonEventFacts(env,siteId,generation,envelope,rec(body.event),verifiedRoot);
  if(managed&&env.TWITCH_MANAGED_PROVIDER_SOURCE_READY==="enabled"&&verifiedRoot&&verifiedRoot===providerRoot(env)&&Object.hasOwn(SUBATHON_EVENT_SCOPE,type)){
-  managedSourceCallbackProofs.set(envelope,{root:verifiedRoot,proof:Object.freeze({siteId,generation,type:type as SubathonEventType,kind:envelope.kind,providerSubscriptionId:envelope.providerSubscriptionId,broadcasterId:envelope.broadcasterId,callback:envelope.callback,deliveryId:envelope.deliveryId,occurredAtMs:envelope.occurredAtMs,...(envelope.kind==="challenge"?{challenge:envelope.challenge}:{})})});
+  const alert=(()=>{if(env.TWITCH_MANAGED_PROVIDER_OVERLAY_READY!=="enabled"||envelope.kind!=="event")return null;
+   const bodyEvent=rec(body.event);
+   if(type==="channel.subscribe"&&bodyEvent.is_gift!==false)return null;
+   const name=envelope.variables["user.display_name"],amount=envelope.variables["event.amount"];
+   const user=typeof name==="string"?normalizeChatbotOverlayDetails({text:name})?.text:undefined;
+   if(type==="channel.follow"||type==="channel.subscribe")return Object.freeze(user?{text:user}:{});
+   if(type==="channel.cheer"||type==="channel.subscription.gift"){
+    if(typeof amount!=="number"||!Number.isSafeInteger(amount)||amount<1||amount>1_000_000_000)return null;
+    return Object.freeze(type==="channel.subscription.gift"?{text:"Ajándék feliratkozás",amount}:{...(user?{text:user}:{}),amount});
+   }
+   return null;
+  })();
+  managedSourceCallbackProofs.set(envelope,{root:verifiedRoot,proof:Object.freeze({siteId,generation,type:type as SubathonEventType,kind:envelope.kind,providerSubscriptionId:envelope.providerSubscriptionId,broadcasterId:envelope.broadcasterId,callback:envelope.callback,deliveryId:envelope.deliveryId,occurredAtMs:envelope.occurredAtMs,...(envelope.kind==="challenge"?{challenge:envelope.challenge}:{}),...(alert?{alert}:{})})});
  }
 
  trusted.add(envelope);return Object.freeze(envelope);

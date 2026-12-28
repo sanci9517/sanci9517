@@ -135,3 +135,31 @@ test('managed source mobile explicit create, inventory and cleanup preview, two 
  await b.p.locator('[data-create]').click();b.fail();await b.p.locator('[data-confirm]').click();await b.p.getByText(/eredménye nem igazolható/u).waitFor();assert.deepEqual(b.calls,[['GET','channel.follow'],['GET','channel.cheer'],['POST','channel.cheer']]);assert.equal(await b.p.locator('[data-create]').isDisabled(),true);
  for(const f of [a,b,d]){assert.equal(await f.page.locator('[data-subathon-event]').textContent(),'Clock rule unchanged');assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
 });
+
+test('managed OBS live-alert no-code panel requires exact source and explicit per-alert consent, stale and peer states isolated',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});t.after(()=>browser.close());
+ const code=await readFile(new URL('../../public/assets/admin-managed-provider-source.js',import.meta.url),'utf8');
+ async function fixture(tenant,width){
+  const page=await browser.newPage({viewport:{width,height:812},reducedMotion:'reduce'}),calls=[],enabled=new Map();
+  await page.route('https://'+tenant+'.test/**',async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.pathname==='/admin/chatbot')return route.fulfill({contentType:'text/html',body:'<main><section data-subathon-event>Clock rule unchanged</section></main><style>'+css+'</style>'});
+   if(u.pathname!=='/api/admin/chatbot/managed-provider-source')return route.fulfill({status:404});
+   const type=u.searchParams.get('type'),active=enabled.get(type)??false,key=tenant==='a'?'c':'d',context=key.repeat(63)+(active?'1':'0');
+   calls.push([req.method(),type]);
+   if(req.method()==='GET')return route.fulfill({json:{code:'ok',type,context:tenant.repeat(64),available:false,state:'matched',canReconcile:false,canDelete:true,active:true,alert:{context,active,canEnable:!active,canDisable:active}}});
+   const b=req.postDataJSON();assert.equal(b.context,context);assert.equal(b.type,type);assert.equal(b.confirm,true);assert.ok(['alert-enable','alert-disable'].includes(b.action));
+   const next=b.action==='alert-enable';enabled.set(type,next);return route.fulfill({json:{code:'accepted',alertActive:next}});
+  });
+  await page.goto('https://'+tenant+'.test/admin/chatbot');await page.addScriptTag({content:code});const p=page.locator('[data-managed-provider-source]');await p.locator('summary').click();return {page,p,calls,enabled};
+ }
+ const a=await fixture('a',375),b=await fixture('b',1024);assert.deepEqual(a.calls,[]);assert.equal(await a.p.locator('[data-alert]').isVisible(),false);
+ await a.p.locator('[data-load]').click();await a.p.getByText('Ellenőrzött saját eseménykapcsolat.').waitFor();
+ await a.p.locator('[data-alert-enable]').click();assert.equal(a.calls.length,1);await a.p.locator('[data-type]').selectOption('channel.cheer');assert.equal(await a.p.locator('[data-confirm]').isVisible(),false);
+ await a.p.locator('[data-load]').click();await a.p.getByText('Ellenőrzött saját eseménykapcsolat.').waitFor();await a.p.locator('[data-alert-enable]').click();await a.p.locator('[data-confirm]').click();
+ await a.p.getByText(/Az OBS-értesítés bekapcsolva/u).waitFor();assert.equal(a.enabled.get('channel.cheer'),true);assert.deepEqual(b.calls,[]);
+ await a.p.locator('[data-load]').click();await a.p.getByText('A saját OBS-értesítés aktív.').waitFor();await a.p.locator('[data-alert-disable]').click();await a.p.locator('[data-confirm]').click();
+ await a.p.getByText(/Az OBS-értesítés kikapcsolva/u).waitFor();assert.equal(a.enabled.get('channel.cheer'),false);
+ await b.p.locator('[data-load]').click();await b.p.getByText('Ellenőrzött saját eseménykapcsolat.').waitFor();assert.equal(await b.p.locator('[data-alert-enable]').isDisabled(),false);assert.equal(await b.p.locator('[data-alert-disable]').isDisabled(),true);
+ for(const f of [a,b]){assert.equal(await f.page.locator('[data-subathon-event]').textContent(),'Clock rule unchanged');assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
+});

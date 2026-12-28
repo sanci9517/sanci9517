@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "stage": "managed-provider-four-live-obs-alerts",
+  "approval": "owner-confirmed-four-sources-existing-grants",
+  "verifiedSource": "86c436dc52fcab689895e9b0bb11397bf7c52a07",
+  "checkedAt": "2026-12-28T18:21:05.831Z",
+  "migrationSha256": {
+    "0138_twitch_managed_provider_source_attempts.sql": "3991d1433520fc57fba381dcbc9a5812668e00bcf8f4d9f648e97fccc79b07c5",
+    "0140_managed_provider_overlay_alerts.sql": "853232444982422c7e4c947daf75632fc67f9db9c80ba88a81b73aa6e71ac15d"
+  },
+  "objects": [
+    {
+      "name": "managed_provider_overlay_grants",
+      "sha256": "a4e3abfa18b52ba4323c20c73ef0a372eaa37fb7881f2c4a921c8b2cc353922c"
+    },
+    {
+      "name": "managed_provider_overlay_receipt_site_time",
+      "sha256": "831ec28ef80d8d48453c1a00551d0f237f2073a1fe24ce10522e88c7adc63322"
+    },
+    {
+      "name": "managed_provider_overlay_receipt_time",
+      "sha256": "dff267d0c8a8a17924f0bc12a0122cd593513ebca2ef2c33557805c7cad9f040"
+    },
+    {
+      "name": "managed_provider_overlay_receipts",
+      "sha256": "526ba9decb6140832b06dab8d5a421bcc90d0e25034a93c8d90949f600c20c8d"
+    },
+    {
+      "name": "twitch_managed_provider_source_attempts",
+      "sha256": "e26ad3eb04dc410b78c817a7d8fe72bf5f0d12ed2a03ae78a23dcaeff53bcedb"
+    },
+    {
+      "name": "twitch_managed_provider_source_current",
+      "sha256": "fa27adcd44a14e061df793ea01f3ab1ff4c7febd8d3dc4e180a4198823747fca"
+    },
+    {
+      "name": "twitch_managed_provider_source_disable",
+      "sha256": "45680063f37bcc5ae36efc740b7d6ec3c9d62e492d3745556ba41a313d91d765"
+    },
+    {
+      "name": "twitch_managed_provider_source_global_time",
+      "sha256": "8b6636e6b109623a6f055089b86c3d76ad51fde587e54f847da886ad1d3fa41a"
+    },
+    {
+      "name": "twitch_managed_provider_source_immutable_delete",
+      "sha256": "e5128e5425b0d52cf97b5f184fe8c329b5fe308de817030fdc56234f3e77e265"
+    },
+    {
+      "name": "twitch_managed_provider_source_insert_guard",
+      "sha256": "58fc6e88e2dcbeaed85f001722ac576f7f7dc2718da892cace4e2f94388ccf00"
+    },
+    {
+      "name": "twitch_managed_provider_source_publish",
+      "sha256": "3821b51a4509d9212cfc15264dd6d95cc760cc2b7bbdfb1a5278506ff690955a"
+    },
+    {
+      "name": "twitch_managed_provider_source_site_time",
+      "sha256": "dc44b7c192ebdfbb5ed6464f58963ba615768097690d75d420d943b0bc2abbb9"
+    },
+    {
+      "name": "twitch_managed_provider_source_update_guard",
+      "sha256": "418fc643ee8e69a5f4a901a8875edc011808a8ca9953f9079bcdb2a3aa5cc506"
+    }
+  ],
+  "ledgerBefore": 90,
+  "ledgerAfter": 92,
+  "ledgerIds": [
+    91,
+    92
+  ],
+  "newRowsAtReadback": 0,
+  "existingDataUnchanged": true,
+  "recoveryPointVerified": true,
+  "localWorkerAndBrowserAcceptance": "pass",
+  "nativeEventTypes": [
+    "channel.follow",
+    "channel.subscribe",
+    "channel.subscription.gift",
+    "channel.cheer"
+  ],
+  "explicitPerSourceAlertConsent": true,
+  "actualProviderAcceptance": "open",
+  "actualNaturalEventAcceptance": "open",
+  "newServiceCost": 0
+}
