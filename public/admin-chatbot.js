@@ -683,7 +683,7 @@ import("/admin-chatbot-arguments.js?v=15-portable-v4").then(m=>{if(typeof m.moun
  document.addEventListener("chatbot-status",()=>{if(suspended)return;auth=true;ui?.invalidate();starterSync();});
  document.addEventListener("chatbot-workspace-invalidated",()=>{auth=false;ui?.invalidate("A munkaterület nem igazolható.");starterSync();});
  window.addEventListener("pagehide",()=>{suspended=true;auth=false;ui?.invalidate("A munkaterület újbóli ellenőrzése szükséges.");starterSync();});
- import("/admin-chatbot-presets.js?v=2").then(m=>{ui=m.mountTwitchStarter(document,{context,apply:setDraft,notify:notice});starterSync();}).catch(()=>{$("twitch-starter-status").textContent="Az alapcsomag nem érhető el.";});
+ import("/admin-chatbot-presets.js?v=3-catalogue").then(m=>{ui=m.mountTwitchStarter(document,{context,apply:setDraft,notify:notice});starterSync();}).catch(()=>{$("twitch-starter-status").textContent="Az alapcsomag nem érhető el.";});
 })();
 // Local community queue authoring. Target discovery is explicit and read-only.
 (()=>{

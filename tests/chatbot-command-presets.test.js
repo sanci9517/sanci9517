@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {previewTwitchStarter} from '../public/admin-chatbot-presets.js';
-import {compileDraft,syntheticIdentity,emptyDraft} from '../src/core/chatbot-workspace.ts';
+import {compileDraft,syntheticIdentity,emptyDraft,simulateDraft} from '../src/core/chatbot-workspace.ts';
 import {managedCommandSupported} from '../src/core/twitch-managed-bot-command-activation.ts';
 const raw=()=>structuredClone(emptyDraft);
 test('INT-011 Twitch starter factory: compiler-safe disabled copies, cross-tenant collision and exact verified variables',()=>{
@@ -23,4 +23,22 @@ test('INT-011 starter factory validates both alias and command collisions and bo
  const duplicate={...raw(),commands:[{id:'same',trigger:'alpha',aliases:['ALPHA'],template:'old'}]};assert.equal(previewTwitchStarter(duplicate).ok,false);
  assert.equal(previewTwitchStarter({...raw(),prefix:['!']}).ok,false);assert.equal(previewTwitchStarter({...raw(),oversized:'x'.repeat(65520)}).ready,0);
  for(const name of ['social','kozosseg']){const p=previewTwitchStarter({...raw(),commands:[{id:'other',trigger:name,template:'own'}]});assert.equal(p.ready,4);assert.match(p.rows[2].reason,/Ütköző/);}
+});
+
+test('BR02/03 full translated starter catalogue: all 25 templates compile and simulate; exact advanced search and isolation',()=>{
+ for(const locale of ['hu','en']){
+  const initial=raw(),p=previewTwitchStarter(initial,{pack:'all',locale});assert.equal(p.rows.length,25);assert.equal(p.ready,25);assert.equal(initial.commands.length,0);
+  const commands=p.rows.map(r=>r.command);assert.ok(commands.every(c=>!c.enabled&&!c.publicListed&&c.pointsCost===0&&c.actionRef===null&&c.locale===locale));
+  const draft={...initial,commands:commands.map(c=>({...c,enabled:true}))};
+  const result=compileDraft(draft,syntheticIdentity('catalogue-'+locale),1);assert.ok(result.ok,JSON.stringify(result));assert.ok(result.draft.commands.every(c=>managedCommandSupported(c)));
+  for(const {command,example} of p.rows){const input='!'+command.trigger+(example?' '+example.trim():''),sim=simulateDraft(draft,'catalogue-'+locale,1,input,[], 'live',Date.UTC(2026,11,28));assert.equal(sim.command?.status,'ready',input+JSON.stringify(sim));assert.ok(sim.command.intent.message.length>0);}
+  for(const [text,live] of [['!game','offline'],['!title','unknown'],['!divide 10 0','live'],['!rng 100 1','live'],['!choose only-one','live'],['!countdown invalid','live']])assert.notEqual(simulateDraft(draft,'catalogue-'+locale,1,text,[],live,Date.UTC(2026,11,28)).command?.status,'ready',text);
+  assert.equal(previewTwitchStarter(result.draft,{pack:'all',locale}).ready,0);
+ }
+ assert.equal(previewTwitchStarter(raw(),{pack:'tools',locale:'hu',query:'kerekites'}).rows[0].command.trigger,'round');
+ assert.equal(previewTwitchStarter(raw(),{pack:'games',locale:'en',query:'random choice'}).rows[0].command.trigger,'choose');
+ assert.equal(previewTwitchStarter(raw(),{pack:'stream',query:'divide'}).rows.length,0);
+ for(const options of [{pack:'unknown'},{locale:'de'},{query:'a'.repeat(81)},{query:'a\u0000'},{extra:true}])assert.equal(previewTwitchStarter(raw(),options).ok,false);
+ const occupied={...raw(),commands:[{id:'a',trigger:'title other',aliases:[],template:'PRIVATE TENANT'},{id:'b',trigger:'other',aliases:['KOCKA'],template:'PRIVATE TENANT'}]};const p=previewTwitchStarter(occupied,{pack:'all'});assert.equal(p.ready,23);assert.equal(p.rows.find(r=>r.command.trigger==='title').ready,false);assert.equal(p.rows.find(r=>r.command.trigger==='dice').ready,false);assert.doesNotMatch(JSON.stringify(p),/PRIVATE TENANT/);
+ const capped={...raw(),commands:Array.from({length:199},(_,i)=>({id:'c'+i,trigger:'c'+i,template:'old'}))};assert.equal(previewTwitchStarter(capped,{pack:'all'}).ready,1);
 });

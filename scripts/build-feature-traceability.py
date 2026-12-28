@@ -797,6 +797,10 @@ EXACT_TESTS['INT-013'] = list(dict.fromkeys(EXACT_TESTS['INT-013'] + ['tests/you
 EXACT_SOURCES['RES-013'] = SOURCES['RES'] + ['src/routes/auth/creator-workspace.ts','src/routes/auth/creator-editor.ts','src/core/domain/contracts.ts','public/editor-v2/core/font-registry.js','public/editor-v2/app.js','public/assets/page-renderer.js','scripts/pending/0079_media_font_face_descriptors.sql','scripts/d1/manual-migrations.json','scripts/web013-migration-safety-gate.mjs']
 EXACT_TESTS['RES-013'] = ['tests/browser/creator-font-lifecycle.test.mjs','tests/browser/media-worker-storage.test.mjs','tests/media-api.test.js','tests/media-font-face-migration.test.js','tests/web013-live-activation-contract.test.js','tests/browser/editor-font-asset-picker.test.js','tests/browser/admin-media-library.test.js','tests/editor-public-asset-cache-bust.test.js']
 
+# BR-02/03/18 bilingual starter catalogue, reviewed source and tests only.
+EXACT_SOURCES['INT-011'] = list(dict.fromkeys(EXACT_SOURCES['INT-011'] + ['public/admin-chatbot-presets.js']))
+EXACT_TESTS['INT-011'] = list(dict.fromkeys(EXACT_TESTS['INT-011'] + ['tests/chatbot-command-presets.test.js','tests/browser/chatbot-managed-tenant-automation-ui.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs']))
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}
