@@ -860,6 +860,14 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-008','AUT-009']:
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _community_review))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _community_review_tests))
 
+# 49.7.A E/P1.2: shared typed bot timer local authoring and exact compiler schedule preview.
+PARTIAL['AUT'] = sorted(set(PARTIAL.get('AUT',[])+[5]))
+_timer_authoring = ['public/admin-chatbot-timer-authoring.js','public/admin-chatbot.css','public/admin-chatbot.html','public/admin-chatbot.js','public/admin-tenant-chatbot.html','public/assets/admin-tenant-chatbot.js','public/assets/admin-chatbot-timer-preview.js','src/core/tenant-admin-boundary.ts','src/core/chatbot-timers.ts','src/routes/admin/chatbot.ts']
+_timer_authoring_tests = ['tests/chatbot-timer-authoring.test.js','tests/chatbot-timers.test.js','tests/browser/admin-chatbot.test.js','tests/browser/chatbot-studio-timer-library.test.mjs','tests/browser/chatbot-studio-timer-agenda.test.mjs','tests/browser/chatbot-timer-schedule-preview.test.js','tests/twitch-managed-bot-community-worker.test.mjs','tests/worker-production-source-smoke.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-003','AUT-005','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _timer_authoring))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _timer_authoring_tests))
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

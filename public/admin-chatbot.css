@@ -328,3 +328,13 @@ body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-comm
 #new-command-form .v3-command-extra-actions > summary {min-height:44px;display:flex;align-items:center;color:var(--admin-muted);font-size:.85rem}
 #new-command-form .v3-command-extra-actions > div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media(max-width:480px){#new-command-form .v3-command-extra-actions > div {grid-template-columns:1fr}}
+
+/* Shared advanced timer fields: keep a full-width open editor with readable grouped controls. */
+#tenant-timer-list > article:has(> .shared-timer-authoring[open]){grid-column:1/-1}
+.shared-timer-authoring > summary{min-height:44px;cursor:pointer;font-weight:650;padding-block:10px}
+.shared-timer-authoring .bot-fields > .note,.shared-timer-authoring .bot-fields > .bot-card{grid-column:1/-1}
+.shared-timer-authoring .bot-fields > .bot-card{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));align-items:end;gap:12px}
+.shared-timer-authoring .bot-fields > .bot-card > .note{grid-column:1/-1}
+.shared-timer-authoring .shared-timer-rotation{min-width:0;display:grid;gap:12px}
+.shared-timer-authoring input,.shared-timer-authoring select{min-width:0;max-width:100%}
+@media(max-width:550px){.shared-timer-authoring .bot-fields{grid-template-columns:minmax(0,1fr)}}

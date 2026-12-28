@@ -54,6 +54,7 @@
     for(const kind of ['command','faq','timer','mod'])for(const suffix of ['search','filter'])$('tenant-'+kind+'-'+suffix).disabled=!loaded||busy;
     for(const id of ['tenant-timer-message','tenant-timer-minutes','tenant-timer-live','tenant-timer-title-equals','tenant-timer-variable','tenant-timer-insert-variable','tenant-add-timer','tenant-cancel-timer','tenant-timer-open'])$(id).disabled=!loaded||busy||!timerEditable;
     for(const id of ['tenant-loyalty-enabled','tenant-loyalty-award','tenant-loyalty-cap','tenant-loyalty-interval','tenant-loyalty-apply'])$(id).disabled=!loaded||busy||!loyaltyEditable;
+    const advancedNew=$('tenant-timer-advanced-new');if(advancedNew)advancedNew.disabled=!loaded||busy||workspaceSuspended||!timerEditable||!window.ChatbotTimerAuthoring||(()=>{try{return readDraft().timers.length>=30;}catch{return true;}})();
     syncModeration();
     syncViewerRewards();
     const pointsAvailable=loaded&&state?.managedPointsReadAvailable===true;
@@ -860,6 +861,9 @@ function pointLevelText(v){
     }
     showCount('command',shown,d.commands.length,'Még nincs parancs.');
   }
+  const advancedTimerOpen=new Set();
+  const advancedMake=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
+  const advancedTimerShape=t=>window.ChatbotTimerAuthoring?.canEdit(t)===true;
   function renderTimers(d){
     const list=$('tenant-timer-list');list.replaceChildren();timerEditable=uniqueTimers(d);
     if(!timerEditable){$('tenant-timer-count').textContent='';list.textContent='Az időzítőlista nem ellenőrizhető. Ellenőrizd a teljes JSON-konfigurációt.';clearTimerEdit();return;}
@@ -870,9 +874,17 @@ function pointLevelText(v){
       if(!matches('timer',timer,[timer.id,liveLabel,timer.titleEquals??'',...items.map(i=>i?.value)]))continue;
       shown++;const card=element('article');card.className='bot-card';const actions=element('div');actions.className='bot-actions';
       if(simpleTimer(timer))actions.append(button('Szerkesztés',()=>editTimer(timer.id)),button('Másolás letiltva',()=>duplicateTimer(timer.id)));
-      else card.append(element('p','Haladó időzítő · a teljes JSON-konfigurációban szerkeszthető.'));
+      else if(!advancedTimerShape(timer))card.append(element('p','Nem ellenőrizhető haladó időzítő · a teljes konfiguráció ellenőrzése szükséges.'));
       actions.append(button(timer.enabled?'Letiltás a piszkozatban':'Engedélyezés a piszkozatban',()=>mutate('timers',timer.id,(rows,i)=>{rows[i].enabled=!rows[i].enabled;})),button('Eltávolítás',()=>remove('timers',timer.id)));
-      const item=items[0];card.append(element('strong',timer.schedule?.kind==='interval'&&Number.isFinite(timer.schedule.intervalSeconds)?'Ismétlés: '+timer.schedule.intervalSeconds/60+' perc':'Haladó időzítő'),element('p',typeof item?.value==='string'?item.value:'Haladó üzenetsor'),element('p',liveLabel+' · '+(timer.enabled?'Engedélyezett a piszkozatban':'Letiltva a piszkozatban')));if(validExactTimerTitle(timer.titleEquals))card.append(element('p','Pontos élő adáscím: '+timer.titleEquals));card.append(actions);list.append(card);
+      const item=items[0];card.append(element('strong',timer.schedule?.kind==='interval'&&Number.isFinite(timer.schedule.intervalSeconds)?'Ismétlés: '+timer.schedule.intervalSeconds/60+' perc':'Haladó időzítő'),element('p',typeof item?.value==='string'?item.value:'Haladó üzenetsor'),element('p',liveLabel+' · '+(timer.enabled?'Engedélyezett a piszkozatban':'Letiltva a piszkozatban')));if(validExactTimerTitle(timer.titleEquals))card.append(element('p','Pontos élő adáscím: '+timer.titleEquals));card.append(actions);
+      if(window.ChatbotTimerAuthoring&&advancedTimerShape(timer)){
+        card.dataset.timerId=timer.id;const box=advancedMake('details',undefined,'timer-editor-row');box.open=advancedTimerOpen.has(timer.id);box.ontoggle=()=>{if(box.open)advancedTimerOpen.add(timer.id);else advancedTimerOpen.delete(timer.id);};box.append(advancedMake('summary','Haladó időzítő beállításai'));card.append(box);list.append(card);
+        const source=format(timer),draftSource=editor.value,draftRevision=revision,current=()=>loaded&&!busy&&!workspaceSuspended&&timerEditable&&box.isConnected&&revision===draftRevision&&editor.value===draftSource;
+        const update=(id,fn)=>{if(!current())return;try{const next=readDraft(),target=next.timers.find(t=>t.id===id);if(!uniqueTimers(next)||!target||format(target)!==source)return;fn(target,next);if(!advancedTimerShape(target))throw Error('Érvénytelen időzítő. Ellenőrizd a mezőket.');updateDraft(next);}catch(e){notice(e.message,true);}};
+        const defaultSchedule=k=>k==='weekly'?{kind:k,weekdays:[1,2,3,4,5],minuteOfDay:720}:k==='once'?{kind:k,localDate:new Date().toISOString().slice(0,10),minuteOfDay:720}:{kind:'interval',anchorAt:Date.now(),intervalSeconds:600};
+        const item=()=>({id:crypto.randomUUID(),kind:'text',value:'Szia!',weight:1});
+        window.ChatbotTimerAuthoring.mount(box,{t:timer,d,rows:list,make:advancedMake,button,update,notice,defaultSchedule,item,state,current});
+      }else list.append(card);
     }
     showCount('timer',shown,d.timers.length,'Még nincs időzítő.');
   }
@@ -996,6 +1008,7 @@ function pointLevelText(v){
   $('tenant-command-close').addEventListener('click',clearEdit);
   commandDialog.addEventListener('cancel',e=>{e.preventDefault();clearEdit();});
   commandDialog.addEventListener('close',()=>{if(!commandDialog.open&&(document.activeElement===document.body||!document.activeElement?.isConnected)&&!commandOpen.disabled)commandOpen.focus();});
+  $('tenant-timer-advanced-new')?.addEventListener('click',()=>{if(!loaded||busy||workspaceSuspended||!timerEditable||!window.ChatbotTimerAuthoring)return;try{const d=readDraft(),id=crypto.randomUUID(),itemId=crypto.randomUUID();if(!uniqueTimers(d)||d.timers.length>=30||d.timers.some(t=>t.id===id||t.rotation?.items?.some(i=>i?.id===itemId)))throw Error('Nem adható hozzá több ellenőrizhető időzítő.');const timer=window.ChatbotTimerAuthoring.newDisabled(id,itemId,revision);if(!window.ChatbotTimerAuthoring.canEdit(timer))throw Error('Az új időzítő nem ellenőrizhető.');advancedTimerOpen.add(id);d.timers.push(timer);updateDraft(d);const card=[...$('tenant-timer-list').children].find(c=>c.dataset.timerId===id);card?.querySelector('summary')?.focus();notice('A haladó időzítő kikapcsolva, a helyi piszkozatban jött létre.');}catch(e){notice(e.message,true);}});
   bindAuthoringDialog('timer', 'tenant-cancel-timer', clearTimerEdit, ()=>!busy&&loaded&&timerEditable, 'tenant-timer-message');
   $('tenant-timer-form').addEventListener('submit',e=>{
     e.preventDefault();if(busy||!loaded||!timerEditable)return;

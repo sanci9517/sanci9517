@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
   <title>Creator Platform — Saját chatbot</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
-  <link rel="stylesheet" href="/admin-chatbot.css?v=20">
+  <link rel="stylesheet" href="/admin-chatbot.css?v=28-timer-authoring">
   <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=6">
   <link rel="stylesheet" href="/assets/admin-action-dialog.css?v=1">
   <style>
@@ -20,8 +20,8 @@
     @media(max-width:480px){.v3-authoring-toolbar button{width:100%}dialog.v3-authoring-dialog .fields{grid-template-columns:minmax(0,1fr)}}
   </style>
   <link rel="stylesheet" href="/admin-chatbot-moderation-review.css?v=1"><script defer src="/admin-chatbot-moderation-review.js?v=1"></script>
-  <script defer src="/assets/admin-chatbot-timer-preview.js?v=2"></script>
-  <script defer src="/assets/admin-chatbot-moderation-preview.js?v=1"></script><script defer src="/admin-chatbot-simulator.js?v=2"></script><script defer src="/assets/admin-chatbot-command-flow.js?v=5-keyword-aliases"></script><script defer src="/assets/admin-chatbot-public-catalogue.js?v=4-reply-pool"></script><script defer src="/assets/admin-chatbot-named-counters.js?v=3-counter-mutation"></script><script defer src="/assets/admin-chatbot-quote-command.js?v=2"></script><script defer src="/assets/admin-chatbot-point-drop-status.js?v=1"></script><script defer src="/assets/admin-chatbot-reward-status.js?v=1"></script><script defer src="/assets/admin-chatbot-reward-web.js?v=1"></script><script defer src="/assets/admin-chatbot-reward-cover.js?v=1"></script><script defer src="/assets/admin-chatbot-viewer-auth.js?v=1"></script><script defer src="/assets/admin-chatbot-viewer-history.js?v=1"></script><script defer src="/assets/admin-chatbot-viewer-redeem.js?v=1"></script><script defer src="/assets/admin-tenant-chatbot.js?v=56-community-review"></script>
+  <script defer src="/assets/admin-chatbot-timer-preview.js?v=2"></script><script defer src="/admin-chatbot-timer-authoring.js?v=1"></script>
+  <script defer src="/assets/admin-chatbot-moderation-preview.js?v=1"></script><script defer src="/admin-chatbot-simulator.js?v=2"></script><script defer src="/assets/admin-chatbot-command-flow.js?v=5-keyword-aliases"></script><script defer src="/assets/admin-chatbot-public-catalogue.js?v=4-reply-pool"></script><script defer src="/assets/admin-chatbot-named-counters.js?v=3-counter-mutation"></script><script defer src="/assets/admin-chatbot-quote-command.js?v=2"></script><script defer src="/assets/admin-chatbot-point-drop-status.js?v=1"></script><script defer src="/assets/admin-chatbot-reward-status.js?v=1"></script><script defer src="/assets/admin-chatbot-reward-web.js?v=1"></script><script defer src="/assets/admin-chatbot-reward-cover.js?v=1"></script><script defer src="/assets/admin-chatbot-viewer-auth.js?v=1"></script><script defer src="/assets/admin-chatbot-viewer-history.js?v=1"></script><script defer src="/assets/admin-chatbot-viewer-redeem.js?v=1"></script><script defer src="/assets/admin-tenant-chatbot.js?v=57-timer-authoring"></script>
   <script defer src="/assets/admin-tenant-chatbot-rewards.js?v=1"></script>
   <script defer src="/assets/admin-chatbot-cost-holds.js?v=1"></script>
   <script defer src="/admin-managed-bot-registration.js?v=17-stream"></script>
@@ -139,7 +139,7 @@
     <section class="bot-panel" aria-labelledby="tenant-timers-title">
       <h2 id="tenant-timers-title">Időzítőpiszkozat</h2><p class="note">A hozzáadás nem élesít. Mentsd a piszkozatot, aktiváld a mentett parancskiadást, majd külön erősítsd meg az időzítők engedélyezését.</p>
       <div class="tenant-list-tools"><div><label for="tenant-timer-search">Időzítők keresése</label><input id="tenant-timer-search" type="search" maxlength="160" placeholder="Üzenet, azonosító, adásfeltétel" autocomplete="off" disabled></div><div><label for="tenant-timer-filter">Állapot</label><select id="tenant-timer-filter" disabled><option value="all">Összes</option><option value="enabled">Engedélyezett</option><option value="disabled">Letiltva</option></select></div></div><p id="tenant-timer-count" class="note" role="status" aria-live="polite"></p>
-    <div class="v3-authoring-toolbar"><button type="button" class="v3-action-primary admin-dialog-primary" id="tenant-timer-open" data-admin-dialog-trigger aria-haspopup="dialog" aria-controls="tenant-timer-dialog" disabled>+ Új időzítő</button></div>
+    <div class="v3-authoring-toolbar"><button type="button" class="v3-action-primary admin-dialog-primary" id="tenant-timer-open" data-admin-dialog-trigger aria-haspopup="dialog" aria-controls="tenant-timer-dialog" disabled>+ Új időzítő</button><button type="button" id="tenant-timer-advanced-new" disabled>+ Új haladó időzítő (kikapcsolva)</button></div>
     <div id="tenant-timer-list" class="bot-cards" aria-live="polite"></div>
       <dialog id="tenant-timer-dialog" class="admin-action-dialog v3-authoring-dialog" aria-labelledby="tenant-timer-form-title">
     <form id="tenant-timer-form" class="tenant-edit-form">
