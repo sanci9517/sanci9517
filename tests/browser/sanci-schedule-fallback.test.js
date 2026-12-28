@@ -21,7 +21,7 @@ function model(slug,variant='default'){
  add('root','root','Oldal');
  add('main','section',slug==='schedule'?'SANCI DARK DEPTH · Adásrend':'Másik oldal','root');
  add('board','section','Szerkeszthető heti adásnaptár','main',{},variant==='parent-authored-color'?{backgroundColor:'#111827',color:'#ffd700'}:{});
- add('calendar','schedule','Heti adásnaptár','board',{schedule},variant==='schedule-authored-color'?{color:'#ffd700'}:{});
+ add('calendar','schedule','Heti adásnaptár','board',{schedule},variant==='schedule-authored-color'?{color:'#ffd700',backgroundColor:'#172538'}:variant==='schedule-alt-color'?{color:'#fff3d1',backgroundColor:'#281528'}:{});
  return {ok:true,data:{id:slug,slug,title:'Adásrend',content:{rootId:'root',nodes}}};
 }
 
@@ -76,8 +76,15 @@ test('published SANCI empty week shows one real clip; events and errors never sh
  }
  variant='schedule-authored-color';await page.reload();await pick.waitFor();
  assert.equal(await inheritedColor(),'rgb(255, 215, 0)','an explicit Schedule color remains authoritative');
+ for(const [sample,color,background] of [['schedule-authored-color','rgb(255, 215, 0)','rgb(23, 37, 56)'],['schedule-alt-color','rgb(255, 243, 209)','rgb(40, 21, 40)']]){
+  variant=sample;await page.reload();await pick.waitFor();
+  const painted=await page.locator('.visual-schedule').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,image:getComputedStyle(el).backgroundImage,label:getComputedStyle(el.querySelector('.sanci-week-heading strong')).color}));
+  assert.deepEqual(painted,{bg:background,image:'none',label:color},'solid fill and explicit visible label must not be masked by fallback');
+  assert.ok(contrast(sample==='schedule-authored-color'?'#ffd700':'#fff3d1',sample==='schedule-authored-color'?'#172538':'#281528')>=4.5);
+ }
  variant='default';await page.reload();await pick.waitFor();
  assert.equal(await inheritedColor(),'rgb(247, 249, 255)','the default dark Schedule retains its legible light fallback');
+ assert.match(await page.locator('.visual-schedule').evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/,'unconfigured calendar keeps its default gradient');
  const backToMobile=page.waitForResponse(response=>response.url().includes('/api/public/pages'));
  await page.setViewportSize({width:320,height:780});await backToMobile;await pick.waitFor();
  assert.equal(await pick.count(),1);

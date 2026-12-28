@@ -1256,6 +1256,7 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 :where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-heading{display:flex;flex-direction:column;gap:5px;min-width:0}
 :where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-heading strong{font-size:var(--visitor-week-heading);letter-spacing:-.035em;line-height:1.15;color:#fff}
 :where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-heading span{font-size:12px;color:#b8c4d3}
+:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule[data-schedule-authored-foreground="1"] .sanci-week-calendar,:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule[data-schedule-authored-foreground="1"] .sanci-week-heading :is(strong,span),:where(.page-canvas[data-visitor-comparison="1"]) .visual-schedule[data-schedule-authored-foreground="1"] .sanci-week-global-empty{color:inherit}
 :where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-navigation{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 :where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-navigation button{min-width:44px;min-height:44px;border-radius:10px;border:1px solid #374252;background:#1b2431;color:#fff;padding:8px 13px;font:750 13px system-ui;cursor:pointer}
 :where(.page-canvas[data-visitor-comparison="1"]) .sanci-week-navigation button:hover{background:#393039;border-color:#bd6070}

@@ -5826,6 +5826,11 @@ function renderVisitorSchedule(host,el,node,data){
  host.classList.add('visitor-schedule-content');
  if(cfg.mode==='week'){
   el.dataset.scheduleWeekNode=node.id;
+  // Match the visitor's default painted gradient only when no authored fill or
+  // image is present. An explicit foreground affects exposed panel labels.
+  const resolved=resolveNodeStyle(node,state.viewport.device);
+  if(el.style.backgroundImage==='none'&&!el.style.backgroundColor&&!resolved.background&&!resolved.backgroundImage)el.style.removeProperty('background-image');
+  if(el.style.color)el.dataset.scheduleAuthoredForeground='1';
   const notice=failed?'<p class="visual-schedule-error" role="status">'+(data.initial?'Az adásrend most nem tölthető be. A hetet újra kiválasztva ismét próbálkozhatsz.':'A heti adások nem tölthetők be. Próbáld újra.')+'</p>':'';
   host.innerHTML=notice+renderScheduleWeek(items,weekStart,cfg,currentBudapestDate(new Date(now)),{unavailable:failed,view:data.view,dayPicker:data.dayPicker===true,selectedDay:data.selectedDay,now});
  }else{

@@ -139,7 +139,9 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
   }
    const background=backgroundImageValue(values,{legacyBackground:legacyRoot,editor:previewMedia});
    const hasCanonicalImage=values.backgroundImage!==undefined&&values.backgroundImage!==null&&values.backgroundImage!=='';
-   if(background!=='none'||hasCanonicalImage)out+=`background-image:${cssValue(background)};`;
+   // A Schedule's default painted gradient is a fallback, not an overlay on an explicit solid fill.
+   const scheduleSolidFill=n.type==='schedule'&&isAllowlistedMotionStyle('backgroundColor',values.backgroundColor)&&CSS.supports('background-color',safeCssText(values.backgroundColor));
+   if(background!=='none'||hasCanonicalImage||scheduleSolidFill)out+=`background-image:${cssValue(background)};`;
    const hasAsset=typeof values.backgroundAssetId==='string'&&MEDIA_ASSET_ID.test(values.backgroundAssetId);
    for(const [key,property,fallback] of [['backgroundSize','background-size','cover'],['backgroundPosition','background-position','center center'],['backgroundRepeat','background-repeat','no-repeat']]){
     const value=safeCssText(values[key])||(hasAsset?fallback:'');
@@ -404,7 +406,9 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   let cfg;try{cfg=scheduleConfig(n.props?.schedule)}catch{return unavailableScheduleHtml(n,childrenHtml,pageContext)}
   const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(n.id)||currentBudapestMonday()):null;
   const attrs=' class="visual-editor-node visual-schedule" data-schedule-node="'+esc(n.id)+'" data-creator-schedule-state="'+scheduleObservation(cfg,weekStart)+'" style="'+style(n,pageContext)+'"';
-  if(cfg.mode==='week')return '<section'+attrs+' data-schedule-week-node="'+esc(n.id)+'">'+scheduleWeekMarkup(n.id,cfg,weekStart,{initial:true})+childrenHtml+'</section>';
+  const scheduleColor=resolveNodeStyle(n,currentDevice).color;
+  const authoredForeground=isAllowlistedMotionStyle('color',scheduleColor)&&CSS.supports('color',safeCssText(scheduleColor))?' data-schedule-authored-foreground="1"':'';
+  if(cfg.mode==='week')return '<section'+attrs+authoredForeground+' data-schedule-week-node="'+esc(n.id)+'">'+scheduleWeekMarkup(n.id,cfg,weekStart,{initial:true})+childrenHtml+'</section>';
   const key=scheduleKey(cfg,weekStart),failed=scheduleFailures.has(key)||!scheduleCache.has(key),items=failed?[]:(scheduleCache.get(key)||[]),now=Date.now();
   if(collectParitySchedules)paritySchedulePresentation.set(n.id,{key,failed,items,weekStart,now});
   if(failed||!scheduleCache.has(key))return unavailableScheduleHtml(n,childrenHtml,pageContext).replace('<section ', '<section data-creator-schedule-state="unavailable" ');

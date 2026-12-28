@@ -190,7 +190,11 @@ for(const {authored,siteId,dynamic=false} of [{authored:false,siteId:'site-defau
  const ids=[root.id,section.id,heading.id],headingNode=editor.locator('.node[data-node-id="'+heading.id+'"]');
  await headingNode.click({position:{x:5,y:5}});
  if(dynamic)await editor.evaluate(()=>{
-  window.__visitorStates=[];
+  window.__visitorStates=[];window.__visitorScheduleMeasurements=[];
+  const remove=Element.prototype.remove;Element.prototype.remove=function(){
+   if(this.matches?.('[data-visitor-comparison="1"]'))window.__visitorScheduleMeasurements.push([...this.querySelectorAll('.visual-schedule,.visual-schedule *')].map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,cls:e.className,w:r.width,h:r.height,font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,line:s.lineHeight,margin:s.margin,padding:s.padding,wrap:s.whiteSpace,display:s.display}}));
+   return remove.call(this);
+  };
   new MutationObserver(records=>{for(const r of records)for(const n of r.addedNodes)if(n instanceof Element&&n.matches('[data-visitor-comparison="1"]'))window.__visitorStates.push({text:n.textContent,inert:n.inert,fields:n.querySelectorAll('form,input,textarea,.schedule-preview-source-refresh').length})}).observe(document.querySelector('#canvas'),{childList:true});
  });
  const rects=(ids,selector)=>ids.map(id=>{const e=document.querySelector(selector+'[data-node-id="'+CSS.escape(id)+'"]'),r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height]});
@@ -203,7 +207,9 @@ for(const {authored,siteId,dynamic=false} of [{authored:false,siteId:'site-defau
   const preview=await previewP,iframe=preview.locator('iframe[data-preview-viewport="'+device+'"]'),frame=preview.frameLocator('iframe[data-preview-viewport="'+device+'"]');
   await frame.getByText('Tényleges geometria',{exact:true}).waitFor();assert.deepEqual(await iframe.evaluate(el=>[el.contentWindow.innerWidth,el.contentWindow.innerHeight]),[width,height]);
   await editor.waitForFunction(()=>/réteg összevetve|nem egyértelmű|megváltozott|sikertelen/.test(document.querySelector('#publicParityStatus')?.textContent||''));
-  assert.match(await editor.locator('#publicParityStatus').textContent(),/Nincs mért eltérés/,JSON.stringify({width,height,rows:await editor.locator('#publicParityResults li').allTextContents()}));
+  const parityStatus=await editor.locator('#publicParityStatus').textContent();
+  let diagnosis=null;if(dynamic&&!/Nincs mért eltérés/.test(parityStatus)){diagnosis={canvas:await editor.evaluate(()=>window.__visitorScheduleMeasurements.at(-1)),visitor:await frame.locator('.visual-schedule').evaluate(e=>[e,...e.querySelectorAll('*')].map(n=>{const r=n.getBoundingClientRect(),s=getComputedStyle(n);return{tag:n.tagName,cls:n.className,w:r.width,h:r.height,font:s.fontFamily,size:s.fontSize,weight:s.fontWeight,line:s.lineHeight,margin:s.margin,padding:s.padding,wrap:s.whiteSpace,display:s.display}}))};}
+  assert.match(parityStatus,/Nincs mért eltérés/,JSON.stringify({width,height,rows:await editor.locator('#publicParityResults li').allTextContents(),diagnosis}));
   if(dynamic){
    const visitor=await editor.evaluate(()=>window.__visitorStates.at(-1));
    assert.ok(visitor&&visitor.inert);assert.match(visitor.text,dynamic==='failed'?/Az adásrend átmenetileg nem tölthető be/:/Valós látogatói tesztesemény/);assert.match(visitor.text,dynamic==='week'?/Az űrlap beküldése előnézetben ki van kapcsolva/:/A beküldési űrlap a publikált verziót használja/);
