@@ -222,6 +222,10 @@ add_editor_scope(['EDT-011','EDT-012'],
 add_editor_scope(['EDT-011','WEB-011'],
     ['public/editor-v2/core/page-reference-usages.js'],
     ['public/editor-v2/tests/core.test.js','tests/browser/editor-page-interactions.test.js'])
+# 2026-12-29 isolated expiring single-page Creator QA capacity lease.
+add_editor_scope(['EDT-011','WEB-011','QA-005'],
+    ['src/core/creator-page-capacity.ts','src/routes/auth/creator-workspace.ts','src/routes/admin/pages.ts','public/editor-v2/app.js','public/editor-v2/index.html'],
+    ['tests/browser/creator-editor-page-lifecycle-regression.test.mjs','tests/web013-tenant-pages-editor.test.js'])
 # 2026-12-21 published snapshot route dependency preview and tenant endpoint.
 add_editor_scope(['EDT-011','WEB-011'],
     ['public/editor-v2/core/page-reference-usages.js','public/editor-v2/core/page-reference-usages.d.ts','public/editor-v2/app.js','src/routes/admin/pages.ts','src/routes/auth/creator-workspace.ts'],

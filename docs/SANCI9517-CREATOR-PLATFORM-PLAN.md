@@ -4,7 +4,7 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**2026-12-29 — D-06:** [PRE06/WOFF2](evidence/editor-d06-woff2-implicit-root-2026-12-29.md); [PRE09](evidence/editor-d06-pre09-initial-document-2026-12-29.md); [W15](evidence/editor-d06-w15-authored-schedule-surface-2026-12-29.md); [A11Y03 live](evidence/editor-d06-a11y03-light-chrome-2026-12-29.md); [A11Y04 jelölt](evidence/editor-d06-a11y04-compact-canvas-2026-12-29.md). OPEN.
+**2026-12-29 — D-06:** [PRE06/WOFF2](evidence/editor-d06-woff2-implicit-root-2026-12-29.md); [PRE09](evidence/editor-d06-pre09-initial-document-2026-12-29.md); [W15](evidence/editor-d06-w15-authored-schedule-surface-2026-12-29.md); [A11Y03 live](evidence/editor-d06-a11y03-light-chrome-2026-12-29.md); [A11Y04 live/owner PASS](evidence/editor-d06-a11y04-compact-canvas-2026-12-29.md); [tenant QA kapacitásjelölt](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md). OPEN.
 
 **2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 

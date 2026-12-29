@@ -48,6 +48,7 @@ import {brandEscape,creatorAdminBrandRoute,readCreatorAdminBrand} from './creato
 import {getSocialIntegrationsOverview} from '../../core/social-integrations';
 import {getOwnedTwitchConnection,assertTwitchConnectionOwnership} from '../../core/twitch-site-ownership';
 import {getTwitchConnection} from '../../core/twitch-oauth';
+import {creatorPageCapacityFence,readCreatorPageLimit,creatorPageLimitMessage} from '../../core/creator-page-capacity';
 
 
 const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517 chatbot-overlay visual-page connect'.split(' '));
@@ -60,7 +61,7 @@ export function handle(value:unknown){
 const unavailable=()=>error('UNAVAILABLE',404);
 const denied=()=>error('ACCESS_DENIED',403);
 const uuid=()=>crypto.randomUUID();
-const CREATOR_PAGE_LIMIT=10;
+
 
 async function challenge(secret:string,token:unknown,host:string){
  if(typeof token!=='string'||!token||token.length>2048)return false;
@@ -92,15 +93,15 @@ async function addPage(request:Request,db:D1Database,site:string,uid:string,fenc
  const title=typeof body.title==='string'?body.title.trim():'';
  if(!title||title.length>80||/[<>\x00-\x1f]/.test(title)||slug==='kezdolap'||slug.length>48||
     !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(slug))return error('INVALID_PAGE',400);
- const id=uuid(),json=JSON.stringify(pageDraft(site,id,slug,title,title));
+ const id=uuid(),json=JSON.stringify(pageDraft(site,id,slug,title,title)),capacity=creatorPageCapacityFence(site,uid);
  // The limit, reservation and session check share the insert's transaction.
  const [created]=await db.batch([
   db.prepare(`INSERT INTO pages(id,site_id,slug,title,content_json,is_published,sort_order)
     SELECT ?,?,?,?,?,0,(SELECT coalesce(max(sort_order),0)+1 FROM pages WHERE site_id=?)
-    WHERE ${fence.sql} AND (SELECT count(*) FROM pages WHERE site_id=?)<${CREATOR_PAGE_LIMIT}
+    WHERE ${fence.sql} AND ${capacity.sql}
     AND NOT EXISTS(SELECT 1 FROM pages WHERE site_id=? AND (slug=? OR published_slug=?))
     AND NOT EXISTS(SELECT 1 FROM page_slug_redirects WHERE site_id=? AND from_slug=?)`)
-    .bind(id,site,slug,title,json,site,...fence.args,site,site,slug,slug,site,slug),
+    .bind(id,site,slug,title,json,site,...fence.args,...capacity.args,site,slug,slug,site,slug),
   db.prepare(`INSERT INTO editor_revisions(id,page_id,version,document_json,created_by,note)
     SELECT ?,id,1,content_json,?,'Új oldal' FROM pages WHERE id=? AND site_id=?`).bind(uuid(),uid,id,site),
   db.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json)
@@ -114,7 +115,8 @@ async function addPage(request:Request,db:D1Database,site:string,uid:string,fenc
   const count=await db.prepare('SELECT COUNT(*) AS count FROM pages WHERE site_id=?').bind(site).first<{count:number}>();
   const stillValid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
   if(!stillValid)return denied();
-  if(Number(count?.count??0)>=CREATOR_PAGE_LIMIT)return error('PAGE_LIMIT_REACHED',409,`Elérted a webhely ${CREATOR_PAGE_LIMIT} oldalas keretét. Az archivált oldalak is beleszámítanak.`);
+  const limit=await readCreatorPageLimit(db,site,uid);
+  if(Number(count?.count??0)>=limit)return error('PAGE_LIMIT_REACHED',409,creatorPageLimitMessage(limit));
   return error('PAGE_TAKEN_OR_FULL',409,'Ez az oldal-URL már foglalt. Válassz másik URL-részt.');
  }
  return ok({id,slug});
@@ -296,6 +298,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   .bind(...args).first<{name:string;drafts:number;files:number;uid:string;email:string}>();
  if(!data)return denied();
  const fence={sql:`EXISTS(SELECT 1 ${where} AND u.id=?)`,args:[...args,data.uid]};
+ const capacity=creatorPageCapacityFence(site.id,data.uid);
  const origin=new URL(request.url).origin;
  const scope='/creator/'+slug;
  if(action==='/design'||action==='/presentation'){
@@ -422,7 +425,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!body||Object.keys(body).some(k=>!allowed.includes(k)))return denied();
   if(body.isPublished!==false)return denied();
   if(body.expectedOwnerUserId!==undefined&&body.expectedOwnerUserId!==data.uid)return error('EDITOR_ACCOUNT_CHANGED',409);
-  const writeFence={sql:fence.sql+` AND (SELECT count(*) FROM pages WHERE site_id=?)<${CREATOR_PAGE_LIMIT}`,args:[...fence.args,site.id]};
+  const writeFence={sql:fence.sql+` AND ${capacity.sql}`,args:[...fence.args,...capacity.args]};
   const command=new Request(request.url,{method:'POST',headers:request.headers,body:JSON.stringify({...body,expectedOwnerUserId:data.uid})});
   const result=await adminPagesRoute(command,env,site.id,{user:{id:data.uid},fence:writeFence,denial:async()=>{
    const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
@@ -470,7 +473,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
     if(Object.keys(body).some(k=>![...common,'sourcePageId','title','slug','description'].includes(k))||
        typeof body.sourcePageId!=='string'||!body.sourcePageId||typeof body.slug!=='string'||body.slug==='kezdolap'||
        body.slug.length>48||!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(body.slug))return error('INVALID_PAGE',400);
-    writeFence={sql:fence.sql+` AND (SELECT count(*) FROM pages WHERE site_id=?)<${CREATOR_PAGE_LIMIT}`,args:[...fence.args,site.id]};
+    writeFence={sql:fence.sql+` AND ${capacity.sql}`,args:[...fence.args,...capacity.args]};
    }else return denied();
    if(body.title!==undefined&&(typeof body.title!=='string'||!body.title.trim()||body.title.length>80||/[<>\x00-\x1f]/.test(body.title)))return error('INVALID_PAGE_TITLE',400);
    if(body.description!==undefined&&(typeof body.description!=='string'||body.description.length>500))return error('INVALID_PAGE_DESCRIPTION',400);
@@ -630,7 +633,11 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   pages=results.map(r=>({id:r.id,slug:r.slug,title:r.title,description:r.description,sortOrder:r.sort_order,
    revision:r.version,isPublished:!!r.is_published,publishedRevisionId:r.published_revision_id,publishedSlug:r.published_slug,parentPageId:r.parent_page_id,publishedParentPageId:r.published_parent_page_id,
    lifecycleToken:parsePageEpoch(r.epoch),listLifecycleToken}));
-  if(action==='/pages')return Response.json({ok:true,listLifecycleToken,data:pages},{headers:{'Cache-Control':'private, no-store'}});
+  if(action==='/pages'){
+   const pageCapacityLimit=await readCreatorPageLimit(db,site.id,data.uid);
+   if(!await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first())return denied();
+   return Response.json({ok:true,listLifecycleToken,pageCapacityLimit,data:pages},{headers:{'Cache-Control':'private, no-store'}});
+  }
  }
  const row=await db.prepare(`SELECT id,slug,title,description,content_json,sort_order,updated_at,published_at,published_title,published_description,published_slug,published_revision_id,is_published,${pageEpochSelect('pages')} epoch,
   (SELECT max(version) FROM editor_revisions WHERE page_id=pages.id) version
