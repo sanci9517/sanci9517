@@ -33,3 +33,6 @@ Exact runtime commit `4ef67235d707fab4bd59e3a069e2fff1a28ae258` pushed expected-
 - secondary workspace `v=58-faq-batch` 159950 bytes `4f26bd164e692204086e89073b0d986754ec8395bbfa31fbdf06bd763e883924`
 - CSS `v=29-faq-batch` 33561 bytes `d4b8feb85fd543e1b8e4e924e2764fccb5a58667a16b39ae3ffaf169cd0336a6`.
 Unchanged previous timer registration v21-timer-compare 76937, shared timer authoring v1 18615 also exact. Production SELECT post equals pre for every aggregate and timer tuple; zero D1 writes/changes. Exact CI observed Plan52412265456, Audit52412265350, F052412265418 SUCCESS; Smoke52412265344, Twitch52412265386 and Editor52412265286 running at closure. Owner actual two-account/physical OBS and natural provider event acceptance OPEN; no live settings or draft changed.
+
+### 01:14 CET exact hosted closure
+Runtime `4ef67235d707fab4bd59e3a069e2fff1a28ae258` all six PASS: Plan 52412265456, Audit 52412265350, F0 52412265418, Smoke 52412265344, Twitch 52412265386, Editor 52412265286. Docs descendant `bdc6c3dad8a215078072f44db0539cca157ab50c` all five applicable PASS: Plan 52412679683, Audit 52412679758, F0 52412679859, Twitch 52412679774, Editor 52412679857. Owner/full provider acceptance remains OPEN.

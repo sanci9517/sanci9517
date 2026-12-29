@@ -1,3 +1,4 @@
+import { describeTwitchNativeCapabilityReview } from '../../core/twitch-native-capability-review.ts';
 import { executePowerUpAction, normalizePowerUpAction, readManageablePowerUps, TWITCH_POWER_UP_MANAGE_SCOPE } from "../../core/twitch-power-ups.ts";
 import { normalizeTwitchContentLibraryQuery, readTwitchContentLibrary, normalizeTwitchVideoDeletionTarget, readTwitchVideoDeletionTarget, normalizeTwitchPublicMediaQuery, readTwitchPublicMedia, TWITCH_PUBLIC_MEDIA_KEYS } from "../../core/twitch-content-library.ts";
 import { normalizeTwitchDeveloperAnalyticsQuery, readTwitchDeveloperAnalytics, TWITCH_DEVELOPER_ANALYTICS_SCOPES } from "../../core/twitch-developer-analytics.ts";
@@ -502,7 +503,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       const checked=await readTwitchUserAuthorization({clientId:ctx.clientId,clientSecret:ctx.clientSecret,broadcasterId:ctx.broadcasterId,siteScopes:local,beforeProviderRead:async()=>{requireOwnReadStage();await ctx.beforeProviderRead?.();requireOwnReadStage();}});
       requireOwnReadStage();
       const confirmed=local.filter(s=>checked.scopes.includes(s));
-      return {scope:'site-local-app-grant',hasAuthorized:checked.hasAuthorized,confirmedScopes:confirmed,unconfirmedScopes:local.filter(s=>!confirmed.includes(s)),broadcasterId:ctx.broadcasterId,connectionId:ctx.connectionId};
+      return {scope:'site-local-app-grant',hasAuthorized:checked.hasAuthorized,confirmedScopes:confirmed,unconfirmedScopes:local.filter(s=>!confirmed.includes(s)),broadcasterId:ctx.broadcasterId,connectionId:ctx.connectionId,capabilityReview:describeTwitchNativeCapabilityReview(env,access.siteId,checked.hasAuthorized,local,confirmed)};
     };
   } else if (route === 'vod-delete') {
     // Destructive capability is single exact owned VOD, separate media

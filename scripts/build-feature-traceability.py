@@ -882,6 +882,16 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-002','AUT-003','AUT-004','AUT-009
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _faq_batch))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _faq_batch_tests))
 
+
+# 49.7.A E/P1.3 narrow advisory native Twitch capability and scope/stage review.
+PARTIAL['INT'] = sorted(set(PARTIAL['INT']+[18]))
+_capability_review = ['src/core/twitch-native-capability-review.ts','src/core/twitch-permission-catalog.ts','src/core/twitch-permission-state.ts','src/core/tenant-admin-boundary.ts','src/routes/integrations/twitch-extra.ts','public/assets/twitch-authorization-diagnostic.js','public/assets/twitch-authorization-diagnostic.css','public/admin-integrations.html','public/admin-tenant-twitch.html']
+_capability_review_tests = ['tests/twitch-native-capability-review.test.mjs','tests/fixtures/twitch-native-capability-review.json','tests/twitch-tenant-account-catalog.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs','tests/browser/twitch-tenant-management.test.mjs','tests/worker-production-source-smoke.test.mjs']
+for _id in ['ADM-013','INT-011','INT-018','INT-020']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _capability_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _capability_review_tests))
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

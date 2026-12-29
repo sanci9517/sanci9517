@@ -505,7 +505,8 @@ test('own application authorization diagnostic intersects only current local sco
  f.db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?').run(JSON.stringify(['user:read:subscriptions','user:manage:chat_color']),A);
  f.db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?').run(JSON.stringify(['channel:manage:videos','user:manage:blocked_users']),B);
  for(const [site,ch,confirmed,unconfirmed] of [[A,'100',['user:read:subscriptions'],['user:manage:chat_color']],[B,'101',['channel:manage:videos'],['user:manage:blocked_users']]]){
-  const r=(await result(await route(site),200)).data;assert.deepEqual(r,{scope:'site-local-app-grant',hasAuthorized:true,confirmedScopes:confirmed,unconfirmedScopes:unconfirmed,broadcasterId:ch,connectionId:'link-'+ch});
+  const r=(await result(await route(site),200)).data;const {capabilityReview,...grant}=r;assert.deepEqual(grant,{scope:'site-local-app-grant',hasAuthorized:true,confirmedScopes:confirmed,unconfirmedScopes:unconfirmed,broadcasterId:ch,connectionId:'link-'+ch});
+  assert.equal(capabilityReview.rows.length,23);const by=id=>capabilityReview.rows.find(x=>x.id===id);assert.equal(by('extension-analytics').stageEnabled,site===A);assert.equal(by('vod-delete').scopeStatus,site===B?'confirmed':'missing');assert.equal(by('account-block').scopeStatus,site===B?'unconfirmed':'missing');assert.equal(by('vod-delete').providerAvailability,'unknown');assert.equal(by('conduits').state,'blocked');
   assert.doesNotMatch(JSON.stringify(r),/user:read:email|PRIVATE_APP|app-token/);
  }
  assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);

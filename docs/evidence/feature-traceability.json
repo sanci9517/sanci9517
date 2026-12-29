@@ -61,7 +61,7 @@
     "public/admin-forms.html": "73fcc411b1486e60a8d6e8ae913352a2e5ee2fea800499ccbadfcf3fedaa6908",
     "public/admin-home.html": "6678008245c7eebeddefe448c21d5df92d53f275a709e3964a844b13bed093b4",
     "public/admin-integrations.css": "450aec689cd8299c7ba9051b26e08e002f1753c57d5604cf3b76bfd6f54d48a9",
-    "public/admin-integrations.html": "2b110988148d8a7af9e656124bf18b834662d73858c96d648f30e451567aa1f6",
+    "public/admin-integrations.html": "47f1e394ae5e970bb4f364c4cac5b5b383754993dc7354c342a8a5c925414ed3",
     "public/admin-integrations.js": "707ff63cfb7ec96466b4d826ebd287cbc425872d074845f149ecf323089867d3",
     "public/admin-managed-bot-operator.js": "ee01d2ae18804ee5b8f1e01d97363b3e0e66b64e08991b86c30e7c124a31c337",
     "public/admin-managed-bot-registration.js": "1af4aa3f6b461204b600b49c2b2b370e49353c51660c968faedf193e23053711",
@@ -69,7 +69,7 @@
     "public/admin-stream-workspace.css": "e880597231fd1d43e00f6515fae110bd3146231910cbb6a8e21a1aae98c02840",
     "public/admin-tenant-chatbot.html": "733b62e3c3bba854e243ce4d1f51a6baed7ce2e7157899ad5b4c451270ccbeab",
     "public/admin-tenant-home.html": "1ee037c73371119a060899881278a3858d80ac2b36aa70a81e26c600a66a9787",
-    "public/admin-tenant-twitch.html": "bf172031dc99a9c4aba0920757490f320337bb4e2007b2c88c75c29063ff189c",
+    "public/admin-tenant-twitch.html": "ab8a7c9fa60a5091d760ebf422645e5ded5765629f30c6f47e0d8087731fccdb",
     "public/admin-youtube-studio.css": "f08f57b7962ff663fbf2570123954253e9daab1a3a7fc6c0c531c952ac8d0759",
     "public/admin-youtube-studio.html": "02a5b92edc9d08238af16b59bb1c5ae1684b6d4727f5725db35b823916d5af3a",
     "public/admin-youtube-studio.js": "9c5211ad4bbbe4f8d7e597647d6149a1c0d00c252d81cc3ef624222234f3cc20",
@@ -162,8 +162,8 @@
     "public/assets/site.js": "f82b5ed62cc8c9455923a8dbe5040e4ddbd3fb681bed3d23006c00449f36bf12",
     "public/assets/twitch-account-block-management.css": "5d54aef63fbd3fa2d3d33b0a08095cfae723b165e411be664042006f1011362c",
     "public/assets/twitch-account-block-management.js": "120d1e14533eba059487faf160ae872d41e1ad2a93fe97e587201c820c73ffb6",
-    "public/assets/twitch-authorization-diagnostic.css": "19c31f9268ca321d7f5a2361a61189c71079adbbc65b6107646f5fb2077edf19",
-    "public/assets/twitch-authorization-diagnostic.js": "c120c71be36e741c3e79a8cba8ca370b7d7db992a8cceb6ed8d45ca259946f15",
+    "public/assets/twitch-authorization-diagnostic.css": "c942cee61d4ed912753d5bfdd22faf6f8fa48479fb7f91df876f886e2d1c1d94",
+    "public/assets/twitch-authorization-diagnostic.js": "5648c55d968cbe0db5932d086424aa950ec817edf9e57331d8a476a96ba4fcc5",
     "public/assets/twitch-vod-delete-management.css": "6605ce83cbfea654939e55e87cf4026918238bab51751fa0b8f9650ba712d5a4",
     "public/assets/twitch-vod-delete-management.js": "e9ba170d54eb7a83693c993ddbfd3617614d3839dd6118d4577266ef13fbbab7",
     "public/assets/twitch-whisper-management.css": "24b558a337e81c716fd9d4b94f887a00088da5325f73eeb73669537b3c895937",
@@ -649,8 +649,11 @@
     "src/core/twitch-moderation-blocked-terms.ts": "ebd325116248c6f45dcf056e0675d4df582e09db4d9116f89082b81185168e49",
     "src/core/twitch-moderation-extra.ts": "158a30201459fc22d58e5c8c3adbfe9ed736e5ed388ef4045a38a9a3d1630285",
     "src/core/twitch-moderation.ts": "e314c9fd6bed03a3aca0ffac5df64ec2c880c5c28a45554da3aec9b6fa557c48",
+    "src/core/twitch-native-capability-review.ts": "fb43c7ab16fe72a385fd0ee59b4d0239462b137cac0a004453ab786639c6f0c6",
     "src/core/twitch-native-eventsub-correlation.ts": "3c69b8f2a9216f701ebfb8372f7137844fc3605d2bfdeb46a3f0ac5f407e041d",
     "src/core/twitch-oauth.ts": "d3420346da3b82dd474747355c7003d38a98f1280d2b11492aba79f046e3478e",
+    "src/core/twitch-permission-catalog.ts": "9f30f4133a1dcc4198c3717c932310a8a864c75249d72224ccc52ca5f451eac3",
+    "src/core/twitch-permission-state.ts": "a5bd28e26891698d014ab7237d608dd1e38b622db0b1d79261e4683ff8c182b7",
     "src/core/twitch-polls.ts": "9282732008414113efd0e99e789428bddf143e3f235e36d435ed917bbe29d910",
     "src/core/twitch-predictions.ts": "ad7a25b3e31157cf0e84e6daac86f71538ae49f3df002760adc08ae895de6ff0",
     "src/core/twitch-public-counter-cron.ts": "f3c951869e7c45e1fdc70fabed40389e962ab78fe009895cc3272e1e35813921",
@@ -748,7 +751,7 @@
     "src/routes/integrations/twitch-chatbot.ts": "06cd7ee49c59a27801f73b9fb8aa6d9cac11c2587850898ea25ff1f3b4491bc2",
     "src/routes/integrations/twitch-eventsub-admin.ts": "08104e5806d9e13d04bf5ff03a48a75977b2c618658f6cd615db8b16469c3de1",
     "src/routes/integrations/twitch-eventsub-webhook.ts": "774b3ea1794fb9ab45d4611e5b10ca860da4a122ce30308f62a29415527f073d",
-    "src/routes/integrations/twitch-extra.ts": "6d62bb7c598e6b6d24ff41800e9cac5e296b547a25697acaf54789a123adf675",
+    "src/routes/integrations/twitch-extra.ts": "f3856a2f1ffd83d72c0ff441f8b83212620a0ca56fd93a857acb55829e0d2956",
     "src/routes/integrations/twitch.ts": "14cc4f97ed4f506e8acd2e8c530f7140d2943ef00b608b9eb6a0657a1e9cf17d",
     "src/routes/integrations/youtube-studio.ts": "da1c16abf3f099c07b9c47e87f053c5886a394f45119c358569b06a3b1b8da6e",
     "src/routes/public/chatbot-commands.ts": "8a828b4ab7f450b08a9cd117805262fb4cea11ffc9236ae36c242755263cfcce",
@@ -1249,7 +1252,13 @@
         "public/admin-managed-bot-registration.js",
         "public/admin-chatbot-faq-batch.js",
         "public/admin-chatbot-flow.js",
-        "src/core/chatbot-keywords.ts"
+        "src/core/chatbot-keywords.ts",
+        "src/core/twitch-native-capability-review.ts",
+        "src/core/twitch-permission-catalog.ts",
+        "src/core/twitch-permission-state.ts",
+        "src/routes/integrations/twitch-extra.ts",
+        "public/assets/twitch-authorization-diagnostic.js",
+        "public/assets/twitch-authorization-diagnostic.css"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-community-worker.test.mjs",
@@ -1288,7 +1297,11 @@
         "tests/chatbot-faq-batch.test.js",
         "tests/browser/chatbot-studio-flow-quickstart.test.mjs",
         "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs",
-        "tests/browser/chatbot-managed-tenant-workspace.test.mjs"
+        "tests/browser/chatbot-managed-tenant-workspace.test.mjs",
+        "tests/twitch-native-capability-review.test.mjs",
+        "tests/fixtures/twitch-native-capability-review.json",
+        "tests/twitch-tenant-account-catalog.test.mjs",
+        "tests/twitch-managed-bot-cost-worker.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -13679,7 +13692,10 @@
         "public/assets/admin-chatbot-timer-preview.js",
         "src/core/twitch-managed-bot-timer-comparison.ts",
         "src/routes/admin/managed-bot-timer-runtime.ts",
-        "public/admin-chatbot-faq-batch.js"
+        "public/admin-chatbot-faq-batch.js",
+        "src/core/twitch-native-capability-review.ts",
+        "src/core/twitch-permission-catalog.ts",
+        "src/core/twitch-permission-state.ts"
       ],
       "test_candidates": [
         "tests/integration-crypto.test.js",
@@ -13888,7 +13904,9 @@
         "tests/browser/chatbot-studio-timer-agenda.test.mjs",
         "tests/browser/chatbot-timer-schedule-preview.test.js",
         "tests/twitch-managed-bot-timer-runtime-route.test.mjs",
-        "tests/chatbot-faq-batch.test.js"
+        "tests/chatbot-faq-batch.test.js",
+        "tests/twitch-native-capability-review.test.mjs",
+        "tests/fixtures/twitch-native-capability-review.json"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Unit and route regression coverage is recorded; exact-SHA Chromium CI and live release acceptance remain unverified.",
@@ -14311,11 +14329,33 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 194
       },
-      "source_status": "UNVERIFIED",
-      "implementation": [],
-      "test_candidates": [],
+      "source_status": "PARTIAL_SOURCE",
+      "implementation": [
+        "src/routes/integrations/twitch.ts",
+        "src/core/twitch-oauth.ts",
+        "src/core/twitch-site-ownership.ts",
+        "src/core/schedule/twitch-adapter.ts",
+        "src/core/twitch-channel-schedule.ts",
+        "src/core/twitch-native-capability-review.ts",
+        "src/core/twitch-permission-catalog.ts",
+        "src/core/twitch-permission-state.ts",
+        "src/core/tenant-admin-boundary.ts",
+        "src/routes/integrations/twitch-extra.ts",
+        "public/assets/twitch-authorization-diagnostic.js",
+        "public/assets/twitch-authorization-diagnostic.css",
+        "public/admin-integrations.html",
+        "public/admin-tenant-twitch.html"
+      ],
+      "test_candidates": [
+        "tests/twitch-native-capability-review.test.mjs",
+        "tests/fixtures/twitch-native-capability-review.json",
+        "tests/twitch-tenant-account-catalog.test.mjs",
+        "tests/twitch-managed-bot-cost-worker.test.mjs",
+        "tests/browser/twitch-tenant-management.test.mjs",
+        "tests/worker-production-source-smoke.test.mjs"
+      ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
@@ -14536,7 +14576,13 @@
         "public/assets/admin-native-eventsub-review.css",
         "public/admin-tenant-twitch.html",
         "public/assets/admin-tenant-twitch.js",
-        "src/routes/integrations/twitch-eventsub-admin.ts"
+        "src/routes/integrations/twitch-eventsub-admin.ts",
+        "src/core/twitch-native-capability-review.ts",
+        "src/core/twitch-permission-catalog.ts",
+        "src/core/twitch-permission-state.ts",
+        "src/routes/integrations/twitch-extra.ts",
+        "public/assets/twitch-authorization-diagnostic.js",
+        "public/assets/twitch-authorization-diagnostic.css"
       ],
       "test_candidates": [
         "tests/integration-crypto.test.js",
@@ -14606,7 +14652,11 @@
         "tests/twitch-native-eventsub-correlation-worker.test.mjs",
         "tests/twitch-tenant-management-read.test.mjs",
         "tests/twitch-eventsub-admin-route.test.js",
-        "tests/worker-production-source-smoke.test.mjs"
+        "tests/worker-production-source-smoke.test.mjs",
+        "tests/twitch-native-capability-review.test.mjs",
+        "tests/fixtures/twitch-native-capability-review.json",
+        "tests/twitch-tenant-account-catalog.test.mjs",
+        "tests/twitch-managed-bot-cost-worker.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",

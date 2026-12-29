@@ -1379,7 +1379,7 @@ test('real mobile Chromium exact own VOD deletion preview and typed target confi
 
 test('real mobile Chromium own app authorization diagnostic: local-only scope intersection, both shells and stale clearing',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
- const errors=[];
+ const errors=[],matrix=JSON.parse(await readFile(new URL('../fixtures/twitch-native-capability-review.json',import.meta.url),'utf8'));
  async function open(state,first=false,stage=true,scopes=['user:manage:blocked_users','user:read:subscriptions']){
   const page=await browser.newPage({viewport:{width:375,height:900}}),calls=[];let mode='ok';
   const connection=()=>({connected:true,status:mode==='revoked'?'reauthorization_required':'connected',account:{id:state.id,name:state.name},scopes,lastValidatedAt:now,accessTokenExpiresAt:'2099-01-01T00:00:00Z'});
@@ -1391,10 +1391,11 @@ test('real mobile Chromium own app authorization diagnostic: local-only scope in
    if(path==='/api/integrations/twitch/authorization-read'){
     assert.equal(req.method(),'GET');assert.deepEqual(Object.fromEntries(url.searchParams),{kind:'own'});calls.push('authorization');
     const confirmed=mode==='not-authorized'?[]:mode==='app-only'?[scopes[0],'user:read:email']:[scopes[0]],unconfirmed=scopes.filter(x=>!confirmed.includes(x));
-    return r.fulfill({status:200,json:result({scope:'site-local-app-grant',hasAuthorized:mode!=='not-authorized',confirmedScopes:confirmed,unconfirmedScopes:unconfirmed,broadcasterId:mode==='foreign'?'999':state.id,connectionId:'generation-'+state.id}).body});
+    return r.fulfill({status:200,json:result({scope:'site-local-app-grant',hasAuthorized:mode!=='not-authorized',confirmedScopes:confirmed,unconfirmedScopes:unconfirmed,broadcasterId:mode==='foreign'?'999':state.id,connectionId:'generation-'+state.id,capabilityReview:mode==='bad-matrix'?{version:1,rows:[]}:matrix[(first?'A':'B')+(mode==='not-authorized'?'ungranted':'')]}).body});
    }
    if(path.startsWith('/api/'))return r.fulfill({status:404,json:result('UNUSED',404).body});
    const asset=path==='/admin/twitch'?(first?'admin-integrations.html':'admin-tenant-twitch.html'):path.slice(1);
+   if(asset==='assets/twitch-authorization-diagnostic.js'||asset==='assets/twitch-authorization-diagnostic.css')assert.equal(url.search,'?v=2-capability');
    if(asset==='admin-integrations.js')assert.equal(url.search,'?v=20261228-native-eventsub-review');if(asset==='assets/admin-tenant-twitch.js')assert.equal(url.search,'?v=38-native-eventsub-review');
    if(!/^(?:admin-integrations(?:\.html|\.js|\.css)|admin-tenant-twitch\.html|admin-stream-workspace\.css|assets\/(?:admin-tenant-(?:twitch|home)\.(?:css|js)|admin-action-dialog\.css|admin-v3-provider-workspaces\.css|admin-v3-catalogs\.css|twitch-authorization-diagnostic\.(?:js|css)))$/u.test(asset))return r.fulfill({status:200,body:'',contentType:asset.endsWith('.js')?'text/javascript':'text/css'});
    let body=await file(asset);if(!first&&asset.endsWith('.html'))body=body.replace('__TENANT_SITE_NAME__',state.name).replace('data-twitch-extra-read-ready="disabled"','data-twitch-extra-read-ready="'+(stage?'enabled':'disabled')+'"');
@@ -1407,10 +1408,22 @@ test('real mobile Chromium own app authorization diagnostic: local-only scope in
  assert.equal(await off.host.getByRole('button',{name:'Twitch-jogosultság egyeztetése'}).isDisabled(),true);assert.deepEqual(off.calls,[]);
  for(const [h,visible,peer] of [[A,'user:read:subscriptions','channel:manage:videos'],[B,'channel:manage:videos','user:read:subscriptions']]){
   assert.deepEqual(h.calls,[]);await h.read();assert.deepEqual(h.calls,['connection','authorization','connection']);assert.match(await h.host.textContent(),/1 \/ 2 rögzített hozzáférés egyezik/);assert.match(await h.host.textContent(),new RegExp(visible));assert.doesNotMatch(await h.host.textContent(),new RegExp(peer+'|user:read:email'));
+  const review=h.host.locator('.capability-review');await review.waitFor();assert.equal(await review.locator('.capability-row').count(),23);
+  for(const width of [320,390,1280])for(const theme of ['dark','light']){
+   await h.page.setViewportSize({width,height:900});await h.page.evaluate(theme=>{document.documentElement.dataset.theme=theme;document.documentElement.style.colorScheme=theme;},theme);
+   assert.ok(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'capability viewport '+width+' '+theme);
+  }
+  await review.getByRole('searchbox').fill('VOD');assert.equal(await review.locator('.capability-row').count(),1);await review.locator('.capability-row').click();
+  assert.match(await review.locator('.capability-detail').textContent(),/Tényleges Twitch-alkalmasság: ismeretlen/);
+  assert.match(await review.locator('.capability-detail').textContent(),h===A?/scope hiányzik/:/Helyi hozzáférés egyezik/);
+  await review.getByRole('searchbox').fill('');await review.getByLabel('Képesség állapota').selectOption('K');assert.equal(await review.locator('.capability-row').count(),4);await review.locator('.capability-row').first().click();assert.match(await review.locator('.capability-detail').textContent(),/Külön üzemeltetői/);
+  h.mode('bad-matrix');await h.read();assert.equal(await h.host.locator('.capability-review').count(),0);assert.match(await h.host.textContent(),/Képesség-állapot: ismeretlen/);
   h.mode('app-only');await h.read();assert.doesNotMatch(await h.host.textContent(),/user:read:email/);assert.equal(await h.host.locator('details').count(),0);
   h.mode('foreign');await h.read();assert.equal(await h.host.locator('details').count(),0);
   h.mode('not-authorized');await h.read();assert.match(await h.host.textContent(),/0 \/ 2/);
-  h.mode('ok');await h.read();if(h===A)await h.page.getByRole('tab',{name:'Stream',exact:true}).click();else await h.page.getByRole('tab',{name:'Adás',exact:false}).first().click().catch(()=>h.page.locator('#broadcast-tab').click());await h.page.waitForFunction(()=>document.querySelector('.creator-authorization-diagnostic .authorization-results').children.length===0);
+  h.mode('ok');await h.page.clock.install();await h.read();const beforeExpiry=h.calls.length;await h.page.clock.fastForward(61000);assert.equal(await h.host.locator('.capability-review').count(),0);assert.match(await h.host.textContent(),/lejárt/);assert.equal(h.calls.length,beforeExpiry);
+  await h.read();const beforeInvalidate=h.calls.length;await h.page.evaluate(()=>window.dispatchEvent(new Event('twitch-context-invalidated')));assert.equal(await h.host.locator('.capability-review').count(),0);assert.match(await h.host.textContent(),/kapcsolat megváltozott/);assert.equal(h.calls.length,beforeInvalidate);
+  await h.read();if(h===A)await h.page.getByRole('tab',{name:'Stream',exact:true}).click();else await h.page.getByRole('tab',{name:'Adás',exact:false}).first().click().catch(()=>h.page.locator('#broadcast-tab').click());await h.page.waitForFunction(()=>document.querySelector('.creator-authorization-diagnostic .authorization-results').children.length===0);
  }
  assert.deepEqual(errors,[]);
 });

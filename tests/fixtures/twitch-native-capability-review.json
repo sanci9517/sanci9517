@@ -1,0 +1,1650 @@
+{
+  "A": {
+    "version": 1,
+    "catalogVersion": 7,
+    "rows": [
+      {
+        "id": "guest-read",
+        "label": "Stream Together: beállítások, munkamenet, meghívások",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "channel:read:guest_star",
+          "channel:manage:guest_star"
+        ],
+        "actor": "broadcaster",
+        "constraint": "beta",
+        "selectableScopes": [
+          "channel:read:guest_star",
+          "channel:manage:guest_star"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "guest-write",
+        "label": "Stream Together: beállítás, indítás, vendég, slot",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "channel:manage:guest_star"
+        ],
+        "actor": "broadcaster",
+        "constraint": "beta",
+        "selectableScopes": [
+          "channel:manage:guest_star"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-installed",
+        "label": "Telepített Extensionök",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:broadcast",
+          "user:edit:broadcast",
+          "channel:manage:extensions"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "user:read:broadcast",
+          "channel:manage:extensions"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-active",
+        "label": "Aktív Extension-slotok megtekintése",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [],
+        "stageEnabled": true,
+        "scopeStatus": "not-required",
+        "state": "eligible",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-write",
+        "label": "Aktív Extension cseréje vagy kikapcsolása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:edit:broadcast",
+          "channel:manage:extensions"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "channel:manage:extensions"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "profile-write",
+        "label": "Saját profil leírása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:edit"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:edit"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "chat-color",
+        "label": "Saját chat szín módosítása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:manage:chat_color"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:chat_color"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "block-list",
+        "label": "Saját személyes tiltólista megtekintése",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:blocked_users",
+          "user:manage:blocked_users"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "user:read:blocked_users",
+          "user:manage:blocked_users"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderated-channels",
+        "label": "Saját moderált csatornák",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:moderated_channels"
+        ],
+        "actor": "moderator",
+        "constraint": "provider",
+        "selectableScopes": [
+          "user:read:moderated_channels"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderator-read",
+        "label": "Saját csatorna moderátorlistája",
+        "coverage": "T",
+        "stage": "read",
+        "scopes": [
+          "moderation:read",
+          "channel:manage:moderators"
+        ],
+        "actor": "broadcaster",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "moderation:read",
+          "channel:manage:moderators"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderator-write",
+        "label": "Saját csatorna moderátor hozzáadása vagy eltávolítása",
+        "coverage": "T",
+        "stage": "moderation",
+        "scopes": [
+          "channel:manage:moderators"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:moderators"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vip-read",
+        "label": "Saját csatorna VIP-listája",
+        "coverage": "T",
+        "stage": "read",
+        "scopes": [
+          "channel:read:vips",
+          "channel:manage:vips"
+        ],
+        "actor": "broadcaster",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "channel:read:vips",
+          "channel:manage:vips"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vip-write",
+        "label": "Saját csatorna VIP hozzáadása vagy eltávolítása",
+        "coverage": "T",
+        "stage": "moderation",
+        "scopes": [
+          "channel:manage:vips"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:vips"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "account-block",
+        "label": "Személyes tiltás és feloldás",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:manage:blocked_users"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:blocked_users"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vod-delete",
+        "label": "Egyetlen saját VOD törlése",
+        "coverage": "T",
+        "stage": "media",
+        "scopes": [
+          "channel:manage:videos"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:videos"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "whisper",
+        "label": "Egyedi kézi privát üzenet",
+        "coverage": "T",
+        "stage": "chat",
+        "scopes": [
+          "user:manage:whispers"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:whispers"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "power-up",
+        "label": "Alkalmazással kezelhető Bits Power-upok",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "channel:manage:power_ups"
+        ],
+        "actor": "broadcaster",
+        "constraint": "monetized-beta",
+        "selectableScopes": [
+          "channel:manage:power_ups"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-analytics",
+        "label": "Extension fejlesztői riport",
+        "coverage": "F",
+        "stage": "first",
+        "scopes": [
+          "analytics:read:extensions"
+        ],
+        "actor": "developer-owner",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "analytics:read:extensions"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "game-analytics",
+        "label": "Játék fejlesztői riport",
+        "coverage": "F",
+        "stage": "first",
+        "scopes": [
+          "analytics:read:games"
+        ],
+        "actor": "developer-owner",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "analytics:read:games"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "conduits",
+        "label": "App-szintű Conduit és shard",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "drops",
+        "label": "Drops és entitlement",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "extension-secrets",
+        "label": "Extension fejlesztői konfiguráció, titkok és tranzakciók",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "stream-key",
+        "label": "Adáskulcs (titkos adat)",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      }
+    ]
+  },
+  "B": {
+    "version": 1,
+    "catalogVersion": 7,
+    "rows": [
+      {
+        "id": "guest-read",
+        "label": "Stream Together: beállítások, munkamenet, meghívások",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "channel:read:guest_star",
+          "channel:manage:guest_star"
+        ],
+        "actor": "broadcaster",
+        "constraint": "beta",
+        "selectableScopes": [
+          "channel:read:guest_star",
+          "channel:manage:guest_star"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "guest-write",
+        "label": "Stream Together: beállítás, indítás, vendég, slot",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "channel:manage:guest_star"
+        ],
+        "actor": "broadcaster",
+        "constraint": "beta",
+        "selectableScopes": [
+          "channel:manage:guest_star"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-installed",
+        "label": "Telepített Extensionök",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:broadcast",
+          "user:edit:broadcast",
+          "channel:manage:extensions"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "user:read:broadcast",
+          "channel:manage:extensions"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-active",
+        "label": "Aktív Extension-slotok megtekintése",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [],
+        "stageEnabled": true,
+        "scopeStatus": "not-required",
+        "state": "eligible",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-write",
+        "label": "Aktív Extension cseréje vagy kikapcsolása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:edit:broadcast",
+          "channel:manage:extensions"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "channel:manage:extensions"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "profile-write",
+        "label": "Saját profil leírása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:edit"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:edit"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "chat-color",
+        "label": "Saját chat szín módosítása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:manage:chat_color"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:chat_color"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "block-list",
+        "label": "Saját személyes tiltólista megtekintése",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:blocked_users",
+          "user:manage:blocked_users"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "user:read:blocked_users",
+          "user:manage:blocked_users"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderated-channels",
+        "label": "Saját moderált csatornák",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:moderated_channels"
+        ],
+        "actor": "moderator",
+        "constraint": "provider",
+        "selectableScopes": [
+          "user:read:moderated_channels"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderator-read",
+        "label": "Saját csatorna moderátorlistája",
+        "coverage": "T",
+        "stage": "read",
+        "scopes": [
+          "moderation:read",
+          "channel:manage:moderators"
+        ],
+        "actor": "broadcaster",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "moderation:read",
+          "channel:manage:moderators"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderator-write",
+        "label": "Saját csatorna moderátor hozzáadása vagy eltávolítása",
+        "coverage": "T",
+        "stage": "moderation",
+        "scopes": [
+          "channel:manage:moderators"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:moderators"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vip-read",
+        "label": "Saját csatorna VIP-listája",
+        "coverage": "T",
+        "stage": "read",
+        "scopes": [
+          "channel:read:vips",
+          "channel:manage:vips"
+        ],
+        "actor": "broadcaster",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "channel:read:vips",
+          "channel:manage:vips"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vip-write",
+        "label": "Saját csatorna VIP hozzáadása vagy eltávolítása",
+        "coverage": "T",
+        "stage": "moderation",
+        "scopes": [
+          "channel:manage:vips"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:vips"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "account-block",
+        "label": "Személyes tiltás és feloldás",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:manage:blocked_users"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:blocked_users"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vod-delete",
+        "label": "Egyetlen saját VOD törlése",
+        "coverage": "T",
+        "stage": "media",
+        "scopes": [
+          "channel:manage:videos"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:videos"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "confirmed",
+        "state": "eligible",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "whisper",
+        "label": "Egyedi kézi privát üzenet",
+        "coverage": "T",
+        "stage": "chat",
+        "scopes": [
+          "user:manage:whispers"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:whispers"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "power-up",
+        "label": "Alkalmazással kezelhető Bits Power-upok",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "channel:manage:power_ups"
+        ],
+        "actor": "broadcaster",
+        "constraint": "monetized-beta",
+        "selectableScopes": [
+          "channel:manage:power_ups"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-analytics",
+        "label": "Extension fejlesztői riport",
+        "coverage": "F",
+        "stage": "first",
+        "scopes": [
+          "analytics:read:extensions"
+        ],
+        "actor": "developer-owner",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "analytics:read:extensions"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "game-analytics",
+        "label": "Játék fejlesztői riport",
+        "coverage": "F",
+        "stage": "first",
+        "scopes": [
+          "analytics:read:games"
+        ],
+        "actor": "developer-owner",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "analytics:read:games"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "missing",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "conduits",
+        "label": "App-szintű Conduit és shard",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "drops",
+        "label": "Drops és entitlement",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "extension-secrets",
+        "label": "Extension fejlesztői konfiguráció, titkok és tranzakciók",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "stream-key",
+        "label": "Adáskulcs (titkos adat)",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      }
+    ]
+  },
+  "Aungranted": {
+    "version": 1,
+    "catalogVersion": 7,
+    "rows": [
+      {
+        "id": "guest-read",
+        "label": "Stream Together: beállítások, munkamenet, meghívások",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "channel:read:guest_star",
+          "channel:manage:guest_star"
+        ],
+        "actor": "broadcaster",
+        "constraint": "beta",
+        "selectableScopes": [
+          "channel:read:guest_star",
+          "channel:manage:guest_star"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "guest-write",
+        "label": "Stream Together: beállítás, indítás, vendég, slot",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "channel:manage:guest_star"
+        ],
+        "actor": "broadcaster",
+        "constraint": "beta",
+        "selectableScopes": [
+          "channel:manage:guest_star"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-installed",
+        "label": "Telepített Extensionök",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:broadcast",
+          "user:edit:broadcast",
+          "channel:manage:extensions"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "user:read:broadcast",
+          "channel:manage:extensions"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-active",
+        "label": "Aktív Extension-slotok megtekintése",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-write",
+        "label": "Aktív Extension cseréje vagy kikapcsolása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:edit:broadcast",
+          "channel:manage:extensions"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "channel:manage:extensions"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "profile-write",
+        "label": "Saját profil leírása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:edit"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:edit"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "chat-color",
+        "label": "Saját chat szín módosítása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:manage:chat_color"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:chat_color"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "block-list",
+        "label": "Saját személyes tiltólista megtekintése",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:blocked_users",
+          "user:manage:blocked_users"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "user:read:blocked_users",
+          "user:manage:blocked_users"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderated-channels",
+        "label": "Saját moderált csatornák",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:moderated_channels"
+        ],
+        "actor": "moderator",
+        "constraint": "provider",
+        "selectableScopes": [
+          "user:read:moderated_channels"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderator-read",
+        "label": "Saját csatorna moderátorlistája",
+        "coverage": "T",
+        "stage": "read",
+        "scopes": [
+          "moderation:read",
+          "channel:manage:moderators"
+        ],
+        "actor": "broadcaster",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "moderation:read",
+          "channel:manage:moderators"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderator-write",
+        "label": "Saját csatorna moderátor hozzáadása vagy eltávolítása",
+        "coverage": "T",
+        "stage": "moderation",
+        "scopes": [
+          "channel:manage:moderators"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:moderators"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vip-read",
+        "label": "Saját csatorna VIP-listája",
+        "coverage": "T",
+        "stage": "read",
+        "scopes": [
+          "channel:read:vips",
+          "channel:manage:vips"
+        ],
+        "actor": "broadcaster",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "channel:read:vips",
+          "channel:manage:vips"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vip-write",
+        "label": "Saját csatorna VIP hozzáadása vagy eltávolítása",
+        "coverage": "T",
+        "stage": "moderation",
+        "scopes": [
+          "channel:manage:vips"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:vips"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "account-block",
+        "label": "Személyes tiltás és feloldás",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:manage:blocked_users"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:blocked_users"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vod-delete",
+        "label": "Egyetlen saját VOD törlése",
+        "coverage": "T",
+        "stage": "media",
+        "scopes": [
+          "channel:manage:videos"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:videos"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "whisper",
+        "label": "Egyedi kézi privát üzenet",
+        "coverage": "T",
+        "stage": "chat",
+        "scopes": [
+          "user:manage:whispers"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:whispers"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "power-up",
+        "label": "Alkalmazással kezelhető Bits Power-upok",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "channel:manage:power_ups"
+        ],
+        "actor": "broadcaster",
+        "constraint": "monetized-beta",
+        "selectableScopes": [
+          "channel:manage:power_ups"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-analytics",
+        "label": "Extension fejlesztői riport",
+        "coverage": "F",
+        "stage": "first",
+        "scopes": [
+          "analytics:read:extensions"
+        ],
+        "actor": "developer-owner",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "analytics:read:extensions"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "game-analytics",
+        "label": "Játék fejlesztői riport",
+        "coverage": "F",
+        "stage": "first",
+        "scopes": [
+          "analytics:read:games"
+        ],
+        "actor": "developer-owner",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "analytics:read:games"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "conduits",
+        "label": "App-szintű Conduit és shard",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "drops",
+        "label": "Drops és entitlement",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "extension-secrets",
+        "label": "Extension fejlesztői konfiguráció, titkok és tranzakciók",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "stream-key",
+        "label": "Adáskulcs (titkos adat)",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      }
+    ]
+  },
+  "Bungranted": {
+    "version": 1,
+    "catalogVersion": 7,
+    "rows": [
+      {
+        "id": "guest-read",
+        "label": "Stream Together: beállítások, munkamenet, meghívások",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "channel:read:guest_star",
+          "channel:manage:guest_star"
+        ],
+        "actor": "broadcaster",
+        "constraint": "beta",
+        "selectableScopes": [
+          "channel:read:guest_star",
+          "channel:manage:guest_star"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "guest-write",
+        "label": "Stream Together: beállítás, indítás, vendég, slot",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "channel:manage:guest_star"
+        ],
+        "actor": "broadcaster",
+        "constraint": "beta",
+        "selectableScopes": [
+          "channel:manage:guest_star"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-installed",
+        "label": "Telepített Extensionök",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:broadcast",
+          "user:edit:broadcast",
+          "channel:manage:extensions"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "user:read:broadcast",
+          "channel:manage:extensions"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-active",
+        "label": "Aktív Extension-slotok megtekintése",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-write",
+        "label": "Aktív Extension cseréje vagy kikapcsolása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:edit:broadcast",
+          "channel:manage:extensions"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "channel:manage:extensions"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "profile-write",
+        "label": "Saját profil leírása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:edit"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:edit"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "chat-color",
+        "label": "Saját chat szín módosítása",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:manage:chat_color"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:chat_color"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "block-list",
+        "label": "Saját személyes tiltólista megtekintése",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:blocked_users",
+          "user:manage:blocked_users"
+        ],
+        "actor": "own-account",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "user:read:blocked_users",
+          "user:manage:blocked_users"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderated-channels",
+        "label": "Saját moderált csatornák",
+        "coverage": "T",
+        "stage": "extra",
+        "scopes": [
+          "user:read:moderated_channels"
+        ],
+        "actor": "moderator",
+        "constraint": "provider",
+        "selectableScopes": [
+          "user:read:moderated_channels"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderator-read",
+        "label": "Saját csatorna moderátorlistája",
+        "coverage": "T",
+        "stage": "read",
+        "scopes": [
+          "moderation:read",
+          "channel:manage:moderators"
+        ],
+        "actor": "broadcaster",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "moderation:read",
+          "channel:manage:moderators"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "moderator-write",
+        "label": "Saját csatorna moderátor hozzáadása vagy eltávolítása",
+        "coverage": "T",
+        "stage": "moderation",
+        "scopes": [
+          "channel:manage:moderators"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:moderators"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vip-read",
+        "label": "Saját csatorna VIP-listája",
+        "coverage": "T",
+        "stage": "read",
+        "scopes": [
+          "channel:read:vips",
+          "channel:manage:vips"
+        ],
+        "actor": "broadcaster",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "channel:read:vips",
+          "channel:manage:vips"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vip-write",
+        "label": "Saját csatorna VIP hozzáadása vagy eltávolítása",
+        "coverage": "T",
+        "stage": "moderation",
+        "scopes": [
+          "channel:manage:vips"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:vips"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "account-block",
+        "label": "Személyes tiltás és feloldás",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "user:manage:blocked_users"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:blocked_users"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "vod-delete",
+        "label": "Egyetlen saját VOD törlése",
+        "coverage": "T",
+        "stage": "media",
+        "scopes": [
+          "channel:manage:videos"
+        ],
+        "actor": "broadcaster",
+        "constraint": "target",
+        "selectableScopes": [
+          "channel:manage:videos"
+        ],
+        "stageEnabled": true,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "whisper",
+        "label": "Egyedi kézi privát üzenet",
+        "coverage": "T",
+        "stage": "chat",
+        "scopes": [
+          "user:manage:whispers"
+        ],
+        "actor": "own-account",
+        "constraint": "target",
+        "selectableScopes": [
+          "user:manage:whispers"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "power-up",
+        "label": "Alkalmazással kezelhető Bits Power-upok",
+        "coverage": "T",
+        "stage": "native",
+        "scopes": [
+          "channel:manage:power_ups"
+        ],
+        "actor": "broadcaster",
+        "constraint": "monetized-beta",
+        "selectableScopes": [
+          "channel:manage:power_ups"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "extension-analytics",
+        "label": "Extension fejlesztői riport",
+        "coverage": "F",
+        "stage": "first",
+        "scopes": [
+          "analytics:read:extensions"
+        ],
+        "actor": "developer-owner",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "analytics:read:extensions"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "game-analytics",
+        "label": "Játék fejlesztői riport",
+        "coverage": "F",
+        "stage": "first",
+        "scopes": [
+          "analytics:read:games"
+        ],
+        "actor": "developer-owner",
+        "constraint": "ownership",
+        "selectableScopes": [
+          "analytics:read:games"
+        ],
+        "stageEnabled": false,
+        "scopeStatus": "unconfirmed",
+        "state": "blocked",
+        "providerAvailability": "unknown"
+      },
+      {
+        "id": "conduits",
+        "label": "App-szintű Conduit és shard",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "drops",
+        "label": "Drops és entitlement",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "extension-secrets",
+        "label": "Extension fejlesztői konfiguráció, titkok és tranzakciók",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      },
+      {
+        "id": "stream-key",
+        "label": "Adáskulcs (titkos adat)",
+        "coverage": "K",
+        "stage": "operator",
+        "scopes": [],
+        "actor": "operator",
+        "constraint": "excluded",
+        "selectableScopes": [],
+        "stageEnabled": false,
+        "scopeStatus": "not-applicable",
+        "state": "blocked",
+        "providerAvailability": "excluded"
+      }
+    ]
+  }
+}

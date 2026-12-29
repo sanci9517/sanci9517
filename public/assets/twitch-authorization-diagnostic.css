@@ -5,3 +5,12 @@
 .creator-authorization-diagnostic ul{padding-left:1.2rem;margin:.5rem 0 0}
 .creator-authorization-diagnostic button:disabled{opacity:.55}
 @media(max-width:540px){.creator-authorization-diagnostic button{width:100%}}
+.creator-authorization-diagnostic .capability-review{display:grid;min-width:0;gap:.55rem;border-top:1px solid var(--admin-border,#343448);padding-top:.8rem}
+.creator-authorization-diagnostic h4,.creator-authorization-diagnostic h5{margin:0;overflow-wrap:anywhere}
+.creator-authorization-diagnostic .capability-controls{display:flex;flex-wrap:wrap;gap:.5rem;min-width:0}
+.creator-authorization-diagnostic .capability-controls>*{flex:1 1 12rem;min-width:0;max-width:100%;padding:.55rem;border:1px solid var(--admin-border,#343448);border-radius:8px;color:inherit;background:var(--admin-surface,#181823)}
+.creator-authorization-diagnostic .capability-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.45rem;min-width:0}
+.creator-authorization-diagnostic .capability-row{display:flex;flex-direction:column;align-items:flex-start;gap:.25rem;text-align:left;overflow-wrap:anywhere;white-space:normal;min-width:0;padding:.65rem;border:1px solid var(--admin-border,#343448);border-radius:8px;background:var(--admin-surface,#181823);color:inherit}
+.creator-authorization-diagnostic .capability-row:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.creator-authorization-diagnostic .capability-state{font-size:.86em;font-weight:600}
+.creator-authorization-diagnostic .capability-detail:not(:empty){display:grid;gap:.35rem;border:1px solid var(--admin-border,#343448);border-radius:8px;padding:.7rem;overflow-wrap:anywhere}

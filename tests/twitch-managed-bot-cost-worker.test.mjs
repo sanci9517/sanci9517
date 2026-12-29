@@ -953,7 +953,8 @@ test('INT-011 actual bundled Worker app authorization diagnostic: exact local in
  const before=await rows(db,'SELECT site_id,scopes_json,status FROM site_twitch_connections ORDER BY site_id');
  for(const [tenant,confirmed,unconfirmed] of [[a,['channel:bot','user:read:subscriptions'],['user:manage:blocked_users']],[b,['channel:bot','channel:manage:videos'],[]]]){
   const value=(await responseJson(await request(tenant),200)).data;
-  assert.deepEqual(value,{scope:'site-local-app-grant',hasAuthorized:true,confirmedScopes:confirmed,unconfirmedScopes:unconfirmed,broadcasterId:tenant.channel,connectionId:'connection-'+tenant.suffix});
+  const {capabilityReview,...grant}=value;assert.deepEqual(grant,{scope:'site-local-app-grant',hasAuthorized:true,confirmedScopes:confirmed,unconfirmedScopes:unconfirmed,broadcasterId:tenant.channel,connectionId:'connection-'+tenant.suffix});
+  assert.equal(capabilityReview.rows.length,23);const by=id=>capabilityReview.rows.find(x=>x.id===id);assert.equal(by('vod-delete').scopeStatus,tenant===b?'confirmed':'missing');assert.equal(by('vod-delete').stageEnabled,false);assert.equal(by('vod-delete').state,'blocked');assert.equal(by('conduits').providerAvailability,'excluded');assert.equal(by('guest-read').providerAvailability,'unknown');
   assert.doesNotMatch(JSON.stringify(value),/user:read:email|PRIVATE_GLOBAL|app_diagnostic/);
  }
  assert.equal((await request(b,a.token)).status,401);assert.equal((await request(b,b.token,'&user_id=100')).status,403);assert.deepEqual(reads,[a.channel,b.channel]);
