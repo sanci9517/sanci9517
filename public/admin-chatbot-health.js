@@ -88,7 +88,7 @@
   grant_unavailable:"A csatorna jelenlegi tárolt kapcsolatának igazolása hiányzik. Ellenőrizd a Kapcsolat beállításait; ne hozz létre vakon új regisztrációt.",
   storage_unavailable:"A helyi minta nem olvasható; próbáld később, vagy jelezd az üzemeltetőnek."
  };
- const timelineKinds={command:"Parancs",timer:"Időzítő",moderation:"Próbamoderáció"};
+ const timelineKinds={command:"Parancs",timer:"Időzítő",moderation:"Próbamoderáció",stream_online:"Adásindítás · közös chat",stream_offline:"Adásvége · közös chat"};
  const timelineCodes={
   ignored:"Nem indított parancsot",skipped:"Kihagyva",reserved:"Lefoglalva",sending:"Küldés alatt",
   sent:"Küldés rögzítve",dropped:"Elvetve",rejected:"Elutasítva",rate_limited:"Korlátozva",uncertain:"Bizonytalan kimenetel",cancelled:"Megszakítva",
@@ -104,24 +104,27 @@
  const timelineModel=(heading,source,notes,entries=[],availability=null)=>({heading,source,notes,entries,availability});
  const timelineUnknown=()=>timelineModel(timelineHeading,"managed",["Kérj új diagnosztikai jelentést."],[],"Nem állapítható meg");
  function managedTimeline(d,sampledAt){
-  if(d?.source!=="stored_managed_activity_timeline"||d.liveProviderCheck!==false||d.windowMs!==86400000||d.limit!==20||typeof d.timersIncluded!=="boolean"||!Array.isArray(d.events)||d.events.length>20)return timelineUnknown();
+  if(d?.source!=="stored_managed_activity_timeline"||d.liveProviderCheck!==false||d.windowMs!==86400000||d.limit!==20||typeof d.timersIncluded!=="boolean"||(d.streamsIncluded!==undefined&&typeof d.streamsIncluded!=="boolean")||!Array.isArray(d.events)||d.events.length>20)return timelineUnknown();
   if(d.code!=="ready")return Object.hasOwn(timelineGate,d.code)&&d.events.length===0&&d.limited===null?timelineModel(timelineHeading,"managed",[timelineGate[d.code]],[],"Nem elérhető"):timelineUnknown();
   if(typeof d.limited!=="boolean"||!Number.isSafeInteger(sampledAt)||sampledAt<0)return timelineUnknown();
   const entries=[],notes=["Rögzített, redaktált nyugták az aktuális csatorna-regisztrációhoz; az időpont a foglalás vagy megfigyelés ideje, nem a nézői chat teljes idővonala. A moderációs nyugták csak a legutóbbi hozzárendelt kiadásból származnak; a próba és a rögzített törlési kimenetel külön kategória. Ez nem élő Twitch-állapotjelentés."];
   let prev=sampledAt,hasUncertain=false,hasLimited=false,hasRejected=false,hasSkip=false;
   for(const e of d.events){
    if(!e||!Object.hasOwn(timelineKinds,e.kind)||!Object.hasOwn(timelineCodes,e.code)||!Number.isSafeInteger(e.atMs)||e.atMs<Math.max(0,sampledAt-d.windowMs)||e.atMs>prev||!Number.isSafeInteger(e.activationVersion)||e.activationVersion<1||!Number.isSafeInteger(e.draftRevision)||e.draftRevision<1)return timelineUnknown();
-   const mod=e.kind==="moderation",pending=["reserved","reserved_expired","sending","sending_expired"].includes(e.code),skip=e.code==="skipped";
-   if(mod!==e.code.startsWith("moderation_")||skip&&e.kind!=="timer"||e.code==="ignored"&&e.kind!=="command"||e.kind==="timer"&&!d.timersIncluded||((mod||pending)?e.finalizedAtMs!==null:(!Number.isSafeInteger(e.finalizedAtMs)||e.finalizedAtMs<e.atMs||e.finalizedAtMs>sampledAt))||(skip?!Object.hasOwn(timelineReasons,e.reason):e.reason!==null))return timelineUnknown();
+   const stream=e.kind==="stream_online"||e.kind==="stream_offline",mod=e.kind==="moderation",pending=["reserved","reserved_expired","sending","sending_expired"].includes(e.code),skip=e.code==="skipped";
+   if(mod!==e.code.startsWith("moderation_")||skip&&e.kind!=="timer"||e.code==="ignored"&&e.kind!=="command"&&!stream||stream&&d.streamsIncluded!==true||e.kind==="timer"&&!d.timersIncluded||((mod||pending)?e.finalizedAtMs!==null:(!Number.isSafeInteger(e.finalizedAtMs)||e.finalizedAtMs<e.atMs||e.finalizedAtMs>sampledAt))||(skip?!Object.hasOwn(timelineReasons,e.reason):e.reason!==null))return timelineUnknown();
    prev=e.atMs;
-   const details=(e.code.startsWith("moderation_delete_")?"Moderáció":timelineKinds[e.kind])+" · "+timelineCodes[e.code]+(skip?" — "+timelineReasons[e.reason]:"")+" · kiadás "+fmt(e.activationVersion)+" / piszkozat "+fmt(e.draftRevision)+(e.finalizedAtMs===null?"":" · lezárva: "+ts(e.finalizedAtMs))+(pending||["moderation_pending","moderation_pending_stale","moderation_delete_pending","moderation_delete_unknown"].includes(e.code)?" · rögzítés óta "+fmt(Math.floor((sampledAt-e.atMs)/1000))+" mp":"");
+   const label=stream&&e.code==="ignored"?"Nem indított chatküldést":timelineCodes[e.code];
+   const details=(e.code.startsWith("moderation_delete_")?"Moderáció":timelineKinds[e.kind])+" · "+label+(skip?" — "+timelineReasons[e.reason]:"")+" · kiadás "+fmt(e.activationVersion)+" / piszkozat "+fmt(e.draftRevision)+(e.finalizedAtMs===null?"":" · lezárva: "+ts(e.finalizedAtMs))+(pending||["moderation_pending","moderation_pending_stale","moderation_delete_pending","moderation_delete_unknown"].includes(e.code)?" · rögzítés óta "+fmt(Math.floor((sampledAt-e.atMs)/1000))+" mp":"");
    const type=e.code.startsWith("moderation_delete_")?"managed-delete":"managed-"+e.kind;
-   entries.push({source:"managed",type,kindLabel:type==="managed-delete"?"Üzenettörlés":timelineKinds[e.kind],statusLabel:timelineCodes[e.code],atMs:e.atMs,details});
+   entries.push({source:"managed",type,kindLabel:type==="managed-delete"?"Üzenettörlés":timelineKinds[e.kind],statusLabel:label,atMs:e.atMs,details});
    hasUncertain ||= ["uncertain","reserved_expired","sending_expired","moderation_pending_stale","moderation_delete_unknown"].includes(e.code);
    hasLimited ||= e.code==="rate_limited"||e.reason==="rate_or_budget";
    hasRejected ||= e.code==="rejected";
    hasSkip ||= skip;
   }
+  if(d.streamsIncluded===true)notes.push("Adásindítás és adásvége: az aktuális mentett kiadáshoz kötött, natív Twitch-eseményből induló közös chatnyugták. Nem OBS-riasztások, nem képernyőn vagy a nézői chatben igazolt megjelenítés.");
+  else notes.push("A natív adás-chat nyugták tárolási szakasza nem igazolt vagy nincs engedélyezve.");
   if(!d.timersIncluded)notes.push("Az időzítőnyugták tárolási szakasza nincs engedélyezve; az idősor nem tartalmaz időzítőadatot.");
   if(d.limited)notes.push("A forrásonkénti minta és a legfeljebb 20 megjelenített nyugta korlátozott; régebbi események kimaradhatnak.");
   if(hasUncertain)notes.push("Lejárt vagy bizonytalan nyugta: ellenőrizd a tényleges kimenetelt. Nincs automatikus újrapróbálkozás.");

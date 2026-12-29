@@ -229,3 +229,48 @@ test("shared health DOM renders the bounded timeline only after manual GET, and 
  assert.doesNotMatch(b.host.textContent,/Közös bot · aktivitási idővonal · 24 óra|Megszakadt küldésre utal/);assert.match(b.host.textContent,/új lekérést igényel/);const count=b.count;b.listeners["chatbot-status"]();await b.refresh();assert.equal(b.count,count);assert.doesNotMatch(b.host.textContent,/Saját bot · Kapcsolati készültség/);
  a.deny();await a.refresh();assert.doesNotMatch(a.host.textContent,/aktivitási idővonal/);assert.match(a.host.textContent,/diagnosztika most nem érhető el/);
 });
+
+test("native stream timeline uses bounded site/expiry index and exact current stored release, not independent OBS or legacy events",async t=>{
+ const f=await setup(t);
+ for(const n of ["0042_twitch_eventsub_delivery_log","0074_twitch_native_eventsub_correlation","0081_twitch_managed_stream_receipts"])f.db.exec(migration(n));
+ const env={...f.env,TWITCH_MANAGED_BOT_STREAM_FLOW_READY:"enabled",TWITCH_EVENTSUB_DELIVERY_READY:"enabled",TWITCH_EVENTSUB_CORRELATION_READY:"enabled"};
+ let seq=0;
+ for(const [r,type] of [[f.a,"stream.online"],[f.b,"stream.offline"]]){
+  const conn=f.db.prepare("SELECT id FROM site_twitch_connections WHERE site_id=?").get(r.site).id,attempt=crypto.randomUUID(),sub="native-"+r.site,rule="flow:literal",activated=BASE+2000;
+  const compiled=JSON.stringify({siteId:r.site,channelId:r.channel,botUserId:"200",platform:"twitch",revision:1,enabled:true,commands:[],managedStreamRulesV1:[{id:rule,type,message:"Secret literal"}]});
+  f.db.prepare("UPDATE twitch_managed_chatbot_command_activations SET activation_version=2,compiled_commands_json=?,activated_at_ms=?,updated_at_ms=? WHERE site_id=?").run(compiled,activated,activated,r.site);
+  f.db.prepare("INSERT INTO twitch_native_eventsub_attempts VALUES(?,?,?,?,?,?,?,?,'submitted',?,?,?)").run(r.site,type,attempt,conn,r.channel,"https://first.test/api/integrations/twitch/eventsub/webhook","client",activated,sub,sub,"challenge-"+r.site);
+  const at=NOW-50000,key="same-native-delivery";
+  f.db.prepare("INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(r.site,key,type,r.channel,new Date(at).toISOString(),new Date(at).toISOString(),NOW+DAY,"{}",attempt,conn,sub);
+  const nonce=String(++seq).padStart(64,"0");
+  f.db.prepare("INSERT INTO twitch_managed_stream_receipts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)").run(r.site,r.channel,type,key,attempt,sub,nonce,r.attempt,2,1,rule,nonce,"reserved",at,at,at+30000,at+2*DAY);
+  if(r===f.a){f.db.prepare("UPDATE twitch_managed_stream_receipts SET state='sending' WHERE nonce=?").run(nonce);f.db.prepare("UPDATE twitch_managed_stream_receipts SET state='sent',finalized_at_ms=? WHERE nonce=?").run(at+1,nonce);}
+ }
+ const a=await get(f,SITE,env),b=await get(f,OTHER,env);
+ assert.equal(a.code,"ready");assert.equal(a.streamsIncluded,true);assert.equal(b.streamsIncluded,true);
+ assert.deepEqual(a.events.map(e=>[e.kind,e.code]),[["stream_online","sent"]]);assert.deepEqual(b.events.map(e=>[e.kind,e.code]),[["stream_offline","reserved_expired"]]);
+ assert.doesNotMatch(JSON.stringify([a,b]),/same-native-delivery|native-site|challenge-|flow:literal|Secret literal|site-default/);
+ const query=f.reads.find(x=>x.sql.includes("stream_recent AS MATERIALIZED"));
+ assert.match(query.sql,/INDEXED BY twitch_managed_stream_site_expiry/);assert.match(query.sql,/ORDER BY expires_at_ms DESC LIMIT 65/);
+ assert.doesNotMatch(query.sql.slice(query.sql.indexOf("stream_recent AS MATERIALIZED"),query.sql.indexOf("SELECT 'meta' AS kind")),/native_message_id|native_subscription_id|nonce|occurrence_key|rule_id/);
+ const plan=f.db.prepare("EXPLAIN QUERY PLAN "+query.sql).all(...query.args).map(r=>r.detail).join("\n");
+ assert.match(plan,/SEARCH twitch_managed_stream_receipts USING INDEX twitch_managed_stream_site_expiry/);assert.doesNotMatch(plan,/USE TEMP B-TREE FOR ORDER BY/);
+ const n=f.db.prepare("SELECT attempt_id AS attempt,create_subscription_id AS sub,connection_id AS conn FROM twitch_native_eventsub_attempts WHERE site_id=? AND event_type='stream.online'").get(SITE);
+ for(let i=0;i<66;i++){
+  const at=NOW-30000-i,key="native-bounded-"+i,nonce=String(++seq).padStart(64,"0"),stamp=new Date(at).toISOString();
+  f.db.prepare("INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(SITE,key,"stream.online",f.a.channel,stamp,stamp,NOW+DAY,"{}",n.attempt,n.conn,n.sub);
+  f.db.prepare("INSERT INTO twitch_managed_stream_receipts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(SITE,f.a.channel,"stream.online",key,n.attempt,n.sub,nonce,f.a.attempt,2,1,"flow:literal",nonce,"ignored",at,at,at+30000,at+2*DAY,at);
+ }
+ const capped=await get(f,SITE,env);assert.equal(capped.events.length,20);assert.equal(capped.limited,true);assert.ok(capped.events.every((e,i)=>e.kind==="stream_online"&&e.code==="ignored"&&(i===0||e.atMs<=capped.events[i-1].atMs)));
+ assert.deepEqual((await get(f,OTHER,env)).events,b.events);
+ let start=f.reads.length;
+ const disabled=await get(f,SITE,{...env,TWITCH_MANAGED_BOT_STREAM_FLOW_READY:"disabled"});assert.equal(disabled.streamsIncluded,false);assert.deepEqual(disabled.events,[]);
+ assert.ok(f.reads.slice(start).every(x=>!x.sql.includes("twitch_managed_stream_receipts")));
+ f.db.prepare("UPDATE twitch_managed_chatbot_command_activations SET activation_version=3,activated_at_ms=?,updated_at_ms=? WHERE site_id=?").run(NOW-1000,NOW-1000,SITE);
+ assert.deepEqual((await get(f,SITE,env)).events,[]);assert.equal((await get(f,OTHER,env)).events[0].kind,"stream_offline");
+ // A release change in the middle of a read must discard the entire stale snapshot.
+ f.setAfter(()=>f.db.prepare("UPDATE twitch_managed_chatbot_command_activations SET activation_version=3,activated_at_ms=?,updated_at_ms=? WHERE site_id=?").run(NOW-1000,NOW-1000,OTHER));
+ const stale=await get(f,OTHER,env);assert.equal(stale.code,"grant_unavailable");assert.deepEqual(stale.events,[]);
+ f.setAfter(null);f.db.exec("DROP INDEX twitch_managed_stream_site_expiry");
+ const missing=await get(f,SITE,env);assert.equal(missing.code,"ready");assert.equal(missing.streamsIncluded,false);assert.deepEqual(missing.events,[]);
+});

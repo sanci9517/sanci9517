@@ -43,9 +43,16 @@ export async function managedStreamRuleReady(env:ManagedStreamFlags&Pick<Env,"DB
  try{
   const attempt=await readNativeEventSubAttempt(env as Env,siteId,type);
   if(!readyNativeEventSubAttempt(attempt)||attempt.connectionId!==connectionId||attempt.broadcasterId!==channelId||attempt.clientId!==env.TWITCH_CLIENT_ID)return false;
+  return await managedStreamSchemaReady(env.DB);
+ }catch{return false;}
+}
+
+/** Read-only reviewed object inventory used by both authoring and receipt projection. */
+export async function managedStreamSchemaReady(db:Env["DB"]):Promise<boolean>{
+ try{
   // Detect absent/incomplete reviewed migration (not only its table name).
   const names=["twitch_managed_stream_receipts","twitch_managed_stream_budget","twitch_managed_stream_site_expiry","twitch_managed_stream_throttle","twitch_managed_stream_global_budget","twitch_managed_stream_guard","twitch_managed_stream_state_guard","twitch_managed_stream_command_budget","twitch_managed_stream_timer_budget","twitch_managed_stream_dispatch_throttle","twitch_managed_stream_command_throttle","twitch_managed_stream_timer_throttle"];
-  const objects=await env.DB.prepare("SELECT name FROM sqlite_master WHERE name IN ("+names.map(()=>"?").join(",")+")").bind(...names).all<{name:string}>();
+  const objects=await db.prepare("SELECT name FROM sqlite_master WHERE name IN ("+names.map(()=>"?").join(",")+")").bind(...names).all<{name:string}>();
   return objects.results.length===names.length&&names.every(n=>objects.results.some(x=>x.name===n));
  }catch{return false;}
 }

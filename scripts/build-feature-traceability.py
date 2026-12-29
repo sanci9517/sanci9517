@@ -910,6 +910,14 @@ for _id in ['ADM-013','INT-011','OBS-007','OBS-008','AUT-002','AUT-004','AUT-008
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _synthetic_flow_review_tests))
 
 
+# 49.7.A E/P1.4 exact existing native stream receipt projection and shared health timeline.
+_native_stream_receipt_review = ['src/core/twitch-managed-bot-activity-timeline.ts','src/core/twitch-managed-bot-stream-rules.ts','src/core/twitch-managed-bot-stream-runtime.ts','src/core/chatbot-health.ts','src/routes/admin/chatbot.ts','scripts/pending/0081_twitch_managed_stream_receipts.sql','public/admin-chatbot-health.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html']
+_native_stream_receipt_review_tests = ['tests/chatbot-managed-activity-timeline.test.js','tests/browser/chatbot-private-activity-timeline.test.js','tests/twitch-managed-bot-cost-worker.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','OBS-008','AUT-002','AUT-004','AUT-008']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _native_stream_receipt_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _native_stream_receipt_review_tests))
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

@@ -222,3 +222,45 @@ test("native mobile Chromium support summary: two distinct shell modes, readonly
  assert.equal(await pages[0].locator("#chatbot-health-support-summary").inputValue(),"");assert.equal(await pages[0].locator("#chatbot-health-support-copy").isDisabled(),true);
  assert.equal(await pages[0].evaluate(()=>window.copied.length),1);assert.equal(await pages[1].locator("#chatbot-health-support-copy").isDisabled(),false);assert.match(await pages[1].locator("#chatbot-health-support-summary").inputValue(),/Mode: managed only/);
 });
+
+test("native stream chat receipts are distinct, redacted and gated in both health shells",async()=>{
+ const a=mount(false),b=mount(true);
+ for(const [p,kind] of [[a,"stream_online"],[b,"stream_offline"]]){
+  p.snapshot.managedTimeline={...managedSample([managedReceipt(kind,"sent",5,{nativeMessageId:"SECRET_NATIVE",nonce:"SECRET_NONCE"})]),streamsIncluded:true};
+  await p.refresh.fire("click");
+  const results=find(p.host,"chatbot-activity-results");
+  assert.match(results.textContent,kind==="stream_online"?/Adásindítás · közös chat/:/Adásvége · közös chat/);
+  assert.match(p.host.textContent,/Nem OBS-riasztások/);assert.doesNotMatch(p.host.textContent,/SECRET_NATIVE|SECRET_NONCE/);
+  assert.ok(find(p.host,"chatbot-activity-kind").children.some(n=>n.value==="managed-"+kind));
+  p.snapshot.managedTimeline.streamsIncluded=false;await p.refresh.fire("click");
+  assert.doesNotMatch(results.textContent,/Adásindítás · közös chat|Adásvége · közös chat/);
+  assert.match(p.host.textContent,/Nem állapítható meg/);
+ }
+});
+
+test("P1.4 native stream chat timeline through full authenticated creator shells, theme, viewport and revoke",async t=>{
+ const {chromium}=await import("playwright"),browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const assets=new URL("../../public/",import.meta.url);
+ for(const primary of [true,false])for(const theme of ["dark","light"]){
+  const name=(primary?"primary":"peer")+"-"+theme,origin="https://stream-receipt-"+name+".test",page=await browser.newPage({viewport:{width:390,height:900}}),errors=[],calls=[],writes=[];page.on("pageerror",e=>errors.push(e.message));
+  const prefs={ownerUserId:"fixture-"+name,theme,experience:"advanced",focusModules:[],recentRoutes:[],revision:1},draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
+  let denied=false;const kind=primary?"stream_online":"stream_offline";
+  const telemetry={source:"stored_site_telemetry",sampledAtMs:sampleAt,managedTimeline:{...managedSample([managedReceipt(kind,"sent",5,{nativeMessageId:"SECRET_NATIVE_"+name}),managedReceipt("command","sent",100)]),streamsIncluded:true}};
+  await page.route("**/*",async r=>{const req=r.request(),url=new URL(req.url()),path=url.pathname;if(url.origin!==origin)return r.abort();
+   if(path==="/api/auth/session")return r.fulfill({json:{ok:true,data:{authenticated:true,user:{id:prefs.ownerUserId,role:"admin"}}}});
+   if(path==="/api/admin/ui-preferences")return r.fulfill({json:{ok:true,data:prefs}});
+   if(path==="/api/admin/chatbot/status"){calls.push("status");return r.fulfill({json:{ok:true,data:{draftRevision:1,draft,activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[],tenantOAuthRedirectConfigured:false,managedPointsReadAvailable:false}}});}
+   if(path==="/api/admin/chatbot/health"){assert.equal(req.method(),"GET");assert.equal(url.search,"");calls.push("health");return r.fulfill({status:denied?403:200,json:denied?{ok:false,error:{code:"SITE_ACCESS_DENIED"}}:{ok:true,data:telemetry}});}
+   if(path.startsWith("/api/")){if(req.method()!=="GET")writes.push([req.method(),path]);return r.fulfill({status:503,json:{ok:false,error:"FIXTURE_ONLY"}});}
+   const asset=path==="/admin/chatbot"?(primary?"admin-chatbot.html":"admin-tenant-chatbot.html"):path.slice(1);if(!/^(?:admin-[\w-]+\.(?:html|css|js)|assets\/[\w-]+\.(?:js|css))$/u.test(asset))return r.fulfill({status:404});let body;try{body=await readFile(new URL(asset,assets),"utf8");}catch{return r.fulfill({status:404});}if(asset==="admin-chatbot-health.js")assert.equal(url.search,"?v=18-stream-receipts");return r.fulfill({body,contentType:asset.endsWith(".html")?"text/html":asset.endsWith(".css")?"text/css":"text/javascript"});
+  });
+  await page.goto(origin+"/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.waitForFunction(theme=>document.documentElement.dataset.theme===theme,theme);await page.waitForLoadState("networkidle");await page.locator("#bot-health-tab").click();
+  const refresh=page.getByRole("button",{name:"Diagnosztika lekérése",exact:true}),results=page.locator("#chatbot-activity-results");
+  assert.deepEqual(calls,["status"]);await refresh.click();await results.waitFor();
+  assert.match(await results.textContent(),primary?/Adásindítás · közös chat/:/Adásvége · közös chat/);assert.doesNotMatch(await results.textContent(),primary?/Adásvége · közös chat|SECRET_NATIVE/:/Adásindítás · közös chat|SECRET_NATIVE/);
+  assert.match(await page.locator("#chatbot-activity-timeline").textContent(),/Nem OBS-riasztások/);
+  await page.locator("#chatbot-activity-kind").selectOption("managed-"+kind);assert.equal(await page.locator("#chatbot-activity-count").textContent(),"1 / 2 nyugta a lekért mintából");
+  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),name+" "+width);assert.ok(await results.evaluate(e=>e.scrollWidth<=e.clientWidth+2));}
+  assert.deepEqual(calls,["status","health"]);denied=true;await refresh.click();await page.waitForFunction(()=>!document.getElementById("chatbot-activity-results"));assert.ok(await refresh.isDisabled());assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+ }
+});

@@ -334,6 +334,18 @@ test('AUT-004 actual correlated native stream-to-managed bot, three-ledger quota
  assert.equal((await native(a,'stream.online','collision')).status,204);await streamTerminal(a,'collision','sent');
  assert.equal((await native(b,'stream.offline','collision')).status,204);await streamTerminal(b,'collision','sent');
  assert.deepEqual(sends,[['100','stream.online a'],['101','stream.offline b']]);
+ const health=async(t,token=t.token)=>mf.dispatchFetch(t.origin+'/api/admin/chatbot/health',{method:'GET',headers:{Cookie:'sanci9517_session='+token},redirect:'manual'});
+ const afterSends={nativeReads,sends:sends.length,unexpected:unexpected.length};
+ for(const [t,kind] of [[a,'stream_online'],[b,'stream_offline']]){
+  const snapshot=(await responseJson(await health(t))).data.managedTimeline;
+  assert.equal(snapshot.code,'ready');assert.equal(snapshot.streamsIncluded,true);
+  assert.equal(snapshot.events.length,1);assert.equal(snapshot.events[0].kind,kind);assert.equal(snapshot.events[0].code,'sent');
+  assert.equal(snapshot.events[0].draftRevision,3);assert.equal(snapshot.events[0].activationVersion,2);
+  assert.doesNotMatch(JSON.stringify(snapshot),/collision|native-|nonce|attempt|ruleId|Private metadata|actual-stream/);
+ }
+ assert.equal((await health(a,b.token)).status,401);
+ assert.deepEqual({nativeReads,sends:sends.length,unexpected:unexpected.length},afterSends);
+
  // Logical online stream ID replay with a new signed delivery is consumed.
  assert.equal((await native(a,'stream.online','duplicate-logical')).status,204);
  revokeNext=true;assert.equal((await native(a,'stream.offline','revoked-before-send')).status,204);await streamTerminal(a,'revoked-before-send','cancelled');assert.equal(sends.length,2);
