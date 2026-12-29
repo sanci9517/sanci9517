@@ -56,9 +56,9 @@
     "public/admin-chatbot-simulator.js": "dcc8ff7c1977e0718a437f1485479e3db35cabe5fb41c9bc1950187c397dac3d",
     "public/admin-chatbot-timer-authoring.js": "2fc42133fc1f7c141e23233ff1cdcdc0ccf132bd28f497c1f9d291a2c447fc5b",
     "public/admin-chatbot.css": "51634ef8328f4aea36c6b728ac25e282a6250cb4844e3765ba8809cd73915812",
-    "public/admin-chatbot.html": "e4ac2c4d247faa80d85417115f2f1c6b8b0a35c92d2b74d71e3cb6b39046ea23",
+    "public/admin-chatbot.html": "aae00e03df323a9e1dd8bc08487f07160e428be56dcf0fa1794ef45c712427fd",
     "public/admin-chatbot.js": "85a77bab2375cc7ff92be6e6cccb9ad66158ab6e5ecf51e7be3aee5c4e007be6",
-    "public/admin-community.html": "cb110d0c2625c0a07531dd9a92d077e5b70f91062e303bf824b634504d1429c6",
+    "public/admin-community.html": "6b2c4dafefc323994fecf9e4ad8c0cb405cffaa3bb76f0f08f70215df3b6c43a",
     "public/admin-forms.html": "73fcc411b1486e60a8d6e8ae913352a2e5ee2fea800499ccbadfcf3fedaa6908",
     "public/admin-home.html": "6678008245c7eebeddefe448c21d5df92d53f275a709e3964a844b13bed093b4",
     "public/admin-integrations.css": "450aec689cd8299c7ba9051b26e08e002f1753c57d5604cf3b76bfd6f54d48a9",
@@ -68,7 +68,7 @@
     "public/admin-managed-bot-registration.js": "1af4aa3f6b461204b600b49c2b2b370e49353c51660c968faedf193e23053711",
     "public/admin-media.html": "e9e581fdb19f033c070dcf1430b12813fa0c04e1da2a34932ec7cffb5ac49036",
     "public/admin-stream-workspace.css": "e880597231fd1d43e00f6515fae110bd3146231910cbb6a8e21a1aae98c02840",
-    "public/admin-tenant-chatbot.html": "b6cd2a743e35bfde365026917b596ef23af782a683a2b9e19f9bb3aedcd1f2b4",
+    "public/admin-tenant-chatbot.html": "f700f7238ec4c3e17077480dbf29085326abe2a725208014ea2bc3f6cc05fc72",
     "public/admin-tenant-home.html": "1ee037c73371119a060899881278a3858d80ac2b36aa70a81e26c600a66a9787",
     "public/admin-tenant-twitch.html": "ab8a7c9fa60a5091d760ebf422645e5ded5765629f30c6f47e0d8087731fccdb",
     "public/admin-youtube-studio.css": "f08f57b7962ff663fbf2570123954253e9daab1a3a7fc6c0c531c952ac8d0759",
@@ -81,7 +81,7 @@
     "public/assets/admin-chatbot-named-counters.js": "151829a709b0b1cd684744ab67bcb6aa301db56db4d1ecc370d5091718f1244e",
     "public/assets/admin-chatbot-point-drop-status.js": "97dd3dc6d5ec6062705118581a037f7f3265e2e0d3d120d31cf9ebd08ce78d45",
     "public/assets/admin-chatbot-public-catalogue.js": "4bb92d0ddf7a77f6d00a64d5f7126514394ec4d1576d1f06fbad879da94982eb",
-    "public/assets/admin-chatbot-quote-command.js": "069d5d7096759ac563cb8bedee510b1523d46db324ebb6f2fe192c91cc3d106c",
+    "public/assets/admin-chatbot-quote-command.js": "4d198e4d0c056afc58eed3f8a5acf3f2b9e430a55dca409749f751fe44226489",
     "public/assets/admin-chatbot-reward-cover.js": "4ecd2a780d9334612c17218aa3d29a5f9f2ab0db8ffe45fbac71f4c2950184ea",
     "public/assets/admin-chatbot-reward-status.js": "8e84a251e310d4c7345ac2230701cd74260830bc2c07ba37610399c647c992ee",
     "public/assets/admin-chatbot-reward-web.js": "850745138b33aa2e3de8d269c1d7ae8dd5803b91d57b78dcc81b41501021ad3d",
@@ -109,8 +109,9 @@
     "public/assets/admin-community-quiz-drafts.js": "96bb9be3dae84d93e84005545c05872eab089f6d017d5a7e63605e3142b78332",
     "public/assets/admin-community-quiz-public.js": "1dfab785b63dd4b0a7abf31f22b09e638a3e04132adc78df8e0767958b0ae979",
     "public/assets/admin-community-quiz-sessions.js": "561e41d847ef776920b1060ed5fe751b78f25be4d5c67144ccca332a744a34ab",
-    "public/assets/admin-community-quote-library.css": "2f319be858ab7cd92e15ac407900a31cdbc42a9f0ce86e0040d2604a50879752",
-    "public/assets/admin-community-quote-library.js": "9ade007abee8befe5764101879e74483823b0d74c48b842b025d31935f8b7e68",
+    "public/assets/admin-community-quote-library.css": "0430a2f32a97ac1623c5cdfb922fbbf0a57a320806598a1d1a19b489d8dcd9ac",
+    "public/assets/admin-community-quote-library.js": "51a4d609f87bc16e4b2087ff9c092d0a5abade2788d0f1949d6d0f839c509b47",
+    "public/assets/admin-community-quote-sample.js": "8268cab75f5bb0da29484a19fea2e732070e0685226074006031a83544e64cd8",
     "public/assets/admin-community-round-authoring.js": "1f09fa20710db191f710906c9d85734b54de3aec72c4b9a5d76fc053e86438d5",
     "public/assets/admin-community-tts-admission.js": "6e6e1b334a1deb57ecf77dd4d02ffb8caa36a1811f03ba94f87bd82762ed87c7",
     "public/assets/admin-community-tts-draft.js": "a460580d91a062d4c77caecd1e62979d7c77a7dac08a5966e41b5f5e77f3d5b3",
@@ -578,7 +579,7 @@
     "src/core/site-presentation.ts": "7beb286d13a055e59a8b76036315f44114c08693b71dc8a4b86303cbe2c0d25e",
     "src/core/site-scoped-settings.ts": "2b6951f18a6815f9b89c096dd5aaee7e848ae4e30d727a7f13e52f3d98931475",
     "src/core/social-integrations.ts": "d29498c0f47e3e671ca7a3413b5fec2adb73a45f9ca7ca3916a1c980a2e8f5e1",
-    "src/core/tenant-admin-boundary.ts": "65f798aac816f0d525262c3206c452ee44726da798488a63d706970ff609c71e",
+    "src/core/tenant-admin-boundary.ts": "c19c7986897abcc9bea2a93cf1fc5ca6c7379ef6b0848183411b0c9c1fb69d15",
     "src/core/twitch-account-tools.ts": "53cc1b546e77e3860165ff9b11d4b59158ecba00b5abe2b9dbf146ea3357a506",
     "src/core/twitch-audience.ts": "34488ee94695495c49502661b38ee95b34925c561e4ab90c53fb2c5cf560e0ca",
     "src/core/twitch-automod-review-eventsub.ts": "dd733ca4db4ed9e72be8db19ac9b98d1610427b0cfda8022b89147a365975d9d",
@@ -705,7 +706,7 @@
     "src/routes/admin/community-quiz-public.ts": "7683e3e3629ac1b31928dce1af3ebcdcffcf70aa5ab74b7c45729eda7b128e85",
     "src/routes/admin/community-quiz-results.ts": "1c884d6a400290425f4166dfa61c1be4d4a8b1e3229adf3ceea04867cf00eb23",
     "src/routes/admin/community-quiz-sessions.ts": "ca264d5155dea10aad3216664f1b6c1d5a148dea92ab3fe2af6c1f48fa4a6959",
-    "src/routes/admin/community-quotes.ts": "76587c5c6e43f9f0397a4331f76794eea0581c51bb0d6a0cc43e6d5d341713ba",
+    "src/routes/admin/community-quotes.ts": "136f66df0a2f19ae78b42c4baa229378b09461ca360a81ac3c71dbe1ca4827cd",
     "src/routes/admin/community-reward-web-cover.ts": "3e69389cdab271704ee903ae09fcd10a3cf6b4a0f306e58075c82b84d9929a03",
     "src/routes/admin/community-reward-web.ts": "e4473fbcfaf8139def48630f52d81941d9b6d42a732912e52c6f37331bfd63e5",
     "src/routes/admin/community-round-authoring.ts": "0864c8465c545dbd0ee87448c44af9e013957ec419a9d25b1c67477903d7f6ce",
@@ -784,14 +785,14 @@
     "tests/browser/chatbot-media-priority.test.mjs": "b12ee5d4d07c3ff9473507d1a98f60df1d335568661763acbeb3dd2188282822",
     "tests/browser/chatbot-media-queue-public.test.mjs": "8eea8f54a1ae1e3de78f2bf63930313ec5d235e079c433b3d672b0ac7ecc025c",
     "tests/browser/chatbot-media-request-catalog.test.mjs": "ce26b86d4673844455cd9390b7361af99a5a77ff16ac1978249253f14fa8bc68",
-    "tests/browser/chatbot-media-request-review.test.mjs": "0a84ab2df78db5a0faed93bb0917392b8a346589a6d45b4410b55d576e9f3230",
+    "tests/browser/chatbot-media-request-review.test.mjs": "b593e0e4422ce3ced762566a533bc5694a211cb782844bf5583f3675dedc73f5",
     "tests/browser/chatbot-media-transport.test.mjs": "38e7765293217b31d5564058b3b2eaffe6189de974493d4320c40d2f7c40dc01",
     "tests/browser/chatbot-overlay.test.js": "071834353e5b75eacff64fc469a1a589989dee49aa3bd57a64d21d6bba43b9b8",
     "tests/browser/chatbot-poll-drafts.test.mjs": "f3d53ffcbed101a1359bb71575dfc3b2ce26deaef3e5e6b29b88a55dba7e763d",
     "tests/browser/chatbot-poll-public.test.mjs": "e2540dbb47cfefccaec2be4f376cff79d6a37b21a0a82be0293f77003472c0f1",
     "tests/browser/chatbot-poll-sessions.test.mjs": "774a5e55d20615b867fc156790e5d4d9c05ad00390400827a762095628f09b2e",
     "tests/browser/chatbot-tts-admission.test.mjs": "341b8c4d40bdcdab9fbe1035f368a15d1812fc6795bda36b594fdfdf7e126ef5",
-    "tests/browser/chatbot-tts-draft.test.mjs": "c10dd352484ae17c5418fd5ef3ca62335f10623c607b85f1b65400932d2fdbe1",
+    "tests/browser/chatbot-tts-draft.test.mjs": "f8aef7f0c59b87dd941d5108e7d8ceed8087d78927b2890e89e0ab13d896bb2b",
     "tests/browser/chatbot-tts-review.test.mjs": "de0ca9749055f83f5af1bdbfc6e807f82861fdfff995be1ba5f4360385404c38",
     "tests/browser/chatbot-tts-speech-grant.test.mjs": "a0773e976c41e9c4145a6dc744fb8bac90e82d714708fd248fe39920921e1db2",
     "tests/browser/chatbot-tts-transport.test.mjs": "feb28bd2a8dd7676f141f4a78fac43210f60ec8f3b0ecbe30e19d50e7a2adc3d",
@@ -844,7 +845,7 @@
     "tests/media-api.test.js": "8590babe9ce9fe58279d54f4194378e73924fc72af9b7c9d9c6107c95cbbd06d",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
     "tests/svg-sanitizer.test.js": "fb926268a504dd3af9d6b5f2c5a108a60059bada15593e47540466a84204b48e",
-    "tests/twitch-managed-bot-community-worker.test.mjs": "27cc6e3822ec75734cb89fda00baa497c514ceb57eef4b2cb1f786e4ffde499e",
+    "tests/twitch-managed-bot-community-worker.test.mjs": "03c1b8f16fe26cda964d2a622b701dc335b95c785ab12c8e4dffb7b30fc22d58",
     "tests/twitch-viewer-oauth.test.js": "7ea930ed7fb970470d78fb3b7fa805298e5aef8049df5f643d3e2f9c090b76ff",
     "tests/twitch-viewer-session.test.js": "0cb0a40868b7bd4e1449aa28ad7c20ef611a22f92725a46f72ce693d5d3ed60e",
     "tests/twitch-viewer-web-redeem-wip.test.js": "d5a6bd1fbf6dffcd412c40bcdc22fd7ae1a40d67b871e52c9d4b62be0f0f577f",
@@ -1298,7 +1299,9 @@
         "src/core/community-quote-library.ts",
         "src/routes/admin/community-quotes.ts",
         "scripts/pending/0088_community_quote_library.sql",
-        "public/assets/admin-chatbot-quote-command.js"
+        "public/assets/admin-chatbot-quote-command.js",
+        "public/assets/admin-community-quote-sample.js",
+        "src/core/chatbot-quote-command-context.ts"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-community-worker.test.mjs",
@@ -1370,7 +1373,8 @@
         "tests/browser/chatbot-named-counters.test.mjs",
         "tests/browser/chatbot-studio-command-builder.test.mjs",
         "tests/chatbot-community-quote-library.test.js",
-        "tests/browser/chatbot-community-quote-library.test.mjs"
+        "tests/browser/chatbot-community-quote-library.test.mjs",
+        "tests/chatbot-quote-command.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -13767,7 +13771,8 @@
         "src/core/twitch-permission-state.ts",
         "src/core/twitch-managed-bot-activity-timeline.ts",
         ".github/workflows/twitch-integration-check.yml",
-        "src/core/private-admin-ready-pack.mjs"
+        "src/core/private-admin-ready-pack.mjs",
+        "public/assets/admin-community-quote-sample.js"
       ],
       "test_candidates": [
         "tests/integration-crypto.test.js",
@@ -15331,7 +15336,9 @@
         "src/core/community-quote-library.ts",
         "src/routes/admin/community-quotes.ts",
         "scripts/pending/0088_community_quote_library.sql",
-        "public/assets/admin-chatbot-quote-command.js"
+        "public/assets/admin-chatbot-quote-command.js",
+        "public/assets/admin-community-quote-sample.js",
+        "src/core/chatbot-quote-command-context.ts"
       ],
       "test_candidates": [
         "tests/chatbot-command-presets.test.js",
@@ -15394,7 +15401,8 @@
         "tests/browser/chatbot-named-counters.test.mjs",
         "tests/browser/chatbot-studio-command-builder.test.mjs",
         "tests/chatbot-community-quote-library.test.js",
-        "tests/browser/chatbot-community-quote-library.test.mjs"
+        "tests/browser/chatbot-community-quote-library.test.mjs",
+        "tests/chatbot-quote-command.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -18883,7 +18891,9 @@
         "src/core/community-quote-library.ts",
         "src/routes/admin/community-quotes.ts",
         "scripts/pending/0088_community_quote_library.sql",
-        "public/assets/admin-chatbot-quote-command.js"
+        "public/assets/admin-chatbot-quote-command.js",
+        "public/assets/admin-community-quote-sample.js",
+        "src/core/chatbot-quote-command-context.ts"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-registration-preflight.test.mjs",
@@ -18925,7 +18935,8 @@
         "tests/browser/chatbot-studio-command-builder.test.mjs",
         "tests/chatbot-community-quote-library.test.js",
         "tests/browser/chatbot-community-quote-library.test.mjs",
-        "tests/browser/chatbot-tts-draft.test.mjs"
+        "tests/browser/chatbot-tts-draft.test.mjs",
+        "tests/chatbot-quote-command.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -19029,7 +19040,11 @@
         "src/core/community-quote-library.ts",
         "src/routes/admin/community-quotes.ts",
         "scripts/pending/0088_community_quote_library.sql",
-        "public/assets/admin-chatbot-quote-command.js"
+        "public/assets/admin-chatbot-quote-command.js",
+        "public/assets/admin-community-quote-sample.js",
+        "src/core/chatbot-quote-command-context.ts",
+        "public/admin-chatbot.js",
+        "public/assets/admin-tenant-chatbot.js"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-registration-preflight.test.mjs",
@@ -19043,7 +19058,8 @@
         "tests/chatbot-community-quote-library.test.js",
         "tests/browser/chatbot-community-quote-library.test.mjs",
         "tests/browser/chatbot-media-request-review.test.mjs",
-        "tests/browser/chatbot-tts-draft.test.mjs"
+        "tests/browser/chatbot-tts-draft.test.mjs",
+        "tests/chatbot-quote-command.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -19160,7 +19176,9 @@
         "src/core/community-quote-library.ts",
         "src/routes/admin/community-quotes.ts",
         "scripts/pending/0088_community_quote_library.sql",
-        "public/assets/admin-chatbot-quote-command.js"
+        "public/assets/admin-chatbot-quote-command.js",
+        "public/assets/admin-community-quote-sample.js",
+        "src/core/chatbot-quote-command-context.ts"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-community-worker.test.mjs",
@@ -19217,7 +19235,8 @@
         "tests/browser/chatbot-studio-command-builder.test.mjs",
         "tests/chatbot-community-quote-library.test.js",
         "tests/browser/chatbot-community-quote-library.test.mjs",
-        "tests/browser/chatbot-tts-draft.test.mjs"
+        "tests/browser/chatbot-tts-draft.test.mjs",
+        "tests/chatbot-quote-command.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -19309,7 +19328,9 @@
         "src/core/community-quote-library.ts",
         "src/routes/admin/community-quotes.ts",
         "scripts/pending/0088_community_quote_library.sql",
-        "public/assets/admin-chatbot-quote-command.js"
+        "public/assets/admin-chatbot-quote-command.js",
+        "public/assets/admin-community-quote-sample.js",
+        "src/core/chatbot-quote-command-context.ts"
       ],
       "test_candidates": [
         "tests/chatbot-command-presets.test.js",
@@ -19365,7 +19386,8 @@
         "tests/browser/chatbot-named-counters.test.mjs",
         "tests/browser/chatbot-studio-command-builder.test.mjs",
         "tests/chatbot-community-quote-library.test.js",
-        "tests/browser/chatbot-community-quote-library.test.mjs"
+        "tests/browser/chatbot-community-quote-library.test.mjs",
+        "tests/chatbot-quote-command.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",

@@ -961,6 +961,13 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-004','AUT-006','AUT-008','AUT-009
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _quote_review))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _quote_review_tests))
 
+# 49.7.A E/P2.1 BR-02 exact quote command binding sample, no-code draft boundary.
+_quote_binding_review = ['public/assets/admin-community-quote-sample.js','public/assets/admin-community-quote-library.js','public/assets/admin-community-quote-library.css','public/assets/admin-chatbot-quote-command.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html','public/admin-community.html','src/core/community-quote-library.ts','src/routes/admin/community-quotes.ts','src/core/chatbot-quote-command-context.ts','src/core/tenant-admin-boundary.ts','public/admin-chatbot.js','public/assets/admin-tenant-chatbot.js']
+_quote_binding_tests = ['tests/chatbot-quote-command.test.js','tests/chatbot-community-quote-library.test.js','tests/browser/chatbot-community-quote-library.test.mjs','tests/browser/chatbot-studio-command-builder.test.mjs','tests/browser/chatbot-managed-tenant-workspace.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-004','AUT-006','AUT-008','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _quote_binding_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _quote_binding_tests))
+
 
 def build(root=ROOT):
     rows = catalog(root)

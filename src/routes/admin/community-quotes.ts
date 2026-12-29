@@ -1,6 +1,7 @@
 import type {Env} from "../../types/env";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {managedLifecycleActor,managedLifecycleReadAllowed} from "../../core/twitch-managed-bot-admin-authorization";
+import {quoteCommandReady} from "../../core/chatbot-quote-command-context";
 import {isSiteId} from "../../core/site-context";
 import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
 import {readQuoteLibrary,mutateQuoteLibrary,validQuoteMutation,type QuoteMutation} from "../../core/community-quote-library";
@@ -37,6 +38,6 @@ export async function communityQuotesRoute(request:Request,env:Env,siteId:string
   }else return reject(405);
   if(!await managedLifecycleReadAllowed(env,siteId,proof))return reject(403);
   const status=result.code==="ok"?200:result.code==="invalid"?400:result.code==="conflict"?409:result.code==="limit_reached"?429:result.code==="authorization_changed"?403:503;
-  return Response.json(result.code==="ok"?{...result,context}:result,{status,headers});
+  return Response.json(result.code==="ok"?{...result,context,...(request.method==="GET"?{runtimeReadiness:{managed:quoteCommandReady(env,siteId,"managed"),private:quoteCommandReady(env,siteId,"private")}}:{})}:result,{status,headers});
  }catch{return reject(503);}
 }
