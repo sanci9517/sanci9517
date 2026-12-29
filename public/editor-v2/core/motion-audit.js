@@ -3,7 +3,8 @@
 import {resolveMotionKeyframes,MOTION_RUNTIME_BUDGET,MOTION_PAINT_BUDGET,motionCycleDuration} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
 import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=L';
 import {RIVE_RENDER_LIMIT} from './rive-runtime.js?v=20261226-rive-v1&yts=L';
-import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=L';
+import {MOTION_STYLE_OPTIONS} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=L';
+import {isMotionEntryAllowed} from './motion-capabilities.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&yts=L';
 import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1';
 import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=L';
 import {riveIssue} from './authored-rive.js?v=20261226-rive-v1&yts=L';
@@ -16,7 +17,7 @@ function rapidOpacity(timeline){
 }
 export function motionAuditFacts(node,device,style){
  const timeline=resolveMotionKeyframes(node,device).timeline;
- const named=typeof style.animationName==='string'&&style.animationName!=='none'&&MOTION_STYLE_OPTIONS.animationName.includes(style.animationName)&&(!isTextRevealName(style.animationName)||isTextRevealNodeType(node.type))&&(!isSvgVectorName(style.animationName)||isSvgVectorNodeType(node.type));
+ const named=typeof style.animationName==='string'&&style.animationName!=='none'&&MOTION_STYLE_OPTIONS.animationName.includes(style.animationName)&&isMotionEntryAllowed(node.type,style.animationName);
  const autoTimeline=Boolean(timeline&&!['on-click','on-hover'].includes(timeline.trigger));
  const outer=timeline?autoTimeline&&timeline.frames.some(f=>f.x!==0||f.y!==0||f.scale!==1||f.rotate!==0||Number(f.tilt||0)!==0):named&&transformNames.has(style.animationName);
  const p=isAuthoredContent(node)?contentProperties(node):null;

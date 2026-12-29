@@ -3,7 +3,8 @@ import {FONT_OPTIONS,isFontFamily} from './font-registry.js?v=20261222-res013-fo
 import { normalizeInspectorValue } from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
-import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS, isTextRevealName, isTextRevealNodeType, isSvgVectorName, isSvgVectorNodeType } from './motion-style.js?v=20261205-motion-components-v1&yts=L';
+import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } from './motion-style.js?v=20261205-motion-components-v1&yts=L';
+import {isMotionEntryAllowed} from './motion-capabilities.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&yts=L';
 
 // The authored root is rendered inside a normal-flow `.content-page` wrapper,
 // so it can never be a flex/grid item in the published page structure.
@@ -358,7 +359,7 @@ export function listProperties({ group = null, nodeType = null } = {}) {
     if (group && property.group !== group) return false;
     if (nodeType && Array.isArray(property.appliesTo) && !property.appliesTo.includes(nodeType)) return false;
     return true;
-  }).map(property=>{const registered=propertyMap.get(property.id);return nodeType&&registered.id==='motion.entry'?{...registered,options:registered.options.filter(value=>(!isTextRevealName(value)||isTextRevealNodeType(nodeType))&&(!isSvgVectorName(value)||isSvgVectorNodeType(nodeType)))}:registered;});
+  }).map(property=>{const registered=propertyMap.get(property.id);return nodeType&&registered.id==='motion.entry'?{...registered,options:registered.options.filter(value=>isMotionEntryAllowed(nodeType,value))}:registered;});
 }
 
 export function getPropertyGroup(id) {

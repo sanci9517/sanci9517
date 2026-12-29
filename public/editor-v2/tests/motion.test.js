@@ -7,6 +7,46 @@ import {normalizeInspectorValue} from '../core/property-values.js?v=20261205-stu
 import {STYLE_MAP} from '../core/canvas-engine.js?v=20261205-studio-tools-v1';
 import {isAllowlistedMotionStyle,MOTION_STYLE_OPTIONS,MOTION_STYLE_LABELS,MOTION_TRIGGER_OPTIONS,motionTriggerForStyle,isTextRevealName,isSvgVectorName} from '../core/motion-style.js';
 import {readFileSync} from 'node:fs';
+import {NODE_TYPES} from '../core/schema.js';
+import {MOTION_CAPABILITY_TYPES,getMotionCapability,isMotionEntryAllowed,isMotionTriggerAllowed} from '../core/motion-capabilities.js';
+import {MOTION_KEYFRAME_TRIGGERS,isClickMotionNode,isHoverMotionNode,isHorizontalMotionNode,isStickyMotionNode} from '../core/motion-keyframes.js';
+import {validateDesignControlStyles} from '../core/inspector-style-contract.js';
+
+test('EDT-040 motion capability manifest covers every Page Model node and fails closed for unknown types',()=>{
+  assert.deepEqual([...MOTION_CAPABILITY_TYPES].sort(),[...Object.values(NODE_TYPES)].sort());
+  for(const type of Object.values(NODE_TYPES)){
+    const capability=getMotionCapability(type);
+    assert.equal(capability.status,'PARTIAL',type);
+    assert.equal(capability.reducedMotion.mode,'static',type);
+    assert.equal(capability.reducedMotion.fallback,'retain-semantic-content',type);
+    assert.equal(capability.unsupportedFallback,'retain-semantic-content',type);
+    assert.ok(capability.entryNames.includes('none'),`${type}: no-motion baseline`);
+    assert.ok(Object.isFrozen(capability)&&Object.isFrozen(capability.entryNames)&&Object.isFrozen(capability.timelineTriggers),type);
+    for(const name of MOTION_STYLE_OPTIONS.animationName)assert.equal(isMotionEntryAllowed(type,name),capability.entryNames.includes(name),`${type}/${name}`);
+    for(const trigger of MOTION_KEYFRAME_TRIGGERS)assert.equal(isMotionTriggerAllowed(type,trigger),capability.timelineTriggers.includes(trigger),`${type}/${trigger}`);
+    const node={type};
+    assert.equal(isMotionTriggerAllowed(type,'on-click'),isClickMotionNode(node),`${type}: click trigger capability`);
+    assert.equal(isMotionTriggerAllowed(type,'on-hover'),isHoverMotionNode(node),`${type}: hover trigger capability`);
+    assert.equal(isMotionTriggerAllowed(type,'horizontal-progress'),isHorizontalMotionNode(node),`${type}: horizontal trigger capability`);
+    assert.equal(isMotionTriggerAllowed(type,'sticky-release'),isStickyMotionNode(node),`${type}: sticky trigger capability`);
+  }
+  assert.equal(getMotionCapability('unknown').status,'UNAVAILABLE');
+  assert.equal(isMotionEntryAllowed('unknown','sanci-entry-fade'),false);
+  assert.equal(isMotionTriggerAllowed('unknown','on-load'),false);
+  assert.ok(getMotionCapability('text').entryNames.includes('sanci-entry-word-reveal'));
+  assert.ok(!getMotionCapability('button').entryNames.includes('sanci-entry-word-reveal'));
+  assert.ok(getMotionCapability('icon').entryNames.includes('sanci-entry-svg-draw'));
+  assert.ok(!getMotionCapability('image').entryNames.includes('sanci-entry-svg-draw'));
+});
+
+test('EDT-040 shared motion capability keeps empty styles valid and rejects cross-type effects',()=>{
+  assert.equal(validateDesignControlStyles({type:'button',style:{color:'#123456'}}),true);
+  assert.equal(validateDesignControlStyles({type:'heading',style:{animationName:'sanci-entry-word-reveal'}}),true);
+  assert.equal(validateDesignControlStyles({type:'button',style:{animationName:'sanci-entry-word-reveal'}}),false);
+  assert.equal(validateDesignControlStyles({type:'image',style:{animationName:'sanci-entry-svg-draw'}}),false);
+  assert.equal(validateDesignControlStyles({type:'icon',style:{animationName:'sanci-entry-svg-draw'}}),true);
+  assert.equal(validateDesignControlStyles({type:'button',style:{animationName:'sanci-entry-evil'}}),true,'unknown legacy input stays repairable in a draft and is not interpreted as an effect');
+});
 
 test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CSS properties',()=>{
   const expected={
