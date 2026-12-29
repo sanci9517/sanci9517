@@ -1538,6 +1538,7 @@ test('BR09 signed self reward status: separate opt-in, exact own bounded snapsho
  for(const tenant of tenants)assert.equal((await responseJson(await admin(mf,tenant,'save',{revision:1,draft:plan}))).data.revision,2);
  const activate=tenant=>admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:2,expectedActivationVersion:0});
  assert.notEqual((await activate(a)).status,200,'missing index blocks activation');
+ const blockedProjection=(await responseJson(await mf.dispatchFetch(a.origin+'/api/admin/chatbot/status',{headers:{Cookie:'sanci9517_session='+a.token}}))).data.managedRewardStatus;assert.equal(blockedProjection.stage,'dependencies_unready');assert.equal(blockedProjection.liveProviderCheck,false);
  await execute(db,migration('0096_chatbot_reward_self_status_index'));
  const idx=await db.prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name='chatbot_reward_self_status_recent'").first();assert.ok(idx,JSON.stringify(idx));
  const normalized=await db.prepare("SELECT replace(replace(lower(sql),' ',''),char(10),'') AS normalized FROM sqlite_master WHERE name='chatbot_reward_self_status_recent'").first();assert.match(normalized.normalized, /\(site_id,platform,user_id,created_at_msdesc,redemption_iddesc\)$/u);
@@ -1546,6 +1547,7 @@ test('BR09 signed self reward status: separate opt-in, exact own bounded snapsho
 
  for(const tenant of tenants){
   const activated=await responseJson(await activate(tenant));assert.equal(activated.active,true,JSON.stringify(activated));
+  const projection=(await responseJson(await mf.dispatchFetch(tenant.origin+'/api/admin/chatbot/status',{headers:{Cookie:'sanci9517_session='+tenant.token}}))).data.managedRewardStatus;assert.equal(projection.stage,'schema_ready');assert.equal(projection.storedActivation.loyalty,true);assert.equal(projection.storedActivation.viewerRewards,true);assert.deepEqual(projection.storedActivation.boundCommandIds,['own','race','after']);assert.equal(projection.liveProviderCheck,false);
   const created=await responseJson(await admin(mf,tenant,'reward-save',{rewardId:'coffee',expectedRevision:0,title:'Private title '+tenant.suffix,description:'Private detail',cost:3,enabled:true,stock:null,cooldownSeconds:0,startsAtMs:null,endsAtMs:null,confirm:true}));assert.equal(created.data.entry.revision,1);
  }
  assert.equal((await signed(mf,a,{id:'redeem-own',user:'300',text:'!bevalt coffee'})).status,204);await terminal(db,a.site,'redeem-own','sent');

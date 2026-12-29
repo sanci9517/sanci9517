@@ -1005,6 +1005,14 @@ for _id in ['ADM-013','OBS-007','AUT-004','AUT-008']:
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _reward_tests))
 
 
+# 49.7.A E/P2.1 BR-09 own self-only reward status: separate source stage and disabled local sample.
+_reward_status_review = ['public/assets/admin-chatbot-reward-status.js','public/admin-chatbot.js','public/assets/admin-tenant-chatbot.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html','src/core/tenant-admin-boundary.ts','src/routes/admin/chatbot.ts','src/core/chatbot-reward-status-context.ts','src/core/chatbot-health.ts','src/core/twitch-managed-bot-command-activation.ts','scripts/pending/0096_chatbot_reward_self_status_index.sql']
+_reward_status_tests = ['tests/chatbot-reward-status-review.test.js','tests/browser/chatbot-studio-command-builder.test.mjs','tests/browser/chatbot-managed-tenant-workspace.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs']
+for _id in ['ADM-013','OBS-007','AUT-004','AUT-008','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _reward_status_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _reward_status_tests))
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

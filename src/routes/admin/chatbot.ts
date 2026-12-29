@@ -2,7 +2,8 @@ import {quoteCommandReady,readQuoteCommandEvidence} from "../../core/chatbot-quo
 import {assertPrivateTwitchBotAllowed,privateTwitchBotFence} from "../../core/twitch-managed-bot-private-fence.ts";
 import {readManagedTwitchBotReadiness,verifyManagedTwitchBotReadiness} from "../../core/twitch-managed-bot.ts";
 import {validateChatbotTimerRuntimeReferences,previewChatbotTimerSchedule} from "../../core/chatbot-timers";
-import {readChatbotHealth,readManagedChatbotHealthSnapshot} from "../../core/chatbot-health";
+import {rewardStatusStorageReady,rewardStatusTarget} from "../../core/chatbot-reward-status-context";
+import {readChatbotHealth,readManagedChatbotHealth,readManagedChatbotHealthSnapshot} from "../../core/chatbot-health";
 import {previewChatbotModerationScenario} from "../../core/chatbot-moderation-preview";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {getOwnedTwitchConnection} from "../../core/twitch-site-ownership";
@@ -41,9 +42,12 @@ function publicCostHold(h:ManagedCostHold){
 async function readManagedPolicyStatus(env:Env,siteId:string){
  const runtimeReady=managedTenantRuntimeAllowed(env,siteId)&&managedCommandRuntimeAvailability(env)==="ready";
  const viewerReady=runtimeReady&&await managedViewerRewardsReady(env),costReady=runtimeReady&&await managedCostCommandsReady(env);
- const project=(releaseKnown:boolean,release:null|{activationVersion:number;draftRevision:number;paused:boolean;viewer:boolean;cost:boolean})=>({
+ const sampledAtMs=Date.now();
+ const rewardStage=env.TWITCH_MANAGED_BOT_REWARD_STATUS_READY!=="enabled"?"gate_off":runtimeReady&&viewerReady&&await rewardStatusStorageReady(env,siteId)?"schema_ready":"dependencies_unready";
+ const project=(releaseKnown:boolean,release:null|{activationVersion:number;draftRevision:number;paused:boolean;viewer:boolean;cost:boolean;loyalty:boolean;commands:string[];binding:"matched"|"unverified"})=>({
   managedViewerRewards:{ready:viewerReady,releaseKnown,storedActivation:release?{activationVersion:release.activationVersion,draftRevision:release.draftRevision,paused:release.paused,enabled:release.viewer}:null},
-  managedCostCommands:{ready:costReady,releaseKnown,storedActivation:release?{activationVersion:release.activationVersion,draftRevision:release.draftRevision,paused:release.paused,enabled:release.cost}:null}
+  managedCostCommands:{ready:costReady,releaseKnown,storedActivation:release?{activationVersion:release.activationVersion,draftRevision:release.draftRevision,paused:release.paused,enabled:release.cost}:null},
+  managedRewardStatus:{source:"stored_managed_reward_status",liveProviderCheck:false,sampledAtMs,stage:rewardStage,releaseKnown,storedActivation:release?{activationVersion:release.activationVersion,draftRevision:release.draftRevision,paused:release.paused,viewerRewards:release.viewer,loyalty:release.loyalty,boundCommandIds:release.commands,binding:release.binding}:null}
  });
  const unknown=project(false,null);
  if(!managedTenantRuntimeAllowed(env,siteId)||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return unknown;
@@ -55,7 +59,11 @@ async function readManagedPolicyStatus(env:Env,siteId:string){
   if(!Number.isSafeInteger(row.activationVersion)||row.activationVersion<1||!Number.isSafeInteger(row.draftRevision)||row.draftRevision<1||(row.paused!==0&&row.paused!==1)||typeof row.json!=="string"||row.json.length>65536)return unknown;
   const decoded=decodeManagedCommandConfig(JSON.parse(row.json));
   if(!decoded||decoded.config.siteId!==siteId||decoded.config.revision!==row.draftRevision||decoded.config.channelId!==row.channel||decoded.config.botUserId!==row.bot||!decoded.config.enabled)return unknown;
-  return project(true,{activationVersion:row.activationVersion,draftRevision:row.draftRevision,paused:row.paused===1,viewer:decoded.viewerRewards,cost:decoded.costCommands});
+  const commands=decoded.config.commands.filter(c=>c.enabled&&rewardStatusTarget(c)).map(c=>c.id);
+  if(commands.length>200||new Set(commands).size!==commands.length)return unknown;
+  const health=rewardStage==="schema_ready"?await readManagedChatbotHealth(env,siteId,sampledAtMs):null;
+  const binding=health&&["active_recorded","older_release_active"].includes(health.reason)&&health.release?.activationVersion===row.activationVersion&&health.release.activeRevision===row.draftRevision&&health.registration?.phase==="verified"&&row.paused===0?"matched":"unverified";
+  return project(true,{activationVersion:row.activationVersion,draftRevision:row.draftRevision,paused:row.paused===1,viewer:decoded.viewerRewards,cost:decoded.costCommands,loyalty:decoded.loyalty?.enabled===true,commands,binding});
  }catch{return unknown;}
 }
 export async function readManagedViewerRewardsPolicy(env:Env,siteId:string){return (await readManagedPolicyStatus(env,siteId)).managedViewerRewards;}
