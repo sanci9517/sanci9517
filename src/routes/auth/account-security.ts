@@ -79,7 +79,7 @@ export async function accountSecurity(request:Request,env:Env,{site,digest,slug}
 function securityPage(binding:string,others:number,slug?:string){
  const nonce=crypto.randomUUID();
  return new Response(`<!doctype html><html lang="hu"><meta charset="utf-8">
- <meta name="viewport" content="width=device-width,initial-scale=1"><title>Fiókbiztonság</title>
+ <meta name="viewport" content="width=device-width,initial-scale=1"><title>Fiókbiztonság · Youfreely</title>
  <style nonce="${nonce}">
  *{box-sizing:border-box}body{margin:0;background:#101627;color:#eff4ff;font:1rem/1.5 system-ui}
  main{max-width:31rem;margin:3vh auto;padding:1.25rem}a,strong,[role=status]{color:#87efcf}

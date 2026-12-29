@@ -44,7 +44,7 @@ export async function platformPage(request:Request,env:Env,siteId:string){
   Number.isSafeInteger(limit)&&limit>0;
  const status=!configured?'Kikapcsolva':stats.automatic>=limit?'A keret betelt':'Engedélyezve';
  return new Response(`<!doctype html><html lang="hu"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
- <title>Platform áttekintése</title><style>
+ <title>Youfreely · Platform áttekintése</title><style>
  body{margin:0;background:#101627;color:#eef3ff;font:1rem/1.5 system-ui}
  main{max-width:48rem;margin:6vh auto;padding:1.25rem}
  a,small{color:#87efcf}h1{font-size:clamp(1.6rem,5vw,2.4rem)}

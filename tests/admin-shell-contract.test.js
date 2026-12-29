@@ -10,12 +10,12 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   for (const page of pages) {
     const html = await read(`public/${page}`);
     assert.match(html, /\/admin-shell\.css\?v=20261215-creator-recent-routes-v1/u, `${page} shell css`);
-    const scriptVersion='20261215-creator-recent-routes-v1';
+    const scriptVersion='20261229-youfreely-brand-v1';
     assert.ok(html.includes('/admin-shell.js?v='+scriptVersion+'"'), `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
-  assert.match(home, /admin-shell\.js\?v=20261215-creator-recent-routes-v1/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
+  assert.match(home, /admin-shell\.js\?v=20261229-youfreely-brand-v1/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
   for (const page of ['admin-tenant-twitch.html','admin-tenant-chatbot.html']) {
     const html = await read(`public/${page}`);
     assert.match(html, /<main[^>]*data-site-role="admin"/u, `${page} role comes from its admin-only route`);
@@ -182,4 +182,13 @@ test('path-bound Creator Home projects only audited own-site routes from the sha
   assert.ok(normal.links.some(([,href])=>href==='/admin/twitch'));
   assert.ok(normal.links.some(([,href])=>href==='/admin/youtube'));
   assert.match(shell,/if \(creatorScope && !creatorVerified\) return;/u);
+});
+
+test('Youfreely product naming is separate from the verified personal site and authored content', async () => {
+  const pages = ['admin-home.html','admin-login.html','admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-pages.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
+  for(const name of pages){const html=await read('public/'+name);assert.match(html,/<title>[^<]*Youfreely[^<]*<\/title>/u,name);assert.doesNotMatch(html,/<title>[^<]*(?:SANCI9517|Sanci9517|Creator Platform)[^<]*<\/title>/u,name)}
+  const shell=await read('public/admin-shell.js');assert.doesNotMatch(shell,/sanci-logo\.webp/u,'generic shell must not load a personal brand before tenancy verification');assert.match(shell,/brandName\.textContent = "Youfreely"/u);assert.match(shell,/brandCaption\.textContent = "Youfreely · Alkotói kezelőpult"/u,'explicit scoped admin brand keeps a platform caption');
+  const editor=await read('public/editor-v2/index.html');assert.match(editor,/<title>Youfreely Visual Editor<\/title>/u);assert.match(editor,/<strong>Youfreely<\/strong>/u);assert.match(editor,/youfreely-brand=v1/u);
+  const home=await read('public/admin-home.html');assert.match(home,/id="pageTitle">SANCI műszerfal/u,'the personal site workspace label remains');assert.match(home,/v3-hero-mark" src="\/assets\/sanci-v3\/sanci-logo\.webp"/u,'the first creator personal image stays in the own-site overview');assert.match(home,/id="sitePreviewName">Saját webhely/u,'generic initial site data is neutral');
+  const account=await read('src/routes/auth/creator-workspace.ts');assert.match(account,/identifier==='sanci9517'/u,'legacy login identifier is not renamed by presentation');
 });

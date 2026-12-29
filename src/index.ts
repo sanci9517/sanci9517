@@ -423,7 +423,7 @@ export default {
       }
       const page=siteId===getCanonicalSiteContext().siteId?await env.ASSETS.fetch(assetRequest("/admin-login.html",request)):await tenantAdminAsset(request,env,"/admin-login.html");
       if(siteId===getCanonicalSiteContext().siteId)return page;
-      return tenantAdminHtml(page,html=>html.replace("<title>Sanci9517 — Admin belépés</title>","<title>Creator Platform — Belépés</title>").replace("<p>Sanci9517 vezérlőfelület</p>","<p>Belépés a saját webhelyedhez</p>"));
+      return tenantAdminHtml(page,html=>html.replace(/<title>(?:Sanci9517|Youfreely) — Admin belépés<\/title>/,"<title>Youfreely — Belépés</title>").replace(/<p>(?:Sanci9517|Youfreely) vezérlőfelület<\/p>/,"<p>Belépés a saját webhelyedhez</p>"));
     }
     if (pathname === "/admin/platform") return platformPage(request,env,siteId);
     if (pathname === "/admin") {

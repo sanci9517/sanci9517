@@ -333,6 +333,10 @@ test('subpage navigation and search honor verified Home availability and tenant 
   const {page,errors}=await openShell(t,{width:1280,url:'/admin/pages',verifiedNavigation:caps});
   const aside=page.locator('#adminSidebar');
   await aside.locator('.admin-drawer-site').waitFor();
+  assert.equal(await aside.locator('.admin-brand strong').innerText(),'Youfreely');
+  assert.equal(await aside.locator('.admin-brand-mark').innerText(),'Y');
+  assert.equal(await aside.locator('.admin-brand img').count(),0);
+  assert.equal(await aside.locator('.admin-drawer-site strong').innerText(),'SANCI');
   assert.equal(await aside.locator('.admin-nav a[href="/admin/youtube"],.admin-nav a[href^="/admin/community"]').count(),0);
   assert.match((await aside.locator('.admin-nav-planned').allTextContents()).join(' '),/YouTube-kezelés Nem elérhető.*Közös játék Nem elérhető/s);
   assert.equal(await aside.locator('.admin-nav-planned :is(a,button,[tabindex])').count(),0);
@@ -343,6 +347,8 @@ test('subpage navigation and search honor verified Home availability and tenant 
   const tenant=await openShell(t,{width:1280,url:'/admin/pages',role:'admin',menuRole:'viewer',verifiedNavigation:{...caps,firstSite:false,siteName:'Másik webhely'}});
   await tenant.page.locator('.admin-drawer-site').waitFor();
   assert.equal(await tenant.page.locator('.admin-drawer-site strong').innerText(),'Másik webhely');
+  assert.equal(await tenant.page.locator('.admin-brand strong').innerText(),'Youfreely');
+  assert.equal(await tenant.page.locator('.admin-brand-mark').innerText(),'Y');
   assert.equal(await tenant.page.locator('.admin-brand img').count(),0);
   assert.deepEqual(await tenant.page.locator('.admin-nav a').allTextContents(),['Főoldal']);
   assert.deepEqual(tenant.errors,[]);
@@ -350,6 +356,9 @@ test('subpage navigation and search honor verified Home availability and tenant 
 
 test('Creator workspace search records canonical recents and resolves them only inside that Creator path', async t=>{
   const bravo=await openShell(t,{width:1280,url:'/creator/bravo/library',creatorScope:'/creator/bravo'});
+  await bravo.page.waitForFunction(()=>document.querySelector('.admin-brand small')?.textContent.includes('Youfreely'));
+  assert.equal(await bravo.page.locator('.admin-brand strong').innerText(),'Creator');
+  assert.equal(await bravo.page.locator('.admin-brand img').count(),0);
   await Promise.race([bravo.recentRouteStarted,new Promise(resolve=>setTimeout(resolve,10000))]);
   assert.ok(bravo.preferenceWrites.some(write=>write.method==='POST'&&write.body.path==='/admin/media'));
   await bravo.page.locator('#adminSidebar nav a[href="/creator/bravo"]').click();

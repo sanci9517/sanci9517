@@ -515,8 +515,8 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const template=await asset.text();
   if(!template.includes('<main class="wrap">'))return error('CREATOR_SCHEDULE_UNAVAILABLE',503);
   const html=template.replace('<main class="wrap">',`<main class="wrap" data-creator-scope="${scope}" data-site-role="admin">`)
-   .replace(/<title>[^<]*<\/title>/u,'<title>Adásrend · Creator Studio</title>')
-   .replace(/<header class="top">[^]*?<\/header>/u,`<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Creator Studio</a></div></header>`)
+   .replace(/<title>[^<]*<\/title>/u,'<title>Adásrend · Youfreely</title>')
+   .replace(/<header class="top">[^]*?<\/header>/u,`<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Youfreely</a></div></header>`)
    .replaceAll('href="/admin/media"',`href="${scope}/library"`)
    .replaceAll('href="/admin/schedule',`href="${scope}/schedule`)
    .replaceAll('href="/admin/editor"',`href="${scope}/editor"`)
@@ -525,7 +525,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replace(' az egész naptár oldalát alakíthatod.',' folytathatod.')
    .replace('Egy bejegyzés mentése nem indít adást.','A mentett adás privát. Az összes rögzített adás listájában külön közzéteheted az időpontot.')
    .replace('/assets/admin-schedule.js?v=20261212-calendar-view-v1&creator-layout=v1','/assets/admin-schedule.js?v=20261215-creator-schedule-publish-v3&creator-layout=v1')
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-recent-routes-v1');
+   .replace(/\/admin-shell\.js\?v=(?:20261213-v3-nav-parity|20261215-creator-recent-routes-v1)/g,'/admin-shell.js?v=20261229-youfreely-brand-v1');
   if(!await own())return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
    'X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
@@ -537,13 +537,13 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const template=await asset.text();
   if(!template.includes('<main>'))return error('CREATOR_LIBRARY_UNAVAILABLE',503);
   const html=template.replace('<main>',`<main data-creator-scope="${scope}" data-site-role="admin">`)
-   .replace(/<title>[^<]*<\/title>/u,'<title>Médiatár · Creator Studio</title>')
+   .replace(/<title>[^<]*<\/title>/u,'<title>Médiatár · Youfreely</title>')
    .replace(/<header>[^]*?<\/header>/u,'')
    .replace(/<a class="media-workspace-tab" id="media-(?:retention|integrity)-tab"[^>]*>[^]*?<\/a>/gu,'')
    .replace(/<section class="panel retention-panel" id="mediaRetentionPanel"[^>]*>[^]*?(?=<p class="note">)/u,'')
    .replace('Kezdeti webhelykvóta: 5 GB.','Webhelykvóta: 100 MB.')
    .replace('/assets/admin-media.js?v=20261212-v3-organization','/assets/admin-media.js?v=20261215-creator-library-v1')
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-recent-routes-v1');
+   .replace(/\/admin-shell\.js\?v=(?:20261213-v3-nav-parity|20261215-creator-recent-routes-v1)/g,'/admin-shell.js?v=20261229-youfreely-brand-v1');
   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
   if(!valid)return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
@@ -558,13 +558,13 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const html=template.replace('<main id="main">',`<main id="main" data-creator-scope="${scope}" data-site-role="admin">`)
    .replace('href="/admin">Főoldal',`href="${scope}">Főoldal`)
    .replace('href="/admin/editor"',`href="${scope}/editor"`)
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-recent-routes-v1')
+   .replace(/\/admin-shell\.js\?v=(?:20261213-v3-nav-parity|20261215-creator-recent-routes-v1)/g,'/admin-shell.js?v=20261229-youfreely-brand-v1')
    .replace('/assets/admin-site-library.js?v=8-footer-v1','/assets/admin-site-library.js?v=20261215-footer-v1')
    .replace(/<script defer src="\/(?:admin-pages-catalog|assets\/admin-link-report)\.js\?[^"]*"><\/script>/gu,'')
    .replace('<section class="site-library-bar" id="site-library-bar"','<section hidden class="site-library-bar" id="site-library-bar"')
    .replace('<section id="page-catalog-workspace"','<section hidden id="page-catalog-workspace"')
    .replace('<h1 id="pages-title">Oldalak</h1>',`<h1 id="pages-title">${title}</h1>`)
-   .replace('<title>Oldalak · Creator Platform</title>',`<title>${title} · Creator Platform</title>`);
+   .replace(/<title>Oldalak · (?:Creator Platform|Youfreely)<\/title>/,`<title>${title} · Youfreely</title>`);
   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
   if(!valid)return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
@@ -579,14 +579,14 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const html=template.replace('<main id="main">',`<main id="main" data-creator-scope="${scope}" data-site-role="admin">`)
    .replace('href="/admin">Főoldal',`href="${scope}">Főoldal`)
    .replace('href="/admin/editor"',`href="${scope}/editor"`)
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-recent-routes-v1')
+   .replace(/\/admin-shell\.js\?v=(?:20261213-v3-nav-parity|20261215-creator-recent-routes-v1)/g,'/admin-shell.js?v=20261229-youfreely-brand-v1')
    .replace('/admin-pages-catalog.js?v=8-v3-review','/admin-pages-catalog.js?v=20261215-creator-pages-v1')
    .replace(/<script defer src="\/assets\/admin-(?:link-report|site-library)\.js\?[^"]*"><\/script>/gu,'')
    .replace(/<section class="site-library-bar" id="site-library-bar"[^>]*>[^]*?<\/section>/u,'')
    .replace(/<details class="v3-page-link-report">[^]*?<\/details>/u,'')
    .replace('data-v3-workspace="pages"',`data-v3-workspace="${releases?'releases':'pages'}"`)
    .replace('<h1 id="pages-title">Oldalak</h1>',`<h1 id="pages-title">${releases?'Előnézet és kiadások':'Oldalak'}</h1>`)
-   .replace('<title>Oldalak · Creator Platform</title>',`<title>${releases?'Előnézet és kiadások':'Oldalak'} · Creator Platform</title>`);
+   .replace(/<title>Oldalak · (?:Creator Platform|Youfreely)<\/title>/,`<title>${releases?'Előnézet és kiadások':'Oldalak'} · Youfreely</title>`);
   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
   if(!valid)return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
@@ -601,10 +601,10 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!source.includes('<main class="wrap">'))return error('CREATOR_INBOX_UNAVAILABLE',503);
   const scope='/creator/'+slug;
   const html=source.replace('<main class="wrap">',`<main class="wrap" data-creator-scope="${scope}" data-site-role="admin">`)
-    .replace('/admin-shell.js?v=20261215-creator-inbox-v1','/admin-shell.js?v=20261215-creator-recent-routes-v1')
-    .replace('Űrlapbeküldések | SANCI9517 Admin','Űrlapbeküldések | Creator Studio')
+    .replace(/\/admin-shell\.js\?v=(?:20261215-creator-inbox-v1|20261215-creator-recent-routes-v1)/g,'/admin-shell.js?v=20261229-youfreely-brand-v1')
+    .replace(/<title>[^<]*<\/title>/u,'<title>Űrlapbeküldések · Youfreely</title>')
     .replace(/<header class="top">[^]*?<\/header>/u,
-     `<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Creator Studio</a></div></header>`);
+     `<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Youfreely</a></div></header>`);
   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
   if(!valid)return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
@@ -686,12 +686,23 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    @media(max-width:600px){body.creator-v3-home .creator-legacy-workspace{padding:12px}body.creator-v3-home .creator-legacy-workspace section{padding:12px}}
    </style></head>`)
    .replace('<aside class="sidebar" id="sidebar" aria-label="Admin navigáció">','<aside class="creator-home-shell-sentinel" id="sidebar" hidden aria-label="Admin navigáció">')
-   .replace('<title>Sanci9517 — Vezérlőpult</title>','<title>Creator Studio · Vezérlőpult</title>')
+   .replace(/<title>(?:Sanci9517|Youfreely) — Vezérlőpult<\/title>/,'<title>Youfreely · Vezérlőpult</title>')
    .replace('<main class="main-content">',`<main class="main-content" data-creator-scope="${scope}" data-site-role="admin">`)
    .replace('</main>',`<details class="creator-legacy-workspace"><summary>Oldalak, médiatár és további eszközök</summary>${inner}</details></main>`)
+   // Also neutralize old cache-generation generic shell fragments, before the
+   // authenticated own brand is mounted. No personal logo is loaded by a peer.
+   .replace('<span class="brand-mark" aria-hidden="true"><img src="/assets/sanci-v3/sanci-logo.webp" alt=""></span>','<span class="brand-mark" aria-hidden="true">Y</span>')
+   .replace('<span class="brand-name">SANCI Studio</span>','<span class="brand-name">Youfreely</span>')
+   .replace('aria-label="Sanci9517 vezérlőpult"','aria-label="Youfreely vezérlőpult"')
+   .replace('Sanci9517 / Creator Center','Youfreely / Creator Center')
+   .replace('A Sanci9517 célja egyetlen összefüggő rendszerben','A Youfreely célja egyetlen összefüggő rendszerben')
+   .replace('const siteName = settings.siteName || "Sanci9517";','const siteName = settings.siteName || "Saját webhely";')
    .replace('SANCI műszerfal',()=>safeName)
-   .replace('<p class="eyebrow">SANCI STUDIO</p>','<p class="eyebrow">CREATOR STUDIO</p>')
-   .replace('Sanci9517 Creator Control Center','Creator Studio')
+   .replace(/(<strong id="sidebarSiteName">)[^<]*(<\/strong>)/u,(_match,open,close)=>open+safeName+close)
+   .replace(/(<h2 id="sitePanelTitle">)[^<]*(<\/h2>)/u,(_match,open,close)=>open+safeName+close)
+   .replace(/(<strong id="sitePreviewName">)[^<]*(<\/strong>)/u,(_match,open,close)=>open+safeName+close)
+   .replace('<p class="eyebrow">SANCI STUDIO</p>','<p class="eyebrow">YOUFREELY</p>')
+   .replace('Sanci9517 Creator Control Center','Youfreely Creator Control Center')
    .replace('<img class="v3-hero-mark" src="/assets/sanci-v3/sanci-logo.webp" alt="">','')
    .replace('href="/schedule/" target="_blank" rel="noopener noreferrer">Nyilvános adásrend','href="/'+slug+'" target="_blank" rel="noopener noreferrer">Saját nyilvános webhely')
    .replace('A következő időpont itt jelenik meg, miután felvetted az Adásrendben.','Ennek a webhelynek nincs közelgő adása.')
@@ -710,7 +721,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replaceAll('href="/admin/media"',`href="${scope}/library"`)
    .replaceAll('href="/" target="_blank"',`href="/${slug}" target="_blank"`)
    .replaceAll('href="/"',`href="/${slug}"`)
-   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-recent-routes-v1" defer></script>`);
+   .replace(/\/admin-shell\.js\?v=(?:20261212-v3-menu|20261215-creator-recent-routes-v1)/g,'/admin-shell.js?v=20261229-youfreely-brand-v1');
   const nonce=crypto.randomUUID();
   const nonceHtml=scoped.replace(/<script>([\s\S]*?)<\/script>/g,`<script nonce="${nonce}">$1</script>`)
    .replace(/<script nonce="[^"]*">/g,`<script nonce="${nonce}">`)

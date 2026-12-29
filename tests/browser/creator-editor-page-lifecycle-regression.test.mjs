@@ -81,7 +81,10 @@ test('Creator archive/restore/delete acknowledges successful cascade and refresh
   await p.getByRole('heading',{name,exact:true}).waitFor();
  };
 
- await register(pa,'qatesta','QA A');await pa.goto(origin+'/creator/qatesta/editor');await pa.locator('.node[data-content-type=heading]').waitFor();
+ await register(pa,'qatesta','QA A');
+ const nativeHome=await pa.evaluate(async()=>{const r=await fetch('/creator/qatesta',{cache:'no-store'});const d=new DOMParser().parseFromString(await r.text(),'text/html');return {status:r.status,title:d.title,siteName:d.querySelector('#sitePreviewName')?.textContent,panelName:d.querySelector('#sitePanelTitle')?.textContent,sidebarName:d.querySelector('#sidebarSiteName')?.textContent,brand:d.querySelector('.brand-name')?.textContent,personalLogo:Boolean(d.querySelector('main img[src*="sanci-logo.webp"]'))}});
+ assert.deepEqual(nativeHome,{status:200,title:'Youfreely · Vezérlőpult',siteName:'QA A',panelName:'QA A',sidebarName:'QA A',brand:'Youfreely',personalLogo:false});
+ await pa.goto(origin+'/creator/qatesta/editor');await pa.locator('.node[data-content-type=heading]').waitFor();assert.equal(await pa.title(),'Youfreely Visual Editor · qatesta');assert.equal(await pa.locator('.topbar .brand strong a').innerText(),'qatesta');assert.equal(await pa.locator('.topbar .brand span').innerText(),'Youfreely Visual Editor');
  const original=await pa.locator('#pageSelect').inputValue();
  const pageList=async()=>await pa.evaluate(async()=>{const r=await fetch('/creator/qatesta/pages',{cache:'no-store'});return {status:r.status,payload:await r.json()}});
  const originals=await pageList();assert.equal(originals.status,200);assert.equal(originals.payload.data.length,1);

@@ -84,7 +84,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.locator('[name="cf-turnstile-response"]').evaluate(el=>el.value='invalid');
  await page.getByRole('button',{name:'Belépés'}).click();
  await page.getByText(/Cloudflare robotellenőrzés ezt a próbát elutasította/).waitFor();
- await page.getByRole('link',{name:'Új Creator-fiók regisztrációja'}).click();
+ await page.getByRole('link',{name:'Új Youfreely-fiók regisztrációja'}).click();
  await page.waitForURL(origin+'/creator');
  await page.locator('[name=email]').fill('Alpha@Example.COM');
  await page.locator('[name=slug]').fill('Alpha');
@@ -101,7 +101,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
   ['/creator/alpha','/creator/alpha/page-catalog','/creator/alpha/design','/creator/alpha/menu','/creator/alpha/releases','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha/library','/creator/alpha/templates','/creator/alpha/schedule','/creator/alpha/security']);
  assert.equal(await page.locator('a.admin-public-link').getAttribute('href'),'/alpha');
- assert.equal(await page.title(),'Creator Studio · Vezérlőpult');
+ assert.equal(await page.title(),'Youfreely · Vezérlőpult');
+ assert.equal(await page.locator('#sitePreviewName').textContent(),'Alpha Studio');
+ assert.equal(await page.locator('#sitePanelTitle').textContent(),'Alpha Studio');
+ assert.match(await page.locator('#adminSidebar .admin-brand small').textContent(),/Youfreely/);
  assert.equal(await page.getByRole('link',{name:'Saját nyilvános webhely',exact:true}).getAttribute('href'),'/alpha');
  assert.equal(await page.locator('main a[href="/schedule/"]').count(),0);
  assert.equal(await page.locator('main img.v3-hero-mark').count(),0);
@@ -1712,7 +1715,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  try{
   const path='/creator/alpha/preview?pageId='+encodeURIComponent(initial.id);
   const previewResponse=await page.goto(origin+path);
-  assert.match(previewResponse.headers()['content-security-policy'],/connect-src https:\/\/platform\.test\/creator\/alpha\/editor-schedule https:\/\/platform\.test\/creator\/alpha\/media;/);
+  const previewConnect=previewResponse.headers()['content-security-policy'].split(';').map(directive=>directive.trim()).find(directive=>directive.startsWith('connect-src '));
+  assert.equal(previewConnect,'connect-src https://platform.test/assets/ https://platform.test/creator/alpha/editor-schedule https://platform.test/creator/alpha/media','only local renderer assets and same-tenant schedule/media are permitted');
+  assert.doesNotMatch(previewConnect,/\*|\/creator\/bravo\/|\/api\//,'no wildcard, other tenant, or default-site API source');
   const calendar=page.locator('.visual-schedule');
   await calendar.getByText('Alpha módosított adás',{exact:true}).waitFor();
   assert.equal(await calendar.locator('img').getAttribute('src'),'/creator/alpha/media?id='+asset.id);

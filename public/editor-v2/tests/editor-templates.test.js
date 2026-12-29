@@ -21,7 +21,7 @@ test('EDT-041 catalog returns versioned, non-executable preview metadata', () =>
   assert.ok(first.every(item => item.preview.every(line => typeof line === 'string')));
   first[1].preview[0] = '<img src=x onerror=alert(1)>';
   assert.match(listEditorTemplates()[1].preview[0], /^SAJÁT MÁRKA/);
-  assert.match(listEditorTemplates({siteId:'site-default'})[1].preview[0], /^SANCI9517/);
+  assert.match(listEditorTemplates({siteId:'site-default'})[1].preview[0], /^SAJÁT MÁRKA/);
   assert.match(listEditorTemplates()[2].preview[0], /^Következő adások$/);
   assert.ok(first.every(item => !('html' in item) && !('script' in item) && !('customCode' in item)));
 });
@@ -214,12 +214,13 @@ test('creator starter preview and draft are scoped to the current tenant, withou
    assert.equal(doc.siteId,scope.siteId);
    assert.equal(doc.pages[doc.activePageId].status,'draft');
    assert.ok(Object.values(doc.pages[doc.activePageId].nodes).some(n=>n.props?.text===template.preview[0]));
-   const branded=scope===scopeA;
-   assert.equal(JSON.stringify(template).includes('SANCI9517'),branded);
-   assert.equal(JSON.stringify(doc).includes('SANCI9517'),branded);
+   assert.doesNotMatch(JSON.stringify(template),/SANCI9517|Youfreely/);
+   assert.doesNotMatch(JSON.stringify(doc),/SANCI9517|Youfreely/);
+   assert.match(template.preview[0],/^SAJÁT MÁRKA/);
  }
  assert.equal(filterEditorTemplates('SANCI9517','all',scopeB).length,0);
  assert.equal(listEditorTemplates(scopeB).some(t=>t.category==='sanci'),false);
+ assert.equal(listEditorTemplates(scopeA).some(t=>t.category==='sanci'),true,'explicit personal SANCI templates remain available only to its existing site');
 });
 
 

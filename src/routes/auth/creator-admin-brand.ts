@@ -48,7 +48,7 @@ export async function creatorAdminBrandRoute(request:Request,env:Env,siteId:stri
  if(!await stillOwn())return error('CREATOR_ACCESS_DENIED',403);
  const options=assets.results.filter(x=>imageId.test(x.id)).map(x=>`<option value="${x.id}"${x.id===brand.logoId?' selected':''}>${brandEscape(x.name.slice(0,140))}</option>`).join('');
  return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
- <meta name="robots" content="noindex,nofollow"><title>Admin arculat · Creator Studio</title>
+ <meta name="robots" content="noindex,nofollow"><title>Admin arculat · Youfreely</title>
  <link rel="stylesheet" href="/admin-shell.css?v=20261215-creator-brand-v1">
  <style>.creator-brand-panel{max-width:680px;padding:20px;background:var(--admin-surface);border:1px solid var(--admin-border)}.creator-brand-panel label{display:grid;gap:6px;margin:12px 0}.creator-brand-panel :is(input,select){width:100%;padding:8px;min-width:0}.creator-brand-panel img{display:block;width:64px;height:64px;object-fit:contain;margin:12px 0}.creator-brand-panel [hidden]{display:none}.creator-brand-panel button{cursor:pointer;padding:7px 16px}.creator-brand-panel p{overflow-wrap:anywhere}</style></head>
  <body><main data-creator-scope="${scope}" data-site-role="admin"><h1>Admin arculat</h1>
@@ -60,7 +60,7 @@ export async function creatorAdminBrandRoute(request:Request,env:Env,siteId:stri
  <img data-brand-preview alt="Logó előnézete"${brand.logoId?` src="${scope}/media?id=${brand.logoId}"`:' hidden'}>
  <p>PNG, JPG vagy WebP. Ha nincs még logód a listában, tölts fel egy képet a <a href="${scope}/library#mediaUploadPanel">Médiatárban</a>.</p>
  <button type="submit">Arculat mentése</button><p role="status" aria-live="polite"></p>
- </form></main><script src="/admin-shell.js?v=20261215-creator-recent-routes-v1" defer></script>
+ </form></main><script src="/admin-shell.js?v=20261229-youfreely-brand-v1" defer></script>
  <script src="/assets/creator-admin-brand.js?v=1" defer></script></body></html>`,{headers:{
   'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
   'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'self'"

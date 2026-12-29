@@ -21,8 +21,8 @@ export async function creatorEditorHtml(env:Env,origin:string,slug:string){
  const response=await env.ASSETS.fetch(origin+'/editor-v2/index.html');
  if(!response.ok)return error('EDITOR_UNAVAILABLE',503);
  const scope='/creator/'+slug;
- const html=(await response.text()).replace('<title>Sanci9517 Visual Editor v2</title>','<title>Visual Editor · '+slug+'</title>');
- const scoped=html.replace('<strong>SANCI9517</strong>',`<strong><a style="color:inherit" href="${scope}" title="Vissza a munkatérhez">${slug}</a></strong>`);
+ const html=(await response.text()).replace(/<title>(?:Sanci9517 Visual Editor v2|Youfreely Visual Editor)<\/title>/,'<title>Youfreely Visual Editor · '+slug+'</title>');
+ const scoped=html.replace(/<strong>(?:SANCI9517|Youfreely)<\/strong>/,`<strong><a style="color:inherit" href="${scope}" title="Vissza a munkatérhez">${slug}</a></strong>`).replace('<span>Visual Editor</span>','<span>Youfreely Visual Editor</span>');
  return new Response(scoped,{headers:headers(origin,scope)});
 }
 

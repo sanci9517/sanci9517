@@ -166,25 +166,23 @@
   const aside = document.createElement("aside");
   aside.className = "admin-sidebar";
   aside.id = "adminSidebar";
-  aside.setAttribute("aria-label", creatorScope ? "Creator Studio navigáció" : "SANCI Studio navigáció");
+  aside.setAttribute("aria-label", "Youfreely navigáció");
   const brand = document.createElement("a");
   brand.className = "admin-brand";
   brand.href = homePath;
-  brand.setAttribute("aria-label", creatorScope ? "Creator Studio – vezérlőpult" : "SANCI Studio – vezérlőpult");
+  brand.setAttribute("aria-label", "Youfreely – vezérlőpult");
   const brandMark = document.createElement("span");
   brandMark.className = "admin-brand-mark";
   brandMark.setAttribute("aria-hidden", "true");
   const logo = document.createElement("img");
-  if (!creatorScope) logo.src = "/assets/sanci-v3/sanci-logo.webp";
   logo.alt = "";
   logo.width = 40;
   logo.height = 40;
-  if (creatorScope) brandMark.textContent = "C";
-  else brandMark.append(logo);
+  brandMark.textContent = "Y";
   const brandCopy = document.createElement("span");
   const brandName = document.createElement("strong");
   if (creatorScope) { brandCopy.style.minWidth = "0"; brandName.style.overflowWrap = "anywhere"; }
-  brandName.textContent = creatorScope ? "Creator Studio" : "SANCI Studio";
+  brandName.textContent = "Youfreely";
   const brandCaption = document.createElement("small");
   brandCaption.textContent = "Alkotói kezelőpult";
   brandCopy.append(brandName, brandCaption);
@@ -719,7 +717,8 @@
     brandName.textContent = value.name;
     siteName.textContent = value.name;
     siteBadge.hidden = true; // the workspace name is already in the brand block
-    brand.setAttribute("aria-label", value.name + " – vezérlőpult");
+    brandCaption.textContent = "Youfreely · Alkotói kezelőpult";
+    brand.setAttribute("aria-label", "Youfreely · " + value.name + " – vezérlőpult");
     const fallback = () => { brandMark.textContent = Array.from(value.name.trim())[0].toUpperCase(); };
     fallback();
     if (typeof value.logoId === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(value.logoId)) {
@@ -809,8 +808,8 @@
           siteName.textContent=verified.siteName;siteBadge.hidden=false;
         }
         if(!verified.firstSite){
-          logo.remove();brandMark.textContent="C";brandName.textContent="Creator Studio";
-          brand.setAttribute("aria-label","Creator Studio – vezérlőpult");
+          logo.remove();brandMark.textContent="Y";brandName.textContent="Youfreely";
+          brand.setAttribute("aria-label","Youfreely – vezérlőpult");
         }
         const openGroups=new Set([...nav.querySelectorAll("details[open] > summary")].map(node=>node.textContent));
         const activeNav=nav.contains(document.activeElement)?document.activeElement:null;

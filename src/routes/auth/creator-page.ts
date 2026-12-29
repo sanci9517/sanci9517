@@ -31,7 +31,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
  <label id="repeat" hidden>Jelszó megerősítése<input type="password" name="repeat" disabled required autocomplete="new-password" maxlength="200"></label>
  <div class="cf-turnstile" data-sitekey="${key}" data-action="creator" data-size="flexible" data-error-callback="onCreatorTurnstileError"></div>
  <button id="submit">Belépés</button></form>
- <p id="switch">${signup?'<a id="register" href="/creator">Új Creator-fiók regisztrációja</a>':''}
+ <p id="switch">${signup?'<a id="register" href="/creator">Új Youfreely-fiók regisztrációja</a>':''}
  <a id="login" hidden href="/admin/login">Már van fiókom · Belépés</a></p>
  <script nonce="${nonce}" src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
  <script nonce="${nonce}">
@@ -102,7 +102,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
   // it from the request body or a query parameter.
   const scope='/creator/'+site.slug;
   return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Creator Studio · Munkatér</title>
+  <title>Youfreely · Munkatér</title>
   <link rel="stylesheet" href="/admin-shell.css?v=20261215-creator-recent-routes-v1">
   <style nonce="${nonce}">
   [hidden]{display:none!important}
@@ -124,20 +124,20 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
   main[data-creator-scope] .creator-sample{background:var(--admin-bg,#f5f5f8);border-radius:8px;padding:24px;text-align:center;font-size:1.55rem}
   </style></head>
   <body><main data-creator-scope="${scope}" data-site-role="admin">${content}<p id="creator-feedback" role="status"></p><p id="creator-navigation-status" role="status"></p></main>
-  <script nonce="${nonce}" src="/admin-shell.js?v=20261215-creator-recent-routes-v1" defer></script></body></html>`,{headers:{
+  <script nonce="${nonce}" src="/admin-shell.js?v=20261229-youfreely-brand-v1" defer></script></body></html>`,{headers:{
   'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
   'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.js ${workspaceOrigin}/assets/admin-dialog-viewport.js ${workspaceOrigin}/editor-v2/ui/navigation-editor.js; style-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.css ${workspaceOrigin}/admin-design-system.css; img-src ${workspaceOrigin}/assets/sanci-v3/glyphs/ ${workspaceOrigin}${scope}/media; connect-src ${workspaceOrigin}${scope}/; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
   }});
  }
  return new Response(`<!doctype html><html lang="hu"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
- <title>Creator · ${site?"Munkatér":admin?"Belépés":"Fiók"}</title><style nonce="${nonce}">
+ <title>Youfreely · ${site?"Munkatér":admin?"Belépés":"Fiók"}</title><style nonce="${nonce}">
  [hidden]{display:none!important} #switch{text-align:center} #switch a{display:inline-block;padding:.65rem} .cf-turnstile{min-height:65px} body{background:#101627;color:#eff4ff;font:1rem/1.45 system-ui;margin:0}
  main{max-width:27rem;margin:4vh auto;padding:1.25rem;overflow-wrap:anywhere}
  a{color:#87efcf}section+section{margin-top:1rem}summary{cursor:pointer} h1{font-size:1.9rem;margin:.5rem 0}strong,[role=status]{color:#87efcf}
  label:not([hidden]),input,button,select{display:block;width:100%;box-sizing:border-box}
  input,select,button,section{font:inherit;background:#192741;color:inherit;padding:.75rem;border:1px solid #61799b;border-radius:.6rem;margin:.35rem 0}
  label,.cf-turnstile,button{margin-top:1rem}small,p{color:#c3cee9}button{background:#87efcf;color:#10243b;font-weight:bold;cursor:pointer}
- </style><main><strong>CREATOR PLATFORM</strong>${content}<p id="creator-feedback" role="status"></p></main></html>`,{headers:{
+ </style><main><strong>Youfreely</strong>${content}<p id="creator-feedback" role="status"></p></main></html>`,{headers:{
  'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
  'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}' https://challenges.cloudflare.com; style-src 'nonce-${nonce}'; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
  }});

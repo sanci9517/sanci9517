@@ -3,14 +3,14 @@ import {sanciRouteForTemplate,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from './s
 import {SANCI_SITE_SHELL_TEMPLATE,instantiateSanciSiteShell} from './sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
 import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
+import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L&neutral-brand=v1';
 
 import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 import { instantiateEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 import { isLinkedComponentInstance } from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 
 // Shared starter examples must not claim the canonical creator's identity.
-const scopedTemplateText = (text,siteId) => siteId===SANCI_TEMPLATE_SITE || text!=='SANCI9517 · STREAMER & CREATOR' ? text : 'SAJÁT MÁRKA · STREAMER & CREATOR';
+const scopedTemplateText = text => text==='SANCI9517 · STREAMER & CREATOR' ? 'SAJÁT MÁRKA · STREAMER & CREATOR' : text; // also handles a cached older shared catalog
 
 export const SAVED_TEMPLATE_CATEGORIES=Object.freeze({page:'Általános oldal',landing:'Landing oldal',creator:'Creator / streamer',campaign:'Kampány',other:'Egyéb'});
 const TEMPLATE_BY_ID = new Map(TEMPLATES.map(template => [template.id, template]));
@@ -30,7 +30,7 @@ export function filterEditorTemplates(query = '', category = 'all', options = {}
 
 export function listEditorTemplates({siteId,customTemplates=[]}={}) {
   const shared=TEMPLATES.map(({ id, version, schemaVersion, label, description, preview, blocks }) => ({
-    id, version, schemaVersion, label, description, preview: preview.map(text=>scopedTemplateText(text,siteId)), category: Array.isArray(blocks) ? "full" : "starter", scope:'factory', sectionCount: Array.isArray(blocks) ? blocks.length : null
+    id, version, schemaVersion, label, description, preview: preview.map(text=>scopedTemplateText(text)), category: Array.isArray(blocks) ? "full" : "starter", scope:'factory', sectionCount: Array.isArray(blocks) ? blocks.length : null
   }));
   const saved=Array.isArray(customTemplates)?customTemplates.filter(item=>item&&item.siteId===siteId&&typeof item.id==='string').map(item=>({
     id:`saved:${item.id}`, sourceTemplateId:item.id, version:item.templateVersion, schemaVersion:item.schemaVersion,
@@ -99,7 +99,7 @@ export function instantiateEditorTemplate(templateId, { id, title, slug, siteId,
   for (const spec of template.nodes) {
     if (!spec || typeof spec.key !== 'string' || !spec.key || nodesByKey.has(spec.key) || !TEMPLATE_NODE_TYPES.has(spec.type)) throw new Error('A sablon node listája érvénytelen.');
     const props=structuredClone(spec.props || {});
-    if(typeof props.text==='string')props.text=scopedTemplateText(props.text,siteId);
+    if(typeof props.text==='string')props.text=scopedTemplateText(props.text);
     const node = createNode(spec.type, {
       name: spec.name,
       props,

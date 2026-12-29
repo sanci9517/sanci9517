@@ -141,7 +141,7 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   assert.equal(await rive.isEnabled(),true);
   await paletteSearch.fill('szoveg');assert.equal(await tab.locator('#elementList .element').count(),0,'search intersects category selection');
   await tab.locator('#clearElementFilters').click();assert.equal(await category.inputValue(),'all');assert.equal(await paletteSearch.inputValue(),'');
-  await category.selectOption('Sanci9517');
+  await category.selectOption('Közvetítés és közösség');
   const followers=tab.locator('#elementList [data-palette-add-type="followers"]');
   assert.equal(await followers.count(),1);assert.equal(await followers.isEnabled(),true);
   assert.equal(await followers.locator('.element-capability').textContent(),'Részleges','an insertable but not fully accepted element must not look complete in the palette');
@@ -904,8 +904,8 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
 
   if(await editor.locator('.rail-btn[data-tab="elements"]').isVisible())await editor.locator('.rail-btn[data-tab="elements"]').click();
   else await editor.evaluate(()=>{window.sanciEditor.showLeftTab('elements');window.sanciEditor.openPanel('left')});
-  const brandGroup=editor.locator('.element-group-title').filter({hasText:'Sanci9517'});
-  if(await brandGroup.getAttribute('aria-expanded')==='false')await clickWithTargetDiagnostics(editor,brandGroup,{selector:'.element-group-title',text:'Sanci9517'});
+  const brandGroup=editor.locator('.element-group-title').filter({hasText:'Közvetítés és közösség'});
+  if(await brandGroup.getAttribute('aria-expanded')==='false')await clickWithTargetDiagnostics(editor,brandGroup,{selector:'.element-group-title',text:'Közvetítés és közösség'});
   const palette=editor.locator('#elementList .element');
   const schedulePaletteItem=palette.filter({has:editor.locator('span').getByText('Adásrend',{exact:true})});
   await clickWithTargetDiagnostics(editor,schedulePaletteItem,{selector:'#elementList .element',text:'Adásrend'});
@@ -987,8 +987,8 @@ for(const width of [390,1366])test(`new YouTube feed palette is configurable and
 
   if(await editor.locator('.rail-btn[data-tab="elements"]').isVisible())await editor.locator('.rail-btn[data-tab="elements"]').click();
   else await editor.evaluate(()=>{window.sanciEditor.showLeftTab('elements');window.sanciEditor.openPanel('left')});
-  const brandGroup=editor.locator('.element-group-title').filter({hasText:'Sanci9517'});
-  if(await brandGroup.getAttribute('aria-expanded')==='false')await clickWithTargetDiagnostics(editor,brandGroup,{selector:'.element-group-title',text:'Sanci9517'});
+  const brandGroup=editor.locator('.element-group-title').filter({hasText:'Közvetítés és közösség'});
+  if(await brandGroup.getAttribute('aria-expanded')==='false')await clickWithTargetDiagnostics(editor,brandGroup,{selector:'.element-group-title',text:'Közvetítés és közösség'});
   const palette=editor.locator('#elementList .element');
   const schedulePaletteItem=palette.filter({has:editor.locator('span').getByText('YouTube · automatikus videótár',{exact:true})});
   await clickWithTargetDiagnostics(editor,schedulePaletteItem,{selector:'#elementList .element',text:'YouTube · automatikus videótár'});
