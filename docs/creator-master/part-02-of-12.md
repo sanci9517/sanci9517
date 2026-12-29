@@ -534,7 +534,7 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Every destructive/global mutation has confirmation as needed, audit evidence and recovery path.
 - Accessibility/security findings are testable; no compliance claim without automated plus manual evidence.
 
-**2026-12-29 / A11Y03 (38.16, EDT-036/044, QA-005):** világos/system-light Editor Publikálás gomb saját jól olvasható normál, hover és disabled palettával, látható keyboard fókusz; Inspector fül és szűrő aktív/inaktív egyértelmű kontraszt, tematikus szöveg/háttér atomi váltás, sötét és szerzői Canvas megjelenés változatlan. ≥4.5:1 a mérhető látható engedélyezett vezérlők tesztelt készletére; a teljes WCAG és fizikai ellenőrzés OPEN. [Bizonyíték](../evidence/editor-d06-a11y03-light-chrome-2026-12-29.md).
+**2026-12-29 / A11Y03 (38.16, EDT-036/044, QA-005):** világos/system-light Editor Publikálás gomb saját jól olvasható normál, hover és disabled palettával, látható keyboard fókusz; Inspector fül és szűrő aktív/inaktív egyértelmű kontraszt, tematikus szöveg/háttér atomi váltás, sötét és szerzői Canvas megjelenés változatlan. ≥4.5:1 a mérhető látható engedélyezett vezérlők tesztelt készletére; exact 676 éles/forrás smoke és Windows owner célzott retest PASS, r54 Mentve, teljes WCAG/Editor acceptance OPEN. [Bizonyíték](../evidence/editor-d06-a11y03-light-chrome-2026-12-29.md).
 
 **2026-12-08 — D-06 / WEB-020 lokális Forms Inbox részfunkció:** státusz és keresés szerinti szűrés, lapozási kontextus, revízióhoz kötött csatolmányok, explicit site/account/session ellenőrzés és felülvizsgálati státusz CAS. Célzott SQLite/R2 és Chromium ellenőrzés; [bizonyíték](../evidence/editor-d-forms-followup-2026-12-08.md). A teljes Forms, WEB-020, D-block és Visual Editor OPEN / NOT CERTIFIED.
 
@@ -553,6 +553,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Editor preferences are separate from site content: zoom, panel layout, grid visibility and default viewport.
 - Tablet/touch support is separately acceptance-tested; tablet login remains a separate deferred item and is not silently conflated with Editor touch UX.
 - Localization-ready editor strings and accessible error/status announcements.
+
+**2026-12-29 / A11Y04 (38.17, EDT-010/025/036, QA-005):** a kompakt 280×640/320×568 szerkesztési viewport tényleges hit-test felületét takarta a háromsoros toolbar + fix bottom bar. Szűk CSS határ 240–360×521–720: egyszerre látható kompakt 44px eszközrács, explicit alsó rezervált hely, korlátos görgethető súgó; valódi Canvas kijelölés ≥100px, W12 menü/fókusz/containment, light/dark, 390+ és 200% zoom változatlan. Tesztelt lokális Chromium 158/136px (súgóval is ≥100px); production owner retest továbbra OPEN. [Bizonyíték és külön owner workflow](../evidence/editor-d06-a11y04-compact-canvas-2026-12-29.md). Teljes D-06 OPEN.
 
 ### 38.18 — Integrations and streamer-site block catalog
 

@@ -4713,3 +4713,57 @@ test('A11Y03 targeted light chrome stays readable at desktop and compact mobile 
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await context.close();
  }
 });
+
+test('A11Y04 compact phone canvas stays pointer reachable under the toolbar and bottom actions',async t=>{
+ const doc=publishableDocument(),heading=Object.values(doc.pages[doc.activePageId].nodes).find(n=>n.type==='heading');
+ for(const [width,height,touch] of [[280,640,false],[320,568,true],[320,640,false],[360,640,true],[390,844,true]]){
+  const {page,context,writes,errors}=await openEditor(t,{width,height,isMobile:touch,hasTouch:touch,initialDocument:doc,initialAppearance:{version:2,colorMode:touch?'light':'dark'}});
+  await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready'&&!document.querySelector('#publish').disabled);
+  const close=async side=>{if(!await page.locator('#'+side+'Dock').evaluate(el=>el.classList.contains('closed')))await page.locator('#'+side+'Dock [data-collapse="'+side+'"]').click()};
+  await close('left');await close('right');
+  const metrics=()=>page.evaluate(()=>{const canvas=document.querySelector('#canvas'),r=canvas.getBoundingClientRect(),bar=document.querySelector('.mobile-bottom-bar').getBoundingClientRect(),top=Math.max(0,r.top),bottom=Math.min(r.bottom,innerHeight,bar.top),visible=Math.max(0,bottom-top),hits=[.15,.35,.55,.8].map(y=>{const el=document.elementFromPoint(Math.min(innerWidth-4,Math.max(4,r.left+r.width/2)),top+Math.max(1,visible*y));return Boolean(el&&canvas.contains(el))});return {topbar:document.querySelector('.topbar').getBoundingClientRect().height,toolbar:document.querySelector('.canvas-toolbar').getBoundingClientRect().height,canvasTop:r.top,canvasBottom:r.bottom,barTop:bar.top,barHeight:bar.height,visible,hits,scroll:canvas.scrollHeight>canvas.clientHeight,overflow:document.documentElement.scrollWidth>innerWidth};});
+  const m=await metrics();t.diagnostic(width+'×'+height+' '+JSON.stringify(m));
+  assert.ok(m.visible>=100&&m.hits.every(Boolean)&&m.scroll&&!m.overflow,`physically hittable editing canvas at ${width}×${height}: ${JSON.stringify(m)}`);
+  if(width<=360)assert.ok(m.canvasBottom<=m.barTop+1,'fixed bottom bar does not intersect the editing surface');
+  for(const id of ['save','publish','editorMenu','openInspector','pageSelect','mobileUndo','mobileRedo','mobileCanvasFocus','mobileFit','mobilePreview']){
+   const loc=page.locator('#'+id);await loc.scrollIntoViewIfNeeded();
+   assert.ok(await loc.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.width>=44&&r.height>=44&&r.top>=0&&r.bottom<=innerHeight+1&&el.contains(hit)}),id+' accessible 44px at '+width);
+  }
+  for(const id of ['selectTool','panTool','structureModeToggle','canvasAlignmentMenu','canvasMode']){
+   const loc=page.locator('#'+id);await loc.scrollIntoViewIfNeeded();
+   assert.ok(await loc.evaluate(el=>{const target=el.matches('details')?el.querySelector('summary'):el,r=target.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.width>=44&&r.height>=44&&r.top>=0&&r.bottom<=innerHeight+1&&target.contains(hit)}),id+' accessible toolbar at '+width);
+  }
+  // Existing menus remain interactive, not merely visible inside a scroll container.
+  await page.locator('#canvasMode').click();const field=page.locator('#canvasWidth');await field.scrollIntoViewIfNeeded();assert.ok(await field.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}));await field.focus();await page.keyboard.press('Escape');
+  await page.locator('#canvasAlignmentMenu').scrollIntoViewIfNeeded();await page.locator('#canvasAlignmentMenu').click();
+  const grid=page.locator('#canvasGridToggle');await grid.scrollIntoViewIfNeeded();assert.ok(await grid.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}));await page.locator('#canvasAlignmentMenu').click();await page.locator('.canvas-alignment-popover').waitFor({state:'hidden'});
+  const more=page.locator('.more-actions > summary');await more.focus();await page.keyboard.press('Space');await page.keyboard.press('Tab');assert.ok(await page.evaluate(()=>document.activeElement?.closest('.more-actions-menu')),'overflow menu internal focus');await page.keyboard.press('Escape');assert.equal(await page.locator('.more-actions').getAttribute('open'),null);assert.ok(await more.evaluate(el=>document.activeElement===el),'menu returns focus');
+  const afterHelp=await metrics();t.diagnostic(width+'×'+height+' after action help '+JSON.stringify(afterHelp));if(width<=360&&touch){const help=page.locator('#mobileActionHelp');assert.equal(await help.getAttribute('role'),'status');assert.ok((await help.textContent()).trim().length>0,'complete accessible help remains present');assert.ok(await help.evaluate(el=>{const r=el.getBoundingClientRect();return r.height<=28.5&&getComputedStyle(el).overflowY==='auto'}),'long touch help is independently scrollable, not an overlapping footer');}assert.ok(afterHelp.visible>=100&&afterHelp.hits.every(Boolean),'actual canvas remains accessible even after touch/keyboard help text '+JSON.stringify(afterHelp));
+  const target=page.locator(`#canvas .node[data-node-id="${heading.id}"]`);await target.scrollIntoViewIfNeeded();
+  const point=await target.evaluate(el=>{el.scrollIntoView({block:'center',inline:'center'});const r=el.getBoundingClientRect(),c=document.querySelector('#canvas').getBoundingClientRect(),b=document.querySelector('.mobile-bottom-bar').getBoundingClientRect(),l=Math.max(r.left,c.left,0),right=Math.min(r.right,c.right,innerWidth),top=Math.max(r.top,c.top,0),bottom=Math.min(r.bottom,c.bottom,b.top,innerHeight);for(const y of [.25,.5,.75])for(const x of [.25,.5,.75]){const px=l+(right-l)*x,py=top+(bottom-top)*y;if(right>l&&bottom>top&&el.contains(document.elementFromPoint(px,py)))return {x:px,y:py}}return {debug:{heading:r.toJSON(),canvas:c.toJSON(),bar:b.toJSON(),intersection:[l,right,top,bottom],hits:[.25,.5,.75].flatMap(y=>[.25,.5,.75].map(x=>{const el=document.elementFromPoint(l+(right-l)*x,top+(bottom-top)*y);return el?.id||el?.className})),toolbar:document.querySelector('.canvas-toolbar').getBoundingClientRect().toJSON(),help:document.querySelector('#mobileActionHelp')?.textContent,dialog:document.querySelector('dialog[open]')?.id}}});
+  assert.ok(point&&!point.debug,'a real visible pixel belongs to the heading after scrolling: '+JSON.stringify(point));if(touch)await page.touchscreen.tap(point.x,point.y);else await page.mouse.click(point.x,point.y);assert.equal(await target.evaluate(el=>el.classList.contains('selected')),true,'actual pointer selects the page node');assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await context.close();
+ }
+});
+
+test('A11Y04 compact control grid preserves W12 menu containment and all 44px quick actions from 240px',async t=>{
+ const doc=publishableDocument();
+ for(const width of [240,260,280,320]){
+  const {page,context,writes,errors}=await openEditor(t,{width,height:640,initialDocument:doc});
+  await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready'&&!document.querySelector('#publish').disabled);
+  const more=page.locator('.more-actions > summary');await more.focus();await page.keyboard.press('Space');await page.keyboard.press('Tab');
+  assert.ok(await page.evaluate(()=>document.activeElement?.closest('.more-actions-menu')),'keyboard enters menu '+width);
+  const g=await page.evaluate(()=>{const header=document.querySelector('.topbar').getBoundingClientRect(),menu=document.querySelector('.more-actions-menu').getBoundingClientRect(),bar=document.querySelector('.mobile-bottom-bar').getBoundingClientRect();return {headerBottom:header.bottom,menuTop:menu.top,menuBottom:menu.bottom,barTop:bar.top,overflow:document.documentElement.scrollWidth>innerWidth};});
+  assert.ok(g.menuTop>=g.headerBottom-1&&g.menuBottom<=g.barTop+1&&!g.overflow,'menu stays between shell and bar '+width+' '+JSON.stringify(g));
+  await page.keyboard.press('Escape');assert.equal(await page.locator('.more-actions').getAttribute('open'),null);assert.ok(await more.evaluate(el=>document.activeElement===el),'Escape restores trigger');
+  for(const id of ['mobileUndo','mobileRedo','mobileCanvasFocus','mobileFit','mobilePreview']){
+   const loc=page.locator('#'+id);await loc.scrollIntoViewIfNeeded();assert.ok(await loc.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.width>=44&&r.height>=44&&el.contains(hit)}),id+' accessible at '+width);
+  }
+  // Focus the first selectable tool, then use real Tab to move through the
+  // actual compact grid; the later summary must stay visible and hittable.
+  await page.locator('#selectTool').focus();let reached=false;
+  for(let i=0;i<30;i++){await page.keyboard.press('Tab');if(await page.evaluate(()=>document.activeElement?.id==='canvasMode')){reached=true;break}}
+  assert.ok(reached,'keyboard reaches later toolbar controls '+width);
+  assert.ok(await page.locator('#canvasMode').evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.width>=44&&r.height>=44&&el.contains(hit)}),'focused summary visible and hittable '+width);
+  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await context.close();
+ }
+});

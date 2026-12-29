@@ -1348,3 +1348,96 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 
 .page-canvas[data-visitor-comparison="1"] .visual-schedule[data-schedule-authored-foreground="1"] :is(.visual-schedule-header,.visual-schedule-header strong,.visual-schedule-title,.visual-schedule-meta,.visual-schedule-status,.visual-schedule-notes,.visual-schedule-link,.visual-schedule-empty){color:inherit}
 .page-canvas[data-visitor-comparison="1"] .visual-schedule[data-schedule-authored-foreground="1"][data-schedule-authored-surface="1"] .visual-schedule-card{background:transparent}
+
+/* D-06/A11Y04: compact phone chrome must leave an actual pointer/touch
+   editing surface. Keep controls visibly reachable without a horizontally
+   clipped toolbar; only duplicate focus/fit actions move to the existing
+   quick bar. A <=520px effective height retains the prior short-zoom rules. */
+@media (min-width: 240px) and (max-width: 360px) and (min-height: 521px) and (max-height: 720px) {
+  .editor-app:not([data-editor-keyboard-open="true"]) {
+    --compact-canvas-action-reserve: calc(72px + env(safe-area-inset-bottom,0px));
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas-area {
+    box-sizing: border-box;
+    min-height: 0;
+    padding-bottom: var(--compact-canvas-action-reserve);
+  }
+  .canvas-toolbar {
+    display: grid;
+    grid-template-columns: repeat(5,minmax(0,1fr));
+    align-content: start;
+    align-items: center;
+    flex: 0 0 auto;
+    min-height: 0;
+    gap: 4px;
+    padding: 4px 8px;
+  }
+  .canvas-toolbar > :is(.toolbar-group,details) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .canvas-toolbar > .toolbar-group:first-child { grid-column: 1 / span 2; grid-row: 1; }
+  .canvas-toolbar > .canvas-devices { grid-column: 3 / span 3; grid-row: 1; padding: 0; }
+  .canvas-toolbar > .center-tools { grid-column: 1 / -1; grid-row: 2; justify-content: center; }
+  .canvas-toolbar > .center-tools :is(#focusCanvas,#fitCanvas) { display: none; } /* duplicate quick actions remain visible below */
+  .canvas-toolbar > .structure-mode-tools { grid-column: 1 / -1; grid-row: 3; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+  .canvas-toolbar > .structure-mode-tools > .tool-btn { width: 100%; min-width: 44px; }
+  .canvas-toolbar > .structure-mode-tools > #structureModeToggle { grid-column: 1; grid-row: 1; }
+  .canvas-toolbar > .structure-mode-tools > #openPublicParity { grid-column: 2; grid-row: 1; }
+  .canvas-toolbar > .structure-mode-tools > #structureModeStatus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .canvas-toolbar > .canvas-alignment-menu { grid-column: 1 / span 2; grid-row: 4; }
+  .canvas-toolbar > .canvas-viewport-menu { grid-column: 3 / span 3; grid-row: 4; }
+  .canvas-toolbar > .mobile-action-help { grid-column: 1 / -1; }
+  /* Touch action explanations retain full ARIA text and an individually
+     scrollable visual strip; a long help sentence must not consume Canvas. */
+  .canvas-toolbar > .mobile-action-help:not([hidden]) { display: block; box-sizing: border-box; max-height: 28px; overflow-y: auto; overscroll-behavior-y: contain; padding: 2px 6px; font-size: 11px; line-height: 1.2; }
+  .canvas-toolbar > .mobile-action-help strong { display: inline; }
+  .canvas-toolbar :is(.toolbar-group:first-child,.canvas-devices,.center-tools) {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .canvas-toolbar :is(.tool-btn,.canvas-device-btn) { min-width: 44px; min-height: 44px; padding-inline: 4px; }
+  .canvas-toolbar > details > summary { width: 100%; min-width: 44px; min-height: 44px; padding-inline: 4px; }
+  .editor-app .selection-breadcrumb { flex: 0 0 auto; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas {
+    min-height: 0;
+    flex: 1 1 0;
+    padding-bottom: 24px;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .mobile-bottom-bar {
+    grid-template-columns: repeat(5,minmax(0,1fr));
+    gap: 4px;
+    padding: 4px;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .mobile-bottom-bar > button { min-width: 44px; min-height: 44px; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .workspace :is(.left-dock:not(.closed),.right-dock:not(.closed),.mobile-backdrop) {
+    bottom: var(--compact-canvas-action-reserve);
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .mobile-multiselect-bar {
+    bottom: calc(84px + env(safe-area-inset-bottom,0px));
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions:has(.more-actions[open]) .more-actions-menu {
+    bottom: var(--compact-canvas-action-reserve);
+  }
+}
+@media (min-width: 240px) and (max-width: 299px) and (min-height: 521px) and (max-height: 720px) {
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions:has(.more-actions[open]) .more-actions-menu { top: 168px; }
+}
+@media (min-width: 240px) and (max-width: 279px) and (min-height: 521px) and (max-height: 720px) {
+  .editor-app:not([data-editor-keyboard-open="true"]) {
+    --compact-canvas-action-reserve: calc(120px + env(safe-area-inset-bottom,0px));
+  }
+  .canvas-toolbar { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .canvas-toolbar > .toolbar-group:first-child { grid-column: 1 / -1; grid-row: 1; }
+  .canvas-toolbar > .canvas-devices { grid-column: 1 / -1; grid-row: 2; }
+  .canvas-toolbar > .center-tools { grid-row: 3; }
+  .canvas-toolbar > .structure-mode-tools { grid-row: 4; }
+  .canvas-toolbar > .canvas-alignment-menu { grid-column: 1; grid-row: 5; }
+  .canvas-toolbar > .canvas-viewport-menu { grid-column: 2 / span 2; grid-row: 5; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .mobile-bottom-bar { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .editor-app:not([data-editor-keyboard-open="true"]) .mobile-multiselect-bar {
+    bottom: calc(128px + env(safe-area-inset-bottom,0px));
+  }
+}
