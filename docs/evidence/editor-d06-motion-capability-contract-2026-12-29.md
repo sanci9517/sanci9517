@@ -15,9 +15,15 @@ A piszkozatok korábbi helyreállíthatósága megmarad: az ismeretlen/hibás r�
 - `tests/browser/editor-motion-keyframes.test.js`: 34/34 PASS, valódi Chromium; a mentés/újratöltés és a Publish csak külön művelet marad.
 - `tests/editor-motion-state-validation.test.js`: 31/31 PASS; hibás legacy draft javítható, de idegen típusú animáció nem menthető/publikálható.
 - `tests/editor-public-asset-cache-bust.test.js`: 30/30 PASS; az új modul az Editor és a publikus renderer cache-generációjához tartozik.
-- `npm run test:editor`: 866/866 PASS, 0 fail / 0 skipped.
+- `npm run test:editor`: 869/869 PASS, 0 fail / 0 skipped on the reconciled `f87f7b934b935e478d2532cd476b8e27d325f6f4` source tree.
 - `npx tsc --noEmit`: PASS; `git diff --check`: PASS.
 
 Az integrációs futások feltárták, hogy a hibás legacy draftot továbbra is javíthatónak kell hagyni, és az új modulnak a meglévő közös Cache-generation lánc minden verzió-/kategóriajelzését követnie kell. A validációs határt és a pontos transzitív cache-kulcsokat ehhez igazítottuk, majd az érintett célcsomagokat újrafuttattuk; nincs kihagyott vagy gyengített assertion.
 
-**Következő kapu:** friss exact-SHA GitHub CI, Worker-build/kiadás és módosított éles asset-hash ellenőrzés még nincs ehhez a forrásváltozáshoz elvégezve. Bejelentkezett, két-Creator kézi acceptance-t ez a helyi futás nem állít.
+## Release- és CI-állapot
+
+A `f87f7b934b935e478d2532cd476b8e27d325f6f4` runtime commit éles Worker-verziója `c4eb16cc-5308-4e53-8eb2-979e56a524ba`, 100% forgalommal (Cloudflare deployment `abab92d3-5cc1-475a-a04a-2ce2ca3b2d1d`, 2026-12-29 16:30:01Z). A GitHub Production Worker source smoke #1284 PASS: `/api/health` HTTP 200 és a négy módosított Editor runtime asset pontos SHA-256 egyezése igazolt.
+
+A f87 exact CI-jában a F0, Active Point Audit és Production Worker source smoke PASS; a Canonical Plan job a 64,380 bájtos belépőterv miatt bukott a 64,000 bájtos kapun, ezt a következő lokális commit 63,980 bájtra csökkenti, tartalomvesztés nélkül. Az Editor Core egyik 320 px-es Brand Kit modal-próbája a viewport-váltás utáni azonnali mérésen bukott; az exact teszt kétszer lokálisan 1/1 PASS, a diagnosztikai kimenetet és két animációs frame utáni stabil mérést tartalmazó tesztjavítás lokális commitban van. A Twitch Integration Check még fut; a javításokat tartalmazó következő exact-SHA CI még nem indult.
+
+Bejelentkezett, két-Creator kézi acceptance-t ez a release nem igazol; a teljes Editor és D-06 továbbra OPEN / NOT CERTIFIED.
