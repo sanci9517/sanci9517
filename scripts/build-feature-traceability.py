@@ -1048,6 +1048,12 @@ for _id in ['ADM-013','OBS-007','AUT-004','AUT-008','AUT-009']:
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _reward_status_tests))
 
 
+# Youfreely competitive P1: current saved read-only token reference map only.
+PARTIAL['DSN'] += [3]
+EXACT_SOURCES['DSN-003'] = ['src/core/design-token-usage.ts','src/routes/admin/presentation.ts','src/routes/auth/creator-workspace.ts','src/routes/admin/editor-components.ts','src/routes/admin/editor-templates.ts','public/editor-v2/core/design-tokens.js','public/editor-v2/core/design-tokens.d.ts','public/admin-design.html','public/assets/admin-design.js','public/assets/admin-design.css']
+EXACT_TESTS['DSN-003'] = ['tests/site-presentation.test.js','tests/editor-components-routes.test.js','tests/editor-templates-routes.test.js','tests/browser/creator-workspace.test.mjs','tests/browser/admin-v3-brand-styles.test.mjs','tests/browser/editor-design-tokens.test.js']
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

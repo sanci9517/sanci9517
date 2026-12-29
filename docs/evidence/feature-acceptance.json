@@ -808,8 +808,10 @@
     },
     {
       "id": "DSN-003",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/youfreely-dsn003-token-usage-2026-12-29.md"
+      ]
     },
     {
       "id": "DSN-004",

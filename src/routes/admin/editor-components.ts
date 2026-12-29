@@ -63,7 +63,7 @@ async function historyFenceFailure(env:Env,state:HistoryState){return state==='r
 
 
 /** A partially applied manual migration must never turn legacy global rows into a site library. */
-async function componentSchemaReady(env: Env): Promise<boolean> {
+export async function componentSchemaReady(env: Env): Promise<boolean> {
   try {
     const row = await env.DB.prepare(`SELECT
       (SELECT COUNT(*) FROM pragma_table_info('editor_components'))=8 AND (SELECT group_concat(name,',') FROM (SELECT name FROM pragma_table_info('editor_components') ORDER BY cid))='id,name,component_json,created_by,updated_at,site_id,revision,archived_at' AS columns_ready,

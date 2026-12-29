@@ -141,7 +141,7 @@ async function transferDependencies(request: Request, env: Env, siteId: string, 
   if(forms.length){sql.push("NOT EXISTS(SELECT 1 FROM json_each(?) required WHERE NOT EXISTS(SELECT 1 FROM forms f WHERE f.id=required.value AND f.site_id=? AND f.status='published' AND f.published_version IS NOT NULL))");args.push(JSON.stringify(forms),siteId);}
   return {sql:sql.length?" AND "+sql.join(" AND "):"",args};
 }
-async function schemaReady(env: Env): Promise<boolean> {
+export async function editorTemplateSchemaReady(env: Env): Promise<boolean> {
   try {
     const row = await env.DB.prepare(`SELECT
       (SELECT group_concat(name,',') FROM (SELECT name FROM pragma_table_info('editor_templates') ORDER BY cid))='id,site_id,owner_user_id,visibility_scope,name,description,category,template_version,revision,schema_version,template_json,created_by,updated_by,created_at,updated_at,archived_at' AS columns_ready,
@@ -171,7 +171,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       if (keys.some(key => !["id", "archived", "export", "portable", "expectedOwnerId", "expectedSiteId"].includes(key)) || new Set(keys).size !== keys.length) return error("INVALID_TEMPLATE_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
-      if (!await schemaReady(env)) return unavailable();
+      if (!await editorTemplateSchemaReady(env)) return unavailable();
       const archivedValue = url.searchParams.get("archived");
       if (archivedValue !== null && archivedValue !== "1") return error("INVALID_TEMPLATE_QUERY", 400);
       const archived = archivedValue === "1", id = url.searchParams.get("id"), exporting=url.searchParams.get("export"),portable=url.searchParams.get("portable");
@@ -208,7 +208,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
     const originError = sameOriginJson(request); if (originError) return originError;
     const body = await readJson(request); if (body instanceof Response) return body;
     const contextError = expectedContext(body.expectedOwnerId, body.expectedSiteId, grant.user.id, siteId); if (contextError) return contextError;
-    if (!await schemaReady(env)) return unavailable();
+    if (!await editorTemplateSchemaReady(env)) return unavailable();
     const action = body.action;
     if (action === "import") {
       if(Object.keys(body).some(key=>!["action","expectedOwnerId","expectedSiteId","name","manifest"].includes(key)))return error("INVALID_TEMPLATE_ACTION",400);

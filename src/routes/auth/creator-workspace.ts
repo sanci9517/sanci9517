@@ -761,7 +761,8 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
  // Only the precise read-only descriptor query is allowed on the public font route.
  const publicFontDescriptor=request.method==='GET'&&/^\/creator\/[a-z0-9-]+\/published-media\/[0-9a-f-]{36}$/.test(url.pathname)&&url.searchParams.size===1&&url.searchParams.get('fontDescriptor')==='1';
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!publicFontDescriptor&&!['/document','/editor','/editor-schedule','/published-schedule','/published-youtube-feed','/published-live','/published-forms','/published-form-uploads','/media','/preview','/page-management','/editor-templates','/editor-components','/forms','/navigation','/editor-preferences'].some(path=>url.pathname.endsWith(path)))||
+ const presentationUsage=request.method==='GET'&&/^\/creator\/[a-z0-9-]+\/presentation$/.test(url.pathname)&&url.searchParams.size===4&&['usage','expectedRevision','expectedOwnerId','expectedSiteId'].every(key=>url.searchParams.getAll(key).length===1);
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!publicFontDescriptor&&!presentationUsage&&!['/document','/editor','/editor-schedule','/published-schedule','/published-youtube-feed','/published-live','/published-forms','/published-form-uploads','/media','/preview','/page-management','/editor-templates','/editor-components','/forms','/navigation','/editor-preferences'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;

@@ -461,7 +461,7 @@ A forrásbizonyíték: `ThemeTokens`/ `SitePresentation` domain type-ok és norm
 |---|---|---|---|
 | DSN-001 | DESIGN_SYSTEM / ThemeTokens + `design_tokens` | Token type/table alap létezik | Token schema/version, allowed token keys/types, responsive token and site scope. |
 | DSN-002 | DESIGN_SYSTEM / token editor | Dedikált token editor/live preview nem bizonyított | CRUD UI/API, token preview across pages, validation and atomic apply. |
-| DSN-003 | DESIGN_SYSTEM / dependency map | Token usage/dependency scanner nem látható | Page/component/template reference index, affected-item preview and delete/update guards. |
+| DSN-003 | DESIGN_SYSTEM / dependency map | PARTIAL: mentett page/published/component/visible template typed token reference scan, local exact tenant/negative tests. | Éles/owner acceptance, teljes affected-item change/diff preview, történeti gráf és delete/update guards OPEN. [Evidence](../evidence/youfreely-dsn003-token-usage-2026-12-29.md). |
 | DSN-004 | DESIGN_SYSTEM / version/rollback | Token version/diff/rollback route/schema nem látható | Immutable versions, diff, rollback as new version and renderer cache invalidation. |
 | DSN-005 | DESIGN_SYSTEM / brand presets | Type-level presentation/token base only | Brand preset create/apply/duplicate/import/export, preview and safe override precedence. |
 | DSN-006 | DESIGN_SYSTEM → EDT | Responsive helper exists in Editor | Shared breakpoint tokens and precedence across Editor, templates and public renderer. |

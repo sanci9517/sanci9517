@@ -65,6 +65,9 @@ jobs:
           npm run test:web013:browser
           node --test tests/browser/youtube-studio-v3-dialogs.test.mjs tests/browser/admin-v3-brand-styles.test.mjs tests/browser/admin-media-organization.test.js tests/browser/admin-media-workspace.test.js tests/browser/admin-v3-catalogs.test.mjs
 
+      - name: Test Brand Kit dependency graph in real tenant routes
+        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-name-pattern="DSN-003 read-only" tests/browser/creator-workspace.test.mjs
+
       - name: Run Forms schema and route regressions
         run: |
           npm run test:integrations

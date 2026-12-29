@@ -9,7 +9,7 @@ test('Arculat v3 previews real colors and keeps draft saving distinct from confi
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:1366,height:900}});
  page.setDefaultTimeout(6000);
- const changes=[],errors=[];let actor='local',delayWrite=false,releaseWrite;
+ const changes=[],errors=[];let actor='local',delayWrite=false,releaseWrite,usageMode='valid',releaseUsage,usageReads=0;
  page.on('pageerror',e=>errors.push(e.message));
  let state={revision:1,draft:{revision:1,siteId:'style-fixture',tokens:defaultTokens()},published:null,history:[]};
  await page.route('**/*',async r=>{
@@ -19,6 +19,7 @@ test('Arculat v3 previews real colors and keeps draft saving distinct from confi
   if(u.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:actor,role:'admin'}});
   if(u.pathname==='/api/admin/ui-preferences')return ok({ownerUserId:'local',theme:'light',experience:'advanced',focusModules:['website'],recentRoutes:[],revision:1});
   if(u.pathname==='/api/admin/presentation'){
+   if(u.searchParams.has('usage')){usageReads++;assert.equal(req.method(),'GET');assert.equal(u.searchParams.get('expectedOwnerId'),actor);assert.equal(u.searchParams.get('expectedSiteId'),'style-fixture');assert.equal(u.searchParams.get('expectedRevision'),String(state.revision));if(usageMode==='hold')await new Promise(resolve=>{releaseUsage=resolve});const ref={kind:'page-draft',state:'current',sourceId:'one',label:'Own sample',revision:2,nodeId:'one-heading',field:'responsive.mobile.color',linkedInstance:false};return ok({siteId:usageMode==='foreign'?'foreign':'style-fixture',token:'colors.primary',presentationRevision:state.revision,sampledAt:new Date(Date.now()-(usageMode==='expired'?61000:0)).toISOString(),complete:true,scope:'current-saved-visible-snapshots',snapshotCount:1,snapshotCounts:{'page-draft:current':1},references:[ref]})}
    if(req.method()==='PUT'){
     const body=req.postDataJSON();changes.push(body);if(delayWrite)await new Promise(resolve=>{releaseWrite=resolve});
     const draft={...state.draft,tokens:body.restoreRevision!==undefined?state.published.tokens:body.tokens,revision:state.revision+1,updatedAt:'2026-12-11T10:00:00Z'};
@@ -38,7 +39,11 @@ test('Arculat v3 previews real colors and keeps draft saving distinct from confi
  const color=page.locator('[id="colors.primary"]');
  await color.fill('#a22d36');
  assert.equal(await page.locator('#preview').evaluate(e=>e.style.getPropertyValue('--creator-colors-primary').trim()),'#a22d36');
- assert.equal(changes.length,0);
+ assert.equal(changes.length,0);assert.equal(usageReads,0,'typing never requests dependency data');
+ const usageButton=page.getByRole('button',{name:'Márkaszín felhasználási helyei'}),usage=page.locator('#brand-usage-dialog');await usageButton.click();await page.waitForFunction(()=>document.querySelector('#brand-usage-status').textContent.includes('1 mentett hivatkozás'));assert.equal(await usage.locator('li').count(),1);assert.match(await usage.innerText(),/helyi, nem mentett/);assert.equal(changes.length,0);
+ for(const mode of ['foreign','expired']){usageMode=mode;await usage.locator('#brand-usage-refresh').click();await page.waitForFunction(()=>document.querySelector('#brand-usage-status').textContent.includes('nem igazolható'));assert.equal(await usage.locator('li').count(),0);}
+ usageMode='hold';const pending=page.waitForResponse(r=>new URL(r.url()).searchParams.has('usage'));await usage.locator('#brand-usage-refresh').click();for(let n=0;!releaseUsage&&n<500;n++)await new Promise(resolve=>setTimeout(resolve,10));assert.ok(releaseUsage);await page.keyboard.press('Escape');releaseUsage();await pending;await usage.waitFor({state:'hidden'});assert.equal(await usage.locator('li').count(),0);assert.equal(await usageButton.evaluate(el=>document.activeElement===el),true);assert.equal(changes.length,0);
+ usageMode='valid';
  await page.locator('#device').selectOption('mobile');
  assert.ok(await page.locator('#preview').evaluate(e=>e.classList.contains('mobile')));
  await page.getByRole('button',{name:'Tipográfia',exact:true}).click();assert.equal(await color.isVisible(),false);assert.equal(await page.locator('[id="typography.font"]').isVisible(),true);await page.getByRole('button',{name:'Színek',exact:true}).click();assert.equal(await color.inputValue(),'#a22d36');

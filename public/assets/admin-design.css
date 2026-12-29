@@ -10,3 +10,7 @@
 .brand-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand-dialog-head h2{margin:0}.brand-dialog-head button{flex:0 0 auto}
 #brand-action-status:empty{display:none}
 @media(max-width:480px){.brand-control-card{padding:12px}#brand-groups button{flex:1 1 40%;min-width:0}}
+/* Explicitly read-only, scoped Brand Kit dependency report. */
+[data-token-usage]{justify-self:start;max-width:100%;background:var(--admin-surface-raised,var(--panel));color:var(--admin-text,var(--text));border-color:var(--admin-border,var(--line))}
+.brand-usage-dialog{width:min(720px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+#brand-usage-list{padding:0;list-style:none;display:grid;gap:8px}#brand-usage-list li{padding:10px;border:1px solid var(--admin-border,var(--line));border-radius:8px;overflow-wrap:anywhere;min-width:0}#brand-usage-list strong,#brand-usage-list small{display:block}#brand-usage-list small{color:var(--admin-muted,var(--muted))}#brand-usage-list:empty{display:none}

@@ -130,3 +130,11 @@ test('V3 workspaces always verify the shared shell and live site-library source 
    assert.ok(!sources.includes(path),path);
  }
 });
+
+
+test('protected backing login and exact canonical auth entry are checked without impossible static hashing or bypassing auth',()=>{
+ const denied=workflow.match(/^\s+guarded_admin_assets=\(([^\n]*)\)$/m)?.[1];assert.ok(denied.includes('"public/admin-login.html"'));assert.ok(!sources.includes('public/admin-login.html'));
+ assert.match(workflow,/elif \[\[ "\$file" == "public\/admin-login\.html" \]\]; then[\s\S]*?guarded_admin_assets\+=\("\$file"\)/u);
+ assert.match(workflow,/admin\/login\?release=\$GITHUB_SHA/u);assert.match(workflow,/cmp -s public\/admin-login\.html "\$login_html"/u);assert.ok(workflow.includes('<title>Youfreely · Belépés</title>'));assert.ok(workflow.includes('<form id="login-form" method="post" action="/creator">'));
+ assert.ok(workflow.includes('"$session_status" != "200" || "$private_status" != "401" || "$design_status" != "302"'));assert.ok(workflow.includes('.ok == true and .data.authenticated == false'));assert.match(workflow,/protected_status" != "410"/u);
+});

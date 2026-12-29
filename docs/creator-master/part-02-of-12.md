@@ -1011,6 +1011,7 @@ A terv célja az, hogy a fejlesztés végre lépésenként, egyetlen irányadó 
 - **Brand assetek:** stream overlay, thumbnail, intro/outro, social post, merch design, watermark, email sablon.
 - **Közös design tokenek:** globális és komponensszintű értékek, theme-variánsok, kontrasztellenőrzés, sötét/világos mód.
 - **Brand consistency:** automatikus ellenőrzés és javítási javaslat weboldalon, videón, képen, poszton és overlayen.
+- **2026-12-29 / P1 DSN-003 PARTIAL, csak olvasó token-használati térkép:** a meglévő Brand Kitben az egyes 13 mezőre hivatkozható tokenek „Felhasználási helyek” panelje külön mutatja a mentett oldalpiszkozatot, élő és megőrzött nem élő publikus változatot, archivált oldalt, saját site komponenseit és a jogosultan látható saját/site sablonokat. Egyetlen korlátos SQL snapshot, pontos révízió-, oldal/site-, hierarchia-, komponenspin- és meglévő registry-sémaellenőrzés, explicit 60s minta, denied/stale/malformed/overflow fail-closed, 0 write; motion policy külön globális szabály. Repository/source local bizonyíték [DSN-003](../evidence/youfreely-dsn003-token-usage-2026-12-29.md). Nem teljes impact-preview/diff/rollback, nincs régi history vagy más tulajdonos privát sablonjának olvasása; production és owner acceptance OPEN. Kanonikus 77.44.7.D D06 kurzor változatlan. Az ID-forrásregiszter 180 PARTIAL_SOURCE / 216 UNVERIFIED, külön acceptance 4 VERIFIED / 84 PARTIAL / 308 NOT_REVIEWED (396).
 - **Export:** SVG/PNG/WebP és más támogatott formátumok, szín-/méretváltozatok, licenc- és eredetadatok.
 
 ### 49.4. Média- és erőforráskönyvtár
@@ -1879,7 +1880,7 @@ A visszajelzés feldolgozási szabályai:
 
 ### 53.1. Weboldalépítők: Webflow, Framer, Elementor
 
-**2026-12-29 Youfreely benchmark / bővítési szerződés, OPEN:** [Wix/Webflow/Framer/Elementor/Squarespace/Webstudio összehasonlítás, P0–P6 és mérhető no-code célok](../evidence/youfreely-visual-editor-competitive-roadmap-2026-12-29.md). Nem teljes paritás; a kanonikus 77.44.7.D kurzor változatlan. Következő külön dependency-ready P1 DSN-003 read-only token használati gráf.
+**2026-12-29 Youfreely benchmark / bővítési szerződés, OPEN:** [Wix/Webflow/Framer/Elementor/Squarespace/Webstudio összehasonlítás, P0–P6 és mérhető no-code célok](../evidence/youfreely-visual-editor-competitive-roadmap-2026-12-29.md). Nem teljes paritás; a kanonikus 77.44.7.D kurzor változatlan. P1 DSN-003 read-only token használati gráf helyi forrás/teszt PARTIAL; éles/owner acceptance és teljes változtatási hatás OPEN.
 
 **Megfigyelt minták**
 - Vizuális canvas, drag-and-drop, elem-/widget-könyvtár, rétegek/navigátor és kontextusfüggő tulajdonságok.

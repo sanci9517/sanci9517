@@ -48,11 +48,15 @@ jobs:
           verify_public_shell=0
           # Always verify the staged tenant shells through their denied backing paths,
           # even on workflow-only fixes that do not redeploy the Worker.
-          guarded_admin_assets=("public/admin-pages.html" "public/admin-home.html" "public/admin-design.html" "public/admin-youtube-studio.html" "public/admin-media.html" "public/admin-tenant-home.html" "public/admin-tenant-chatbot.html" "public/admin-tenant-twitch.html")
+          guarded_admin_assets=("public/admin-login.html" "public/admin-pages.html" "public/admin-home.html" "public/admin-design.html" "public/admin-youtube-studio.html" "public/admin-media.html" "public/admin-tenant-home.html" "public/admin-tenant-chatbot.html" "public/admin-tenant-twitch.html")
           for file in "${changed_public_sources[@]}"; do
             # This template is personalized with site-owned data, so verify its exact release asset keys instead.
             if [[ "$file" == "public/visual-page.html" ]]; then
               verify_public_shell=1
+            elif [[ "$file" == "public/admin-login.html" ]]; then
+              # The backing login template is denied; the canonical login is
+              # served by the scoped auth entry point (possibly dynamic).
+              guarded_admin_assets+=("$file")
             elif [[ "$file" =~ ^public/admin-(design|forms|pages|home|integrations|schedule|media|chatbot|community|tenant-home|tenant-chatbot|tenant-twitch|youtube-studio)\.html$ ]]; then
               # These backing assets are intentionally denied at their public paths; verify their authenticated route behavior separately.
               guarded_admin_assets+=("$file")
@@ -118,6 +122,23 @@ jobs:
                   matched=0
                 fi
               done
+              # Never try to hash the denied /admin-login.html backing path.
+              # The canonical dynamic Creator login has exact source markers;
+              # the legacy static fallback must match its complete source bytes.
+              login_html="$RUNNER_TEMP/canonical-login.html"
+              login_status="$(curl --connect-timeout 5 --max-time 10 -sS -H 'Cache-Control: no-cache' -o "$login_html" -w '%{http_code}' "$WORKER_ORIGIN/admin/login?release=$GITHUB_SHA" 2>/dev/null || true)"
+              if [[ "$login_status" != "200" ]] || { ! cmp -s public/admin-login.html "$login_html" && { ! grep -Fq '<title>Youfreely · Belépés</title>' "$login_html" || ! grep -Fq '<form id="login-form" method="post" action="/creator">' "$login_html" || ! grep -Fq 'name="password"' "$login_html"; }; }; then
+                echo "Attempt $attempt: canonical login route/expected Youfreely auth markers unavailable"
+                matched=0
+              fi
+              anon_session="$RUNNER_TEMP/anonymous-session.json"
+              session_status="$(curl --connect-timeout 5 --max-time 10 -sS -H 'Cache-Control: no-cache' -o "$anon_session" -w '%{http_code}' "$WORKER_ORIGIN/api/auth/session?release=$GITHUB_SHA" 2>/dev/null || true)"
+              private_status="$(curl --connect-timeout 5 --max-time 10 -sS -H 'Cache-Control: no-cache' -o /dev/null -w '%{http_code}' "$WORKER_ORIGIN/api/admin/presentation?release=$GITHUB_SHA" 2>/dev/null || true)"
+              design_status="$(curl --connect-timeout 5 --max-time 10 -sS -H 'Cache-Control: no-cache' -o /dev/null -w '%{http_code}' "$WORKER_ORIGIN/admin/design?release=$GITHUB_SHA" 2>/dev/null || true)"
+              if [[ "$session_status" != "200" || "$private_status" != "401" || "$design_status" != "302" ]] || ! jq -e '.ok == true and .data.authenticated == false' "$anon_session" >/dev/null; then
+                echo "Attempt $attempt: anonymous login/session/private Brand Kit gate mismatch"
+                matched=0
+              fi
               if [[ "$verify_public_shell" == "1" ]]; then
                 shell="$RUNNER_TEMP/public-shell.html"
                 expected_renderer="$(grep -oE 'src="/assets/page-renderer\.js[^"]+"' public/visual-page.html | tail -1)"
