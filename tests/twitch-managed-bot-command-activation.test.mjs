@@ -513,14 +513,16 @@ test("two connected tenants share no activation, draft, cooldown, deduplication,
  assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at+5)).active,true);
  assert.equal((await readManagedCommandActivationStatus(f.env,"other",at+5)).paused,true);
  assert.equal((await activateManagedCommands(f.env,"other",1,2,at+6,{userId:"admin-b",sessionHash:"hash-b"})).active,true);
- const b2=await readManagedCommandActivation(f.env.DB,"other",at+100);
- const r=await reserveManagedCommandSend(f.env.DB,b2,evt(b2,778,"300",at+100),cmd(b2),at+100);assert.ok(r.ok);
+ const persisted=f.sqlite.prepare("SELECT activated_at_ms FROM twitch_managed_chatbot_command_activations WHERE site_id=?").get("other").activated_at_ms;
+ const replayAt=Math.max(at+100,persisted+1); // activation includes real elapsed provider-check time
+ const b2=await readManagedCommandActivation(f.env.DB,"other",replayAt);assert.ok(b2);assert.equal(b2.activationVersion,3);
+ const r=await reserveManagedCommandSend(f.env.DB,b2,evt(b2,778,"300",replayAt),cmd(b2),replayAt);assert.ok(r.ok);
  f.sqlite.exec("UPDATE sites SET status='archived' WHERE id='other'");
- assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,b2,r.reservation,at+101),false);
- assert.equal(await readManagedCommandActivation(f.env.DB,"other",at+101),null);
- assert.equal((await readManagedCommandActivationStatus(f.env,"other",at+101)).code,"invalid");
- assert.equal((await pauseManagedCommands(f.env,"other",3,at+101,{userId:"admin-b",sessionHash:"hash-b"})).code,"invalid");
- assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at+101)).active,true);
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,b2,r.reservation,replayAt+1),false);
+ assert.equal(await readManagedCommandActivation(f.env.DB,"other",replayAt+1),null);
+ assert.equal((await readManagedCommandActivationStatus(f.env,"other",replayAt+1)).code,"invalid");
+ assert.equal((await pauseManagedCommands(f.env,"other",3,replayAt+1,{userId:"admin-b",sessionHash:"hash-b"})).code,"invalid");
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,replayAt+1)).active,true);
 });
 
 import {managedBotCommandRuntimeRoute,MANAGED_COMMAND_RUNTIME_ADMIN_PATH} from "../src/routes/admin/managed-bot-command-runtime.ts";

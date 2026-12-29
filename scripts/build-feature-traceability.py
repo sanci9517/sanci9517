@@ -947,6 +947,13 @@ for _id in ['ADM-013','INT-011','OBS-005','OBS-006','OBS-007','OBS-008','AUT-009
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _tts_voice_review))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _tts_voice_review_tests))
 
+# 49.7.A E/P2.1 BR-04: exact own sampled integer counter history integrity.
+_counter_review = ['public/assets/admin-chatbot-named-counters.js','public/assets/admin-chatbot-named-counters.css','public/admin-chatbot.html','public/admin-tenant-chatbot.html','src/core/chatbot-named-counters.ts','src/routes/admin/chatbot-named-counters.ts','src/core/private-admin-ready-pack.mjs','src/core/tenant-admin-boundary.ts','scripts/pending/0082_chatbot_named_integer_counters.sql']
+_counter_review_tests = ['tests/chatbot-named-counters.test.js','tests/browser/chatbot-named-counters.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs','tests/browser/chatbot-studio-command-builder.test.mjs','tests/browser/chatbot-managed-tenant-workspace.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-004','AUT-006','AUT-008','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _counter_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _counter_review_tests))
+
 
 def build(root=ROOT):
     rows = catalog(root)

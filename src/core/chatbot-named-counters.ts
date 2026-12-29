@@ -12,7 +12,7 @@ type Op="create"|"set"|"add"|"sub"|"reset"|"archive"|"restore";
 export type NamedCounterMutation={operation:Op;counterId:string;expectedRevision:number;requestId:string;value?:number};
 export type NamedCounterRow={counterId:string;revision:number;value:number;archived:boolean;updatedAtMs:number};
 type NamedCounterLog=NamedCounterRow&{operation:Op;previousValue:number|null;argument:number|null};
-type Result={code:"ok";counters:NamedCounterRow[];history?:NamedCounterLog[]}|{code:"ok";counter:NamedCounterRow}|{code:"disabled"|"schema_unavailable"|"conflict"|"invalid"|"authorization_changed"|"storage_unavailable"|"limit_reached"};
+type Result={code:"ok";sampledAt:number;counters:NamedCounterRow[];history?:NamedCounterLog[]}|{code:"ok";counter:NamedCounterRow}|{code:"disabled"|"schema_unavailable"|"conflict"|"invalid"|"authorization_changed"|"storage_unavailable"|"limit_reached"};
 const integer=(v:unknown,min:number,max:number):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=min&&v<=max;
 export const validNamedCounterId=(v:unknown):v is string=>typeof v==="string"&&ID.test(v)&&!["constructor","prototype","__proto__"].includes(v);
 export function validNamedCounterMutation(x:unknown):x is NamedCounterMutation{
@@ -31,19 +31,45 @@ async function schemaReady(env:Env):Promise<boolean>{
 const project=(r:{counter_id:string;revision:number;value:number;archived:number;occurred_at_ms:number}):NamedCounterRow=>({counterId:r.counter_id,revision:r.revision,value:r.value,archived:r.archived===1,updatedAtMs:r.occurred_at_ms});
 type RawRow={counter_id:string;revision:number;value:number;archived:number;occurred_at_ms:number;operation:Op;previous_value:number|null;argument:number|null};
 const columns="counter_id,revision,value,archived,occurred_at_ms";
+function storedRow(r:RawRow,now:number){return validNamedCounterId(r.counter_id)&&integer(r.revision,1,REVISION_MAX)&&integer(r.value,-MAX,MAX)&&(r.archived===0||r.archived===1)&&integer(r.occurred_at_ms,0,now);}
+function storedLog(r:RawRow,now:number){
+ if(!storedRow(r,now))return false;
+ const p=r.previous_value,a=r.argument;
+ if(r.operation==="create")return r.revision===1&&p===null&&integer(a,-MAX,MAX)&&r.value===a&&r.archived===0;
+ if(r.revision<=1||!integer(p,-MAX,MAX))return false;
+ switch(r.operation){
+ case "set":return integer(a,-MAX,MAX)&&r.value===a&&r.archived===0;
+ case "add":return integer(a,1,1_000_000)&&r.value===p+a&&r.archived===0;
+ case "sub":return integer(a,1,1_000_000)&&r.value===p-a&&r.archived===0;
+ case "reset":return a===null&&r.value===0&&r.archived===0;
+ case "archive":return a===null&&r.value===p&&r.archived===1;
+ case "restore":return a===null&&r.value===p&&r.archived===0;
+ default:return false;
+ }
+}
+const sameHead=(a:RawRow,b:RawRow)=>a.counter_id===b.counter_id&&a.revision===b.revision&&a.value===b.value&&a.archived===b.archived&&a.occurred_at_ms===b.occurred_at_ms;
+function storedHistory(rows:RawRow[],head:RawRow|undefined,counterId:string,now:number){
+ if(!head)return rows.length===0;
+ if(rows.length!==Math.min(head.revision,100)||!sameHead(rows[0],head))return false;
+ return rows.every((r,i)=>{
+  if(r.counter_id!==counterId||!storedLog(r,now))return false;
+  const older=rows[i+1];return !older||(r.revision===older.revision+1&&r.previous_value===older.value&&r.occurred_at_ms>=older.occurred_at_ms&&older.archived===(r.operation==="restore"?1:0));
+ });
+}
+
 export async function readNamedCounters(env:Env,siteId:string,actor:ManagedLifecycleActor,counterId?:string,now=Date.now()):Promise<Result>{
  if(!namedCounterCapability(env,siteId))return {code:"disabled"};
- if(counterId!==undefined&&!validNamedCounterId(counterId))return {code:"invalid"};
+ if(counterId!==undefined&&!validNamedCounterId(counterId)||!integer(now,0,Number.MAX_SAFE_INTEGER))return {code:"invalid"};
  try{
   if(!await schemaReady(env))return {code:"schema_unavailable"};
   const fence=managedLifecycleRequestFence(env,siteId,actor,now);
   const a=await env.DB.prepare(`WITH latest AS MATERIALIZED(SELECT counter_id,max(revision) AS revision FROM chatbot_named_counter_history WHERE site_id=? GROUP BY counter_id ORDER BY counter_id LIMIT 51)
     SELECT h.counter_id,h.revision,h.value,h.archived,h.occurred_at_ms FROM latest l JOIN chatbot_named_counter_history h
     ON h.site_id=? AND h.counter_id=l.counter_id AND h.revision=l.revision WHERE ${fence.sql} ORDER BY h.counter_id LIMIT 51`).bind(siteId,siteId,...fence.values).all<RawRow>();
-  if(a.results.length>50)return {code:"storage_unavailable"};
+  if(a.results.length>50||a.results.some((r,i)=>!storedRow(r,now)||i>0&&a.results[i-1].counter_id>=r.counter_id))return {code:"storage_unavailable"};
   let history:NamedCounterLog[]|undefined;
-  if(counterId!==undefined){const b=await env.DB.prepare(`SELECT ${columns},operation,previous_value,argument FROM chatbot_named_counter_history WHERE site_id=? AND counter_id=? AND ${fence.sql} ORDER BY revision DESC LIMIT 101`).bind(siteId,counterId,...fence.values).all<RawRow>();if(b.results.length>100)return {code:"storage_unavailable"};history=b.results.map(r=>({...project(r),operation:r.operation,previousValue:r.previous_value,argument:r.argument}));}
-  return {code:"ok",counters:a.results.map(project),...(history===undefined?{}:{history})};
+  if(counterId!==undefined){const b=await env.DB.prepare(`SELECT ${columns},operation,previous_value,argument FROM chatbot_named_counter_history WHERE site_id=? AND counter_id=? AND ${fence.sql} ORDER BY revision DESC LIMIT 101`).bind(siteId,counterId,...fence.values).all<RawRow>();if(b.results.length>100||!storedHistory(b.results,a.results.find(r=>r.counter_id===counterId),counterId,now))return {code:"storage_unavailable"};history=b.results.map(r=>({...project(r),operation:r.operation,previousValue:r.previous_value,argument:r.argument}));}
+  return {code:"ok",sampledAt:now,counters:a.results.map(project),...(history===undefined?{}:{history})};
  }catch{return {code:"storage_unavailable"};}
 }
 async function quotaAvailable(env:Env,siteId:string,actor:ManagedLifecycleActor,now:number):Promise<boolean|null>{

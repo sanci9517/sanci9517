@@ -50,7 +50,7 @@ test('BR-04 named integer ledger exact tenant CAS, replay protection, bounded hi
  assert.equal((await m(A,a,mutation('restore','wins',5))).counter.archived,false);
  assert.equal((await m(A,a,mutation('reset','wins',6))).counter.value,0);
  for(let rev=7;rev<120;rev++)assert.equal((await m(A,a,mutation('add','wins',rev,1))).code,'ok');
- const history=await readNamedCounters(f.env,A,a,'wins');assert.equal(history.history.length,100);assert.equal(history.history[0].revision,120);assert.equal(history.history.at(-1).revision,21);
+ const history=await readNamedCounters(f.env,A,a,'wins');assert.ok(Number.isSafeInteger(history.sampledAt));assert.equal(history.history.length,100);assert.equal(history.history[0].revision,120);assert.equal(history.history.at(-1).revision,21);
  assert.equal((await readNamedCounters(f.env,B,b,'wins')).history.length,1);
  assert.doesNotMatch(JSON.stringify(history),/admin-a|sessionHash|request_id/);
  assert.equal((await m(A,b,mutation('set','wins',120,12))).code,'authorization_changed');
@@ -76,7 +76,7 @@ test('BR-04 authenticated route binds exact site, rejects foreign origin, duplic
  const duplicate=JSON.stringify(body('create','wins',0,1)).replace('"operation":"create"','"operation":"create","operation":"set"');assert.equal((await f.route(a,'POST',duplicate)).status,400);
  assert.equal((await f.route(a,'POST',body('create','wins',0,1))).status,200);
  assert.equal((await f.route(b,'POST',body('create','wins',0,9))).status,200);
- const read=await f.route(a,'GET',undefined,{query:'?counter=wins'});assert.equal(read.status,200);assert.equal(read.headers.get('Cache-Control'),'no-store');const result=await read.json();assert.equal(result.counters[0].value,1);assert.equal(result.history[0].value,1);assert.doesNotMatch(JSON.stringify(result),/admin-a|admin-b|session|request_id/);
+ const read=await f.route(a,'GET',undefined,{query:'?counter=wins'});assert.equal(read.status,200);assert.equal(read.headers.get('Cache-Control'),'no-store');const result=await read.json();assert.equal(result.counters[0].value,1);assert.equal(result.history[0].value,1);assert.ok(result.sampledAt>=result.history[0].updatedAtMs&&result.sampledAt<=Date.now());assert.deepEqual(Object.keys(result).sort(),["code","counters","history","sampledAt"]);assert.doesNotMatch(JSON.stringify(result),/admin-a|admin-b|session|request_id/);
  // Revocation between route admission and exact mutation WHERE removes all writes.
  f.hook(sql=>{if(sql.startsWith('WITH current AS MATERIALIZED'))f.db.exec("UPDATE site_memberships SET role='viewer' WHERE user_id='admin-b'");});
  assert.equal((await f.route(b,'POST',body('add','wins',1,5))).status,403);
@@ -116,4 +116,12 @@ test('approved 0082 production readiness enables first-site admin without wideni
   assert.equal(namedCounterCapability({...vars,SITE_TENANT_ADMIN_ENABLED:'enabled',[field]:'disabled'},B),false);
  }
  assert.equal(namedCounterCapability({...vars,SITE_TENANT_ADMIN_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'disabled'},B),false);
+});
+
+
+test('BR04 exact list and history head race, chronological arithmetic and corrupt chain fail closed',async t=>{
+ const f=await fixture(t),a=f.actors['admin-a'],b=f.actors['admin-b'],at=Date.now()-1000;assert.equal((await mutateNamedCounter(f.env,A,a,mutation('create','wins',0,2),at)).code,'ok');assert.equal((await mutateNamedCounter(f.env,B,b,mutation('create','wins',0,9),at)).code,'ok');
+ let inserted=false;f.hook(sql=>{if(!inserted&&sql.startsWith('SELECT counter_id,revision,value,archived,occurred_at_ms,operation')){inserted=true;f.db.prepare("INSERT INTO chatbot_named_counter_history VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(A,'wins',2,randomUUID(),'admin-a','add',3,2,5,0,at+1);}});const raced=await readNamedCounters(f.env,A,a,'wins');assert.equal(raced.code,'storage_unavailable');assert.equal(Object.hasOwn(raced,'counters'),false);assert.equal(Object.hasOwn(raced,'history'),false);f.hook(null);const current=await readNamedCounters(f.env,A,a,'wins');assert.equal(current.code,'ok');assert.deepEqual(current.history.map(x=>[x.revision,x.previousValue,x.value]),[[2,2,5],[1,null,2]]);assert.equal((await readNamedCounters(f.env,B,b,'wins')).counters[0].value,9);assert.deepEqual((await readNamedCounters(f.env,A,a,'absent')).history,[]);
+ // Replace only the immutable-update trigger in disposable SQLite to emulate corrupt storage. Runtime gate and production schema remain untouched.
+ f.db.exec("DROP TRIGGER chatbot_named_counter_history_no_update; CREATE TRIGGER chatbot_named_counter_history_no_update BEFORE UPDATE ON chatbot_named_counter_history BEGIN SELECT 1; END;");f.db.prepare("UPDATE chatbot_named_counter_history SET previous_value=99 WHERE site_id=? AND counter_id='wins' AND revision=2").run(A);assert.equal((await readNamedCounters(f.env,A,a,'wins')).code,'storage_unavailable');assert.equal((await readNamedCounters(f.env,B,b,'wins')).code,'ok');
 });

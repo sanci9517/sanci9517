@@ -1,3 +1,4 @@
+import {PRIVATE_ADMIN_READY_PACK_V5_VALUE} from '../src/core/private-admin-ready-pack.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -426,18 +427,18 @@ test('BR-02/16 actual bundled Worker exposes only opted-in free viewer command m
 
 test('BR-04 actual Worker/D1 named integer counter admin CAS and tenant boundary, no provider effects',{skip:!bundle,timeout:60000},async t=>{
  const calls=[];
- const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,TWITCH_MANAGED_BOT_NAMED_COUNTER_READY:'enabled'},outboundService:async req=>{calls.push(req.url);return new Response('Unexpected provider request',{status:500});},serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,CREATOR_PRIVATE_ADMIN_READY_PACK:PRIVATE_ADMIN_READY_PACK_V5_VALUE},outboundService:async req=>{calls.push(req.url);return new Response('Unexpected provider request',{status:500});},serviceBindings:{ASSETS:req=>{const p=new URL(req.url).pathname;if(!/^\/(?:admin-(?:tenant-)?chatbot\.html|assets\/admin-chatbot-named-counters\.(?:js|css))$/u.test(p))return new Response('Not found',{status:404});return new Response(readFileSync(new URL('../public'+p,import.meta.url),'utf8'),{headers:{'Content-Type':p.endsWith('.html')?'text/html':p.endsWith('.css')?'text/css':'text/javascript'}});}}}));
  t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
  const [a,b]=tenants,path='/api/admin/chatbot/named-counters',get=(tenant,query='')=>mf.dispatchFetch(tenant.origin+path+query,{headers:{Cookie:'sanci9517_session='+tenant.token}});
  const body=(op,id,revision,value,requestId=randomUUID())=>({confirm:true,operation:op,counterId:id,expectedRevision:revision,requestId,...(value===undefined?{}:{value})});
  assert.equal((await get(a)).status,503,'feature gate does not imply schema readiness');
- await execute(db,migration('0082_chatbot_named_integer_counters'));
+ await execute(db,migration('0082_chatbot_named_integer_counters'));for(const tenant of [a,b]){const html=await mf.dispatchFetch(tenant.origin+'/admin/chatbot',{headers:{Cookie:'sanci9517_session='+tenant.token},redirect:'manual'});assert.equal(html.status,200);const text=await html.text();assert.match(text,/admin-chatbot-named-counters\.js\?v=4-history-review/);assert.match(text,/admin-chatbot-named-counters\.css\?v=2-history-review/);const js=await mf.dispatchFetch(tenant.origin+'/assets/admin-chatbot-named-counters.js?v=4-history-review',{headers:{Cookie:'sanci9517_session='+tenant.token}});assert.equal(js.status,200);assert.match(await js.text(),/validHistory/);}
  assert.equal((await responseJson(await admin(mf,a,'named-counters',body('create','wins',0,1)))).counter.value,1);
  assert.equal((await responseJson(await admin(mf,b,'named-counters',body('create','wins',0,9)))).counter.value,9);
  assert.equal((await admin(mf,a,'named-counters',body('add','wins',1,5),{token:b.token})).status,401);
  const x=body('add','wins',1,5),responses=await Promise.all([admin(mf,a,'named-counters',x),admin(mf,a,'named-counters',x)]);
  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
- assert.equal((await responseJson(await get(a,'?counter=wins'))).counters[0].value,6);
+ const beforeGet=await rows(db,'SELECT * FROM chatbot_named_counter_history ORDER BY site_id,counter_id,revision');const readA=await responseJson(await get(a,'?counter=wins'));assert.deepEqual(Object.keys(readA).sort(),['code','counters','history','sampledAt']);assert.equal(readA.counters[0].value,6);assert.deepEqual(readA.history.map(r=>[r.revision,r.operation,r.previousValue,r.value]),[[2,'add',1,6],[1,'create',null,1]]);assert.ok(readA.sampledAt>=readA.history[0].updatedAtMs&&readA.sampledAt<=Date.now());assert.deepEqual(await rows(db,'SELECT * FROM chatbot_named_counter_history ORDER BY site_id,counter_id,revision'),beforeGet);
  assert.equal((await responseJson(await get(b,'?counter=wins'))).counters[0].value,9);
  assert.equal((await get(a,'?siteId='+b.site)).status,400);
  assert.equal((await responseJson(await admin(mf,a,'named-counters',body('archive','wins',2)))).counter.archived,true);
