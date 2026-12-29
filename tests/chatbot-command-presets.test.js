@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {previewTwitchStarter} from '../public/admin-chatbot-presets.js';
+import {previewTwitchStarter,SESSION_TRIGGERS} from '../public/admin-chatbot-presets.js';
 import {compileDraft,syntheticIdentity,emptyDraft,simulateDraft} from '../src/core/chatbot-workspace.ts';
 import {managedCommandSupported} from '../src/core/twitch-managed-bot-command-activation.ts';
 const raw=()=>structuredClone(emptyDraft);
@@ -41,4 +41,8 @@ test('BR02/03 full translated starter catalogue: all 25 templates compile and si
  for(const options of [{pack:'unknown'},{locale:'de'},{query:'a'.repeat(81)},{query:'a\u0000'},{extra:true}])assert.equal(previewTwitchStarter(raw(),options).ok,false);
  const occupied={...raw(),commands:[{id:'a',trigger:'title other',aliases:[],template:'PRIVATE TENANT'},{id:'b',trigger:'other',aliases:['KOCKA'],template:'PRIVATE TENANT'}]};const p=previewTwitchStarter(occupied,{pack:'all'});assert.equal(p.ready,23);assert.equal(p.rows.find(r=>r.command.trigger==='title').ready,false);assert.equal(p.rows.find(r=>r.command.trigger==='dice').ready,false);assert.doesNotMatch(JSON.stringify(p),/PRIVATE TENANT/);
  const capped={...raw(),commands:Array.from({length:199},(_,i)=>({id:'c'+i,trigger:'c'+i,template:'old'}))};assert.equal(previewTwitchStarter(capped,{pack:'all'}).ready,1);
+});
+
+test('session subset filters before capacity, preserves catalogue and reserves all references',()=>{
+ const draft=raw();draft.commands=Array.from({length:195},(_,i)=>({id:'c'+i,trigger:'c'+i,template:'old'}));draft.flows=[{trigger:{reference:'starter-twitch-game'}}];const r=previewTwitchStarter(draft,{pack:'all',locale:'en',selectedTriggers:SESSION_TRIGGERS});assert.equal(r.ready,5);assert.deepEqual(r.rows.map(x=>x.command.trigger),SESSION_TRIGGERS);assert.equal(r.rows.find(x=>x.command.trigger==='game').command.id,'starter-twitch-game-2');assert.equal(previewTwitchStarter(draft,{pack:'all'}).ready,5);assert.equal(previewTwitchStarter(draft,{pack:'all',selectedTriggers:['game']}).ok,false);
 });

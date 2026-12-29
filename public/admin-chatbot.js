@@ -683,7 +683,7 @@ import("/admin-chatbot-arguments.js?v=15-portable-v4").then(m=>{if(typeof m.moun
  document.addEventListener("chatbot-status",()=>{if(suspended)return;auth=true;ui?.invalidate();starterSync();});
  document.addEventListener("chatbot-workspace-invalidated",()=>{auth=false;ui?.invalidate("A munkaterület nem igazolható.");starterSync();});
  window.addEventListener("pagehide",()=>{suspended=true;auth=false;ui?.invalidate("A munkaterület újbóli ellenőrzése szükséges.");starterSync();});
- import("/admin-chatbot-presets.js?v=3-catalogue").then(m=>{ui=m.mountTwitchStarter(document,{context,apply:setDraft,notify:notice});starterSync();}).catch(()=>{$("twitch-starter-status").textContent="Az alapcsomag nem érhető el.";});
+ import("/admin-chatbot-presets.js?v=4-session").then(m=>{ui=m.mountTwitchStarter(document,{context,apply:setDraft,notify:notice});starterSync();}).catch(()=>{$("twitch-starter-status").textContent="Az alapcsomag nem érhető el.";});
 })();
 // Local community queue authoring. Target discovery is explicit and read-only.
 (()=>{
@@ -850,7 +850,7 @@ load();
  header.append(title,add);
  section.append(header,draftCount,rows,timerHelp,library,calendar);host.before(section);
  const open=new Set();let timerAuthoringAuthorized=true;document.addEventListener("chatbot-workspace-invalidated",()=>{timerAuthoringAuthorized=false;});document.addEventListener("chatbot-status",()=>{if(!timerAuthoringSuspended)timerAuthoringAuthorized=true;});let timerAuthoringSuspended=false;window.addEventListener("pagehide",()=>{timerAuthoringSuspended=true;timerAuthoringAuthorized=false;});
- const presetContext=()=>timerAuthoringAuthorized&&!timerAuthoringSuspended&&loaded&&!saving&&!loading?{revision,snapshot:$("draft").value}:null;
+ const presetContext=()=>timerAuthoringAuthorized&&!timerAuthoringSuspended&&loaded&&!saving&&!loading?{revision,snapshot:$("draft").value,commandsAllowed:true}:null;
  presetUi=window.ChatbotTimerAuthoring?.mountPresetLibrary(library,{context:presetContext,apply:(next,expected,ids)=>{const current=presetContext();if(!current||current.revision!==expected.revision||current.snapshot!==expected.snapshot)return false;ids.forEach(id=>open.add(id));setDraft(next);return JSON.stringify(getDraft())===JSON.stringify(next);},notify:notice})??null;
  if(!presetUi)library.append(make("p","Az időzítősablonok nem elérhetők. Töltsd újra az oldalt.","note"));
  const update=(id,fn)=>{try{const d=getDraft(),t=d.timers.find(x=>x.id===id);if(!t)return;fn(t,d);$("draft").value=JSON.stringify(d,null,2);$("draft").dispatchEvent(new Event("chatbot-draft-changed"));}catch{notice("Érvénytelen időzítő-piszkozat.");}};

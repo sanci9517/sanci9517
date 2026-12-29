@@ -31,13 +31,15 @@ const factory=Object.freeze([
   ['tools','date',['datum'],'Budapesti dátum','Budapesti dátum: {{clock.budapest_date}}','Idő','Budapest date','Budapest date: {{clock.budapest_date}}','Time','always',''],
   ['tools','countdown',['visszaszamlalas'],'Visszaszámlálás UTC időpontig','Hátralévő idő: {{time.until}}','Idő','Countdown to UTC time','Time remaining: {{time.until}}','Time','always','2027-01-01T00:00:00Z']
 ].map(([pack,trigger,aliases,huLabel,huTemplate,huCategory,enLabel,enTemplate,enCategory,availability,example])=>Object.freeze({pack,trigger,aliases:Object.freeze(aliases),hu:Object.freeze({label:huLabel,template:huTemplate,category:huCategory}),en:Object.freeze({label:enLabel,template:enTemplate,category:enCategory}),availability,example})));
+export const SESSION_TRIGGERS=Object.freeze(['uptime','schedule','social','game','rules']);
 const PACKS=new Set(['basic','stream','community','games','tools','all']);
 const searchKey=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 function catalogueOptions(raw){
- if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!['pack','locale','query'].includes(k)))return null;
- const {pack='basic',locale='hu',query=''}=raw;
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!['pack','locale','query','selectedTriggers'].includes(k)))return null;
+ const {pack='basic',locale='hu',query='',selectedTriggers=null}=raw;
+ if(selectedTriggers!==null&&(!Array.isArray(selectedTriggers)||selectedTriggers.length!==SESSION_TRIGGERS.length||new Set(selectedTriggers).size!==SESSION_TRIGGERS.length||selectedTriggers.some(t=>!SESSION_TRIGGERS.includes(t))||pack!=='all'||query!==''))return null;
  if(!PACKS.has(pack)||!['hu','en'].includes(locale)||typeof query!=='string'||[...query].length>80||/[\p{Cc}\p{Cs}\p{Cf}]/u.test(query))return null;
- return {pack,locale,query:searchKey(query.trim())};
+ return {pack,locale,query:searchKey(query.trim()),selectedTriggers};
 }
 function token(raw,prefix){if(typeof raw!=='string'||raw.length>64||/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(raw))return null;const t=raw.trim(),v=t.startsWith(prefix)?t.slice(prefix.length):t;return TOKEN.test(v)?v.toLowerCase():null;}
 export function previewTwitchStarter(draft,options={}){
@@ -56,16 +58,17 @@ export function previewTwitchStarter(draft,options={}){
   // accidentally satisfy a previously unresolved (possibly disabled) action.
   for(const t of draft.timers)if(Array.isArray(t?.rotation?.items))for(const item of t.rotation.items)if(item?.kind==='command'&&typeof item.value==='string')ids.add(item.value);
   for(const f of draft.flows)if(f?.trigger?.kind==='chat.command'&&typeof f.trigger.reference==='string')ids.add(f.trigger.reference);
-  let length;try{length=JSON.stringify(draft).length;}catch{return {ok:false,message:'A célpiszkozat nem ellenőrizhető.'};}
+  let length;try{length=new TextEncoder().encode(JSON.stringify(draft)).length;if(selected.selectedTriggers){const walk=[draft];let count=0;while(walk.length){if(++count>65536)throw Error('bounded');const v=walk.pop();if(typeof v==='string'&&ID.test(v))ids.add(v);else if(v&&typeof v==='object')walk.push(...Object.values(v));}}}catch{return {ok:false,message:'A célpiszkozat nem ellenőrizhető.'};}
   const rows=[];let ready=0;
   for(const p of factory){
     const localized=p[selected.locale];
+    if(selected.selectedTriggers&&!selected.selectedTriggers.includes(p.trigger))continue;
     if(selected.pack!=='all'&&p.pack!==selected.pack)continue;
     if(selected.query&&!searchKey([p.trigger,...p.aliases,localized.label,localized.category,localized.template].join(' ')).includes(selected.query))continue;
     const names=[p.trigger,...p.aliases],collision=names.filter(n=>occupied.has(n));
     let id='starter-twitch-'+p.trigger,seq=2;while(ids.has(id))id='starter-twitch-'+p.trigger+'-'+seq++;
     const command={id,trigger:p.trigger,aliases:[...p.aliases],category:localized.category,tags:[p.pack==='basic'?'twitch-alap':'twitch-'+p.pack],enabled:false,availability:p.availability,roles:{anyOf:[],allOf:[],noneOf:[],ownerBypass:false},replyMode:'chat',globalCooldownSeconds:15,userCooldownSeconds:30,pointsCost:0,template:localized.template,actionRef:null,locale:selected.locale};
-    const bytes=JSON.stringify(command).length+256;
+    const bytes=new TextEncoder().encode(JSON.stringify(command)).length+256;
     const reason=collision.length?'Ütköző név vagy alias: '+collision.map(n=>draft.prefix+n).join(', ')+'.':draft.commands.length+ready>=200?'A 200 parancsos korlát elérve.':length+bytes>65536?'A piszkozat méretkorlátja elérve.':null;
     rows.push({label:localized.label,command,ready:reason===null,reason,example:p.example});
     if(!reason){ready++;length+=bytes;ids.add(id);names.forEach(n=>occupied.add(n));}
