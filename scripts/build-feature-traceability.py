@@ -940,6 +940,13 @@ for _id in ['ADM-013','INT-011','OBS-007','OBS-008','AUT-004','AUT-008','RES-007
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _media_review))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _media_review_tests))
 
+# 49.7.A E/P2.1 BR-12: exact private local TTS voice chooser.
+_tts_voice_review = ['public/assets/admin-community-tts-draft.js','public/assets/admin-community-quote-library.css','public/admin-chatbot.html','public/admin-tenant-chatbot.html','public/admin-community.html','src/core/community-tts-draft.ts','src/routes/admin/community-tts-draft.ts','src/core/private-admin-ready-pack.mjs','src/core/tenant-admin-boundary.ts','scripts/pending/0127_community_tts_profile_drafts.sql']
+_tts_voice_review_tests = ['tests/browser/chatbot-media-request-review.test.mjs','tests/browser/chatbot-media-request-catalog.test.mjs','tests/browser/chatbot-tts-draft.test.mjs','tests/chatbot-tts-draft.test.js','tests/twitch-managed-bot-community-worker.test.mjs','tests/browser/chatbot-tts-admission.test.mjs','tests/browser/chatbot-tts-review.test.mjs','tests/browser/chatbot-tts-speech-grant.test.mjs','tests/browser/chatbot-tts-transport.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-005','OBS-006','OBS-007','OBS-008','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _tts_voice_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _tts_voice_review_tests))
+
 
 def build(root=ROOT):
     rows = catalog(root)
