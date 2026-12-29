@@ -24,6 +24,7 @@ test('published page and Canvas handle malformed text, links and CSS without Sav
   const validLinkId=add(NODE_TYPES.LINK);
   const intactHeadingId=add(NODE_TYPES.HEADING);
   const authoredButtonId=add(NODE_TYPES.BUTTON);
+  const injectedHeadingId=add(NODE_TYPES.HEADING);
   const page=state.document.pages[pageId];
   const invalid={toString:null};
   // An old published snapshot may have malformed child collections or IDs.
@@ -37,11 +38,13 @@ test('published page and Canvas handle malformed text, links and CSS without Sav
   page.nodes[linkId].props={text:'Biztonságos hivatkozás',href:invalid};
   page.nodes[validLinkId].props={text:'Érvényes cél',href:'/p/valid'};
   page.nodes[intactHeadingId].props={text:'A teljes oldal megmarad'};
+  page.nodes[injectedHeadingId].props={text:'Biztonságos címsor'};
+  page.nodes[injectedHeadingId].style={color:'red;background-image:url(/malformed-css-probe.png)',textShadow:'0 0 2px red; color:red'};
   page.nodes[authoredButtonId].metadata={...page.nodes[authoredButtonId].metadata,contentVersion:1};
   page.nodes[authoredButtonId].props={text:'Sérült authored CTA',href:invalid};
-  let writes=0;
+  let writes=0,unsafeRequests=0;
   const server=createServer(async(req,res)=>{
-    const url=new URL(req.url,'http://localhost');
+    const url=new URL(req.url,'http://localhost');if(url.pathname==='/malformed-css-probe.png')unsafeRequests++;
     const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data));};
     if(req.method!=='GET'&&req.method!=='HEAD')writes++;
     if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Biztonságos oldal',description:'',content:page}});
@@ -67,7 +70,15 @@ test('published page and Canvas handle malformed text, links and CSS without Sav
   assert.equal((await root(intactHeadingId).textContent()).trim(),'A teljes oldal megmarad');
   assert.equal((await root(corruptedHeadingId).textContent()).trim(),'','bad text must not be coerced to an object label');
   assert.equal(await root(corruptedHeadingId).evaluate(el=>el.style.padding),'12px','valid CSS on the same malformed node is preserved');
-  assert.equal(await root(corruptedHeadingId).evaluate(el=>el.style.color),'','malformed CSS must not become a public color');
+  // The modern authored root now explicitly emits only a trusted inherited
+  // heading fallback, even when stored child values are malformed. Verify the
+  // CSSOM and actual paint, rather than expecting absence of the safe rule.
+  const colorEvidence=await root(corruptedHeadingId).evaluate(el=>({inline:el.style.color,computed:getComputedStyle(el).color,root:getComputedStyle(el.closest('.visual-root-authored')).color,shadow:getComputedStyle(el).textShadow,serialized:el.getAttribute('style')}));
+  assert.equal(colorEvidence.inline,'inherit','malformed CSS is discarded; only the trusted authored fallback is emitted');
+  assert.equal(colorEvidence.root,'rgb(24, 35, 53)');assert.equal(colorEvidence.computed,colorEvidence.root,'actual safe authored root foreground');assert.equal(colorEvidence.shadow,'none');
+  assert.doesNotMatch(colorEvidence.serialized,/\[object Object\]|toString|null/,'malformed JSON never reaches CSS');
+  const injection=await root(injectedHeadingId).evaluate(el=>({inline:el.style.color,computed:getComputedStyle(el).color,shadow:getComputedStyle(el).textShadow,background:getComputedStyle(el).backgroundImage,serialized:el.getAttribute('style')}));
+  assert.equal(injection.inline,'inherit');assert.equal(injection.computed,colorEvidence.root);assert.equal(injection.shadow,'none');assert.equal(injection.background,'none');assert.doesNotMatch(injection.serialized,/red|malformed-css-probe|background-image/);assert.equal(unsafeRequests,0,'neither invalid explicit color nor shadow starts an injected CSS fetch');
   assert.equal(await root(corruptedHeadingId).evaluate(el=>el.style.border),'','malformed legacy border must not become CSS');
   assert.equal(await root(buttonId).evaluate(el=>el.style.padding),'8px','valid mobile CSS survives a malformed responsive width');
   assert.equal(await root(buttonId).evaluate(el=>el.style.width),'','malformed responsive width must not become public CSS');
@@ -145,7 +156,7 @@ test('published page and Canvas handle malformed text, links and CSS without Sav
   await tab.locator('.builder-text').waitFor({timeout:20000});
   assert.match(await tab.locator('.builder-text').textContent(),/oldalnak még nincs tartalma/i);
   assert.deepEqual(errors,[],'a malformed root must not generate an unhandled page error');
-  assert.equal(writes,0,'rendering public content must never Save or Publish');
+  assert.equal(writes,0,'rendering public content must never Save or Publish');assert.equal(unsafeRequests,0,'no malicious CSS request throughout all corrupted model reloads');
 });
 
 test('D-07 Editor rejects corrupt Page Model child lists safely without rewriting them',async t=>{
@@ -162,7 +173,7 @@ test('D-07 Editor rejects corrupt Page Model child lists safely without rewritin
   page.nodes[rootId].children.push(invalid,'missing-node');
   const persisted=JSON.stringify(state.document),writes=[];
   const server=createServer(async(req,res)=>{
-    const url=new URL(req.url,'http://localhost');
+    const url=new URL(req.url,'http://localhost');if(url.pathname==='/malformed-css-probe.png')unsafeRequests++;
     const json=(data,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify({ok:true,data}));};
     if(req.method!=='GET'&&req.method!=='HEAD')writes.push(`${req.method} ${url.pathname}`);
     if(url.pathname==='/api/admin/pages')return json(url.searchParams.has('archived')?[]:[{id:pageId,slug:'test',title:'Tesztoldal',description:'',content:state.document,isPublished:false,revision:1}]);

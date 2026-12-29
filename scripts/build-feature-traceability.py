@@ -482,7 +482,7 @@ add_editor_scope(['EDT-018','EDT-032','EDT-034','RES-001','RES-002','RES-003'],
     ['tests/browser/editor-draft-preview-binding.test.js','tests/browser/editor-gallery-crop-parity.test.js'])
 add_editor_scope(['EDT-017','EDT-021','EDT-025','EDT-034'],
     ['public/editor-v2/core/structure-diagnostics.js','public/assets/page-renderer.js','public/editor-v2/app.js'],
-    ['tests/browser/editor-public-parity-compare.test.js','tests/browser/editor-root-style.test.js','public/editor-v2/tests/structure-diagnostics.test.js'])
+    ['tests/browser/editor-public-parity-compare.test.js','tests/browser/editor-root-style.test.js','public/editor-v2/tests/structure-diagnostics.test.js','tests/browser/editor-malformed-public-text-links.test.js'])
 
 # 2026-12-29 D06 PRE-09 canonical published initial projection and recovery.
 add_editor_scope(['EDT-034','EDT-040','EDT-042'],
