@@ -8,6 +8,8 @@
 
 **2026-12-29 EDT-040:** saját mozgásminta másolása; unit 40/40 + Chromium 1/1 + cache 31/31. [Bizonyíték](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
 
+**2026-12-29 EDT-042:** hibás dokumentum fail-closed load; biztonságos hibakód és megőrzött draft. Editor 870/870, cache31/31, terv22/22, trace396 PASS; [evidence](evidence/editor-d06-malformed-document-load-recovery-2026-12-29.md). CI/Worker release pending. D-06 OPEN.
+
 **2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 
 **2026-12-26 — Rive:** exact CI/deploy PASS; kézi próba halasztva. [Evidence](evidence/editor-d06-rive-runtime-2026-12-26.md). D-06 OPEN.
@@ -18,7 +20,7 @@
 **2026-12-25 — EDT-006/008/009/010:** 6/6 keyboard, 12/12 group, 1/1 320 px és 683 px reflow PASS; valódi 200% zoom továbbra sem igazolt. Runtime változatlan; Worker `374a65f5` 100%, health 200. [Zoom-bizonyíték](evidence/editor-d06-zoom-equivalent-reflow-2026-12-25.json). D-06 OPEN.
 **2026-12-25 — EDT-036:** 320 px látható shell Rétegek/Inspector oda-vissza, fókusz/kijelölés/mentetlen állapot megmarad. Chromium1/1, terv22/22, trace396 PASS; csak teszt/evidence, Worker változatlan. [Evidence](evidence/editor-d06-mobile-panel-switch-2026-12-25.json). EDT-036, D-06 OPEN / NOT CERTIFIED.
 **2026-12-25 — EDT-037:** [keyboard group move](evidence/editor-d06-keyboard-multiselect-move-2026-12-25.json). D-06 OPEN.
-**Exact-SHA GitHub CI — `99ff88042fb20f16bd4d275d914fcad15b89eb50`:** F0 `51727911326`, Canonical Plan `51727911296`, Active Point Audit `51727911343`, Twitch `51727911299` és Editor Core `51727911408` PASS. Az Editor Core első próbájában a 390 px-es Countdown browser case 15 s `aria-invalid` poll timeoutot adott; az érintett teszt helyben 2/2 PASS, a kizárólag hibás job újrafuttatása is PASS. A többi Editor layout shard, a Core főjob és az izolált D1/R2 media storage job PASS.
+**Exact-SHA CI — `99ff8804`:** F0 `51727911326`, plan `51727911296`, audit `51727911343`, Twitch `51727911299`, Editor `51727911408` PASS after the 390px assertion retry.
 **2026-12-23 — Turnstile 600010:** [diagnosztika](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
 
 **2026-12-23 — D-06 látogatói állapot:** [owner acceptance](evidence/editor-d06-owner-acceptance-2026-12-23.md). D-06 OPEN.

@@ -1,0 +1,23 @@
+# D-06 / EDT-042 — hibás Editor-dokumentum betöltésének helyreállítása
+
+**2026-12-29, részfunkció: lokális automatizált elfogadás PASS; exact-SHA CI és Worker kiadás függő.** Aktív kurzor `77.44 / WEB-011 → 77.44.7.D`; a D-06, teljes D és Visual Editor továbbra OPEN / NOT CERTIFIED.
+
+## Felhasználói hiány és változás
+
+Az oldalváltási útvonal az új Page Model aktiválása előtt ellenőrizte a canonical dokumentumot, de a hibás vagy nem támogatott szerverpéldány általános kivételt adott. A felhasználó nem kapott stabil hibakódot és konkrét státuszt arról, hogy az előző oldal és helyi piszkozata megmaradt.
+
+Most a dokumentumazonosító, revision és teljes Editor-state validáció egyetlen, az állapotcsere előtti fail-closed szakaszban fut. Hibánál a UI egy `SANCI-VALID-DOC-E001` diagnosztikát rögzít; a bejegyzés nem tartalmaz nyers dokumentumot, oldalszöveget, oldalkulcsot vagy technikai exceptiont. A státusz jelzi, hogy az aktív oldal és helyi módosításai megmaradnak, és újrapróbálás lehetséges. Érvényes válasznál a korábbi explicit oldalváltási útvonal folytatódik. Nincs implicit Save, Publish, Restore, D1-írás vagy R2-művelet.
+
+## Regresszió és ellenőrzés
+
+- A böngészőteszt egy valódi, nem mentett aktív oldalt tart meg.
+- Az első oldalbetöltés hálózati hibája és két külön hibás szerverválasz (rossz aktív oldalazonosító; hibás node-fa) fail-closed marad.
+- Mindkét dokumentumhiba stabil diagnosztikát és biztonságos státuszt ad; a diagnosztikából nem olvasható ki az elutasított dokumentum belső mezője vagy oldalkulcsa.
+- A következő érvényes explicit retry betölti a másik oldalt; az eredeti nem mentett szöveg nem szivárog át, POST-szám nulla.
+- `node --test tests/browser/editor-page-load-recovery.test.js`: 1/1 PASS.
+- `npm run test:editor`: 870/870 PASS; `npx tsc --noEmit`: PASS; cache-contract: 31/31 PASS; plan-contract: 22/22 PASS; traceability: 396/396 source mapping PASS; migration safety gate: PASS; `git diff --check`: PASS.
+- Production előkapu: D1 kizárólagos SELECT az utolsó migrációs naplósorokra PASS, `rowsWritten=0` (legutóbbi 0142); `npx wrangler deploy --dry-run`: PASS. Minden deploy előtti adatbázisellenőrzés csak olvasás volt.
+
+## Korlátok
+
+Ez a változtatás nem igazolja a teljes malformed-document/permission/renderer hibaállapot-mátrixot, a diagnosztika teljes Editor-integrációját vagy a szerveroldali telemetriai korrelációt. A kézi/fizikai, két-Creator és teljes Save/reload/separate Publish elfogadás külön kapu marad. A production D1 és R2 változatlan.
