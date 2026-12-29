@@ -933,6 +933,13 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-003','AUT-005','AUT-009']:
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _session_timer_presets))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _session_timer_preset_tests))
 
+# 49.7.A E/P2.1 BR-11: exact own sampled media moderation review lifecycle.
+_media_review = ['public/assets/admin-community-media-request-review.js','public/assets/admin-community-quote-library.css','public/admin-chatbot.html','public/admin-tenant-chatbot.html','public/admin-community.html','src/core/community-media-request-review.ts','src/routes/admin/community-media-request-review.ts','src/core/tenant-admin-boundary.ts','scripts/pending/0118_community_media_request_reviews.sql']
+_media_review_tests = ['tests/browser/chatbot-media-request-review.test.mjs','tests/chatbot-media-request-catalog.test.js','tests/twitch-managed-bot-community-worker.test.mjs','tests/browser/chatbot-media-request-catalog.test.mjs','tests/browser/chatbot-media-playback.test.mjs','tests/browser/chatbot-media-priority.test.mjs','tests/browser/chatbot-media-queue-public.test.mjs','tests/browser/chatbot-media-transport.test.mjs','tests/browser/chatbot-media-obs.test.mjs','tests/browser/chatbot-media-now-playing.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','OBS-008','AUT-004','AUT-008','RES-007']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _media_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _media_review_tests))
+
 
 def build(root=ROOT):
     rows = catalog(root)
