@@ -20,6 +20,23 @@ export function isValidNamedMotionPresets(value){
 }
 export function normalizeNamedMotionPresets(value){return isValidNamedMotionPresets(value)?structuredClone(value):[];}
 
+// Duplicate one private preset into the same bounded account library. The new
+// value is detached, receives a fresh identity, and never touches a Page Model.
+export function planNamedMotionPresetDuplicate(existing,sourceId,label,makeId){
+ if(!isValidNamedMotionPresets(existing)||typeof sourceId!=='string'||typeof label!=='string'||typeof makeId!=='function')throw new Error('Érvénytelen saját animációminta.');
+ const source=existing.find(item=>item.id===sourceId),name=label.trim();
+ if(!source)throw new Error('A kijelölt minta már nem található.');
+ if(!name||name.length>NAMED_MOTION_PRESET_LIMITS.labelLength||/[\u0000-\u001f\u007f]/u.test(name))throw new Error('Adj érvényes nevet a másolatnak.');
+ if(existing.length>=NAMED_MOTION_PRESET_LIMITS.count)throw new Error('A saját minták elérték a 8 elemes korlátot.');
+ const normalized=name.normalize('NFKC').toLowerCase();
+ if(existing.some(item=>item.label.normalize('NFKC').toLowerCase()===normalized))throw new Error('Már létezik ilyen nevű saját minta. Adj másik nevet.');
+ const id=makeId();
+ if(typeof id!=='string'||!idPattern.test(id)||existing.some(item=>item.id===id))throw new Error('Nem sikerült új, egyedi mintaazonosítót létrehozni.');
+ const next=[...structuredClone(existing),{id,label:name,timeline:structuredClone(source.timeline)}];
+ if(!isValidNamedMotionPresets(next))throw new Error('A másolat túllépné a saját minták méretkorlátját.');
+ return next;
+}
+
 export const NAMED_MOTION_PRESET_TRANSFER_KIND='sanci-editor-named-motion-presets';
 export const NAMED_MOTION_PRESET_TRANSFER_MAX_BYTES=6500;
 export function exportNamedMotionPresetLibrary(items){

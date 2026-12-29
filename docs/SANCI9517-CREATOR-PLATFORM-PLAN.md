@@ -4,7 +4,9 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**2026-12-29 — D-06:** [PRE06/WOFF2](evidence/editor-d06-woff2-implicit-root-2026-12-29.md); [PRE09](evidence/editor-d06-pre09-initial-document-2026-12-29.md); [W15](evidence/editor-d06-w15-authored-schedule-surface-2026-12-29.md); [A11Y03 live](evidence/editor-d06-a11y03-light-chrome-2026-12-29.md); [A11Y04 live/owner PASS](evidence/editor-d06-a11y04-compact-canvas-2026-12-29.md); [Tina QA éles, cleanup OPEN](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md). OPEN.
+**2026-12-29 D-06:** [PRE06/WOFF2](evidence/editor-d06-woff2-implicit-root-2026-12-29.md); [PRE09](evidence/editor-d06-pre09-initial-document-2026-12-29.md); W15, A11Y03/04; [tenant QA](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md). Cleanup OPEN.
+
+**2026-12-29 EDT-040:** saját mozgásminta másolása; unit 40/40 + Chromium 1/1 + cache 31/31. [Bizonyíték](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
 
 **2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 

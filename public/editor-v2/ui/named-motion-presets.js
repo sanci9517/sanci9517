@@ -1,4 +1,4 @@
-import {NAMED_MOTION_PRESET_LIMITS,isValidNamedMotionPresets,normalizeNamedMotionPresets,exportNamedMotionPresetLibrary,importNamedMotionPresetLibrary,planNamedMotionPresetImport,NAMED_MOTION_PRESET_TRANSFER_MAX_BYTES} from '../core/named-motion-presets.js?v=20261222-res013-font-registry-v2&yts=L';
+import {NAMED_MOTION_PRESET_LIMITS,isValidNamedMotionPresets,normalizeNamedMotionPresets,exportNamedMotionPresetLibrary,importNamedMotionPresetLibrary,planNamedMotionPresetImport,planNamedMotionPresetDuplicate,NAMED_MOTION_PRESET_TRANSFER_MAX_BYTES} from '../core/named-motion-presets.js?v=20261229-named-motion-duplicate-v1&yts=L';
 
 // A lazy account-scoped library; no browser storage or automatic publication.
 export function renderNamedMotionPresetLibrary({api,expectedOwner,onOwnerChanged,isCurrent,readDraft,onLoad,disabled=false}){
@@ -26,6 +26,7 @@ export function renderNamedMotionPresetLibrary({api,expectedOwner,onOwnerChanged
  const clear=()=>{owner=null;revision=null;items=[];ready=false;pendingImport=null;transferText.value='';};
  const refresh=button('Fiókminták frissítése','refresh',()=>void loadAccount());
  const save=button('Mentés saját mintaként','save',()=>void saveCurrent());
+ const duplicate=button('Kijelölt minta másolása','duplicate',()=>void duplicateSelected());
  const load=button('Minta betöltése a helyi idővonalba','load',()=>void loadSelected());
  const rename=button('Kijelölt minta átnevezése','rename',()=>void renameSelected());
  const replace=button('Kijelölt minta frissítése a helyi idővonallal','replace',()=>void replaceSelected());
@@ -34,7 +35,7 @@ export function renderNamedMotionPresetLibrary({api,expectedOwner,onOwnerChanged
   list.replaceChildren();for(const item of items){const option=document.createElement('option');option.value=item.id;option.textContent=item.label;list.append(option);}
   if(items.some(item=>item.id===prefer))list.value=prefer;
   const blocked=disabled||busy||!ready||!current();list.disabled=blocked||!items.length;name.disabled=blocked;
-  save.disabled=blocked||items.length>=NAMED_MOTION_PRESET_LIMITS.count;load.disabled=blocked||!selected();rename.disabled=blocked||!selected();replace.disabled=blocked||!selected();remove.disabled=blocked||!selected();refresh.disabled=disabled||busy||!current();transferText.disabled=blocked;exportAll.disabled=blocked||!items.length;inspectImport.disabled=blocked||!transferText.value.trim();commitImport.disabled=blocked||!pendingImport;
+  save.disabled=blocked||items.length>=NAMED_MOTION_PRESET_LIMITS.count;duplicate.disabled=blocked||!selected()||items.length>=NAMED_MOTION_PRESET_LIMITS.count;load.disabled=blocked||!selected();rename.disabled=blocked||!selected();replace.disabled=blocked||!selected();remove.disabled=blocked||!selected();refresh.disabled=disabled||busy||!current();transferText.disabled=blocked;exportAll.disabled=blocked||!items.length;inspectImport.disabled=blocked||!transferText.value.trim();commitImport.disabled=blocked||!pendingImport;
  }
  list.onchange=()=>redraw();
  function fail(error){
@@ -82,6 +83,14 @@ export function renderNamedMotionPresetLibrary({api,expectedOwner,onOwnerChanged
   if(!ready||busy||disabled||!current())return;
   try{const timeline=readDraft?.();if(!timeline)throw new Error('Előbb hozz létre egy érvényes helyi idővonalat.');const label=name.value.trim();if(!label)throw new Error('Adj nevet a mintának.');if(!globalThis.crypto?.randomUUID)throw new Error('Ez a böngésző nem támogatja a biztonságos mintaazonosítót.');const id='motion-'+globalThis.crypto.randomUUID();await persist([...items,{id,label,timeline}],id);}catch(error){report(error.message);}
  }
+ async function duplicateSelected(){
+  const item=selected(),label=name.value.trim();if(!item||!ready||busy||disabled||!current())return;
+  try{
+   if(!globalThis.crypto?.randomUUID)throw new Error('Ez a böngésző nem támogatja a biztonságos mintaazonosítót.');
+   const next=planNamedMotionPresetDuplicate(items,item.id,label,()=> 'motion-'+globalThis.crypto.randomUUID());
+   await persist(next,next.at(-1).id);
+  }catch(error){report(error.message);}
+ }
  async function loadSelected(){
   const item=selected();if(!item||!ready||busy||disabled||!current())return;
   const ticket=++generation;busy=true;redraw();try{if(await sessionOwner()!==owner)throw Object.assign(new Error('A fiók megváltozott.'),{code:'PREFERENCES_OWNER_CHANGED'});if(ticket!==generation||!current())return;onLoad(structuredClone(item.timeline));report('A minta a helyi idővonalba került; még nincs alkalmazva.');}catch(error){if(current())fail(error);}finally{if(ticket===generation){busy=false;if(current())redraw(item.id);}}
@@ -92,6 +101,6 @@ export function renderNamedMotionPresetLibrary({api,expectedOwner,onOwnerChanged
  details.addEventListener('toggle',()=>{if(details.open&&!ready&&!busy)void loadAccount();});
  content.append(help,list,name,row,transfer,status);details.append(content);
  // The panel is attached after construction; loading remains explicit.
- list.disabled=name.disabled=save.disabled=load.disabled=rename.disabled=replace.disabled=remove.disabled=true;refresh.disabled=disabled||!expectedOwner;transferText.disabled=exportAll.disabled=inspectImport.disabled=commitImport.disabled=true;if(!expectedOwner)report('Jelentkezz be, majd töltsd újra a szerkesztőt a saját mintákhoz.');
+ list.disabled=name.disabled=save.disabled=duplicate.disabled=load.disabled=rename.disabled=replace.disabled=remove.disabled=true;refresh.disabled=disabled||!expectedOwner;transferText.disabled=exportAll.disabled=inspectImport.disabled=commitImport.disabled=true;if(!expectedOwner)report('Jelentkezz be, majd töltsd újra a szerkesztőt a saját mintákhoz.');
  return details;
 }

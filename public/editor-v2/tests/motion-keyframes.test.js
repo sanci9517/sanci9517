@@ -910,6 +910,19 @@ test('portable named motion library has strict versioned envelope and explicit f
  assert.throws(()=>planNamedMotionPresetImport(a,a,()=> 'motion-b'),/létezik/);const next=planNamedMotionPresetImport(a,[{...a[0],label:'Imported'}],()=> 'motion-b');assert.deepEqual(next.map(x=>[x.id,x.label]),[['motion-a','Saját'],['motion-b','Imported']]);next[1].timeline.frames[0].x=5;assert.notEqual(next[0].timeline.frames[0].x,next[1].timeline.frames[0].x);
 });
 
+test('named motion preset duplication creates a bounded detached copy with a fresh ID and rejects collisions',async()=>{
+ const {planNamedMotionPresetDuplicate,NAMED_MOTION_PRESET_LIMITS}=await import('../core/named-motion-presets.js');
+ const source={id:'motion-source',label:'Saját',timeline:defaultMotionKeyframes()},existing=[source],before=structuredClone(existing);
+ const next=planNamedMotionPresetDuplicate(existing,source.id,' Saját másolat ',()=> 'motion-copy');
+ assert.deepEqual(existing,before);assert.equal(next.length,2);assert.equal(next[1].label,'Saját másolat');assert.notEqual(next[0].timeline,next[1].timeline);
+ next[1].timeline.frames[0].x=16;assert.equal(next[0].timeline.frames[0].x,0);
+ for(const [items,id,label,makeId] of [
+  [existing,'missing','Másolat',()=> 'motion-copy'],[existing,source.id,'saját',()=> 'motion-copy'],[existing,source.id,'Másolat',()=> source.id],
+  [existing,source.id,'Másolat',()=> 'bad id'],[existing,source.id,'\n',()=> 'motion-copy'],[existing,source.id,'x'.repeat(NAMED_MOTION_PRESET_LIMITS.labelLength+1),()=> 'motion-copy'],
+  [Array.from({length:NAMED_MOTION_PRESET_LIMITS.count},(_,i)=>({id:`motion-${i}`,label:`Preset ${i}`,timeline:defaultMotionKeyframes()})),'motion-0','Full',()=> 'motion-new']
+ ])assert.throws(()=>planNamedMotionPresetDuplicate(items,id,label,makeId));
+});
+
 test('typed damped spring profiles have distinct finite native easing, exact marker inversion and portable segment support',async()=>{
  const {motionTimelineEasing,motionTimelineMarkers,exportMotionTimelinePreset,importMotionTimelinePreset,motionAnimationFrames}=await import('../core/motion-keyframes.js');
  const profiles=['spring-soft','spring-firm','spring-snap'];const times=[];

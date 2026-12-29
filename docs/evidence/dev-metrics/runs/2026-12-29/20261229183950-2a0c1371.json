@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261229183950-2a0c1371",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-29T18:39:50.679Z",
+  "finished_at": "2026-12-29T18:58:54.717Z",
+  "wall_seconds": 1144,
+  "paused_seconds": 0,
+  "measured_seconds": 1144,
+  "status": "partial",
+  "kind": "code",
+  "summary": "EDT-040 saját mozgásminta duplikálás; helyi Editor tesztek zöldek, release még nincs",
+  "evidence": [
+    "docs/evidence/editor-d06-motion-preset-duplicate-2026-12-29.md"
+  ],
+  "checks": "Editor 870/870; preset Chromium 1/1; cache 31/31; plan contract 22/22; trace 396 check PASS; Wrangler dry-run PASS; exact CI NOT RUN",
+  "started_revision": "1536f04189eb938c6c22b9e6b09ed7f02a0df4dd",
+  "finished_revision": "1536f04189eb938c6c22b9e6b09ed7f02a0df4dd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
