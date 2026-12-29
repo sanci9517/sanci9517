@@ -72,6 +72,52 @@
   border-color: #244caa;
 }
 
+/* Foreground and painted background change atomically on theme switching.
+   Preserve focus/border feedback without interpolating through unreadable colors. */
+.editor-app .top-actions #publish,
+.editor-app #rightDock :is(.inspector-tabs,.inspector-category-nav) button {
+  transition-property: border-color, box-shadow;
+}
+
+.editor-app[data-workspace-color-mode="light"] .top-actions #publish {
+  color: #e9edf5;
+  background-color: #173b31;
+  border-color: #286d58;
+}
+.editor-app[data-workspace-color-mode="light"] .top-actions #publish:hover:not(:disabled) {
+  color: #fff;
+  background-color: #205342;
+  border-color: #286d58;
+}
+.editor-app[data-workspace-color-mode="light"] .top-actions #publish:disabled {
+  color: #4f5a6c;
+  background-color: #e3e8ef;
+  border-color: #aab4c3;
+  opacity: 1;
+}
+.editor-app[data-workspace-color-mode="light"] :is(.top-actions #publish,#rightDock .inspector-tabs button,#rightDock .inspector-category-nav button):focus-visible {
+  outline: 2px solid #244caa;
+  outline-offset: 2px;
+}
+.editor-app[data-workspace-color-mode="light"] #rightDock :is(.inspector-tabs,.inspector-category-nav) {
+  background-color: var(--workspace-chrome);
+  border-color: var(--workspace-border);
+}
+.editor-app[data-workspace-color-mode="light"] #rightDock :is(.inspector-tabs,.inspector-category-nav) button {
+  background-color: var(--workspace-control);
+  color: #232733;
+  box-shadow: none;
+}
+.editor-app[data-workspace-color-mode="light"] #rightDock :is(.inspector-tabs,.inspector-category-nav) button:hover:not(:disabled) {
+  background-color: #e3eaf9;
+  color: #232733;
+}
+.editor-app[data-workspace-color-mode="light"] #rightDock :is(.inspector-tabs,.inspector-category-nav) button:is([aria-selected="true"],[aria-pressed="true"]) {
+  background-color: #d5e0f6;
+  color: #202638;
+  box-shadow: inset 0 0 0 2px #315fc2;
+}
+
 .editor-app[data-workspace-color-mode="light"] .canvas-area {
   background-color: #e7eaf0;
   color: var(--text);
@@ -176,6 +222,45 @@
   .editor-app[data-workspace-color-mode="system"] .save-state { color: #3e4655; }
   .editor-app[data-workspace-color-mode="system"] .primary-btn { color: #fff; background-color: #315fc2; border-color: #315fc2; }
   .editor-app[data-workspace-color-mode="system"] .primary-btn:hover:not(:disabled) { background-color: #244caa; border-color: #244caa; }
+  .editor-app[data-workspace-color-mode="system"] .top-actions #publish {
+    color: #e9edf5;
+    background-color: #173b31;
+    border-color: #286d58;
+  }
+  .editor-app[data-workspace-color-mode="system"] .top-actions #publish:hover:not(:disabled) {
+    color: #fff;
+    background-color: #205342;
+    border-color: #286d58;
+  }
+  .editor-app[data-workspace-color-mode="system"] .top-actions #publish:disabled {
+    color: #4f5a6c;
+    background-color: #e3e8ef;
+    border-color: #aab4c3;
+    opacity: 1;
+  }
+  .editor-app[data-workspace-color-mode="system"] :is(.top-actions #publish,#rightDock .inspector-tabs button,#rightDock .inspector-category-nav button):focus-visible {
+    outline: 2px solid #244caa;
+    outline-offset: 2px;
+  }
+  .editor-app[data-workspace-color-mode="system"] #rightDock :is(.inspector-tabs,.inspector-category-nav) {
+    background-color: var(--workspace-chrome);
+    border-color: var(--workspace-border);
+  }
+  .editor-app[data-workspace-color-mode="system"] #rightDock :is(.inspector-tabs,.inspector-category-nav) button {
+    background-color: var(--workspace-control);
+    color: #232733;
+    box-shadow: none;
+  }
+  .editor-app[data-workspace-color-mode="system"] #rightDock :is(.inspector-tabs,.inspector-category-nav) button:hover:not(:disabled) {
+    background-color: #e3eaf9;
+    color: #232733;
+  }
+  .editor-app[data-workspace-color-mode="system"] #rightDock :is(.inspector-tabs,.inspector-category-nav) button:is([aria-selected="true"],[aria-pressed="true"]) {
+    background-color: #d5e0f6;
+    color: #202638;
+    box-shadow: inset 0 0 0 2px #315fc2;
+  }
+
   .editor-app[data-workspace-color-mode="system"] .canvas-area { background-color: #e7eaf0; color: var(--text); }
   .editor-app[data-workspace-color-mode="system"] .page-row,
   .editor-app[data-workspace-color-mode="system"] .element,

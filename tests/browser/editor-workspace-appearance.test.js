@@ -4631,3 +4631,85 @@ test('EDT-044 grid spacing input and Apply remain reachable on a narrow touch wo
   assert.equal(editor.accountPreferences.revisions.canvasAlignment,1);
   assert.deepEqual(editor.writes,[]);assert.deepEqual(editor.errors,[]);
 });
+
+test('A11Y03 Publish, Inspector tabs and style category actions are legible in light and system-light without recoloring authored content',async t=>{
+ const doc=publishableDocument(),heading=Object.values(doc.pages[doc.activePageId].nodes).find(n=>n.type==='heading');
+ const {page,writes,errors}=await openEditor(t,{width:1366,height:900,initialDocument:doc,initialDockState:{rightOpen:true,leftOpen:true,leftTab:'layers'},initialAppearance:{version:2,colorMode:'dark'}});
+ await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready'&&!document.querySelector('#publish').disabled);
+ await page.locator(`.page-canvas [data-node-id="${heading.id}"]`).click();
+ if(!await page.locator('#inspectorTabDesign').isVisible())await page.locator('#openInspector').click();
+ await page.locator('#inspectorTabDesign').click();
+ const candidates='#publish,.inspector-tabs button,.inspector-category-nav button';
+ await page.locator('.inspector-category-nav button').last().waitFor();
+ const sample=async()=>page.locator(candidates).evaluateAll(els=>{
+   const parse=s=>s.match(/[\d.]+/g).map(Number);
+   const comp=(top,bottom)=>top.slice(0,3).map((v,i)=>v*(top[3]??1)+bottom[i]*(1-(top[3]??1)));
+   const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+   return els.map(el=>{const style=getComputedStyle(el),chain=[];for(let p=el;p;p=p.parentElement){let s=getComputedStyle(p);chain.push(parse(s.backgroundColor));if(chain.at(-1).length===3)break;}const bg=chain.reverse().reduce((a,v)=>comp(v,a),[255,255,255]);const fg=comp(parse(style.color),bg),a=lum(bg),b=lum(fg);return {id:el.id||el.dataset.inspectorCategory,text:el.innerText,foreground:style.color,background:style.backgroundColor,painted:bg,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),disabled:el.disabled,focus:style.outlineStyle,focusWidth:style.outlineWidth}})
+ });
+ const dark=await sample();console.log('A11Y03 dark',JSON.stringify(dark));
+ const authored=await page.locator(`.page-canvas [data-node-id="${heading.id}"] .node-content`).evaluate(el=>({color:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor}));
+ for(const mode of ['light','system']){
+  await openPreferences(page);await page.locator('#workspaceColorMode').selectOption(mode);if(mode==='system')await page.emulateMedia({colorScheme:'light'});
+  // The actual owner sampled during the theme switch. Verify immediate colors,
+  // not just the eventual steady state, and forbid foreground/background interpolation.
+  const immediate=await sample();for(const item of immediate)assert.ok(item.ratio>=4.5,'immediate theme switch '+item.id);
+  assert.ok(await page.locator(candidates).evaluateAll(els=>els.every(el=>getComputedStyle(el).transitionProperty==='border-color, box-shadow')));
+  await page.locator('#closeWorkspaceAppearance').click();
+  await page.waitForFunction(()=>[...document.getAnimations()].every(animation=>animation.playState!=='running'||animation.effect?.getTiming().iterations===Infinity));
+  await page.mouse.move(0,0);const measured=await sample();console.log('A11Y03 '+mode,JSON.stringify(measured));
+  const sweep=await page.evaluate(()=>{
+   const parse=s=>s.match(/[\d.]+/g).map(Number),comp=(top,bottom)=>top.slice(0,3).map((v,i)=>v*(top[3]??1)+bottom[i]*(1-(top[3]??1))),lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+   const failures=[],unknown=[];let measured=0;
+   for(const el of document.querySelectorAll('.editor-app :is(button,input,select,textarea,summary):not(.page-canvas *)')){
+    const rect=el.getBoundingClientRect(),style=getComputedStyle(el),label=el.innerText?.trim()||el.getAttribute('aria-label')||el.id;
+    if(el.disabled||el.closest('[inert],[hidden]')||!label||style.visibility!=='visible'||rect.width<1||rect.height<1||rect.bottom<=0||rect.right<=0||rect.top>=innerHeight||rect.left>=innerWidth)continue;
+    const pointX=Math.min(innerWidth-1,Math.max(0,rect.x+rect.width/2)),pointY=Math.min(innerHeight-1,Math.max(0,rect.y+rect.height/2));if(!el.contains(document.elementFromPoint(pointX,pointY)))continue;
+    const chain=[];let cannot=false;
+    for(let p=el;p;p=p.parentElement){const css=getComputedStyle(p);if(css.backgroundImage!=='none'||Number(css.opacity)<1||css.filter!=='none'){cannot=true;break}chain.push(parse(css.backgroundColor));if(chain.at(-1).length===3)break}
+    if(cannot){unknown.push(label);continue}
+    const bg=chain.reverse().reduce((a,v)=>comp(v,a),[255,255,255]),fg=comp(parse(style.color),bg),a=lum(bg),b=lum(fg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);measured++;
+    if(ratio<4.5)failures.push({id:el.id,label,fg:style.color,bg,ratio});
+   }
+   return {measured,failures,unknown};
+  });console.log('A11Y03 sweep '+mode,JSON.stringify(sweep));assert.ok(sweep.measured>=30);assert.deepEqual(sweep.failures,[],'all measurable visible enabled chrome controls');
+
+  assert.equal(measured.length,8);
+  for(const [active,inactive] of [['inspectorTabDesign','inspectorTabContent'],['all','layout']])assert.notEqual(measured.find(x=>x.id===active).background,measured.find(x=>x.id===inactive).background,'selected state remains visibly distinct');
+  for(const item of measured){assert.equal(item.disabled,false,item.id);assert.ok(item.ratio>=4.5,`${mode} ${item.id} contrast ${item.ratio.toFixed(2)}:1 (${item.foreground} on ${item.painted})`);}
+  assert.deepEqual(await page.locator(`.page-canvas [data-node-id="${heading.id}"] .node-content`).evaluate(el=>({color:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor})),authored);
+  // Real pointer, then keyboard focus; never trigger Publish.
+  await page.locator('#publish').hover();await page.waitForFunction(()=>[...document.querySelector('#publish').getAnimations()].every(a=>a.playState!=='running'));
+  assert.ok((await sample()).find(x=>x.id==='publish').ratio>=4.5,'hover contrast');
+  await page.mouse.move(0,0);await page.keyboard.press('Tab');await page.locator('#publish').focus();
+  const focus=(await sample()).find(x=>x.id==='publish');assert.ok(focus.ratio>=4.5,'focused control contrast');
+  assert.equal(await page.locator('#publish').evaluate(el=>el.matches(':focus-visible')),true,'keyboard focus must be visible');
+  assert.notEqual(focus.focus,'none');assert.ok(parseFloat(focus.focusWidth)>=2);
+  // Isolated fixture only: check the real native disabled selector without dispatching a publication.
+  await page.locator('#publish').evaluate(el=>{el.disabled=true;el.blur()});
+  const disabled=(await sample()).find(x=>x.id==='publish');assert.equal(disabled.disabled,true);assert.ok(disabled.ratio>=4.5);assert.notEqual(disabled.background,measured.find(x=>x.id==='publish').background);
+  await page.locator('#publish').evaluate(el=>{el.disabled=false});
+
+ }
+ await page.emulateMedia({colorScheme:'dark'});await page.mouse.move(0,0);await page.locator('#publish').evaluate(el=>el.blur());
+ await page.waitForFunction(()=>[...document.getAnimations()].every(animation=>animation.playState!=='running'||animation.effect?.getTiming().iterations===Infinity));
+ const back=await sample();for(const item of back){const before=dark.find(x=>x.id===item.id);assert.equal(item.foreground,before.foreground);assert.equal(item.background,before.background)}
+ assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+});
+
+test('A11Y03 targeted light chrome stays readable at desktop and compact mobile widths',async t=>{
+ const doc=publishableDocument(),heading=Object.values(doc.pages[doc.activePageId].nodes).find(n=>n.type==='heading');
+ for(const width of [1280,390,320]){
+  const {page,context,writes,errors}=await openEditor(t,{width,height:900,initialDocument:doc,initialAppearance:{version:2,colorMode:'light'}});
+  await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready'&&!document.querySelector('#publish').disabled);
+  const contrast=locator=>locator.evaluate(el=>{const s=getComputedStyle(el),rgb=value=>value.match(/[\d.]+/g).slice(0,3).map(Number),lum=value=>rgb(value).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0),a=lum(s.color),b=lum(s.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)});
+  assert.equal(await page.locator('#publish').isVisible(),true);assert.ok(await contrast(page.locator('#publish'))>=4.5,'Publish '+width);
+  await page.locator(`.page-canvas [data-node-id="${heading.id}"]`).click();
+  if(!await page.locator('#inspectorTabDesign').isVisible())await page.locator('#openInspector').click();
+  await page.locator('#inspectorTabDesign').click();
+  for(const item of await page.locator('.inspector-tabs button,.inspector-category-nav button').all()){
+   assert.equal(await item.isVisible(),true);assert.ok(await contrast(item)>=4.5,await item.innerText()+' '+width);
+  }
+  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await context.close();
+ }
+});

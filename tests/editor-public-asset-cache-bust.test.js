@@ -56,7 +56,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the stylesheet referenced by the versioned link must include the palette-favorites UI');
   assert.match(css,/--tool-rail-width:\s*60px/,'the refreshed Editor CSS must use the compact desktop rail width');
   assert.match(css,/--tool-rail-hit-size:\s*48px/,'the compact desktop rail preserves accessible tool hit targets');
-  assert.match(html,/href="\/editor-v2\/workspace-color-mode\.css\?v=20261223-d06-aa-contrast-v1"/,
+  assert.match(html,/href="\/editor-v2\/workspace-color-mode\.css\?v=20261223-d06-aa-contrast-v1&a11y03-publish=v1"/,
     'the Editor requests the cache-busted light/dark/system appearance module');
   const colorModeCss=await readFile(resolve(root,'workspace-color-mode.css'),'utf8');
   assert.match(colorModeCss,/@media \(prefers-color-scheme: light\)/,

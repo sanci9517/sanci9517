@@ -4,9 +4,9 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**2026-12-29 — D-06:** [5 repairs live](evidence/editor-d06-five-owner-repair-batch-2026-12-29.md); [PRE06/WOFF2](evidence/editor-d06-woff2-implicit-root-2026-12-29.md); [PRE09 HTML](evidence/editor-d06-pre09-initial-document-2026-12-29.md). [QA-W15-01](evidence/editor-d06-w15-authored-schedule-surface-2026-12-29.md) listaszín/felület jelölt; OPEN.
+**2026-12-29 — D-06:** [5 repairs](evidence/editor-d06-five-owner-repair-batch-2026-12-29.md); [PRE06/WOFF2](evidence/editor-d06-woff2-implicit-root-2026-12-29.md); [PRE09](evidence/editor-d06-pre09-initial-document-2026-12-29.md); [W15 live](evidence/editor-d06-w15-authored-schedule-surface-2026-12-29.md); [A11Y03](evidence/editor-d06-a11y03-light-chrome-2026-12-29.md) OPEN.
 
-**2026-12-26 — Revisions:** Canvas/category split; browser 1/1, exact CI + Worker PASS. Manual/38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
+**2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 
 **2026-12-26 — Rive:** exact CI/deploy PASS; kézi próba halasztva. [Evidence](evidence/editor-d06-rive-runtime-2026-12-26.md). D-06 OPEN.
 **2026-12-27 — 38.9 X-ray vászonhatár:** belső overflow és vászonkeret-kilógás külön jelölése, teljes Editor 864/864; Worker source smoke és élő bájtegyezés PASS. [Evidence](evidence/editor-d06-canvas-boundary-diagnostics-2026-12-27.md). EDT-025, D-06 és Visual Editor OPEN.

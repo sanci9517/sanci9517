@@ -707,6 +707,10 @@ add_editor_scope(['EDT-019','EDT-034','EDT-038'],
 add_editor_scope(['EDT-044','EDT-010','WEB-013'],
     ['src/routes/admin/editor-preferences.ts','public/editor-v2/core/canvas-alignment-account.js','public/editor-v2/core/canvas-alignment.js','public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/editor-refresh.css'],
     ['tests/editor-preferences-route.test.js','public/editor-v2/tests/canvas-alignment.test.js','public/editor-v2/tests/canvas-alignment-account.test.js','tests/browser/editor-workspace-appearance.test.js'])
+# D-06 A11Y03 light/system-light chrome control contrast, release-gated.
+add_editor_scope(['EDT-036','EDT-044','QA-005'],
+    ['public/editor-v2/workspace-color-mode.css','public/editor-v2/index.html'],
+    ['tests/browser/editor-workspace-appearance.test.js','tests/editor-public-asset-cache-bust.test.js'])
 # D-06 W15 actual authored upcoming schedule text and painted surface.
 add_editor_scope(['EDT-020','EDT-034','QA-005'],
     ['public/editor-v2/core/schedule-presentation.js','public/editor-v2/schedule-preview.css','public/editor-v2/editor-refresh.css','public/assets/site.css','public/assets/page-renderer.js','public/editor-v2/app.js','public/editor-v2/index.html','public/visual-page.html'],

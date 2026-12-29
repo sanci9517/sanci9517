@@ -490,7 +490,7 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 
 **2026-12-29 / PRE-06:** modern saját root implicit alap- vagy explicit root/ős szín és öröklődő címsor szövegárnyék a Canvas/Visitor nézetben ugyanaz; explicit responsive érték nyer, történeti template fallback változatlan. Az összevetés ezt az örökölt szerzői megjelenést is méri; a geometriai egyezés nem teljes vizuális PASS. WOFF2 Windows üres/ismert MIME alias szűk normalizálás, változatlan szerver bináris/jogosultság kapu. [PRE06/RES013 követés](../evidence/editor-d06-woff2-implicit-root-2026-12-29.md). [D-06](../evidence/editor-d06-five-owner-repair-batch-2026-12-29.md).
 
-**2026-12-29 / QA-W15-01 (EDT-020/034, QA-005):** a tényleges Adásrend lista címei, meta és üres állapota a jóváhagyott explicit/örökölt breakpoint foregroundot használja, a Canvas szerzői háttér nem takarható fehér mintakártyával. Az alapértelmezett téma/saját vezérlők külön olvasható palettája, a dinamikus forrás, Save/Publish és draft határ megmarad. A normál cím/szöveg ellenőrzése a tényleges felületen ≥4.5:1 a megadott kontrasztos mintákban; tetszőleges szerzői színpárra nem állítunk automatikus AA-megfelelést. [Részletes bizonyíték](../evidence/editor-d06-w15-authored-schedule-surface-2026-12-29.md). Éles és új owner retest OPEN.
+**2026-12-29 / QA-W15-01 (EDT-020/034, QA-005):** a tényleges Adásrend lista címei, meta és üres állapota a jóváhagyott explicit/örökölt breakpoint foregroundot használja, a Canvas szerzői háttér nem takarható fehér mintakártyával. Az alapértelmezett téma/saját vezérlők külön olvasható palettája, a dinamikus forrás, Save/Publish és draft határ megmarad. A normál cím/szöveg ellenőrzése a tényleges felületen ≥4.5:1 a megadott kontrasztos mintákban; tetszőleges szerzői színpárra nem állítunk automatikus AA-megfelelést. [Részletes bizonyíték](../evidence/editor-d06-w15-authored-schedule-surface-2026-12-29.md). Exact 20e éles/forrás smoke és r16/r17 owner retest PASS, r18 semantic restore; teljes acceptance OPEN.
 
 ### 38.14 — Preview, saving, publishing, versioning és recovery
 
@@ -533,6 +533,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Role/permission checks server-side for editing, publishing, resource access and global changes.
 - Every destructive/global mutation has confirmation as needed, audit evidence and recovery path.
 - Accessibility/security findings are testable; no compliance claim without automated plus manual evidence.
+
+**2026-12-29 / A11Y03 (38.16, EDT-036/044, QA-005):** világos/system-light Editor Publikálás gomb saját jól olvasható normál, hover és disabled palettával, látható keyboard fókusz; Inspector fül és szűrő aktív/inaktív egyértelmű kontraszt, tematikus szöveg/háttér atomi váltás, sötét és szerzői Canvas megjelenés változatlan. ≥4.5:1 a mérhető látható engedélyezett vezérlők tesztelt készletére; a teljes WCAG és fizikai ellenőrzés OPEN. [Bizonyíték](../evidence/editor-d06-a11y03-light-chrome-2026-12-29.md).
 
 **2026-12-08 — D-06 / WEB-020 lokális Forms Inbox részfunkció:** státusz és keresés szerinti szűrés, lapozási kontextus, revízióhoz kötött csatolmányok, explicit site/account/session ellenőrzés és felülvizsgálati státusz CAS. Célzott SQLite/R2 és Chromium ellenőrzés; [bizonyíték](../evidence/editor-d-forms-followup-2026-12-08.md). A teljes Forms, WEB-020, D-block és Visual Editor OPEN / NOT CERTIFIED.
 
