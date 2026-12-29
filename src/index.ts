@@ -73,7 +73,7 @@ import { managedBotRegistrationRoute, MANAGED_REGISTRATION_ADMIN_PATH } from "./
 import { managedBotModeratorRoute, MANAGED_MODERATOR_ADMIN_PATH } from "./routes/admin/managed-bot-moderator";
 import { managedBotOperatorRoute } from "./routes/admin/managed-bot-operator";
 import { MANAGED_OPERATOR_CONNECT, MANAGED_OPERATOR_CALLBACK } from "./core/twitch-managed-bot-operator-oauth";
-import { sanciBrandEdition } from "./routes/public/sanci-brand";
+import { sanciBrandEdition, publishedSanciShellSnapshot } from "./routes/public/sanci-brand";
 import {adminPresentationRoute,presentationAccess} from "./routes/admin/presentation";
 import {publicPresentationRoute} from "./routes/public/presentation";
 import { adminLinkReportRoute } from "./routes/admin/link-report";
@@ -565,7 +565,7 @@ export default {
     if (pathname === "/admin-chatbot.html" || pathname === "/admin-chatbot") return new Response("Gone",{status:410});
     if (pathname === "/admin-community.html" || pathname === "/admin-community") return new Response("Gone",{status:410});
     const brandEdition=await sanciBrandEdition(request,env,siteId,preview,projection=>
-      publicPageHtml(request,env,projection.path,false,projection,siteId,projection.slug));
+      publicPageHtml(request,env,projection.path,false,projection,siteId,projection.slug,projection.snapshot));
     if(brandEdition)return brandEdition;
     // Legacy SANCI-only sections were consolidated into single-purpose pages.
     // Keep historical external links alive after reversible Editor archiving.
@@ -673,7 +673,7 @@ async function tenantAdminHtml(asset:Response,transform:(html:string)=>string):P
   return new Response(html,{status:asset.status,headers});
 }
 
-async function publicPageHtml(request: Request, env: Env, canonicalPath: string | null, noIndex = false, seo?: PublicPageSeo, siteId = getCanonicalSiteContext().siteId, canonicalPageSlug?:string): Promise<Response> {
+async function publicPageHtml(request: Request, env: Env, canonicalPath: string | null, noIndex = false, seo?: PublicPageSeo, siteId = getCanonicalSiteContext().siteId, canonicalPageSlug?:string, initialSnapshot?:Record<string,any>): Promise<Response> {
   const draft=isDraftPreviewRequested(new URL(request.url));
   const staticRequest=assetRequest("/visual-page.html",request),staticHeaders=new Headers(staticRequest.headers);
   // The dynamic shell cannot be conditionally validated against the byte hash
@@ -720,7 +720,27 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
       .replace(/<footer class="footer public-footer">[\s\S]*?<\/footer>/,
         '<footer class="footer"><div class="wrap footer-row"><span>© <span data-year></span> <span data-site-name></span></span></div></footer>');
   }
-  html = html.replace("</head>", `${headTags}${showSignature ? '<link rel="stylesheet" href="/assets/sanci-signature.css?v=1">' : ""}</head>`);
+  let initialTag="";
+  if(initialSnapshot&&canonicalPageSlug&&canonicalPath&&canonicalBrand&&!draft&&!noIndex&&request.method==="GET")try{
+    const [shell,presentation]=await Promise.all([
+      publishedSanciShellSnapshot(env,siteId),
+      publicPresentationRoute(new Request(new URL('/api/public/presentation',request.url)),env,siteId)
+    ]);
+    const data=(await presentation.json() as any)?.data;
+    if(shell&&presentation.ok&&data?.siteId===siteId&&data.status==='published'&&data.tokens&&
+       !Object.keys(shell.nodes).some(id=>Object.hasOwn(initialSnapshot.content.nodes,id))){
+      const json=JSON.stringify({...initialSnapshot,siteShell:shell,tokens:data.tokens}).replace(/[<>&\u2028\u2029]/g,character=>'\\u'+character.charCodeAt(0).toString(16).padStart(4,'0'));
+      if(new TextEncoder().encode(json).length<=2160000)initialTag='<script type="application/json" id="sanci-canonical-snapshot" data-route="'+escapeHtml(canonicalPath)+'">'+json+'</script>';
+    }
+  }catch{/* Existing validated dynamic route remains available without the optional initial projection. */}
+  // Start loading the same deferred module as soon as the validated snapshot
+  // is parsed. Do not render-block: the terminal recovery screen must paint
+  // even when a module fetch never finishes.
+  if(initialTag){
+    const modules=[...html.matchAll(/<script type="module" src="(\/assets\/page-renderer\.js\?[^"]+)"><\/script>/g)];
+    if(modules.length===1)initialTag+='<link rel="modulepreload" href="'+modules[0][1]+'">';
+  }
+  html = html.replace("</head>", `${headTags}${initialTag}${showSignature ? '<link rel="stylesheet" href="/assets/sanci-signature.css?v=1">' : ""}</head>`);
   const headers = new Headers(asset.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");

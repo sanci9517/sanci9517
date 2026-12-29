@@ -31,7 +31,7 @@ function pickPublicFields(value:unknown,keys:readonly string[]):Record<string,un
  const record=value as Record<string,unknown>;
  return Object.fromEntries(keys.filter(key=>Object.hasOwn(record,key)).map(key=>[key,record[key]]));
 }
-function projectPublicPage(content:Record<string,any>):Record<string,any>{
+export function projectPublicPage(content:Record<string,any>):Record<string,any>{
  const page=pickPublicFields(content,PAGE_PUBLIC_KEYS) as Record<string,any>;
  const metadata=pickPublicFields(content.metadata,PAGE_METADATA_PUBLIC_KEYS);
  if(Object.hasOwn(metadata,'openGraph'))metadata.openGraph=pickPublicFields(metadata.openGraph,['title','description']);

@@ -156,6 +156,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 - Vászon overlay és editor selection decoration nem kerülhet a public renderer outputjába.
 - Canvas render és selection hit-testing ne a DOM-ot tegye source of truth-szá; a canonical Page Model a mérvadó.
 
+**2026-12-29 / UI-07:** a valós 150% és 200% zoomnál mért 1013×421 / 760×315 CSS viewportban a tényleges szerkesztési vászon is elérhető és görgethető legyen, nem csak az eszközgombok. Kompakt keret, megőrzött mobilérintési célméret és külön owner fizikai retest. [D-06 részblokk](../evidence/editor-d06-five-owner-repair-batch-2026-12-29.md).
+
 ### 38.3.A — Visual Editor egységes adaptív UI-dizájn döntés (2026-10-22; SPEC, nem implementált)
 
 **Választott irány:** Figma-szerű ikoncentrikus eszköz- és Layers kezelés + Webflow-szerű logikusan csoportosított tulajdonságpanel + Framer-szerű letisztult, vászonközpontú és responsive munkatér. Saját koherens komponens-, ikon-, spacing-, szín- és tipográfiai rendszer; nem három külön UI másolata. A meglévő aktív editorfejlesztési cursor és Save ≠ Publish kapuk változatlanok.
@@ -263,6 +265,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-05 — Professzionális Canvas/Inspector munkafolyamat (EDT-001–014/021/024/037/044): OPEN.** Rétegkereső, csoportos kiválasztás/láthatóság/lock, atomi szerkesztés a meglévő parancsok része. Következő acceptance-egységek: több elem méretarányos átméretezése/forgatása, marquee selection modifierrel, grid/flex drag cél üres és tördelődő rácsban, snapping azonos távolságokhoz és baseline-hoz, izoláció + visszatérés stabil kijelöléssel, alacsony zoomnál billentyűzetes edit, X-ray box-model/stacking/overflow, selection-aware context toolbar, gyors property scrub és vegyes értékek visszajelzése. Design Check oldalszintű olvasási audit és elemenkénti ugrás: ténylegesen hibás horgony, hiányzó név/alt, címsor-hierarchia, ismert rejtettség, mérhető overflow; bizonytalan háttér/kontraszt vagy nem elérhető DOM esetén csak vizsgálandó, nem hamis PASS. Audit nem írhat Page Modelt és nem helyettesít WCAG- vagy publish-ellenőrzést. Automatikus javítás csak preview/diff + Undo mellett. Billentyűzet, érintés, IME, lock, undo és nem publikált designer overlay kötelező.
 **Új ellenőrzött részforrás:** [aktuális oldal olvasási Design Check](../evidence/editor-design-audit-2026-12-05.md); a teljes DOM- és site-wide audit OPEN.
+
+**2026-12-25 — EDT-037 keyboard group move:** 320/390/1366 px Chromium; Layer-fából két elem kijelölése, bejelentés, közös 1 CSS px mozgatás, fókusz és atomikus Undo/Redo; nincs mentés/publikálás. Teszt 6/6, tervkapu 22/22, traceability 396 PASS. Teszt/evidence/fingerprint only; új CI vagy Worker-check nem futott. [Evidence](../evidence/editor-d06-keyboard-multiselect-move-2026-12-25.json). EDT-037, D-06 és Editor OPEN / NOT CERTIFIED.
 
 ### 38.4 — Oldalmodell, Layers és struktúra
 
@@ -484,6 +488,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 
 **2026-12-05 — Média/profi asset workflow (RES, EDT-018/022/034): OPEN.** Media picker és asset scope kiegészítése: több kép srcset/art direction, képkivágás/fókuszpont és poster/thumbnail, avatar/logo/icon, SVG/animált asset engedélyezett fajta és biztonságos dekódolás, saját betű és licence, captions/transcript, alt/decorative egyértelműség. Média-usage minden draft/published/template/library reference, csere hatáslista, tiltott törlés/archiválás, hiányzó/privát asset fallback és publish gate. Kép/asset optimalizálás cache, lazy load, no layout shift, limitelt animáció, no új billable transform service. Save nem publikál vagy töröl assetet.
 
+**2026-12-29 / PRE-06:** explicit saját root/ős szín és öröklődő címsor szövegárnyék a Canvas/Visitor nézetben ugyanaz; explicit responsive érték nyer, történeti template fallback változatlan. Az összevetés ezt az örökölt szerzői megjelenést is méri; a geometriai egyezés nem teljes vizuális PASS. [D-06](../evidence/editor-d06-five-owner-repair-batch-2026-12-29.md).
+
 ### 38.14 — Preview, saving, publishing, versioning és recovery
 
 - Explicit saved/dirty/saving/saved/error/offline/conflict state; no decorative save indicators.
@@ -498,6 +504,10 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Save, preview, publish, revision and rollback use existing canonical persistence/command contracts, not separate Editor-specific persistence.
 
 **2026-12-05 — Kiadási workflow és vizuális összehasonlítás (EDT-035/036/042, WEB-011): OPEN.** Page-szintű draft/published/revision side-by-side és overlay eltérési lista content/layout/responsive/style/interaction/motion/forrás alapján; explicit revert draftba, conflict-safe Save, publish rollback és használati/függőségi előellenőrzés. Alkalmazott sablon/reusable revision és detached copy külön; autosave recovery, session/rossz hálózat, cross-tab/revision conflict, médiareferencia és form revision szinkron. Minden előnézet draft/protected/noindex, nincs provider mutation, auth/checkout/booking/analytics event. Többoldalas Publish a meglévő domain és jogosultsági cap után; sem automatikus publikáció, sem csendes adattörlés. A tesztelt és éles forrás bizonyíték mellett a teljes CI, böngésző és későbbi konszolidált kézi acceptance külön.
+
+**2026-12-29 — 77.44.7.D, D-06/PRE-09 és EDT-034/040 célzott részpróba:** kanonikus publikus saját oldal navigációjánál csak a validált, publikált, azonos tenant modell/keret jelenhet meg, az adásrend külön forrása nem tarthatja rejtve a teljes keretet. A draft/preview/Save≠Publish, fixed fallback és hozzáférési szerződés változatlan. Az első tartalmas képkocka, terminal recovery és owner fizikai Back/Forward külön bizonyíték. A teljes Editor–public vizuális azonosság és két-fiókos/fizikai acceptance OPEN; a tulajdonosi UI-05 selector eltérés külön javítási pont. [Bizonyíték](../evidence/editor-d06-pre09-canonical-first-paint-2026-12-29.md).
+
+**2026-12-29 / UI-05, SAVE-06/08 és Gallery/Carousel preview:** elutasított dirty oldalváltásnál a native picker is az aktív oldalt mutassa, késői böngészőválasz nem írhat felül újabb választást; tényleges két-tab conflict és r30 visszaállítás külön tulajdonosi evidence. A mentett, hitelesített saját draft UUID asset nagyítása megengedett a külön kötött előnézetben, publikus/idegen/nyers privát út nem; mouse/keyboard/fókusz-visszaállítás, no Save/Publish. [D-06 pontos bizonyíték](../evidence/editor-d06-five-owner-repair-batch-2026-12-29.md). Teljes acceptance OPEN.
 
 ### 38.15 — SEO, social preview, discoverability és public quality
 

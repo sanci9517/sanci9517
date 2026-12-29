@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {measureStructureOverflow,measureCanvasBoundaryOverflow,findStructureGapBands,compareRenderedNodeGeometry,hasExplicitParityStyle,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS} from '../core/structure-diagnostics.js';
+import {measureStructureOverflow,measureCanvasBoundaryOverflow,findStructureGapBands,compareRenderedNodeGeometry,hasExplicitParityStyle,hasAuthoredParityStyle,authoredHeadingUsesInheritedPresentation,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS} from '../core/structure-diagnostics.js';
 import {listProperties} from '../core/property-registry.js';
 
 test('measures horizontal and vertical overflow independently with a one pixel tolerance',()=>{
@@ -137,4 +137,22 @@ test('public parity fails closed for ambiguous, malformed, or oversized DOM snap
   const oversizedStyle=parityStyle();oversizedStyle.fontSize='x'.repeat(97);
   assert.equal(compareRenderedNodeGeometry([parityNode('a')],[parityNode('a',0,0,20,20,'block','relative',oversizedStyle)]).reason,'invalid-node-measurement');
   assert.equal(compareRenderedNodeGeometry([parityNode('a')],[parityNode('a',0,0,20,20,'grid')],{tolerance:Infinity}).geometry.length,1,'non-finite tolerance falls back to one CSS pixel');
+});
+
+
+test('authored heading inheritance is compared only inside the exact versioned root',()=>{
+ const root={id:'root',type:'root',metadata:{editorRootVersion:1},style:{color:'#182335'}};
+ const parent={id:'parent',type:'section',parentId:'root',style:{color:'#224466'}};
+ const heading={id:'heading',type:'heading',parentId:'parent',responsive:{mobile:{color:'#aa0033'}}};
+ const page={rootId:'root',nodes:{root,parent,heading}};
+ assert.equal(authoredHeadingUsesInheritedPresentation(page,heading,'desktop'),true);
+ assert.equal(hasAuthoredParityStyle(page,heading,'color','desktop'),true);assert.equal(hasAuthoredParityStyle(page,heading,'textShadow','desktop'),true);
+ assert.equal(hasAuthoredParityStyle(page,heading,'fontFamily','desktop'),false);
+ assert.equal(hasAuthoredParityStyle(page,heading,'color','mobile'),true);
+ assert.equal(authoredHeadingUsesInheritedPresentation({...page,nodes:{...page.nodes,root:{...root,metadata:{}}}},heading),false,'legacy branded template unchanged');
+ assert.equal(authoredHeadingUsesInheritedPresentation({...page,nodes:{...page.nodes,parent:{...parent,parentId:'parent'}}},heading),false,'inherited policy requires the actual root, not cycle');
+ const mobileRoot={...root,style:{},responsive:{mobile:{color:'#182335'}}};
+ const mobilePage={...page,nodes:{...page.nodes,root:mobileRoot,parent:{...parent,style:{}}}};
+ assert.equal(authoredHeadingUsesInheritedPresentation(mobilePage,heading,'desktop'),false);
+ assert.equal(authoredHeadingUsesInheritedPresentation(mobilePage,heading,'mobile'),true);
 });

@@ -150,6 +150,41 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   await zoomEquivalent.locator('#openInspector').click();
   await zoomEquivalent.waitForFunction(()=>!document.querySelector('#rightDock')?.classList.contains('closed'));
   await assertZoomEquivalentNoOverflow('Inspector open');
+  // Owner-observed native Chrome 150% and 200% CSS viewports: the old
+  // multi-row toolbar plus fixed mobile actions could move the entire canvas
+  // below the visible window, even in Canvas focus mode.
+  for(const viewport of [{width:1013,height:421},{width:760,height:315}]){
+    await zoomEquivalent.setViewportSize(viewport);
+    if(!await zoomEquivalent.locator('.workspace').evaluate(el=>el.classList.contains('canvas-focus')))await zoomEquivalent.locator('#mobileCanvasFocus').click();
+    await zoomEquivalent.waitForFunction(()=>document.querySelector('.workspace').classList.contains('canvas-focus'));
+    const geometry=await zoomEquivalent.evaluate(()=>{const canvas=document.querySelector('#canvas'),r=canvas.getBoundingClientRect(),bar=document.querySelector('.mobile-bottom-bar').getBoundingClientRect();const visibleBottom=Math.min(r.bottom,bar.top,innerHeight),visibleHeight=Math.max(0,visibleBottom-Math.max(0,r.top));const hit=document.elementFromPoint(Math.min(innerWidth-1,r.left+24),Math.max(0,r.top)+Math.min(visibleHeight/2,24));return {headerHeight:document.querySelector('.topbar').getBoundingClientRect().height,toolbarHeight:document.querySelector('.canvas-toolbar').getBoundingClientRect().height,breadcrumbHeight:document.querySelector('.selection-breadcrumb').getBoundingClientRect().height,canvasTop:r.top,canvasBottom:r.bottom,barTop:bar.top,visibleHeight,canvasHit:!!hit&&canvas.contains(hit),scrollable:canvas.scrollHeight>canvas.clientHeight,overflow:document.documentElement.scrollWidth>innerWidth}});
+    assert.ok(geometry.visibleHeight>=96&&geometry.canvasHit&&geometry.scrollable&&!geometry.overflow,`the actual loaded editing canvas remains usable at ${viewport.width}×${viewport.height}: ${JSON.stringify(geometry)}`);
+    t.diagnostic(`${viewport.width}×${viewport.height}: ${JSON.stringify(geometry)}`);
+    for(const id of ['save','publish','openInspector','editorMenu','pageSelect','mobileUndo','mobileRedo','mobileCanvasFocus','mobileFit','mobileZoomOut','mobileZoomIn','mobilePreview']){
+      const target=zoomEquivalent.locator('#'+id);assert.ok(await target.isVisible(),`${id} kept at ${viewport.width}×${viewport.height}`);
+      assert.equal(await target.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=innerHeight+1&&el.contains(hit)}),true,`${id} reachable at ${viewport.width}×${viewport.height}`);
+    }
+    for(const id of ['selectTool','panTool','structureModeToggle','openPublicParity','canvasAlignmentMenu','canvasMode']){
+      const target=zoomEquivalent.locator('#'+id);await target.scrollIntoViewIfNeeded();
+      assert.equal(await target.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=innerHeight+1&&el.contains(hit)}),true,`${id} remains reachable in the compact toolbar at ${viewport.width}×${viewport.height}`);
+    }
+    // Scrollable toolbar popovers and overflow actions must remain usable,
+    // not merely visible as inert toolbar labels.
+    await zoomEquivalent.locator('#canvasMode').click();
+    const widthField=zoomEquivalent.locator('#canvasWidth');await widthField.scrollIntoViewIfNeeded();
+    assert.equal(await widthField.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=document.querySelector('.mobile-bottom-bar').getBoundingClientRect().top+1&&el.contains(hit)}),true,'viewport controls are usable in the short popup');
+    await widthField.focus();await zoomEquivalent.keyboard.press('Escape');
+    await zoomEquivalent.locator('#canvasAlignmentMenu').scrollIntoViewIfNeeded();await zoomEquivalent.locator('#canvasAlignmentMenu').click();
+    const grid=zoomEquivalent.locator('#canvasGridToggle');await grid.scrollIntoViewIfNeeded();
+    assert.equal(await grid.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=document.querySelector('.mobile-bottom-bar').getBoundingClientRect().top+1&&el.contains(hit)}),true,'alignment popup is usable');
+    await zoomEquivalent.locator('#canvasAlignmentMenu').click();
+    await zoomEquivalent.locator('.more-actions > summary').click();
+    const lastAction=zoomEquivalent.locator('#openWorkspaceAppearance');await lastAction.scrollIntoViewIfNeeded();
+    assert.equal(await lastAction.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=document.querySelector('.mobile-bottom-bar').getBoundingClientRect().top+1&&el.contains(hit)}),true,'overflow menu remains scrollable to its final action');
+    await zoomEquivalent.locator('.more-actions > summary').click();
+    const canvas=zoomEquivalent.locator('#canvas');await canvas.focus();assert.equal(await canvas.evaluate(el=>document.activeElement===el),true);
+    await canvas.evaluate(el=>el.scrollTop=100);assert.ok(await canvas.evaluate(el=>el.scrollTop>0),'canvas itself remains scrollable');
+  }
   await zoomEquivalent.close();
   assert.deepEqual(posts,[],'panel/keyboard operations must never save or mutate the model');
   assert.deepEqual(errors,[]);

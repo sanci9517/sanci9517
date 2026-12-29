@@ -525,13 +525,22 @@ function nativePointerPressRegistry(document){
 // Gallery/Carousel container. A responsive redraw, page change or Editor
 // selection cannot leave an obsolete modal operating on another node.
 const openImageLightboxes=new WeakMap();
-function openAuthoredImageLightbox(root,zoom,{editorCanvas=false}={}){
+function openAuthoredImageLightbox(root,zoom,{editorCanvas=false,privateDraftMedia=false}={}){
   const document=root.ownerDocument,view=document?.defaultView;
   const container=zoom?.closest?.('.creator-gallery,.creator-carousel');
   if(!document?.body||!container||!root.contains(container)||!container.contains(zoom)||zoom.disabled)return false;
   const existing=openImageLightboxes.get(document);
   if(existing?.open&&existing.isConnected)return false;
-  const sourceFor=button=>editorCanvas?safeSrc(button.dataset.lightboxSrc):safePublishedMediaUrl(button.dataset.lightboxSrc);
+  const sourceFor=button=>{
+    const source=button.dataset.lightboxSrc;
+    if(editorCanvas)return safeSrc(source);
+    // Only the Worker-bound saved draft renderer can opt into this exact
+    // same-origin library UUID route. Raw, absolute, encoded, other admin
+    // paths or a public DOM-injected URL never receive private media access.
+    const prefix='/api/admin/media?id=';
+    if(privateDraftMedia===true&&typeof source==='string'&&source.startsWith(prefix)&&MEDIA_ASSET_ID.test(source.slice(prefix.length)))return safeSrc(source);
+    return safePublishedMediaUrl(source);
+  };
   const choices=[...container.querySelectorAll(':scope > figure > .creator-image-zoom[data-lightbox-src]')]
     .filter(button=>!button.disabled&&button.closest('.creator-gallery,.creator-carousel')===container&&Boolean(sourceFor(button)))
     .slice(0,40).map(button=>({button,src:sourceFor(button),alt:button.dataset.lightboxAlt||'',caption:button.dataset.lightboxCaption||''}));
@@ -612,7 +621,7 @@ function openAuthoredImageLightbox(root,zoom,{editorCanvas=false}={}){
   return true;
 }
 
-export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
+export function initContentInteractions(root,{refresh=false,reconcile=null,privateDraftMedia=false}={}){
   activateCreatorWidgets(root);
   activateCatalogFilters(root);
   activateTableSorting(root);
@@ -1128,7 +1137,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     const tooltip=event.target?.closest?.('.creator-tooltip');
     if(tooltip&&root.contains(tooltip)&&(!event.relatedTarget||!tooltip.contains(event.relatedTarget)))scheduleTooltipPosition(tooltip);
   });
-  root.addEventListener('click',event=>{const selectedTab=event.target.closest('.creator-tabs [role="tab"]');if(selectedTab&&root.contains(selectedTab)){const target=selectedTab.closest('[data-page-node-id]');if(target)cancelTimer(target.dataset.pageNodeId)}const actionSource=event.target.closest('[data-page-action]'),actionEvent=actionSource?.dataset?.pageActionEvent;if(actionSource&&root.contains(actionSource)&&(actionEvent==='click'||actionEvent==='hover')&&runPageAction(actionSource))event.preventDefault();const zoom=event.target.closest('.creator-image-zoom[data-lightbox-src]');if(zoom&&root.contains(zoom))openAuthoredImageLightbox(root,zoom,{editorCanvas});const tab=event.target.closest('.creator-tabs [role="tab"]');if(tab&&root.contains(tab))activate(tab);const step=event.target.closest('[data-carousel-step]');if(step&&root.contains(step)&&step.getAttribute('aria-disabled')!=='true'){const track=step.parentElement.previousElementSibling;if(track?.matches('.creator-carousel'))scrollCarousel(track,carouselPosition(track,carouselFigures(track))+Number(step.dataset.carouselStep))}});
+  root.addEventListener('click',event=>{const selectedTab=event.target.closest('.creator-tabs [role="tab"]');if(selectedTab&&root.contains(selectedTab)){const target=selectedTab.closest('[data-page-node-id]');if(target)cancelTimer(target.dataset.pageNodeId)}const actionSource=event.target.closest('[data-page-action]'),actionEvent=actionSource?.dataset?.pageActionEvent;if(actionSource&&root.contains(actionSource)&&(actionEvent==='click'||actionEvent==='hover')&&runPageAction(actionSource))event.preventDefault();const zoom=event.target.closest('.creator-image-zoom[data-lightbox-src]');if(zoom&&root.contains(zoom))openAuthoredImageLightbox(root,zoom,{editorCanvas,privateDraftMedia});const tab=event.target.closest('.creator-tabs [role="tab"]');if(tab&&root.contains(tab))activate(tab);const step=event.target.closest('[data-carousel-step]');if(step&&root.contains(step)&&step.getAttribute('aria-disabled')!=='true'){const track=step.parentElement.previousElementSibling;if(track?.matches('.creator-carousel'))scrollCarousel(track,carouselPosition(track,carouselFigures(track))+Number(step.dataset.carouselStep))}});
   // The carousel region is intentionally keyboard-focusable. Arrow keys and
   // Home/End must operate the same viewport used by its visible buttons;
   // do not hijack keys while a nested image/lightbox button is focused.

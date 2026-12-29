@@ -4,12 +4,13 @@ import { validatePublishDocument } from "../../core/editor-validation";
 import { validatePublicSanciShell } from "../../../public/editor-v2/core/sanci-site-shell.js";
 import { SANCI_BRAND_ROUTES, SANCI_SITE_SHELL_SLUG, sanciRouteForPath, sanciRouteForSlug, sanciPageRoute, isSanciSiteShell,
  type SanciBrandRoute } from "../../../public/editor-v2/core/sanci-brand-routes.js";
+import { projectPublicPage } from "./pages";
 import type { Env } from "../../types/env";
 
 // One canonical route manifest shared with the Editor. Published opt-in is
 // separately gated; the existing static edition remains the fail-safe.
 export const SANCI_BRAND_PATHS=Object.freeze(SANCI_BRAND_ROUTES.map(route=>route.path));
-export type PublishedSanciRoute=Readonly<{slug:string;path:string;title:string;description:string}>;
+export type PublishedSanciRoute=Readonly<{slug:string;path:string;title:string;description:string; snapshot?:Record<string,any>}>;
 type PublishedRow={id:string;published_slug:string;published_title:string|null;published_description:string|null;published_content_json:string|null};
 
 /** One indexed, published-only SELECT. The DB owns the site identity and
@@ -34,13 +35,14 @@ async function readPublishedOptIn(env:Env,siteId:string,slug:string){
   return {row,page};
  }catch{return null;}
 }
-export async function publishedSanciRoute(env:Env,siteId:string,route:SanciBrandRoute):Promise<PublishedSanciRoute|null>{
+export async function publishedSanciRoute(env:Env,siteId:string,route:SanciBrandRoute,includeSnapshot=false):Promise<PublishedSanciRoute|null>{
  if(siteId!==DEFAULT_SITE_ID||sanciRouteForSlug(route.slug)!==route)return null;
  const result=await readPublishedOptIn(env,siteId,route.slug);
  if(!result||sanciPageRoute(result.page,siteId)!==route)return null;
  const row=result.row;
  return {slug:route.slug,path:route.path,title:typeof row.published_title==="string"?row.published_title.slice(0,160):"",
-  description:typeof row.published_description==="string"?row.published_description.slice(0,500):""};
+  description:typeof row.published_description==="string"?row.published_description.slice(0,500):"",
+  ...(includeSnapshot?{snapshot:{id:row.id,slug:route.slug,title:row.published_title??"",description:row.published_description??"",content:{...projectPublicPage(result.page),type:"sanci-document"}}}:{})};
 }
 /** Exactly one public shell projection reused by native and fixed routes. */
 export async function publishedSanciShellSnapshot(env:Env,siteId:string):Promise<Record<string,any>|null>{
@@ -146,7 +148,7 @@ export async function sanciBrandEdition(request:Request,env:Env,siteId:string,pr
  if(retiredVideoDirectory)return redirect("/twitch/");
  if(url.pathname!==path)return redirect(path+url.search);
  if(route&&renderPublished){
-  const projection=await publishedSanciRoute(env,siteId,route);
+  const projection=await publishedSanciRoute(env,siteId,route,true);
   if(projection)try{
    const rendered=await renderPublished(projection);
    if(rendered.ok){

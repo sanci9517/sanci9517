@@ -40,7 +40,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1&d06-calendar-color=v1&d06-schedule-font=v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1&d06-calendar-color=v1&d06-schedule-font=v1&ui07-short=v1"/,
     'the deployed HTML must request the current X-ray stacking-label and visitor-comparison stylesheet');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -371,7 +371,7 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  const authoredContentVersion='20261224-d06-icon-media-v1';
  assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1');
  for(const source of [templates,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1');
- assert.equal(cacheKeyFor(renderer,'authored-content.js'),authoredContentVersion+'&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1');
+ assert.equal(cacheKeyFor(renderer,'authored-content.js'),authoredContentVersion+'&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&private-lightbox=v1');
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
  assert.ok(worker.includes('page-renderer.js?v=20261226-rive-v1'));assert.match(worker,/page-renderer\.js\?v=[^"']+&twitch-adaptive=v7/);
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));

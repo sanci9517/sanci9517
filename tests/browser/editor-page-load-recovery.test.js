@@ -94,6 +94,25 @@ test('failed page selection restores the active page and draft, then retries wit
   await editor.waitForFunction(()=>document.querySelector('#pageSelect')?.value==='page-a');
   assert.equal(await textField.inputValue(),'A nem mentett helyi piszkozata');
   assert.equal(requests.filter(request=>request.id===pageB.id).length,0,'cancel does not load the target');
+  // Native keyboard selection dispatches a trusted change and may finish its
+  // selected-value update after the confirm callback. Exercise that path, not
+  // just Playwright's synthetic selectOption helper.
+  cancelNextConfirm=true;
+  // Deterministically model the Windows native picker late value commit:
+  // dispatch only through the trusted keyboard action, and reassert the
+  // selected option in the next task after the synchronous confirm returns.
+  await editor.locator('#pageSelect').evaluate(select=>select.addEventListener('change',()=>{const attempted=select.value;setTimeout(()=>{select.value=attempted},0)},{capture:true,once:true}));
+  await editor.locator('#pageSelect').focus();await editor.keyboard.press('ArrowDown');
+  await editor.evaluate(()=>new Promise(resolve=>setTimeout(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)),0)));
+  assert.equal(await editor.locator('#pageSelect').inputValue(),pageA.id,'native cancelled selection remains on active page after browser commit');
+  assert.equal(requests.filter(request=>request.id===pageB.id).length,0,'native cancel must not load the target');
+  assert.equal(await textField.inputValue(),'A nem mentett helyi piszkozata');
+  await editor.locator('#undo').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve');
+  assert.equal(await editor.locator('#pageSelect').inputValue(),pageA.id,'Undo must not keep the cancelled page selected');
+  await editor.locator('#redo').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('Nem mentett'));
+  assert.equal(await editor.locator('#pageSelect').inputValue(),pageA.id);assert.equal(await textField.inputValue(),'A nem mentett helyi piszkozata');
   await editor.locator('#pageSelect').selectOption(pageB.id);
   await assertActiveDraft('network');
   await editor.locator('#pageSelect').selectOption(pageB.id);
@@ -137,7 +156,7 @@ test('failed page selection restores the active page and draft, then retries wit
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageC.id).length,2);
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageD.id).length,1);
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'out-of-order page recovery never performs implicit Save or Publish');
-  assert.deepEqual(dialogs,['confirm:dismiss','confirm','alert','confirm','alert','confirm','confirm','confirm:dismiss','confirm']);
+  assert.deepEqual(dialogs,['confirm:dismiss','confirm:dismiss','confirm','alert','confirm','alert','confirm','confirm','confirm:dismiss','confirm']);
   assert.deepEqual(errors,[]);
 
   // A mobile multi-selection is scoped to the page whose nodes it contains.

@@ -470,6 +470,25 @@ EXACT_TESTS.setdefault('DEV-001',[]).append('tests/twitch-managed-bot-cost-worke
 # Shared Twitch chat transport regression coverage.
 EXACT_TESTS['INT-011'] += ['tests/twitch-chat-transport-hardening.test.mjs']
 
+# 2026-12-29 D06 exact owner-reproduced local repairs, separate evidence.
+add_editor_scope(['EDT-027','EDT-028','EDT-029','EDT-030','EDT-042'],
+    ['public/editor-v2/app.js','public/editor-v2/index.html'],
+    ['tests/browser/editor-page-load-recovery.test.js','tests/browser/editor-save-recovery.test.js','tests/browser/editor-layer-rename-draft.test.js'])
+add_editor_scope(['EDT-007','EDT-025','EDT-035','EDT-036'],
+    ['public/editor-v2/editor-refresh.css','public/editor-v2/index.html'],
+    ['tests/browser/editor-mobile-workspace-focus.test.js','tests/browser/editor-layout.test.js'])
+add_editor_scope(['EDT-018','EDT-032','EDT-034','RES-001','RES-002','RES-003'],
+    ['public/editor-v2/core/authored-content.js','public/assets/page-renderer.js','public/visual-page.html'],
+    ['tests/browser/editor-draft-preview-binding.test.js','tests/browser/editor-gallery-crop-parity.test.js'])
+add_editor_scope(['EDT-017','EDT-021','EDT-025','EDT-034'],
+    ['public/editor-v2/core/structure-diagnostics.js','public/assets/page-renderer.js','public/editor-v2/app.js'],
+    ['tests/browser/editor-public-parity-compare.test.js','tests/browser/editor-root-style.test.js','public/editor-v2/tests/structure-diagnostics.test.js'])
+
+# 2026-12-29 D06 PRE-09 canonical published initial projection and recovery.
+add_editor_scope(['EDT-034','EDT-040','EDT-042'],
+    ['src/routes/public/sanci-brand.ts','src/routes/public/pages.ts','src/index.ts','public/visual-page.html','public/assets/page-renderer.js','public/assets/page-hydration-watchdog.js'],
+    ['tests/sanci-canonical-routes.test.js','tests/browser/sanci-route-arrival.test.mjs','tests/browser/editor-public-parity.test.js','tests/browser/editor-draft-preview-binding.test.js'])
+
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/motion-keyframes.css','public/editor-v2/core/state-styles.js','src/core/editor-validation.ts'],

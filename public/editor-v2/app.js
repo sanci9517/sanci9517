@@ -37,7 +37,7 @@ import {textRevealPlan,playTextReveal} from './core/text-reveal.js?v=20261222-re
 import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261209-editor-qa-round2-v1&yts=L';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
-import {measureStructureOverflow,measureCanvasBoundaryOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS,hasExplicitParityStyle,parityComputedValue,validParityContentWidth} from './core/structure-diagnostics.js?v=20261227-editor-d06-canvas-boundary-v1&d06-manual-repair=v1';
+import {measureStructureOverflow,measureCanvasBoundaryOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS,hasAuthoredParityStyle,parityComputedValue,validParityContentWidth} from './core/structure-diagnostics.js?v=20261227-editor-d06-canvas-boundary-v1&d06-manual-repair=v1&inherited-heading=v1';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
@@ -5794,7 +5794,7 @@ function readParityNodes(scope,rootId,scale=1){
   const technicalHeadingPosition=scope.dataset.publicGeometry==='ordinary'&&scope.dataset.publicNarrow!=='1'&&(element.dataset.publicLegacyHeading==='1'||page()?.nodes?.[id]?.type==='text'||(!element.classList.contains('richtext-empty')&&element.querySelector(':scope > .richtext-content:not(.richtext-inline-surface)')))&&!element.classList.contains('managed-layout')&&!element.style.position&&style.position==='relative';
   const authoredNode=page()?.nodes?.[id],device=state?.viewport?.device||'desktop';
   const surface=element.querySelector(':scope > .plain-text-content-surface');const surfaceStyle=surface?getComputedStyle(surface):null;
-  const computed={};for(const key of PUBLIC_PARITY_STYLE_KEYS)computed[key]=PUBLIC_PARITY_AUTHORED_STYLE_KEYS.includes(key)&&!hasExplicitParityStyle(authoredNode,key,device)?'':parityComputedValue(style,key,surfaceStyle);
+  const computed={};for(const key of PUBLIC_PARITY_STYLE_KEYS)computed[key]=PUBLIC_PARITY_AUTHORED_STYLE_KEYS.includes(key)&&!hasAuthoredParityStyle(page(),authoredNode,key,device)?'':parityComputedValue(style,key,surfaceStyle);
   nodes.push({id,rect:{left:(rect.left-origin.left)/scale,top:(rect.top-origin.top)/scale,width:rect.width/scale,height:rect.height/scale},display:style.display,position:technicalHeadingPosition?'static':style.position,style:computed});
  }
  return nodes;
@@ -5952,7 +5952,20 @@ document.addEventListener('DOMContentLoaded',()=>{
  initializePageStartDialog();initializeSaveTemplateDialog();$('#newPage').onclick=()=>createNew().catch(showError);$('#newPagePanel').onclick=()=>createNew().catch(showError);
  $('#pageFilterQuery')?.addEventListener('input',renderPageList);$('#pageFilterStatus')?.addEventListener('change',renderPageList);
  $('#pageFilterClear')?.addEventListener('click',()=>{$('#pageFilterQuery').value='';$('#pageFilterStatus').value='all';renderPageList();$('#pageFilterQuery').focus()});
- $('#pageSelect').onchange=e=>loadPage(e.target.value).catch(error=>{renderPageList();render();showError(error)});
+ let pageSelectIntent=0;
+ $('#pageSelect').onchange=event=>{
+  const select=event.currentTarget,requested=select.value,intent=++pageSelectIntent;
+  // Native select commits can unwind after the synchronous confirm dialog.
+  // Reassert the retained document after that task, but never override a newer
+  // picker choice, sidebar load, or changed active document.
+  const restoreRetainedSelection=()=>{
+   const retained=page()?.id,sequence=pageLoadRequestSequence;
+   if(!retained)return;
+   const restore=()=>{if(intent===pageSelectIntent&&sequence===pageLoadRequestSequence&&page()?.id===retained&&select.isConnected)select.value=retained};
+   setTimeout(()=>{restore();requestAnimationFrame(restore)},0);
+  };
+  loadPage(requested).then(loaded=>{if(!loaded)restoreRetainedSelection()}).catch(error=>{renderPageList();render();showError(error);restoreRetainedSelection()});
+ };
  $('#exportConflictDraft').onclick=()=>exportConflictDraft();$('#saveConflictDraftCopy')?.addEventListener('click',saveConflictDraftCopy);$('#reloadConflictPage').onclick=()=>reloadLatestAfterConflict();if($('#retrySaveRecovery'))$('#retrySaveRecovery').onclick=()=>retrySaveRecovery();
  $('#save').onclick=()=>save(false);$('#publish').onclick=()=>save(true);$('#unpublish').onclick=()=>unpublishPage().catch(showError);$('#mobilePublish').onclick=()=>save(true);$('#mobileUnpublish').onclick=()=>unpublishPage().catch(showError);
  $('#preview').onclick=()=>openSavedPreview();

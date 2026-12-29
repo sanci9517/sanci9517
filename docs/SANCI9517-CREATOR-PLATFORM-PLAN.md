@@ -1,8 +1,10 @@
-## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-26
+## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-29
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
+
+**2026-12-29 — D-06 owner five repairs:** [Evidence](evidence/editor-d06-five-owner-repair-batch-2026-12-29.md). OPEN.
 
 **2026-12-26 — Revisions:** Canvas/category split; browser 1/1, exact CI + Worker PASS. Manual/38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 
@@ -13,7 +15,7 @@
 **2026-12-24 — EDT-006 mobile hardware Escape:** 390 px és 320 px mobil nézetben a nyitott rétegdokk bezárása után a Canvas-fókusz Escape-re törli a kijelölést; érintős hosszan nyomásnál Escape az eredeti kijelölést állítja vissza. Browser 2/2 + 1/1 PASS. Teszt és crosswalk frissítés; runtime/deploy nem változott. [Evidence](evidence/editor-d06-mobile-selection-escape-2026-12-24.json). D-06 OPEN.
 **2026-12-25 — EDT-006/008/009/010:** 6/6 keyboard, 12/12 group, 1/1 320 px és 683 px reflow PASS; valódi 200% zoom továbbra sem igazolt. Runtime változatlan; Worker `374a65f5` 100%, health 200. [Zoom-bizonyíték](evidence/editor-d06-zoom-equivalent-reflow-2026-12-25.json). D-06 OPEN.
 **2026-12-25 — EDT-036 mobil Rétegek/Inspector váltás:** a 320 px-es Chromium teszt most a látható Editor shell gombjaival nyitja a Rétegek panelt, választja ki a Rétegek fület, majd vált az Inspectorra és vissza. Az aktív fül és kijelölés egyezik; visszaváltáskor az utoljára fókuszált fül, a kiválasztás és a mentetlen állapot megmarad. Chromium 1/1, tervkapu 22/22 és 396 soros traceability PASS; csak teszt/evidence változott, Worker-kiadás nincs. [Evidence](evidence/editor-d06-mobile-panel-switch-2026-12-25.json). Az EDT-036, teljes Editor és D-06 továbbra OPEN / NOT CERTIFIED.
-**2026-12-25 — EDT-037 keyboard group move:** 320/390/1366 px Chromium; Layer-fából két elem kijelölése, bejelentés, közös 1 CSS px mozgatás, fókusz és atomikus Undo/Redo; nincs mentés/publikálás. Teszt 6/6, tervkapu 22/22, traceability 396 PASS. Teszt/evidence/fingerprint only; új CI vagy Worker-check nem futott. [Evidence](evidence/editor-d06-keyboard-multiselect-move-2026-12-25.json). EDT-037, D-06 és Editor OPEN / NOT CERTIFIED.
+**2026-12-25 — EDT-037:** [keyboard group move](evidence/editor-d06-keyboard-multiselect-move-2026-12-25.json). D-06 OPEN.
 **Exact-SHA GitHub CI — `99ff88042fb20f16bd4d275d914fcad15b89eb50`:** F0 `51727911326`, Canonical Plan `51727911296`, Active Point Audit `51727911343`, Twitch `51727911299` és Editor Core `51727911408` PASS. Az Editor Core első próbájában a 390 px-es Countdown browser case 15 s `aria-invalid` poll timeoutot adott; az érintett teszt helyben 2/2 PASS, a kizárólag hibás job újrafuttatása is PASS. A többi Editor layout shard, a Core főjob és az izolált D1/R2 media storage job PASS.
 **2026-12-23 — Turnstile 600010:** [diagnosztika](evidence/creator-turnstile-browser-diagnostic-2026-12-23.md).
 

@@ -162,6 +162,25 @@ export function hasExplicitParityStyle(node,key,device='desktop'){
   const order=device==='mobile'?['mobile','tablet','desktop']:device==='tablet'?['tablet','desktop']:['desktop'];
   return order.some(scope=>authored(node.responsive?.[scope]?.[key]));
 }
+/** A versioned authored root with an explicit foreground (or an authored
+ * inner foreground) owns its heading's inherited presentation. Do not apply
+ * this contract to older branded template roots or to detached model nodes. */
+export function authoredHeadingUsesInheritedPresentation(page,node,device='desktop'){
+  const root=page?.nodes?.[page.rootId];
+  if(node?.type!=='heading'||!root||root.type!=='root'||(root.metadata?.rootStyleVersion!==1&&root.metadata?.editorRootVersion!==1))return false;
+  const seen=new Set();let parentId=node.parentId,hasForeground=false;
+  for(let depth=0;parentId&&depth<129;depth++){
+    if(seen.has(parentId))return false;seen.add(parentId);
+    const parent=page.nodes[parentId];if(!parent)return false;
+    if(hasExplicitParityStyle(parent,'color',device))hasForeground=true;
+    if(parentId===page.rootId)return hasForeground;
+    parentId=parent.parentId;
+  }
+  return false;
+}
+export function hasAuthoredParityStyle(page,node,key,device='desktop'){
+  return hasExplicitParityStyle(node,key,device)||(['color','textShadow'].includes(key)&&authoredHeadingUsesInheritedPresentation(page,node,device));
+}
 // DOM CSSOM exposes the interoperable line clamp under its prefixed property
 // even when the unprefixed shorthand is not implemented. Measure the actual
 // text surface rather than its authoring/geometry wrapper. Unsupported CSSOM

@@ -12,7 +12,13 @@ import { hashSessionToken } from '../../src/core/auth/session.ts';
 const publicRoot=resolve('public');
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
 const pageId='preview-fixture';
-const doc=(text,revision)=>JSON.stringify({type:'sanci-page-document',schemaVersion:1,activePageId:pageId,revision,pages:{[pageId]:{id:pageId,rootId:'root',revision,nodes:{root:{id:'root',type:'root',children:['text'],props:{}},text:{id:'text',type:'text',parentId:'root',children:[],responsive:{desktop:{margin:'2px'},tablet:{margin:'8px'},mobile:{margin:'16px'}},props:{text}}}}}});
+const privateAssets=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'];
+const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ1sAAAAASUVORK5CYII=','base64');
+const doc=(text,revision)=>{
+ const items=revision>=3?privateAssets.map((assetId,index)=>({assetId,alt:index?'B dia':'A dia',caption:index?'B dia':'A dia'})):[{src:'/assets/sanci-v3/glyphs/book.svg',alt:'Publikus A dia'},{src:'/assets/sanci-v3/glyphs/game.svg',alt:'Publikus B dia'}];
+ const nodes={root:{id:'root',type:'root',children:['text','gallery','carousel'],props:{}},text:{id:'text',type:'text',parentId:'root',children:[],responsive:{desktop:{margin:'2px'},tablet:{margin:'8px'},mobile:{margin:'16px'}},props:{text}},gallery:{id:'gallery',type:'gallery',parentId:'root',children:[],props:{items,lightboxMode:'thumbnails'},metadata:{contentVersion:1}},carousel:{id:'carousel',type:'carousel',parentId:'root',children:[],props:{items,lightboxMode:'arrows'},metadata:{contentVersion:1}}};
+ return JSON.stringify({type:'sanci-page-document',schemaVersion:1,activePageId:pageId,revision,pages:{[pageId]:{id:pageId,rootId:'root',revision,nodes}}});
+};
 async function fixture(t){
  const db=new DatabaseSync(':memory:');
  db.exec(`
@@ -29,11 +35,16 @@ async function fixture(t){
  content_json TEXT,published_content_json TEXT,is_published INTEGER,published_slug TEXT,
  published_title TEXT,published_description TEXT,sort_order INTEGER,updated_at TEXT,published_at TEXT,archived_at TEXT);
  CREATE TABLE page_slug_redirects(site_id TEXT,from_slug TEXT,page_id TEXT);
+ CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT,object_key TEXT,original_name TEXT,mime_type TEXT,size_bytes INTEGER,alt_text TEXT,source_url TEXT,license TEXT,rights_holder TEXT,caption TEXT,rights_expires_on TEXT,rights_consent_status TEXT,font_weight INTEGER,font_style TEXT,created_at TEXT,archived_at TEXT);
+ CREATE TABLE schedule_items(id TEXT,site_id TEXT);
+ CREATE TABLE site_settings(key TEXT,value_json TEXT);
  `);
+ for(const id of privateAssets)db.prepare('INSERT INTO media(id,site_id,object_key,original_name,mime_type,size_bytes,created_at) VALUES (?,?,?,?,?,?,?)').run(id,'site-default',id,'synthetic.png','image/png',pixel.length,'2026-10-17');
  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(await hashSessionToken('test-editor'),'editor','2999-01-01');
  db.prepare('INSERT INTO pages VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?,NULL)').run(pageId,'site-default','draft-fixture','Saved draft','',''+doc('Draft v3',3),doc('Published only',2),1,'published-fixture','Published page','','2026-10-17','2026-10-17');
  const mutate=(revision)=>db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(doc('Draft v'+revision,revision),pageId);
  const env={SITE_HOST_BINDINGS:JSON.stringify({'127.0.0.1':'site-default'}),SITE_MEMBERSHIP_ENFORCEMENT:'enabled',
+   MEDIA:{async get(key){return privateAssets.includes(key)?{body:pixel}:null}},
    DB:{prepare(sql){const stmt=db.prepare(sql.replace(/\?\d+/g,'?'));let args=[];return{bind(...values){args=values;return this},async first(){return stmt.get(...args)??null},async all(){return {results:stmt.all(...args)}}}}},
    ASSETS:{async fetch(request){const path=resolve(publicRoot,'.'+decodeURIComponent(new URL(request.url).pathname));try{if(!path.startsWith(publicRoot+sep)||!(await stat(path)).isFile())throw Error('not found');return new Response(await readFile(path),{headers:{'Content-Type':mime[extname(path)]||'application/octet-stream'}})}catch{return new Response('Not found',{status:404})}}}
  };
@@ -72,6 +83,16 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  assert.equal(response.headers()['referrer-policy'],'no-referrer');
  const iframe=tab.frameLocator('.preview-viewport');
  await iframe.getByText('Draft v3',{exact:true}).waitFor();
+ // The actual bound preview contains draft-only media. It must open the
+ // same private asset in the native lightbox without publishing any bytes.
+ const gallery=iframe.locator('[data-node-id="gallery"]'),galleryOpener=gallery.getByRole('button',{name:'Kép nagyítása: A dia'});
+ assert.equal(await galleryOpener.getAttribute('data-lightbox-src'),'/api/admin/media?id='+privateAssets[0]);
+ await galleryOpener.click();const lightbox=iframe.getByRole('dialog',{name:'Kép előnézete'});await lightbox.waitFor({timeout:5000});
+ assert.equal(await lightbox.locator('img.creator-lightbox-image').getAttribute('src'),'/api/admin/media?id='+privateAssets[0]);
+ await lightbox.locator('img.creator-lightbox-image').evaluate(img=>img.decode());assert.ok(await lightbox.locator('img.creator-lightbox-image').evaluate(img=>img.naturalWidth>0));
+ await lightbox.getByRole('button',{name:'Következő kép'}).click();assert.equal(await lightbox.locator('img.creator-lightbox-image').getAttribute('src'),'/api/admin/media?id='+privateAssets[1]);
+ await lightbox.getByRole('button',{name:'Bezárás',exact:true}).click();await lightbox.waitFor({state:'detached'});assert.equal(await galleryOpener.evaluate(el=>el.ownerDocument.activeElement===el),true);
+ const carouselOpener=iframe.locator('[data-node-id="carousel"]').getByRole('button',{name:'Kép nagyítása: A dia'});await carouselOpener.focus();await carouselOpener.press('Enter');await lightbox.waitFor();await lightbox.getByRole('button',{name:'Bezárás',exact:true}).press('Escape');await lightbox.waitFor({state:'detached'});assert.equal(await carouselOpener.evaluate(el=>el.ownerDocument.activeElement===el),true);
  const binding=new URL(tab.url()).searchParams.get('binding');
  assert.match(binding,/^[a-f0-9]{64}$/);
  assert.equal(await tab.locator('meta[name="sanci-draft-binding"]').getAttribute('content'),binding);
@@ -188,5 +209,13 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  await publicTab.getByText('Published only',{exact:true}).waitFor();
  assert.equal(await publicTab.getByText(/Draft v[345]/).count(),0);assert.equal(await publicTab.locator('#previewPerformance').count(),0);assert.equal(perfModules(),moduleBeforePublic,'public visitor never loads the diagnostic module');
  assert.equal(await publicTab.locator('meta[name="sanci-draft-binding"]').count(),0);
+ const publishedOpener=publicTab.locator('[data-node-id="gallery"]').getByRole('button',{name:'Kép nagyítása: Publikus A dia'});await publishedOpener.click();
+ const publishedLightbox=publicTab.getByRole('dialog',{name:'Kép előnézete'});await publishedLightbox.waitFor();assert.equal(await publishedLightbox.locator('img.creator-lightbox-image').getAttribute('src'),'/assets/sanci-v3/glyphs/book.svg');await publishedLightbox.getByRole('button',{name:'Bezárás',exact:true}).click();await publishedLightbox.waitFor({state:'detached'});
+ const beforePrivateRequests=requests.filter(r=>r.url.pathname==='/api/admin/media').length;
+ // A forged private source in a public DOM is never a grant to request bytes.
+ await publishedOpener.evaluate((el,id)=>el.dataset.lightboxSrc='/api/admin/media?id='+id,privateAssets[0]);await publishedOpener.click();
+ assert.equal(await publishedLightbox.count(),0);assert.equal(requests.filter(r=>r.url.pathname==='/api/admin/media').length,beforePrivateRequests);
+ assert.equal((await guest.request.get(base+'/api/admin/media?id='+privateAssets[0])).status(),401);
+ assert.equal((await guest.request.get(base+'/media/'+privateAssets[0])).status(),404);
  await guest.close();await context.close();
 });

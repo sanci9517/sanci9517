@@ -89,6 +89,7 @@ test('EDT-040 canonical SANCI authored header arrival runs only after successful
  assert.equal(JSON.parse(row.content_json).pages[home].metadata.viewTransition,'nav-fade');assert.equal(row.published_content_json,null);
  await save(true);
  const about=await create('sanci-native-about','sanci-route-about');await selectEffect('nav-fade');await save();await save(true);
+ await create('sanci-native-schedule','sanci-route-schedule');await save();await save(true);
  await create('sanci-native-site-shell','sanci-site-shell');await save();await save(true);
  const visitorContext=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1366,height:900}});
  await visitorContext.addInitScript(()=>{
@@ -107,6 +108,50 @@ test('EDT-040 canonical SANCI authored header arrival runs only after successful
  const go=async path=>{const link=header.locator('a[href="'+path+'"]').first();if(!await link.isVisible())await header.locator('details.sanci-shell-directory > summary').click();await Promise.all([visitor.waitForURL(origin+path),link.click()]);await ready()};
  const evidence=()=>visitor.evaluate(()=>globalThis.arrivalEvidence);
  await visitor.goto(origin+'/');await ready();assert.deepEqual(await evidence(),[]);
+ // PRE-09: actual Worker-issued canonical response, with external schedule
+ // hydration held after the document is received. The authored shared header
+ // and correct published title are available without client page/token fetch.
+ const staged=await visitorContext.newPage();
+ await staged.addInitScript(()=>{globalThis.pre09Paint=[];new PerformanceObserver(list=>{for(const entry of list.getEntries())if(entry.name==='first-contentful-paint'){const header=document.querySelector('[data-native-sanci-shell-region=header]');globalThis.pre09Paint.push({hydration:document.body?.dataset.pageHydration,headerVisible:Boolean(header&&getComputedStyle(header).visibility==='visible'&&header.getBoundingClientRect().height>0),heading:document.querySelector('#page-title')?.textContent});}}).observe({type:'paint',buffered:true})});
+ let releaseSchedule,seenSchedule;const scheduleGate=new Promise(r=>releaseSchedule=r),scheduleRequested=new Promise(r=>seenSchedule=r);let pageReads=0,presentationReads=0;
+ await staged.route('**/api/public/pages?*',r=>{pageReads++;return r.continue()});
+ await staged.route('**/api/public/presentation',r=>{presentationReads++;return r.continue()});
+ await staged.route('**/api/public/schedule?*',async r=>{seenSchedule();await scheduleGate;return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:[]})})});
+ await staged.goto(origin+'/adasrend/',{waitUntil:'domcontentloaded'});
+ await Promise.race([scheduleRequested,new Promise((_,reject)=>{const timeout=setTimeout(()=>reject(new Error("schedule request did not start")),15000);timeout.unref()})]);
+ await staged.waitForFunction(()=>document.body.dataset.pageHydration==='initial');
+ assert.equal(await staged.locator('[data-native-sanci-shell-region="header"]:visible').count(),1);
+ assert.equal(await staged.locator('[data-native-sanci-shell-region="footer"]:visible').count(),1);
+ assert.equal(await staged.locator('header.site-header').isVisible(),false);
+ assert.equal(await staged.locator('#public-page-loading').isVisible(),false);
+ assert.ok(await staged.locator('#page-title').isVisible());assert.match(await staged.locator('#page-title').textContent(),/Adásrend/i);
+ assert.equal(pageReads,0);assert.equal(presentationReads,0);
+ await staged.waitForFunction(()=>globalThis.pre09Paint.length>0);assert.deepEqual(await staged.evaluate(()=>globalThis.pre09Paint),[{hydration:'initial',headerVisible:true,heading:'Adásrend.'}]);
+ releaseSchedule();await staged.waitForFunction(()=>document.body.dataset.pageHydration==='ready');
+ assert.equal(await staged.locator('[data-native-sanci-shell-region="header"]:visible').count(),1);
+ assert.equal(await staged.locator('#content-canvas h1').first().isVisible(),true);
+ assert.equal(await staged.locator('#public-page-loading').isVisible(),false);
+ await staged.goto(origin+'/');await staged.waitForFunction(()=>document.body.dataset.pageHydration==='ready');
+ await staged.goBack({waitUntil:'domcontentloaded'});await staged.waitForFunction(()=>document.body.dataset.pageHydration==='ready');
+ assert.equal(new URL(staged.url()).pathname,'/adasrend/');assert.equal(await staged.locator('[data-native-sanci-shell-region="header"]:visible').count(),1);
+ assert.match(await staged.locator('#content-canvas h1').first().textContent(),/Adásrend/i);
+ await staged.goForward({waitUntil:'domcontentloaded'});await staged.waitForFunction(()=>document.body.dataset.pageHydration==='ready');
+ assert.equal(new URL(staged.url()).pathname,'/');assert.equal(await staged.locator('[data-native-sanci-shell-region="header"]:visible').count(),1);
+ await staged.close();
+ // A stalled module fetch must not prevent the terminal recovery paint.
+ // No late provider data or hidden fallback chrome is needed for recovery.
+ const stalled=await visitorContext.newPage();
+ let releaseModule;const moduleGate=new Promise(r=>releaseModule=r);
+ await stalled.route('**/assets/page-renderer.js?*',async r=>{await moduleGate;return r.abort().catch(()=>{})});
+ await stalled.goto(origin+'/adasrend/',{waitUntil:'commit'});
+ await stalled.waitForFunction(()=>!!document.getElementById('public-page-loading-message'));
+ await stalled.waitForFunction(()=>document.body.dataset.pageHydration==='failed',null,{timeout:25000});
+ assert.equal(await stalled.locator('script[blocking=render]').count(),0);
+ assert.ok(await stalled.locator('#public-page-loading-retry').isVisible());assert.match(await stalled.locator('#public-page-loading-message').innerText(),/nem sikerült|túl sokáig/);
+ assert.equal(await stalled.locator('header.site-header').isVisible(),false);
+ await stalled.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0);
+ releaseModule();await stalled.close();
+
  await go('/rolam/');assert.deepEqual(await evidence(),[{frames:[{opacity:.6},{opacity:1}],hydration:'ready',visible:'visible',mainVisible:'visible',fallbackHidden:true}]);
  assert.equal(await visitor.evaluate(()=>sessionStorage.getItem('sanci-public-nav-arrival-v1')),null);
  await visitor.reload();await ready();assert.deepEqual(await evidence(),[]);

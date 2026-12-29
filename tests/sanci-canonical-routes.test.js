@@ -35,6 +35,7 @@ async function fixture(t){
     published_title TEXT,published_description TEXT,sort_order INTEGER,updated_at TEXT,published_at TEXT,archived_at TEXT);
   CREATE UNIQUE INDEX page_published_slug ON pages(site_id,published_slug) WHERE archived_at IS NULL AND is_published=1;
   CREATE TABLE page_slug_redirects(site_id TEXT,from_slug TEXT,page_id TEXT);
+  CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT);
  `);
  db.prepare('INSERT INTO users VALUES (?,?,?,?,1)').run('editor','editor@example.test','Editor','editor');
  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(await hashSessionToken('editor'),'editor','2999-01-01');
@@ -173,4 +174,24 @@ test('shared shell projection is opt-in published-only and inaccessible to other
  assert.equal((await read()).siteShell,undefined);
  db.prepare("UPDATE pages SET is_published=0 WHERE id='site-shell'").run();
  assert.equal((await read()).siteShell,undefined);
+});
+
+
+test('canonical initial projection is inert and strictly published-only; preview or foreign and unpublication have none',async t=>{
+ const {db,add,fetch}=await fixture(t);
+ add({marker:{sanciPublicRoute:route.path}});
+ add({id:'shell',pageSlug:SANCI_SITE_SHELL_SLUG,marker:{sanciSiteShell:true}});
+ db.prepare('UPDATE pages SET published_title=? WHERE id=?').run('Safe </script><script>window.injected=true</script>','fixture-route');
+ const result=await fetch(route.path),html=await result.text();
+ const raw=html.match(/<script type="application\/json" id="sanci-canonical-snapshot" data-route="[^"]+">([^<]+)<\/script>/)?.[1];
+ assert.ok(raw,'actual Worker document embeds only the inert published projection');
+ assert.match(html.split('</head>')[0],/<link rel="modulepreload" href="\/assets\/page-renderer\.js/);assert.equal((html.match(/<script type="module"[^>]+page-renderer\.js/g)||[]).length,1);
+ assert.doesNotMatch(raw,/[<>&]/);assert.doesNotMatch(html,/DRAFT SECRET|window\.injected=true<\/script>/);
+ const snapshot=JSON.parse(raw);assert.equal(snapshot.id,'fixture-route');assert.equal(snapshot.slug,slug);assert.equal(snapshot.content.metadata.sanciPublicRoute,route.path);
+ assert.equal(snapshot.title,'Safe </script><script>window.injected=true</script>');assert.equal(snapshot.siteShell.id,'shell');assert.ok(snapshot.tokens.motion);
+ const head=await fetch(route.path,{method:'HEAD'});assert.equal(await head.text(),'');
+ const preview=await fetch(alias+'?preview=1',{role:'editor'});assert.doesNotMatch(await preview.text(),/sanci-canonical-snapshot.*data-route=/);
+ const other=await fetch(route.path,{host:'other.example.test'});assert.doesNotMatch(await other.text(),/sanci-canonical-snapshot.*data-route=/);
+ db.prepare('UPDATE pages SET is_published=0 WHERE id=?').run('shell');
+ assert.doesNotMatch(await (await fetch(route.path)).text(),/sanci-canonical-snapshot.*data-route=/);
 });
