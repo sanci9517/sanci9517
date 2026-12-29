@@ -472,6 +472,8 @@
 
 **2026-12-29 scoped follow-up:** oldalbetöltési hálózati/HTTP-hibánál a szerver által küldött támadó üzenet nem kerül a diagnosztikába vagy státuszsorba; a 401/403 külön `SANCI-EDITOR-PERM-E001`, az egyéb hibák `SANCI-EDITOR-LOAD-E001` kódot és biztonságos újrapróbálási magyarázatot kapnak. A korábbi aktív oldal és helyi draft megmarad, és csak külön felhasználói retry tölt másik oldalt; nincs Save/Publish. Hostile e-mail/token/pageId 403-as Chromium regresszió PASS. A runtime `9aa9647` normál fast-forwarddal kint; Worker `4adf1180` 100%, health és `app.js` SHA egyezés PASS; Editor Core és Twitch exact CI PASS. A teljes hibaállapot-mátrix és EDT-042 továbbra OPEN.
 
+**2026-12-29 scoped vector follow-up:** Lottie/Rive betöltési hiba után hozzáférhető, explicit Retry marad; újrapróbálás siker esetén sem indít lejátszást, és a reduced-motion viselkedés megmarad. Stale callback védelmet, általános diagnosztikai kódot és tiltott URL/asset/raw exception kiszivárgását célzott pozitív/negatív regresszió fedi. Részletes [release/test evidence](../evidence/editor-d06-vector-renderer-retry-2026-12-29.md); a kézi retry, Save/reload és külön Publish ellenőrzés halasztott. EDT-042, D-06 és `77.44.7.D` OPEN / NOT CERTIFIED.
+
 #### EDT-043 — Rich Text editing
 - **Felhasználói eredmény:** formázott szöveg, listák, idézetek és linkek strukturált, biztonságos tartalomként szerkeszthetők.
 - **Belépési pont / műveletek:** Rich Text Inspector/editor toolbar; input, normalize, save, undo/redo, render.

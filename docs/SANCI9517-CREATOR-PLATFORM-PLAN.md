@@ -8,7 +8,7 @@
 
 **2026-12-29 EDT-040:** saját mozgásminta másolása; unit 40/40 + Chromium 1/1 + cache 31/31. [Bizonyíték](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
 
-**2026-12-29 EDT-042:** malformed/HTTP recovery. `9aa9647` Worker `4adf1180` 100%, health 200/app SHA PASS; Editor `52622493545`, F0 `52622493384`, Plan `52622493205`, audit `52622493288`, smoke `52622493213` PASS; Twitch `52622493284` PASS. [Bizonyíték](evidence/editor-d06-malformed-document-load-recovery-2026-12-29.md). D-06 OPEN.
+**2026-12-29 EDT-042:** `7a4c05d` Lottie/Rive retry; Worker `da4aece0` 100%, health + 4 asset SHA PASS; Editor 871/871, vector 34/34. Exact CI: audit/plan/F0/smoke PASS; Editor Firefox console expectation FAIL, fixed in `bae604d3`; follow-up F0/Editor PASS; Twitch pending. [Evidence](evidence/editor-d06-vector-renderer-retry-2026-12-29.md). D-06 OPEN.
 
 **2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 

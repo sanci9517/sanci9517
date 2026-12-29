@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261229222441-d41c38c3",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-29T22:24:41.565Z",
+  "finished_at": "2026-12-29T22:59:26.424Z",
+  "wall_seconds": 2085,
+  "paused_seconds": 1026,
+  "measured_seconds": 1059,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-042 Lottie/Rive retry released; local regression PASS; exact-SHA follow-up Editor/F0 PASS, Twitch pending; manual acceptance remains open.",
+  "evidence": [
+    "7a4c05d492f6392c42bb7aa9b7c973e3f0fa53fd",
+    "bae604d3c5ce07233675b16997494db06be3c9a0",
+    "docs/evidence/editor-d06-vector-renderer-retry-2026-12-29.md"
+  ],
+  "checks": "34/34 vector+cache, Editor 871/871, Firefox 2/2, canonical 13/13 + 396 mappings, plan-contract 22/22, dry-run PASS, 2/3 follow-up CI PASS",
+  "started_revision": "7eebd56b88d8bf4d4cf4d121933b063eba7cf736",
+  "finished_revision": "bae604d3c5ce07233675b16997494db06be3c9a0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
