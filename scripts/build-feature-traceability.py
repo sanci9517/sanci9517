@@ -892,6 +892,15 @@ for _id in ['ADM-013','INT-011','INT-018','INT-020']:
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _capability_review_tests))
 
 
+
+# 49.7.A E/P1.4 exact shared native stream chat literal and own local dependency readiness.
+_native_stream_flow = ['src/routes/admin/managed-stream-readiness.ts','src/core/twitch-managed-bot-stream-rules.ts','src/core/twitch-managed-bot-command-activation.ts','src/core/twitch-managed-bot-registration-store.ts','public/assets/admin-chatbot-command-flow.js','public/assets/admin-chatbot-stream-readiness.js','public/admin-chatbot-flow.js','public/assets/admin-tenant-chatbot.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html','public/admin-community.html']
+_native_stream_flow_tests = ['tests/chatbot-native-stream-readiness.test.js','tests/browser/chatbot-studio-flow-quickstart.test.mjs','tests/browser/chatbot-managed-tenant-automation-ui.test.mjs','tests/browser/chatbot-subathon-clock.test.mjs','tests/browser/chatbot-studio-command-library.test.mjs','tests/browser/chatbot-overlay.test.js','tests/twitch-managed-bot-cost-worker.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs','tests/worker-production-source-smoke.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','OBS-008','AUT-002','AUT-004','AUT-008','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _native_stream_flow))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _native_stream_flow_tests))
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

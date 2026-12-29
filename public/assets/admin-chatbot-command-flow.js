@@ -1,7 +1,7 @@
 /* Explicit, paired managed command/graph authoring. Local draft only. */
 (() => {
  'use strict';
- const FLOW_LIMIT=40;
+ const FLOW_LIMIT=40,streamMounts=new WeakMap();
  const roles={'role.owner':'Csatornatulajdonos','role.moderator':'Moderátor','role.vip':'VIP','role.subscriber':'Feliratkozó'};
  const ident=/^[a-zA-Z0-9_-]{1,123}$/u,token=/^[a-z0-9_]{1,32}$/u;
  const clean=(raw,optional=false)=>{
@@ -11,6 +11,7 @@
   if(!text||[...text].length>500||text.startsWith('/')||/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(text.replaceAll('{{user.display_name}}',''))||text.split('{{user.display_name}}').length>17)return null;
   return text;
  };
+ const streamLiteral=v=>{if(typeof v!=='string'||/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(v))return null;const t=v.normalize('NFC').trim();return t&&[...t].length<=500&&!t.startsWith('/')?t:null;};
  const shape=d=>d&&Array.isArray(d.commands)&&d.commands.length<=200&&Array.isArray(d.flows)&&d.flows.length<=FLOW_LIMIT&&Array.isArray(d.timers)&&typeof d.prefix==='string'&&d.commands.every(c=>c&&typeof c.id==='string'&&typeof c.trigger==='string'&&Array.isArray(c.aliases??[]))&&d.flows.every(f=>f&&typeof f.id==='string')&&new Set(d.commands.map(c=>c.id)).size===d.commands.length&&new Set(d.flows.map(f=>f.id)).size===d.flows.length;
  const action=(id,text)=>text?{id,kind:'action',action:{kind:'chat.reply',text}}:{id,kind:'stop'};
  function inspect(d,id){
@@ -28,7 +29,8 @@
   const flow={schemaVersion:1,id:flowId,enabled:false,trigger:{kind:'chat.command',reference:id},entry:'role',nodes:[{id:'role',kind:'condition',variable:role,operator:'eq',value:true},action('yes',yes),action('no',no)],edges:[{from:'role',to:'yes',when:'true'},{from:'role',to:'no',when:'false'}]};
   return {command,flow};
  }
- function mount(host,{read,apply,ready}){
+ function mount(host,{read,apply,ready,context}){
+  streamMounts.get(host)?.();
   const doc=host.ownerDocument;
   const node=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
   const button=(label,fn)=>{const b=node('button',label);b.type='button';b.onclick=fn;return b;};
@@ -43,7 +45,7 @@
   const yes=field('managed-command-flow-yes','Válasz, ha teljesül','textarea'),no=field('managed-command-flow-no','Válasz egyébként (üres = nincs válasz)','textarea');yes.maxLength=no.maxLength=500;yes.rows=no.rows=2;
   const submit=node('button','Letiltott parancs és folyamat hozzáadása');submit.type='submit';submit.id='managed-command-flow-add';const cancel=button('Mégse',()=>{editing=null;form.reset();role.value='role.subscriber';submit.textContent='Letiltott parancs és folyamat hozzáadása';cancel.hidden=true;});cancel.hidden=true;form.append(submit,cancel);fieldset.append(form);
   function draft(){if(!ready())throw Error('A piszkozat nem érhető el.');const d=read();if(!shape(d))throw Error('A teljes piszkozat nem ellenőrizhető.');return d;}
-  function commit(d,message){if(JSON.stringify(d).length>65536)throw Error('A piszkozat túl nagy.');apply(d,message);}
+  function commit(d,message){if(new TextEncoder().encode(JSON.stringify(d)).length>65536)throw Error('A piszkozat túl nagy.');apply(d,message);}
   const collision=(d,name,id)=>d.commands.some(c=>c.id!==id&&[c.trigger,...(c.aliases??[])].some(n=>typeof n==='string'&&n.toLowerCase().split(' ')[0]===name));
   form.onsubmit=e=>{e.preventDefault();try{
    const d=draft(),name=trigger.value.trim().toLowerCase(),a=clean(yes.value),b=clean(no.value,true);
@@ -80,23 +82,52 @@
   const streamSubmit=node('button','Letiltott adásfolyamat hozzáadása');streamSubmit.type='submit';streamSubmit.id='managed-stream-flow-add';
   const streamCancel=button('Mégse',()=>{streamEdit=null;streamForm.reset();streamType.disabled=false;streamSubmit.textContent='Letiltott adásfolyamat hozzáadása';streamCancel.hidden=true;});
   let streamEdit=null;streamCancel.hidden=true;streamForm.append(streamTypeLabel,streamType,streamLabel,streamText,streamSubmit,streamCancel);
-  const streamLiteral=v=>{const t=clean(v);return t!==null&&!t.includes('{{')?t:null;};
-  const streamPair=f=>f&&Object.hasOwn(streamTypes,f.trigger?.kind)&&f.trigger.reference===undefined&&ident.test(f.id)&&Array.isArray(f.nodes)&&f.nodes.length===1&&Array.isArray(f.edges)&&f.edges.length===0&&f.entry===f.nodes[0].id&&f.nodes[0].kind==='action'&&f.nodes[0].action?.kind==='chat.reply'&&streamLiteral(f.nodes[0].action.text)?f:null;
+  const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+  const streamPair=f=>exact(f,['schemaVersion','id','enabled','trigger','entry','nodes','edges'])&&f.schemaVersion===1&&typeof f.enabled==='boolean'&&exact(f.trigger,['kind'])&&Object.hasOwn(streamTypes,f.trigger.kind)&&ident.test(f.id)&&Array.isArray(f.nodes)&&f.nodes.length===1&&Array.isArray(f.edges)&&f.edges.length===0&&exact(f.nodes[0],['id','kind','action'])&&typeof f.entry==='string'&&f.entry===f.nodes[0].id&&ident.test(f.entry)&&f.nodes[0].kind==='action'&&exact(f.nodes[0].action,['kind','text'])&&f.nodes[0].action.kind==='chat.reply'&&streamLiteral(f.nodes[0].action.text)===f.nodes[0].action.text?f:null;
+  const nativeStates={ready:'Helyi függőség igazolt',disabled:'Kapu kikapcsolt',registration_not_ready:'Saját botregisztráció nem igazolt',dependency_not_verified:'Natív eseménykapcsolat vagy séma nem igazolt',unavailable:'Nem ellenőrizhető'};
+  const readPanel=node('section');readPanel.className='bot-card managed-native-flow-readiness';const readStatus=node('p','Még nincs ellenőrzés.');readStatus.setAttribute('role','status');readStatus.id='managed-stream-flow-readiness-state';const readRows=node('ul');readRows.id='managed-stream-flow-readiness-rows';readRows.hidden=true;const readButton=button('Natív adásfüggőségek ellenőrzése',loadReadiness);readButton.id='managed-stream-flow-readiness-check';
+  readPanel.append(node('h5','Natív közösbot-függőség · nincs élő művelet'),node('p','A stream.online/offline korrelált natív chatválasz nem az öt külön OBS-értesítő forrás. Csak helyi előfeltételeket vizsgálunk; küldés, tényleges adás és aktiválás nincs igazolva.'),readButton,readStatus,readRows);
+  let sample=null,readEpoch=0,readBusy=false,readTimer=0,disposed=false,attached=false,detached=false,editContext=null;const toggles=[];
+  const currentContext=()=>{try{const c=context?.();return ready()&&c&&Number.isSafeInteger(c.revision)&&c.revision>0&&typeof c.snapshot==='string'?c:null;}catch{return null;}};
+  const exposed=()=>!disposed&&host.isConnected&&!host.closest('[hidden]')&&!document.hidden;
+  const sameContext=(a,b)=>a&&b&&a.revision===b.revision&&a.snapshot===b.snapshot;
+  const freshSample=()=>sample&&exposed()&&sameContext(sample.context,currentContext())&&performance.now()<sample.expires;
+  const canEnable=type=>!!freshSample()&&sample.rows.some(r=>r.type===type&&r.state==='ready');
+  function syncRead(){const disabled=!exposed()||!currentContext()||readBusy;if(readButton.disabled!==disabled)readButton.disabled=disabled;for(const x of toggles){const block=!x.enabled&&!canEnable(x.type);if(x.button.disabled!==block)x.button.disabled=block;}}
+  function clearRead(message,clearEdit=false){readEpoch++;clearTimeout(readTimer);readBusy=false;sample=null;readRows.replaceChildren();readRows.hidden=true;readStatus.textContent=message||'Új ellenőrzés szükséges.';if(clearEdit){streamEdit=null;editContext=null;streamForm.reset();streamText.value='';streamType.disabled=false;streamSubmit.textContent='Letiltott adásfolyamat hozzáadása';streamCancel.hidden=true;}syncRead();}
+  function validNative(d,c){const n=d?.nativeChatFlows;return exact(d,['code','sources','overlayToken','chat','timerRuntime','nativeChatFlows','receipts24h','displayProof','checkedAtMs'])&&d.code==='ok'&&d.displayProof==='not_measured'&&Number.isSafeInteger(d.checkedAtMs)&&d.checkedAtMs>=0&&exact(d.chat,['localRegistration','activation','activeRevision'])&&['verified','not_verified','absent','unavailable'].includes(d.chat.localRegistration)&&exact(n,['draftRevision','rows'])&&n.draftRevision===c.revision&&Array.isArray(n.rows)&&n.rows.length===2&&n.rows.every((r,i)=>exact(r,['type','state'])&&r.type===Object.keys(streamTypes)[i]&&Object.hasOwn(nativeStates,r.state)&&(r.state!=='ready'||d.chat.localRegistration==='verified'));}
+  async function loadReadiness(){
+   if(readButton.disabled||!exposed())return;const c=currentContext();if(!c)return;
+   clearRead('Saját natív függőségek ellenőrzése…');const turn=++readEpoch;readBusy=true;syncRead();
+   try{const r=await fetch('/api/admin/chatbot/managed-stream-readiness',{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(14000)});if(!r.ok)throw Error('READ');const d=await r.json();if(turn!==readEpoch)return;if(!exposed()||!sameContext(c,currentContext())||!validNative(d,c))throw Error('STALE');
+    sample={context:c,rows:d.nativeChatFlows.rows,expires:performance.now()+30000};for(const row of sample.rows)readRows.append(node('li',streamTypes[row.type]+': '+nativeStates[row.state]));readRows.hidden=false;readStatus.textContent='Helyi állapot a mentett '+c.revision+'. piszkozatverzióhoz; a helyi változtatások nem aktiválódnak. Nem küldési bizonyíték.';readBusy=false;syncRead();readTimer=setTimeout(()=>clearRead('A függőség-ellenőrzés lejárt. Kérj újat.'),30000);
+   }catch{if(turn===readEpoch){clearRead('A saját függőség nem ellenőrizhető vagy a piszkozat megváltozott. Nincs automatikus ismétlés.',true);}}
+  }
+  const life=new AbortController(),on=(target,event,fn,options={})=>target.addEventListener(event,fn,{...options,signal:life.signal});
+  on(document,'chatbot-workspace-invalidated',()=>{disposed=true;clearRead('A munkaterület jogosultsága megváltozott.',true);streamForm.querySelectorAll('input,select,textarea,button').forEach(x=>x.disabled=true);});
+  on(window,'pagehide',()=>clearRead('A nézet bezárult.',true));on(document,'visibilitychange',()=>{if(document.hidden)clearRead('A nézet inaktív.',true);else syncRead();});
+  on(document,'chatbot-status',()=>{if(sample&&!freshSample()||editContext&&!sameContext(editContext,currentContext()))clearRead('A mentett piszkozat vagy kapcsolat megváltozott.',true);else syncRead();});
+  for(const name of ['input','change','chatbot-draft-changed'])on(document,name,e=>{if(e.target?.id==='draft')clearRead('A helyi piszkozat megváltozott. Új ellenőrzés szükséges.',true);},{capture:true});
+  const observer=new MutationObserver(()=>{if(host.isConnected)attached=true;else if(attached){dispose();return;}if(attached&&(!exposed()||!currentContext())&&(sample||readBusy||streamEdit||streamText.value))clearRead('A nézet vagy a munkaterület állapota megváltozott.',true);else syncRead();});
+  function dispose(){if(detached)return;detached=true;disposed=true;clearTimeout(readTimer);readEpoch++;observer.disconnect();life.abort();if(streamMounts.get(host)===dispose)streamMounts.delete(host);}
+  streamMounts.set(host,dispose);observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','disabled']});queueMicrotask(()=>{if(!host.isConnected)dispose();else{attached=true;syncRead();}});
+
   streamForm.onsubmit=e=>{e.preventDefault();try{
    const d=draft(),type=streamType.value,text=streamLiteral(streamText.value);if(!Object.hasOwn(streamTypes,type)||!text)throw Error('Érvényes, változó nélküli válasz szükséges.');
-   if(streamEdit){const f=streamPair(d.flows.find(f=>f.id===streamEdit.id));if(!f||JSON.stringify(f)!==streamEdit.snapshot||f.trigger.kind!==type)throw Error('A folyamat időközben változott.');f.nodes[0].action.text=text;}
+   if(!exposed()||!currentContext())throw Error('A piszkozat nem érhető el.');
+   if(streamEdit){if(!sameContext(editContext,currentContext()))throw Error('A teljes piszkozat időközben változott.');const f=streamPair(d.flows.find(f=>f.id===streamEdit.id));if(!f||JSON.stringify(f)!==streamEdit.snapshot||f.trigger.kind!==type)throw Error('A folyamat időközben változott.');f.nodes[0].action.text=text;}
    else{if(d.flows.length>=FLOW_LIMIT||d.flows.some(f=>f.trigger?.kind===type))throw Error('Nincs szabad folyamathely, vagy már létezik ilyen adásesemény.');const id=crypto.randomUUID();if(d.flows.some(f=>f.id===id)||d.commands.some(c=>c.id==='flow:'+id))throw Error('Azonosítóütközés.');d.flows.push({schemaVersion:1,id,enabled:false,trigger:{kind:type},entry:'reply',nodes:[{id:'reply',kind:'action',action:{kind:'chat.reply',text}}],edges:[]});}
    commit(d,'Az adásesemény-folyamat a helyi piszkozatban van; külön szerveroldali ellenőrzés és aktiválás szükséges.');
   }catch(err){streamStatus.textContent=err.message;}};
   try{const d=read();if(shape(d))for(const raw of d.flows){
    const f=streamPair(raw);if(!f)continue;const snapshot=JSON.stringify(f),card=node('article');card.className='bot-card';
    card.append(node('strong',streamTypes[f.trigger.kind]+' · '+(f.enabled?'engedélyezve':'letiltva')),node('p',f.nodes[0].action.text));
-   const current=()=>{const d=draft(),now=streamPair(d.flows.find(x=>x.id===f.id));if(!now||JSON.stringify(now)!==snapshot)throw Error('A folyamat időközben változott.');return {d,now};};
-   card.append(button('Adásválasz szerkesztése',()=>{try{const {now}=current();streamEdit={id:now.id,snapshot};streamType.value=now.trigger.kind;streamType.disabled=true;streamText.value=now.nodes[0].action.text;streamSubmit.textContent='Adásválasz módosítása';streamCancel.hidden=false;streamText.focus();}catch(err){streamStatus.textContent=err.message;}}),
-    button(f.enabled?'Adásfolyamat letiltása':'Adásfolyamat engedélyezése a piszkozatban',()=>{try{const {d,now}=current();now.enabled=!now.enabled;commit(d,'Az adásfolyamat állapota a piszkozatban változott.');}catch(err){streamStatus.textContent=err.message;}}),button('Adásfolyamat eltávolítása',()=>{try{const {d,now}=current();if(!window.confirm('Eltávolítod az adásfolyamatot a piszkozatból?'))return;d.flows=d.flows.filter(x=>x.id!==now.id);commit(d,'Az adásfolyamat eltávolítva a helyi piszkozatból.');}catch(err){streamStatus.textContent=err.message;}}));
+   const current=()=>{if(!exposed()||!currentContext())throw Error('A piszkozat nem érhető el.');const d=draft(),now=streamPair(d.flows.find(x=>x.id===f.id));if(!now||JSON.stringify(now)!==snapshot)throw Error('A folyamat időközben változott.');return {d,now};};
+   card.append(button('Adásválasz szerkesztése',()=>{try{const {now}=current();streamEdit={id:now.id,snapshot};editContext=currentContext();streamType.value=now.trigger.kind;streamType.disabled=true;streamText.value=now.nodes[0].action.text;streamSubmit.textContent='Adásválasz módosítása';streamCancel.hidden=false;streamText.focus();}catch(err){streamStatus.textContent=err.message;}}),
+    (()=>{const b=button(f.enabled?'Adásfolyamat letiltása':'Adásfolyamat engedélyezése a piszkozatban',()=>{try{const {d,now}=current();if(!now.enabled&&(!canEnable(now.trigger.kind)||d.flows.some(x=>x.id!==now.id&&x.enabled===true&&x.trigger?.kind===now.trigger.kind)))throw Error('Friss, saját natív függőség-ellenőrzés és ütközésmentes adásfolyamat szükséges.');now.enabled=!now.enabled;commit(d,'Az adásfolyamat állapota a piszkozatban változott.');}catch(err){streamStatus.textContent=err.message;}});toggles.push({button:b,enabled:f.enabled,type:f.trigger.kind});return b;})(),button('Adásfolyamat eltávolítása',()=>{try{const {d,now}=current();if(!window.confirm('Eltávolítod az adásfolyamatot a piszkozatból?'))return;d.flows=d.flows.filter(x=>x.id!==now.id);commit(d,'Az adásfolyamat eltávolítva a helyi piszkozatból.');}catch(err){streamStatus.textContent=err.message;}}));
    streamList.append(card);
   }}catch{}
-  streamSection.append(streamForm,streamList,streamStatus);
+  streamSection.append(readPanel,streamForm,streamList,streamStatus);syncRead();
   const welcomeSection=node('section');welcomeSection.className='bot-card';welcomeSection.id='managed-welcome-builder';
   welcomeSection.append(node('h4','Néző köszöntése (24 óránként)'),node('p','Az első jogosult normál chatüzenetnél, nézőnként legfeljebb 24 óránként egyszer. Nem életében először író néző felismerése. A parancsok és kulcsszavak elsőbbséget élveznek; a mentés nem aktiválja.'));
   const welcomeForm=node('form'),welcomeList=node('div'),welcomeStatus=node('p');welcomeStatus.setAttribute('role','status');
@@ -164,5 +195,5 @@
   }}catch{}
   aliasSection.append(aliasForm,aliasList,aliasStatus);fieldset.append(list,streamSection,welcomeSection,aliasSection);section.append(fieldset,status);host.replaceChildren(section);
  }
- window.ChatbotManagedCommandFlow=Object.freeze({mount});
+ window.ChatbotManagedCommandFlow=Object.freeze({mount,normalizeStreamLiteral:streamLiteral});
 })();

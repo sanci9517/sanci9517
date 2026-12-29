@@ -314,7 +314,7 @@ test("OBS desired transport status is separate from actual playback and expires"
  const q={state:"playing",version:1,transportVersion:1,positionMs:0,volume:35,mediaKind:"audio",expiresInMs:7000};respond(async n=>({status:200,json:{...payload([]),...(n===1?{mediaOBS:q}:n===2?{mediaOBS:{...q,state:"paused",transportVersion:2}}:n===3?{mediaOBS:{...q,private:"forbidden"}}:{mediaOBS:null})}}));
  await navigate();const card=page.locator("#media-obs-state");await card.waitFor({state:"visible"});assert.equal(await card.textContent(),"Saját média · indítás kért");assert.equal(await page.locator("audio,video").count(),0);
  const poll=async(ms)=>{const wait=page.waitForResponse(r=>r.url().endsWith("/api/public/chatbot-overlay"));await page.clock.runFor(ms);await wait;};
- await poll(3100);assert.equal(await card.textContent(),"Saját média · szünet kért");await poll(3100);await card.waitFor({state:"hidden"});assert.deepEqual(errors,[]);
+ await poll(3100);await page.waitForFunction(()=>document.querySelector("#media-obs-state")?.textContent==="Saját média · szünet kért");assert.equal(await card.textContent(),"Saját média · szünet kért");await poll(3100);await card.waitFor({state:"hidden"});assert.deepEqual(errors,[]);
 });
 
 

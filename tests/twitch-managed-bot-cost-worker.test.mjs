@@ -309,6 +309,17 @@ test('AUT-004 actual correlated native stream-to-managed bot, three-ledger quota
   assert.equal(current,state,t.site+'/'+id);
  }
  const [a,b]=tenants;
+ const readiness=async(t,token=t.token,query='')=>mf.dispatchFetch(t.origin+'/api/admin/chatbot/managed-stream-readiness'+query,{method:'GET',headers:{Cookie:'sanci9517_session='+token},redirect:'manual'});
+ const beforeReadiness={nativeReads,sends:sends.length,unexpected:unexpected.length};
+ const beforeNativeRows=await rows(db,'SELECT * FROM twitch_native_eventsub_attempts ORDER BY site_id,event_type');
+ for(const t of tenants){const d=await responseJson(await readiness(t));assert.deepEqual(d.nativeChatFlows,{draftRevision:3,rows:types.map(type=>({type,state:'ready'}))});assert.equal(d.displayProof,'not_measured');assert.doesNotMatch(JSON.stringify(d.nativeChatFlows),/connection-|challenge-|provider/);}
+ assert.equal((await readiness(a,b.token)).status,401);assert.ok([403,404].includes((await readiness(a,a.token,'?site=other')).status));
+ await db.prepare("UPDATE twitch_native_eventsub_attempts SET state='revoked' WHERE site_id=? AND event_type='stream.offline'").bind(b.site).run();
+ assert.deepEqual((await responseJson(await readiness(b))).nativeChatFlows.rows,[{type:'stream.online',state:'ready'},{type:'stream.offline',state:'dependency_not_verified'}]);
+ assert.deepEqual((await responseJson(await readiness(a))).nativeChatFlows.rows,types.map(type=>({type,state:'ready'})));
+ await db.prepare("UPDATE twitch_native_eventsub_attempts SET state='submitted' WHERE site_id=? AND event_type='stream.offline'").bind(b.site).run();
+ assert.deepEqual(await rows(db,'SELECT * FROM twitch_native_eventsub_attempts ORDER BY site_id,event_type'),beforeNativeRows);
+ assert.deepEqual({nativeReads,sends:sends.length,unexpected:unexpected.length},beforeReadiness);
  const beforeNativeReads=nativeReads;
  assert.equal((await native(a,'stream.offline','draft-only-a')).status,204);
  assert.equal((await native(b,'stream.online','draft-only-b')).status,204);

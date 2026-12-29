@@ -895,7 +895,7 @@ function pointLevelText(v){
   function render(){
     let d;try{d=readDraft();}catch(e){$('tenant-managed-command-flow')?.replaceChildren();commandFacets({commands:[]});for(const kind of ['command','timer','faq']){$('tenant-'+kind+'-list').textContent=e.message;$('tenant-'+kind+'-count').textContent='';}$('tenant-loyalty-summary').textContent=e.message;$('tenant-mod-list').replaceChildren();$('tenant-mod-count').textContent='';$('tenant-mod-summary').textContent=e.message;$('tenant-mod-allow-users').value='';$('tenant-mod-regular-users').value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=commandEditable=false;clearEdit();clearTimerEdit();clearModEdit();return;}
     renderFaq(d);renderLoyalty(d);renderModeration(d);renderCommands(d);renderTimers(d);$('tenant-prefix').value=d.prefix;
-    const pairHost=$('tenant-managed-command-flow');if(pairHost&&window.ChatbotManagedCommandFlow)window.ChatbotManagedCommandFlow.mount(pairHost,{read:readDraft,ready:()=>loaded&&!busy,apply:(next,message)=>{updateDraft(next);notice(message);}});
+    const pairHost=$('tenant-managed-command-flow');if(pairHost&&window.ChatbotManagedCommandFlow)window.ChatbotManagedCommandFlow.mount(pairHost,{read:readDraft,ready:()=>loaded&&!busy&&!workspaceSuspended,context:()=>loaded&&!busy&&!workspaceSuspended?{revision,snapshot:editor.value}:null,apply:(next,message)=>{updateDraft(next);notice(message);}});
   }
   function renderConnection(){
     const c=state?.broadcaster;
