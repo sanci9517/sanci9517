@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261229234408-2e87f74e",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-29T23:44:08.855Z",
+  "finished_at": "2026-12-29T23:56:25.335Z",
+  "wall_seconds": 736,
+  "paused_seconds": 0,
+  "measured_seconds": 736,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Lottie/Rive render cap boundary regressions, local checks and evidence recorded",
+  "evidence": [
+    "tests/browser/lottie-vector-runtime.test.js:PASS",
+    "tests/browser/rive-vector-runtime.test.mjs:PASS",
+    "docs/evidence/editor-d06-vector-renderer-budget-2026-12-29.md"
+  ],
+  "checks": "Chromium 4/4; Firefox 4/4; Editor 871/871; typecheck; plan/traceability gates PASS",
+  "started_revision": "83751ef9ba74b0a75fd824be6ef4a009e81f3cbf",
+  "finished_revision": "de9297b426c697813199f8ebf6eb34a41c2d1089",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
