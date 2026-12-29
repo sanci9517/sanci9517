@@ -488,7 +488,7 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 
 **2026-12-05 — Média/profi asset workflow (RES, EDT-018/022/034): OPEN.** Media picker és asset scope kiegészítése: több kép srcset/art direction, képkivágás/fókuszpont és poster/thumbnail, avatar/logo/icon, SVG/animált asset engedélyezett fajta és biztonságos dekódolás, saját betű és licence, captions/transcript, alt/decorative egyértelműség. Média-usage minden draft/published/template/library reference, csere hatáslista, tiltott törlés/archiválás, hiányzó/privát asset fallback és publish gate. Kép/asset optimalizálás cache, lazy load, no layout shift, limitelt animáció, no új billable transform service. Save nem publikál vagy töröl assetet.
 
-**2026-12-29 / PRE-06:** explicit saját root/ős szín és öröklődő címsor szövegárnyék a Canvas/Visitor nézetben ugyanaz; explicit responsive érték nyer, történeti template fallback változatlan. Az összevetés ezt az örökölt szerzői megjelenést is méri; a geometriai egyezés nem teljes vizuális PASS. [D-06](../evidence/editor-d06-five-owner-repair-batch-2026-12-29.md).
+**2026-12-29 / PRE-06:** modern saját root implicit alap- vagy explicit root/ős szín és öröklődő címsor szövegárnyék a Canvas/Visitor nézetben ugyanaz; explicit responsive érték nyer, történeti template fallback változatlan. Az összevetés ezt az örökölt szerzői megjelenést is méri; a geometriai egyezés nem teljes vizuális PASS. WOFF2 Windows üres/ismert MIME alias szűk normalizálás, változatlan szerver bináris/jogosultság kapu. [PRE06/RES013 követés](../evidence/editor-d06-woff2-implicit-root-2026-12-29.md). [D-06](../evidence/editor-d06-five-owner-repair-batch-2026-12-29.md).
 
 ### 38.14 — Preview, saving, publishing, versioning és recovery
 

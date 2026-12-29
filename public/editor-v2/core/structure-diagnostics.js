@@ -162,8 +162,8 @@ export function hasExplicitParityStyle(node,key,device='desktop'){
   const order=device==='mobile'?['mobile','tablet','desktop']:device==='tablet'?['tablet','desktop']:['desktop'];
   return order.some(scope=>authored(node.responsive?.[scope]?.[key]));
 }
-/** A versioned authored root with an explicit foreground (or an authored
- * inner foreground) owns its heading's inherited presentation. Do not apply
+/** A modern authored root with its implicit or explicit foreground (or
+ * a versioned legacy root with an explicit authored ancestor foreground) owns its heading's inherited presentation. Do not apply
  * this contract to older branded template roots or to detached model nodes. */
 export function authoredHeadingUsesInheritedPresentation(page,node,device='desktop'){
   const root=page?.nodes?.[page.rootId];
@@ -173,7 +173,7 @@ export function authoredHeadingUsesInheritedPresentation(page,node,device='deskt
     if(seen.has(parentId))return false;seen.add(parentId);
     const parent=page.nodes[parentId];if(!parent)return false;
     if(hasExplicitParityStyle(parent,'color',device))hasForeground=true;
-    if(parentId===page.rootId)return hasForeground;
+    if(parentId===page.rootId)return hasForeground||root.metadata?.editorRootVersion===1;
     parentId=parent.parentId;
   }
   return false;

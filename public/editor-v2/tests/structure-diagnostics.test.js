@@ -153,6 +153,10 @@ test('authored heading inheritance is compared only inside the exact versioned r
  assert.equal(authoredHeadingUsesInheritedPresentation({...page,nodes:{...page.nodes,parent:{...parent,parentId:'parent'}}},heading),false,'inherited policy requires the actual root, not cycle');
  const mobileRoot={...root,style:{},responsive:{mobile:{color:'#182335'}}};
  const mobilePage={...page,nodes:{...page.nodes,root:mobileRoot,parent:{...parent,style:{}}}};
- assert.equal(authoredHeadingUsesInheritedPresentation(mobilePage,heading,'desktop'),false);
+ assert.equal(authoredHeadingUsesInheritedPresentation(mobilePage,heading,'desktop'),true,'modern authored root has a real shared default foreground without stored style');
+ const legacyPage={...mobilePage,nodes:{...mobilePage.nodes,root:{...mobileRoot,metadata:{rootStyleVersion:1}}}};
+ assert.equal(authoredHeadingUsesInheritedPresentation(legacyPage,heading,'desktop'),false,'legacy root with no explicit foreground retains old presentation');
+ assert.equal(authoredHeadingUsesInheritedPresentation(legacyPage,heading,'mobile'),true,'legacy explicit mobile foreground remains honored');
+ assert.equal(authoredHeadingUsesInheritedPresentation(mobilePage,{...heading,parentId:'missing'},'desktop'),false,'detached modern heading remains outside contract');
  assert.equal(authoredHeadingUsesInheritedPresentation(mobilePage,heading,'mobile'),true);
 });

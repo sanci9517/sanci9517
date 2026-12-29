@@ -242,11 +242,11 @@ for(const {authored,siteId,dynamic=false} of [{authored:false,siteId:'site-defau
 });
 
 test('D06 manual regression: classic scrollbar, native Flex/Grid, fixed-height multiline text and complex invitation agree at 1px',async t=>{
- const p=createPage({name:'D06 fixture',slug:'d06-fixture'}),root=p.nodes[p.rootId];root.metadata.editorRootVersion=1;root.style.minHeight='95vh';root.style.backgroundColor='#ffffff';root.style.color='#182335';
+ const p=createPage({name:'D06 fixture',slug:'d06-fixture'}),root=p.nodes[p.rootId];root.metadata.editorRootVersion=1;root.style.minHeight='95vh'; // Persisted modern root uses implicit authored foreground/background, like owner r34.
  const add=(type,parent,props={},style={},metadata={})=>{const x=createNode(type,{parentId:parent.id,props,style,metadata});p.nodes[x.id]=x;parent.children.push(x.id);return x;};
  const text='Hosszú próbacímsor, amely számos szóból áll, ezért kétsoros megjelenítéskor a harmadik és minden későbbi sor nem látható.';
- const heading=add('heading',root,{text,level:2});heading.responsive.mobile={width:'320px',height:'104px',fontFamily:'Arial',fontSize:'32px',fontWeight:'700',textAlign:'center',lineClamp:'2',textOverflow:'ellipsis',borderWidth:'2px',borderStyle:'solid',borderColor:'#112233',color:'#aa0033',textShadow:'0 1px 2px #abcdef'};
- add('heading',root,{text:'Második próbacím',level:2});
+ const heading=add('heading',root,{text,level:2});heading.responsive.mobile={width:'320px',height:'104px',fontFamily:'Arial',fontSize:'32px',fontWeight:'700',textAlign:'center',lineClamp:'2',textOverflow:'ellipsis',borderWidth:'2px',borderStyle:'solid',borderColor:'#112233',color:'#aa2244'};
+ const explicitHeading=add('heading',root,{text:'Második próbacím',level:2});explicitHeading.responsive.mobile={color:'#aa0033',textShadow:'0 1px 2px #abcdef'};
  const flex=add('flex',root,{}, {display:'flex'}),grid=add('grid',flex,{}, {display:'grid'});grid.responsive.mobile={rowGap:'12px'};
  add('richtext',grid,{richText:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'Szintetikus próbaszöveg első bekezdés.\nMásodik próbasor.',marks:[]}]}]}});
  add('sponsor',root,{target:'_self',columns:'4',title:'Szintetikus felhívás',headingLevel:'2',description:'Hosszabb technikai tesztszöveg a látogatói elrendezés ellenőrzésére, nem valós szponzor.',sponsorPurpose:'invitation',sponsorInvitationStyle:'handwritten',ctaLabel:'Tovább',href:'#test-anchor',sponsorLayout:'loop',sponsorCardWidth:'standard',sponsorMotionSpeed:'normal',sponsorMotionDirection:'left',sponsorMotionGap:'normal',sponsorEdgeFade:'none',items:[],text:'Sponsor'}, {}, {contentVersion:1});
@@ -279,7 +279,7 @@ test('D06 manual regression: classic scrollbar, native Flex/Grid, fixed-height m
   const frame=preview.frameLocator('iframe[data-preview-viewport="'+device+'"]');await frame.locator('#content-canvas [data-node-id="'+heading.id+'"]').waitFor();await editor.waitForFunction(()=>/réteg összevetve|biztonságosan megszakadt/.test(document.querySelector('#publicParityStatus')?.textContent||''));
   // Actual owner PRE06 visual defect: geometry can agree while the default
   // legacy heading's branded white text/shadow defeats an authored dark root.
-  for(const [item,expectedColor] of [[heading,width===390?'rgb(170, 0, 51)':'rgb(24, 35, 53)'],[nestedHeading,'rgb(34, 68, 102)']]){
+  for(const [item,expectedColor] of [[heading,width===390?'rgb(170, 34, 68)':'rgb(24, 35, 53)'],[nestedHeading,'rgb(34, 68, 102)'],[explicitHeading,width===390?'rgb(170, 0, 51)':'rgb(24, 35, 53)']]){
    const canvasStyle=await editor.locator('.page-canvas .node[data-node-id="'+item.id+'"]').evaluate(el=>({color:getComputedStyle(el).color,shadow:getComputedStyle(el).textShadow}));
    const publicStyle=await frame.locator('[data-node-id="'+item.id+'"]').evaluate(el=>({color:getComputedStyle(el).color,shadow:getComputedStyle(el).textShadow}));
    assert.equal(canvasStyle.color,expectedColor,`Canvas authored foreground at ${width}`);

@@ -1182,6 +1182,26 @@ test('bound draft authored media resolves only through authenticated storage and
  assert.deepEqual(errors,[]);
 });
 
+// Browser-native File metadata varies by OS. Use actual guarded Worker/R2,
+// never bypass signature admission by trusting a filename or alias.
+test('RES-013 Windows WOFF2 upload aliases normalize transport and preserve private signature fence',{timeout:120000},async t=>{
+ const {DB,MEDIA,context,page,base}=await mediaWorkspace(t);
+ const fontBytes=readFileSync(process.env.YOUFREELY_QA_WOFF2_PATH||resolve(root,'public/assets/sanci-v3/type/bricolage-latin.woff2'));
+ const name='windows-font.woff2';
+ await page.getByRole('tab',{name:/Feltöltés/u}).click();
+ const choose=async(bytes,mime,filename=name)=>{await page.locator('#imageInput').evaluate((input,{bytes,mime,filename})=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(bytes)],filename,{type:mime}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));},{bytes:[...bytes],mime,filename});assert.equal(await page.locator('#imageInput').evaluate(el=>el.files[0].type),mime);};
+ const submit=async()=>{const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/api/admin/media'&&r.request().method()==='POST'),page.getByRole('button',{name:'Feltöltés a médiatárba',exact:true}).click()]);assert.equal(response.request().headers()['content-type'],'font/woff2');return response;};
+ let id;
+ for(const [index,mime] of ['','application/x-font-woff2','application/font-woff2','application/octet-stream','font/woff2'].entries()){
+   await choose(fontBytes,mime);const r=await submit();assert.equal(r.status(),index?200:201,await r.text());const {data:asset}=await r.json();assert.equal(asset.mimeType,'font/woff2');if(index){assert.equal(asset.id,id);assert.equal(asset.duplicate,true);}else id=asset.id;
+ }
+ const row=await DB.prepare('SELECT id,site_id,object_key,mime_type,size_bytes FROM media WHERE id=?').bind(id).first();assert.equal(row.site_id,'site-default');assert.equal(row.mime_type,'font/woff2');assert.equal(row.size_bytes,fontBytes.length);
+ const object=await MEDIA.get(row.object_key);assert.deepEqual(Buffer.from(await object.arrayBuffer()),fontBytes);
+ assert.equal((await context.request.get(base+'/media/'+id)).status(),404,'no public font bytes before publication');
+ const broken=Buffer.from(fontBytes);broken.writeUInt32BE(broken.length+1,8);await choose(broken,'application/x-font-woff2','malformed.woff2');const invalid=await submit();assert.equal(invalid.status(),415);
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM media WHERE mime_type=?').bind('font/woff2').first()).n,1,'alias and invalid bytes cannot create duplicate or malformed font rows');
+});
+
 // RES-013: exercise actual uploaded WOFF2 through library, Inspector, D1/R2,
 // independent draft Save and Publish, and anonymous renderer. All data local.
 test('RES-013 real WOFF2 upload, Inspector Save-reload and anonymous Publish',{timeout:180000},async t=>{

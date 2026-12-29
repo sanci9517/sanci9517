@@ -37,7 +37,7 @@ import {textRevealPlan,playTextReveal} from './core/text-reveal.js?v=20261222-re
 import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261209-editor-qa-round2-v1&yts=L';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
-import {measureStructureOverflow,measureCanvasBoundaryOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS,hasAuthoredParityStyle,parityComputedValue,validParityContentWidth} from './core/structure-diagnostics.js?v=20261227-editor-d06-canvas-boundary-v1&d06-manual-repair=v1&inherited-heading=v1';
+import {measureStructureOverflow,measureCanvasBoundaryOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS,hasAuthoredParityStyle,parityComputedValue,validParityContentWidth} from './core/structure-diagnostics.js?v=20261227-editor-d06-canvas-boundary-v1&d06-manual-repair=v1&inherited-heading=v2';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';

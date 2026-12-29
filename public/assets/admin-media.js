@@ -385,6 +385,11 @@ let searchTimer;search?.addEventListener("input",()=>{
 searchClear?.addEventListener("click",()=>{search.value="";clearTimeout(searchTimer);refresh()});
 const archiveMime="application/zip+dotlottie";
 function uploadMime(file) {
+  // The Windows picker may report a blank/generic or historical WOFF2 MIME.
+  // Only an exact .woff2 filename with a non-conflicting type gets canonical
+  // transport metadata. The Worker still validates the WOFF2 bytes and MIME;
+  // the filename alone is never permission to store a font.
+  if (/\.woff2$/i.test(file.name)) return ["","font/woff2","application/octet-stream","application/x-font-woff2","application/font-woff2","application/woff2","application/x-woff2"].includes(file.type)?"font/woff2":"";
   if (/\.lottie$/i.test(file.name)) return ["",archiveMime,"application/zip","application/x-zip-compressed","application/octet-stream"].includes(file.type)?archiveMime:"";
   if (/\.json$/i.test(file.name) && ["","application/octet-stream","text/plain"].includes(file.type)) return "application/json";
   return supported.has(file.type)?file.type:"";

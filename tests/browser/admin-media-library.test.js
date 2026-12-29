@@ -144,7 +144,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
    if(uploads===2){saved=true;res.statusCode=201;return res.end(JSON.stringify({ok:true,data:{id:'6b1c2e65-e46e-4764-b234-123456789abc'}}))}
    if(uploads===3){res.statusCode=200;return res.end(JSON.stringify({ok:true,data:{id:'6b1c2e65-e46e-4764-b234-123456789abc',duplicate:true}}))}
    if(uploads===5){res.statusCode=409;return res.end(JSON.stringify({ok:false,error:{code:'MEDIA_QUOTA_EXCEEDED'}}))}
-   if(uploads===6){assert.equal(req.headers['content-type'],'font/woff2');res.statusCode=201;return res.end(JSON.stringify({ok:true,data:{id:'841c2e65-e46e-4764-b234-123456789abc'}}))}
+   if(uploads>=6){assert.equal(req.headers['content-type'],'font/woff2');res.statusCode=201;return res.end(JSON.stringify({ok:true,data:{id:'841c2e65-e46e-4764-b234-123456789abc'}}))}
    return setTimeout(()=>{if(!res.destroyed){res.statusCode=201;res.end(JSON.stringify({ok:true,data:{id:'ignored-after-abort'}}))}},1800);
   }
   if(url.pathname==='/image.png'){res.setHeader('content-type','image/png');return res.end(Buffer.from([137,80,78,71,13,10,26,10]))}
@@ -191,10 +191,22 @@ test('Admin image upload supports real progress, explicit retry and cancellation
  await page.getByText('A webhely médiakerete (95,4 MiB) megtelt.',{exact:true}).waitFor();
  assert.equal(uploads,5,'quota failures report the currently loaded site limit');
  const fontBytes=await readFile(resolve(import.meta.dirname,'../../public/assets/sanci-v3/type/inter-latin.woff2'));
- await page.locator('#imageInput').setInputFiles({name:'custom-font.woff2',mimeType:'font/woff2',buffer:fontBytes});
- await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
- await page.getByText('A médiafájl sikeresen bekerült a privát médiatárba.').waitFor();
- assert.equal(uploads,6,'a accessible WOFF2 selection reaches the authenticated upload route with its font MIME');
+ // The browser's native picker on Windows may supply a legacy MIME alias
+ // or no MIME at all. Construct the exact File metadata; Playwright's native
+ // setInputFiles otherwise infers font/woff2 from the filename.
+ const selectFont=async (mime,name='custom-font.woff2')=>{await page.locator('#imageInput').evaluate((input,{bytes,mime,name})=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(bytes)],name,{type:mime}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));},{bytes:[...fontBytes],mime,name});assert.equal(await page.locator('#imageInput').evaluate(el=>el.files[0].type),mime);};
+ for(const [index,mime] of ['application/x-font-woff2','','application/octet-stream','application/font-woff2','application/woff2','application/x-woff2','font/woff2'].entries()){
+  await selectFont(mime);
+  await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
+  await page.getByText('A médiafájl sikeresen bekerült a privát médiatárba.').waitFor();
+  assert.equal(uploads,6+index,`WOFF2 ${mime||'empty MIME'} reaches the authenticated upload route with canonical font MIME`);
+ }
+ for(const [mime,name] of [['image/png','custom-font.woff2'],['text/plain','custom-font.woff2'],['application/x-font-woff2','custom-font.txt'],['application/octet-stream','custom-font.txt']]){
+  await selectFont(mime,name);await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
+  await page.getByText('Kép, hang, WebM, WOFF2 vagy támogatott Lottie JSON/.lottie v2 fájlt válassz, legfeljebb 4 MiB méretben.',{exact:true}).waitFor();
+  assert.equal(uploads,12,`conflicting/disallowed ${mime} ${name} never reaches storage`);
+ }
+ assert.match(await page.locator('#imageInput').getAttribute('accept'),/(?:^|,)\.woff2(?:,|$)/);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile upload controls do not overflow');
  await page.setViewportSize({width:1366,height:900});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop upload controls do not overflow');
