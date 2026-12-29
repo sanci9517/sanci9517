@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261229194359-605de0fb",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-29T19:43:59.143Z",
+  "abandoned_at": "2026-12-29T21:18:02.210Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Interrupted before exact-SHA CI was complete; reliable work end time unavailable",
+  "started_revision": "1536f04189eb938c6c22b9e6b09ed7f02a0df4dd",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

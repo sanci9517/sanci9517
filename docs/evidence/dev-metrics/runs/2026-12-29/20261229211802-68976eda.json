@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261229211802-68976eda",
+  "task": "EDT-042",
+  "trigger": "manual",
+  "started_at": "2026-12-29T21:18:02.382Z",
+  "finished_at": "2026-12-29T21:25:16.035Z",
+  "wall_seconds": 434,
+  "paused_seconds": 0,
+  "measured_seconds": 434,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Adjusted D-07 browser assertions to verify safe EDT-042 diagnostics; local Editor 870/870 and plan checks PASS; exact follow-up CI pending.",
+  "evidence": [
+    "04caaf3fc9fc612cb3839225f9019fe288b69418",
+    "e124384572cc3f07cea298e1370bdae468ce7856",
+    "tests/browser/editor-malformed-public-text-links.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "04caaf3fc9fc612cb3839225f9019fe288b69418",
+  "finished_revision": "e124384572cc3f07cea298e1370bdae468ce7856",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
