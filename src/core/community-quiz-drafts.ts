@@ -11,7 +11,7 @@ export type QuizPlan={question:string;options:string[];correctIndex:number;durat
 export type QuizAction={operation:"create"|"revise"|"cancel";quizId:string;expectedRevision:number;requestId:string;plan?:QuizPlan};
 export type QuizRow=QuizPlan&{quizId:string;revision:number;state:"draft"|"cancelled";updatedAtMs:number;bindingCurrent:boolean};
 type Failure={code:"disabled"|"schema_unavailable"|"conflict"|"invalid"|"authorization_changed"|"storage_unavailable"|"limit_reached"};
-type Result={code:"ok";drafts:QuizRow[]}|{code:"ok";draft:QuizRow}|Failure;
+type Result={code:"ok";sampledAt:number;drafts:QuizRow[]}|{code:"ok";draft:QuizRow}|Failure;
 export function validQuizPlan(v:unknown):v is QuizPlan{
  const p=v as QuizPlan;if(!exact(v,["question","options","correctIndex","durationSeconds"])||!text(p.question,160)||!Array.isArray(p.options)||p.options.length<2||p.options.length>4||!p.options.every(o=>text(o,80))||new Set(p.options.map(o=>o.toLocaleLowerCase("hu-HU"))).size!==p.options.length)return false;
  return integer(p.correctIndex,0,p.options.length-1)&&integer(p.durationSeconds,15,120);
@@ -45,10 +45,10 @@ function project(r:Raw):QuizRow|null{
  try{const plan={question:r.question,options:JSON.parse(r.options_json),correctIndex:r.correct_index,durationSeconds:r.duration_seconds};return UUID.test(r.quiz_id)&&integer(r.revision,1,1000)&&integer(r.recorded_at_ms,0,Number.MAX_SAFE_INTEGER)&&["draft","cancelled"].includes(r.state)&&[0,1].includes(r.bound)&&validQuizPlan(plan)?{...plan,quizId:r.quiz_id,revision:r.revision,state:r.state,updatedAtMs:r.recorded_at_ms,bindingCurrent:r.bound===1}:null;}catch{return null;}
 }
 export async function readQuizDrafts(env:Env,siteId:string,actor:ManagedLifecycleActor,now=Date.now()):Promise<Result>{
- if(!quizDraftReady(env,siteId))return {code:"disabled"};if(!actor.host||!actor.userId||!actor.sessionHash)return {code:"authorization_changed"};
+ if(!quizDraftReady(env,siteId))return {code:"disabled"};if(!actor.host||!actor.userId||!actor.sessionHash)return {code:"authorization_changed"};if(!integer(now,0,Number.MAX_SAFE_INTEGER))return {code:"invalid"};
  try{const s=await readQuizDraftSchema(env);if(!s)return {code:"schema_unavailable"};const f=managedLifecycleRequestFence(env,siteId,actor,now),sf=quizSchemaFence(s);
- const r=await env.DB.prepare(`SELECT ${columns},${connection("p")} AS bound FROM community_quiz_draft_revisions p WHERE p.site_id=? AND ${current} AND ${f.sql} AND ${sf.sql} ORDER BY p.recorded_at_ms DESC,p.quiz_id LIMIT 101`).bind(Math.ceil(now/1000),siteId,...f.values,...sf.args).all<Raw>();
- const rows=r.results.map(project);if(rows.length>100||rows.some(x=>x===null))return {code:"storage_unavailable"};return {code:"ok",drafts:rows as QuizRow[]};
+ const r=await env.DB.prepare(`SELECT ${columns},CASE WHEN p.state='draft' AND ${connection("p")} THEN 1 ELSE 0 END AS bound FROM community_quiz_draft_revisions p WHERE p.site_id=? AND ${current} AND ${f.sql} AND ${sf.sql} ORDER BY p.recorded_at_ms DESC,p.quiz_id LIMIT 101`).bind(Math.ceil(now/1000),siteId,...f.values,...sf.args).all<Raw>();
+ const raw=r.results,rows=raw.map(project);if(raw.length>100||new Set(raw.map(x=>x.quiz_id)).size!==raw.length||rows.some(x=>x===null)||!raw.every((x,i)=>{const prev=raw[i-1];return x.recorded_at_ms<=now&&(x.state!=="cancelled"||x.revision>=2&&x.bound===0)&&(!prev||prev.recorded_at_ms>x.recorded_at_ms||prev.recorded_at_ms===x.recorded_at_ms&&prev.quiz_id<x.quiz_id);}))return {code:"storage_unavailable"};return {code:"ok",sampledAt:now,drafts:rows as QuizRow[]};
  }catch{return {code:"storage_unavailable"};}
 }
 export async function mutateQuizDraft(env:Env,siteId:string,actor:ManagedLifecycleActor,a:QuizAction,now=Date.now()):Promise<Result>{

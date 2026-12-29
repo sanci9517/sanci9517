@@ -968,6 +968,13 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-004','AUT-006','AUT-008','AUT-009
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _quote_binding_review))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _quote_binding_tests))
 
+# 49.7.A E/P2.1 BR-10 shared private quiz/poll draft review, not live session/vote/result.
+_game_draft_review = ['public/assets/admin-community-game-drafts.js','public/assets/admin-community-quiz-drafts.js','public/assets/admin-community-poll-drafts.js','public/assets/admin-community-quote-library.css','public/admin-chatbot.html','public/admin-tenant-chatbot.html','public/admin-community.html','src/core/community-quiz-drafts.ts','src/core/community-poll-drafts.ts','src/routes/admin/community-quiz-drafts.ts','src/routes/admin/community-poll-drafts.ts','src/core/tenant-admin-boundary.ts','src/core/private-admin-ready-pack.mjs','scripts/pending/0101_community_quiz_drafts.sql','scripts/pending/0110_community_poll_drafts.sql']
+_game_draft_tests = ['tests/chatbot-quiz-drafts.test.js','tests/chatbot-poll-drafts.test.js','tests/browser/chatbot-quiz-drafts.test.mjs','tests/browser/chatbot-poll-drafts.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-004','AUT-006','AUT-008','AUT-009','COM-004']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _game_draft_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _game_draft_tests))
+
 
 def build(root=ROOT):
     rows = catalog(root)

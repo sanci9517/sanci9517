@@ -163,3 +163,11 @@ test('quiz OBS is independent of public consent, exact tenant and no fallback',a
  await data(await req('a','a',authorized(a.context,show('showResults',2,2)),obs));const r=await readQuizOverlay(env,'site-default');assert.equal(r.mode,'results');assert.equal(r.correctIndex,0);assert.deepEqual(r.counts,[0,0,0]);assert.equal(await readQuizPublic(env,'site-default',scope),null);
  assert.doesNotMatch(JSON.stringify(r),/sessionId|quizId|actor|viewer/);assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
+
+test('quiz exact bounded sampled own current drafts: ordered tie, read-only and future timestamp refusal',async t=>{
+ const f=await fixture(t),{env,req,token}=f;const proof=await managedLifecycleActor(new Request('https://a.test'+path,{headers:{Cookie:'sanci9517_session='+token.a}}),env,'site-default','a',true);assert.ok(proof?.host);
+ const at=Date.now()-1000,other='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';for(const key of [other,id])assert.equal((await mutateQuizDraft(env,'site-default',proof,create({quizId:key}),at)).code,'ok');
+ const before=f.writes,sample=await readQuizDrafts(env,'site-default',proof,at+1);assert.equal(sample.sampledAt,at+1);assert.deepEqual(sample.drafts.map(r=>r.quizId),[id,other]);assert.ok(sample.drafts.every(r=>r.bindingCurrent&&r.updatedAtMs===at));assert.equal(f.writes,before);
+ assert.deepEqual(await readQuizDrafts(env,'site-default',proof,at-1),{code:'storage_unavailable'});assert.deepEqual((await data(await req('b'))).drafts,[]);
+ assert.equal((await mutateQuizDraft(env,'site-default',proof,{operation:'cancel',quizId:id,expectedRevision:1,requestId:crypto.randomUUID()},at+2)).code,'ok');const ended=await readQuizDrafts(env,'site-default',proof,at+3);assert.equal(ended.drafts[0].state,'cancelled');assert.equal(ended.drafts[0].bindingCurrent,false);
+});
