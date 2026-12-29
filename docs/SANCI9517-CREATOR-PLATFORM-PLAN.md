@@ -8,7 +8,7 @@
 
 **2026-12-29 EDT-040:** saját mozgásminta másolása; unit 40/40 + Chromium 1/1 + cache 31/31. [Bizonyíték](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
 
-**2026-12-29 EDT-042:** malformed/hostile network és 403 betöltési hibák redakciója, draft-retenció, explicit retry PASS lokálisan. e124 exact CI PASS (Editor `52616988091`, Twitch `52616988112`, F0 `52616987950`, Audit `52616988201`, Plan `52616988003`). Új runtime slice release és exact CI pending. [Bizonyíték](evidence/editor-d06-malformed-document-load-recovery-2026-12-29.md). D-06 OPEN.
+**2026-12-29 EDT-042:** malformed/HTTP recovery. `9aa9647` Worker `4adf1180` 100%, health 200/app SHA PASS; Editor `52622493545`, F0 `52622493384`, Plan `52622493205`, audit `52622493288`, smoke `52622493213` PASS; Twitch `52622493284` PASS. [Bizonyíték](evidence/editor-d06-malformed-document-load-recovery-2026-12-29.md). D-06 OPEN.
 
 **2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 
