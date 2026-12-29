@@ -41,11 +41,11 @@ export async function projectVisualChoice(r:Raw,now:number){
  return {requestId:r.request_id,...plan,seed:r.seed,optionsDigest:r.options_digest,selectedIndex:r.selected_index,recordedAtMs:r.recorded_at_ms};}catch{return null;}
 }
 export async function readVisualChoices(env:Env,site:string,actor:ManagedLifecycleActor,now=Date.now()){
- if(!visualChoiceReady(env,site))return {code:"disabled"};if(!actor.host||!actor.userId||!actor.sessionHash)return {code:"authorization_changed"};
+ if(!visualChoiceReady(env,site))return {code:"disabled"};if(!actor.host||!actor.userId||!actor.sessionHash)return {code:"authorization_changed"};if(!integer(now,0,8640000000000000))return {code:"storage_unavailable"};
  try{const s=await schemas(env);if(!s)return {code:"schema_unavailable"};const f=managedLifecycleRequestFence(env,site,actor,now),sf=quizSchemaFence(s);
  // Current role/host/channel and schema gate the bounded private read.
- const q=await env.DB.prepare(`SELECT a.request_id,a.title,a.options_json,a.seed,a.options_digest,a.selected_index,a.recorded_at_ms FROM community_visual_choice_audit a JOIN site_twitch_connections t ON t.site_id=a.site_id AND t.id=a.connection_id AND t.broadcaster_id=a.channel_id JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id AND g.generation=a.channel_generation WHERE a.site_id=? AND ${current} AND ${f.sql} AND ${sf.sql} ORDER BY a.recorded_at_ms DESC,a.rowid DESC LIMIT 20`).bind(site,Math.ceil(now/1000),...f.values,...sf.args).all<Raw>();
- const rows=await Promise.all(q.results.map(r=>projectVisualChoice(r,now)));if(rows.some(r=>r===null))return {code:"storage_unavailable"};return {code:"ok",choices:rows};
+ const q=await env.DB.prepare(`SELECT a.request_id,a.title,a.options_json,a.seed,a.options_digest,a.selected_index,a.recorded_at_ms FROM community_visual_choice_audit a JOIN site_twitch_connections t ON t.site_id=a.site_id AND t.id=a.connection_id AND t.broadcaster_id=a.channel_id JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id AND g.generation=a.channel_generation WHERE a.site_id=? AND ${current} AND ${f.sql} AND ${sf.sql} ORDER BY a.recorded_at_ms DESC,a.request_id ASC LIMIT 20`).bind(site,Math.ceil(now/1000),...f.values,...sf.args).all<Raw>();
+ const rows=await Promise.all(q.results.map(r=>projectVisualChoice(r,now)));if(rows.length>20||rows.some(r=>r===null)||new Set(q.results.map(r=>r.request_id)).size!==rows.length||q.results.some((r,i)=>i>0&&(q.results[i-1].recorded_at_ms<r.recorded_at_ms||q.results[i-1].recorded_at_ms===r.recorded_at_ms&&q.results[i-1].request_id>=r.request_id)))return {code:"storage_unavailable"};return {code:"ok",sampledAt:now,choices:rows};
  }catch{return {code:"storage_unavailable"};}
 }
 export async function mutateVisualChoice(env:Env,site:string,actor:ManagedLifecycleActor,a:VisualChoiceAction,now=Date.now()){
