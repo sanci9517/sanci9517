@@ -325,6 +325,21 @@ test('brand authoring shares the new cache keys from both runtime entrypoints',a
  }
 });
 
+test('Lottie and Rive retry runtimes use fresh shared cache keys and safe Editor diagnostics',async()=>{
+ const [app,renderer]=await Promise.all([
+  readFile(resolve(root,'app.js'),'utf8'),
+  readFile(resolve(root,'../assets/page-renderer.js'),'utf8')
+ ]);
+ for(const source of [app,renderer]){
+  assert.match(source,/lottie-vector-runtime\.js\?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v1/);
+  assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v1/);
+ }
+ assert.match(app,/mountLottieVectors\(pc,\{editor:true,onError:rendererError\}\)/);
+ assert.match(app,/mountRiveVectors\(pc,\{editor:true,onError:rendererError\}\)/);
+ assert.match(app,/code:'SANCI-EDITOR-RENDER-E001',message:'A vektoranimáció betöltése nem sikerült\.'/);
+ assert.doesNotMatch(app,/rendererError\s*=\s*\([^)]*error[^)]*\)\s*=>/i);
+});
+
 test('SANCI picker uses one versioned native template source and site-scoped selection',async()=>{
  const [html,app,templates]=await Promise.all(['index.html','app.js','core/editor-templates.js'].map(file=>readFile(resolve(root,file),'utf8')));
  assert.ok(html.includes(`app.js?v=${cacheKeyFor(html,'app.js')}"`));

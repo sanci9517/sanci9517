@@ -13,14 +13,14 @@ const malformedId='00000000-0000-4000-8000-000000000124';
 const fixture=await readFile(new URL('../fixtures/rive/runtime-nested-inputs.riv',import.meta.url));
 const malformed=Uint8Array.from([0x52,0x49,0x56,0x45,...Array(20).fill(0)]);
 test('self-hosted Rive canvas-lite loads a local state machine under strict CSP, waits for input, honors reduced motion, and cleans up',async t=>{
- const requests=[],external=[],errors=[];
+ const requests=[],external=[],errors=[];let malformedAttempts=0;
  const host=(asset,machine='MainStateMachine')=>'<div data-rive-asset-id="'+asset+'" data-rive-machine="'+machine+'" data-rive-ratio="square"><canvas data-rive-canvas role="img" aria-label="Rive próba" style="width:160px;height:160px"></canvas><button type="button" data-rive-play>Interakció indítása</button><span data-rive-status role="status"></span></div>';
  const html='<!doctype html><meta charset="utf-8"><main id="root">'+host(id)+host(malformedId)+'</main><script type="module" src="/editor-v2/test.js"></script>';
  const server=createServer(async(req,res)=>{const u=new URL(req.url,'http://127.0.0.1');requests.push(u.pathname);
   if(u.pathname==='/creator/tina/editor'){const origin='http://'+req.headers.host;res.writeHead(200,{'Content-Type':'text/html','Content-Security-Policy':`default-src 'none'; script-src 'wasm-unsafe-eval' ${origin}/editor-v2/ ${origin}/assets/; style-src 'self' 'unsafe-inline'; connect-src ${origin}/assets/ ${origin}/creator/tina/; img-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'`});return res.end(html)}
-  if(u.pathname==='/editor-v2/test.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end("import {mountRiveVectors} from '/editor-v2/core/rive-runtime.js?v=20261226-rive-v1';window.cleanup=mountRiveVectors(document.querySelector('main'),{editor:true});")}
+  if(u.pathname==='/editor-v2/test.js'){res.writeHead(200,{'Content-Type':'text/javascript'});return res.end("import {mountRiveVectors} from '/editor-v2/core/rive-runtime.js?v=20261226-rive-v1&retry=edt042-v1';window.mediaAttempts=0;window.rendererErrors=[];const originalFetch=window.fetch.bind(window);window.fetch=(input,...args)=>{if(String(input).includes('/creator/tina/media'))window.mediaAttempts++;return originalFetch(input,...args)};window.cleanup=mountRiveVectors(document.querySelector('main'),{editor:true,onError:error=>window.rendererErrors.push(error)});")}
   if(u.pathname==='/creator/tina/media'&&u.searchParams.get('id')===id){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':String(fixture.length)});return res.end(fixture)}
-  if(u.pathname==='/creator/tina/media'&&u.searchParams.get('id')===malformedId){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':String(malformed.length)});return res.end(malformed)}
+  if(u.pathname==='/creator/tina/media'&&u.searchParams.get('id')===malformedId){malformedAttempts++;if(malformedAttempts===1){res.writeHead(503,{'Content-Type':'text/plain'});return res.end('private-token=hostile@example.test')}const bytes=malformedAttempts===2?malformed:fixture;res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':String(bytes.length)});return res.end(bytes)}
   const file=resolve(publicDir,'.'+u.pathname);if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
   try{const data=await readFile(file),type=extname(file)==='.js'?'text/javascript':extname(file)==='.wasm'?'application/wasm':'application/octet-stream';res.writeHead(200,{'Content-Type':type});return res.end(data)}catch{return res.writeHead(404).end()}
  });
@@ -31,15 +31,17 @@ test('self-hosted Rive canvas-lite loads a local state machine under strict CSP,
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('/favicon.ico')&&!/^(?:Unsupported version \d+\.\d+ expected \d+\.\d+\.|The file failed to load)$/u.test(m.text()))errors.push(m.text())});
  await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():((external.push(r.request().url())),r.abort()));
  await page.goto(origin+'/creator/tina/editor');await page.locator('[data-rive-state=ready]').waitFor({timeout:15000});
- await page.locator('[data-rive-state=unavailable]').waitFor({timeout:15000});
- assert.equal(await page.locator('[data-rive-play]').first().isDisabled(),false);
- await page.getByRole('button',{name:'Interakció indítása'}).click();await page.waitForFunction(()=>document.querySelector('[data-rive-state]')?.dataset.riveState==='playing');
- await page.getByRole('button',{name:/interakció szüneteltetése/i}).click();assert.equal(await page.locator('[data-rive-state=ready]').getAttribute('data-rive-state'),'ready');
- await page.getByRole('button',{name:'Interakció indítása'}).click();await page.waitForFunction(()=>document.querySelector('[data-rive-state]')?.dataset.riveState==='playing');
+ await page.locator('[data-rive-state=unavailable]').waitFor({timeout:15000});const retry=page.getByRole('button',{name:'Rive animáció újrapróbálása'});assert.equal(await retry.isVisible(),true);assert.equal(await retry.isDisabled(),false);assert.equal(await page.locator('[data-rive-status]').last().textContent(),'A Rive-állomány vagy az állapotgép nem érhető el. Próbáld újra.');
+ await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await retry.isDisabled(),false,'recovery fetch remains possible when motion is reduced');await retry.click();await page.waitForFunction(()=>window.mediaAttempts>=2&&!document.querySelectorAll('[data-rive-asset-id]')[1].querySelector('[data-rive-play]').disabled);assert.equal(await page.locator('[data-rive-state=unavailable]').count(),1);assert.deepEqual(await page.evaluate(()=>window.rendererErrors),[{type:'rive'},{type:'rive'}]);
+ await retry.click();await page.locator('[data-rive-state=ready]').nth(1).waitFor({timeout:15000});assert.equal(await page.locator('[data-rive-play]').nth(1).isDisabled(),true,'retry loads but does not start Rive while motion is reduced');assert.deepEqual(await page.evaluate(()=>window.rendererErrors),[{type:'rive'},{type:'rive'}]);await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.waitForFunction(()=>!document.querySelector('[data-rive-play]').disabled);assert.equal(await page.locator('[data-rive-play]').first().isDisabled(),false);
+ await page.locator('[data-rive-play]').first().click();await page.waitForFunction(()=>document.querySelector('[data-rive-state]')?.dataset.riveState==='playing');
+ await page.locator('[data-rive-play]').first().click();assert.equal(await page.locator('[data-rive-state=ready]').first().getAttribute('data-rive-state'),'ready');
+ await page.locator('[data-rive-play]').first().click();await page.waitForFunction(()=>document.querySelector('[data-rive-state]')?.dataset.riveState==='playing');
  await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>document.querySelector('[data-rive-state]')?.dataset.riveState==='ready');
  assert.equal(await page.locator('[data-rive-play]').first().isDisabled(),true);await page.waitForTimeout(100);
- assert.equal(await page.locator('[data-rive-state=ready]').getAttribute('data-rive-state'),'ready');
+ assert.equal(await page.locator('[data-rive-state=ready]').first().getAttribute('data-rive-state'),'ready');
  await page.evaluate(()=>window.cleanup());assert.equal(await page.locator('[data-rive-canvas]').first().evaluate(el=>el.width),0);
  assert.deepEqual(requests.filter(path=>path.startsWith('/assets/vendor/rive-canvas-lite-2.61.0/')).sort(),['/assets/vendor/rive-canvas-lite-2.61.0/rive.js','/assets/vendor/rive-canvas-lite-2.61.0/rive.wasm'].sort());
- assert.equal(requests.filter(path=>path==='/creator/tina/media').length,2);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
+ assert.equal(requests.filter(path=>path==='/creator/tina/media').length,4);assert.deepEqual(external,[]);assert.deepEqual(errors,['Failed to load resource: the server responded with a status of 503 (Service Unavailable)']);
 });
