@@ -13,7 +13,8 @@ const OBJECTS=["community_quote_library","community_quote_quota","community_quot
 type Op="create"|"update"|"archive"|"restore"|"delete";
 export type QuoteMutation={operation:Op;quoteId:string;expectedRevision:number;requestId:string;text?:string};
 export type QuoteRow={quoteId:string;revision:number;text:string|null;state:"active"|"archived"|"deleted";updatedAtMs:number};
-type Result={code:"ok";quotes:QuoteRow[]}|{code:"ok";quote:QuoteRow}|{code:"disabled"|"schema_unavailable"|"conflict"|"invalid"|"authorization_changed"|"storage_unavailable"|"limit_reached"};
+type QuoteSampleRow=QuoteRow&{createdAtMs:number};
+type Result={code:"ok";sampledAt:number;quotes:QuoteSampleRow[]}|{code:"ok";quote:QuoteRow}|{code:"disabled"|"schema_unavailable"|"conflict"|"invalid"|"authorization_changed"|"storage_unavailable"|"limit_reached"};
 const int=(n:unknown,min:number,max:number):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=min&&n<=max;
 export const validQuoteId=(v:unknown):v is string=>typeof v==="string"&&UUID.test(v);
 export function validQuoteText(v:unknown):v is string{
@@ -35,9 +36,12 @@ function validRow(r:Raw):boolean{return validQuoteId(r.quote_id)&&int(r.revision
 export async function readQuoteLibrary(env:Env,siteId:string,actor:ManagedLifecycleActor,now=Date.now()):Promise<Result>{
  if(!quoteLibraryCapability(env,siteId))return {code:"disabled"};
  if(!actor||!actor.userId||!actor.sessionHash)return {code:"authorization_changed"};
+ if(!int(now,0,Number.MAX_SAFE_INTEGER))return {code:"invalid"};
  try{if(!await managedLifecycleReadAllowed(env,siteId,actor,now))return {code:"authorization_changed"};if(!await schemaReady(env))return {code:"schema_unavailable"};const f=managedLifecycleRequestFence(env,siteId,actor,now);
- const result=await env.DB.prepare(`SELECT ${columns} FROM community_quote_library WHERE site_id=? AND state<>'deleted' AND ${f.sql} ORDER BY created_at_ms,quote_id LIMIT 101`).bind(siteId,...f.values).all<Raw>();
- if(result.results.length>QUOTE_MAX||!result.results.every(validRow))return {code:"storage_unavailable"};return {code:"ok",quotes:result.results.map(project)};
+ const result=await env.DB.prepare(`SELECT ${columns},created_at_ms FROM community_quote_library WHERE site_id=? AND state<>'deleted' AND ${f.sql} ORDER BY created_at_ms,quote_id LIMIT 101`).bind(siteId,...f.values).all<Raw&{created_at_ms:number}>();
+ const rows=result.results;
+ if(rows.length>QUOTE_MAX||new Set(rows.map(r=>r.quote_id)).size!==rows.length||!rows.every((r,i)=>{const prev=rows[i-1];return validRow(r)&&r.state!=="deleted"&&int(r.created_at_ms,0,r.updated_at_ms)&&r.updated_at_ms<=now&&(r.revision!==1||r.state==="active"&&r.created_at_ms===r.updated_at_ms)&&(!prev||prev.created_at_ms<r.created_at_ms||prev.created_at_ms===r.created_at_ms&&prev.quote_id<r.quote_id);}))return {code:"storage_unavailable"};
+ return {code:"ok",sampledAt:now,quotes:rows.map(r=>({...project(r),createdAtMs:r.created_at_ms}))};
  }catch{return {code:"storage_unavailable"};}
 }
 async function available(env:Env,siteId:string,actor:ManagedLifecycleActor,now:number):Promise<boolean|null>{
