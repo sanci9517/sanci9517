@@ -32,14 +32,14 @@ async function fixture(t,{write=false}={}){
  }
  log.run(A,'twitch','98765','private-zero-user','adjust',1,1,at+30,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
  log.run(A,'twitch','98765','private-zero-user-2','adjust',-1,0,at+31,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
- let race=null,afterRace=false;const privateQueries=[],otherQueries=[];
+ let race=null,afterRace=false,rankProjection=null;const privateQueries=[],otherQueries=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled',
   SITE_HOST_BINDINGS:JSON.stringify({'tenant-a.test':A,'tenant-b.test':B}),DB:{prepare(sql){
    assert.ok(/^\s*SELECT/i.test(sql)||(write&&/^WITH candidate\(/.test(sql)&&sql.includes('INSERT INTO chatbot_loyalty_ledger')),'only SELECT and explicit loyalty append are permitted');const stmt=db.prepare(sql);
    const query=args=>({first:async()=>{
     if(sql.includes('chatbot_loyalty_balances')){privateQueries.push({sql,args});if(race&&!afterRace){const fn=race;race=null;fn();}}
     else otherQueries.push(sql);
-    const result=stmt.get(...args)??null;if(sql.includes('chatbot_loyalty_balances')&&race&&afterRace){const fn=race;race=null;fn();}return result;
+    const result=stmt.get(...args)??null;if(sql.includes('chatbot_loyalty_balances')&&race&&afterRace){const fn=race;race=null;fn();}return sql.includes("entries_json")&&rankProjection&&result?rankProjection(result):result;
    }});return {...query([]),bind:(...args)=>{assert.ok(args.length<=100);return query(args);}};
   }}};
  const fetchBefore=globalThis.fetch;globalThis.fetch=()=>{throw Error('UNEXPECTED_TWITCH_IO')};t.after(()=>globalThis.fetch=fetchBefore);
@@ -48,7 +48,7 @@ async function fixture(t,{write=false}={}){
   ...((options.method??'POST')==='POST'?{body:typeof body==='string'?body:JSON.stringify(body)}:{})
  }),env,site,options.action??'managed-points-read');
  const snapshot=()=>[db.prepare('SELECT * FROM chatbot_loyalty_balances ORDER BY site_id,user_id').all(),db.prepare('SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,user_id,source_key').all()];
- return {db,env,tokens,hashes,call,privateQueries,otherQueries,snapshot,setRace(fn,after=false){race=fn;afterRace=after;}};
+ return {db,env,tokens,hashes,call,privateQueries,otherQueries,snapshot,setRankProjection(fn){rankProjection=fn;},setRace(fn,after=false){race=fn;afterRace=after;}};
 }
 test('private exact viewer lookup is site-scoped, bounded, and redacts identifiers and reasons on the shared virtual ledger',async t=>{
  const f=await fixture(t),before=f.snapshot();
@@ -109,7 +109,7 @@ test('two tenant point rankings and exact atomic corrections use independent led
  const ranksA=(await (await f.call(A,'a',{},ranked)).json()).data;
  const ranksB=(await (await f.call(B,'b',{},ranked)).json()).data;
  assert.equal(ranksA.hasMore,true);assert.equal(ranksA.entries.length,50);assert.deepEqual(ranksA.entries[0],{user_id:'12345',balance:20,held:0,available:20});
- assert.deepEqual(ranksB,{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:43,held:0,available:43}],hasMore:false});
+ assert.ok(Number.isSafeInteger(ranksA.sampledAt)&&ranksA.sampledAt<=Date.now());assert.ok(Number.isSafeInteger(ranksB.sampledAt)&&ranksB.sampledAt<=Date.now());assert.deepEqual({...ranksB,sampledAt:0},{sampledAt:0,scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:43,held:0,available:43}],hasMore:false});
  for(const [site,actor,delta,expected] of [[A,'a',5,25],[B,'b',-5,38]]){
   const body=adjustment(delta,'same-operation','Érvényes "idézet" \\ ok');
   const r=await f.call(site,actor,body,adjusted);assert.equal(r.status,200);const d=(await r.json()).data;
@@ -215,4 +215,19 @@ test('private seven UTC calendar days are exact earn-only activity, not balance,
  const sample=f.privateQueries.find(x=>x.sql.includes('activity_week_json'));assert.ok(sample);assert.match(sample.sql,/LIMIT 7001/);
  const plan=f.db.prepare('EXPLAIN QUERY PLAN '+sample.sql).all(...sample.args).map(x=>x.detail).join('\n');assert.match(plan,/SEARCH week USING INDEX chatbot_loyalty_activity.*earn_day>\?.*earn_day<\?/);assert.doesNotMatch(plan,/SCAN week/);
  assert.equal((await f.call(A,'b',{userId:'6789'})).status,401);assert.equal((await f.call(A,'viewer',{userId:'6789'})).status,403);assert.deepEqual(f.snapshot(),before);
+});
+
+
+test('rank sample rejects corrupted order, duplicate, anchor and row projection, legacy unscoped first-page shape stays exact',async t=>{
+ const f=await fixture(t),before=f.snapshot();
+ const normal=(await (await f.call(A,'a',{},ranked)).json()).data;assert.ok(Number.isSafeInteger(normal.sampledAt));assert.equal(normal.entries[0].user_id,'12345');
+ for(const mutate of [
+  r=>({...r,entries_json:JSON.stringify([{user_id:'12345',balance:20,held:0},{user_id:'12345',balance:10,held:0}])}),
+  r=>({...r,entries_json:JSON.stringify([{user_id:'999',balance:10,held:0},{user_id:'1',balance:20,held:0}])}),
+  r=>({...r,entries_json:JSON.stringify([{user_id:'12345',balance:20,held:21}])}),
+  r=>({...r,cursor_valid:2}),
+  r=>({...r,entries_json:JSON.stringify([{user_id:'12345',balance:20,held:0,private:'forged'}])})
+ ]){f.setRankProjection(mutate);const r=await f.call(A,'a',{},ranked);assert.ok(r.status>=400);assert.equal((await r.json()).data,undefined);}
+ f.setRankProjection(r=>({...r,cursor_valid:1,entries_json:JSON.stringify([{user_id:'12345',balance:20,held:0}])}));assert.ok((await f.call(A,'a',{afterBalance:20,afterUserId:'12345'},ranked)).status>=400);
+ f.setRankProjection(null);f.db.exec(readFileSync(new URL('../scripts/pending/0043_chatbot_foundation.sql',import.meta.url),'utf8'));f.env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY='disabled';const legacy=await f.call(A,'a',{},ranked);assert.equal(legacy.status,200);assert.deepEqual((await legacy.json()).data,{entries:[{user_id:'12345',balance:20,held:0,available:20}],pointsKind:'sanci_virtual',hasMore:false});assert.equal((await f.call(B,'b',{},ranked)).status,403);assert.deepEqual(f.snapshot(),before);
 });

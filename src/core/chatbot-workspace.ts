@@ -359,7 +359,7 @@ export async function readManagedPointsAccount(env:Env,siteId:string,userId:stri
  * bounded indexed query, never a provider viewer directory or watch metric. */
 export type ManagedPointsLeaderboardCursor={balance:number;userId:string};
 export async function readManagedPointsLeaderboard(env:Env,siteId:string,actor:DraftActor,legacyFirstSite=false,cursor?:ManagedPointsLeaderboardCursor){
- const gate=draftAuthorization(env,siteId,actor,Date.now());
+ const sampledAt=Date.now(),gate=draftAuthorization(env,siteId,actor,sampledAt);
  if(!(managedPointsReadAvailable(env,siteId)||legacyFirstSite&&siteId===DEFAULT_SITE_ID)||!gate||!actor||cursor&&(!validManagedPointsViewerId(cursor.userId)||!pointBalance(cursor.balance)||cursor.balance<=0))throw Error("CHATBOT_MANAGED_POINTS_DENIED");
  const withHolds=await hasCostHolds(env);
  // The tie and lower-balance branches each seek the existing compound index
@@ -376,11 +376,14 @@ export async function readManagedPointsLeaderboard(env:Env,siteId:string,actor:D
    FROM (${candidates}) r) AS entries_json FROM sites s
    WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(...args,siteId,...gate.args).first<{entries_json:string;cursor_valid:number}>();
  if(!row)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
- if(cursor&&row.cursor_valid!==1)return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,entries:[],hasMore:false,cursorStale:true as const};
+ if(row.cursor_valid!==0&&row.cursor_valid!==1||!cursor&&row.cursor_valid!==1)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ if(cursor&&row.cursor_valid===0)return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,sampledAt,entries:[],hasMore:false,cursorStale:true as const};
  if(typeof row.entries_json!=="string"||row.entries_json.length>12288)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
  let entries:unknown;try{entries=JSON.parse(row.entries_json);}catch{throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
  if(!Array.isArray(entries)||entries.length>51||!entries.every(x=>record(x)&&Object.keys(x).length===3&&(validManagedPointsViewerId(x.user_id)||legacyFirstSite&&typeof x.user_id==="string"&&/^\d{1,32}$/.test(x.user_id))&&pointBalance(x.balance)&&x.balance>0&&pointBalance(x.held)&&x.held<=x.balance))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
- return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,entries:entries.slice(0,50).map(x=>({user_id:x.user_id,balance:x.balance,...heldProjection(x.balance,x.held)})),hasMore:entries.length>50};
+ const ordered=(a:{balance:unknown;user_id:unknown},b:{balance:unknown;user_id:unknown})=>Number(a.balance)>Number(b.balance)||a.balance===b.balance&&String(a.user_id)<String(b.user_id);
+ if(new Set(entries.map(x=>x.user_id)).size!==entries.length||entries.some((x,i)=>i>0&&!ordered(entries[i-1],x))||cursor&&entries.some(x=>x.user_id===cursor.userId||!ordered({balance:cursor.balance,user_id:cursor.userId},x)))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,sampledAt,entries:entries.slice(0,50).map(x=>({user_id:x.user_id,balance:x.balance,...heldProjection(x.balance,x.held)})),hasMore:entries.length>50};
 }
 export async function adjustManagedPointsAccount(env:Env,siteId:string,actor:DraftActor,input:{userId:string;sourceId:string;delta:number;reason:string}){
  const now=Date.now(),gate=draftAuthorization(env,siteId,actor,now);
