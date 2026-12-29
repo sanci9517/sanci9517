@@ -192,10 +192,20 @@ test('D-07 Editor rejects corrupt Page Model child lists safely without rewritin
   t.after(()=>browser.close());
   const tab=await browser.newPage({viewport:{width:1366,height:900}}),errors=[];
   tab.on('pageerror',error=>errors.push(error.message));
+  const assertSafeLoadFailure=async label=>{
+    await tab.waitForFunction(()=>/Oldalbetöltési hiba — az aktuális oldal és a helyi módosítások megmaradnak\./.test(document.querySelector('#saveStatus')?.textContent||''),null,{timeout:5000});
+    assert.match(await tab.locator('#saveStatus').textContent(),/Oldalbetöltési hiba — az aktuális oldal és a helyi módosítások megmaradnak\./,
+      `${label}: the prior page and local edits remain available`);
+    await tab.waitForFunction(()=>window.__sanciEditorDiagnostics?.entries?.some(item=>item.code==='SANCI-VALID-DOC-E001'),null,{timeout:5000});
+    const recorded=await tab.evaluate(()=>window.__sanciEditorDiagnostics.entries.filter(item=>item.code==='SANCI-VALID-DOC-E001'));
+    assert.equal(recorded.length,1,`${label}: a stable document validation diagnostic is recorded`);
+    assert.equal(recorded[0].message,'A kiválasztott oldal dokumentuma nem tölthető be; az aktív oldal és a helyi módosítások megmaradtak.');
+    assert.doesNotMatch(JSON.stringify(recorded),/missing child|\[invalid\]|duplicate child id|invalid node:|foreign-page|maximum hierarchy depth/i,
+      `${label}: document internals are not exposed in diagnostics`);
+  };
   await tab.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
   await tab.waitForTimeout(1000);
-  assert.match(await tab.locator('#saveStatus').textContent(),/Invalid editor document:.*missing child \[invalid\].*missing child missing-node/i,
-    'the Editor reports bounded safe diagnostics for both the corrupt child value and missing reference instead of coercing or iterating them');
+  await assertSafeLoadFailure('corrupt child value and missing reference');
   assert.deepEqual(errors,[],'corrupt persisted children are handled by the Editor boot error boundary');
   assert.deepEqual(writes,[],'loading invalid data never Saves or Publishes it');
   assert.equal(JSON.stringify(state.document),persisted,'the fixture’s persisted Page Model remains byte-for-byte unchanged');
@@ -207,8 +217,7 @@ test('D-07 Editor rejects corrupt Page Model child lists safely without rewritin
   page.nodes[rootId].children=[sectionId,headingId,headingId];
   const duplicatePersisted=JSON.stringify(state.document);
   await tab.reload();
-  await tab.waitForTimeout(300);
-  assert.match(await tab.locator('#saveStatus').textContent(),/Invalid editor document:.*duplicate child id/i);
+  await assertSafeLoadFailure('duplicate child references');
   assert.deepEqual(errors,[],'duplicate persisted children use the controlled boot error state');
   assert.deepEqual(writes,[],'duplicate child validation never Saves or Publishes');
   assert.equal(JSON.stringify(state.document),duplicatePersisted,'duplicate references remain unmodified for recovery');
@@ -218,9 +227,7 @@ test('D-07 Editor rejects corrupt Page Model child lists safely without rewritin
     page.nodes[headingId]=malformed;
     const malformedPersisted=JSON.stringify(state.document);
     await tab.reload();
-    await tab.waitForTimeout(300);
-    assert.match(await tab.locator('#saveStatus').textContent(),/Invalid editor document:.*invalid node:/i,
-      'malformed saved node records produce controlled validation feedback');
+    await assertSafeLoadFailure('malformed saved node records');
     assert.deepEqual(errors,[],'malformed node records do not escape the Editor boot error boundary');
     assert.deepEqual(writes,[],'malformed node records are never silently Saved or Published');
     assert.equal(JSON.stringify(state.document),malformedPersisted,'malformed persisted records remain unchanged for recovery');
@@ -231,9 +238,7 @@ test('D-07 Editor rejects corrupt Page Model child lists safely without rewritin
     state.document.pages[pageId]=malformed;
     const malformedPersisted=JSON.stringify(state.document);
     await tab.reload();
-    await tab.waitForTimeout(300);
-    assert.match(await tab.locator('#saveStatus').textContent(),/Editor betöltési hiba:.*nem canonical Editor v2 dokumentum/i,
-      'malformed saved page records produce controlled, non-canonical-document feedback');
+    await assertSafeLoadFailure('malformed saved page records');
     assert.deepEqual(errors,[],'malformed page records do not escape the Editor boot error boundary');
     assert.deepEqual(writes,[],'malformed page records are never silently Saved or Published');
     assert.equal(JSON.stringify(state.document),malformedPersisted,'malformed persisted pages remain unchanged for recovery');
@@ -247,9 +252,7 @@ test('D-07 Editor rejects corrupt Page Model child lists safely without rewritin
     state.document.pages[pageId]=malformed;
     const malformedPersisted=JSON.stringify(state.document);
     await tab.reload();
-    await tab.waitForTimeout(300);
-    assert.match(await tab.locator('#saveStatus').textContent(),/Editor betöltési hiba:.*Invalid editor document:/i,
-      'object-shaped but incomplete saved pages produce controlled deep-validation feedback');
+    await assertSafeLoadFailure('incomplete saved page records');
     assert.deepEqual(errors,[],'incomplete page objects do not escape the Editor boot error boundary');
     assert.deepEqual(writes,[],'incomplete page objects are never silently Saved or Published');
     assert.equal(JSON.stringify(state.document),malformedPersisted,'incomplete persisted pages remain unchanged for recovery');
@@ -261,9 +264,7 @@ test('D-07 Editor rejects corrupt Page Model child lists safely without rewritin
   state.document.pages[pageId]={...structuredClone(validPage),id:'foreign-page'};
   const mismatchedPagePersisted=JSON.stringify(state.document);
   await tab.reload();
-  await tab.waitForTimeout(300);
-  assert.match(await tab.locator('#saveStatus').textContent(),/Editor betöltési hiba:.*page id mismatch: foreign-page/i,
-    'mismatched persisted Page identities produce controlled validation feedback');
+  await assertSafeLoadFailure('mismatched persisted Page identities');
   assert.deepEqual(errors,[],'mismatched Page identity does not escape the Editor boot error boundary');
   assert.deepEqual(writes,[],'mismatched Page identity is never silently Saved or Published');
   assert.equal(JSON.stringify(state.document),mismatchedPagePersisted,'mismatched persisted Page remains unchanged for recovery');
@@ -282,9 +283,7 @@ test('D-07 Editor rejects corrupt Page Model child lists safely without rewritin
   }
   const deepPersisted=JSON.stringify(state.document);
   await tab.reload();
-  await tab.waitForTimeout(300);
-  assert.match(await tab.locator('#saveStatus').textContent(),/Invalid editor document:.*maximum hierarchy depth exceeded \(128\)/i,
-    'over-deep persisted models receive the controlled hierarchy-depth diagnostic');
+  await assertSafeLoadFailure('over-deep persisted models');
   assert.deepEqual(errors,[],'over-deep persisted models cannot escape as unhandled RangeError');
   assert.deepEqual(writes,[],'the Editor never Saves or Publishes an over-deep persisted model');
   assert.equal(JSON.stringify(state.document),deepPersisted,'the saved model remains intact for explicit recovery');
