@@ -24,6 +24,16 @@ Az integrációs futások feltárták, hogy a hibás legacy draftot továbbra is
 
 A `f87f7b934b935e478d2532cd476b8e27d325f6f4` runtime commit éles Worker-verziója `c4eb16cc-5308-4e53-8eb2-979e56a524ba`, 100% forgalommal (Cloudflare deployment `abab92d3-5cc1-475a-a04a-2ce2ca3b2d1d`, 2026-12-29 16:30:01Z). A GitHub Production Worker source smoke #1284 PASS: `/api/health` HTTP 200 és a négy módosított Editor runtime asset pontos SHA-256 egyezése igazolt.
 
-A f87 exact CI-jában a F0, Active Point Audit és Production Worker source smoke PASS; a Canonical Plan és Editor Core a dokumentált tervméret- és 320 px modal-mérés miatt bukott. A javítások a `27137a7204fdebc2cf51ed8f488b1423b42d4c63` SHA-n vannak: 63,980 bájtos terv, stabil modal-mérés két animációs frame után. A 27137a7 exact CI-jében a F0, Canonical Plan, Active Point Audit és Editor Core PASS; a Twitch Integration Check még fut. A következő pontos állapot a GitHub Actions exact-SHA futásából ellenőrzendő.
+A f87 exact CI-jában a F0, Active Point Audit és Production Worker source smoke PASS; a Canonical Plan és Editor Core a dokumentált tervméret- és 320 px modal-mérés miatt bukott. A javítások a `27137a7204fdebc2cf51ed8f488b1423b42d4c63` SHA-n vannak: 63,980 bájtos terv, stabil modal-mérés két animációs frame után. A 27137a7 exact CI-jében a F0, Canonical Plan, Active Point Audit és Editor Core PASS; a Twitch Integration Check utolsóként futott. A bizonyíték commit `08a709423811bb05aeb9639ba0f8ce94f42fd756` exact CI-jében mind az öt workflow PASS: F0 #52570095038, Canonical Plan #52570095003, Active Point Audit #52570095128, Editor Core #52570095034, Twitch #52570095092. Runtime assetet ez a commit nem módosított.
 
-Bejelentkezett, két-Creator kézi acceptance-t ez a release nem igazol; a teljes Editor és D-06 továbbra OPEN / NOT CERTIFIED. A 27137a7 kizárólag tervet, evidence-t és tesztet módosított, Worker runtime-ot nem; nem indult új éles kiadás.
+Bejelentkezett, két-Creator kézi acceptance-t ez a release nem igazol; a teljes Editor és D-06 továbbra OPEN / NOT CERTIFIED. A 27137a7 és 08a7094 kizárólag tervet, evidence-t és tesztet módosított, Worker runtime-ot nem; nem indult új éles kiadás.
+
+## 2026-12-29 — Típusos timeline-track képességek (új release-függő rész)
+
+A manifest most node-típusonként visszaadja az engedélyezett alaptimeline-property kulcsokat, a térbeli billenés/forgáspont/dekoráció kiterjesztéseket és a dekoráció pontos fajtáit. A `strength` track csak a tényleges node-metaadat szerint támogatott képnél/ikonnál, illetve üres, `spacerVersion: 1` térnél jelenik meg; egy sima vagy gyerekes spacer nem kap gradiens/szín-propertyt. Az Inspector a manifestből szűri a tracket, és az új editor cache-generációt kéri.
+
+- `node --test public/editor-v2/tests/motion.test.js`: 9/9 PASS; node-type, instance-metadata, pozitív/negatív decoráció és tetszőleges CSS-property elutasítás.
+- `node tests/editor-public-asset-cache-bust.test.js`: 31/31 PASS.
+- A két érintett Chromium eset: gradient és color, 2/2 PASS, Save/reload/Undo és külön Publish.
+- `npm run test:editor`: 869/869 PASS; `npx tsc --noEmit`: PASS; `git diff --check`: PASS.
+- Az új runtime commit exact-SHA CI-je, Wrangler dry-run/asset smoke és production release még nem futott; D1 séma/migráció nem változott.

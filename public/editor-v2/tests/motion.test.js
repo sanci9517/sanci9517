@@ -8,8 +8,8 @@ import {STYLE_MAP} from '../core/canvas-engine.js?v=20261205-studio-tools-v1';
 import {isAllowlistedMotionStyle,MOTION_STYLE_OPTIONS,MOTION_STYLE_LABELS,MOTION_TRIGGER_OPTIONS,motionTriggerForStyle,isTextRevealName,isSvgVectorName} from '../core/motion-style.js';
 import {readFileSync} from 'node:fs';
 import {NODE_TYPES} from '../core/schema.js';
-import {MOTION_CAPABILITY_TYPES,getMotionCapability,isMotionEntryAllowed,isMotionTriggerAllowed} from '../core/motion-capabilities.js';
-import {MOTION_KEYFRAME_TRIGGERS,isClickMotionNode,isHoverMotionNode,isHorizontalMotionNode,isStickyMotionNode} from '../core/motion-keyframes.js';
+import {MOTION_CAPABILITY_TYPES,getMotionCapability,isMotionEntryAllowed,isMotionTriggerAllowed,isMotionTrackAllowed} from '../core/motion-capabilities.js';
+import {MOTION_KEYFRAME_TRIGGERS,MOTION_KEYFRAME_TRACKS,isClickMotionNode,isHoverMotionNode,isHorizontalMotionNode,isStickyMotionNode,isDepthMotionNode,isOriginMotionNode,isDecorationMotionNode} from '../core/motion-keyframes.js';
 import {validateDesignControlStyles} from '../core/inspector-style-contract.js';
 
 test('EDT-040 motion capability manifest covers every Page Model node and fails closed for unknown types',()=>{
@@ -29,10 +29,24 @@ test('EDT-040 motion capability manifest covers every Page Model node and fails 
     assert.equal(isMotionTriggerAllowed(type,'on-hover'),isHoverMotionNode(node),`${type}: hover trigger capability`);
     assert.equal(isMotionTriggerAllowed(type,'horizontal-progress'),isHorizontalMotionNode(node),`${type}: horizontal trigger capability`);
     assert.equal(isMotionTriggerAllowed(type,'sticky-release'),isStickyMotionNode(node),`${type}: sticky trigger capability`);
+    const capabilityNode=type==='spacer'?{...node,metadata:{spacerVersion:1},children:[]}:node;
+    const decorationKinds=['blur','glow','color','gradient'].filter(kind=>isDecorationMotionNode(capabilityNode,kind));
+    const expectedTracks=[...MOTION_KEYFRAME_TRACKS.map(track=>track.key),...(isDepthMotionNode(node)?['tilt']:[]),...(decorationKinds.length?['strength']:[])];
+    assert.deepEqual(capability.timelineTracks,expectedTracks,`${type}: supported timeline properties`);
+    assert.deepEqual(capability.extensions,{origin:isOriginMotionNode(node),depth:isDepthMotionNode(node),decorationKinds},`${type}: typed motion extensions`);
+    assert.equal(isMotionTrackAllowed(type,'tilt'),isDepthMotionNode(node),`${type}: depth track`);
+    assert.equal(isMotionTrackAllowed(type,'strength'),decorationKinds.length>0,`${type}: some decoration track`);
+    for(const kind of ['blur','glow','color','gradient'])assert.equal(isMotionTrackAllowed(type,'strength',kind),isDecorationMotionNode(capabilityNode,kind),`${type}: ${kind} track`);
+    assert.equal(isMotionTrackAllowed(type,'position'),false,`${type}: arbitrary CSS property is unavailable`);
+    assert.ok(Object.isFrozen(capability.timelineTracks)&&Object.isFrozen(capability.extensions)&&Object.isFrozen(capability.extensions.decorationKinds),type);
   }
   assert.equal(getMotionCapability('unknown').status,'UNAVAILABLE');
   assert.equal(isMotionEntryAllowed('unknown','sanci-entry-fade'),false);
   assert.equal(isMotionTriggerAllowed('unknown','on-load'),false);
+  assert.equal(isMotionTrackAllowed('unknown','opacity'),false);
+  assert.equal(isMotionTrackAllowed({type:'spacer',metadata:{},children:[]},'strength','gradient'),false,'a plain spacer is not a versioned gradient surface');
+  assert.equal(isMotionTrackAllowed({type:'spacer',metadata:{spacerVersion:1},children:[]},'strength','gradient'),true,'a versioned empty spacer admits its gradient property');
+  assert.equal(isMotionTrackAllowed({type:'spacer',metadata:{spacerVersion:1},children:[{type:'text'}]},'strength','color'),false,'a nonempty spacer cannot animate its contents through the background track');
   assert.ok(getMotionCapability('text').entryNames.includes('sanci-entry-word-reveal'));
   assert.ok(!getMotionCapability('button').entryNames.includes('sanci-entry-word-reveal'));
   assert.ok(getMotionCapability('icon').entryNames.includes('sanci-entry-svg-draw'));

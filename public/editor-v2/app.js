@@ -32,7 +32,7 @@ import {collectFontAssetIds,mediaFontFaceRule,normalizeMediaFontFace,fontAssetId
 import {motionTriggerForStyle,isAllowlistedMotionStyle,isTextRevealName,isSvgVectorName} from './core/motion-style.js?v=20261205-motion-components-v1&yts=L';
 import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
 import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation,resolvePageMotionChain} from './core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
-import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261229-motion-capability-properties-v1&schedule=day-layout-v1&yts=L';
 import {svgDrawPlan,playSvgLineDraw} from './core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=L';
 import {textRevealPlan,playTextReveal} from './core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=L&d06-manual-repair=v1';
 import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261209-editor-qa-round2-v1&yts=L';
