@@ -56,9 +56,9 @@
     "public/admin-chatbot-simulator.js": "dcc8ff7c1977e0718a437f1485479e3db35cabe5fb41c9bc1950187c397dac3d",
     "public/admin-chatbot-timer-authoring.js": "2fc42133fc1f7c141e23233ff1cdcdc0ccf132bd28f497c1f9d291a2c447fc5b",
     "public/admin-chatbot.css": "51634ef8328f4aea36c6b728ac25e282a6250cb4844e3765ba8809cd73915812",
-    "public/admin-chatbot.html": "68abc78a832738a9e1f516826826273760703c9e0d444ecdf85bffa1d1903f8c",
+    "public/admin-chatbot.html": "77a1a1ae83c32cd6c7b524ee181fa03b9a253485afcdd242707416c77a8ca0c4",
     "public/admin-chatbot.js": "85a77bab2375cc7ff92be6e6cccb9ad66158ab6e5ecf51e7be3aee5c4e007be6",
-    "public/admin-community.html": "36e1df1bc224475b819f049fa5c2d6ad9e58675430ab7f9ad27020b693d91c68",
+    "public/admin-community.html": "afb3190e0c513e1fed2f9c672ebe613689a5562cd930a9a1b6229ba002a6e4d1",
     "public/admin-forms.html": "73fcc411b1486e60a8d6e8ae913352a2e5ee2fea800499ccbadfcf3fedaa6908",
     "public/admin-home.html": "6678008245c7eebeddefe448c21d5df92d53f275a709e3964a844b13bed093b4",
     "public/admin-integrations.css": "450aec689cd8299c7ba9051b26e08e002f1753c57d5604cf3b76bfd6f54d48a9",
@@ -68,7 +68,7 @@
     "public/admin-managed-bot-registration.js": "1af4aa3f6b461204b600b49c2b2b370e49353c51660c968faedf193e23053711",
     "public/admin-media.html": "e9e581fdb19f033c070dcf1430b12813fa0c04e1da2a34932ec7cffb5ac49036",
     "public/admin-stream-workspace.css": "e880597231fd1d43e00f6515fae110bd3146231910cbb6a8e21a1aae98c02840",
-    "public/admin-tenant-chatbot.html": "125587446be18ab9a8c48fc0062f12f123d23e01b50cbecb909ae9203041b83a",
+    "public/admin-tenant-chatbot.html": "f1dd4e501da6cfc6ac8efc50a16463ec01d0826863f90ae8a2e136b32432d70e",
     "public/admin-tenant-home.html": "1ee037c73371119a060899881278a3858d80ac2b36aa70a81e26c600a66a9787",
     "public/admin-tenant-twitch.html": "ab8a7c9fa60a5091d760ebf422645e5ded5765629f30c6f47e0d8087731fccdb",
     "public/admin-youtube-studio.css": "f08f57b7962ff663fbf2570123954253e9daab1a3a7fc6c0c531c952ac8d0759",
@@ -102,7 +102,7 @@
     "public/assets/admin-community-media-request-review.js": "351ce47849a69d167b53448b77f35f9783a8c44dc0ddf81399b82473e49ab1cc",
     "public/assets/admin-community-media-transport.js": "35476bb1f6f6967dedf5d41b784b69d6581094867fb22f1c1534e8bc1e45f2e9",
     "public/assets/admin-community-point-drop-chat-controls.js": "c9991272ce41cb7902c46c2408185ebac5422a83490bd5ce14c89d6e68aa6d87",
-    "public/assets/admin-community-point-drop-drafts.js": "07a6c45ecc5fc7e24fbf36162e9e0bf821c9fb4c9c794c6a272abcffab2ccba8",
+    "public/assets/admin-community-point-drop-drafts.js": "81861ba689ba59b0d886e08dd87c92c46e0f5924094f29d31b88f358242e1a0b",
     "public/assets/admin-community-point-drop-sessions.js": "d83f88d854c8605d30571e03d0d1fa3572ad57e4dcb839c4834bce1000d071be",
     "public/assets/admin-community-poll-drafts.js": "ca8c10c04aa4f334ad07521391edb79061f4f7cae3f45a917bd88d501a738892",
     "public/assets/admin-community-poll-public.js": "841f01b2e9303931710b302008fc15d1f20a0279060d2f699f5c5638aa44ad95",
@@ -110,7 +110,7 @@
     "public/assets/admin-community-quiz-drafts.js": "0e410adc63d5dcdff07b75ed125c5b3bdb38f1d539721988313278be24cae3fb",
     "public/assets/admin-community-quiz-public.js": "1dfab785b63dd4b0a7abf31f22b09e638a3e04132adc78df8e0767958b0ae979",
     "public/assets/admin-community-quiz-sessions.js": "561e41d847ef776920b1060ed5fe751b78f25be4d5c67144ccca332a744a34ab",
-    "public/assets/admin-community-quote-library.css": "dd9127f2d8aa727b8bce500d221ab079d4d12a4cd1f61d4e435b0e354c5488c0",
+    "public/assets/admin-community-quote-library.css": "d240dd0c06caf67592a3782c9d3a5c344d1405853823145bc2b849a1cd4c41df",
     "public/assets/admin-community-quote-library.js": "51a4d609f87bc16e4b2087ff9c092d0a5abade2788d0f1949d6d0f839c509b47",
     "public/assets/admin-community-quote-sample.js": "8268cab75f5bb0da29484a19fea2e732070e0685226074006031a83544e64cd8",
     "public/assets/admin-community-round-authoring.js": "1f09fa20710db191f710906c9d85734b54de3aec72c4b9a5d76fc053e86438d5",
@@ -522,7 +522,7 @@
     "src/core/community-media-request-review.ts": "cbcff4968907ac34cadfe378b272f90266810ca5f362ef17e35d41c2b8329cb7",
     "src/core/community-participation.ts": "a669667c84507421f519b62f9692c8832168e0dacaf9a6a1c9ea2f99f62c2b0c",
     "src/core/community-point-drop-chat-controls.ts": "ba05266ae3aeff11422759910e80b0e967dddf275d3c365f14da67d2af1bb890",
-    "src/core/community-point-drop-drafts.ts": "3110ddceee7bc1dc6038f262537e67b602de1069d2733a80973548bfa38b0cfa",
+    "src/core/community-point-drop-drafts.ts": "cd98fc205ee6bd0dbfceedb8875af9b40daa181ebdec75b9c737eca38fb9c101",
     "src/core/community-point-drop-runtime.ts": "82cf7c4e200758c1bf59c92191640ca4d8f629f686abd73539371fa36a95889b",
     "src/core/community-poll-chat.ts": "c18e4b0d3c97fbf84115260e392df9865b031846ac20fa7d274ef8415f404f72",
     "src/core/community-poll-drafts.ts": "3ae15dabc99d0d6a676ace5a078fcd3aa6220b261548624cc34269d45f8da4df",
@@ -786,14 +786,14 @@
     "tests/browser/chatbot-media-priority.test.mjs": "b12ee5d4d07c3ff9473507d1a98f60df1d335568661763acbeb3dd2188282822",
     "tests/browser/chatbot-media-queue-public.test.mjs": "8eea8f54a1ae1e3de78f2bf63930313ec5d235e079c433b3d672b0ac7ecc025c",
     "tests/browser/chatbot-media-request-catalog.test.mjs": "ce26b86d4673844455cd9390b7361af99a5a77ff16ac1978249253f14fa8bc68",
-    "tests/browser/chatbot-media-request-review.test.mjs": "b0329689f8e1d0926f68203b46ff1f4cc115282ea3a44ee9d28168d9bf97a76d",
+    "tests/browser/chatbot-media-request-review.test.mjs": "9e29e519d792d4e441706de0ae4414ceca85ce56d71ea35c468e8c890c2c12b4",
     "tests/browser/chatbot-media-transport.test.mjs": "38e7765293217b31d5564058b3b2eaffe6189de974493d4320c40d2f7c40dc01",
     "tests/browser/chatbot-overlay.test.js": "071834353e5b75eacff64fc469a1a589989dee49aa3bd57a64d21d6bba43b9b8",
     "tests/browser/chatbot-poll-drafts.test.mjs": "a1108d6941f02fee09efb49b8de254a129b5d0a10f3df20dcdda1ae627702ef1",
     "tests/browser/chatbot-poll-public.test.mjs": "e2540dbb47cfefccaec2be4f376cff79d6a37b21a0a82be0293f77003472c0f1",
     "tests/browser/chatbot-poll-sessions.test.mjs": "774a5e55d20615b867fc156790e5d4d9c05ad00390400827a762095628f09b2e",
     "tests/browser/chatbot-tts-admission.test.mjs": "341b8c4d40bdcdab9fbe1035f368a15d1812fc6795bda36b594fdfdf7e126ef5",
-    "tests/browser/chatbot-tts-draft.test.mjs": "9cb096cd58a7e575590dd4397c645540e0fceb2653932688f7b8aed9a39b76a9",
+    "tests/browser/chatbot-tts-draft.test.mjs": "c6b8f0352efe1190040186b9795abd043138b87b7b08ef49ca76a7a6949ede12",
     "tests/browser/chatbot-tts-review.test.mjs": "de0ca9749055f83f5af1bdbfc6e807f82861fdfff995be1ba5f4360385404c38",
     "tests/browser/chatbot-tts-speech-grant.test.mjs": "a0773e976c41e9c4145a6dc744fb8bac90e82d714708fd248fe39920921e1db2",
     "tests/browser/chatbot-tts-transport.test.mjs": "feb28bd2a8dd7676f141f4a78fac43210f60ec8f3b0ecbe30e19d50e7a2adc3d",
@@ -846,7 +846,7 @@
     "tests/media-api.test.js": "8590babe9ce9fe58279d54f4194378e73924fc72af9b7c9d9c6107c95cbbd06d",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
     "tests/svg-sanitizer.test.js": "fb926268a504dd3af9d6b5f2c5a108a60059bada15593e47540466a84204b48e",
-    "tests/twitch-managed-bot-community-worker.test.mjs": "f72bb21a7ac933336613af4095b50b22f222e1558907e2a4ad4282613c39f0c2",
+    "tests/twitch-managed-bot-community-worker.test.mjs": "df6cb1a0552ffcdf99f53448f1be2a9d055b85659ae15021e2e770f4896d343c",
     "tests/twitch-viewer-oauth.test.js": "7ea930ed7fb970470d78fb3b7fa805298e5aef8049df5f643d3e2f9c090b76ff",
     "tests/twitch-viewer-session.test.js": "0cb0a40868b7bd4e1449aa28ad7c20ef611a22f92725a46f72ce693d5d3ed60e",
     "tests/twitch-viewer-web-redeem-wip.test.js": "d5a6bd1fbf6dffcd412c40bcdc22fd7ae1a40d67b871e52c9d4b62be0f0f577f",
@@ -1311,7 +1311,13 @@
         "src/routes/admin/community-quiz-drafts.ts",
         "src/routes/admin/community-poll-drafts.ts",
         "scripts/pending/0101_community_quiz_drafts.sql",
-        "scripts/pending/0110_community_poll_drafts.sql"
+        "scripts/pending/0110_community_poll_drafts.sql",
+        "public/assets/admin-community-point-drop-drafts.js",
+        "src/core/community-point-drop-drafts.ts",
+        "src/routes/admin/community-point-drop-drafts.ts",
+        "src/core/community-point-drop-runtime.ts",
+        "src/core/community-point-drop-chat-controls.ts",
+        "scripts/pending/0089_community_point_drop_drafts.sql"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-community-worker.test.mjs",
@@ -1388,7 +1394,10 @@
         "tests/chatbot-quiz-drafts.test.js",
         "tests/chatbot-poll-drafts.test.js",
         "tests/browser/chatbot-quiz-drafts.test.mjs",
-        "tests/browser/chatbot-poll-drafts.test.mjs"
+        "tests/browser/chatbot-poll-drafts.test.mjs",
+        "tests/chatbot-point-drop-drafts.test.js",
+        "tests/browser/chatbot-point-drop-drafts.test.mjs",
+        "tests/browser/chatbot-point-drop-sessions.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -15364,7 +15373,13 @@
         "src/routes/admin/community-quiz-drafts.ts",
         "src/routes/admin/community-poll-drafts.ts",
         "scripts/pending/0101_community_quiz_drafts.sql",
-        "scripts/pending/0110_community_poll_drafts.sql"
+        "scripts/pending/0110_community_poll_drafts.sql",
+        "public/assets/admin-community-point-drop-drafts.js",
+        "src/core/community-point-drop-drafts.ts",
+        "src/routes/admin/community-point-drop-drafts.ts",
+        "src/core/community-point-drop-runtime.ts",
+        "src/core/community-point-drop-chat-controls.ts",
+        "scripts/pending/0089_community_point_drop_drafts.sql"
       ],
       "test_candidates": [
         "tests/chatbot-command-presets.test.js",
@@ -15432,7 +15447,10 @@
         "tests/chatbot-quiz-drafts.test.js",
         "tests/chatbot-poll-drafts.test.js",
         "tests/browser/chatbot-quiz-drafts.test.mjs",
-        "tests/browser/chatbot-poll-drafts.test.mjs"
+        "tests/browser/chatbot-poll-drafts.test.mjs",
+        "tests/chatbot-point-drop-drafts.test.js",
+        "tests/browser/chatbot-point-drop-drafts.test.mjs",
+        "tests/browser/chatbot-point-drop-sessions.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -17267,7 +17285,16 @@
         "public/admin-tenant-chatbot.html",
         "src/core/tenant-admin-boundary.ts",
         "src/core/twitch-managed-bot-moderation-diagnostics.ts",
-        "src/routes/admin/managed-bot-moderation-diagnostics.ts"
+        "src/routes/admin/managed-bot-moderation-diagnostics.ts",
+        "public/assets/admin-community-point-drop-drafts.js",
+        "public/assets/admin-community-quote-library.css",
+        "public/admin-community.html",
+        "src/core/community-point-drop-drafts.ts",
+        "src/routes/admin/community-point-drop-drafts.ts",
+        "src/core/community-point-drop-runtime.ts",
+        "src/core/community-point-drop-chat-controls.ts",
+        "src/core/private-admin-ready-pack.mjs",
+        "scripts/pending/0089_community_point_drop_drafts.sql"
       ],
       "test_candidates": [
         "tests/chatbot-managed-activity-timeline.test.js",
@@ -17276,7 +17303,11 @@
         "tests/browser/admin-chatbot.test.js",
         "tests/browser/chatbot-managed-tenant-moderation-ui.test.mjs",
         "tests/browser/chatbot-private-activity-timeline.test.js",
-        "tests/twitch-managed-bot-community-worker.test.mjs"
+        "tests/twitch-managed-bot-community-worker.test.mjs",
+        "tests/chatbot-point-drop-drafts.test.js",
+        "tests/browser/chatbot-point-drop-drafts.test.mjs",
+        "tests/twitch-managed-bot-cost-worker.test.mjs",
+        "tests/browser/chatbot-point-drop-sessions.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -18932,7 +18963,13 @@
         "src/routes/admin/community-quiz-drafts.ts",
         "src/routes/admin/community-poll-drafts.ts",
         "scripts/pending/0101_community_quiz_drafts.sql",
-        "scripts/pending/0110_community_poll_drafts.sql"
+        "scripts/pending/0110_community_poll_drafts.sql",
+        "public/assets/admin-community-point-drop-drafts.js",
+        "src/core/community-point-drop-drafts.ts",
+        "src/routes/admin/community-point-drop-drafts.ts",
+        "src/core/community-point-drop-runtime.ts",
+        "src/core/community-point-drop-chat-controls.ts",
+        "scripts/pending/0089_community_point_drop_drafts.sql"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-registration-preflight.test.mjs",
@@ -18979,7 +19016,10 @@
         "tests/chatbot-quiz-drafts.test.js",
         "tests/chatbot-poll-drafts.test.js",
         "tests/browser/chatbot-quiz-drafts.test.mjs",
-        "tests/browser/chatbot-poll-drafts.test.mjs"
+        "tests/browser/chatbot-poll-drafts.test.mjs",
+        "tests/chatbot-point-drop-drafts.test.js",
+        "tests/browser/chatbot-point-drop-drafts.test.mjs",
+        "tests/browser/chatbot-point-drop-sessions.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -19020,7 +19060,16 @@
         "src/core/twitch-managed-bot-timer-capability.ts",
         "public/admin-managed-bot-registration.js",
         "public/admin-chatbot-presets.js",
-        ".github/workflows/twitch-integration-check.yml"
+        ".github/workflows/twitch-integration-check.yml",
+        "public/assets/admin-community-point-drop-drafts.js",
+        "public/assets/admin-community-quote-library.css",
+        "public/admin-community.html",
+        "src/core/community-point-drop-drafts.ts",
+        "src/routes/admin/community-point-drop-drafts.ts",
+        "src/core/community-point-drop-runtime.ts",
+        "src/core/community-point-drop-chat-controls.ts",
+        "src/core/private-admin-ready-pack.mjs",
+        "scripts/pending/0089_community_point_drop_drafts.sql"
       ],
       "test_candidates": [
         "tests/chatbot-timer-authoring.test.js",
@@ -19036,7 +19085,11 @@
         "tests/twitch-managed-bot-timer-runtime-route.test.mjs",
         "tests/browser/chatbot-managed-timer-runtime.test.mjs",
         "tests/chatbot-command-presets.test.js",
-        "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs"
+        "tests/browser/chatbot-managed-tenant-automation-ui.test.mjs",
+        "tests/chatbot-point-drop-drafts.test.js",
+        "tests/browser/chatbot-point-drop-drafts.test.mjs",
+        "tests/twitch-managed-bot-cost-worker.test.mjs",
+        "tests/browser/chatbot-point-drop-sessions.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -19096,7 +19149,13 @@
         "src/routes/admin/community-quiz-drafts.ts",
         "src/routes/admin/community-poll-drafts.ts",
         "scripts/pending/0101_community_quiz_drafts.sql",
-        "scripts/pending/0110_community_poll_drafts.sql"
+        "scripts/pending/0110_community_poll_drafts.sql",
+        "public/assets/admin-community-point-drop-drafts.js",
+        "src/core/community-point-drop-drafts.ts",
+        "src/routes/admin/community-point-drop-drafts.ts",
+        "src/core/community-point-drop-runtime.ts",
+        "src/core/community-point-drop-chat-controls.ts",
+        "scripts/pending/0089_community_point_drop_drafts.sql"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-registration-preflight.test.mjs",
@@ -19115,7 +19174,10 @@
         "tests/chatbot-quiz-drafts.test.js",
         "tests/chatbot-poll-drafts.test.js",
         "tests/browser/chatbot-quiz-drafts.test.mjs",
-        "tests/browser/chatbot-poll-drafts.test.mjs"
+        "tests/browser/chatbot-poll-drafts.test.mjs",
+        "tests/chatbot-point-drop-drafts.test.js",
+        "tests/browser/chatbot-point-drop-drafts.test.mjs",
+        "tests/browser/chatbot-point-drop-sessions.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -19243,7 +19305,13 @@
         "src/routes/admin/community-quiz-drafts.ts",
         "src/routes/admin/community-poll-drafts.ts",
         "scripts/pending/0101_community_quiz_drafts.sql",
-        "scripts/pending/0110_community_poll_drafts.sql"
+        "scripts/pending/0110_community_poll_drafts.sql",
+        "public/assets/admin-community-point-drop-drafts.js",
+        "src/core/community-point-drop-drafts.ts",
+        "src/routes/admin/community-point-drop-drafts.ts",
+        "src/core/community-point-drop-runtime.ts",
+        "src/core/community-point-drop-chat-controls.ts",
+        "scripts/pending/0089_community_point_drop_drafts.sql"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-community-worker.test.mjs",
@@ -19305,7 +19373,10 @@
         "tests/chatbot-quiz-drafts.test.js",
         "tests/chatbot-poll-drafts.test.js",
         "tests/browser/chatbot-quiz-drafts.test.mjs",
-        "tests/browser/chatbot-poll-drafts.test.mjs"
+        "tests/browser/chatbot-poll-drafts.test.mjs",
+        "tests/chatbot-point-drop-drafts.test.js",
+        "tests/browser/chatbot-point-drop-drafts.test.mjs",
+        "tests/browser/chatbot-point-drop-sessions.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -19408,7 +19479,13 @@
         "src/routes/admin/community-quiz-drafts.ts",
         "src/routes/admin/community-poll-drafts.ts",
         "scripts/pending/0101_community_quiz_drafts.sql",
-        "scripts/pending/0110_community_poll_drafts.sql"
+        "scripts/pending/0110_community_poll_drafts.sql",
+        "public/assets/admin-community-point-drop-drafts.js",
+        "src/core/community-point-drop-drafts.ts",
+        "src/routes/admin/community-point-drop-drafts.ts",
+        "src/core/community-point-drop-runtime.ts",
+        "src/core/community-point-drop-chat-controls.ts",
+        "scripts/pending/0089_community_point_drop_drafts.sql"
       ],
       "test_candidates": [
         "tests/chatbot-command-presets.test.js",
@@ -19469,7 +19546,10 @@
         "tests/chatbot-quiz-drafts.test.js",
         "tests/chatbot-poll-drafts.test.js",
         "tests/browser/chatbot-quiz-drafts.test.mjs",
-        "tests/browser/chatbot-poll-drafts.test.mjs"
+        "tests/browser/chatbot-poll-drafts.test.mjs",
+        "tests/chatbot-point-drop-drafts.test.js",
+        "tests/browser/chatbot-point-drop-drafts.test.mjs",
+        "tests/browser/chatbot-point-drop-sessions.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",

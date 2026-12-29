@@ -975,6 +975,13 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-004','AUT-006','AUT-008','AUT-009
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _game_draft_review))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _game_draft_tests))
 
+# 49.7.A E/P2.1 BR-08 private point-drop draft lifecycle, exact schema and existing CAS.
+_drop_draft_review = ['public/assets/admin-community-point-drop-drafts.js','public/assets/admin-community-quote-library.css','public/admin-chatbot.html','public/admin-tenant-chatbot.html','public/admin-community.html','src/core/community-point-drop-drafts.ts','src/routes/admin/community-point-drop-drafts.ts','src/core/community-point-drop-runtime.ts','src/core/community-point-drop-chat-controls.ts','src/core/tenant-admin-boundary.ts','src/core/private-admin-ready-pack.mjs','scripts/pending/0089_community_point_drop_drafts.sql']
+_drop_draft_tests = ['tests/chatbot-point-drop-drafts.test.js','tests/browser/chatbot-point-drop-drafts.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs','tests/browser/chatbot-point-drop-sessions.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-004','AUT-005','AUT-006','AUT-008','AUT-009','COM-012']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _drop_draft_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _drop_draft_tests))
+
 
 def build(root=ROOT):
     rows = catalog(root)
