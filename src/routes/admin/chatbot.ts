@@ -120,13 +120,13 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
     if(!exact([]))return error("INVALID_REQUEST",400);
     const holds=await listManagedCostHolds(env,siteId,proof!,Date.now(),100);
     if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
-    return holds===null?error("COST_HOLDS_UNAVAILABLE",503):await protectedOk({scope:"site-managed-virtual-cost-holds",holds:holds.map(publicCostHold)});
+    return holds===null?error("COST_HOLDS_UNAVAILABLE",503):await protectedOk({scope:"site-managed-virtual-cost-holds",sampledAtMs:Date.now(),holds:holds.map(publicCostHold)});
    }
    if(action==="managed-cost-availability"){
     if(!exact(["userId"])||!validManagedPointsViewerId(body.userId))return error("INVALID_VIEWER_OR_ORIGIN",400);
     const result=await readManagedCostAvailability(env,siteId,body.userId,proof!,Date.now());
     if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
-    return result===null?error("COST_HOLDS_UNAVAILABLE",503):await protectedOk({scope:"site-managed-virtual-cost-holds",...result});
+    return result===null?error("COST_HOLDS_UNAVAILABLE",503):await protectedOk({scope:"site-managed-virtual-cost-holds",sampledAtMs:Date.now(),userId:body.userId,...result});
    }
    if(!exact(["receiptNonce","expectedUpdatedAtMs","decision","reason","confirm"])||body.confirm!==true||typeof body.receiptNonce!=="string"||! /^[0-9a-f]{64}$/.test(body.receiptNonce)||typeof body.expectedUpdatedAtMs!=="number"||!Number.isSafeInteger(body.expectedUpdatedAtMs)||body.expectedUpdatedAtMs<0||body.decision!=="confirmed_sent"&&body.decision!=="confirmed_not_sent"||typeof body.reason!=="string"||!body.reason.trim()||body.reason.length>320||[...body.reason.normalize("NFC").trim()].length>160||/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(body.reason))return error("INVALID_COST_REVIEW",400);
    const result=await resolveManagedCostHold(env,siteId,proof!,{receiptNonce:body.receiptNonce,expectedUpdatedAtMs:body.expectedUpdatedAtMs,decision:body.decision,reason:body.reason},Date.now());

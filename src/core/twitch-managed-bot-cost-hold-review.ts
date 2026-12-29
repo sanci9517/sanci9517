@@ -45,6 +45,15 @@ function projected(row:HoldRow):ManagedCostHold{
  return {receiptNonce:row.receipt_nonce!,userId:row.user_id,commandId:row.command_id,cost:row.cost,state:row.state,createdAtMs:row.created_at_ms,updatedAtMs:row.updated_at_ms,
   ...(row.decision&&row.actor_id&&row.reason?{decision:row.decision,reviewedBy:row.actor_id,reason:row.reason}:{})};
 }
+/** Validate the entire bounded sample before projecting any row. Automatic
+ * terminal states may lack an audit decision; manually reviewed rows must
+ * match their terminal state and immutable decision proof. */
+const holdRank=(state:State)=>state==="review_required"?0:state==="held"?1:2;
+function validListRow(row:HoldRow,at:number):boolean{
+ if(typeof row.receipt_nonce!=="string"||!nonce.test(row.receipt_nonce)||typeof row.user_id!=="string"||!user.test(row.user_id)||typeof row.command_id!=="string"||!actorId.test(row.command_id)||!integer(row.cost)||row.cost<1||row.cost>1_000_000||!["held","review_required","settled","released"].includes(row.state)||!clock(row.created_at_ms)||!clock(row.updated_at_ms)||row.created_at_ms>row.updated_at_ms||row.updated_at_ms>at)return false;
+ if(row.decision===null)return row.actor_id===null&&row.reason===null&&row.expected_updated_at_ms===null;
+ return (row.decision==="confirmed_sent"&&row.state==="settled"||row.decision==="confirmed_not_sent"&&row.state==="released")&&typeof row.actor_id==="string"&&actorId.test(row.actor_id)&&typeof row.reason==="string"&&row.reason.trim()===row.reason&&[...row.reason].length>=1&&[...row.reason].length<=160&&clock(row.expected_updated_at_ms)&&row.expected_updated_at_ms>=row.created_at_ms&&row.expected_updated_at_ms<=row.updated_at_ms;
+}
 /** Bounded review-first list; authorization sentinel distinguishes a valid
  * empty tenant from an unauthorized or revoked browser session. */
 export async function listManagedCostHolds(env:ReviewEnv,siteId:string,actor:ManagedLifecycleActor,now=Date.now(),limit=100):Promise<readonly ManagedCostHold[]|null>{
@@ -54,8 +63,12 @@ export async function listManagedCostHolds(env:ReviewEnv,siteId:string,actor:Man
   const response=await env.DB.prepare(`WITH authorized AS MATERIALIZED(SELECT 1 WHERE ${fence.sql})
    SELECT q.* FROM authorized LEFT JOIN (SELECT ${holdColumns} FROM ${holdJoin} WHERE h.site_id=?
    ORDER BY CASE h.state WHEN 'review_required' THEN 0 WHEN 'held' THEN 1 ELSE 2 END,h.updated_at_ms DESC,h.receipt_nonce LIMIT ?) q ON 1=1`).bind(...fence.values,siteId,limit).all<HoldRow>();
-  if(!response.results.length||!readyFlag(env))return null;
-  return response.results.filter(r=>r.receipt_nonce!==null).map(projected);
+  if(!Array.isArray(response.results)||!response.results.length||response.results.length>limit||!readyFlag(env))return null;
+  if(response.results.length===1&&response.results[0].receipt_nonce===null)return Object.values(response.results[0]).every(v=>v===null)?[]:null;
+  const rows=response.results,at=Math.max(now,Date.now());
+  if(!clock(at)||!rows.every(r=>validListRow(r,at))||new Set(rows.map(r=>r.receipt_nonce)).size!==rows.length)return null;
+  if(!rows.every((r,i)=>{if(!i)return true;const p=rows[i-1];return holdRank(p.state)<holdRank(r.state)||holdRank(p.state)===holdRank(r.state)&&(p.updated_at_ms>r.updated_at_ms||p.updated_at_ms===r.updated_at_ms&&p.receipt_nonce!<r.receipt_nonce!);}))return null;
+  return rows.map(projected);
  }catch{return null;}
 }
 /** Canonical balance is not spendable balance while an unresolved hold exists.
@@ -68,7 +81,7 @@ export async function readManagedCostAvailability(env:ReviewEnv,siteId:string,us
    COALESCE((SELECT balance FROM chatbot_loyalty_balances WHERE site_id=? AND platform='twitch' AND user_id=?),0) AS balance,
    COALESCE((SELECT sum(cost) FROM twitch_managed_chatbot_cost_holds WHERE site_id=? AND user_id=? AND state IN ('held','review_required')),0) AS held
    WHERE ${fence.sql}) SELECT balance,held,balance-held AS available FROM account`).bind(siteId,userId,siteId,userId,...fence.values).first<ManagedCostAvailability>();
-  return result&&integer(result.balance)&&integer(result.held)&&integer(result.available)&&readyFlag(env)?{balance:result.balance,held:result.held,available:result.available}:null;
+  return result&&integer(result.balance)&&result.balance<=1_000_000&&integer(result.held)&&result.held<=result.balance&&integer(result.available)&&result.available===result.balance-result.held&&readyFlag(env)?{balance:result.balance,held:result.held,available:result.available}:null;
  }catch{return null;}
 }
 const conflict=():ResolveCostHoldResult=>({ok:false,code:"not_found_or_conflict"});

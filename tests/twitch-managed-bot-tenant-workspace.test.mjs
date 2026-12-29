@@ -249,8 +249,19 @@ test('cost hold admin route denies disabled schema, scopes exact colliding holds
  assert.equal((await data(await request('a','alice','status'))).managedCostHoldReviewReady,true);
  const a=await data(await call('a','alice','holds',{})),b=await data(await call('b','bob','holds',{}));
  assert.equal(a.holds[0].cost,10);assert.equal(b.holds[0].cost,20);assert.equal(a.holds[0].receiptNonce,b.holds[0].receiptNonce);
- assert.deepEqual(await data(await call('a','alice','availability',{userId:'111'})),{scope:'site-managed-virtual-cost-holds',balance:100,held:10,available:90});
- assert.deepEqual(await data(await call('b','bob','availability',{userId:'111'})),{scope:'site-managed-virtual-cost-holds',balance:100,held:20,available:80});
+ for(const [site,actor,cost] of [['a','alice',10],['b','bob',20]]){const {sampledAtMs,...sample}=await data(await call(site,actor,'availability',{userId:'111'}));assert.ok(Number.isSafeInteger(sampledAtMs)&&sampledAtMs>=at);assert.deepEqual(sample,{scope:'site-managed-virtual-cost-holds',userId:'111',balance:100,held:cost,available:100-cost});}
+ assert.ok(Number.isSafeInteger(a.sampledAtMs)&&a.sampledAtMs>=at&&Number.isSafeInteger(b.sampledAtMs)&&b.sampledAtMs>=at);
+ // Disposable minimal schema contains intentionally malformed fixture rows:
+ // the whole own sample is unavailable, peer and existing action CAS survive.
+ const invalid='f'.repeat(64);
+ db.prepare("INSERT INTO twitch_managed_chatbot_cost_holds VALUES(?,?,?,?,?,'held',?,?)").run('site-a',invalid,'111','bad',1000001,at,at);
+ let bad=await call('a','alice','holds',{});assert.equal(bad.status,503);assert.doesNotMatch(await bad.text(),/same-command|receiptNonce|1000001/);
+ assert.equal((await data(await call('b','bob','holds',{}))).holds.length,1);
+ bad=await call('a','alice','availability',{userId:'111'});assert.equal(bad.status,503);assert.doesNotMatch(await bad.text(),/balance|available/);
+ db.prepare("DELETE FROM twitch_managed_chatbot_cost_holds WHERE site_id='site-a' AND receipt_nonce=?").run(invalid);
+ for(let i=0;i<101;i++)db.prepare("INSERT INTO twitch_managed_chatbot_cost_holds VALUES(?,?,?,?,?,'released',?,?)").run('site-a',String(i).padStart(64,'0'),'111','bounded',1,at-2,at-i%3);
+ const bounded=await data(await call('a','alice','holds',{}));assert.equal(bounded.holds.length,100);assert.equal(bounded.holds[0].state,'review_required');assert.ok(bounded.holds.slice(2).every((r,i)=>r.updatedAtMs<=bounded.holds[i+1].updatedAtMs));
+ assert.equal((await data(await call('b','bob','holds',{}))).holds.length,1);db.exec("DELETE FROM twitch_managed_chatbot_cost_holds WHERE site_id='site-a' AND command_id='bounded'");
  const body={receiptNonce:hold,expectedUpdatedAtMs:at+1,decision:'confirmed_not_sent',reason:'Proof not sent',confirm:true};
  assert.equal((await call('a','bob','holds',{})).status,401);assert.equal((await call('a','viewer','holds',{})).status,403);
  assert.equal((await call('a','alice','holds',{siteId:'site-b'})).status,400);

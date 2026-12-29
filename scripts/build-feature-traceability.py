@@ -918,6 +918,14 @@ for _id in ['ADM-013','INT-011','OBS-007','OBS-008','AUT-002','AUT-004','AUT-008
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _native_stream_receipt_review_tests))
 
 
+# 49.7.A E/P1.5 exact bounded virtual-point hold review and separate spendable sample.
+_virtual_cost_review = ['src/core/twitch-managed-bot-cost-hold-review.ts','src/routes/admin/chatbot.ts','scripts/pending/0071_twitch_managed_cost_command_escrow.sql','scripts/pending/0072_twitch_managed_cost_hold_review.sql','public/assets/admin-chatbot-cost-holds.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html']
+_virtual_cost_review_tests = ['tests/browser/chatbot-managed-cost-holds-ui.test.mjs','tests/twitch-managed-bot-tenant-workspace.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-004','AUT-008']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _virtual_cost_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _virtual_cost_review_tests))
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

@@ -94,9 +94,9 @@ async function terminal(db,site,id,expect){
 }
 
 test('INT-011 cost stage actual signed Worker + D1 lifecycle: tenant collision, settlement, uncertainty review and recovered-epoch rejection',{skip:!bundle,timeout:60000},async t=>{
- const sends=[],unexpected=[],holdAtPost=[];let db;
+ const sends=[],unexpected=[],holdAtPost=[];let db,outboundCount=0;
  const outbound=async request=>{
-  const u=new URL(request.url),auth=request.headers.get('Authorization');
+  outboundCount++;const u=new URL(request.url),auth=request.headers.get('Authorization');
   if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
    if(auth==='OAuth operator_access')return Response.json(operator);
    const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);
@@ -135,8 +135,11 @@ test('INT-011 cost stage actual signed Worker + D1 lifecycle: tenant collision, 
  assert.equal(await balance(db,a.site),75);assert.equal(await balance(db,b.site),55);
  for(const tenant of tenants)assert.equal((await signed(mf,tenant,{id:'unknown',text:'!paid unknown'})).status,204);
  assert.equal(sends.length,4);
- const availability=await responseJson(await admin(mf,a,'managed-cost-availability',{userId:'300'}));assert.deepEqual(availability.data,{scope:'site-managed-virtual-cost-holds',balance:75,held:30,available:45});
- const list=await responseJson(await admin(mf,b,'managed-cost-holds',{}));assert.equal(list.data.holds.length,2);assert.ok(list.data.holds.every(h=>h.receiptNonce!==hold.receipt_nonce));
+ const beforeRead={calls:outboundCount,holds:await holdRows(db),balances:[await balance(db,a.site),await balance(db,b.site)]};
+ const availability=await responseJson(await admin(mf,a,'managed-cost-availability',{userId:'300'}));const {sampledAtMs,...sample}=availability.data;assert.ok(Number.isSafeInteger(sampledAtMs)&&sampledAtMs>=hold.updated_at_ms);assert.deepEqual(sample,{scope:'site-managed-virtual-cost-holds',userId:'300',balance:75,held:30,available:45});
+ const list=await responseJson(await admin(mf,b,'managed-cost-holds',{}));assert.equal(list.data.holds.length,2);assert.ok(Number.isSafeInteger(list.data.sampledAtMs));assert.ok(list.data.holds.every(h=>h.receiptNonce!==hold.receipt_nonce&&h.updatedAtMs<=list.data.sampledAtMs));assert.equal(list.data.holds[0].state,'review_required');
+ const own=await responseJson(await admin(mf,a,'managed-cost-holds',{}));assert.equal(own.data.holds[0].receiptNonce,hold.receipt_nonce);assert.equal(own.data.holds[0].state,'review_required');assert.equal((await admin(mf,a,'managed-cost-holds',{},{token:b.token})).status,401);
+ assert.deepEqual({calls:outboundCount,holds:await holdRows(db),balances:[await balance(db,a.site),await balance(db,b.site)]},beforeRead);
  // The independently signed balance command reports held-adjusted values
  // without exposing another tenant's balance and without debiting points.
  for(const tenant of tenants){assert.equal((await signed(mf,tenant,{id:'balance',text:'!balance'})).status,204);await terminal(db,tenant.site,'balance','sent');}
@@ -152,6 +155,9 @@ test('INT-011 cost stage actual signed Worker + D1 lifecycle: tenant collision, 
  assert.equal((await admin(mf,a,'managed-cost-review',{...review,decision:'confirmed_not_sent'})).status,409);
  const released=await responseJson(await admin(mf,b,'managed-cost-review',{...review,receiptNonce:peerHold.receipt_nonce,expectedUpdatedAtMs:peerHold.updated_at_ms,decision:'confirmed_not_sent'}));assert.equal(released.data.code,'resolved');assert.equal(released.data.hold.state,'released');
  assert.equal(await balance(db,a.site),45);assert.equal(await balance(db,b.site),55);assert.equal(sends.length,6);
+ const reviewedBefore={calls:outboundCount,holds:await holdRows(db),balances:[await balance(db,a.site),await balance(db,b.site)]};
+ for(const [tenant,receipt,decision] of [[a,hold,'confirmed_sent'],[b,peerHold,'confirmed_not_sent']]){const sample=(await responseJson(await admin(mf,tenant,'managed-cost-holds',{}))).data;const row=sample.holds.find(h=>h.receiptNonce===receipt.receipt_nonce);assert.equal(row.decision,decision);assert.equal(row.state,decision==='confirmed_sent'?'settled':'released');assert.equal(Object.hasOwn(row,'reviewedBy'),false);assert.equal(Object.hasOwn(row,'reason'),false);}
+ assert.deepEqual({calls:outboundCount,holds:await holdRows(db),balances:[await balance(db,a.site),await balance(db,b.site)]},reviewedBefore);
  // Changing the grant generation forces a new explicit recovery and forbids
  // paid activation under the recovered epoch even with the original HMAC.
  await db.prepare("UPDATE site_twitch_connections SET access_token_expires_at=? WHERE site_id=?").bind(new Date(Date.now()+10800000).toISOString(),a.site).run();
