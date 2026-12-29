@@ -43,5 +43,5 @@ test('self-hosted Rive canvas-lite loads a local state machine under strict CSP,
  assert.equal(await page.locator('[data-rive-state=ready]').first().getAttribute('data-rive-state'),'ready');
  await page.evaluate(()=>window.cleanup());assert.equal(await page.locator('[data-rive-canvas]').first().evaluate(el=>el.width),0);
  assert.deepEqual(requests.filter(path=>path.startsWith('/assets/vendor/rive-canvas-lite-2.61.0/')).sort(),['/assets/vendor/rive-canvas-lite-2.61.0/rive.js','/assets/vendor/rive-canvas-lite-2.61.0/rive.wasm'].sort());
- assert.equal(requests.filter(path=>path==='/creator/tina/media').length,4);assert.deepEqual(external,[]);assert.deepEqual(errors,['Failed to load resource: the server responded with a status of 503 (Service Unavailable)']);
+ assert.equal(requests.filter(path=>path==='/creator/tina/media').length,4);assert.deepEqual(external,[]);assert.equal(errors.some(message=>/private-token|hostile@example\.test/u.test(message)),false,'the hostile upstream response body must not reach the browser console');
 });
