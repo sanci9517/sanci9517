@@ -3,7 +3,7 @@ import {chatbotRandomRange} from "./chatbot-calculations";
 import {compileChatbotConfig,evaluateChatbotCommand,resolveChatbotCommand,chatbotCommandRoot,chatbotSubcommand,simulationChatbotVariables,chatbotChoiceOptions,type ChatbotConfig,type ChatbotCommandEvent} from "./chatbot-commands";
 import {normalizeChatbotTimer,decideChatbotTimerRun,type ChatbotTimer} from "./chatbot-timers";
 import {normalizeChatbotModerationPolicy,evaluateChatbotModeration,chatbotModerationRolesFromBadges,type ChatbotModerationPolicy} from "./chatbot-moderation";
-import {compileChatbotFlow,planChatbotFlow,CHATBOT_WORKSPACE_FLOW_LIMIT} from "./chatbot-flows";
+import {compileChatbotFlow,planChatbotFlow,CHATBOT_WORKSPACE_FLOW_LIMIT,type ChatbotFlowConfig} from "./chatbot-flows";
 import {normalizeChatbotLoyaltyPolicy,disabledChatbotLoyaltyPolicy,adjustChatbotPoints,CHATBOT_POINTS_BALANCE_LIMIT,CHATBOT_POINTS_KIND,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 import {normalizeChatbotViewerRewardsPolicy,disabledChatbotViewerRewardsPolicy,CHATBOT_VIEWER_REWARD_TRIGGERS,type ChatbotViewerRewardsPolicy} from "./chatbot-viewer-rewards";
 import type {Env} from "../types/env";
@@ -12,6 +12,9 @@ import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import {decodeManagedCommandConfig} from "./twitch-managed-bot-keyword-replies";
 import {resolveManagedTimerRotationItem} from "./twitch-managed-bot-timer-capability";
+import {CHATBOT_PROVIDER_EVENT_TYPES} from "./chatbot-provider-events";
+import {MANAGED_PROVIDER_SOURCE_SCOPE} from "./managed-provider-source-policy";
+import {compileManagedStreamRule} from "./twitch-managed-bot-stream-rules";
 import {managedCostHoldStoragePresent} from "./twitch-managed-bot-cost-command-capability";
 export type BotIdentity={siteId:string;channelId:string;botUserId:string};
 export type Draft={prefix:string;commands:ChatbotConfig["commands"];timers:ChatbotTimer[];moderation:Pick<ChatbotModerationPolicy,"mode"|"allowUserIds"|"regularUserIds"|"rules">;flows:unknown[];loyalty:ChatbotLoyaltyPolicy;viewerRewards:ChatbotViewerRewardsPolicy};
@@ -57,13 +60,23 @@ export function compileDraft(raw:unknown,identity:BotIdentity,revision:number):{
  if(JSON.stringify(draft).length>65536)return {ok:false,errors:["DRAFT_TOO_LARGE"]};
  return {ok:true,draft,commands:command.config,moderation};
 }
+/** Synthetic source-family hints only. These are not current grants,
+ * subscriptions, activation, moderation role or provider execution proof. */
+export function describeSyntheticFlowSource(config:ChatbotFlowConfig,binding:ChatbotConfig){
+ const kind=config.trigger.kind,provider=(CHATBOT_PROVIDER_EVENT_TYPES as readonly string[]).includes(kind),native=kind==="stream.online"||kind==="stream.offline";
+ return {triggerKind:kind,draftEnabled:config.enabled,
+  privatePath:provider?(binding.siteId===DEFAULT_SITE_ID?"first_site_provider":"provider_first_site_only"):kind==="chat.command"||kind==="chat.keyword"?"private_chat":"none",
+  managedNativeStream:native?(compileManagedStreamRule({...config,enabled:true},binding)?"literal_shape":"unsupported_shape"):"none",
+  managedObsSource:Object.hasOwn(MANAGED_PROVIDER_SOURCE_SCOPE,kind),
+  managedChatPath:kind==="chat.command"||kind==="chat.keyword"||kind==="chat.keyword.any"||kind==="chat.welcome"?"bounded_chat_trigger":"none"} as const;
+}
 export function simulateDraft(raw:unknown,siteId:string,revision:number,text:string,badges:string[],liveStatus:"live"|"offline"|"unknown",now=Date.now()){
  const identity=syntheticIdentity(siteId),compiled=compileDraft(raw,identity,revision);
  if(!compiled.ok)return compiled;
  const event:ChatbotCommandEvent={verified:true,siteId,platform:"twitch",channelId:identity.channelId,messageId:"simulation",userId:"102",text,badges,displayName:"TesztNéző",login:"tesztnezo",occurredAtMs:now};
  const resolved=resolveChatbotCommand(compiled.commands,text),parsed=resolved?.parsed,choiceOptions=resolved?.command?.quoteBinding?["Minta idézet (csak szimuláció)."]:resolved?.command?.replyPool??(parsed?chatbotChoiceOptions(parsed.argsText):null);
  const variables={"user.id":event.userId,"user.display_name":event.displayName,"channel.id":identity.channelId,"role.owner":badges.includes("broadcaster"),"role.moderator":badges.includes("moderator"),"role.vip":badges.includes("vip"),"role.subscriber":badges.includes("subscriber")||badges.includes("founder"),"role.regular":badges.includes("regular"),"platform":"twitch",...(liveStatus==="unknown"?{}:{"stream.live":liveStatus==="live"}),...(parsed?{"message.text":text.slice(0,500),"args.text":parsed.argsText}:{})};
- return {ok:true,simulationOnly:true,command:evaluateChatbotCommand(compiled.commands,event,{nowMs:now,liveStatus,remainingMessageBudget:10,pointsBalance:0,variables:{...simulationChatbotVariables(liveStatus),"random.dice":4,...(resolved?.command?.rewardStatusDisclosure?{"reward.status":"Saját utolsó 2 beváltásod: 1 függőben · 0 ellenőrzés alatt · 1 teljesítve · 0 visszatérítve."}:{}),...(resolved?.command?.pointDropStatusDisclosure?{"pointdrop.status":"Minta ponteső: !ponteso, 3 pont/fő, 1/5, kb. 40 mp."}:{}),...(parsed&&chatbotRandomRange(parsed.argsText)?{"random.number":chatbotRandomRange(parsed.argsText)!.min}:{}),...(choiceOptions?{"random.choice":choiceOptions[0]}:{})}}),moderation:evaluateChatbotModeration({policy:compiled.moderation,event:{siteId,broadcasterId:identity.channelId,botUserId:identity.botUserId,userId:event.userId,messageId:event.messageId,text,receivedAt:now,roles:chatbotModerationRolesFromBadges(badges,true)},enforcementEnabled:false}),flows:compiled.draft.flows.map(f=>{const c=compileChatbotFlow({...f as object,siteId,channelId:identity.channelId,platform:"twitch",revision});if(!c.ok)return c;return {id:c.config.id,...planChatbotFlow(c.config,{siteId,channelId:identity.channelId,platform:"twitch",verified:true,activeRevision:revision,paused:false,mode:"dry-run",trigger:c.config.trigger,runId:"simulation",occurrenceId:"simulation",occurredAtMs:now,nowMs:now,expiresAtMs:now+60000,capabilities:c.requiredCapabilities,variables})};}),timers:compiled.draft.timers.map(t=>({id:t.id,...decideChatbotTimerRun({...t,channelId:identity.channelId},{now,activeRevision:revision,killSwitch:false,channelId:identity.channelId,liveState:liveStatus,remainingMessages:10,random:0.5})}))};
+ return {ok:true,simulationOnly:true,command:evaluateChatbotCommand(compiled.commands,event,{nowMs:now,liveStatus,remainingMessageBudget:10,pointsBalance:0,variables:{...simulationChatbotVariables(liveStatus),"random.dice":4,...(resolved?.command?.rewardStatusDisclosure?{"reward.status":"Saját utolsó 2 beváltásod: 1 függőben · 0 ellenőrzés alatt · 1 teljesítve · 0 visszatérítve."}:{}),...(resolved?.command?.pointDropStatusDisclosure?{"pointdrop.status":"Minta ponteső: !ponteso, 3 pont/fő, 1/5, kb. 40 mp."}:{}),...(parsed&&chatbotRandomRange(parsed.argsText)?{"random.number":chatbotRandomRange(parsed.argsText)!.min}:{}),...(choiceOptions?{"random.choice":choiceOptions[0]}:{})}}),moderation:evaluateChatbotModeration({policy:compiled.moderation,event:{siteId,broadcasterId:identity.channelId,botUserId:identity.botUserId,userId:event.userId,messageId:event.messageId,text,receivedAt:now,roles:chatbotModerationRolesFromBadges(badges,true)},enforcementEnabled:false}),flows:compiled.draft.flows.map(f=>{const c=compileChatbotFlow({...f as object,siteId,channelId:identity.channelId,platform:"twitch",revision});if(!c.ok)return c;return {id:c.config.id,source:describeSyntheticFlowSource(c.config,compiled.commands),...planChatbotFlow(c.config,{siteId,channelId:identity.channelId,platform:"twitch",verified:true,activeRevision:revision,paused:false,mode:"dry-run",trigger:c.config.trigger,runId:"simulation",occurrenceId:"simulation",occurredAtMs:now,nowMs:now,expiresAtMs:now+60000,capabilities:c.requiredCapabilities,variables})};}),timers:compiled.draft.timers.map(t=>({id:t.id,...decideChatbotTimerRun({...t,channelId:identity.channelId},{now,activeRevision:revision,killSwitch:false,channelId:identity.channelId,liveState:liveStatus,remainingMessages:10,random:0.5})}))};
 }
 export type DraftActor=ManagedLifecycleActor;
 export async function saveDraft(env:Env,siteId:string,expected:number,compiled:Draft,actor?:DraftActor){

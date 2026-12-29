@@ -901,6 +901,15 @@ for _id in ['ADM-013','INT-011','OBS-007','OBS-008','AUT-002','AUT-004','AUT-008
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _native_stream_flow_tests))
 
 
+
+# 49.7.A E/P1.4 continuation: shared own synthetic flow result and source-family review.
+_synthetic_flow_review = ['src/core/chatbot-workspace.ts','src/core/chatbot-flows.ts','src/core/chatbot-provider-events.ts','src/core/managed-provider-source-policy.ts','src/core/twitch-managed-bot-stream-rules.ts','src/core/tenant-admin-boundary.ts','public/admin-chatbot-simulator.js','public/admin-chatbot.css','public/admin-chatbot-flow.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html']
+_synthetic_flow_review_tests = ['tests/chatbot-flow-simulation-review.test.js','tests/chatbot-onboarding-simulator.test.js','tests/chatbot-workspace.test.js','tests/browser/chatbot-studio-flow-quickstart.test.mjs','tests/browser/admin-chatbot.test.js','tests/browser/admin-chatbot-flow.test.js','tests/browser/chatbot-managed-tenant-workspace.test.mjs','tests/web013-tenant-admin-stage.test.js','tests/twitch-managed-bot-community-worker.test.mjs','tests/worker-production-source-smoke.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','OBS-008','AUT-002','AUT-004','AUT-008','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _synthetic_flow_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _synthetic_flow_review_tests))
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

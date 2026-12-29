@@ -16,7 +16,7 @@ class Node {
  addEventListener(type,fn){const xs=this.handlers.get(type)??[];xs.push(fn);this.handlers.set(type,xs);}
  dispatchEvent(e){for(const fn of this.handlers.get(e.type)??[])fn(e);}
  fire(type,detail){return Promise.all((this.handlers.get(type)??[]).map(fn=>fn({type,detail,target:this})));}
- setAttribute(){}focus(){}
+ setAttribute(){}focus(){}get isConnected(){return !!this.parent;}closest(){return null;}
 }
 const find=(n,id)=>n.id===id?n:n.children.map(c=>find(c,id)).find(Boolean);
 function fixture(site,secondary){
@@ -26,9 +26,9 @@ function fixture(site,secondary){
  const model=structuredClone(emptyDraft);model.prefix='?';model.commands=[{id:'colliding-logical-id',trigger:'hello-world',template:'Private '+site+' <img>',enabled:true,roles:{anyOf:['moderator'],ownerBypass:false}},{id:'off',trigger:'off',template:'Disabled',enabled:false}];draft.value=JSON.stringify(model);
  message.value='?hello-world';role.value='moderator';live.value='live';
  let revision=1,available=true,hold=null,forged=false;
- const doc={getElementById:id=>find(root,id),createElement:tag=>new Node(tag),addEventListener:(...args)=>events.addEventListener(...args)};
+ const doc={body:root,hidden:false,getElementById:id=>find(root,id),createElement:tag=>new Node(tag),addEventListener:(...args)=>events.addEventListener(...args)};
  const window={addEventListener:(...args)=>lifecycle.addEventListener(...args)};
- runInNewContext(source,{document:doc,window,CustomEvent:class{constructor(type,options){this.type=type;this.detail=options?.detail;}}});
+ runInNewContext(source,{document:doc,window,performance:{now:()=>now},setTimeout:()=>1,clearTimeout:()=>{},MutationObserver:class{observe(){}},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options?.detail;}}});
  const ui=window.mountChatbotSimulator(doc,{ids,context:()=>available?{revision,snapshot:draft.value}:null,readDraft:()=>JSON.parse(draft.value),simulate:async body=>{
   calls.push(JSON.parse(JSON.stringify(body)));const value=simulateDraft(body.draft,site,body.revision+1,body.text,Array.from(body.badges),body.liveStatus,now);const pending=hold;hold=null;if(pending)await pending;if(forged)return {simulationOnly:false,command:{status:'ready',intent:{message:'FAKE'}}};return value;
  },notify:(message)=>notices.push(message)});
