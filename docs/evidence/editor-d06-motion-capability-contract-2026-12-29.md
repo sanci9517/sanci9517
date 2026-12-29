@@ -36,6 +36,6 @@ A manifest most node-típusonként visszaadja az engedélyezett alaptimeline-pro
 - `node tests/editor-public-asset-cache-bust.test.js`: 31/31 PASS.
 - A két érintett Chromium eset: gradient és color, 2/2 PASS, Save/reload/Undo és külön Publish.
 - `npm run test:editor`: 869/869 PASS; `npx tsc --noEmit`: PASS; `git diff --check`: PASS.
-- A `562535876ae32b65bbf8ad1c044ac941deddaed3` exact-SHA release PASS: F0 `52577418235`, Canonical Plan `52577418224`, Active Point Audit `52577418182`, Editor Core `52577418258` és Production Worker source smoke `52577418083`; a Twitch Integration Check `52577418251` még fut, ezért annak eredménye UNVERIFIED.
+- A `562535876ae32b65bbf8ad1c044ac941deddaed3` exact-SHA CI mind a hat workflow-ja PASS: F0 `52577418235`, Canonical Plan `52577418224`, Active Point Audit `52577418182`, Editor Core `52577418258`, Twitch Integration Check `52577418251` és Production Worker source smoke `52577418083`.
 - A `wrangler deploy --dry-run` PASS, production D1-en csak SELECT-only séma-leltár futott, D1-írás és migráció nem történt. Az automatikus éles Worker deployment `270f3f45-2704-40c8-ba80-503d6f8cfd78` a `a44cee8e-07d8-4447-a9da-d69d8eda4222` verziót 100%-ra állította (2026-12-29 17:42Z). A source smoke az éles health ellenőrzését és a módosított publikus Editor assetek SHA-256 egyezését PASS-ra igazolta.
 - A D-06, EDT-040 teljes elfogadása és a Visual Editor továbbra is OPEN / NOT CERTIFIED; a két fiókos és bejelentkezett tulajdonosi kézi/fizikai próba még nincs lezárva.
