@@ -32,14 +32,14 @@ async function fixture(t,{write=false}={}){
  }
  log.run(A,'twitch','98765','private-zero-user','adjust',1,1,at+30,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
  log.run(A,'twitch','98765','private-zero-user-2','adjust',-1,0,at+31,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
- let race=null,afterRace=false,rankProjection=null;const privateQueries=[],otherQueries=[];
+ let race=null,afterRace=false,rankProjection=null,accountProjection=null;const privateQueries=[],otherQueries=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled',
   SITE_HOST_BINDINGS:JSON.stringify({'tenant-a.test':A,'tenant-b.test':B}),DB:{prepare(sql){
    assert.ok(/^\s*SELECT/i.test(sql)||(write&&/^WITH candidate\(/.test(sql)&&sql.includes('INSERT INTO chatbot_loyalty_ledger')),'only SELECT and explicit loyalty append are permitted');const stmt=db.prepare(sql);
    const query=args=>({first:async()=>{
     if(sql.includes('chatbot_loyalty_balances')){privateQueries.push({sql,args});if(race&&!afterRace){const fn=race;race=null;fn();}}
     else otherQueries.push(sql);
-    const result=stmt.get(...args)??null;if(sql.includes('chatbot_loyalty_balances')&&race&&afterRace){const fn=race;race=null;fn();}return sql.includes("entries_json")&&rankProjection&&result?rankProjection(result):result;
+    const result=stmt.get(...args)??null;if(sql.includes('chatbot_loyalty_balances')&&race&&afterRace){const fn=race;race=null;fn();}return sql.includes("entries_json")&&rankProjection&&result?rankProjection(result):sql.includes("recent_json")&&accountProjection&&result?accountProjection(result):result;
    }});return {...query([]),bind:(...args)=>{assert.ok(args.length<=100);return query(args);}};
   }}};
  const fetchBefore=globalThis.fetch;globalThis.fetch=()=>{throw Error('UNEXPECTED_TWITCH_IO')};t.after(()=>globalThis.fetch=fetchBefore);
@@ -48,19 +48,19 @@ async function fixture(t,{write=false}={}){
   ...((options.method??'POST')==='POST'?{body:typeof body==='string'?body:JSON.stringify(body)}:{})
  }),env,site,options.action??'managed-points-read');
  const snapshot=()=>[db.prepare('SELECT * FROM chatbot_loyalty_balances ORDER BY site_id,user_id').all(),db.prepare('SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,user_id,source_key').all()];
- return {db,env,tokens,hashes,call,privateQueries,otherQueries,snapshot,setRankProjection(fn){rankProjection=fn;},setRace(fn,after=false){race=fn;afterRace=after;}};
+ return {db,env,tokens,hashes,call,privateQueries,otherQueries,snapshot,setRankProjection(fn){rankProjection=fn;},setAccountProjection(fn){accountProjection=fn;},setRace(fn,after=false){race=fn;afterRace=after;}};
 }
 test('private exact viewer lookup is site-scoped, bounded, and redacts identifiers and reasons on the shared virtual ledger',async t=>{
  const f=await fixture(t),before=f.snapshot();
  for(const [site,actor,balance] of [[A,'a',20],[B,'b',43]]){
   const r=await f.call(site,actor);assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');const d=(await r.json()).data;
-  assert.equal(d.scope,'site-community-virtual-ledger');assert.equal(d.pointsKind,'sanci_virtual');assert.equal(d.known,true);assert.equal(d.balance,balance);assert.equal(d.recent.length,20);assert.equal(d.hasMore,true);
+  assert.ok(Number.isSafeInteger(d.sampledAt)&&d.sampledAt<=Date.now());assert.equal(d.scope,'site-community-virtual-ledger');assert.equal(d.pointsKind,'sanci_virtual');assert.equal(d.known,true);assert.equal(d.balance,balance);assert.equal(d.recent.length,20);assert.equal(d.hasMore,true);
   assert.deepEqual(d.recent[0],{kind:'adjust',delta:-3,balanceAfter:balance,createdAtMs:Date.UTC(2025,0,1)+24});
   assert.ok(d.recent.slice(1).every(row=>row.kind==='earn'&&row.delta===(site===A?1:2)));
   assert.doesNotMatch(JSON.stringify(d),/PRIVATE|source_key|actor_id|reason|12345|site-default|site-other/);
  }
  const missing=(await (await f.call(B,'b',{userId:'98765'})).json()).data;
- assert.deepEqual(missing,{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:false,balance:null,held:null,available:null,recent:[],hasMore:false});
+ assert.ok(Number.isSafeInteger(missing.sampledAt)&&missing.sampledAt<=Date.now());assert.deepEqual({...missing,sampledAt:0},{sampledAt:0,scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:false,balance:null,held:null,available:null,recent:[],hasMore:false});
  const zero=(await (await f.call(A,'a',{userId:'98765'})).json()).data;assert.equal(zero.known,true);assert.equal(zero.balance,0);assert.equal(zero.recent.length,2);assert.equal(zero.hasMore,false);
  assert.deepEqual(f.snapshot(),before);
  const {sql,args}=f.privateQueries[0],plan=f.db.prepare('EXPLAIN QUERY PLAN '+sql).all(...args).map(r=>r.detail).join('\n');
@@ -230,4 +230,23 @@ test('rank sample rejects corrupted order, duplicate, anchor and row projection,
  ]){f.setRankProjection(mutate);const r=await f.call(A,'a',{},ranked);assert.ok(r.status>=400);assert.equal((await r.json()).data,undefined);}
  f.setRankProjection(r=>({...r,cursor_valid:1,entries_json:JSON.stringify([{user_id:'12345',balance:20,held:0}])}));assert.ok((await f.call(A,'a',{afterBalance:20,afterUserId:'12345'},ranked)).status>=400);
  f.setRankProjection(null);f.db.exec(readFileSync(new URL('../scripts/pending/0043_chatbot_foundation.sql',import.meta.url),'utf8'));f.env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY='disabled';const legacy=await f.call(A,'a',{},ranked);assert.equal(legacy.status,200);assert.deepEqual((await legacy.json()).data,{entries:[{user_id:'12345',balance:20,held:0,available:20}],pointsKind:'sanci_virtual',hasMore:false});assert.equal((await f.call(B,'b',{},ranked)).status,403);assert.deepEqual(f.snapshot(),before);
+});
+
+
+test('managed per-viewer sample rejects corrupt chronological, sign, timestamp, week and exact row projections; equal times do not claim continuity',async t=>{
+ const f=await fixture(t);const time=Date.now()-1000;
+ f.db.prepare('INSERT INTO chatbot_loyalty_ledger VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(A,'twitch','12345','adjust:tie-z','adjust',4,24,time,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
+ f.db.prepare('INSERT INTO chatbot_loyalty_ledger VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(A,'twitch','12345','adjust:tie-a','adjust',-1,23,time,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
+ const before=f.snapshot(),r=await f.call(A,'a');assert.equal(r.status,200);const d=(await r.json()).data;assert.ok(Number.isSafeInteger(d.sampledAt));assert.equal(d.balance,23);assert.deepEqual(d.recent.slice(0,2).map(x=>[x.createdAtMs,x.balanceAfter]),[[time,24],[time,23]]);
+ const cases=[
+  r=>{const x=JSON.parse(r.recent_json);x.reverse();return {...r,recent_json:JSON.stringify(x)};},
+  r=>{const x=JSON.parse(r.recent_json);x[0].createdAtMs=Date.now()+60000;return {...r,recent_json:JSON.stringify(x)};},
+  r=>{const x=JSON.parse(r.recent_json);x[0].kind='spend';return {...r,recent_json:JSON.stringify(x)};},
+  r=>{const x=JSON.parse(r.recent_json);x[0].actorId='forged';return {...r,recent_json:JSON.stringify(x)};},
+  r=>{const x=JSON.parse(r.recent_json);x[0].kind='earn';x[0].delta=4;return {...r,recent_json:JSON.stringify(x)};},
+  r=>({...r,activity_week_json:JSON.stringify([{utcDay:Math.floor(time/86400000),earned:1,events:1},{utcDay:Math.floor(time/86400000)-1,earned:1,events:1}])}),
+  r=>({...r,balance:null})
+ ];
+ for(const mutate of cases){f.setAccountProjection(mutate);const bad=await f.call(A,'a');assert.ok(bad.status>=400);assert.equal((await bad.json()).data,undefined);}
+ f.setAccountProjection(null);assert.equal((await f.call(B,'b')).status,200);assert.deepEqual(f.snapshot(),before);
 });

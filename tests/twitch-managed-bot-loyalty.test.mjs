@@ -399,7 +399,13 @@ test("managed viewer policy activation requires explicit opt-in flag and full 00
  f.env.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY="disabled";
  assert.equal((await activateManagedCommands(f.env,SITE,1,0,now)).active,false);
  f.env.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY="enabled";
- const status=await activateManagedCommands(f.env,SITE,1,0,now+100);assert.equal(status.active,true,JSON.stringify(status));assert.equal((await readManagedCommandActivation(f.env.DB,SITE,now+200)).viewerRewards,true);
+ const status=await activateManagedCommands(f.env,SITE,1,0,now+100);assert.equal(status.active,true,JSON.stringify(status));
+ // Activation records request time plus actual elapsed work. Use its exact
+ // persisted timestamp, rather than assuming a loaded runner finishes in 100ms.
+ const committed=f.sqlite.prepare("SELECT activated_at_ms,updated_at_ms,activation_version FROM twitch_managed_chatbot_command_activations WHERE site_id=?").get(SITE);
+ assert.ok(Number.isSafeInteger(committed.activated_at_ms)&&committed.activated_at_ms>=now+100);assert.equal(committed.updated_at_ms,committed.activated_at_ms);assert.equal(committed.activation_version,1);
+ assert.equal(await readManagedCommandActivation(f.env.DB,SITE,committed.activated_at_ms-1),null);
+ assert.equal((await readManagedCommandActivation(f.env.DB,SITE,committed.activated_at_ms)).viewerRewards,true);
 });
 test("managed signed viewers redeem one manual canonical reward per site with colliding IDs and independent balances",async t=>{
  const f=await viewerSetup(t,{second:true}),calls=provider(t,{onRead:id=>Response.json({data:[id==="sub-1"?subscription:{...subscription,id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}}]})});

@@ -314,11 +314,12 @@ function projectManagedActivityWeek(raw:unknown,endDay:number){
  let rows:unknown;try{rows=JSON.parse(raw);}catch{return null;}
  if(!Array.isArray(rows)||rows.length>7)return null;
  const startDay=endDay-6,days=Array.from({length:7},(_,i)=>({utcDay:startDay+i,earned:0,events:0})),seen=new Set<number>();
+ let priorDay=startDay-1;
  for(const x of rows){
-  if(!record(x)||Object.keys(x).length!==3||typeof x.utcDay!=="number"||!Number.isSafeInteger(x.utcDay)||x.utcDay<startDay||x.utcDay>endDay||seen.has(x.utcDay)||
+  if(!record(x)||Object.keys(x).length!==3||typeof x.utcDay!=="number"||!Number.isSafeInteger(x.utcDay)||x.utcDay<startDay||x.utcDay>endDay||x.utcDay<=priorDay||seen.has(x.utcDay)||
    typeof x.earned!=="number"||!Number.isSafeInteger(x.earned)||x.earned<1||x.earned>1000||
    typeof x.events!=="number"||!Number.isSafeInteger(x.events)||x.events<1||x.events>x.earned||x.earned>x.events*100)return null;
-  seen.add(x.utcDay);days[x.utcDay-startDay]={utcDay:x.utcDay,earned:x.earned,events:x.events};
+  seen.add(x.utcDay);priorDay=x.utcDay;days[x.utcDay-startDay]={utcDay:x.utcDay,earned:x.earned,events:x.events};
  }
  return {basis:"verified_activity_earn_only" as const,utcStartDay:startDay,utcEndDay:endDay,days,totalEarned:days.reduce((n,x)=>n+x.earned,0),events:days.reduce((n,x)=>n+x.events,0),activeDays:days.filter(x=>x.events>0).length};
 }
@@ -348,10 +349,11 @@ export async function readManagedPointsAccount(env:Env,siteId:string,userId:stri
  const known=row.balance!==null;
  if(known&&!pointBalance(row.balance)||typeof row.recent_json!=="string"||row.recent_json.length>8192)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
  let recent:unknown;try{recent=JSON.parse(row.recent_json);}catch{throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
- if(!Array.isArray(recent)||recent.length>managedPointsHistoryLimit+1||!recent.every(x=>validManagedPointsEntry(x,now))||known!==(recent.length>0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ if(!Array.isArray(recent)||recent.length>managedPointsHistoryLimit+1||!recent.every(x=>validManagedPointsEntry(x,now))||recent.some((x,i)=>i>0&&recent[i-1].createdAtMs<x.createdAtMs)||known!==(recent.length>0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
  const level=projectChatbotLoyaltyLevel(row.earned),activityWeek=projectManagedActivityWeek(row.activity_week_json,endDay);
  if(!level||!activityWeek||activityWeek.totalEarned>row.earned||!known&&(row.held!==0||row.earned!==0||activityWeek.events!==0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
- return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,known,balance:row.balance,...(known?{...heldProjection(row.balance,row.held),level,activityWeek}:{held:null,available:null}),recent:recent.slice(0,managedPointsHistoryLimit),hasMore:recent.length>managedPointsHistoryLimit};
+ for(const day of activityWeek.days){const sample=recent.filter(x=>x.kind==="earn"&&Math.floor(x.createdAtMs/ACTIVITY_DAY_MS)===day.utcDay);if(sample.length>day.events||sample.reduce((n,x)=>n+x.delta,0)>day.earned)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
+ return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,sampledAt:now,known,balance:row.balance,...(known?{...heldProjection(row.balance,row.held),level,activityWeek}:{held:null,available:null}),recent:recent.slice(0,managedPointsHistoryLimit),hasMore:recent.length>managedPointsHistoryLimit};
 }
 
 

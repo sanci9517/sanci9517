@@ -7,7 +7,9 @@ import {chromium} from 'playwright';
 register(new URL('../ts-extension-loader.mjs',import.meta.url));
 const {compileDraft,syntheticIdentity,emptyDraft}=await import('../../src/core/chatbot-workspace.ts');
 const base=new URL('../../public/',import.meta.url);
-const html=await readFile(new URL('admin-tenant-chatbot.html',base),'utf8'),source=await readFile(new URL('assets/admin-tenant-chatbot.js',base),'utf8');
+const accountEvidence=(at=Date.now())=>{const end=Math.floor(at/86400000);return {sampledAt:at,level:{pointsKind:'sanci_virtual',basis:'verified_activity_earn_only',earnedProgressCapped:1,level:1,badge:'Kezdő',nextLevelAt:100},activityWeek:{basis:'verified_activity_earn_only',utcStartDay:end-6,utcEndDay:end,days:Array.from({length:7},(_,i)=>({utcDay:end-6+i,earned:0,events:0})),totalEarned:0,events:0,activeDays:0}};};
+
+const html=await readFile(new URL('admin-tenant-chatbot.html',base),'utf8'),source=await readFile(new URL('assets/admin-chatbot-points-account.js',base),'utf8')+'\n'+await readFile(new URL('assets/admin-tenant-chatbot.js',base),'utf8');
 const seed=siteId=>{
  const raw={...structuredClone(emptyDraft),commands:[{id:'same-command',trigger:'hello',aliases:['friendly'],template:siteId+' private reply',enabled:true}],loyalty:{enabled:true,award:1,dailyCap:50,minIntervalSeconds:60}};
  const result=compileDraft(raw,syntheticIdentity(siteId),1);assert.ok(result.ok);return result.draft;
@@ -46,11 +48,11 @@ function fixture(s){
   const response=(status,data)=>({status,ok:status===200,json:async()=>structuredClone(data)});
   if(s.denied)return response(403,{ok:false,error:{code:'SITE_ACCESS_DENIED'}});
   if(action==='status'){const captured=structuredClone(status(s));if(s.hold)await s.hold;return response(200,captured);}
-  if(action==='managed-points-read'){assert.deepEqual(JSON.parse(opts.body),{userId:'12345'});const balance=s.siteId==='tenant-a'?20:43,held=s.siteId==='tenant-a'?7:13;return response(200,{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:true,balance,held,available:balance-held,recent:[{kind:'earn',delta:1,balanceAfter:balance,createdAtMs:Date.UTC(2026,0,1)}],hasMore:false}});}
+  if(action==='managed-points-read'){assert.deepEqual(JSON.parse(opts.body),{userId:'12345'});const balance=s.siteId==='tenant-a'?20:43,held=s.siteId==='tenant-a'?7:13;return response(200,{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',...accountEvidence(),known:true,balance,held,available:balance-held,recent:[{kind:'earn',delta:1,balanceAfter:balance,createdAtMs:Date.UTC(2026,0,1)}],hasMore:false}});}
   if(action==='save'){const r=save(s,JSON.parse(opts.body));return response(r.status,r.data);}
   throw Error('Unexpected request');
  };
- runInNewContext(source,{document,window:{confirm:()=>{s.confirmCount++;return s.confirm;},addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
+ runInNewContext(source,{document,setTimeout:(fn,delay)=>setTimeout(fn,delay).unref(),clearTimeout,window:{confirm:()=>{s.confirmCount++;return s.confirm;},addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
  const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
  return {s,$,set,read:()=>JSON.parse($('draft').value),lifecycle,document,invalidated:()=>invalidated};
 }

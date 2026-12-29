@@ -188,47 +188,10 @@
     }catch(e){clearImport(e.message);syncImport();}
   });
   const pointsPrompt='Írd be a saját munkaterületeden vizsgálandó néző Twitch-azonosítóját.';
-  let rankReadEpoch=0,rankView=null;
+  let rankReadEpoch=0,rankView=null,accountView=null;
   function clearPoints(message=pointsPrompt,clearInput=false){
-    rankReadEpoch++;rankView?.clear();    $('tenant-points-results').replaceChildren();$('tenant-points-summary').textContent=message;
+    rankReadEpoch++;rankView?.clear();accountView?.clear();    $('tenant-points-results').replaceChildren();$('tenant-points-summary').textContent=message;
     if(clearInput)for(const id of ['tenant-points-user','tenant-points-delta','tenant-points-reason'])$(id).value='';
-  }
-  function pointAvailability(data){
-    if(data.held===undefined&&data.available===undefined)return 'Foglalt és elkölthető egyenleg nem ellenőrizhető.';
-    if(!Number.isSafeInteger(data.balance)||!Number.isSafeInteger(data.held)||data.held<0||data.held>data.balance||data.available!==data.balance-data.held)throw Error('A foglalási egyenleg nem ellenőrizhető.');
-    return 'Foglalt: '+data.held+' pont · elkölthető: '+data.available+' pont.';
-  }
-  function pointActivityWeekText(v){
- if(v===undefined||v===null)return [];
- const validInt=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
- if(!v||v.basis!=="verified_activity_earn_only"||!validInt(v.utcStartDay,0,99999993)||v.utcEndDay!==v.utcStartDay+6||!Array.isArray(v.days)||v.days.length!==7||
-    !v.days.every((d,i)=>d&&d.utcDay===v.utcStartDay+i&&validInt(d.earned,0,1000)&&validInt(d.events,0,d.earned)&&d.earned<=d.events*100)||
-    v.totalEarned!==v.days.reduce((n,d)=>n+d.earned,0)||v.events!==v.days.reduce((n,d)=>n+d.events,0)||v.activeDays!==v.days.filter(d=>d.events>0).length)throw Error("A heti aktivitás nem ellenőrizhető.");
- return ["Utolsó 7 naptári nap (UTC, ma is) · "+v.totalEarned+" szerzett pont · "+v.events+" jóváírás · "+v.activeDays+" aktív nap. Nem nézési idő.",
-   ...v.days.map(d=>new Date(d.utcDay*86400000).toISOString().slice(0,10)+" · "+d.earned+" pont · "+d.events+" jóváírás")];
-}
-function pointLevelText(v){
- if(v===undefined||v===null)return "";
- const levels=[[0,"Kezdő"],[100,"Aktív"],[500,"Törzstag"],[2000,"Veterán"],[10000,"Legenda"]];
- if(!v||v.pointsKind!=="sanci_virtual"||v.basis!=="verified_activity_earn_only"||!Number.isSafeInteger(v.earnedProgressCapped)||v.earnedProgressCapped<0||v.earnedProgressCapped>10000||!Number.isSafeInteger(v.level)||v.level<1||v.level>5)throw Error("Az aktivitási szint nem ellenőrizhető.");
- const current=levels[v.level-1],next=levels[v.level];if(v.badge!==current[1]||v.earnedProgressCapped<current[0]||next&&v.earnedProgressCapped>=next[0]||v.nextLevelAt!==(next?.[0]??null))throw Error("Az aktivitási szint nem ellenőrizhető.");
- return "Aktivitási szint "+v.level+" · "+v.badge+" · szerzett aktivitáspontok: "+v.earnedProgressCapped+(next?" / "+next[0]:" (legmagasabb szint)")+". Nem elkölthető egyenleg és nem nézett idő.";
-}
-  function showPoints(data){
-    const point=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000;
-    const kinds={earn:'Jóváírás',spend:'Költés',refund:'Visszatérítés',adjust:'Helyi korrekció'};
-    if(data?.scope!=='site-community-virtual-ledger'||data.pointsKind!=='sanci_virtual'||typeof data.known!=='boolean'||typeof data.hasMore!=='boolean'||!Array.isArray(data.recent)||data.recent.length>20||data.hasMore&&data.recent.length!==20||data.known&&(!point(data.balance)||!data.recent.length)||!data.known&&(data.balance!==null||data.recent.length||data.hasMore))throw Error('A pontnapló válasza nem ellenőrizhető.');
-    const rows=data.recent.map(entry=>{
-      if(!entry||!Object.hasOwn(kinds,entry.kind)||!Number.isSafeInteger(entry.delta)||entry.delta===0||Math.abs(entry.delta)>1000000||!point(entry.balanceAfter)||!point(entry.balanceAfter-entry.delta)||!Number.isSafeInteger(entry.createdAtMs)||entry.createdAtMs<0||entry.createdAtMs>8640000000000000)throw Error('A pontnapló válasza nem ellenőrizhető.');
-      const p=element('p',new Date(entry.createdAtMs).toLocaleString('hu-HU')+' · '+kinds[entry.kind]+' · '+(entry.delta>0?'+':'')+entry.delta+' pont · akkori egyenleg: '+entry.balanceAfter);
-      return p;
-    });
-    const level=pointLevelText(data.level),week=pointActivityWeekText(data.activityWeek);if(!data.known&&(level||week.length))throw Error('A pontnapló válasza nem ellenőrizhető.');const availability=data.known?pointAvailability(data):'';
-    clearPoints(data.known?'Tárolt egyenleg: '+data.balance+' virtuális pont.':'Nincs tárolt pontegyenleg ennél a nézőnél ebben a munkaterületben.');
-    if(!data.known)return;
-    const card=element('article');card.className='bot-card';card.append(element('p','Teljes naplózott egyenleg: '+data.balance+' pont · '+availability));if(level)card.append(element('p',level));if(week.length){const activity=element('section');activity.append(element('strong',week[0]),...week.slice(1).map(line=>element('p',line)));card.append(activity);}card.append(element('strong','Utolsó '+rows.length+' pontmozgás'),...rows);
-    if(data.hasMore)card.append(element('p','További régebbi bejegyzések is vannak; ez a nézet az utolsó 20-at mutatja.'));
-    $('tenant-points-results').append(card);
   }
   function clearHistory(message='Még nincs összehasonlítás.'){
     comparison=null;$('tenant-history-results').replaceChildren();$('tenant-history-summary').textContent=message;
@@ -1122,16 +1085,9 @@ function pointLevelText(v){
   });
   $('tenant-points-user').addEventListener('input',()=>clearPoints());
   $('tenant-points-clear').addEventListener('click',()=>clearPoints(pointsPrompt,true));
-  $('tenant-points-form').addEventListener('submit',async e=>{
-    e.preventDefault();if(busy||!loaded||state?.managedPointsReadAvailable!==true)return;
-    const id=$('tenant-points-user').value;
-    if(!/^[1-9]\d{0,31}$/.test(id)){clearPoints('Pontos, pozitív Twitch-felhasználóazonosító szükséges.');return;}
-    busy=true;sync();clearPoints('A saját munkaterület pontnaplójának lekérése…');const epoch=rankReadEpoch;
-    try{const data=await api('managed-points-read',{userId:id});if(epoch===rankReadEpoch&&loaded&&state?.managedPointsReadAvailable===true&&$('tenant-points-user').value===id){showPoints(data);pointsAdjustLocked=false;}}
-    catch(e){if(epoch===rankReadEpoch)clearPoints('A pontnapló nem érhető el. Ellenőrizd a jogosultságot és próbáld később újra.');}
-    finally{busy=false;sync();}
-  });
-  rankView=window.ChatbotPointsRankReview?.create({result:$('tenant-points-results'),controls:$('tenant-points-rank-controls'),button:$('tenant-points-rank'),summary:$('tenant-points-summary'),allowed:()=>loaded&&!workspaceSuspended&&state?.managedPointsReadAvailable===true,legacy:()=>false,onStart:()=>{rankReadEpoch++;},read:async body=>{if(busy)throw Error('Foglalt munkaterület.');busy=true;sync();try{return await api('points-leaderboard',body);}finally{busy=false;sync();}}});
+  accountView=window.ChatbotPointsAccountReview?.create({result:$('tenant-points-results'),controls:$('tenant-points-account-controls'),button:$('tenant-points-read'),input:$('tenant-points-user'),summary:$('tenant-points-summary'),allowed:()=>loaded&&!workspaceSuspended&&state?.managedPointsReadAvailable===true,onStart:()=>{rankView?.clear();rankReadEpoch++;},onVerified:()=>{pointsAdjustLocked=false;sync();},read:async body=>{if(busy)throw Error('Foglalt munkaterület.');busy=true;sync();try{return await api('managed-points-read',body);}finally{busy=false;sync();}}});
+  $('tenant-points-form').addEventListener('submit',e=>{e.preventDefault();if(!busy)return accountView?.load();});
+  rankView=window.ChatbotPointsRankReview?.create({result:$('tenant-points-results'),controls:$('tenant-points-rank-controls'),button:$('tenant-points-rank'),summary:$('tenant-points-summary'),allowed:()=>loaded&&!workspaceSuspended&&state?.managedPointsReadAvailable===true,legacy:()=>false,onStart:()=>{accountView?.clear();rankReadEpoch++;},read:async body=>{if(busy)throw Error('Foglalt munkaterület.');busy=true;sync();try{return await api('points-leaderboard',body);}finally{busy=false;sync();}}});
   $('tenant-points-rank').addEventListener('click',()=>{if(!busy) return rankView?.load();});
   $('tenant-points-adjust').addEventListener('click',async()=>{
     if(busy||!loaded||state?.managedPointsReadAvailable!==true||pointsAdjustLocked)return;

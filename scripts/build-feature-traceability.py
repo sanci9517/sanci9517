@@ -989,6 +989,13 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-008']:
     EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _rank_review))
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _rank_tests))
 
+# 49.7.A E/P2.1 BR-07 private sampled own viewer account, not public/actual watchtime.
+_account_review = ['public/assets/admin-chatbot-points-account.js','public/admin-chatbot.js','public/assets/admin-tenant-chatbot.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html','src/core/chatbot-workspace.ts','src/core/tenant-admin-boundary.ts','src/routes/admin/chatbot.ts','src/core/chatbot-rewards.ts','src/core/chatbot-loyalty.ts','scripts/pending/0044_chatbot_automation.sql']
+_account_tests = ['tests/chatbot-managed-points-read.test.mjs','tests/browser/chatbot-managed-tenant-workspace.test.mjs','tests/browser/chatbot-managed-cost-authoring-ui.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-008']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _account_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _account_tests))
+
 
 def build(root=ROOT):
     rows = catalog(root)

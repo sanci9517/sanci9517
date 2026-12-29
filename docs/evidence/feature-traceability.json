@@ -56,8 +56,8 @@
     "public/admin-chatbot-simulator.js": "dcc8ff7c1977e0718a437f1485479e3db35cabe5fb41c9bc1950187c397dac3d",
     "public/admin-chatbot-timer-authoring.js": "2fc42133fc1f7c141e23233ff1cdcdc0ccf132bd28f497c1f9d291a2c447fc5b",
     "public/admin-chatbot.css": "51634ef8328f4aea36c6b728ac25e282a6250cb4844e3765ba8809cd73915812",
-    "public/admin-chatbot.html": "5e2578e9664e12cd81d330f2c91cb22def31441bae936d3fdb04512924a83650",
-    "public/admin-chatbot.js": "5dc373849ceebb75110d5a6385687602028fb3a435ab0c4954675e040f0abaf5",
+    "public/admin-chatbot.html": "8a588d29fe0ebd44d2ed5eaf407d0569ec92541d3281d02db8ddaada84746814",
+    "public/admin-chatbot.js": "c5fbc60c430e02a961acd329ed4b1a0bc8a4b485f435809b44e9ac0cf90457a6",
     "public/admin-community.html": "fa04f18b71e6042dbcae93ca9261e5a0b7df34009afd3903cf636d221bd760c9",
     "public/admin-forms.html": "73fcc411b1486e60a8d6e8ae913352a2e5ee2fea800499ccbadfcf3fedaa6908",
     "public/admin-home.html": "6678008245c7eebeddefe448c21d5df92d53f275a709e3964a844b13bed093b4",
@@ -68,7 +68,7 @@
     "public/admin-managed-bot-registration.js": "1af4aa3f6b461204b600b49c2b2b370e49353c51660c968faedf193e23053711",
     "public/admin-media.html": "e9e581fdb19f033c070dcf1430b12813fa0c04e1da2a34932ec7cffb5ac49036",
     "public/admin-stream-workspace.css": "e880597231fd1d43e00f6515fae110bd3146231910cbb6a8e21a1aae98c02840",
-    "public/admin-tenant-chatbot.html": "35b6251b34e636d1982cc651b5293ba95dde7aaba8542d9d0f03ce3806e0f529",
+    "public/admin-tenant-chatbot.html": "6fa9f8989c0b88782909afe7596d454f1390caaeb9f786e16140c1346303f52a",
     "public/admin-tenant-home.html": "1ee037c73371119a060899881278a3858d80ac2b36aa70a81e26c600a66a9787",
     "public/admin-tenant-twitch.html": "ab8a7c9fa60a5091d760ebf422645e5ded5765629f30c6f47e0d8087731fccdb",
     "public/admin-youtube-studio.css": "f08f57b7962ff663fbf2570123954253e9daab1a3a7fc6c0c531c952ac8d0759",
@@ -80,6 +80,7 @@
     "public/assets/admin-chatbot-named-counters.css": "9265be03abcbaebf1021e57097809bdf11e60d97f611672269a57244c3570a6c",
     "public/assets/admin-chatbot-named-counters.js": "151829a709b0b1cd684744ab67bcb6aa301db56db4d1ecc370d5091718f1244e",
     "public/assets/admin-chatbot-point-drop-status.js": "97dd3dc6d5ec6062705118581a037f7f3265e2e0d3d120d31cf9ebd08ce78d45",
+    "public/assets/admin-chatbot-points-account.js": "803476fd8ce04d33e8a58c601f6a47b10e93d8a8aa06a90738733d8442cf1ee9",
     "public/assets/admin-chatbot-points-rank.js": "d39eea5ee1090a9891cba4618e36a673f59a1c569223a4df748ad257cb2e22e8",
     "public/assets/admin-chatbot-public-catalogue.js": "4bb92d0ddf7a77f6d00a64d5f7126514394ec4d1576d1f06fbad879da94982eb",
     "public/assets/admin-chatbot-quote-command.js": "4d198e4d0c056afc58eed3f8a5acf3f2b9e430a55dca409749f751fe44226489",
@@ -137,7 +138,7 @@
     "public/assets/admin-overlay-alert-preview.js": "b5ffb29d6e2d8464f3a175302f32c99d4af5f2f092d52ac62e46746e8ea074f7",
     "public/assets/admin-tenant-chatbot-rewards.js": "18d888680eb78b75a32860359a5d629815cc82589adbb3d22668c3547d64c118",
     "public/assets/admin-tenant-chatbot.css": "506f74d57c9596dbd8d7e458b84473a2c80f467d8f9282564fc1136fefadee57",
-    "public/assets/admin-tenant-chatbot.js": "8c6a4c3cd0de57195204666cc613844b6f6a2f71b076a5544c005ef10201af38",
+    "public/assets/admin-tenant-chatbot.js": "0a2454c5014572344a3c6397701492e3d214f7f7edb8294378a948c0a62676db",
     "public/assets/admin-tenant-home.css": "657731c3662589029428f14488b3466ad554eb3af71eddf78517a9f4b5e810b3",
     "public/assets/admin-tenant-home.js": "c82806dd4d9a13a4195db5b9ea72bdf7568d9e58ecfa6231d42ee3672c5f23b8",
     "public/assets/admin-tenant-twitch.css": "1f058a102b2e6445c1ec338a80fb69c3f6142438e29063d41680c9f4e2322dff",
@@ -506,7 +507,7 @@
     "src/core/chatbot-timer-runtime.ts": "c48f33bbe32eede7149cbfbe46dd6231a915c73d7cfcb5ae710e1caf8330cd9f",
     "src/core/chatbot-timers.ts": "14fcb4fc45d4f8c5aa8b8708e56ed5cea809015eb6d24d4bbbfb5e1b9d73be95",
     "src/core/chatbot-viewer-rewards.ts": "566a576f1200ce0ac0506f6516ebf683817349db24ccd829e9cbbc38701cc54d",
-    "src/core/chatbot-workspace.ts": "a1c3d20eaa5e9249b6376f529fc5140e49ab6a509784c2aa004d24867c46b05a",
+    "src/core/chatbot-workspace.ts": "30db02b8e063c3c7c32f2b1dc6a0b64398eacb568e517e1e13bc730aa17ae242",
     "src/core/community-giveaway-draw.ts": "c317e56cea7e81a57438e03437a9525e468ebc0b68cfd5f22aa1c8a1518a8008",
     "src/core/community-giveaway-public.ts": "e47000b545dc08c0694e5df3a38b11cf473dfb155538cf96eadce2a8e96a8340",
     "src/core/community-media-now-playing.ts": "c57a5f649df511a94ece8b95e3c0606b7c33992e68c1653a1829988e829303ef",
@@ -581,7 +582,7 @@
     "src/core/site-presentation.ts": "7beb286d13a055e59a8b76036315f44114c08693b71dc8a4b86303cbe2c0d25e",
     "src/core/site-scoped-settings.ts": "2b6951f18a6815f9b89c096dd5aaee7e848ae4e30d727a7f13e52f3d98931475",
     "src/core/social-integrations.ts": "d29498c0f47e3e671ca7a3413b5fec2adb73a45f9ca7ca3916a1c980a2e8f5e1",
-    "src/core/tenant-admin-boundary.ts": "c2f75d7b24a777d1ae3de853fcc5bf62f57e60318b91d901852792f25d27150c",
+    "src/core/tenant-admin-boundary.ts": "2ab8407705d1df064c5b2daecbd9243e06341ecae9f484c36a2c0acb764afc32",
     "src/core/twitch-account-tools.ts": "53cc1b546e77e3860165ff9b11d4b59158ecba00b5abe2b9dbf146ea3357a506",
     "src/core/twitch-audience.ts": "34488ee94695495c49502661b38ee95b34925c561e4ab90c53fb2c5cf560e0ca",
     "src/core/twitch-automod-review-eventsub.ts": "dd733ca4db4ed9e72be8db19ac9b98d1610427b0cfda8022b89147a365975d9d",
@@ -847,7 +848,7 @@
     "tests/media-api.test.js": "8590babe9ce9fe58279d54f4194378e73924fc72af9b7c9d9c6107c95cbbd06d",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
     "tests/svg-sanitizer.test.js": "fb926268a504dd3af9d6b5f2c5a108a60059bada15593e47540466a84204b48e",
-    "tests/twitch-managed-bot-community-worker.test.mjs": "d35e01f750e041ef861ff7ed678d2f84cf43f86ad6e1f2ffa3d9dae6e74fdba3",
+    "tests/twitch-managed-bot-community-worker.test.mjs": "14dc92790cfab1f60282dfb1c03dfa67c8e7b7a95212c5b4b58df6435ed8807f",
     "tests/twitch-viewer-oauth.test.js": "7ea930ed7fb970470d78fb3b7fa805298e5aef8049df5f643d3e2f9c090b76ff",
     "tests/twitch-viewer-session.test.js": "0cb0a40868b7bd4e1449aa28ad7c20ef611a22f92725a46f72ce693d5d3ed60e",
     "tests/twitch-viewer-web-redeem-wip.test.js": "d5a6bd1fbf6dffcd412c40bcdc22fd7ae1a40d67b871e52c9d4b62be0f0f577f",
@@ -1321,7 +1322,9 @@
         "scripts/pending/0089_community_point_drop_drafts.sql",
         "public/assets/admin-chatbot-points-rank.js",
         "src/core/chatbot-loyalty.ts",
-        "scripts/pending/0044_chatbot_automation.sql"
+        "scripts/pending/0044_chatbot_automation.sql",
+        "public/assets/admin-chatbot-points-account.js",
+        "src/core/chatbot-rewards.ts"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-community-worker.test.mjs",
@@ -1402,7 +1405,8 @@
         "tests/chatbot-point-drop-drafts.test.js",
         "tests/browser/chatbot-point-drop-drafts.test.mjs",
         "tests/browser/chatbot-point-drop-sessions.test.mjs",
-        "tests/chatbot-managed-points-read.test.mjs"
+        "tests/chatbot-managed-points-read.test.mjs",
+        "tests/browser/chatbot-managed-cost-authoring-ui.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -13802,7 +13806,8 @@
         "src/core/private-admin-ready-pack.mjs",
         "public/assets/admin-community-quote-sample.js",
         "public/assets/admin-community-game-drafts.js",
-        "public/assets/admin-chatbot-points-rank.js"
+        "public/assets/admin-chatbot-points-rank.js",
+        "public/assets/admin-chatbot-points-account.js"
       ],
       "test_candidates": [
         "tests/integration-crypto.test.js",
@@ -15388,7 +15393,9 @@
         "scripts/pending/0089_community_point_drop_drafts.sql",
         "public/assets/admin-chatbot-points-rank.js",
         "src/core/chatbot-loyalty.ts",
-        "scripts/pending/0044_chatbot_automation.sql"
+        "scripts/pending/0044_chatbot_automation.sql",
+        "public/assets/admin-chatbot-points-account.js",
+        "src/core/chatbot-rewards.ts"
       ],
       "test_candidates": [
         "tests/chatbot-command-presets.test.js",
@@ -15460,7 +15467,8 @@
         "tests/chatbot-point-drop-drafts.test.js",
         "tests/browser/chatbot-point-drop-drafts.test.mjs",
         "tests/browser/chatbot-point-drop-sessions.test.mjs",
-        "tests/chatbot-managed-points-read.test.mjs"
+        "tests/chatbot-managed-points-read.test.mjs",
+        "tests/browser/chatbot-managed-cost-authoring-ui.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -19324,7 +19332,9 @@
         "scripts/pending/0089_community_point_drop_drafts.sql",
         "public/assets/admin-chatbot-points-rank.js",
         "src/core/chatbot-loyalty.ts",
-        "scripts/pending/0044_chatbot_automation.sql"
+        "scripts/pending/0044_chatbot_automation.sql",
+        "public/assets/admin-chatbot-points-account.js",
+        "src/core/chatbot-rewards.ts"
       ],
       "test_candidates": [
         "tests/twitch-managed-bot-community-worker.test.mjs",
@@ -19390,7 +19400,8 @@
         "tests/chatbot-point-drop-drafts.test.js",
         "tests/browser/chatbot-point-drop-drafts.test.mjs",
         "tests/browser/chatbot-point-drop-sessions.test.mjs",
-        "tests/chatbot-managed-points-read.test.mjs"
+        "tests/chatbot-managed-points-read.test.mjs",
+        "tests/browser/chatbot-managed-cost-authoring-ui.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
