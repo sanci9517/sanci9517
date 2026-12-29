@@ -186,7 +186,7 @@ const groups=[
  ['Közvetítés és közösség',[['Élő állapot',NODE_TYPES.LIVE],['Countdown',NODE_TYPES.COUNTDOWN],['Adásrend',NODE_TYPES.SCHEDULE],['Stream számláló',NODE_TYPES.STREAM_COUNT],['Követők',NODE_TYPES.FOLLOWERS],['Feliratkozók',NODE_TYPES.SUBS],['VOD',NODE_TYPES.VOD],['Twitch klipek és adások',NODE_TYPES.TWITCH_FEED],['YouTube · automatikus videótár',NODE_TYPES.YOUTUBE_FEED],['Twitch chat',NODE_TYPES.TWITCH_CHAT],['Közösségi program állapota',NODE_TYPES.COMMUNITY_STATE],['Támogatás',NODE_TYPES.SUPPORT],['Közösség',NODE_TYPES.COMMUNITY],['Játékkártya',NODE_TYPES.GAME_CARD],['Játéklista',NODE_TYPES.GAME_LIST],['Shorts',NODE_TYPES.SHORTS],['Sponsor',NODE_TYPES.SPONSOR],['Business Contact',NODE_TYPES.BUSINESS],['About Me',NODE_TYPES.ABOUT],['Sanci Button',NODE_TYPES.SANCI_BUTTON],['Komponens',NODE_TYPES.COMPONENT],['Egyedi elem',NODE_TYPES.CUSTOM]]]
 ];
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const api=async(url,options={})=>{
- const {persistence=false,...requestOptions}=options;
+ const {persistence=false,safeDiagnostic=false,...requestOptions}=options;
  const method=String(requestOptions.method||'GET').toUpperCase();
  if(creatorScope){
   if(url==='/api/auth/session'&&method==='GET')url=creatorScope+'/session';
@@ -244,13 +244,13 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
    const response=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(requestOptions.headers||{})},...requestOptions,...(method==='GET'?{cache:'no-store'}:{}),...(signal?{signal}:{})});
    let data;
    try{data=await response.json()}catch(error){if(signal?.aborted)throw error;data={}}
-   if(!response.ok){const error=new Error(data?.error?.message||data?.message||`API hiba (${response.status})`);error.status=response.status;error.code=data?.error?.code||data?.code||null;error.apiUrl=url;error.isApiError=true;diagnostics.add({source:'api',code:'SANCI-API-E001',message:error.message,context:url,error});throw error}
+   if(!response.ok){const error=new Error(data?.error?.message||data?.message||`API hiba (${response.status})`);error.status=response.status;error.code=data?.error?.code||data?.code||null;error.apiUrl=url;error.isApiError=true;diagnostics.add({source:'api',code:'SANCI-API-E001',message:safeDiagnostic?'Az Editor oldalbetöltési kérése nem sikerült.':error.message,context:url,...(safeDiagnostic?{}:{error})});throw error}
    return data;
   };
   if(!persistence)return await request();
   if(navigator.onLine===false)throw persistenceError('Nincs hálózati kapcsolat. A kérés még nem indult el.', 'OFFLINE_BEFORE_WRITE');
   return await withPersistenceDeadline(request);
- }catch(e){if(!e?.isApiError)diagnostics.add({source:'api',code:'SANCI-API-E002',message:e instanceof Error?e.message:String(e),context:url,error:e});throw e}
+ }catch(e){if(!e?.isApiError)diagnostics.add({source:'api',code:'SANCI-API-E002',message:safeDiagnostic?'Az Editor oldalbetöltési kérése nem sikerült.':e instanceof Error?e.message:String(e),context:url,...(safeDiagnostic?{}:{error:e})});throw e}
 };
 const page=()=>state&&activePage(state);
 const expectedPageLifecycle=item=>page()?.id===item?.id?state.persistence.expectedLifecycleToken:readPageLifecycleToken(item?.lifecycleToken);
@@ -5109,7 +5109,13 @@ async function loadPage(id,{discardConfirmed=false}={}){
  const requestSequence=++pageLoadRequestSequence,loadingState=state,loadingSnapshot=JSON.stringify(state?.document??null);
  setStatus('Oldal betöltése…');const meta=pages.find(x=>x.id===id);if(!meta)throw new Error('Az oldal nem található.');
  let data;
- try{data=await api('/api/admin/editor?pageId='+encodeURIComponent(id),{persistence:true})}catch(error){if(requestSequence!==pageLoadRequestSequence)return false;throw error}
+ try{data=await api('/api/admin/editor?pageId='+encodeURIComponent(id),{persistence:true,safeDiagnostic:true})}catch(error){
+  if(requestSequence!==pageLoadRequestSequence)return false;
+  const denied=Number(error?.status)===401||Number(error?.status)===403;
+  const message=denied?'Ehhez az oldalhoz jelenleg nincs aktív hozzáférés. Az aktuális oldal és a helyi módosítások megmaradnak; ellenőrizd a jogosultságot, majd próbáld újra.':'Az oldal most nem tölthető be. Az aktuális oldal és a helyi módosítások megmaradnak; próbáld újra később.';
+  diagnostics.add({source:'api',code:denied?'SANCI-EDITOR-PERM-E001':'SANCI-EDITOR-LOAD-E001',message,context:'/api/admin/editor'});
+  const safeError=new Error(message);safeError.diagnosticRecorded=true;safeError.editorRecoveryStatus=denied?'Oldalbetöltési hiba — nincs aktív hozzáférés; az aktuális oldal és a helyi módosítások megmaradnak.':'Oldalbetöltési hiba — az oldal nem érhető el; az aktuális oldal és a helyi módosítások megmaradnak.';throw safeError;
+ }
  if(requestSequence!==pageLoadRequestSequence)return false;
  const hadRename=Boolean(pendingLayerRename);
  const renameReady=state===loadingState&&flushLayerRename();

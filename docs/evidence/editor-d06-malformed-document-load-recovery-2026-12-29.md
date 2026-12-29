@@ -1,6 +1,6 @@
 # D-06 / EDT-042 — hibás Editor-dokumentum betöltésének helyreállítása
 
-**2026-12-29, részfunkció: automatizált elfogadás PASS; runtime éles kiadás PASS; test-only CI follow-up függő.** Aktív kurzor `77.44 / WEB-011 → 77.44.7.D`; a D-06, teljes D és Visual Editor továbbra OPEN / NOT CERTIFIED.
+**2026-12-29, két részfunkció:** malformed document runtime és az e124 teszt-only follow-up CI PASS; a korábbi malformed-load runtime éles kiadása PASS. A mostani network/permission recovery kód lokális tesztjei PASS, commit/exact CI/rollout még függő. Aktív kurzor `77.44 / WEB-011 → 77.44.7.D`; a D-06, teljes D és Visual Editor továbbra OPEN / NOT CERTIFIED.
 
 ## Felhasználói hiány és változás
 
@@ -25,8 +25,17 @@ Most a dokumentumazonosító, revision és teljes Editor-state validáció egyet
 - Production `/api/health`: HTTP 200, SHA-256 `0313b3785c7394ec3f0adc7f7664115116822aed017561b931eb834be156d49b`.
 - Production `/editor-v2/app.js`: HTTP 200, 659743 byte, SHA-256 `82f41dfd2f090388ecff9b6eacf8f0a6bcdf3e3c55db4c858dda1a4da1f1d9a5`; megegyezik a commitban lévő assettel. Production Worker source smoke run `52614009866` PASS.
 - Az exact-SHA Editor Core run `52614009680` egy meglévő D-07 regresszióban FAIL-elt: a `tests/browser/editor-malformed-public-text-links.test.js` belső validációs részletek megjelenítését várta, miközben az EDT-042 fail-closed loader már biztonságos, általános státuszt ad. A D-07 teszt most a stabil `SANCI-VALID-DOC-E001` diagnosztikát, a helyi oldal megőrzését és a hibás dokumentumrészletek redaktálását ellenőrzi. Célzott böngészőteszt 2/2 és teljes `npm run test:editor` 870/870 lokálisan PASS.
-- A CI-hiba javítása teszt-/dokumentáció-only követő commit; nem változtat runtime asseten, ezért nem igényel új Worker rolloutot. Ennek az exact-SHA Editor Core CI-je még nem futott/le nem zárult; a korábbi Twitch CI run `52614009595` is külön futásként követendő. Az exact-SHA full CI jelenleg NEM PASS.
-- A test-only követő commit előtti ismételt production D1 SELECT ugyanazt a legutóbbi `0142_managed_obs_visual_presets.sql` sort adta vissza; `rowsWritten=0`.
+- Az e124 teszt-/dokumentáció-only követő commit nem változtatott runtime asseten; ezért nem igényelt új Worker rolloutot. Exact-SHA CI PASS: Editor Core `52616988091`, Twitch `52616988112`, F0 `52616987950`, Active Point Audit `52616988201`, Canonical Plan `52616988003`.
+- A test-only követő commit előtti ismételt production D1 SELECT ugyanazt a legutóbbi `0142_managed_obs_visual_presets.sql` sort adta vissza; `rowsWritten=0`. A mostani runtime slice külön friss preflightja 2026-12-29: migrációs sor 0142, `rowsWritten=0`; dry-run PASS.
+
+## Hálózati és jogosultsági oldalbetöltési recovery (következő runtime slice)
+
+- **Hiány:** `loadPage` API-hibája korábban közvetlenül a nem megbízható HTTP error textet adta a diagnosztikai buffernek. Egy hostile 403 üzenet e-mailt, Bearer tokent és page ID-t tartalmazhatott.
+- **Változás:** `loadPage` biztonságos API-diagnosztikai módban kér adatot; HTTP/network részletek nem kerülnek a diagnosztikai `Error` mezőbe vagy üzenetbe. 401/403 esetén `SANCI-EDITOR-PERM-E001`, más betöltési hibánál `SANCI-EDITOR-LOAD-E001` ad redaktált, felhasználható státuszt. Az aktív oldal/draft megmarad; másik oldal betöltése csak explicit retry után történik.
+- **Pozitív/negatív regresszió:** a korábbi network/malformed és out-of-order recovery teszt megmarad; új hostile 403 válasz ellenőrzi a stabil permission kódot, az e-mail/token/pageId teljes kizárását, a draft megőrzését, sikeres explicit retry-t és a nulla POST-ot. `node --test tests/browser/editor-page-load-recovery.test.js`: 1/1 PASS; `npm run test:editor`: 870/870 PASS; `npx tsc --noEmit`: PASS; cache-contract: 31/31 PASS.
+- **Kapuk:** traceability 396/396 és `plan-contract` 22/22 PASS; migration-safety PASS; utolsó D1 preflight SELECT a migrációs naplón, `rowsWritten=0` (utolsó sor 0142); Wrangler deploy dry-run PASS. A runtime commit exact CI és live Worker release még nincs végrehajtva.
+- **Kiadás-előkészítés:** a kód/teszt/cache-busting módosítás és a regenerated traceability csak az érintett fájlokra korlátozódik. Az e124384572cc3f07cea298e1370bdae468ce7856 teszt-only commit exact CI-je már PASS: Editor Core `52616988091`, Twitch `52616988112`, F0 `52616987950`, Active Point Audit `52616988201`, Canonical Plan `52616988003`. A jelen runtime slice külön exact-SHA CI-je még szükséges.
+- **Korlát:** nincs felhasználó által végrehajtott kézi teszt és nincs kézi PASS állítás. Save/Publish nincsen hívva. D-06, az összesített EDT-042 és a két tenant kézi/fizikai elfogadás OPEN.
 
 ## Korlátok
 

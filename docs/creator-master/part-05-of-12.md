@@ -470,6 +470,8 @@
 
 **2026-12-29 scoped implementation:** a hibás szerveroldali Editor-dokumentum és hibás node-fa nem cseréli le az aktív oldalt; a felhasználó stabil, redaktált `SANCI-VALID-DOC-E001` diagnosztikát, megőrzési státuszt és újrapróbálási útmutatást kap. A két negatív dokumentumválasz és az ezt követő érvényes retry Chromium-regressziója PASS, Save/Publish nélkül. Ez egy automatikusan ellenőrzött részfunkció; a teljes hibamátrix és EDT-042 elfogadás OPEN. [Evidence](../evidence/editor-d06-malformed-document-load-recovery-2026-12-29.md).
 
+**2026-12-29 scoped follow-up:** oldalbetöltési hálózati/HTTP-hibánál a szerver által küldött támadó üzenet nem kerül a diagnosztikába vagy státuszsorba; a 401/403 külön `SANCI-EDITOR-PERM-E001`, az egyéb hibák `SANCI-EDITOR-LOAD-E001` kódot és biztonságos újrapróbálási magyarázatot kapnak. A korábbi aktív oldal és helyi draft megmarad, és csak külön felhasználói retry tölt másik oldalt; nincs Save/Publish. Hostile e-mail/token/pageId 403-as Chromium regresszió PASS. Ez a slice kiadás/CI előtt áll; teljes hibaállapot-mátrix és EDT-042 továbbra OPEN.
+
 #### EDT-043 — Rich Text editing
 - **Felhasználói eredmény:** formázott szöveg, listák, idézetek és linkek strukturált, biztonságos tartalomként szerkeszthetők.
 - **Belépési pont / műveletek:** Rich Text Inspector/editor toolbar; input, normalize, save, undo/redo, render.

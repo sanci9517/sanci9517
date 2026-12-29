@@ -54,6 +54,7 @@ test('failed page selection restores the active page and draft, then retries wit
       }
       pageBAttempts++;
       if(pageBAttempts===1)return json(res,{ok:false,error:{message:'A B oldal most nem érhető el.'}},503);
+      if(pageBAttempts===4)return json(res,{ok:false,error:{message:'Denied for account owner@example.invalid; Bearer secret-page-load-probe; pageId=page-b'}},403);
       const document=pageBAttempts===2?invalidDocument:pageBAttempts===3?invalidTreeDocument:pageBDocument;
       return json(res,{ok:true,data:{page:{id,document,publishedRevisionId:null},revisions:[{id:'b-r1',version:1}]}});
     }
@@ -117,6 +118,8 @@ test('failed page selection restores the active page and draft, then retries wit
   assert.equal(await editor.locator('#pageSelect').inputValue(),pageA.id);assert.equal(await textField.inputValue(),'A nem mentett helyi piszkozata');
   await editor.locator('#pageSelect').selectOption(pageB.id);
   await assertActiveDraft('network');
+  const networkFeedback=await editor.locator('#diagnosticsList').innerText();
+  assert.match(networkFeedback,/SANCI-EDITOR-LOAD-E001/,'network failure receives a stable page-load diagnostic');
   await editor.locator('#pageSelect').selectOption(pageB.id);
   await assertActiveDraft('malformed-document');
   const malformedFeedback=await editor.locator('#diagnosticsList').innerText();
@@ -127,10 +130,19 @@ test('failed page selection restores the active page and draft, then retries wit
   await assertActiveDraft('malformed-tree');
   assert.equal(await editor.locator('#diagnosticsList .diagnostic-item').filter({hasText:'SANCI-VALID-DOC-E001'}).count(),2,'each rejected malformed response is recorded once with the stable code');
   await editor.locator('#pageSelect').selectOption(pageB.id);
+  await assertActiveDraft('permission-denied');
+  const permissionFeedback=await editor.locator('#diagnosticsList').innerText();
+  assert.match(permissionFeedback,/SANCI-EDITOR-PERM-E001/,'a 403 receives a stable permission diagnostic');
+  assert.match(permissionFeedback,/nincs aktív hozzáférés/i,'the user gets a safe permission recovery explanation');
+  assert.doesNotMatch(permissionFeedback,/owner@example\.invalid|secret-page-load-probe|pageId=page-b/i,
+    'untrusted API error text cannot expose email, token, or page identifiers in diagnostics');
+  assert.doesNotMatch(await editor.locator('#saveStatus').textContent(),/owner@example\.invalid|secret-page-load-probe|pageId=page-b/i,
+    'untrusted API error text cannot leak through the live status');
+  await editor.locator('#pageSelect').selectOption(pageB.id);
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve'&&document.querySelector('#pageSelect')?.value==='page-b');
   assert.equal(await editor.locator('#pageSelect').inputValue(),'page-b','an explicit retry after the failure loads page B');
   assert.doesNotMatch(await editor.locator('.page-canvas').innerText(),/A nem mentett helyi piszkozata/,'the successful retry displays B without leaking A draft content');
-  assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageB.id).length,4);
+  assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageB.id).length,5);
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'recovery and retry never call Save or Publish implicitly');
   await editor.locator('#pageSelect').selectOption(pageA.id);
   await editor.locator(`.node[data-node-id="${nodeA}"]`).click();
@@ -165,7 +177,7 @@ test('failed page selection restores the active page and draft, then retries wit
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageC.id).length,2);
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageD.id).length,1);
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'out-of-order page recovery never performs implicit Save or Publish');
-  assert.deepEqual(dialogs,['confirm:dismiss','confirm:dismiss','confirm','alert','confirm','alert','confirm','alert','confirm','confirm','confirm:dismiss','confirm']);
+  assert.deepEqual(dialogs,['confirm:dismiss','confirm:dismiss','confirm','alert','confirm','alert','confirm','alert','confirm','alert','confirm','confirm','confirm:dismiss','confirm']);
   assert.deepEqual(errors,[]);
 
   // A mobile multi-selection is scoped to the page whose nodes it contains.
