@@ -824,28 +824,9 @@ load();
  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const title=make("h2","Időzítők szerkesztése"),intro=make("p","A módosítás piszkozat. Mentés után külön aktiválás szükséges. A központi bot időzítője azonos kiadásban lévő, nyilvános, pontköltség és parancs-cooldown nélküli chatválaszt hivatkozhat, egyező adásfeltételekkel; statikus szöveg és támogatott stream-változók használhatók. Kategóriafeltétel esetén csak a frissen igazolt Twitch-játékkategóriában küld; ismeretlen állapotban nem küld.");
  const add=make("button","Új időzítő");add.id="timer-add";add.type="button";const rows=make("div");rows.id="timer-list";
- const presets=[
-  {id:"follow",label:"Közösségi emlékeztető",minutes:10,messages:5,contributors:2,window:300,items:["Ha jól érzed magad, kövesd a csatornát! Köszönöm, hogy itt vagy."]},
-  {id:"rules",label:"Chat szabályai",minutes:20,messages:8,contributors:3,window:600,items:["Figyeljünk egymásra a chatben: tisztelet, türelem és spammentes beszélgetés. Köszönjük!"]},
-  {id:"community",label:"Közösségi üzenetek rotációja",minutes:15,messages:6,contributors:2,window:300,items:["Örülünk, hogy csatlakoztál! Hogy telik a napod?","Ha most jársz itt először, nyugodtan köszönj a chatben!","Köszönjük, hogy velünk töltöd az idődet. Jó szórakozást!"]},
-  {id:"break",label:"Szünet és hidratálás",minutes:30,messages:5,contributors:2,window:600,items:["Itt az ideje egy rövid nyújtózásnak vagy egy pohár víznek!"]}
- ];
- const library=make("section","","timer-library");library.id="timer-library";library.append(make("h3","Gyors beállítás · időzítősablonok"),make("p","A sablonok csak élő adásban, megfelelő aktivitás mellett küldenek, és kikapcsolt állapotban kerülnek a piszkozatba. Az előnézet nem időzít küldést.","note"));
- const choice=make("select");choice.id="timer-preset-choice";for(const p of presets){const o=make("option",p.label);o.value=p.id;choice.append(o);}const label=make("label","Időzítősablon");label.htmlFor=choice.id;
- const minutes=make("select");minutes.id="timer-preset-minutes";for(const n of [5,10,15,20,30,45,60]){const o=make("option",n+" perc");o.value=String(n);minutes.append(o);}minutes.value="10";const minuteLabel=make("label","Ismétlési idő");minuteLabel.htmlFor=minutes.id;
- const control=make("div","","bot-fields");const choiceGroup=make("div");choiceGroup.append(label,choice);const cadenceGroup=make("div");cadenceGroup.append(minuteLabel,minutes);control.append(choiceGroup,cadenceGroup);
- const info=make("p","","note"),results=make("div","","timer-preset-results"),status=make("p","","note");status.id="timer-preset-status";status.setAttribute("role","status");let pending=null;
+ const library=make("section");let presetUi=null;
  const button=(text,handler)=>{const b=make("button",text);b.type="button";b.onclick=handler;return b;};
- const selected=()=>presets.find(p=>p.id===choice.value);
- const refreshInfo=()=>{const p=selected();info.textContent=p.items.length+" üzenet · "+p.messages+" chatüzenet és "+p.contributors+" külön résztvevő az utolsó "+(p.window/60)+" percben. "+(p.items.length>1?"A válaszok sorrendben váltják egymást.":"Mindig ugyanaz a szöveg.");};
  const validDraft=()=>{const d=getDraft();if(!d||!Array.isArray(d.timers)||d.timers.some(t=>!t||!Array.isArray(t.rotation?.items)||t.rotation.items.some(i=>!i||typeof i.value!=="string")))throw Error("Érvénytelen időzítő-piszkozat.");return d;};
- const normalized=x=>x.normalize("NFKC").trim().replace(/\s+/gu," ").toLocaleLowerCase("hu");
- const conflicts=(d,p)=>{const used=new Set(d.timers.flatMap(t=>t.rotation.items.filter(i=>i.kind==="text").map(i=>normalized(i.value))));return p.items.filter(text=>used.has(normalized(text)));};
- const invalidate=()=>{pending=null;apply.disabled=true;results.replaceChildren();status.textContent="A folytatáshoz készíts új előnézetet.";};
- const apply=button("Időzítő hozzáadása",()=>{try{if(!loaded||!pending)return;const d=validDraft();if(pending.snapshot!==$("draft").value){invalidate();return;}const p=selected();if(p.id!==pending.id||Number(minutes.value)!==pending.minutes||d.timers.length>=30||conflicts(d,p).length){invalidate();return;}const id=crypto.randomUUID();const t={id,revision:Math.max(1,revision),enabled:false,timezone:"Europe/Budapest",schedule:{kind:"interval",anchorAt:Date.now(),intervalSeconds:pending.minutes*60},startAt:null,endAt:null,livePolicy:"live-only",channelId:null,gameIds:[],quietHours:null,activity:{windowSeconds:p.window,minMessages:p.messages,minContributors:p.contributors},cooldownSeconds:60,maxLatenessSeconds:180,priority:0,rotation:{mode:"sequential",items:p.items.map(value=>({id:crypto.randomUUID(),kind:"text",value,weight:1}))}};pending=null;apply.disabled=true;open.add(id);d.timers.push(t);setDraft(d);results.replaceChildren();status.textContent="Kikapcsolt időzítő hozzáadva. Az alábbi szerkesztőben ellenőrizd az üzeneteket, engedélyezd, majd mentsd és aktiváld külön.";notice("Időzítősablon hozzáadva, nincs éles módosítás.");}catch(e){status.textContent=e.message;}});apply.id="timer-preset-apply";apply.disabled=true;
- const preview=button("Időzítő előnézete",()=>{invalidate();try{if(!loaded)return;const d=validDraft(),p=selected(),cadence=Number(minutes.value),duplicates=conflicts(d,p);if(![5,10,15,20,30,45,60].includes(cadence))throw Error("Nem támogatott ismétlési idő.");const card=make("div","","bot-card");card.append(make("strong",p.label+" · "+cadence+" perc"),make("p","Csak élő adásban · "+p.messages+" üzenet, "+p.contributors+" chatelő / "+(p.window/60)+" perc · Kikapcsolt piszkozat","note"));const list=make("ol");for(const text of p.items){const li=make("li",text);if(duplicates.includes(text))li.append(make("p","Már szerepel egy időzítőben.","warn"));list.append(li);}card.append(list);results.append(card);if(d.timers.length>=30){status.textContent="Elérted a 30 időzítős korlátot.";return;}if(duplicates.length){status.textContent="Ütközés: legalább egy üzenet már létezik. A meglévő időzítőket nem írjuk felül. Válassz másik sablont.";return;}pending={snapshot:$("draft").value,id:p.id,minutes:cadence};apply.disabled=false;status.textContent="Ellenőrizd az előnézetet; "+(30-d.timers.length)+" szabad időzítőhely."; }catch(e){status.textContent=e.message;}});preview.id="timer-preset";
- const actions=make("div","","bot-actions");actions.append(preview,apply);library.append(control,info,actions,status,results);
- choice.onchange=()=>{minutes.value=String(selected().minutes);refreshInfo();invalidate();};minutes.onchange=invalidate;refreshInfo();
  const calendar=make("section","","timer-library timer-agenda");calendar.id="timer-agenda";calendar.append(make("h3","Következő időpontok · 7 nap"),make("p","A szerver meglévő időzítőszimulátora kiszámítja időzítőnként az első következő időpontot. Ez nem a hét összes ismétlődése, nem küldési ígéret. A naptári napok budapesti idő szerint jelennek meg; minden időzítő saját időzónáját külön feltüntetjük.","note"));
  const calendarLabel=make("label","Teszt adásállapota"),calendarLive=make("select");calendarLive.id="timer-agenda-live";calendarLabel.htmlFor=calendarLive.id;for(const [v,t] of [["live","Élő adás (minta)"],["offline","Offline (minta)"],["unknown","Ismeretlen adásállapot"]]){const o=make("option",t);o.value=v;calendarLive.append(o);}
  const calendarStatus=make("p","A szerveroldali próba még nem futott.","note");calendarStatus.id="timer-agenda-status";calendarStatus.setAttribute("role","status");const calendarResults=make("div","","timer-agenda-results");calendarResults.id="timer-agenda-results";
@@ -869,6 +850,9 @@ load();
  header.append(title,add);
  section.append(header,draftCount,rows,timerHelp,library,calendar);host.before(section);
  const open=new Set();let timerAuthoringAuthorized=true;document.addEventListener("chatbot-workspace-invalidated",()=>{timerAuthoringAuthorized=false;});document.addEventListener("chatbot-status",()=>{if(!timerAuthoringSuspended)timerAuthoringAuthorized=true;});let timerAuthoringSuspended=false;window.addEventListener("pagehide",()=>{timerAuthoringSuspended=true;timerAuthoringAuthorized=false;});
+ const presetContext=()=>timerAuthoringAuthorized&&!timerAuthoringSuspended&&loaded&&!saving&&!loading?{revision,snapshot:$("draft").value}:null;
+ presetUi=window.ChatbotTimerAuthoring?.mountPresetLibrary(library,{context:presetContext,apply:(next,expected,ids)=>{const current=presetContext();if(!current||current.revision!==expected.revision||current.snapshot!==expected.snapshot)return false;ids.forEach(id=>open.add(id));setDraft(next);return JSON.stringify(getDraft())===JSON.stringify(next);},notify:notice})??null;
+ if(!presetUi)library.append(make("p","Az időzítősablonok nem elérhetők. Töltsd újra az oldalt.","note"));
  const update=(id,fn)=>{try{const d=getDraft(),t=d.timers.find(x=>x.id===id);if(!t)return;fn(t,d);$("draft").value=JSON.stringify(d,null,2);$("draft").dispatchEvent(new Event("chatbot-draft-changed"));}catch{notice("Érvénytelen időzítő-piszkozat.");}};
  const defaultSchedule=k=>k==="weekly"?{kind:k,weekdays:[1,2,3,4,5],minuteOfDay:720}:k==="once"?{kind:k,localDate:new Date().toISOString().slice(0,10),minuteOfDay:720}:{kind:"interval",anchorAt:Date.now(),intervalSeconds:600};
  const item=()=>({id:crypto.randomUUID(),kind:"text",value:"Szia! Üdv a SANCI közösségben!",weight:1});
@@ -895,9 +879,9 @@ load();
   }catch(e){error.textContent=e.message;}
  };
  function render(){
-  let d;try{d=getDraft();if(!Array.isArray(d.timers))throw Error();}catch{draftCount.textContent="";rows.replaceChildren(make("p","Érvénytelen JSON; az időzítők nem szerkeszthetők."));add.disabled=true;preview.disabled=true;return;}
+  let d;try{d=getDraft();if(!Array.isArray(d.timers))throw Error();}catch{draftCount.textContent="";rows.replaceChildren(make("p","Érvénytelen JSON; az időzítők nem szerkeszthetők."));add.disabled=true;presetUi?.sync();return;}
   draftCount.textContent=loaded ? "Piszkozat: "+d.timers.length+" időzítő, ebből "+d.timers.filter(timer=>timer?.enabled===true).length+" engedélyezett." : "";
-  add.disabled=!loaded||d.timers.length>=30;preview.disabled=!loaded;rows.replaceChildren();if(!d.timers.length){rows.append(make("p","Még nincs időzítő."));return;}
+  add.disabled=!loaded||d.timers.length>=30;presetUi?.sync();rows.replaceChildren();if(!d.timers.length){rows.append(make("p","Még nincs időzítő."));return;}
   for(const t of d.timers){if(!t||!t.schedule||!t.rotation||!Array.isArray(t.rotation.items))continue;
    const box=make("details","","timer-editor-row");box.dataset.timerId=t.id;box.open=open.has(t.id);box.ontoggle=()=>{if(box.open)open.add(t.id);else open.delete(t.id);};
    const summary=make("summary","","v3-timer-record"),slot=t.rotation.items[0];
@@ -912,11 +896,11 @@ load();
    const remove=make("button","Időzítő törlése piszkozatból","danger");remove.type="button";remove.onclick=()=>removeChatbotDraftItem("timer",t.id);box.append(remove);rows.append(box);
   }
  }
- $("draft").addEventListener("chatbot-draft-changed",()=>{if(pending)invalidate();invalidateCalendar();render();});$("draft").addEventListener("input",()=>{if(pending)invalidate();invalidateCalendar();});$("draft").addEventListener("change",render);render();
+ $("draft").addEventListener("chatbot-draft-changed",()=>{presetUi?.sync();invalidateCalendar();render();});$("draft").addEventListener("input",()=>{presetUi?.sync();invalidateCalendar();});$("draft").addEventListener("change",render);render();
  // load() initially sets the draft before flipping loaded; recheck after completion.
  document.addEventListener("chatbot-status",()=>{if(calendarStarted&&calendarRevision!==revision)invalidateCalendar();render();calendarPreview.disabled=!loaded||calendarBusy;});
  new MutationObserver(()=>{add.disabled=!loaded||(()=>{try{return getDraft().timers.length>=30;}catch{return true;}})();}).observe($("status"),{childList:true,subtree:true});
- new MutationObserver(()=>calendarPreview.disabled=!loaded||calendarBusy||saving||loading).observe($("save"),{attributes:true,attributeFilter:["disabled"]});
+ new MutationObserver(()=>{calendarPreview.disabled=!loaded||calendarBusy||saving||loading;presetUi?.sync();}).observe($("save"),{attributes:true,attributeFilter:["disabled"]});
 })();
 
 /* First-run guide and beginner shortcuts; all editing remains draft-only. */

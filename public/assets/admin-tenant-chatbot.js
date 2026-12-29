@@ -5,7 +5,7 @@
   const $=id=>document.getElementById(id);
   const status=$('status'),editor=$('draft'),indicator=$('draft-indicator');
   const maxRevision=2147483647;
-  let publicCatalogueUi=null,faqBatchUi=null;
+  let publicCatalogueUi=null,faqBatchUi=null,timerPresetUi=null;
   let workspaceSuspended=false,pointsAdjustLocked=false,viewerReleaseEpoch=0,simulatorUi=null;
   let importEpoch=0,importReading=false,importPending=null,starterUi=null,communityQueueUi=null,commandCompatibility=null,commandArgumentUi=null;
   let loaded=false,busy=false,revision=0,snapshot='',state=null,editing=null,comparison=null,faqEdit=null,faqEditable=false,loyaltyEditable=false,modEditable=false,modSwitchAllowed=false,modEdit=null,timerEdit=null,timerEditable=false,commandEditable=false;
@@ -46,7 +46,7 @@
     for(const id of ['tenant-command-trigger','tenant-command-template','tenant-command-category','tenant-command-tags','tenant-command-aliases','tenant-command-availability','tenant-command-reply-mode','tenant-command-global-cooldown','tenant-command-user-cooldown','tenant-command-owner-bypass','tenant-command-variable','tenant-command-insert-variable','tenant-add-command','tenant-cancel-command','tenant-command-open',...commandRoleInputs])$(id).disabled=!loaded||busy||!commandEditable;
     syncCostCommands();
     syncImport();
-    starterUi?.sync();communityQueueUi?.sync();simulatorUi?.sync();publicCatalogueUi?.sync();faqBatchUi?.sync();
+    starterUi?.sync();communityQueueUi?.sync();simulatorUi?.sync();publicCatalogueUi?.sync();faqBatchUi?.sync();timerPresetUi?.sync();
     const queueBlocked=loaded&&!dirty()&&commandCompatibility?.draftRevision===revision&&commandCompatibility.queueBlocked===true;
     $('tenant-community-queue-block').hidden=!queueBlocked;$('tenant-community-queue-block').textContent=queueBlocked?'Várólistás speciális művelet: a pontosan hozzárendelt, igazolt forduló és külön engedélyezett üzemeltetői kapu szükséges. A mentett kiadáshoz ez jelenleg nem igazolt; nem aktiválható.':'';
     for(const id of ['tenant-command-category-filter','tenant-command-tag-filter','tenant-command-sort'])$(id).disabled=!loaded||busy||!commandEditable;
@@ -866,6 +866,11 @@ function pointLevelText(v){
     showCount('command',shown,d.commands.length,'Még nincs parancs.');
   }
   const advancedTimerOpen=new Set();
+  if(window.ChatbotTimerAuthoring?.mountPresetLibrary){
+    const library=document.createElement('section');$('tenant-timer-list').before(library);
+    const context=()=>loaded&&!busy&&!workspaceSuspended&&timerEditable?{revision,snapshot:editor.value}:null;
+    timerPresetUi=window.ChatbotTimerAuthoring.mountPresetLibrary(library,{context,apply:(next,expected,ids)=>{const current=context();if(!current||current.revision!==expected.revision||current.snapshot!==expected.snapshot||!uniqueTimers(next))return false;ids.forEach(id=>advancedTimerOpen.add(id));updateDraft(next);return format(readDraft())===format(next);},notify:notice});
+  }
   const advancedMake=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
   const advancedTimerShape=t=>window.ChatbotTimerAuthoring?.canEdit(t)===true;
   function renderTimers(d){

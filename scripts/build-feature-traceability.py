@@ -926,6 +926,14 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-004','AUT-008']:
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _virtual_cost_review_tests))
 
 
+# 49.7.A E/P2.1 existing shared disabled timer presets and atomic session pack.
+_session_timer_presets = ['.github/workflows/twitch-integration-check.yml','public/admin-chatbot-timer-authoring.js','public/admin-chatbot.css','public/admin-chatbot.html','public/admin-chatbot.js','public/admin-tenant-chatbot.html','public/assets/admin-tenant-chatbot.js','public/assets/admin-chatbot-timer-preview.js','src/core/chatbot-timers.ts','src/core/chatbot-workspace.ts','src/routes/admin/chatbot.ts']
+_session_timer_preset_tests = ['tests/browser/chatbot-studio-timer-library.test.mjs','tests/browser/chatbot-studio-timer-agenda.test.mjs','tests/browser/chatbot-managed-tenant-automation-ui.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs','tests/chatbot-timer-authoring.test.js','tests/chatbot-timers.test.js']
+for _id in ['ADM-013','INT-011','OBS-007','AUT-003','AUT-005','AUT-009']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _session_timer_presets))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _session_timer_preset_tests))
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

@@ -53,7 +53,8 @@
 .setup-private>summary:focus-visible{outline:2px solid #bca9ff;outline-offset:3px}
 
 /* Timer preset preview inherits the studio's common card and mobile controls. */
-.timer-library{margin:16px 0;padding:14px;border:1px solid #625488;border-radius:12px;background:#171523}
+.timer-library{margin:16px 0;padding:14px;min-width:0;border:1px solid var(--admin-border,#625488);border-radius:12px;background:var(--admin-surface-soft,#171523);color:var(--admin-text,#eef0f6)}
+.timer-library .bot-fields>div,.timer-preset-results .bot-card{min-width:0;overflow-wrap:anywhere}
 .timer-library h3{margin:0 0 8px}.timer-library select{width:100%;min-height:44px}
 .timer-library .bot-actions{flex-wrap:wrap;margin:12px 0}.timer-library button{min-height:44px}
 .timer-preset-results ol{margin:0;padding-left:1.6rem;overflow-wrap:anywhere}
