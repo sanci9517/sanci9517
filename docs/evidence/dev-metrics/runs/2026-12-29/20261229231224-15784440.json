@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261229231224-15784440",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-29T23:12:24.530Z",
+  "finished_at": "2026-12-29T23:18:32.185Z",
+  "wall_seconds": 368,
+  "paused_seconds": 0,
+  "measured_seconds": 368,
+  "status": "pass",
+  "kind": "code",
+  "summary": "Lottie/Rive explicit retry announces loading and clears/returns status; Chromium/Firefox regressions, full Editor and typecheck pass",
+  "evidence": [
+    "tests/browser/lottie-vector-runtime.test.js:PASS"
+  ],
+  "checks": "34/34 focused; 2/2 Firefox; Editor 871/871; typecheck; migration gate; plan and trace checks; Wrangler dry-run",
+  "started_revision": "516655ef4b5f7d18cd58630befc9d4f960919d2f",
+  "finished_revision": "516655ef4b5f7d18cd58630befc9d4f960919d2f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

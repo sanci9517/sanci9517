@@ -44,7 +44,8 @@ export function mountLottieVectors(root,{editor=false,privateMedia=editor,scope=
  };
  const fail=(entry,attempt=entry.attempt)=>{if(attempt!==entry.attempt||entry.failed)return;stop(entry);if(disposed||!entry.host.isConnected)return;entry.failed=true;entry.ready=false;try{entry.player?.destroy()}catch{}entry.player=null;entry.container.replaceChildren();entry.status.textContent='Az animáció nem érhető el. Próbáld újra.';entry.button.hidden=false;entry.button.textContent='Újrapróbálás';entry.button.setAttribute('aria-label','Lottie animáció újrapróbálása');entry.host.dataset.lottieState='unavailable';syncControl(entry);try{onError?.({type:'lottie'})}catch{}};
  const load=async entry=>{
-  if(disposed||entry.loading||entry.player||!entry.host.isConnected)return;entry.loading=true;entry.failed=false;const attempt=++entry.attempt;entry.button.disabled=true;
+  if(disposed||entry.loading||entry.player||!entry.host.isConnected)return;const retrying=entry.failed;entry.loading=true;entry.failed=false;const attempt=++entry.attempt;entry.button.disabled=true;
+  if(retrying)entry.status.textContent='Újrapróbálás folyamatban.';
   entry.host.dataset.lottieState='loading';
   try{
    const url=mediaPath(entry.id,privateMedia);

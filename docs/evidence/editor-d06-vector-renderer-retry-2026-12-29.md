@@ -28,6 +28,17 @@ This scoped implementation adds an explicit recovery action when a Lottie or Riv
 - `npx wrangler deploy --dry-run` — PASS; 708 files read, no production deployment by this dry-run.
 - `git diff --check` — PASS.
 
+## Incremental retry-status improvement
+
+The follow-up keeps the renderer's live status useful during an explicit retry: it announces `Újrapróbálás folyamatban.`, clears the message after successful recovery, and restores the generic unavailable message after another failed attempt. Lottie and Rive share the same behavior; the retry still does not autoplay and Save/Publish are untouched. The tests hold the retry response open to verify the intermediate announcement, then exercise both failed and successful results.
+
+- `node --test tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs tests/editor-public-asset-cache-bust.test.js` — 34/34 PASS.
+- `MOTION_TEST_BROWSER=firefox node --test --test-concurrency=1 tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs` — 2/2 PASS.
+- `npm run test:editor` — 871/871 PASS; `npm run typecheck` — PASS.
+- Canonical audit and traceability checks — PASS, 396/396; acceptance remains NOT CERTIFIED.
+- Production preflight was freshly repeated with SELECT-only D1 query; five migration rows returned, latest 0142, `rows_written=0`. Wrangler dry-run packaged 708 assets and exited 0. No production D1 write/migration or R2 deletion.
+- Current code commit, exact-SHA CI, Worker rollout, production health and changed-asset hash verification have not yet been performed for this incremental change.
+
 ## Production safety preflight
 
 Production D1 was queried read-only:
@@ -41,7 +52,7 @@ It returned five rows, latest migration `0142`, `rows_written=0`, and `changed_d
 ## Exact-SHA CI and release
 
 - Runtime commit: [`7a4c05d492f6392c42bb7aa9b7c973e3f0fa53fd`](https://github.com/sanci9517/sanci9517/commit/7a4c05d492f6392c42bb7aa9b7c973e3f0fa53fd), pushed by normal fast-forward to `v2/foundation`. Its plan audit (`52628838938`), canonical plan (`52628839029`), F0 (`52628839009`), and Worker source smoke (`52628839006`) passed. The Editor workflow (`52628839050`) failed on a Firefox-specific expectation that a generic 503 console line must appear; the runtime regressions themselves passed in that shard. Twitch (`52628838990`) was still running at the last observation.
-- Follow-up test-only commit: [`bae604d3c5ce07233675b16997494db06be3c9a0`](https://github.com/sanci9517/sanci9517/commit/bae604d3c5ce07233675b16997494db06be3c9a0). It now asserts that hostile response content does not appear in the browser console, without requiring a browser-specific generic network log. Chromium and Firefox local media regressions pass. Exact-SHA F0 (`52630489743`) and Editor Core (`52630489712`) are PASS; Twitch (`52630489752`) is still running.
+- Follow-up test-only commit: [`bae604d3c5ce07233675b16997494db06be3c9a0`](https://github.com/sanci9517/sanci9517/commit/bae604d3c5ce07233675b16997494db06be3c9a0). It now asserts that hostile response content does not appear in the browser console, without requiring a browser-specific generic network log. Chromium and Firefox local media regressions pass. Exact-SHA F0 (`52630489743`), Editor Core (`52630489712`), and Twitch (`52630489752`) are all PASS (3/3).
 - Worker: `sanci9517-streamer-brand`; automatic deployment `128cf93c-1a0a-4d28-8891-39ffaee6284c`, version `da4aece0-26d9-4cc3-bd2a-e6dbb9420da4` (#5193), 100% traffic.
 - `/api/health?release=7a4c05d49` returned HTTP 200 with `{ "ok": true }`.
 - A first cached public-asset read returned stale bytes. A cache-bypassed read (`Cache-Control: no-cache`, nonce query) then matched all changed public files to the local SHA-256 values:

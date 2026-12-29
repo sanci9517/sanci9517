@@ -331,8 +331,8 @@ test('Lottie and Rive retry runtimes use fresh shared cache keys and safe Editor
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8')
  ]);
  for(const source of [app,renderer]){
-  assert.match(source,/lottie-vector-runtime\.js\?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v1/);
-  assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v1/);
+  assert.match(source,/lottie-vector-runtime\.js\?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v2/);
+  assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v2/);
  }
  assert.match(app,/mountLottieVectors\(pc,\{editor:true,onError:rendererError\}\)/);
  assert.match(app,/mountRiveVectors\(pc,\{editor:true,onError:rendererError\}\)/);

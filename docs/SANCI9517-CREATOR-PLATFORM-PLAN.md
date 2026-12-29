@@ -8,7 +8,7 @@
 
 **2026-12-29 EDT-040:** saját mozgásminta másolása; unit 40/40 + Chromium 1/1 + cache 31/31. [Bizonyíték](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
 
-**2026-12-29 EDT-042:** `7a4c05d` Lottie/Rive retry; Worker `da4aece0` 100%, health + 4 asset SHA PASS; Editor 871/871, vector 34/34. Exact CI: audit/plan/F0/smoke PASS; Editor Firefox console expectation FAIL, fixed in `bae604d3`; follow-up F0/Editor PASS; Twitch pending. [Evidence](evidence/editor-d06-vector-renderer-retry-2026-12-29.md). D-06 OPEN.
+**2026-12-29 EDT-042:** `7a4c05d` Lottie/Rive retry; CI follow-up 3/3 PASS. Retry now announces loading; 34/34 focused, Firefox 2/2, full Editor 871/871. Current runtime release pending. [Evidence](evidence/editor-d06-vector-renderer-retry-2026-12-29.md). D-06 OPEN.
 
 **2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 

@@ -48,7 +48,8 @@ export function mountRiveVectors(root,{editor=false,privateMedia=editor,scope=''
  };
  const fail=(entry,attempt=entry.attempt)=>{if(attempt!==entry.attempt||entry.failed)return;stop(entry);if(disposed||!entry.host.isConnected)return;entry.failed=true;entry.ready=false;try{entry.player?.cleanup()}catch{}entry.player=null;entry.canvas.width=0;entry.canvas.height=0;entry.status.textContent='A Rive-állomány vagy az állapotgép nem érhető el. Próbáld újra.';entry.button.hidden=false;entry.button.textContent='Újrapróbálás';entry.button.setAttribute('aria-label','Rive animáció újrapróbálása');entry.host.dataset.riveState='unavailable';syncControl(entry);try{onError?.({type:'rive'})}catch{}};
  const load=async entry=>{
-  if(disposed||entry.loading||entry.player||!entry.host.isConnected)return;entry.loading=true;entry.failed=false;const attempt=++entry.attempt;entry.button.disabled=true;entry.host.dataset.riveState='loading';
+  if(disposed||entry.loading||entry.player||!entry.host.isConnected)return;const retrying=entry.failed;entry.loading=true;entry.failed=false;const attempt=++entry.attempt;entry.button.disabled=true;entry.host.dataset.riveState='loading';
+  if(retrying)entry.status.textContent='Újrapróbálás folyamatban.';
   try{
    const url=mediaPath(entry.id,privateMedia),response=await win.fetch(url,{credentials:privateMedia?'same-origin':'omit',cache:'no-store',redirect:'error',signal:entry.abort.signal});
    const bytes=await boundedRiveBytes(response);if(disposed||!entry.host.isConnected)return;
