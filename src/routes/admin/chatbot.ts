@@ -193,12 +193,12 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
     if(!catalog||!redemptions)return error("REWARD_LIST_UNAVAILABLE",503);
     let reservationAvailable=false;
     if(!secondary){try{await assertPrivateTwitchBotAllowed(env,siteId);reservationAvailable=true;}catch{/* managed or unavailable: fail closed */}}
-    return await protectedOk({catalog,redemptions,pointsKind:"sanci_virtual",reservationAvailable});
+    return await protectedOk({catalog,redemptions,pointsKind:"sanci_virtual",reservationAvailable,sampledAtMs:nowMs});
    }
    if(action==="reward-history"){
     if(typeof body.redemptionId!=="string")return error("INVALID_REDEMPTION",400);
     const history=await readChatbotRewardHistory(env.DB,{siteId},body.redemptionId,f);
-    return history?await protectedOk({history}):error("INVALID_REDEMPTION",400);
+    return history?await protectedOk({history,sampledAtMs:nowMs}):error("INVALID_REDEMPTION",400);
    }
    if(body.confirm!==true)return error("CONFIRM_REQUIRED",400);
    if(action==="reward-reserve"){

@@ -867,9 +867,12 @@ load();
  function render(){
   let d;try{d=getDraft();if(!Array.isArray(d.timers))throw Error();}catch{draftCount.textContent="";rows.replaceChildren(make("p","Érvénytelen JSON; az időzítők nem szerkeszthetők."));add.disabled=true;presetUi?.sync();return;}
   draftCount.textContent=loaded ? "Piszkozat: "+d.timers.length+" időzítő, ebből "+d.timers.filter(timer=>timer?.enabled===true).length+" engedélyezett." : "";
-  add.disabled=!loaded||d.timers.length>=30;presetUi?.sync();rows.replaceChildren();if(!d.timers.length){rows.append(make("p","Még nincs időzítő."));return;}
+  add.disabled=!loaded||d.timers.length>=30;presetUi?.sync();
+  // Read actual open state synchronously: a queued toggle from a removed row is stale.
+  for(const box of rows.children){if(!box.dataset.timerId)continue;if(box.open)open.add(box.dataset.timerId);else open.delete(box.dataset.timerId);}
+  rows.replaceChildren();if(!d.timers.length){rows.append(make("p","Még nincs időzítő."));return;}
   for(const t of d.timers){if(!t||!t.schedule||!t.rotation||!Array.isArray(t.rotation.items))continue;
-   const box=make("details","","timer-editor-row");box.dataset.timerId=t.id;box.open=open.has(t.id);box.ontoggle=()=>{if(box.open)open.add(t.id);else open.delete(t.id);};
+   const box=make("details","","timer-editor-row");box.dataset.timerId=t.id;box.open=open.has(t.id);box.ontoggle=()=>{if(!box.isConnected)return;if(box.open)open.add(t.id);else open.delete(t.id);};
    const summary=make("summary","","v3-timer-record"),slot=t.rotation.items[0];
    const references=slot?.kind==="command"&&Array.isArray(d.commands)?d.commands.filter(command=>command?.id===slot.value):[];
    const sample=slot?.kind==="command"?(references.length===1?"Parancs: "+d.prefix+references[0].trigger:"Nem elérhető parancshivatkozás"):String(slot?.value||"Nincs megadott üzenet");

@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const context={window:{}};vm.runInNewContext(readFileSync(new URL('../public/assets/admin-chatbot-reward-review.js',import.meta.url),'utf8'),context);
+const v=context.window.ChatbotRewardReview,now=Date.now();
+const catalog={reward_id:'a',revision:2,title:'Current',description:'new',cost:5,enabled:1,stock:0,cooldown_seconds:0,starts_at_ms:null,ends_at_ms:null,actor_id:'owner',updated_at_ms:now,claimed_stock:9};
+const claim={redemption_id:'b',platform:'twitch',user_id:'123',reward_id:'a',reward_revision:1,reward_title:'Previous',reward_description:'old',cost:10,active_revision:1,status:'review_required',status_revision:2,actor_id:'owner',reason:'check',created_at_ms:now-5,updated_at_ms:now};
+const sample={catalog:[catalog],redemptions:[claim],pointsKind:'sanci_virtual',reservationAvailable:false,sampledAtMs:now};
+const history={sampledAtMs:now,history:[{status_revision:1,status:'reserved',actor_id:'viewer:123',reason:null,created_at_ms:now-5},{status_revision:2,status:'review_required',actor_id:'owner',reason:'check',created_at_ms:now}]};
+test('stored reward snapshots remain distinct from current catalog and may exceed lowered stock',()=>{assert.equal(v.list(sample,now),sample);assert.equal(v.history(history,claim,now),history.history);});
+test('rejects duplicate, invalid order/state, stale or changed selected history',()=>{for(const bad of [{...sample,catalog:[catalog,catalog]},{...sample,redemptions:[claim,claim]},{...sample,catalog:[{...catalog,cost:0}]},{...sample,redemptions:[{...claim,status_revision:1}]},{...sample,sampledAtMs:now-60001},{...sample,redemptions:[{...claim,raw:'extra'}]}])assert.equal(v.list(bad,now),null);assert.equal(v.history({...history,history:history.history.slice(0,1)},claim,now),null);assert.equal(v.history(history,{...claim,reason:'different'},now),null);});

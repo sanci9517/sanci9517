@@ -603,3 +603,35 @@ test('P2.1 BR07 shared actual per-viewer ledger: two authorized shells, exact mo
  }
  for(const name of ['primary','peer'])assert.notEqual(colors.get(name+'-dark'),colors.get(name+'-light'));
 });
+
+test('P2.1 BR09 shared sampled reward review in both actual authenticated admin shells, no provider or reward writes',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());const colors=new Map();
+ for(const secondary of [false,true])for(const theme of ['light','dark']){
+  const name=secondary?'peer':'primary',host='https://reward-review-'+name+'-'+theme+'.test',page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],writes=[],errors=[],at=Date.now(),prefs={ownerUserId:'fixture-'+name,theme,experience:'advanced',focusModules:[],recentRoutes:[],revision:1};let sampledAt=at,mode='ok';page.on('pageerror',e=>errors.push(e.message));await page.clock.install({time:new Date(at)});
+  const catalog={reward_id:'a',revision:2,title:name+' current',description:'new',cost:5,enabled:1,stock:0,cooldown_seconds:0,starts_at_ms:null,ends_at_ms:null,actor_id:'owner',updated_at_ms:at,claimed_stock:9};
+  const claim={redemption_id:'b',platform:'twitch',user_id:'123',reward_id:'a',reward_revision:1,reward_title:name+' previous',reward_description:'old',cost:10,active_revision:1,status:'review_required',status_revision:2,actor_id:'owner',reason:'check',created_at_ms:at-10,updated_at_ms:at};
+  const sample=()=>({catalog:mode==='duplicate'?[catalog,catalog]:[catalog],redemptions:[claim],pointsKind:'sanci_virtual',reservationAvailable:false,sampledAtMs:mode==='stale'?sampledAt-61000:sampledAt});
+  await page.route('**/*',async r=>{const req=r.request(),url=new URL(req.url()),path=url.pathname;if(url.origin!==host)return r.abort();
+   if(path==='/api/auth/session')return r.fulfill({json:{ok:true,data:{authenticated:true,user:{id:prefs.ownerUserId,role:'admin'}}}});
+   if(path==='/api/admin/ui-preferences')return r.fulfill({json:{ok:true,data:prefs}});
+   if(path==='/api/admin/chatbot/status')return r.fulfill({json:{ok:true,data:{draftRevision:1,draft:draft('Own draft'),activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[],managedPointsReadAvailable:true,managedBot:{code:'tenant_disconnected'},tenantOAuthRedirectConfigured:false}}});
+   if(path==='/api/admin/chatbot/reward-list'){assert.equal(req.method(),'POST');assert.deepEqual(req.postDataJSON(),{});calls.push('list');return r.fulfill({json:{ok:true,data:sample()}});}
+   if(path==='/api/admin/chatbot/reward-history'){assert.deepEqual(req.postDataJSON(),{redemptionId:'b'});calls.push('history');return r.fulfill({json:{ok:true,data:{sampledAtMs:sampledAt,history:[{status_revision:1,status:'reserved',actor_id:'viewer:123',reason:null,created_at_ms:at-10},{status_revision:2,status:'review_required',actor_id:'owner',reason:mode==='changed'?'different':'check',created_at_ms:at}]}}});}
+   if(path.startsWith('/api/')){if(req.method()!=='GET')writes.push([req.method(),path]);return r.fulfill({status:503,json:{ok:false,error:'FIXTURE_ONLY'}});}
+   const asset=path==='/admin/chatbot'?(secondary?'admin-tenant-chatbot.html':'admin-chatbot.html'):path.slice(1);if(!/^(?:admin-[\w-]+\.(?:html|css|js)|assets\/[\w-]+\.(?:js|css))$/u.test(asset))return r.fulfill({status:404});let body;try{body=await readFile(new URL(asset,base),'utf8');}catch{return r.fulfill({status:404});}return r.fulfill({body,contentType:asset.endsWith('.html')?'text/html':asset.endsWith('.css')?'text/css':'text/javascript'});
+  });
+  await page.goto(host+'/admin/chatbot');await page.waitForFunction(theme=>document.documentElement.dataset.theme===theme,theme);await page.waitForFunction(()=>!document.getElementById('save').disabled);await page.waitForLoadState('networkidle');colors.set(name+'-'+theme,await page.evaluate(()=>getComputedStyle(document.body).backgroundColor));if(!secondary)await page.locator('#bot-points-tab').click();
+  const refresh=secondary?page.locator('#tenant-reward-management').getByRole('button',{name:'Jutalmak frissítése'}):page.locator('#rewardRefresh');
+  const current=page.getByText(name+' current',{exact:true}),previous=page.getByText(name+' previous',{exact:true}),details=page.getByRole('button',{name:'Részletek',exact:true});assert.equal(calls.length,0);
+  await refresh.click();await current.waitFor();await previous.waitFor();assert.equal(calls.length,1);const search=page.getByLabel('Jutalom vagy kérés keresése');await search.fill('no match');assert.ok(!(await current.isVisible()));await search.fill('');await current.waitFor();
+  await page.getByLabel('Beváltás állapota').selectOption('fulfilled');assert.ok(!(await previous.isVisible()));await page.getByLabel('Beváltás állapota').selectOption('');await previous.waitFor();
+  await details.click();await page.getByText(/check/).last().waitFor();assert.equal(calls.filter(x=>x==='history').length,1);
+  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),name+' '+width);}
+  await page.clock.fastForward(61000);sampledAt+=61000;assert.ok(!(await previous.isVisible()));assert.ok(!(await current.isVisible()));
+  for(const bad of ['duplicate','stale']){mode=bad;await refresh.click();await page.waitForTimeout(100);assert.ok(!(await current.isVisible()));}
+  mode='ok';await refresh.click();await current.waitFor();mode='changed';await details.click();await page.waitForTimeout(100);assert.ok(!(await current.isVisible()));
+  mode='ok';await refresh.click();await current.waitFor();await page.evaluate(()=>window.dispatchEvent(new HashChangeEvent('hashchange')));assert.ok(!(await current.isVisible()));
+  await refresh.click();await current.waitFor();await page.evaluate(()=>document.dispatchEvent(new CustomEvent('chatbot-workspace-invalidated')));assert.ok(!(await current.isVisible()));assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await page.close();
+ }
+ for(const name of ['primary','peer'])assert.notEqual(colors.get(name+'-dark'),colors.get(name+'-light'));
+});

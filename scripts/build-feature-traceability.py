@@ -997,6 +997,14 @@ for _id in ['ADM-013','INT-011','OBS-007','AUT-008']:
     EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _account_tests))
 
 
+# 49.7.A E/P2.1 BR-09 private reward catalog, selected historical review; not public shop.
+_reward_review = ['public/assets/admin-chatbot-reward-review.js','public/admin-chatbot-controls.js','public/assets/admin-tenant-chatbot-rewards.js','public/admin-chatbot.html','public/admin-tenant-chatbot.html','src/core/tenant-admin-boundary.ts','src/routes/admin/chatbot.ts','src/core/chatbot-rewards.ts','scripts/pending/0045_chatbot_rewards.sql','scripts/pending/0070_twitch_managed_viewer_rewards.sql']
+_reward_tests = ['tests/chatbot-reward-review.test.js','tests/chatbot-managed-rewards.test.js','tests/browser/chatbot-managed-rewards.test.mjs','tests/browser/admin-chatbot.test.js','tests/browser/chatbot-managed-tenant-workspace.test.mjs','tests/twitch-managed-bot-community-worker.test.mjs']
+for _id in ['ADM-013','OBS-007','AUT-004','AUT-008']:
+    EXACT_SOURCES[_id] = list(dict.fromkeys(EXACT_SOURCES.get(_id,SOURCES.get(_id.split('-')[0],[])) + _reward_review))
+    EXACT_TESTS[_id] = list(dict.fromkeys(EXACT_TESTS.get(_id,[]) + _reward_tests))
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

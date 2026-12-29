@@ -47,7 +47,10 @@ test('first-site and secondary tenant mount actual explicit preview panel; indep
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
  const a=await mount(browser,'site-default',false,2),b=await mount(browser,'site-private-b',true,11);
  assert.deepEqual(a.requests,['status']);assert.deepEqual(b.requests,['status']);
- const firstRow=a.page.locator('#timer-list [data-timer-id="shared"]');await firstRow.locator(':scope > summary').click();
+ const firstRow=a.page.locator('#timer-list [data-timer-id="shared"]');
+ await firstRow.evaluate(el=>{el.querySelector('summary').click();const field=el.querySelector('[aria-label="Időzóna (IANA)"]');field.value='America/New_York';field.dispatchEvent(new Event('change'));});
+ assert.equal(await firstRow.evaluate(el=>el.open),true,'rapid open and change must preserve expanded first-site timer');
+ assert.equal(JSON.parse(await a.page.locator('#draft').inputValue()).timers[0].timezone,'America/New_York');
  const titleInput=firstRow.getByLabel('Pontos élő adáscím (opcionális)');await titleInput.fill(' A exact title 🎮 ');await titleInput.dispatchEvent('change');assert.equal(JSON.parse(await a.page.locator('#draft').inputValue()).timers[0].titleEquals,' A exact title 🎮 ');
  await b.page.locator('#tenant-timer-list article').first().getByRole('button',{name:'Szerkesztés',exact:true}).click();await b.page.locator('#tenant-timer-title-equals').fill(' B exact title 🎮 ');await b.page.locator('#tenant-add-timer').click();assert.equal(JSON.parse(await b.page.locator('#draft').inputValue()).timers[0].titleEquals,' B exact title 🎮 ');
  await a.preview();await b.preview();assert.match(await a.results.textContent(),/Privát site-default/);assert.match(await b.results.textContent(),/Privát site-private-b/);
@@ -68,7 +71,12 @@ test('secondary tenant advanced timer uses shared no-code fields, exact draft gu
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
  const b=await mount(browser,'site-private-advanced',true,1),draftField=b.page.locator('#draft');
  const read=async()=>JSON.parse(await draftField.inputValue());const initial=await read();
- const card=b.page.locator('#tenant-timer-list [data-timer-id="calendar-0"]'),box=card.locator('details.timer-editor-row');await box.locator(':scope > summary').click();
+ const card=b.page.locator('#tenant-timer-list [data-timer-id="calendar-0"]'),box=card.locator('details.timer-editor-row');
+ // Deterministic rapid open+field change in the same task, before the queued
+ // toggle event. Preserve actual details.open across the editor's rerender.
+ await box.evaluate(el=>{el.querySelector('summary').click();const field=el.querySelector('[aria-label="Időzóna (IANA)"]');field.value='America/New_York';field.dispatchEvent(new Event('change'));});
+ assert.equal(await box.evaluate(el=>el.open),true,'rapid open and change must preserve expanded timer');
+ assert.equal((await read()).timers[1].timezone,'America/New_York');
  const change=async(label,value)=>{const f=box.getByLabel(label,{exact:true});await f.fill(value);await f.dispatchEvent('change');};
  await change('Időzóna (IANA)','America/New_York');await box.getByRole('button',{name:'Hétvége',exact:true}).click();
  assert.deepEqual((await read()).timers[1].schedule.weekdays,[0,6]);
