@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261229161919-e3d67d24",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-29T16:19:19.722Z",
+  "abandoned_at": "2026-12-29T17:36:44.716Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "The prior context crossed a session handoff; actual active completion time is not reliably reconstructable, so elapsed time is excluded.",
+  "started_revision": "83c6ce43aedf3c6774fba7f3e7fabd2f3c979a89",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

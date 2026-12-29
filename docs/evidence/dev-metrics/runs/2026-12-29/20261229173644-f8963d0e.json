@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261229173644-f8963d0e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-29T17:36:44.779Z",
+  "finished_at": "2026-12-29T18:00:25.919Z",
+  "wall_seconds": 1421,
+  "paused_seconds": 1026,
+  "measured_seconds": 395,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Typed timeline properties shipped to the 100% Worker; local Editor/plan checks and exact Editor/F0/Plan/Audit/source-smoke PASS, Twitch exact-SHA CI still running; D-06 and owner manual acceptance remain open.",
+  "evidence": [
+    "562535876ae32b65bbf8ad1c044ac941deddaed3",
+    "docs/evidence/editor-d06-motion-capability-contract-2026-12-29.md",
+    "https://github.com/sanci9517/sanci9517/actions/runs/52577418083",
+    "https://github.com/sanci9517/sanci9517/actions/runs/52577418258"
+  ],
+  "checks": "Editor motion 9/9; cache 31/31; browser gradient/color 2/2; npm run test:editor 869/869; typecheck; plan contract 22/22; traceability 396; audit; dry-run; production source smoke PASS; Twitch #52577418251 pending.",
+  "started_revision": "08a709423811bb05aeb9639ba0f8ce94f42fd756",
+  "finished_revision": "562535876ae32b65bbf8ad1c044ac941deddaed3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
