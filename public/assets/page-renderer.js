@@ -1,3 +1,4 @@
+import {authoredScheduleForeground,authoredScheduleSurface} from '../editor-v2/core/schedule-presentation.js?v=20261229-w15-list-v1&schedule=day-layout-v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&twitch-adaptive=v7';
 import {mountLottieVectors} from '../editor-v2/core/lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=L';
 import {mountRiveVectors} from '../editor-v2/core/rive-runtime.js?v=20261226-rive-v1&yts=L';
 import {createSanciRouteArrival} from './sanci-route-arrival.js?v=20261225-sanci-arrival-v1';
@@ -83,17 +84,6 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
  const safeRichUrl=v=>{const raw=typeof v==='string'?v.trim():'';if(!raw||/[\u0000-\u001f\u007f\\]/.test(raw)||raw.startsWith('//'))return'';if(raw.startsWith('#')&&raw.length>1)return raw;if(raw.startsWith('/')&&!raw.startsWith('//'))return raw;try{const u=new URL(raw);return !u.username&&!u.password&&['http:','https:','mailto:'].includes(u.protocol)?raw:''}catch{return''}};
  const sanci={live:['🔴','Twitch Live','Élő adás állapota'],twitch:['🎮','Twitch Player','Twitch élő közvetítés'],youtube:['▶️','YouTube','Videók és feltöltések'],tiktok:['♪','TikTok','Rövid klipek és tartalmak'],discord:['👥','Discord','Közösség és beszélgetés'],schedule:['📅','Menetrend','Következő adások és időpontok'],streamcount:['📊','Stream statisztika','Aktuális adásstatisztikák'],followers:['👤','Követők','Követőszám'],subs:['⭐','Feliratkozók','Feliratkozói információk'],vod:['🎥','VOD','Korábbi adások'],support:['🤝','Támogatás','A csatorna támogatási lehetőségei'],community:['👥','Közösség',document.body.dataset.sanciShell==='1'?'Csatlakozz a Sanci9517 közösséghez':'Csatlakozz a közösséghez'],gamecard:['🎮','Játékkártya','Kiemelt játék'],gamelist:['🕹️','Játéklista','Játszott és tervezett játékok']};
  function sanciBlock(n){const d=sanci[n.type]||['✦',n.name||n.type,document.body.dataset.sanciShell==='1'?'Sanci9517 tartalom':'Tartalom'];const text=n.props?.text&&n.props.text!==n.name?n.props.text:'';return `<div class="visual-sanci-icon">${d[0]}</div><div class="visual-sanci-copy"><strong>${esc(text||d[1])}</strong><span>${esc(d[2])}</span></div>`}
- function hasAuthoredAncestorColor(pageContext,node){
-  let parentId=node?.parentId;const seen=new Set();
-  for(let depth=0;parentId&&depth<129;depth++){
-   if(seen.has(parentId))return false;seen.add(parentId);
-   const parent=pageContext?.nodes?.[parentId];if(!parent)return false;
-   const parentColor=resolveNodeStyle(parent,currentDevice).color;
-   if(typeof parentColor==='string'&&parentColor.trim())return true;
-   parentId=parent.parentId;
-  }
-  return false;
- }
  function style(n,pageContext=null,{rawCss=false}={}){
   const cssValue=rawCss?value=>String(value):esc;
   const values=resolveNodeStyle(n,currentDevice);let out='';
@@ -104,7 +94,7 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
   if(n.metadata?.layoutVersion!==1&&!isAuthoredContent(n)&&isRenderManagedLayout(n,pageContext))out+='gap:normal;';
   // The default Schedule paints a dark surface. Use its light text fallback
   // only when neither it nor its authored ancestors supply a foreground.
-  if(n.type==='schedule'&&!values.color&&!hasAuthoredAncestorColor(pageContext,n)&&!values.background&&!values.backgroundColor&&!values.backgroundImage)out+='color:#f7f9ff;';
+  if(n.type==='schedule'&&!authoredScheduleForeground(pageContext,n,currentDevice)&&!values.background&&!values.backgroundColor&&!values.backgroundImage)out+='color:#f7f9ff;';
   const legacyRoot=n.type!=='root'||n.metadata?.rootStyleVersion===1||n.metadata?.editorRootVersion===1;
   const legacyCompound=legacyRoot?legacyBackgroundCompound(values.background):null;
   const legacyBackground=legacyRoot&&!legacyCompound?legacyBackgroundColor(values.background):'';
@@ -390,7 +380,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  let pageLoadToken=0;
  let cleanupMotionKeyframes=()=>{};
  const scheduleConfig=value=>normalizeScheduleConfig(value??{});
- function unavailableScheduleHtml(n,childrenHtml='',pageContext=null){return '<section class="visual-editor-node visual-schedule" style="'+style(n,pageContext)+'"><div class="visual-schedule-header"><strong>Adásrend</strong></div><p class="visual-schedule-error" role="status">Az adásrend átmenetileg nem tölthető be. Kérjük, próbáld meg később.</p>'+childrenHtml+'</section>'}
+ function unavailableScheduleHtml(n,childrenHtml='',pageContext=null){return '<section class="visual-editor-node visual-schedule"'+scheduleForegroundAttribute(n,pageContext)+' style="'+style(n,pageContext)+'"><div class="visual-schedule-header"><strong>Adásrend</strong></div><p class="visual-schedule-error" role="status">Az adásrend átmenetileg nem tölthető be. Kérjük, próbáld meg később.</p>'+childrenHtml+'</section>'}
  const currentScheduleView=(nodeId,cfg)=>{
   const saved=scheduleWeekViewByNode.get(nodeId);
   if(!cfg.allowWeekViewToggle){scheduleWeekViewByNode.delete(nodeId);return cfg.weekView}
@@ -406,17 +396,17 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   const key=scheduleKey(cfg,weekStart);
   return scheduleFailures.has(key)||!scheduleCache.has(key)?'unavailable':scheduleCache.get(key).length?'ready':'empty';
  }
+ function scheduleForegroundAttribute(n,pageContext){return (authoredScheduleForeground(pageContext,n,currentDevice)?' data-schedule-authored-foreground="1"':'')+(authoredScheduleSurface(n,currentDevice)?' data-schedule-authored-surface="1"':'');}
  function scheduleHtml(n,childrenHtml='',pageContext=null){
   let cfg;try{cfg=scheduleConfig(n.props?.schedule)}catch{return unavailableScheduleHtml(n,childrenHtml,pageContext)}
   const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(n.id)||currentBudapestMonday()):null;
   const attrs=' class="visual-editor-node visual-schedule" data-schedule-node="'+esc(n.id)+'" data-creator-schedule-state="'+scheduleObservation(cfg,weekStart)+'" style="'+style(n,pageContext)+'"';
-  const scheduleColor=resolveNodeStyle(n,currentDevice).color;
-  const authoredForeground=isAllowlistedMotionStyle('color',scheduleColor)&&CSS.supports('color',safeCssText(scheduleColor))?' data-schedule-authored-foreground="1"':'';
+  const authoredForeground=scheduleForegroundAttribute(n,pageContext);
   if(cfg.mode==='week')return '<section'+attrs+authoredForeground+' data-schedule-week-node="'+esc(n.id)+'">'+scheduleWeekMarkup(n.id,cfg,weekStart,{initial:true})+childrenHtml+'</section>';
   const key=scheduleKey(cfg,weekStart),failed=scheduleFailures.has(key)||!scheduleCache.has(key),items=failed?[]:(scheduleCache.get(key)||[]),now=Date.now();
   if(collectParitySchedules)paritySchedulePresentation.set(n.id,{key,failed,items,weekStart,now});
   if(failed||!scheduleCache.has(key))return unavailableScheduleHtml(n,childrenHtml,pageContext).replace('<section ', '<section data-creator-schedule-state="unavailable" ');
-  return '<section'+attrs+'>'+(cfg.hideHeading===true?'':'<div class="visual-schedule-header"><strong>Adásrend</strong></div>')+scheduleArtworkPaths(renderScheduleList(items,cfg,{now}))+(cfg.showCalendarExport?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+childrenHtml+'</section>';
+  return '<section'+attrs+authoredForeground+'>'+(cfg.hideHeading===true?'':'<div class="visual-schedule-header"><strong>Adásrend</strong></div>')+scheduleArtworkPaths(renderScheduleList(items,cfg,{now}))+(cfg.showCalendarExport?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+childrenHtml+'</section>';
  }
  // Local calendar file from the already-visible, validated public projection.
  // No API call, provider operation or stored selection on display/export clicks.

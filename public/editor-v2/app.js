@@ -1,3 +1,4 @@
+import {authoredScheduleForeground,authoredScheduleSurface} from './core/schedule-presentation.js?v=20261229-w15-list-v1&schedule=day-layout-v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&twitch-adaptive=v7';
 import {mountLottieVectors} from './core/lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=L';
 import {mountRiveVectors} from './core/rive-runtime.js?v=20261226-rive-v1&yts=L';
 import {siteMotionPolicy} from './core/site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=L';
@@ -1963,7 +1964,7 @@ function renderNode(currentPage,id,managed=false,comparison=null){const node=get
    else if(node.type===NODE_TYPES.BADGE){c.textContent=node.props?.text||'Címke';c.classList.add('visual-badge');}
    else{const q=document.createElement('blockquote');q.className='visual-quote';const p=document.createElement('p');p.textContent=node.props?.text||'';q.append(p);if(node.props?.attribution){const cite=document.createElement('cite');cite.textContent=node.props.attribution;q.append(cite)}c.append(q)}
    el.append(c);
- }else if(node.type===NODE_TYPES.SCHEDULE){if(['upcoming','all'].includes(normalizeScheduleConfig(node.props?.schedule).mode)||comparison&&normalizeScheduleConfig(node.props?.schedule).mode==='next')el.dataset.publicScheduleList='1';const c=document.createElement('div');c.className='node-content schedule-preview-host';if(comparison){if(visibility.effectiveVisible)renderVisitorSchedule(c,el,node,comparison.get(id))}else renderSchedulePreview(c,node.props?.schedule,{scopeKey:JSON.stringify([state?.document?.siteId||location.origin,currentPage.id,node.id]),allowSource:visibility.effectiveVisible,fetchImpl:editorScheduleFetch,creatorScope});el.append(c)}else if([NODE_TYPES.IMAGE,NODE_TYPES.VIDEO,NODE_TYPES.AUDIO].includes(node.type)&&!isAuthoredContent(node)){
+ }else if(node.type===NODE_TYPES.SCHEDULE){if(authoredScheduleForeground(currentPage,node,state.viewport.device))el.dataset.scheduleAuthoredForeground='1';if(authoredScheduleSurface(node,state.viewport.device))el.dataset.scheduleAuthoredSurface='1';if(['upcoming','all'].includes(normalizeScheduleConfig(node.props?.schedule).mode)||comparison&&normalizeScheduleConfig(node.props?.schedule).mode==='next')el.dataset.publicScheduleList='1';const c=document.createElement('div');c.className='node-content schedule-preview-host';if(comparison){if(visibility.effectiveVisible)renderVisitorSchedule(c,el,node,comparison.get(id))}else renderSchedulePreview(c,node.props?.schedule,{scopeKey:JSON.stringify([state?.document?.siteId||location.origin,currentPage.id,node.id]),allowSource:visibility.effectiveVisible,fetchImpl:editorScheduleFetch,creatorScope});el.append(c)}else if([NODE_TYPES.IMAGE,NODE_TYPES.VIDEO,NODE_TYPES.AUDIO].includes(node.type)&&!isAuthoredContent(node)){
     const src=node.type===NODE_TYPES.IMAGE?legacyImageSource(node.props,{editor:true}):legacyPlayableSource(node.props,{editor:true});const c=document.createElement('div');c.className='node-content media-preview';
     if(src){
       let media=document.createElement(node.type===NODE_TYPES.IMAGE?'img':node.type===NODE_TYPES.VIDEO?'video':'audio');
@@ -5830,7 +5831,6 @@ function renderVisitorSchedule(host,el,node,data){
   // image is present. An explicit foreground affects exposed panel labels.
   const resolved=resolveNodeStyle(node,state.viewport.device);
   if(el.style.backgroundImage==='none'&&!el.style.backgroundColor&&!resolved.background&&!resolved.backgroundImage)el.style.removeProperty('background-image');
-  if(el.style.color)el.dataset.scheduleAuthoredForeground='1';
   const notice=failed?'<p class="visual-schedule-error" role="status">'+(data.initial?'Az adásrend most nem tölthető be. A hetet újra kiválasztva ismét próbálkozhatsz.':'A heti adások nem tölthetők be. Próbáld újra.')+'</p>':'';
   host.innerHTML=notice+renderScheduleWeek(items,weekStart,cfg,currentBudapestDate(new Date(now)),{unavailable:failed,view:data.view,dayPicker:data.dayPicker===true,selectedDay:data.selectedDay,now});
  }else{

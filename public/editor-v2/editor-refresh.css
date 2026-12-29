@@ -1345,3 +1345,6 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
   .editor-app .selection-breadcrumb { min-height: 32px; }
   .editor-app .selection-breadcrumb :is(.selection-breadcrumb-label,.selection-breadcrumb-status) { min-height: 28px; padding: 6px 8px; }
 }
+
+.page-canvas[data-visitor-comparison="1"] .visual-schedule[data-schedule-authored-foreground="1"] :is(.visual-schedule-header,.visual-schedule-header strong,.visual-schedule-title,.visual-schedule-meta,.visual-schedule-status,.visual-schedule-notes,.visual-schedule-link,.visual-schedule-empty){color:inherit}
+.page-canvas[data-visitor-comparison="1"] .visual-schedule[data-schedule-authored-foreground="1"][data-schedule-authored-surface="1"] .visual-schedule-card{background:transparent}

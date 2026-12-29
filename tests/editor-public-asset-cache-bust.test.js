@@ -40,7 +40,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1&d06-calendar-color=v1&d06-schedule-font=v1&ui07-short=v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1&d06-calendar-color=v1&d06-schedule-font=v1&ui07-short=v1&w15-list=v1"/,
     'the deployed HTML must request the current X-ray stacking-label and visitor-comparison stylesheet');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -561,4 +561,10 @@ test('authenticated saved preview lazily requests the versioned local performanc
  assert.match(source,/await import\('\.\.\/editor-v2\/core\/preview-performance\.js\?v=20261222-res013-font-registry-v2&yts=L'\)/);
  assert.match(source,/if\(!previewMedia\|\|params\.get\('preview'\)!=='1'\|\|params\.get\('embed'\)==='1'\)return false/);
  for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&yts=L(?:[;&]|$)/);
+});
+
+test('W15 schedule presentation cache chain is shared by the Editor and visitor entry points',async()=>{
+ const editor=await readFile(resolve(root,'index.html'),'utf8'),publicHtml=await readFile(resolve(root,'../visual-page.html'),'utf8'),legacy=await readFile(resolve(root,'../editor/preview.html'),'utf8'),server=await readFile(resolve(root,'../../src/routes/public/sanci-brand.ts'),'utf8');
+ for(const [html,assets] of [[editor,['/editor-v2/app.js','/editor-v2/editor-refresh.css','/editor-v2/schedule-preview.css']],[publicHtml,['/assets/page-renderer.js','/assets/site.css']],[legacy,['/assets/site.css']],[server,['/assets/page-renderer.js']]])for(const asset of assets)assert.match(cacheKeyFor(html,asset),/w15-list=v1/);
+ for(const file of ['app.js','../assets/page-renderer.js'])assert.match(await readFile(resolve(root,file),'utf8'),/schedule-presentation\.js\?v=20261229-w15-list-v1/);
 });

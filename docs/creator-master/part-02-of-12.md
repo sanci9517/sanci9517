@@ -490,6 +490,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 
 **2026-12-29 / PRE-06:** modern saját root implicit alap- vagy explicit root/ős szín és öröklődő címsor szövegárnyék a Canvas/Visitor nézetben ugyanaz; explicit responsive érték nyer, történeti template fallback változatlan. Az összevetés ezt az örökölt szerzői megjelenést is méri; a geometriai egyezés nem teljes vizuális PASS. WOFF2 Windows üres/ismert MIME alias szűk normalizálás, változatlan szerver bináris/jogosultság kapu. [PRE06/RES013 követés](../evidence/editor-d06-woff2-implicit-root-2026-12-29.md). [D-06](../evidence/editor-d06-five-owner-repair-batch-2026-12-29.md).
 
+**2026-12-29 / QA-W15-01 (EDT-020/034, QA-005):** a tényleges Adásrend lista címei, meta és üres állapota a jóváhagyott explicit/örökölt breakpoint foregroundot használja, a Canvas szerzői háttér nem takarható fehér mintakártyával. Az alapértelmezett téma/saját vezérlők külön olvasható palettája, a dinamikus forrás, Save/Publish és draft határ megmarad. A normál cím/szöveg ellenőrzése a tényleges felületen ≥4.5:1 a megadott kontrasztos mintákban; tetszőleges szerzői színpárra nem állítunk automatikus AA-megfelelést. [Részletes bizonyíték](../evidence/editor-d06-w15-authored-schedule-surface-2026-12-29.md). Éles és új owner retest OPEN.
+
 ### 38.14 — Preview, saving, publishing, versioning és recovery
 
 - Explicit saved/dirty/saving/saved/error/offline/conflict state; no decorative save indicators.

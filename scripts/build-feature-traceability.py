@@ -707,6 +707,10 @@ add_editor_scope(['EDT-019','EDT-034','EDT-038'],
 add_editor_scope(['EDT-044','EDT-010','WEB-013'],
     ['src/routes/admin/editor-preferences.ts','public/editor-v2/core/canvas-alignment-account.js','public/editor-v2/core/canvas-alignment.js','public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/editor-refresh.css'],
     ['tests/editor-preferences-route.test.js','public/editor-v2/tests/canvas-alignment.test.js','public/editor-v2/tests/canvas-alignment-account.test.js','tests/browser/editor-workspace-appearance.test.js'])
+# D-06 W15 actual authored upcoming schedule text and painted surface.
+add_editor_scope(['EDT-020','EDT-034','QA-005'],
+    ['public/editor-v2/core/schedule-presentation.js','public/editor-v2/schedule-preview.css','public/editor-v2/editor-refresh.css','public/assets/site.css','public/assets/page-renderer.js','public/editor-v2/app.js','public/editor-v2/index.html','public/visual-page.html'],
+    ['tests/browser/editor-domain-sources.test.js','tests/browser/sanci-schedule-fallback.test.js','tests/editor-public-asset-cache-bust.test.js'])
 # 2026-12-15 saved-preview revision pin: scoped lifecycle and private-route evidence.
 add_editor_scope(['EDT-035','EDT-036','EDT-042','WEB-011'],
     ['public/editor-v2/app.js','public/editor-v2/index.html','src/routes/auth/creator-editor.ts','src/routes/auth/creator-workspace.ts','src/core/draft-preview.ts'],

@@ -257,3 +257,8 @@ body[data-sanci-shell="1"] .public-footer-grid{grid-template-columns:minmax(240p
 .visual-schedule .sanci-week-export-status{margin:8px 0 0;font-size:13px;color:inherit;overflow-wrap:anywhere}
 .visual-schedule .sanci-week-export-status:empty{margin:0}
 @media (max-width:440px){.visual-schedule .sanci-week-views{width:100%}.visual-schedule .sanci-week-views button{flex:1}}
+
+/* The list header, populated cards and empty projection are authored content,
+   unlike status/navigation controls that keep an independent readable palette. */
+.visual-schedule[data-schedule-authored-foreground="1"] :is(.visual-schedule-header,.visual-schedule-header strong,.visual-schedule-title,.visual-schedule-meta,.visual-schedule-status,.visual-schedule-notes,.visual-schedule-link,.visual-schedule-empty){color:inherit}
+.visual-schedule[data-schedule-authored-foreground="1"][data-schedule-authored-surface="1"] .visual-schedule-card{background:transparent}

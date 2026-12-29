@@ -28,3 +28,15 @@
 .schedule-preview .sanci-week-event-image{max-width:100%;max-height:120px;object-fit:cover}
 .schedule-preview .sanci-week-event-status,.schedule-preview .sanci-week-event-platform{font-size:11px;color:#58677a}
 .schedule-preview .sanci-week-export-status:empty{display:none}
+
+/* Preserve authored foreground on the authored surface; the default light
+   sample card palette remains unchanged when no author chose a foreground. */
+.node[data-schedule-authored-foreground="1"] > .schedule-preview {
+ background:transparent;border-color:currentColor;color:inherit
+}
+.node[data-schedule-authored-foreground="1"] > .schedule-preview :is(.schedule-preview-card,.schedule-preview-meta span,.schedule-preview-meta time){
+ background:transparent;color:inherit
+}
+.node[data-schedule-authored-foreground="1"] > .schedule-preview :is(.schedule-preview-header,.schedule-preview-header strong,.schedule-preview-title,.schedule-preview-meta,.schedule-preview-notes,.schedule-preview-empty,.schedule-preview-link,.schedule-preview-status){
+ color:inherit
+}
