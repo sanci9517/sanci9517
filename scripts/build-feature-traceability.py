@@ -486,7 +486,7 @@ add_editor_scope(['EDT-017','EDT-021','EDT-025','EDT-034'],
 
 # 2026-12-29 D06 PRE-09 canonical published initial projection and recovery.
 add_editor_scope(['EDT-034','EDT-040','EDT-042'],
-    ['src/routes/public/sanci-brand.ts','src/routes/public/pages.ts','src/index.ts','public/visual-page.html','public/assets/page-renderer.js','public/assets/page-hydration-watchdog.js'],
+    ['src/routes/public/sanci-brand.ts','src/routes/public/sanci-initial-markup.ts','src/routes/public/pages.ts','src/index.ts','public/visual-page.html','public/assets/page-renderer.js','public/assets/page-hydration-watchdog.js','public/editor-v2/core/canvas-engine.js','public/editor-v2/core/canvas-engine.d.ts','public/editor-v2/core/visibility.js'],
     ['tests/sanci-canonical-routes.test.js','tests/browser/sanci-route-arrival.test.mjs','tests/browser/editor-public-parity.test.js','tests/browser/editor-draft-preview-binding.test.js'])
 
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.

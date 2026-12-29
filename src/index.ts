@@ -74,6 +74,7 @@ import { managedBotModeratorRoute, MANAGED_MODERATOR_ADMIN_PATH } from "./routes
 import { managedBotOperatorRoute } from "./routes/admin/managed-bot-operator";
 import { MANAGED_OPERATOR_CONNECT, MANAGED_OPERATOR_CALLBACK } from "./core/twitch-managed-bot-operator-oauth";
 import { sanciBrandEdition, publishedSanciShellSnapshot } from "./routes/public/sanci-brand";
+import {renderSanciInitialMarkup} from "./routes/public/sanci-initial-markup";
 import {adminPresentationRoute,presentationAccess} from "./routes/admin/presentation";
 import {publicPresentationRoute} from "./routes/public/presentation";
 import { adminLinkReportRoute } from "./routes/admin/link-report";
@@ -720,7 +721,7 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
       .replace(/<footer class="footer public-footer">[\s\S]*?<\/footer>/,
         '<footer class="footer"><div class="wrap footer-row"><span>© <span data-year></span> <span data-site-name></span></span></div></footer>');
   }
-  let initialTag="";
+  let initialTag="",hasInitialSnapshot=false;
   if(initialSnapshot&&canonicalPageSlug&&canonicalPath&&canonicalBrand&&!draft&&!noIndex&&request.method==="GET")try{
     const [shell,presentation]=await Promise.all([
       publishedSanciShellSnapshot(env,siteId),
@@ -730,13 +731,24 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
     if(shell&&presentation.ok&&data?.siteId===siteId&&data.status==='published'&&data.tokens&&
        !Object.keys(shell.nodes).some(id=>Object.hasOwn(initialSnapshot.content.nodes,id))){
       const json=JSON.stringify({...initialSnapshot,siteShell:shell,tokens:data.tokens}).replace(/[<>&\u2028\u2029]/g,character=>'\\u'+character.charCodeAt(0).toString(16).padStart(4,'0'));
-      if(new TextEncoder().encode(json).length<=2160000)initialTag='<script type="application/json" id="sanci-canonical-snapshot" data-route="'+escapeHtml(canonicalPath)+'">'+json+'</script>';
+      if(new TextEncoder().encode(json).length<=2160000){
+        initialTag='<script type="application/json" id="sanci-canonical-snapshot" data-route="'+escapeHtml(canonicalPath)+'">'+json+'</script>';
+        hasInitialSnapshot=true;
+        const intro=renderSanciInitialMarkup(initialSnapshot.content,shell,canonicalPath);
+        const marker='<body data-sanci-shell="1" data-page-hydration="pending">';
+        if(intro&&html.split(marker).length===2){
+          // Send the readable markup before the potentially large inert data.
+          // The module is still preloaded in head and runs only after parsing.
+          html=html.replace(marker,()=>marker.slice(0,-1)+' data-sanci-document-intro="1">'+intro+initialTag);
+          initialTag='';
+        }
+      }
     }
   }catch{/* Existing validated dynamic route remains available without the optional initial projection. */}
   // Start loading the same deferred module as soon as the validated snapshot
   // is parsed. Do not render-block: the terminal recovery screen must paint
   // even when a module fetch never finishes.
-  if(initialTag){
+  if(hasInitialSnapshot){
     const modules=[...html.matchAll(/<script type="module" src="(\/assets\/page-renderer\.js\?[^"]+)"><\/script>/g)];
     if(modules.length===1)initialTag+='<link rel="modulepreload" href="'+modules[0][1]+'">';
   }

@@ -112,7 +112,7 @@ test('EDT-040 canonical SANCI authored header arrival runs only after successful
  // hydration held after the document is received. The authored shared header
  // and correct published title are available without client page/token fetch.
  const staged=await visitorContext.newPage();
- await staged.addInitScript(()=>{globalThis.pre09Paint=[];new PerformanceObserver(list=>{for(const entry of list.getEntries())if(entry.name==='first-contentful-paint'){const header=document.querySelector('[data-native-sanci-shell-region=header]');globalThis.pre09Paint.push({hydration:document.body?.dataset.pageHydration,headerVisible:Boolean(header&&getComputedStyle(header).visibility==='visible'&&header.getBoundingClientRect().height>0),heading:document.querySelector('#page-title')?.textContent});}}).observe({type:'paint',buffered:true})});
+ await staged.addInitScript(()=>{globalThis.pre09Paint=[];new PerformanceObserver(list=>{for(const entry of list.getEntries())if(entry.name==='first-contentful-paint'){const intro=document.querySelector('#sanci-document-intro'),pending=document.body?.dataset.pageHydration==='pending',header=pending?intro?.querySelector('[role=banner]'):document.querySelector('[data-native-sanci-shell-region=header]');globalThis.pre09Paint.push({hydration:document.body?.dataset.pageHydration,headerVisible:Boolean(header&&getComputedStyle(header).visibility==='visible'&&header.getBoundingClientRect().height>0),heading:pending?intro?.querySelector('h1')?.textContent:document.querySelector('#page-title')?.textContent});}}).observe({type:'paint',buffered:true})});
  let releaseSchedule,seenSchedule;const scheduleGate=new Promise(r=>releaseSchedule=r),scheduleRequested=new Promise(r=>seenSchedule=r);let pageReads=0,presentationReads=0;
  await staged.route('**/api/public/pages?*',r=>{pageReads++;return r.continue()});
  await staged.route('**/api/public/presentation',r=>{presentationReads++;return r.continue()});
@@ -126,7 +126,7 @@ test('EDT-040 canonical SANCI authored header arrival runs only after successful
  assert.equal(await staged.locator('#public-page-loading').isVisible(),false);
  assert.ok(await staged.locator('#page-title').isVisible());assert.match(await staged.locator('#page-title').textContent(),/Adásrend/i);
  assert.equal(pageReads,0);assert.equal(presentationReads,0);
- await staged.waitForFunction(()=>globalThis.pre09Paint.length>0);assert.deepEqual(await staged.evaluate(()=>globalThis.pre09Paint),[{hydration:'initial',headerVisible:true,heading:'Adásrend.'}]);
+ await staged.waitForFunction(()=>globalThis.pre09Paint.length>0);assert.ok((await staged.evaluate(()=>globalThis.pre09Paint)).every(p=>['pending','initial'].includes(p.hydration)&&p.headerVisible&&p.heading==='Adásrend.'),'first paint retains exact authored heading and visible shell before or during schedule hydration');
  releaseSchedule();await staged.waitForFunction(()=>document.body.dataset.pageHydration==='ready');
  assert.equal(await staged.locator('[data-native-sanci-shell-region="header"]:visible').count(),1);
  assert.equal(await staged.locator('#content-canvas h1').first().isVisible(),true);
@@ -141,16 +141,28 @@ test('EDT-040 canonical SANCI authored header arrival runs only after successful
  // A stalled module fetch must not prevent the terminal recovery paint.
  // No late provider data or hidden fallback chrome is needed for recovery.
  const stalled=await visitorContext.newPage();
- let releaseModule;const moduleGate=new Promise(r=>releaseModule=r);
+ let releaseModule;const moduleGate=new Promise(r=>releaseModule=r);t.after(()=>releaseModule());
  await stalled.route('**/assets/page-renderer.js?*',async r=>{await moduleGate;return r.abort().catch(()=>{})});
  await stalled.goto(origin+'/adasrend/',{waitUntil:'commit'});
  await stalled.waitForFunction(()=>!!document.getElementById('public-page-loading-message'));
+ await stalled.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0);
+ assert.equal(await stalled.locator('body').getAttribute('data-page-hydration'),'pending','first paint occurs before the renderer module is released');
+ const intro=stalled.locator('#sanci-document-intro');assert.ok(await intro.isVisible());assert.match(await intro.getByRole('heading',{level:1}).innerText(),/Adásrend/i);assert.equal(await intro.getByRole('banner').count(),1);assert.equal(await stalled.locator('header.site-header').isVisible(),false);assert.equal(await stalled.locator('#public-page-loading').isVisible(),false);
+ assert.equal(await intro.locator('a[href="/"]').count(),1);await intro.locator('summary').click();assert.ok(await intro.locator('a[href="/rolam/"]').isVisible());
+ assert.equal(await stalled.locator('[data-native-sanci-shell-region]').count(),0,'no duplicate hydrated header before module');
  await stalled.waitForFunction(()=>document.body.dataset.pageHydration==='failed',null,{timeout:25000});
  assert.equal(await stalled.locator('script[blocking=render]').count(),0);
- assert.ok(await stalled.locator('#public-page-loading-retry').isVisible());assert.match(await stalled.locator('#public-page-loading-message').innerText(),/nem sikerült|túl sokáig/);
+ assert.equal(await intro.isVisible(),false,'terminal recovery removes initial projection from accessibility');assert.ok(await stalled.locator('#public-page-loading-retry').isVisible());assert.match(await stalled.locator('#public-page-loading-message').innerText(),/nem sikerült|túl sokáig/);
  assert.equal(await stalled.locator('header.site-header').isVisible(),false);
  await stalled.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0);
  releaseModule();await stalled.close();
+ const delayed=await visitorContext.newPage();await delayed.setViewportSize({width:390,height:844});
+ let resumeModule;const delayedGate=new Promise(r=>resumeModule=r);t.after(()=>resumeModule());
+ await delayed.route('**/assets/page-renderer.js?*',async r=>{await delayedGate;return r.continue()});
+ await delayed.goto(origin+'/rolam/',{waitUntil:'commit'});await delayed.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0);
+ assert.equal(await delayed.locator('body').getAttribute('data-page-hydration'),'pending');assert.ok(await delayed.locator('#sanci-document-intro').isVisible());assert.ok(await delayed.locator('#sanci-document-intro h1').isVisible());assert.equal(await delayed.locator('header.site-header').isVisible(),false);
+ const introHeading=await delayed.locator('#sanci-document-intro h1').innerText();await delayed.locator('#sanci-document-intro summary').focus();await delayed.keyboard.press('Enter');assert.ok(await delayed.locator('#sanci-document-intro details').evaluate(el=>el.open));resumeModule();await delayed.waitForFunction(()=>document.body.dataset.pageHydration==='ready');assert.equal(await delayed.locator('#sanci-document-intro').isVisible(),false);assert.equal(await delayed.locator('[data-native-sanci-shell-region="header"]:visible').count(),1);assert.equal(await delayed.locator('#content-canvas h1').first().innerText(),introHeading);assert.equal(await delayed.evaluate(()=>document.activeElement?.tagName),'SUMMARY','keyboard focus transfers to hydrated menu');assert.ok(await delayed.locator('header[data-native-sanci-shell-region=header] details').evaluate(el=>el.open));await delayed.close();
+ const noJs=await browser.newContext({ignoreHTTPSErrors:true,javaScriptEnabled:false,viewport:{width:390,height:844}});const noJsPage=await noJs.newPage();await noJsPage.goto(origin+'/adasrend/');assert.ok(await noJsPage.locator('#sanci-document-intro h1').isVisible());assert.ok(await noJsPage.locator('#sanci-document-intro noscript').isVisible());assert.ok(await noJsPage.locator('#sanci-document-intro a[href="/"]').isVisible());assert.equal(await noJsPage.locator('header.site-header').isVisible(),false);await noJs.close();
 
  await go('/rolam/');assert.deepEqual(await evidence(),[{frames:[{opacity:.6},{opacity:1}],hydration:'ready',visible:'visible',mainVisible:'visible',fallbackHidden:true}]);
  assert.equal(await visitor.evaluate(()=>sessionStorage.getItem('sanci-public-nav-arrival-v1')),null);

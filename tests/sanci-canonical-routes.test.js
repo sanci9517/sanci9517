@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import worker from '../src/index.ts';
 import {hashSessionToken} from '../src/core/auth/session.ts';
-import {createPage,createDocument} from '../public/editor-v2/core/schema.js';
+import {createPage,createDocument,createNode} from '../public/editor-v2/core/schema.js';
 import {instantiateSanciSiteShell} from '../public/editor-v2/core/sanci-site-shell.js';
 import {SANCI_BRAND_ROUTES,SANCI_SITE_SHELL_SLUG,sanciRouteForPath} from '../public/editor-v2/core/sanci-brand-routes.js';
 
@@ -194,4 +194,19 @@ test('canonical initial projection is inert and strictly published-only; preview
  const other=await fetch(route.path,{host:'other.example.test'});assert.doesNotMatch(await other.text(),/sanci-canonical-snapshot.*data-route=/);
  db.prepare('UPDATE pages SET is_published=0 WHERE id=?').run('shell');
  assert.doesNotMatch(await (await fetch(route.path)).text(),/sanci-canonical-snapshot.*data-route=/);
+});
+
+
+test('canonical HTML first paint uses only one common visible published heading and safe authored navigation',async t=>{
+ const {db,add,fetch}=await fixture(t);add({marker:{sanciPublicRoute:route.path}});add({id:'shell',pageSlug:SANCI_SITE_SHELL_SLUG,marker:{sanciSiteShell:true}});
+ const row=db.prepare("SELECT published_content_json FROM pages WHERE id='fixture-route'").get(),doc=JSON.parse(row.published_content_json),page=doc.pages['fixture-route'],root=page.nodes[page.rootId];
+ const heading=createNode('heading',{parentId:root.id,props:{text:'Safe <script>literal & heading</script>',level:1}});page.nodes[heading.id]=heading;root.children.push(heading.id);
+ const update=()=>db.prepare("UPDATE pages SET published_content_json=? WHERE id='fixture-route'").run(JSON.stringify(doc));update();
+ let html=await (await fetch(route.path)).text();assert.match(html,/<body[^>]*data-sanci-document-intro="1"/);assert.ok(html.indexOf('<div id="sanci-document-intro">')<html.indexOf('<script type="application/json" id="sanci-canonical-snapshot"'),'readable markup precedes large inert snapshot');assert.match(html.split('</head>')[0],/<link rel="modulepreload"/);assert.match(html,/<div id="sanci-document-intro">[\s\S]*?<h1>Safe &lt;script&gt;literal &amp; heading&lt;\/script&gt;<\/h1>/);assert.doesNotMatch(html,/<script>literal & heading<\/script>|DRAFT SECRET/);
+ const intro=html.split('<div id="sanci-document-intro">')[1].split('<script type="application/json" id="sanci-canonical-snapshot"')[0];assert.match(intro,/href="\/"/);assert.doesNotMatch(intro,/javascript:|https:\/\/|<script|<iframe|<img|\/api\/admin\/media/);
+ const guest=await fetch(alias+'?preview=1',{role:'editor'});assert.doesNotMatch(await guest.text(),/<body[^>]*data-sanci-document-intro="1"|<div id="sanci-document-intro">/);
+ assert.doesNotMatch(await (await fetch(route.path,{host:'other.example.test'})).text(),/<div id="sanci-document-intro">/);
+ heading.responsive.mobile={display:'none'};update();assert.doesNotMatch(await (await fetch(route.path)).text(),/<div id="sanci-document-intro">/,'responsive hidden heading never projected');
+ heading.responsive.mobile={};const duplicate=createNode('heading',{parentId:root.id,props:{text:'Different title',level:1}});page.nodes[duplicate.id]=duplicate;root.children.push(duplicate.id);update();assert.doesNotMatch(await (await fetch(route.path)).text(),/<div id="sanci-document-intro">/,'ambiguous visible headings fail closed');
+ root.children.pop();delete page.nodes[duplicate.id];update();db.prepare("UPDATE pages SET is_published=0 WHERE id='shell'").run();assert.doesNotMatch(await (await fetch(route.path)).text(),/<div id="sanci-document-intro">/);
 });
