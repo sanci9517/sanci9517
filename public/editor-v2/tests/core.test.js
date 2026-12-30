@@ -1713,7 +1713,7 @@ test('Editor save/reload uses server revision and fails closed on incomplete sav
   const save = app.slice(app.indexOf('async function save('), app.indexOf('async function unpublishPage('));
 
   assert.match(loadPage, /const latestRevision=editorSnapshotVersion\(snapshot\)/);
-  assert.match(loadPage, /const nextState=createEditorState\(document,\{allowInvalidAuthoredContent:true,allowInvalidPageInteractions:true\}\);\s*nextState\.document\.revision=latestRevision;nextState\.document\.pages\[id\]\.revision=latestRevision/);
+  assert.match(loadPage, /const nextState=createEditorState\(document,\{allowInvalidAuthoredContent:true,allowInvalidPageInteractions:true,registry,enableAuthoredBreakpoints:snapshot\.authoredBreakpointsReady===true\}\);\s*nextState\.document\.revision=latestRevision;nextState\.document\.pages\[id\]\.revision=latestRevision/);
   assert.doesNotMatch(loadPage, /document\.revision=latestRevision;document\.pages\[id\]\.revision=latestRevision/);
   assert.doesNotMatch(loadPage, /revisions\[0\]\?\.version\|\|meta\.revision/);
   assert.match(save, /const submittedDocument=structuredClone\(stateAtStart\.document\)/);

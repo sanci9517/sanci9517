@@ -1,7 +1,7 @@
-import {renderNamedMotionPresetLibrary} from './named-motion-presets.js?v=20261229-named-preset-duplicate-v1&yts=L';
+import {renderNamedMotionPresetLibrary} from './named-motion-presets.js?v=20261229-named-preset-duplicate-v1&yts=L&authored-breakpoints=v1';
 import {isMotionTrackAllowed} from '../core/motion-capabilities.js?v=20261229-motion-capability-properties-v1&schedule=day-layout-v1&yts=L';
 import { defaultMotionKeyframes, defaultClickMotionKeyframes, defaultHoverMotionKeyframes, isHoverMotionNode, isPointerFeedbackTrigger, MOTION_HOVER_LIMITS, isClickMotionNode, isStickyMotionNode, isHorizontalMotionNode, isScrollMotionTrigger, MOTION_CLICK_LIMITS, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, motionTimelineTracks, MOTION_DEPTH_LIMITS, isDepthMotionNode, isDepthMotionTrigger, isOriginMotionNode, isOriginMotionTrigger, setMotionTimelineDepth, MOTION_DECORATION_LIMITS, isDecorationMotionNode, isDecorationMotionTrigger, setMotionTimelineDecoration, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS, MOTION_PLAYBACK_SPEEDS, MOTION_CUE_MAX_CHARS,
-  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -180,24 +180,24 @@ export function syncMotionScrubControl(controls, timeline, animation, allowed) {
   if (output.textContent !== `${progress}%`) output.textContent = `${progress}%`;
 }
 
-const SOURCE_LABEL = (resolved, device) => resolved.source ?
-  `${deviceLabel(device)} · ${resolved.inherited ? `örökölt innen: ${deviceLabel(resolved.source)}` : 'saját beállítás'}${resolved.timeline ? '' : ' · kikapcsolva'}` :
-  `${deviceLabel(device)} · nincs egyéni idővonal`;
+const SOURCE_LABEL = (resolved, device, label=deviceLabel) => resolved.source ?
+  `${label(device)} · ${resolved.inherited ? `örökölt innen: ${label(resolved.source)}` : 'saját beállítás'}${resolved.timeline ? '' : ' · kikapcsolva'}` :
+  `${label(device)} · nincs egyéni idővonal`;
 
 // Draft values are local to this panel until the explicit Apply button runs a
 // single undoable Page Model command (never direct model mutations). Timing
 // preview is the existing selected-node Motion preview after applying.
-export function renderMotionKeyframesInspector(node, device, { onSet, locked = false, namedPresetsApi, namedPresetsOwner, onNamedOwnerChanged, isCurrent } = {}) {
+export function renderMotionKeyframesInspector(node, device, { onSet, locked = false, namedPresetsApi, namedPresetsOwner, onNamedOwnerChanged, isCurrent, registry } = {}) {
   const panel = create('section', '', 'motion-keyframes-inspector');
   panel.dataset.motionKeyframesInspector = '1';
   const heading = create('h3', 'Egyéni kulcskockák');
   panel.setAttribute('aria-label', heading.textContent);
-  const resolved = resolveMotionKeyframes(node, device);
-  const source = create('p', SOURCE_LABEL(resolved, device), 'motion-keyframes-source');
+  const resolved = resolveMotionKeyframes(node, device,registry);
+  const source = create('p', SOURCE_LABEL(resolved, device,id=>registry?.registry?.scopes.find(row=>row.id===id)?.label||deviceLabel(id)), 'motion-keyframes-source');
   source.dataset.motionKeyframesSource = '1';
   panel.append(heading, source, create('p', 'Legfeljebb 8 kulcskocka, 5 alap sáv; támogatott elemen egy további térbeli sáv. A 100%-os állapot mindig visszatér az elem eredeti stílusához. Az egyéni idővonal az előre beállított belépő animáció helyett fut; a szegmensgörbe és az ismétlés is csak alkalmazás után lép életbe.', 'content-field-help'));
   let invalid = false;
-  try { validateMotionKeyframes(node); } catch { invalid = true; }
+  try { validateMotionKeyframes(node,registry); } catch { invalid = true; }
   if (invalid) panel.append(create('p', 'A tárolt idővonal hibás. Nem fut le; hozz létre újat vagy töröld a beállítást.', 'property-validation'));
   const status = create('p', '', 'motion-keyframes-status');
   status.dataset.motionKeyframesStatus = '1'; status.setAttribute('role', 'status');

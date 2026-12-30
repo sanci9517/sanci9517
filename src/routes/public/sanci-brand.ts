@@ -1,10 +1,11 @@
+import {AUTHORED_BREAKPOINTS_READY,authoredBreakpointReadReady,hasAuthoredBreakpointData,verifiedAuthoredBreakpointContext} from '../../core/authored-breakpoint-security.ts';
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { normalizeEditorDocument } from "../../core/page-model";
 import { validatePublishDocument } from "../../core/editor-validation";
 import { validatePublicSanciShell } from "../../../public/editor-v2/core/sanci-site-shell.js";
 import { SANCI_BRAND_ROUTES, SANCI_SITE_SHELL_SLUG, sanciRouteForPath, sanciRouteForSlug, sanciPageRoute, isSanciSiteShell,
  type SanciBrandRoute } from "../../../public/editor-v2/core/sanci-brand-routes.js";
-import { projectPublicPage } from "./pages";
+import { projectPublicPage,projectAuthorizedAuthoredRow } from "./pages";
 import type { Env } from "../../types/env";
 
 // One canonical route manifest shared with the Editor. Published opt-in is
@@ -28,11 +29,15 @@ async function readPublishedOptIn(env:Env,siteId:string,slug:string){
   const raw=JSON.parse(json);
   // Only an explicitly authored v2 document can opt in. Legacy converters
   // are not permitted to manufacture an opt-in from stale metadata.
-  if(raw?.type!=="sanci-page-document"||raw.schemaVersion!==1||raw.siteId!==siteId)return null;
+  if(raw?.type!=="sanci-page-document"||raw.schemaVersion!==1||raw.siteId!==siteId||!authoredBreakpointReadReady()&&hasAuthoredBreakpointData(raw,row.id))return null;
   const document=normalizeEditorDocument(raw,row.id,row.published_title??"",row.published_slug,row.published_description??"");
   const page=document?.pages?.[row.id];
-  if(!page||page.settings?.access!=="public"||!page.nodes?.[page.rootId]||page.nodes[page.rootId].type!=="root"||validatePublishDocument(document,row.id,{allowHistoricalServiceFormChildren:true}))return null;
-  return {row,page};
+  let registry;if(hasAuthoredBreakpointData(raw,row.id)){
+    const proof=await projectAuthorizedAuthoredRow(env,siteId,{...row,slug:'',title:'',description:'',content_json:'',sort_order:0,updated_at:'',published_at:null},false);if(!proof)return null;
+    registry=verifiedAuthoredBreakpointContext(raw,row.id,siteId);if(!registry)return null;
+  }
+  if(!page||page.settings?.access!=="public"||!page.nodes?.[page.rootId]||page.nodes[page.rootId].type!=="root"||validatePublishDocument(document,row.id,{allowHistoricalServiceFormChildren:true,immutablePublishedRead:true}))return null;
+  return {row,page,registry};
  }catch{return null;}
 }
 export async function publishedSanciRoute(env:Env,siteId:string,route:SanciBrandRoute,includeSnapshot=false):Promise<PublishedSanciRoute|null>{
@@ -42,12 +47,12 @@ export async function publishedSanciRoute(env:Env,siteId:string,route:SanciBrand
  const row=result.row;
  return {slug:route.slug,path:route.path,title:typeof row.published_title==="string"?row.published_title.slice(0,160):"",
   description:typeof row.published_description==="string"?row.published_description.slice(0,500):"",
-  ...(includeSnapshot?{snapshot:{id:row.id,slug:route.slug,title:row.published_title??"",description:row.published_description??"",content:{...projectPublicPage(result.page),type:"sanci-document"}}}:{})};
+  ...(includeSnapshot?{snapshot:{id:row.id,slug:route.slug,title:row.published_title??"",description:row.published_description??"",content:{...projectPublicPage(result.page,result.registry),type:"sanci-document"}}}:{})};
 }
 /** Exactly one public shell projection reused by native and fixed routes. */
 export async function publishedSanciShellSnapshot(env:Env,siteId:string):Promise<Record<string,any>|null>{
  const result=await readPublishedOptIn(env,siteId,SANCI_SITE_SHELL_SLUG);
- if(!result||!isSanciSiteShell(result.page,siteId)||!validatePublicSanciShell(result.page,{siteId}))return null;
+ if(!result||!isSanciSiteShell(result.page,siteId)||!validatePublicSanciShell(result.page,{siteId,registry:result.registry}))return null;
  const page=result.page;
  // A pinned component's private registry provenance is not needed to render
  // its self-contained copied nodes. Never emit the document or draft row.
@@ -59,10 +64,10 @@ export async function publishedSanciShellSnapshot(env:Env,siteId:string):Promise
   metadata:Object.fromEntries(nodeMetadataKeys.filter(key=>Object.hasOwn(node.metadata??{},key)).map(key=>[key,node.metadata[key]]))
  }]));
  const snapshot={id:page.id,name:page.name,slug:page.slug,schemaVersion:page.schemaVersion,rootId:page.rootId,nodes,
-  settings:{access:'public'},metadata:{sanciSiteShell:true},type:'sanci-document'};
+  settings:{access:'public',...(result.registry?{authoredBreakpoints:structuredClone(result.registry.registry)}:{})},...(result.registry?{revision:page.revision}:{}),metadata:{sanciSiteShell:true},type:'sanci-document'};
  // Strip editor-only document/page metadata, registries and non-rendered
  // node provenance. Revalidate the public projection before emitting it.
- return validatePublicSanciShell(snapshot,{siteId})?snapshot:null;
+ return validatePublicSanciShell(snapshot,{siteId,registry:result.registry})?snapshot:null;
 }
 export async function publishedSanciShell(env:Env,siteId:string):Promise<boolean>{
  return Boolean(await publishedSanciShellSnapshot(env,siteId));
@@ -76,7 +81,7 @@ const STATIC_SHELL_ASSETS=[
  '<link rel="stylesheet" href="/editor-v2/sanci-site-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/sanci-static-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/schedule-compact.css?v=20261215-mobile-week-v1&creator-layout=v1">',
- '<script type="module" src="/assets/page-renderer.js?v=20261226-rive-v1&private-draft-media=v2&visitor-compare=v1&responsive-assets=v1&media-captions=v2&youtube-feed=v2&visitor-mode=v1&hydration=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&media-error=v1&checked-choice=v1&creator-forms=v1&yts=L&d06-manual-repair=v1&d06-font-settle=v1&d06-calendar-color=v1&w15-list=v1"></script>'
+ '<script type="module" src="/assets/page-renderer.js?v=20261226-rive-v1&private-draft-media=v2&visitor-compare=v1&responsive-assets=v1&media-captions=v2&youtube-feed=v2&visitor-mode=v1&hydration=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&media-error=v1&checked-choice=v1&creator-forms=v1&yts=L&d06-manual-repair=v1&d06-font-settle=v1&d06-calendar-color=v1&w15-list=v1&authored-breakpoints=v1&vector-retry=edt042-v2"></script>'
 ].join('');
 /** Attach only inert published Page Model data to the repository-owned fixed
  * asset. Original main content, scripts and fallback chrome remain byte-for-

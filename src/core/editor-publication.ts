@@ -1,3 +1,4 @@
+import {admittedAuthoredBreakpointContext,authoredPublicationFormIds} from './authored-breakpoint-security.ts';
 import type { Env } from "../types/env";
 import { safeMediaUrl } from "../../public/editor-v2/core/authored-content.js";
 import { lottieIssue } from '../../public/editor-v2/core/authored-lottie.js';
@@ -226,7 +227,8 @@ export const publicationMediaRightsMessage='Az oldal lejárt vagy visszavont fel
 // All explicit publication entry points have the same form binding policy.
 // Hidden form nodes remain editable in drafts without a live binding; a
 // visible form must point at a published form belonging to the route site.
-export function publicationFormIds(document:any,pageId:string):{ids:string[],error:string|null}{
+export function publicationFormIds(document:any,pageId:string,siteId:string=document?.siteId):{ids:string[],error:string|null}{
+ try{const registry=admittedAuthoredBreakpointContext(document,pageId,siteId);if(registry)return authoredPublicationFormIds(document.pages[pageId],registry);}catch(cause){return {ids:[],error:cause instanceof Error&&cause.message==='AUTHORED_BREAKPOINTS_UNAVAILABLE'?cause.message:'INVALID_EDITOR_CONTENT'};}
  const formIds=new Set<string>();
  for(const node of Object.values(document.pages[pageId].nodes) as any[]){
   if(node?.type!=='form'||node.visibility===false||['desktop','tablet','mobile'].every(device=>node.visibility?.[device]===false))continue;
@@ -238,7 +240,7 @@ export function publicationFormIds(document:any,pageId:string):{ids:string[],err
 }
 
 export async function validatePublicationForms(db:Env['DB'],siteId:string,document:any,pageId:string):Promise<string|null>{
- const {ids,error}=publicationFormIds(document,pageId);
+ const {ids,error}=publicationFormIds(document,pageId,siteId);
  if(error)return error;
  for(const formId of ids){
   const form=await db.prepare("SELECT id FROM forms WHERE id=? AND site_id=? AND status='published' AND published_version IS NOT NULL LIMIT 1").bind(formId,siteId).first<{id:string}>();
@@ -251,7 +253,7 @@ export async function validatePublicationForms(db:Env['DB'],siteId:string,docume
  * batch after preflight. The bound JSON array avoids the SQLite bind-count
  * limit for pages using many forms. An empty set needs no forms-table access. */
 export function publicationFormCommitGuard(document:any,pageId:string,siteId:string){
- const {ids,error}=publicationFormIds(document,pageId);
+ const {ids,error}=publicationFormIds(document,pageId,siteId);
  if(error)throw new Error(error);
  if(!ids.length)return {sql:'',params:[] as string[]};
  return {sql:` AND NOT EXISTS (

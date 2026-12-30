@@ -303,5 +303,10 @@
     "name": "0142_managed_obs_visual_presets.sql",
     "path": "scripts/pending/0142_managed_obs_visual_presets.sql",
     "sha256": "8fd6ebf3b6836441a74b879def6caf14d6506eda275b09b07bef5ef1655a17a5"
+  },
+  {
+    "name": "0143_editor_component_authored_breakpoint_history.sql",
+    "path": "scripts/pending/0143_editor_component_authored_breakpoint_history.sql",
+    "sha256": "6739cc94545622984e6aab98131fa20b45c3070b236378ca57362b336d538e58"
   }
 ]

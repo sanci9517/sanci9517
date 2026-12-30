@@ -1,3 +1,4 @@
+import type {CompiledAuthoredBreakpoints} from './authored-breakpoint-registry.js';
 export type MotionDevice = 'desktop'|'tablet'|'mobile';
 export type MotionTrigger = 'on-load'|'in-view'|'in-view-replay'|'scroll-progress'|'horizontal-progress'|'sticky-release'|'on-click'|'on-hover';
 export type MotionScrollRange = {start:number;end:number};
@@ -60,16 +61,21 @@ export const MOTION_TIMELINE_TRANSFER_KIND:'sanci-editor-motion-timeline';
 export const MOTION_TIMELINE_TRANSFER_MAX_CHARS:8192;
 export function exportMotionTimelinePreset(timeline:MotionTimeline):string;
 export function importMotionTimelinePreset(text:unknown):MotionTimeline;
-export function validateMotionKeyframes(node:unknown):void;
-export function validatePageMotionKeyframes(page:unknown):void;
+export function validateMotionKeyframes(node:unknown,registry?:CompiledAuthoredBreakpoints):void;
+export function validatePageMotionKeyframes(page:unknown,registry?:CompiledAuthoredBreakpoints):void;
 export type MotionChainScopes={version:1;desktop?:string[];tablet?:string[];mobile?:string[]};
 export const MOTION_CHAIN_LIMITS:Readonly<{maxNodes:8;maxTotal:8000}>;
-export function validatePageMotionChains(page:unknown):void;
+export function validatePageMotionChains(page:unknown,registry?:CompiledAuthoredBreakpoints):void;
 export function resolvePageMotionChain(page:unknown,device?:MotionDevice):{ids:string[];valid:boolean};
+export function resolvePageMotionChain(page:unknown,device:string,registry:CompiledAuthoredBreakpoints):{ids:string[];valid:boolean};
 export function patchPageMotionChain(page:unknown,device:MotionDevice,ids:string[]|null):Record<string,unknown>;
+export function patchPageMotionChain(page:unknown,device:string,ids:string[]|null,registry:CompiledAuthoredBreakpoints):Record<string,unknown>;
 export function remapPageMotionChains(page:unknown,idMap:Map<string,string>):MotionChainScopes|undefined;
+export function remapPageMotionChains(page:unknown,idMap:Map<string,string>,registry:CompiledAuthoredBreakpoints):Record<string,unknown>|undefined;
 export function resolveMotionKeyframes(node:unknown,device?:MotionDevice):{timeline:MotionTimeline|null;source:MotionDevice|null;inherited:boolean};
+export function resolveMotionKeyframes(node:unknown,device:string,registry:CompiledAuthoredBreakpoints):{timeline:MotionTimeline|null;source:string|null;inherited:boolean};
 export function patchMotionKeyframes(node:unknown,device:MotionDevice,value:MotionTimeline|null|undefined):Record<string,unknown>;
+export function patchMotionKeyframes(node:unknown,device:string,value:MotionTimeline|null|undefined,registry:CompiledAuthoredBreakpoints):Record<string,unknown>;
 export type NativeMotionFrame = {offset:number;opacity?:number;transform?:string;transformOrigin?:string;filter?:string;backgroundSize?:string;backgroundPosition?:string;backgroundColor?:string;easing?:string};
 export type NativeMotionAnimation = {playState:string;currentTime:number|null;finished:Promise<unknown>;play():void;pause():void;cancel():void};
 export function motionAnimationFrames(timeline:MotionTimeline,baseline?:{opacity?:number;transform?:string;intensity?:0.5|1;gradientPosition?:number[]|null;backgroundRgb?:number[]|null}):NativeMotionFrame[];
@@ -81,7 +87,7 @@ export function playMotionKeyframes(element:unknown,timeline:MotionTimeline,devi
 export function motionScrollProgress(top:unknown,viewportHeight:unknown,range:unknown):number|null;
 export function measureMotionScrollAnchor(element:unknown,doc:unknown,win:unknown,cache?:{styles:Map<unknown,unknown>;rects:Map<unknown,unknown>},stickyRelease?:boolean):{top:number;viewportHeight:number}|null;
 export function measureHorizontalMotionAnchor(element:unknown,doc:unknown,win:unknown,cache?:{styles:Map<unknown,unknown>;rects:Map<unknown,unknown>}):{top:number;viewportHeight:number}|null;
-export function mountPublishedMotionKeyframes(root:unknown,page:unknown,device?:MotionDevice):()=>void;
+export function mountPublishedMotionKeyframes(root:unknown,page:unknown,device?:MotionDevice|string,registry?:CompiledAuthoredBreakpoints,physicalDevice?:MotionDevice):()=>void;
 
 export type MotionFrameEditOperation = 'insert-largest'|'insert-after'|'duplicate-after'|'earlier'|'later'|'remove';
 export function canEditMotionFrame(timeline:unknown,operation:MotionFrameEditOperation,index?:number):boolean;

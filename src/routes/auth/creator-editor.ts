@@ -5,7 +5,7 @@ import type {Env} from '../../types/env';
 import {error} from '../../core/response';
 import {readAuthJson} from '../../core/auth/auth-route-context';
 import {executeEditorAction} from '../admin/editor';
-import {mapPage,type PageRow} from '../public/pages';
+import {mapAuthorizedPage,type PageRow} from '../public/pages';
 import {creatorMenuPresentation} from './creator-public-menu';
 import {renderCreatorFooter} from './creator-footer';
 import {DRAFT_BINDING_PATTERN,DRAFT_PAGE_ID_PATTERN,draftPreviewErrorHtml,savedDraftBinding} from '../../core/draft-preview';
@@ -58,7 +58,7 @@ export async function creatorPrivatePreview(env:Env,origin:string,slug:string,si
 }
 
 export async function creatorRender(env:Env,origin:string,slug:string,siteId:string,row:PageRow,draft:boolean,fallback='',navigationHtml='',view?:DraftView){
- const page=mapPage(row,draft);
+ const page=await mapAuthorizedPage(env,siteId,row,draft);
  if(!page)return error('INVALID_PAGE',409);
  const shell=await env.ASSETS.fetch(origin+'/visual-page.html');
  if(!shell.ok)return error('RENDERER_UNAVAILABLE',503);

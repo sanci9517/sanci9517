@@ -1,14 +1,16 @@
+import {bindAuthoredViewport} from './authored-breakpoint-viewport.js';
+import {validateLibrarySnapshot} from './component-instances.js?authored-breakpoints=v1';
 /*
  * Reusable blocks are detached snapshots of ordinary Page Model nodes. No DOM
  * import, code execution or implicit master linkage. Persistent snapshots use
  * the separate component-instances admission contract.
  */
 import { SCHEMA_VERSION, canContain, createDocument, createNode, createPage, getNode, getPage } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
-import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1';
+import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import { normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
-import { createNodeClipboard, isNodeClipboardForPage } from './node-clipboard.js?v=20261217-clipboard-tenant-fence-v1';
-import { hasPublicNodeCapability } from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import { createNodeClipboard, isNodeClipboardForPage } from './node-clipboard.js?v=20261217-clipboard-tenant-fence-v1&authored-breakpoints=v1';
+import { hasPublicNodeCapability } from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1';
 import { EDITOR_BLOCK_CATALOG as BLOCKS, EDITOR_BLOCK_CATEGORIES, DETACHED_BLOCK_VERSION, getEditorBlockTemplate } from './design-system/block-catalog.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 
 const FORMAT = 'sanci-editor-detached-block';
@@ -28,7 +30,7 @@ export function listEditorBlocks() {
   }));
 }
 
-function assertSubtree(block) {
+function assertSubtree(block,registry) {
   // Validate exactly the same document structure that a command will insert.
   // A temporary canonical root also detects missing references, cycles and
   // invalid page interactions before the caller can attach any nodes.
@@ -38,7 +40,8 @@ function assertSubtree(block) {
   parent.children.push(root.id);
   root.parentId = parent.id;
   Object.assign(page.nodes, block.nodes);
-  try { assertValidEditorDocument(createDocument(page,{modern:true})); }
+  if(registry)page.settings.authoredBreakpoints=structuredClone(registry.registry);
+  try { assertValidEditorDocument(createDocument(page,{modern:true}),{registry}); }
   finally { root.parentId = null; }
   return block;
 }
@@ -93,11 +96,12 @@ function requireScope(document,siteId) {
   return scope;
 }
 
+function blockAuthoredContext(document){const page=getPage(document);return Object.hasOwn(page?.settings??{},'authoredBreakpoints')?bindAuthoredViewport(document,{siteId:document.siteId,pageId:page.id,expectedDocumentRevision:document.revision,expectedPageRevision:page.revision}):undefined;}
 function validateSnapshot(snapshot, document, siteId) {
-  const scope=requireScope(document,siteId),page=getPage(document);
+  const scope=requireScope(document,siteId),page=getPage(document),context=blockAuthoredContext(document);
   const c=snapshot?.clipboard;
-  if (snapshot?.format!==FORMAT || snapshot.version!==DETACHED_BLOCK_VERSION ||
-      !page || c?.siteId!==scope || !isNodeClipboardForPage(c,page.id,scope) ||
+  if (snapshot?.format!==FORMAT || snapshot.version!==(context?2:DETACHED_BLOCK_VERSION) ||
+      !page || c?.siteId!==scope || !isNodeClipboardForPage(c,page.id,scope,context) ||
       c.rootIds.length!==1 || typeof snapshot.name!=='string' || !snapshot.name.trim() ||
       snapshot.name.length>160) {
     throw new Error('A saját blokk csak a létrehozó webhelyen használható.');
@@ -132,6 +136,7 @@ function validateSnapshot(snapshot, document, siteId) {
   try { chars=JSON.stringify(snapshot).length; }
   catch { throw new Error('A saját blokk nem menthető adatformátumot tartalmaz.'); }
   if (chars>MAX_CUSTOM_BLOCK_CHARS) throw new Error('A saját blokk túl nagy.');
+  if(context)validateLibrarySnapshot(snapshot,scope,context.registry);
   return c;
 }
 
@@ -158,14 +163,14 @@ function assertCaptureBounds(page, rootIds, wrapper=false) {
 export function captureEditorSelection(document,nodeIds,{siteId=document?.siteId,name}={}) {
   const scope=requireScope(document,siteId),page=getPage(document);
   if(!page||!Array.isArray(nodeIds)||!nodeIds.length||nodeIds.some(id=>typeof id!=='string'||id===page.rootId||!getNode(page,id)))throw new Error('Jelölj ki legalább egy újrahasználható elemet vagy szekciót.');
-  assertValidEditorDocument(document);
+  const context=blockAuthoredContext(document);assertValidEditorDocument(document,{registry:context?.registry});
   const selected=new Set(nodeIds);
   const roots=[...selected].filter(id=>{
     for(let parent=getNode(page,id)?.parentId;parent;parent=getNode(page,parent)?.parentId)if(selected.has(parent))return false;
     return true;
   });
   assertCaptureBounds(page,roots,roots.length>1);
-  const clipboard=createNodeClipboard(page,[...selected],{siteId:scope});
+  const clipboard=createNodeClipboard(page,[...selected],{siteId:scope,authoredContext:context});
   const first=clipboard.nodes[clipboard.rootIds[0]];
   const fallback=clipboard.rootIds.length===1?(first.name?.trim()||first.type):clipboard.rootIds.length+' kijelölt elem';
   const label=typeof name==='string'&&name.trim()?name.trim():fallback.slice(0,160);
@@ -184,7 +189,7 @@ export function captureEditorSelection(document,nodeIds,{siteId=document?.siteId
     }
     clipboard.nodes[id]=wrapper;clipboard.rootIds=[id];
   }
-  const snapshot={format:FORMAT,version:DETACHED_BLOCK_VERSION,name:label,clipboard};
+  const snapshot={format:FORMAT,version:context?2:DETACHED_BLOCK_VERSION,name:label,clipboard};
   validateSnapshot(snapshot,document,scope);
   return snapshot;
 }
@@ -225,5 +230,5 @@ export function instantiateCustomEditorBlock(snapshot,document,{siteId=document?
     nodes[copy.id]=copy;
   }
   wrapper.children=[idMap.get(oldRootId)];
-  return assertSubtree({rootId:wrapper.id,nodes});
+  return assertSubtree({rootId:wrapper.id,nodes},blockAuthoredContext(document)?.registry);
 }

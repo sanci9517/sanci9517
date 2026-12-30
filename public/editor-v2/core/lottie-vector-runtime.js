@@ -1,4 +1,4 @@
-import {reserveMotionSlot} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+import {reserveMotionSlot} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
 import {parseLottieVector,LOTTIE_VECTOR_LIMITS} from './lottie-vector.js?v=20261225-vector-v1';
 import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=L';

@@ -6,14 +6,16 @@
  * It does not persist DOM state and it does not mutate the Page Model.
  */
 
+import {isCompiledAuthoredBreakpointRegistry} from './authored-breakpoint-registry.js';
+import {validateDesignControlStyles} from './inspector-style-contract.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import { resolveResponsiveValue } from './responsive.js?v=20261203-editor-components-responsive-v2';
-import { contentDefaults } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1';
-import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import { contentDefaults } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
+import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261205-motion-components-v1&yts=L';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {previewFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {previewFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1';
 import {fontFamilyStack} from './font-registry.js?v=20261222-res013-font-registry-v3';
-export {legacyBackgroundColor} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+export {legacyBackgroundColor} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 
 export const STYLE_MAP = Object.freeze({
   width: 'width',
@@ -172,28 +174,30 @@ export function needsRelativeOffsetPosition(style = {}) {
 
 const checkedStyleKeys=new Set([...ADVANCED_VISUAL_STYLE_KEYS,...STRICT_DESIGN_STYLE_KEYS]);
 const isCheckedStyle=(key,value,type)=>isAllowlistedAdvancedVisualStyle(key,value,type)&&isAllowlistedDesignControlStyle(key,value,type);
-export function resolveNodeStyle(node, device = 'desktop') {
-  const base = { ...contentDefaults(node,device),...(node?.style ?? {}) };
-  const properties = new Set([
-    ...Object.keys(base),
-    ...Object.keys(node?.responsive?.desktop ?? {}),
-    ...Object.keys(node?.responsive?.tablet ?? {}),
-    ...Object.keys(node?.responsive?.mobile ?? {})
-  ]);
-
+export function resolveNodeStyle(node, device = 'desktop',registry) {
+  const authored=registry!==undefined;
+  if(authored&&(!isCompiledAuthoredBreakpointRegistry(registry)||!registry.ids.includes(device)||!validateDesignControlStyles(node,registry))||!authored&&(Object.keys(node?.responsive||{}).some(scope=>scope.startsWith('bp_'))||typeof device==='string'&&device.startsWith('bp_')))throw Error('Érvénytelen vagy hiányzó szerkesztett töréspont-regiszter.');
+  // Built-in element defaults use the corresponding legacy scope, not custom
+  // labels or guessed device widths. Physical CSS/widget behavior keeps its
+  // independent actual viewport rule; this resolver handles authored styles.
+  const defaultDevice=authored?registry.legacyScopeForScope(device):device;
+  const base = { ...contentDefaults(node,defaultDevice),...(node?.style ?? {}) };
+  const ids=authored?registry.ids:['desktop','tablet','mobile'];
+  const properties = new Set([...Object.keys(base),...ids.flatMap(id=>Object.keys(node?.responsive?.[id]??{}))]);
+  const resolve=(property,scope)=>authored?registry.resolveResponsiveValue(node?.responsive,property,scope):resolveResponsiveValue(node?.responsive,property,scope);
   for (const property of properties) {
     if(checkedStyleKeys.has(property)){
       // Preserve the existing own-value/prototype-safe resolver. Malformed
       // imported overrides must not mask a wider valid effect.
-      const scopes=device==='mobile'?['mobile','tablet','desktop']:device==='tablet'?['tablet','desktop']:device==='desktop'?['desktop']:[];
+      const scopes=authored?registry.cascadeForScope(device):device==='mobile'?['mobile','tablet','desktop']:device==='tablet'?['tablet','desktop']:device==='desktop'?['desktop']:[];
       for(const scope of scopes){
-        const {value}=resolveResponsiveValue(node?.responsive,property,scope);
+        const {value}=resolve(property,scope);
         if(isCheckedStyle(property,value,node?.type)){base[property]=value;break}
       }
       continue;
     }
-    const resolved = resolveResponsiveValue(node?.responsive, property, device);
-    if (resolved.value !== undefined) base[property] = resolved.value;
+    const resolved=resolve(property,device);
+    if(resolved.value!==undefined)base[property]=resolved.value;
   }
   // Both Canvas and published page call this resolver. New effect keys must
   // match the same finite registry values even for unmarked/legacy JSON.
@@ -219,8 +223,8 @@ export function textPresentationStyle(node,style=resolveNodeStyle(node)){
   return out;
 }
 
-export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth,viewportHeight,rootMinHeight=400}={}) {
-  const style = resolveNodeStyle(node, device);
+export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth,viewportHeight,rootMinHeight=400,registry}={}) {
+  const style = resolveNodeStyle(node, device,registry);
   element.style.cssText = '';
 
   // The public page renderer uses its .visual-editor-canvas root as a
@@ -278,8 +282,8 @@ export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth
   return style;
 }
 
-export function getNodeGeometry(node, device = 'desktop') {
-  const style = resolveNodeStyle(node, device);
+export function getNodeGeometry(node, device = 'desktop',registry) {
+  const style = resolveNodeStyle(node, device,registry);
   return {
     x: style.x ?? '0px',
     y: style.y ?? '0px',

@@ -1,6 +1,7 @@
+import type {CompiledAuthoredBreakpoints} from './authored-breakpoint-registry.js';
 export function validateElementContent(node: any): void;
 export function isAuthoredContent(node: any): boolean;
-export function validatePageForPublication(page:any,options?:{allowHistoricalServiceFormChildren?:boolean}):void;
+export function validatePageForPublication(page:any,options?:{allowHistoricalServiceFormChildren?:boolean;registry?:CompiledAuthoredBreakpoints}):void;
 export function normalizeElementContent(node: any, patch: Record<string, unknown>): Record<string, unknown>;
 export function safeMediaUrl(value: unknown): string;
 export const CONTENT_TYPES: readonly string[];

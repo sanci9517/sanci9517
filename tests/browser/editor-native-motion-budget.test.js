@@ -11,7 +11,7 @@ const publicDir=resolve(import.meta.dirname,'../../public');
 test('native published motion shares a bounded document lease across independent roots, clicks and scroll',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}section>div{height:20px}#gap{height:1100px}#target{height:120px}#tail{height:900px}</style><section id="one"></section><section id="two"></section><section id="decorations"><div class="visual-editor-node" data-node-id="word">Word</div><div class="visual-editor-node" data-node-id="outline"></div></section><div id="gap"></div><section id="three"><div id="target" class="visual-editor-node" data-node-id="target">scroll target</div></section><div id="tail"></div><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+ import {mountPublishedMotionKeyframes,defaultMotionKeyframes,defaultClickMotionKeyframes,MOTION_RUNTIME_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
  import {mountPublishedTextReveal} from '/editor-v2/core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=L';
  import {mountPublishedSvgDraw} from '/editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=L';
  import {renderOutlineIcon} from '/editor-v2/core/outline-icon.js?v=20261222-res013-font-registry-v2&yts=L';
@@ -60,7 +60,7 @@ test('native published motion shares a bounded document lease across independent
 test('causal native chain requires admitted natural completion and never queues a saturated, hidden, detached or malformed successor',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>section>div{height:25px}#gap{height:1200px}</style><section id="fill"></section><div id="gap"></div><section id="chain"></section><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,defaultMotionKeyframes} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+ import {mountPublishedMotionKeyframes,defaultMotionKeyframes} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
  const fill=document.getElementById('fill'),chain=document.getElementById('chain'),native=Element.prototype.animate;
  window.log=[];Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();window.log.push(this.dataset.nodeId);return result};
  const node=(id,trigger='on-load')=>({id,type:'heading',metadata:{motionKeyframes:{version:1,desktop:{...defaultMotionKeyframes(),trigger}}}});
@@ -89,7 +89,7 @@ test('causal native chain requires admitted natural completion and never queues 
 
 test('native perspective tilt uses bounded WAAPI, preserves layout and falls back on size, focus and reduced motion',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}.visual-editor-node{width:300px;height:80px}#fixed{position:fixed;top:0;left:310px}#wide{width:1700px}#baseline{transform:rotateY(2deg)}#focus{height:80px}</style><section id="root"><div class="visual-editor-node" data-node-id="small">Readable</div><div class="visual-editor-node" data-node-id="wide" id="wide">Wide</div><div class="visual-editor-node" data-node-id="fixed" id="fixed">Fixed</div><div class="visual-editor-node" data-node-id="baseline" id="baseline">Baseline</div><div class="visual-editor-node" data-node-id="focus" id="focus" tabindex="0">Focusable</div></section><script type="module" src="/boot.js"></script>';
- const bootstrap=`import {mountPublishedMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+ const bootstrap=`import {mountPublishedMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
  const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
  const timeline=getMotionTimelinePreset('depth-tilt');const ids=['small','wide','fixed','baseline','focus'];const nodes=Object.fromEntries(ids.map(id=>[id,{id,type:'heading',metadata:{motionKeyframes:{version:1,desktop:timeline}}}]));window.before=Object.fromEntries(ids.map(id=>{const el=document.querySelector('[data-node-id='+id+']');return [id,[el.offsetWidth,el.offsetHeight,el.offsetTop]]}));window.cleanup=mountPublishedMotionKeyframes(document.getElementById('root'),{nodes},'desktop');window.ready=true;`;
  const server=createServer(async(req,res)=>{const path=new URL(req.url,'http://127.0.0.1').pathname;if(path==='/')return res.writeHead(200,{'Content-Type':'text/html','Content-Security-Policy':"default-src 'self';script-src 'self';style-src 'unsafe-inline'"}).end(fixture);if(path==='/boot.js')return res.writeHead(200,{'Content-Type':'text/javascript'}).end(bootstrap);if(!path.startsWith('/editor-v2/core/'))return res.writeHead(404).end();try{res.writeHead(200,{'Content-Type':'text/javascript'}).end(await readFile(resolve(publicDir,'.'+path)))}catch{return res.writeHead(404).end()}});
@@ -107,7 +107,7 @@ test('native perspective tilt uses bounded WAAPI, preserves layout and falls bac
 
 test('native hover feedback uses trusted fine mouse entry only and cancels without replay on leave, focus, resize and reduced motion',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}section{display:flex;gap:40px;padding:40px}.visual-editor-node{width:180px;height:90px}#fill{position:absolute;top:800px}#fill>div{height:20px}</style><section id="root"><div class="visual-editor-node" data-node-id="tilt" id="tilt">Readable <span>child</span></div><button class="visual-editor-node" data-node-id="button" id="button">Button</button><div class="visual-editor-node" data-node-id="hidden" style="visibility:hidden">Hidden</div></section><section id="fill"></section><script type="module" src="/boot.js"></script>';
- const bootstrap=`import {mountPublishedMotionKeyframes,defaultHoverMotionKeyframes,defaultMotionKeyframes} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+ const bootstrap=`import {mountPublishedMotionKeyframes,defaultHoverMotionKeyframes,defaultMotionKeyframes} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
  const native=Element.prototype.animate;window.log=[];Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();window.log.push({id:this.dataset.nodeId,frames:result.effect.getKeyframes()});return result};
  const root=document.getElementById('root'),fill=document.getElementById('fill');const node=(id,type,tl)=>({id,type,metadata:{motionKeyframes:{version:1,desktop:tl}}});
  let cleanup=()=>{},clear=()=>{};window.mount=()=>{cleanup();window.log=[];cleanup=mountPublishedMotionKeyframes(root,{nodes:{tilt:node('tilt','heading',defaultHoverMotionKeyframes(true)),button:node('button','button',defaultHoverMotionKeyframes()),hidden:node('hidden','heading',defaultHoverMotionKeyframes())}},'mobile')};window.unmount=()=>cleanup();
@@ -134,7 +134,7 @@ test('native hover feedback uses trusted fine mouse entry only and cancels witho
 test('native decorative filter shares a small paint budget, retains authored geometry and cancels to static across roots',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}.visual-editor-node{display:block;width:90px;height:60px;background:#a00;margin:4px}#wide{width:600px}#area{width:410px;height:410px}#fixed{position:fixed;left:200px;top:10px}#baseline{filter:grayscale(.4)}</style><section id="one"></section><section id="two"></section><section id="manual"></section><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,playMotionKeyframes,getMotionTimelinePreset,MOTION_FILTER_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+ import {mountPublishedMotionKeyframes,playMotionKeyframes,getMotionTimelinePreset,MOTION_FILTER_BUDGET} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
  const blur=getMotionTimelinePreset('blur-reveal'),glow=getMotionTimelinePreset('glow-pulse'),native=Element.prototype.animate;
  Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
  const id=s=>document.getElementById(s),roots={one:id('one'),two:id('two'),manual:id('manual')},releases={};
@@ -174,7 +174,7 @@ test('native decorative filter shares a small paint budget, retains authored geo
 test('native gradient drift moves one authored gradient, restores it, and shares the filter paint budget',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}.visual-editor-node{display:block;width:120px;height:40px;margin:4px;background:linear-gradient(90deg,red 0%,blue 100%);background-position:50% 100%}#mixed{background-image:linear-gradient(red,blue),linear-gradient(blue,red)}#sized{background-size:50% 100%}#wide{width:600px}#solid{background:#a00}#fixedbg{background-attachment:fixed}#icon{background:#a00}</style><section id="one"></section><section id="two"></section><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,playMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+ import {mountPublishedMotionKeyframes,playMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
  const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
  const id=s=>document.getElementById(s),roots={one:id('one'),two:id('two')},releases={};
  const x=getMotionTimelinePreset('gradient-drift'),y=structuredClone(x);y.decoration.axis='y';const blur=getMotionTimelinePreset('blur-reveal');
@@ -202,7 +202,7 @@ test('native gradient drift moves one authored gradient, restores it, and shares
 test('native color pulse blends an opaque authored background and shares the bounded paint slots',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}.visual-editor-node{display:block;width:120px;height:40px;margin:4px;background:rgb(0,0,100)}#transparent{background:rgba(0,0,100,.5)}#image{background:linear-gradient(red,blue)}#wide{width:600px}#opacity{opacity:.5}#filtered{filter:grayscale(.4)}#gradient{background:linear-gradient(red,blue)}#icon{background:#a00}</style><section id="one"></section><section id="two"></section><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,playMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+ import {mountPublishedMotionKeyframes,playMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
  const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
  const id=s=>document.getElementById(s),roots={one:id('one'),two:id('two')},releases={};
  const color=getMotionTimelinePreset('color-pulse');color.decoration.color='#c86400';const gradient=getMotionTimelinePreset('gradient-drift'),blur=getMotionTimelinePreset('blur-reveal');
@@ -229,7 +229,7 @@ test('native color pulse blends an opaque authored background and shares the bou
 test('native animation pivot moves real geometry around a typed corner and restores the authored origin',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}.visual-editor-node{display:block;width:200px;height:80px;margin:12px;transform-origin:75% 25%}#wide{width:1700px}#fixed{position:fixed;left:300px}#transform{transform:rotate(3deg)}#individual{rotate:3deg}</style><section id="root"></section><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,playMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+ import {mountPublishedMotionKeyframes,playMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
  const native=Element.prototype.animate;Element.prototype.animate=function(...args){const result=native.apply(this,args);result.pause();return result};
  const root=document.getElementById('root'),id=s=>document.getElementById(s),timeline=getMotionTimelinePreset('corner-pivot');
  const read=(key,time)=>{const el=id(key),a=el.getAnimations()[0];if(a&&time!==null)a.currentTime=time;const css=getComputedStyle(el),b=el.getBoundingClientRect();return {origin:css.transformOrigin,transform:css.transform,box:[b.left,b.top,b.width,b.height],layout:[el.offsetWidth,el.offsetHeight,el.offsetTop]};};
@@ -255,7 +255,7 @@ test('native animation pivot moves real geometry around a typed corner and resto
 test('native horizontal progress follows a real local scrollbar, never document scrolling, and clears on focus, end and invalid contexts',async t=>{
  const fixture='<!doctype html><meta charset="utf-8"><style>html,body{margin:0}.rail{position:relative;display:flex;flex-flow:row nowrap;overflow-x:auto;width:400px;height:80px;margin:12px}.lead,.tail{flex:none;width:500px}.visual-editor-node{flex:none;width:120px;height:60px}#rtl{direction:rtl}#fixed{position:fixed;left:480px;top:0}#transformed{transform:translateX(1px)}#nooverflow{overflow-x:hidden}.bottom{height:1500px}</style><main id="root"></main><div class="bottom"></div><script type="module" src="/boot.js"></script>';
  const bootstrap=`
- import {mountPublishedMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+ import {mountPublishedMotionKeyframes,getMotionTimelinePreset} from '/editor-v2/core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
  const root=document.getElementById('root'),id=s=>document.getElementById(s),timeline=getMotionTimelinePreset('horizontal-drift');
  const keys=['valid','rtl','fixed','transformed','nooverflow','wrong'];const nodes=Object.fromEntries(keys.map(key=>{const rail=document.createElement('section');rail.className='rail';rail.id=key;rail.tabIndex=0;const lead=document.createElement('div'),target=document.createElement('div'),tail=document.createElement('div');lead.className='lead';tail.className='tail';target.className='visual-editor-node';target.dataset.nodeId=target.id=key+'-target';target.textContent=key;target.tabIndex=0;rail.append(lead,target,tail);root.append(rail);return [target.id,{id:target.id,type:key==='wrong'?'button':'heading',metadata:{motionKeyframes:{version:1,desktop:timeline,mobile:null}}}]}));
  window.n=key=>id(key+'-target').getAnimations().length;

@@ -1,11 +1,12 @@
+import type {CompiledAuthoredBreakpoints} from './authored-breakpoint-registry.js';
 export type InteractionStyleState='hover'|'focus-visible'|'active'|'expanded'|'loading'|'submitting'|'success'|'error'|'selected'|'disabled'|'checked'|'unknown'|'live'|'not_listed'|'fresh'|'stale'|'unavailable'|'media-error';
 export const STATE_IDS:readonly InteractionStyleState[];
 export const STATE_PROPERTY_IDS:readonly string[];
 export const GRADIENTS:readonly string[];
 export function listNodeStates(node:any):InteractionStyleState[];
 export function listStateProperties(node:any):any[];
-export function normalizeStatePatch(node:any,state:InteractionStyleState,device:string,patch:Record<string,unknown>):Record<string,unknown>;
-export function validateStateStyles(node:any):void;
-export function hasStateStyles(node:any,state:InteractionStyleState,device?:string):boolean;
-export function buildStateStyles(page:any,device?:string,options?:{authorStatic?:boolean;intensity?:0.5|1}):string;
-export function applyStateStyles(root:unknown,page:any,device:string):void;
+export function normalizeStatePatch(node:any,state:InteractionStyleState,device:string,patch:Record<string,unknown>,registry?:CompiledAuthoredBreakpoints):Record<string,unknown>;
+export function validateStateStyles(node:any,registry?:CompiledAuthoredBreakpoints):void;
+export function hasStateStyles(node:any,state:InteractionStyleState,device?:string,registry?:CompiledAuthoredBreakpoints):boolean;
+export function buildStateStyles(page:any,device?:string,options?:{authorStatic?:boolean;intensity?:0.5|1;registry?:CompiledAuthoredBreakpoints}):string;
+export function applyStateStyles(root:unknown,page:any,device:string,registry?:CompiledAuthoredBreakpoints):void;

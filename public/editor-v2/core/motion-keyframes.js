@@ -1,3 +1,4 @@
+import {isCompiledAuthoredBreakpointRegistry} from './authored-breakpoint-registry.js';
 import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=L';
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
@@ -142,7 +143,10 @@ function springStops(easing){
 const easingCss = setting => setting.easing==='custom' ? `cubic-bezier(${CURVE_KEYS.map(key=>setting.curve[key]).join(',')})` : Object.hasOwn(SPRING_RATES,setting.easing)?`linear(${springStops(setting.easing).join(',')})`:setting.easing;
 
 const validScrollRange = range => exact(range, ['start','end']) && integer(range.start,0,100) && integer(range.end,0,100) && range.start-range.end>=MOTION_SCROLL_MIN_SPAN;
-const SCOPE_KEYS = ['version', ...DEVICES];
+// Optional trusted authored-registry context. Existing callers omit it,
+// retaining exact three-device behavior. No scope is admitted from raw JSON.
+const scopeIds=registry=>registry===undefined?DEVICES:isCompiledAuthoredBreakpointRegistry(registry)?registry.ids:fail('érvénytelen töréspont-regiszter.');
+const scopeKeys=registry=>['version',...scopeIds(registry)];
 export const neutralMotionFrame = offset => ({ offset, ...Object.fromEntries(MOTION_KEYFRAME_TRACKS.map(track => [track.key, track.neutral])) });
 export function defaultMotionKeyframes() {
   return { trigger: 'on-load', duration: 600, delay: 0, easing: 'ease-out',
@@ -436,114 +440,114 @@ export function editMotionFrameBatch(timeline,indices,operation,value){
   return {timeline:next,indices:resultIndices};
 }
 
-function validateScopes(value) {
+function validateScopes(value,registry) {
   if (!record(value) || !own(value, 'version') ||
-      Reflect.ownKeys(value).some(key => !SCOPE_KEYS.includes(key) || !own(Object.getOwnPropertyDescriptor(value, key), 'value')) || value.version !== 1) fail('ismeretlen verzió vagy eszköz.');
-  if (!DEVICES.some(device => own(value, device))) fail('üres eszközlista.');
-  for (const device of DEVICES) if (own(value, device) && value[device] !== null) validateMotionTimeline(value[device]);
+      Reflect.ownKeys(value).some(key => !scopeKeys(registry).includes(key) || !own(Object.getOwnPropertyDescriptor(value, key), 'value')) || value.version !== 1) fail('ismeretlen verzió vagy eszköz.');
+  if (!scopeIds(registry).some(device => own(value, device))) fail('üres eszközlista.');
+  for (const device of scopeIds(registry)) if (own(value, device) && value[device] !== null) validateMotionTimeline(value[device]);
 }
-export function validateMotionKeyframes(node) {
+export function validateMotionKeyframes(node,registry) {
   if (!node?.metadata || !own(node.metadata, 'motionKeyframes')) return;
   if (node.type === 'root') fail('az oldal gyökere nem animálható.');
-  validateScopes(node.metadata.motionKeyframes);
-  if(DEVICES.some(device=>{const effect=node.metadata.motionKeyframes[device]?.decoration;return effect&&!isDecorationMotionNode(node,effect.kind)}))fail('képi effekt csak képhez vagy ikonhoz, színátmenet és színváltás csak dekoratív üres térhez tartozhat.');
-  if(!isOriginMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.origin))fail('animációs forgáspont csak támogatott vizuális elemhez tartozhat.');
-  if(!isDepthMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.depth))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');
-  if(!isHorizontalMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='horizontal-progress'))fail('vízszintes görgetési idővonal csak támogatott vizuális elemhez tartozhat.');
-  if(!isStickyMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='sticky-release'))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');
-  if(!isClickMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-click'))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
-  if(!isHoverMotionNode(node)&&DEVICES.some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-hover'))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');
+  validateScopes(node.metadata.motionKeyframes,registry);
+  if(scopeIds(registry).some(device=>{const effect=node.metadata.motionKeyframes[device]?.decoration;return effect&&!isDecorationMotionNode(node,effect.kind)}))fail('képi effekt csak képhez vagy ikonhoz, színátmenet és színváltás csak dekoratív üres térhez tartozhat.');
+  if(!isOriginMotionNode(node)&&scopeIds(registry).some(device=>node.metadata.motionKeyframes[device]?.origin))fail('animációs forgáspont csak támogatott vizuális elemhez tartozhat.');
+  if(!isDepthMotionNode(node)&&scopeIds(registry).some(device=>node.metadata.motionKeyframes[device]?.depth))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');
+  if(!isHorizontalMotionNode(node)&&scopeIds(registry).some(device=>node.metadata.motionKeyframes[device]?.trigger==='horizontal-progress'))fail('vízszintes görgetési idővonal csak támogatott vizuális elemhez tartozhat.');
+  if(!isStickyMotionNode(node)&&scopeIds(registry).some(device=>node.metadata.motionKeyframes[device]?.trigger==='sticky-release'))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');
+  if(!isClickMotionNode(node)&&scopeIds(registry).some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-click'))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');
+  if(!isHoverMotionNode(node)&&scopeIds(registry).some(device=>node.metadata.motionKeyframes[device]?.trigger==='on-hover'))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');
 }
 // A single finite, explicit page-local causal chain per device. Keep IDs
 // outside transferable node timelines/presets; complete page copies remap them.
 export const MOTION_CHAIN_LIMITS=Object.freeze({maxNodes:8,maxTotal:8000});
 const chainEffect=timeline=>motionTimelineTracks(timeline).some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
-function validateChainMembers(page,device,ids){
+function validateChainMembers(page,device,ids,registry){
   if(!Array.isArray(ids)||ids.length<2||ids.length>MOTION_CHAIN_LIMITS.maxNodes||
     Reflect.ownKeys(ids).length!==ids.length+1||Array.from({length:ids.length},(_,i)=>String(i)).some(k=>!own(Object.getOwnPropertyDescriptor(ids,k)||{},'value'))||
     new Set(ids).size!==ids.length||page.metadata?.sanciSiteShell===true)fail('Az eseménylánc 2–8 különböző oldalelemhez tartozhat; közös fejléc/lábléc nem láncolható.');
   let total=0;
   ids.forEach((id,index)=>{
     const node=typeof id==='string'&&id.length>0&&id.length<=200&&own(page.nodes||{},id)?page.nodes[id]:null;
-    const timeline=node?.id===id?resolveMotionKeyframes(node,device).timeline:null;
+    const timeline=node?.id===id?resolveMotionKeyframes(node,device,registry).timeline:null;
     if(!timeline||!chainEffect(timeline)||!(timeline.trigger==='on-load'||index===0&&timeline.trigger==='in-view'))
       fail('Az eseménylánc érvénytelen réteget vagy indítást tartalmaz. Először töröld az oldal eseményláncát.');
     total+=timeline.delay+activeDuration(timeline);
   });
   if(total>MOTION_CHAIN_LIMITS.maxTotal)fail('Az eseménylánc legfeljebb 8000 ms lehet.');
 }
-export function validatePageMotionChains(page){
+export function validatePageMotionChains(page,registry){
   const metadata=page?.metadata;
   if(!metadata||!own(metadata,'motionChains'))return;
   const descriptor=Object.getOwnPropertyDescriptor(metadata,'motionChains'),config=descriptor?.value;
-  if(!record(config)||!own(config,'version')||Object.getOwnPropertyDescriptor(config,'version')?.value!==1||!DEVICES.some(device=>own(config,device))||
-    Reflect.ownKeys(config).some(key=>!SCOPE_KEYS.includes(key)||!own(Object.getOwnPropertyDescriptor(config,key)||{},'value')))
+  if(!record(config)||!own(config,'version')||Object.getOwnPropertyDescriptor(config,'version')?.value!==1||!scopeIds(registry).some(device=>own(config,device))||
+    Reflect.ownKeys(config).some(key=>!scopeKeys(registry).includes(key)||!own(Object.getOwnPropertyDescriptor(config,key)||{},'value')))
     fail('érvénytelen eseménylánc-verzió vagy eszköz.');
-  for(const device of DEVICES)if(own(config,device))validateChainMembers(page,device,config[device]);
+  for(const device of scopeIds(registry))if(own(config,device))validateChainMembers(page,device,config[device],registry);
 }
-export function resolvePageMotionChain(page,device='desktop'){
-  if(!DEVICES.includes(device))return {ids:[],valid:false};
-  try{validatePageMotionChains(page);return {ids:clone(page?.metadata?.motionChains?.[device]||[]),valid:true};}
+export function resolvePageMotionChain(page,device='desktop',registry){
+  try{if(!scopeIds(registry).includes(device))return {ids:[],valid:false};validatePageMotionChains(page,registry);return {ids:clone(page?.metadata?.motionChains?.[device]||[]),valid:true};}
   catch{return {ids:[],valid:false};}
 }
-export function patchPageMotionChain(page,device,ids){
-  if(!DEVICES.includes(device))fail('ismeretlen eszköz.');
+export function patchPageMotionChain(page,device,ids,registry){
+  if(!scopeIds(registry).includes(device))fail('ismeretlen eszköz.');
+  if(registry!==undefined)validatePageMotionChains(page,registry);
   const metadata={...(page?.metadata||{})},config=clone(metadata.motionChains||{version:1});
   if(ids===null)delete config[device];else config[device]=clone(ids);
-  if(DEVICES.some(key=>own(config,key)))metadata.motionChains=config;else delete metadata.motionChains;
-  validatePageMotionChains({...page,metadata});
+  if(scopeIds(registry).some(key=>own(config,key)))metadata.motionChains=config;else delete metadata.motionChains;
+  validatePageMotionChains({...page,metadata},registry);
   return metadata;
 }
-export function remapPageMotionChains(page,idMap){
-  validatePageMotionChains(page);
+export function remapPageMotionChains(page,idMap,registry){
+  validatePageMotionChains(page,registry);
   if(!page?.metadata?.motionChains)return undefined;
   const config={version:1};
-  for(const device of DEVICES)if(own(page.metadata.motionChains,device)){
+  for(const device of scopeIds(registry))if(own(page.metadata.motionChains,device)){
     config[device]=page.metadata.motionChains[device].map(id=>idMap.get(id));
     if(config[device].some(id=>typeof id!=='string'||!id))fail('az eseménylánc eleme nem másolható.');
   }
   return config;
 }
-export function validatePageMotionKeyframes(page) {
+export function validatePageMotionKeyframes(page,registry) {
   let active = 0;
   for (const node of Object.values(page?.nodes || {})) {
-    validateMotionKeyframes(node);
+    validateMotionKeyframes(node,registry);
     const scopes = node?.metadata?.motionKeyframes;
-    if (scopes && DEVICES.some(device => own(scopes, device) && scopes[device] != null)) active++;
+    if (scopes && scopeIds(registry).some(device => own(scopes, device) && scopes[device] != null)) active++;
     if (active > MOTION_KEYFRAME_LIMITS.maxNodes) fail(`oldalanként legfeljebb ${MOTION_KEYFRAME_LIMITS.maxNodes} animált elem engedélyezett.`);
   }
-  validatePageMotionChains(page);
+  validatePageMotionChains(page,registry);
 }
 
 // Public/read paths fail closed to a static element when persisted legacy data
 // is invalid; a corrupt narrower override never silently starts wider motion.
-export function resolveMotionKeyframes(node, device = 'desktop') {
+export function resolveMotionKeyframes(node, device = 'desktop',registry) {
   const fallback = { timeline: null, source: null, inherited: false };
   const scopes = node?.metadata && own(node.metadata, 'motionKeyframes') ? node.metadata.motionKeyframes : null;
-  if (!scopes || node?.type === 'root' || !DEVICES.includes(device)) return fallback;
-  try { validateMotionKeyframes(node); } catch { return fallback; }
-  const index = DEVICES.indexOf(device);
-  for (let cursor = index; cursor >= 0; cursor--) {
-    const source = DEVICES[cursor];
-    if (own(scopes, source)) return { timeline: scopes[source], source, inherited: source !== device };
-  }
+  if (!scopes || node?.type === 'root') return fallback;
+  try {
+    if(!scopeIds(registry).includes(device))return fallback;
+    validateMotionKeyframes(node,registry);
+    const cascade=registry===undefined?DEVICES.slice(0,DEVICES.indexOf(device)+1).reverse():registry.cascadeForScope(device);
+    for(const source of cascade)if(own(scopes,source))return {timeline:scopes[source],source,inherited:source!==device};
+  } catch { return fallback; }
   return fallback;
 }
 
 // Preserve unrelated metadata. Undefined means reset current scope; null means
 // explicitly turn custom timeline off, including inherited desktop motion.
-export function patchMotionKeyframes(node, device, value) {
-  if (!DEVICES.includes(device) || node?.type === 'root') fail('nem támogatott elem/eszköz.');
+export function patchMotionKeyframes(node, device, value,registry) {
+  if (!scopeIds(registry).includes(device) || node?.type === 'root') fail('nem támogatott elem/eszköz.');
   if (value !== undefined && value !== null) {validateMotionTimeline(value);if(value.decoration&&!isDecorationMotionNode(node,value.decoration.kind))fail('képi effekt csak képhez vagy ikonhoz, színátmenet és színváltás csak dekoratív üres térhez tartozhat.');if(value.origin&&!isOriginMotionNode(node))fail('animációs forgáspont csak támogatott vizuális elemhez tartozhat.');if(value.depth&&!isDepthMotionNode(node))fail('térbeli billenés csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='horizontal-progress'&&!isHorizontalMotionNode(node))fail('vízszintes görgetési idővonal csak támogatott vizuális elemhez tartozhat.');if(value.trigger==='sticky-release'&&!isStickyMotionNode(node))fail('sticky feloldási idővonal csak a Sticky elemhez tartozhat.');if(value.trigger==='on-click'&&!isClickMotionNode(node))fail('kattintási idővonal csak gombhoz vagy hivatkozáshoz tartozhat.');if(value.trigger==='on-hover'&&!isHoverMotionNode(node))fail('egér föléhúzásához támogatott vizuális elem, gomb vagy hivatkozás szükséges.');}
   const metadata = { ...(node?.metadata || {}) };
   let scopes = { version: 1 };
   if (own(metadata, 'motionKeyframes')) {
-    try { validateScopes(metadata.motionKeyframes); scopes = clone(metadata.motionKeyframes); }
-    catch { /* Explicit repair discards invalid config, not unrelated metadata. */ }
+    try { validateScopes(metadata.motionKeyframes,registry); scopes = clone(metadata.motionKeyframes); }
+    catch(error) { if(registry!==undefined)throw error; /* Preserve legacy explicit repair, not silent custom-scope deletion. */ }
   }
   if (value === undefined) delete scopes[device];
   else scopes[device] = value === null ? null : clone(value);
-  if (DEVICES.some(key => own(scopes, key))) metadata.motionKeyframes = scopes;
+  if (scopeIds(registry).some(key => own(scopes, key))) metadata.motionKeyframes = scopes;
   else delete metadata.motionKeyframes;
   return metadata;
 }
@@ -910,14 +914,15 @@ export function measureHorizontalMotionAnchor(element,doc,win,cache={styles:new 
 // one-shot unless explicitly opted into a bounded viewport replay.
 // Scroll-progress samples paused native effects from one bounded
 // event-driven frame; no continuous timer, CSS/layout writes or retained fill.
-export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
+export function mountPublishedMotionKeyframes(root, page, device = 'desktop',registry,physicalDevice=device) {
+  if(registry!==undefined&&(!scopeIds(registry).includes(device)||!DEVICES.includes(physicalDevice)))return ()=>{};
   if (!root?.isConnected) return () => {};
   const doc = root.ownerDocument;
   const win = doc.defaultView;
   const media = mediaQuery(root);
   const hoverCapability=win?.matchMedia?.('(hover: hover) and (pointer: fine)');
   const active = new Map(), leases=new Map(), pending = new Map(), scrollEntries = new Map(), replayEntries = new Map(), clickEntries=new Map(),hoverEntries=new Map();
-  const chain=resolvePageMotionChain(page,device),chainIds=new Set(chain.ids),chainEntries=new Map();
+  const chain=resolvePageMotionChain(page,device,registry),chainIds=new Set(chain.ids),chainEntries=new Map();
   let observer = null, resizeObserver = null, scrollFrame = null;
   let disposed = false, suspended = false;
   const releaseEffect=animation=>{const release=leases.get(animation);leases.delete(animation);release?.()};
@@ -946,9 +951,9 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   const start = (element, timeline,{allowFocus=false}={}) => {
     pending.delete(element); if(!replayEntries.has(element))observer?.unobserve(element);
     if (!runnable() || !root.contains(element) || (!allowFocus&&element.contains(doc.activeElement)) || !element.isConnected || element.closest('[hidden]') || (chainIds.has(element.dataset.nodeId)&&!chainVisible(element)) || active.has(element)) return false;
-    const release=reserveMotionSlot(doc,device);if(!release)return false;
+    const release=reserveMotionSlot(doc,physicalDevice);if(!release)return false;
     let animation;
-    try{animation=playMotionKeyframes(element,timeline,device)}catch{release();return false}
+    try{animation=playMotionKeyframes(element,timeline,physicalDevice)}catch{release();return false}
     if(!animation){release();return false}
     leases.set(animation,release);
     active.set(element,animation);
@@ -982,7 +987,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
       if(progress===null||progress>=1){cancelScroll(entry);continue;}
       try{
         if(!entry.animation){
-          const release=reserveMotionSlot(doc,device);if(!release)continue;
+          const release=reserveMotionSlot(doc,physicalDevice);if(!release)continue;
           let animation;try{animation=playMotionKeyframes(element,entry.timeline)}catch{release();entry.failed=true;continue}
           if(!animation){release();entry.failed=true;continue;}
           leases.set(animation,release);
@@ -1057,7 +1062,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   for (const element of root.querySelectorAll('.visual-editor-node[data-node-id], .creator-node[data-node-id]')) {
     const id = element.dataset.nodeId;
     const node = own(page?.nodes || {}, id) ? page.nodes[id] : null;
-    const { timeline } = resolveMotionKeyframes(node, device);
+    const { timeline } = resolveMotionKeyframes(node, device,registry);
     if (!timeline || ++count > MOTION_KEYFRAME_LIMITS.maxNodes) continue;
     // Marker may also be emitted at initial HTML render, preventing the
     // legacy CSS preset and custom animation from playing simultaneously.

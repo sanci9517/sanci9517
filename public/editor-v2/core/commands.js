@@ -1,3 +1,8 @@
+import {previewAuthoredBreakpointMigration} from './authored-breakpoint-migration.js';
+import {compileAuthoredBreakpointRegistry} from './authored-breakpoint-registry.js';
+import {resolveNodeStyle,safeCssText} from './canvas-engine.js?authored-breakpoints=v1';
+import {getNodeVisibilityState} from './visibility.js?authored-breakpoints=v1';
+import {bindAuthoredViewport} from './authored-breakpoint-viewport.js';
 import {normalizeContainerResponsive,patchContainerResponsive} from './container-responsive.js?v=20261222-res013-font-registry-v2&yts=L';
 import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-res013-font-registry-v2&yts=L';
 /*
@@ -8,10 +13,10 @@ import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-
  */
 
 import {isServiceFormNode,introducesServiceFormChildren,SERVICE_FORM_CHILD_MESSAGE} from './service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=L';
-import {replacePageMediaReferences} from './media-reference-replacement.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {replacePageMediaReferences} from './media-reference-replacement.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
-import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT,authoredRegistryForState,canAuthorBreakpoints } from './state.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261222-res013-font-registry-v2';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js?v=20261222-res013-font-registry-v2&yts=L';
@@ -20,22 +25,22 @@ import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeStatePatch} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS, isLayoutPropertyRelevant } from './layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
+import {normalizeStatePatch} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS, isLayoutPropertyRelevant } from './layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js?authored-breakpoints=v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {listProperties,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {listProperties,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1';
 import {normalizeOpenGraphMetadata} from './seo-metadata.js?v=20261215-editor-page-seo-v1';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L';
-import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261217-clipboard-tenant-fence-v1';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {patchMotionKeyframes,patchPageMotionChain,resolvePageMotionChain} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261217-clipboard-tenant-fence-v1&authored-breakpoints=v1';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1';
+import {patchMotionKeyframes,patchPageMotionChain,resolvePageMotionChain} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
 import {planHierarchyPlacement} from './layer-drop.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {detachPageAnchorReferences} from './page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
@@ -65,23 +70,23 @@ function validatedStylePatch(node,patch){
   }));
 }
 
-function assertLayoutContextPatch(node,parent,device,patch){
+function assertLayoutContextPatch(node,parent,device,patch,registry){
   const candidateNode={...node,responsive:{...node.responsive,[device]:{...(node.responsive?.[device]??{}),...patch}}};
   const properties=new Map(listProperties({nodeType:node.type}).filter(item=>item.responsive).map(item=>[item.key,item]));
   for(const [key,value] of Object.entries(patch)){
     if(value===undefined||value===null||value==='')continue;
     const property=properties.get(key);
-    if(property?.layoutContext&&!isLayoutPropertyRelevant(property,candidateNode,parent,device))throw new Error('Ez az elrendezési beállítás ezen a nézeten nem alkalmazható.');
+    if(property?.layoutContext&&!isLayoutPropertyRelevant(property,candidateNode,parent,device,registry))throw new Error('Ez az elrendezési beállítás ezen a nézeten nem alkalmazható.');
   }
 }
 
-function assertBaseStyleLayoutContext(node,parent,patch){
+function assertBaseStyleLayoutContext(node,parent,patch,registry){
   const candidateNode={...node,style:{...node.style,...patch}};
   const properties=new Map(listProperties({nodeType:node.type}).filter(item=>item.responsive).map(item=>[item.key,item]));
   for(const [key,value] of Object.entries(patch)){
     if(value===undefined||value===null||value==='')continue;
     const property=properties.get(key);
-    if(property?.layoutContext&&!['desktop','tablet','mobile'].some(device=>isLayoutPropertyRelevant(property,candidateNode,parent,device)))throw new Error('Ez az elrendezési beállítás egyik nézeten sem alkalmazható.');
+    if(property?.layoutContext&&!(registry?.ids??['desktop','tablet','mobile']).some(device=>isLayoutPropertyRelevant(property,candidateNode,parent,device,registry)))throw new Error('Ez az elrendezési beállítás egyik nézeten sem alkalmazható.');
   }
 }
 
@@ -187,7 +192,7 @@ function commit(state, action, mutate) {
   const persistenceBefore = structuredClone(state.persistence);
   try {
     mutate(state);
-    assertValidEditorDocument(state.document);
+    assertValidEditorDocument(state.document,{registry:authoredRegistryForState(state)});
     if(introducesServiceFormChildren(before,state.document))throw new Error(SERVICE_FORM_CHILD_MESSAGE);
     record(state, before, action, selectionBefore, state.runtime.coalescing);
     return state;
@@ -204,7 +209,7 @@ function moveHistory(state,undo) {
   if(document.siteId!==state.document.siteId||document.activePageId!==state.document.activePageId)throw new Error('History snapshot belongs to a different site or page');
   // Historical snapshots may be pre-existing repairable drafts; allow the
   // same recovery exceptions as loadPage, but never invalid tree structure.
-  assertValidEditorDocument(document,{allowInvalidAuthoredContent:true,allowInvalidPageInteractions:true});
+  assertValidEditorDocument(document,{allowInvalidAuthoredContent:true,allowInvalidPageInteractions:true,registry:authoredRegistryForState(state,document)});
   const selection=undo?entry.selectionBefore:entry.selectionAfter;
   state.document=document;
   setSelection(state,selection?.ids??state.selection.ids,selection?.primaryId??state.selection.primaryId);
@@ -337,7 +342,35 @@ function bumpRevision(document) {
   if (page) page.revision = (page.revision ?? 0) + 1;
 }
 
+const breakpointReviews=new WeakMap();
+function geometryComparison(before,after){
+ const current=compileAuthoredBreakpointRegistry(before.settings?.authoredBreakpoints),next=compileAuthoredBreakpointRegistry(after.settings?.authoredBreakpoints);
+ const samples=new Set([390,768,1440]);for(const registry of [current,next])for(const row of registry.registry.scopes)if(row.maxWidth!==null)for(const delta of [-1,0,1])samples.add(row.maxWidth+delta);
+ const signature=value=>JSON.stringify(Object.entries(value).sort(([a],[b])=>a.localeCompare(b)));
+ return [...samples].sort((a,b)=>a-b).map(width=>{const beforeScope=current.scopeForWidth(width),afterScope=next.scopeForWidth(width);let styleChanged=0,visibilityChanged=0;
+  for(const id of Object.keys(before.nodes)){if(signature(resolveNodeStyle(before.nodes[id],beforeScope,current))!==signature(resolveNodeStyle(after.nodes[id],afterScope,next)))styleChanged++;if(getNodeVisibilityState(before,id,beforeScope,current).effectiveVisible!==getNodeVisibilityState(after,id,afterScope,next).effectiveVisible)visibilityChanged++;}
+  return Object.freeze({width,beforeScope,afterScope,styleChanged,visibilityChanged});
+ });
+}
+/** Local review capability. The full before bytes stay private, not in command
+ * history, and any subsequent edit, stale page, or reuse invalidates it. The
+ * count preview is model-derived, not a measured browser layout; the UI must
+ * show that distinction. No mutation until the explicit apply command. */
+export function previewBreakpointCommand(state,nextRegistry,remap={}){
+ if(!canAuthorBreakpoints(state))throw Error('A szerkesztett töréspont parancs nincs engedélyezve.');const document=state.document,page=requirePage(state);
+ requireNode(state,page.rootId);const binding={siteId:document.siteId,pageId:page.id,expectedDocumentRevision:document.revision,expectedPageRevision:page.revision};const before=JSON.stringify(document),migration=previewAuthoredBreakpointMigration(document,binding,nextRegistry,remap),candidate=migration.document.pages[page.id];
+ const review=Object.freeze({pageId:page.id,documentRevision:document.revision,pageRevision:page.revision,registry:Object.freeze(compileAuthoredBreakpointRegistry(candidate.settings.authoredBreakpoints).registry),movedReferences:migration.movedReferences,samples:Object.freeze(geometryComparison(page,candidate))});
+ breakpointReviews.set(review,{state,before,candidate:migration.document});return review;
+}
+const previewGeometryKeys=new Set(['display','position','width','minWidth','maxWidth','height','minHeight','maxHeight','left','top','right','bottom','margin','marginTop','marginRight','marginBottom','marginLeft','padding','paddingTop','paddingRight','paddingBottom','paddingLeft','gap','rowGap','columnGap','flexDirection','flexWrap','flexGrow','flexShrink','flexBasis','alignItems','alignContent','alignSelf','justifyContent','justifyItems','justifySelf','gridTemplateRows','gridTemplateColumns','gridColumn','gridRow','gridAutoFlow','gridAutoRows','gridAutoColumns','order','fontSize','fontWeight','lineHeight','letterSpacing','textAlign','whiteSpace','overflow','overflowWrap','borderWidth','borderStyle','borderRadius','color','backgroundColor','opacity','visibility','boxSizing']);
+const inertValue=value=>typeof value==='number'&&Number.isFinite(value)?String(value):typeof value==='string'&&value.length<=512&&!/[;{}<>\\]/.test(value)&&!/(?:url|image-set|expression|var)\s*\(/i.test(value)?safeCssText(value):'';
+function geometryLayout(document,width){const page=document.pages[document.activePageId],registry=compileAuthoredBreakpointRegistry(page.settings?.authoredBreakpoints),scope=registry.scopeForWidth(width);const view=id=>{const node=page.nodes[id];if(!getNodeVisibilityState(page,id,scope,registry).effectiveVisible)return null;const resolved=resolveNodeStyle(node,scope,registry),style={};for(const key of previewGeometryKeys){const value=inertValue(resolved[key]);if(value)style[key]=value;}const plainText=typeof node.props?.text==='string'?node.props.text.slice(0,160):'';return {id,type:String(node.type).slice(0,40),text:plainText,style,children:node.children.map(view).filter(Boolean)};};return {scope,width,root:view(page.rootId)};}
+/** An inert layout-only projection for actual browser width review. Does not
+ * copy links, media IDs, fonts, scripts, form/provider widgets or custom code.
+ * The private review token binds exact source and candidate; no writes. */
+export function breakpointGeometryPreview(review,width){const evidence=breakpointReviews.get(review);if(!evidence||JSON.stringify(evidence.state.document)!==evidence.before||!review.samples.some(sample=>sample.width===width))throw Error('A töréspont áttekintése elavult.');return {before:geometryLayout(evidence.state.document,width),after:geometryLayout(evidence.candidate,width)};}
 export const commands = Object.freeze(Object.assign(Object.create(null),{
+  'page.breakpoints.apply':(state,{review}={})=>{const evidence=breakpointReviews.get(review);if(!evidence||evidence.state!==state||!canAuthorBreakpoints(state)||JSON.stringify(state.document)!==evidence.before)throw Error('A töréspont-változtatás áttekintése elavult vagy hiányzik.');breakpointReviews.delete(review);return commit(state,{type:'page.breakpoints.apply',payload:{registry:structuredClone(review.registry),movedReferences:review.movedReferences}},draft=>{requireNode(draft,requirePage(draft).rootId);draft.document=cloneDocument(evidence.candidate);bumpRevision(draft.document);});},
   'container.responsive.batch':(state,{nodeIds,patch}={})=>commit(state,{type:'container.responsive.batch',payload:{nodeIds:structuredClone(nodeIds),patch:structuredClone(patch)}},draft=>{
     if(!Array.isArray(nodeIds)||nodeIds.length<1||nodeIds.length>500||nodeIds.some(id=>typeof id!=='string')||new Set(nodeIds).size!==nodeIds.length)throw new Error('Érvénytelen konténer-kijelölés.');
     const updates=nodeIds.map(id=>{const {node}=requireNode(draft,id);return {node,next:patchContainerResponsive(node,patch)}});
@@ -350,24 +383,24 @@ export const commands = Object.freeze(Object.assign(Object.create(null),{
   'media.references.replace':(state,payload)=>commit(state,{type:'media.references.replace',payload:structuredClone(payload)},draft=>{replacePageMediaReferences(draft.document,payload);bumpRevision(draft.document)}),
   'page.motion-chain.set':(state,{device,ids}={})=>commit(state,{type:'page.motion-chain.set',payload:{device,ids:structuredClone(ids)}},draft=>{
     const page=requirePage(draft);requireNode(draft,page.rootId);
-    const previous=resolvePageMotionChain(page,device);
+    const registry=authoredRegistryForState(draft),previous=resolvePageMotionChain(page,device,registry);
     if(!previous.valid)throw new Error('Az eseménylánc sérült; állíts vissza egy érvényes revíziót.');
-    const next=patchPageMotionChain(page,device,ids);
+    const next=patchPageMotionChain(page,device,ids,registry);
     for(const id of new Set([...previous.ids,...(ids||[])]))requireNode(draft,id);
     if(JSON.stringify(next)===JSON.stringify(page.metadata))return;
     page.metadata=next;bumpRevision(draft.document);
   }),
-  'motion.keyframes.set':(state,{nodeId,device,value}={})=>commit(state,{type:'motion.keyframes.set',payload:{nodeId,device,value:structuredClone(value)}},draft=>{const {node}=requireNode(draft,nodeId);const metadata=patchMotionKeyframes(node,device,value);if(JSON.stringify(metadata)===JSON.stringify(node.metadata))return;node.metadata=metadata;bumpRevision(draft.document)}),
-  'states.set':(state,{nodeId,state:mode,device,patch}={})=>commit(state,{type:'states.set',payload:{nodeId,state:mode,device,patch:structuredClone(patch)}},draft=>{const {node}=requireNode(draft,nodeId);node.states=normalizeStatePatch(node,mode,device,patch);node.metadata={...node.metadata,stateVersion:1};bumpRevision(draft.document)}),
+  'motion.keyframes.set':(state,{nodeId,device,value}={})=>commit(state,{type:'motion.keyframes.set',payload:{nodeId,device,value:structuredClone(value)}},draft=>{const {node}=requireNode(draft,nodeId);const metadata=patchMotionKeyframes(node,device,value,authoredRegistryForState(draft));if(JSON.stringify(metadata)===JSON.stringify(node.metadata))return;node.metadata=metadata;bumpRevision(draft.document)}),
+  'states.set':(state,{nodeId,state:mode,device,patch}={})=>commit(state,{type:'states.set',payload:{nodeId,state:mode,device,patch:structuredClone(patch)}},draft=>{const {node}=requireNode(draft,nodeId);node.states=normalizeStatePatch(node,mode,device,patch,authoredRegistryForState(draft));node.metadata={...node.metadata,stateVersion:1};bumpRevision(draft.document)}),
   'content.properties.set':(state,{nodeId,patch}={})=>commit(state,{type:'content.properties.set',payload:{nodeId,patch:structuredClone(patch)}},draft=>{const {node}=requireNode(draft,nodeId);node.props=normalizeAuthoredElementContent(node,patch);node.metadata={...node.metadata,contentVersion:1};bumpRevision(draft.document)}),
   'accessibility.set':(state,{nodeId,patch}={})=>commit(state,{type:'accessibility.set',payload:{nodeId,patch:structuredClone(patch)}},draft=>{const {page,node}=requireNode(draft,nodeId);node.accessibility=normalizeAccessibility(node,patch,page.nodes);node.metadata={...node.metadata,a11yVersion:1};bumpRevision(draft.document)}),
   'root.appearance.enable':(state,{nodeId}={})=>commit(state,{type:'root.appearance.enable',payload:{nodeId}},draft=>{const {node}=requireNode(draft,nodeId);if(node.type!=='root')throw new Error('Csak az oldal gyökerén használható.');node.metadata={...node.metadata,editorRootVersion:1};bumpRevision(draft.document)}),
   'layout.preset.apply': (state, {nodeId,presetId}={}) => commit(state,{type:'layout.preset.apply',payload:{nodeId,presetId}},draft=>{
-    const {node}=requireNode(draft,nodeId);Object.assign(node,layoutPresetPatch(node,presetId));bumpRevision(draft.document);
+    const {node}=requireNode(draft,nodeId);Object.assign(node,layoutPresetPatch(node,presetId,authoredRegistryForState(draft)));bumpRevision(draft.document);
   }),
   'layout.children.auto': (state, {nodeId,device}={}) => commit(state,{type:'layout.children.auto',payload:{nodeId,device}},draft=>{
     const {node}=requireNode(draft,nodeId);
-    if(!['desktop','tablet','mobile'].includes(device)||!['flex','grid'].includes(layoutMode(node,device)))throw new Error('Válassz Flex vagy Grid tárolót és érvényes nézetet.');
+    const registry=authoredRegistryForState(draft);if(!(registry?.ids??['desktop','tablet','mobile']).includes(device)||!['flex','grid'].includes(layoutMode(node,device,registry)))throw new Error('Válassz Flex vagy Grid tárolót és érvényes nézetet.');
     for(const id of node.children){const {node:child}=requireNode(draft,id);child.responsive={...child.responsive,[device]:{...child.responsive?.[device],...CHILD_LAYOUT_DEFAULTS}}}
     bumpRevision(draft.document);
   }),
@@ -395,7 +428,7 @@ export const commands = Object.freeze(Object.assign(Object.create(null),{
   }),
   'block.insert-library': (state,{entry,mode='copy',parentId,index}={}) => commit(state,{type:'block.insert-library',payload:{mode,parentId,index}},draft=>{
     if(!['copy','linked'].includes(mode))throw new Error('Ismeretlen komponensbeszúrási mód.');
-    const page=requirePage(draft),resolved=validateLibraryEntry(entry,draft.document.siteId);
+    const page=requirePage(draft),resolved=validateLibraryEntry(entry,draft.document.siteId,authoredRegistryForState(draft));
     if(mode==='linked'){
       let ancestor=getNode(page,parentId??page.rootId);
       while(ancestor){
@@ -411,7 +444,7 @@ export const commands = Object.freeze(Object.assign(Object.create(null),{
     const {page,node}=requireNode(draft,nodeId);
     const status=getLibraryInstanceState(draft.document,nodeId);
     if(!status.linked||(!status.canRefresh&&!status.canMerge))throw new Error(status.reason||'Csak ellenőrzött, kapcsolt példány frissíthető.');
-    const resolved=validateLibraryEntry(entry,draft.document.siteId);
+    const resolved=validateLibraryEntry(entry,draft.document.siteId,authoredRegistryForState(draft));
     if(resolved.id!==status.libraryId||resolved.revision<=status.revision)throw new Error('A példányhoz tartozó újabb komponensverzió szükséges.');
     const comparison=compareLibraryInstance(draft.document,nodeId,resolved,baseEntry,expectedSource?.conflictResolutions);
     if(!comparison.canRefresh)throw new Error(comparison.reason||'A példány nem frissíthető.');
@@ -426,7 +459,7 @@ export const commands = Object.freeze(Object.assign(Object.create(null),{
   }),
   'block.refresh-library-batch': (state,{nodeIds,entry,confirm=false,expected}={}) => commit(state,{type:'block.refresh-library-batch',payload:{nodeIds}},draft=>{
     if(confirm!==true)throw new Error('A csoportos példányfrissítéshez külön megerősítés szükséges.');
-    const resolved=validateLibraryEntry(entry,draft.document.siteId);
+    const resolved=validateLibraryEntry(entry,draft.document.siteId,authoredRegistryForState(draft));
     if(!Array.isArray(nodeIds)||nodeIds.length!==draft.selection.ids.length||!nodeIds.every((id,index)=>id===draft.selection.ids[index]))throw new Error('A kijelölés időközben változott. Hasonlítsd össze újra.');
     assertLibraryInstanceBatchExpectation(draft.document,nodeIds,resolved,expected);
     const page=requirePage(draft),primary=draft.selection.primaryId;
@@ -440,7 +473,7 @@ export const commands = Object.freeze(Object.assign(Object.create(null),{
     if(!comparison.canSwitch)throw new Error(comparison.reason||'Csak változatlan, kapcsolt példány váltható másik komponensre.');
     if(draft.selection.primaryId!==nodeId)throw new Error('A kijelölés időközben megváltozott.');
     assertLibraryInstanceReplacementExpectation(comparison,expectedSource);
-    const resolved=validateLibraryEntry(entry,draft.document.siteId);
+    const resolved=validateLibraryEntry(entry,draft.document.siteId,authoredRegistryForState(draft));
     replaceLibraryInstance(draft,page,node,resolved);
   }),
   'block.detach-library-batch': (state,{nodeIds,confirm=false}={}) => commit(state,{type:'block.detach-library-batch',payload:{nodeIds}},draft=>{
@@ -477,9 +510,9 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   'element.update': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'element.update',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!patch||typeof patch!=='object'||Array.isArray(patch)||['__proto__','prototype','constructor'].some(key=>Object.hasOwn(patch,key)))throw new Error('Invalid element patch');const safePatch={...patch};delete safePatch.id;delete safePatch.parentId;delete safePatch.children;Object.assign(node,structuredClone(safePatch));if('style' in safePatch || 'responsive' in safePatch)markRootAppearance(page,node);bumpRevision(draft.document)}),
   'element.content.set': (state, { nodeId, content = '' } = {}) => commit(state,{type:'element.content.set',payload:{nodeId,content:String(content)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type==='richtext')throw new Error('Use richtext.content.set for Rich Text');const value=String(content);const textTypes=new Set(['heading','text','button','link']);node.props={...node.props,...(textTypes.has(node.type)?{text:value,content:value}:{content:value})};bumpRevision(draft.document)}),
   'richtext.content.set': (state, { nodeId, document } = {}) => commit(state,{type:'richtext.content.set',payload:{nodeId,document:structuredClone(document)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type!=='richtext')throw new Error('richtext.content.set requires a Rich Text node');node.props={...node.props,richText:normalizeRichText(document)};bumpRevision(draft.document)}),
-  'style.set': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'style.set',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const validated=validatedStylePatch(node,patch),parent=node.parentId?getNode(page,node.parentId):null;assertBaseStyleLayoutContext(node,parent,validated);trackInspectorStylePatch(node,'style',validated);node.style={...node.style,...structuredClone(validated)};for(const [key,value] of Object.entries(validated))if(STRICT_DESIGN_STYLE_KEYS.includes(key)&&(value===undefined||value===null||value===''))delete node.style[key];markRootAppearance(page,node);bumpRevision(draft.document)}),
+  'style.set': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'style.set',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const validated=validatedStylePatch(node,patch),parent=node.parentId?getNode(page,node.parentId):null;const registry=authoredRegistryForState(draft);assertBaseStyleLayoutContext(node,parent,validated,registry);trackInspectorStylePatch(node,'style',validated,registry);node.style={...node.style,...structuredClone(validated)};for(const [key,value] of Object.entries(validated))if(STRICT_DESIGN_STYLE_KEYS.includes(key)&&(value===undefined||value===null||value===''))delete node.style[key];markRootAppearance(page,node);bumpRevision(draft.document)}),
   'style.snapshot.apply': (state, { nodeId, snapshot } = {}) => commit(state,{type:'style.snapshot.apply',payload:{nodeId,snapshot:structuredClone(snapshot)}},(draft)=>{
-    const {page,node}=requireNode(draft,nodeId),next=applyStyleSnapshot(node,snapshot);
+    const {page,node}=requireNode(draft,nodeId),registry=authoredRegistryForState(draft),next=applyStyleSnapshot(node,snapshot,registry?{siteId:draft.document.siteId,registry}:undefined);
     // Reconcile Inspector markers for exactly the appearance fields replaced
     // by this command. A missing value resets its marker; copying a valid typed
     // field records the marker. Unmarked readable legacy CSS stays readable.
@@ -494,13 +527,13 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
           catch{patch[key]=undefined}
         }
       }
-      trackInspectorStylePatch(node,scope,patch);
+      trackInspectorStylePatch(node,scope,patch,registry);
     }
     node.style=next.style;node.responsive=next.responsive;markRootAppearance(page,node);bumpRevision(draft.document)
   }),
   'schedule.config.set': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'schedule.config.set',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type!=='schedule')throw new Error('schedule.config.set requires a Schedule node');const current=normalizeScheduleConfig(node.props?.schedule);node.props={...node.props,schedule:normalizeScheduleConfig({...current,...structuredClone(patch)})};bumpRevision(draft.document)}),
-  'responsive.set': (state, { nodeId, device = 'desktop', patch = {} } = {}) => commit(state,{type:'responsive.set',payload:{nodeId,device,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!['desktop','tablet','mobile'].includes(device))throw new Error(`Invalid responsive device: ${device}`);const validated=validatedStylePatch(node,patch),parent=node.parentId?getNode(page,node.parentId):null;assertLayoutContextPatch(node,parent,device,validated);const entries=Object.entries(validated);trackInspectorStylePatch(node,device,validated);const next={...(node.responsive[device]??{})};for(const [key,value] of entries){if(value===undefined||value===null||value==='')delete next[key];else next[key]=structuredClone(value)}node.responsive[device]=next;markRootAppearance(page,node);bumpRevision(draft.document)}),
-  'element.visibility.set': (state, { nodeId, device = 'desktop', visible = true } = {}) => commit(state,{type:'element.visibility.set',payload:{nodeId,device,visible}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!VISIBILITY_DEVICES.includes(device))throw new Error(`Invalid responsive device: ${device}`);if(node.id===page.rootId)throw new Error('Root visibility is not editable');node.visibility={...normalizeVisibility(node.visibility),[device]:Boolean(visible)};bumpRevision(draft.document)}),
+  'responsive.set': (state, { nodeId, device = 'desktop', patch = {} } = {}) => commit(state,{type:'responsive.set',payload:{nodeId,device,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const registry=authoredRegistryForState(draft);if(!(registry?.ids??['desktop','tablet','mobile']).includes(device))throw new Error(`Invalid responsive device: ${device}`);const validated=validatedStylePatch(node,patch),parent=node.parentId?getNode(page,node.parentId):null;assertLayoutContextPatch(node,parent,device,validated,registry);const entries=Object.entries(validated);trackInspectorStylePatch(node,device,validated,registry);const next={...(node.responsive[device]??{})};for(const [key,value] of entries){if(value===undefined||value===null||value==='')delete next[key];else next[key]=structuredClone(value)}node.responsive[device]=next;markRootAppearance(page,node);bumpRevision(draft.document)}),
+  'element.visibility.set': (state, { nodeId, device = 'desktop', visible = true } = {}) => commit(state,{type:'element.visibility.set',payload:{nodeId,device,visible}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const registry=authoredRegistryForState(draft);if(!(registry?.ids??VISIBILITY_DEVICES).includes(device))throw new Error(`Invalid responsive device: ${device}`);if(node.id===page.rootId)throw new Error('Root visibility is not editable');node.visibility={...normalizeVisibility(node.visibility,registry),[device]:Boolean(visible)};bumpRevision(draft.document)}),
   'element.lock.set': (state, { nodeId, locked = true } = {}) => commit(state,{type:'element.lock.set',payload:{nodeId,locked}},(draft)=>{const {node}=requireNode(draft,nodeId,{allowLocked:true});node.locked=Boolean(locked);bumpRevision(draft.document)}),
   'element.duplicate': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'element.duplicate',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);if(node.id===page.rootId)throw new Error('Root cannot be duplicated');requireUnlockedSubtree(page,nodeId);const sourceIds=[...collectDescendants(page,nodeId)];const idMap=new Map(sourceIds.map((id)=>[id,createNode('custom').id]));const newRootId=idMap.get(nodeId);const targetParent=getNode(page,parentId??node.parentId??page.rootId);if(!targetParent||!canContain(targetParent,node.type))throw new Error('Invalid duplicate target');if(targetParent.locked)throw new Error(`Cannot duplicate into locked node: ${targetParent.id}`);requireUnlockedAncestors(page,targetParent);for(const sourceId of sourceIds){const source=page.nodes[sourceId];const copy=structuredClone(source);if(isLinkedComponentInstance(copy))copy.component=null;copy.id=idMap.get(sourceId);copy.parentId=sourceId===nodeId?targetParent.id:idMap.get(source.parentId);copy.children=source.children.map((childId)=>idMap.get(childId));copy.name=`${source.name} másolat`;page.nodes[copy.id]=copy}const copies=[...idMap.values()].map(id=>page.nodes[id]);remapInternalPageActionTargets(copies,idMap);remapDuplicateAnchors(copies,page.nodes);insertChild(targetParent,newRootId,index);setSelection(draft,[newRootId],newRootId);bumpRevision(draft.document)}),
   // Duplicate every independent selected subtree in its own parent, preserving
@@ -508,7 +541,7 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   // Unlike repeated element.duplicate calls this is a single history entry.
   'element.duplicate-selection': (state, { nodeIds = state.selection.ids } = {}) => commit(state,{type:'element.duplicate-selection',payload:{nodeIds:[...nodeIds]}},(draft)=>{
     const page=requirePage(draft);
-    const clipboard=createNodeClipboard(page,nodeIds,{siteId:draft.document.siteId});
+    const registry=authoredRegistryForState(draft),authoredContext=registry?bindAuthoredViewport(draft.document,{siteId:draft.document.siteId,pageId:page.id,expectedDocumentRevision:draft.document.revision,expectedPageRevision:page.revision}):undefined;const clipboard=createNodeClipboard(page,nodeIds,{siteId:draft.document.siteId,authoredContext});
     const {rootIds,nodes}=clipboard,sourceIds=Object.keys(nodes),rootSet=new Set(rootIds);
     for(const id of rootIds){
       const original=nodes[id],parent=requireUnlockedParent(page,original.parentId,'duplicate');
@@ -542,7 +575,7 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   }),
   'element.paste': (state, { clipboard, parentId, index } = {}) => commit(state,{type:'element.paste',payload:{pageId:clipboard?.pageId,rootIds:[...(clipboard?.rootIds??[])]}},(draft)=>{
     const page=requirePage(draft);
-    if(!isNodeClipboardForPage(clipboard,page.id,draft.document.siteId))throw new Error('Az elemvágólap csak ugyanazon webhely oldalain használható.');
+    const registry=authoredRegistryForState(draft),authoredContext=registry?bindAuthoredViewport(draft.document,{siteId:draft.document.siteId,pageId:page.id,expectedDocumentRevision:draft.document.revision,expectedPageRevision:page.revision}):undefined;if(!isNodeClipboardForPage(clipboard,page.id,draft.document.siteId,authoredContext))throw new Error('Az elemvágólap csak ugyanazon webhely oldalain használható.');
     const roots=[...new Set(clipboard.rootIds)];
     if(roots.length!==clipboard.rootIds.length)throw new Error('Az elemvágólap ismétlődő gyökereket tartalmaz.');
     const source=clipboard.nodes,sourceIds=Object.keys(source),reachable=new Set(),visiting=new Set();
@@ -618,7 +651,7 @@ export function commitTransaction(state){
   const transaction=state.history.transaction;if(!transaction)throw new Error('No active history transaction');
   if(transaction.actions.length){
     // Build the complete history entry before changing either stack.
-    assertValidEditorDocument(state.document);
+    assertValidEditorDocument(state.document,{registry:authoredRegistryForState(state)});
     const entry=makeHistoryEntry(state,transaction.before,{type:'transaction',label:transaction.label,actions:transaction.actions},transaction.selectionBefore);
     pushHistory(state,entry);
   }
@@ -634,6 +667,7 @@ function dispatch(state,action,coalescing){
   try{
     if(!action||typeof action!=='object'||![Object.prototype,null].includes(Object.getPrototypeOf(action))||!Object.hasOwn(action,'type')||typeof action.type!=='string')throw new Error('Invalid command');
     if(!Object.hasOwn(commands,action.type))throw new Error(`Unknown command: ${action.type}`);
+    if(state?.persistence?.authoredFrozen===true&&!['selection.set','selection.clear'].includes(action.type))throw new Error('A szerkesztett töréspontos oldal átmenetileg csak olvasható.');
     const payload=(Object.hasOwn(action,'payload')?action.payload:null)??{};
     if(typeof payload!=='object'||Array.isArray(payload)||![Object.prototype,null].includes(Object.getPrototypeOf(payload)))throw new Error('Invalid command payload');
     if(state.runtime.activeCommand)throw new Error('A command is already active');

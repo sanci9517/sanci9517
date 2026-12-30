@@ -1,13 +1,14 @@
-import {remapPageMotionChains} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+import {bindAuthoredViewport} from './authored-breakpoint-viewport.js';
+import {remapPageMotionChains} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
 import {sanciRouteForTemplate,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {SANCI_SITE_SHELL_TEMPLATE,instantiateSanciSiteShell} from './sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {SANCI_SITE_SHELL_TEMPLATE,instantiateSanciSiteShell} from './sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
-import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L&neutral-brand=v1';
 
-import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import { instantiateEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import { isLinkedComponentInstance } from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import { instantiateEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import { isLinkedComponentInstance } from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1';
 
 // Shared starter examples must not claim the canonical creator's identity.
 const scopedTemplateText = text => text==='SANCI9517 · STREAMER & CREATOR' ? 'SAJÁT MÁRKA · STREAMER & CREATOR' : text; // also handles a cached older shared catalog
@@ -166,8 +167,8 @@ function instantiateIndependentDraft(source,{id,title,slug,siteId,description,te
       !source.pages || Object.keys(source.pages).length !== 1 || !source.pages[source.activePageId]) {
     throw new Error('A sablon tartalma hiányos vagy érvénytelen.');
   }
-  assertValidEditorDocument(source);
-  const original = source.pages[source.activePageId];
+  const original = source.pages[source.activePageId],registry=Object.hasOwn(original.settings??{},'authoredBreakpoints')?bindAuthoredViewport(source,{siteId,pageId:original.id,expectedDocumentRevision:source.revision,expectedPageRevision:original.revision}).registry:undefined;
+  assertValidEditorDocument(source,{registry});
   const nodeIds = new Map(Object.keys(original.nodes).map(oldId => [oldId, crypto.randomUUID()]));
   const nodes = {};
   for (const [oldId, node] of Object.entries(original.nodes)) {
@@ -187,10 +188,10 @@ function instantiateIndependentDraft(source,{id,title,slug,siteId,description,te
     settings: { ...structuredClone(original.settings || {}), ...(templateId?{templateId}:{}) },
     metadata: { ...structuredClone(original.metadata || {}), title: cleanTitle,
       description: typeof description === 'string' ? description : '', canonical: '' } };
-  const chains=remapPageMotionChains(original,nodeIds);if(chains)page.metadata.motionChains=chains;
+  const chains=remapPageMotionChains(original,nodeIds,registry);if(chains)page.metadata.motionChains=chains;
   delete page.metadata.sanciPublicRoute;
   delete page.metadata.sanciSiteShell;
   const document = { ...structuredClone(source), siteId, activePageId: pageId, revision: 1, pages: { [pageId]: page } };
-  assertValidEditorDocument(document);
+  assertValidEditorDocument(document,{registry});
   return document;
 }

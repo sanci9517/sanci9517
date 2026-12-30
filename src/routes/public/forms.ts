@@ -1,3 +1,4 @@
+import {readableAuthoredBreakpointContext,authoredPublicFormBinding,hasAuthoredBreakpointData} from '../../core/authored-breakpoint-security.ts';
 import { error, ok } from "../../core/response";
 import { MAX_FORM_SUBMISSION_BYTES, normalizeFormDefinition, normalizeFormSubmission, type FormDefinition } from "../../core/forms-contract";
 import { requestHostSiteBinding, resolvedRequestSite } from "../../core/site-domain";
@@ -73,11 +74,12 @@ async function replayAfterConcurrentSubmissionOrError(
   return error(failureCode, failureStatus);
 }
 
-function safeFormBinding(page: PublishedPage, formId: string): boolean {
+function safeFormBinding(page: PublishedPage, formId: string,siteId:string): boolean {
   try {
     const document = JSON.parse(page.published_content_json || "null");
     const pageModel = document?.pages?.[page.id];
     if (!pageModel || !pageModel.nodes || typeof pageModel.nodes !== "object" || Array.isArray(pageModel.nodes)) return false;
+    const registry=readableAuthoredBreakpointContext(document,page.id,siteId);if(registry)return authoredPublicFormBinding(pageModel,formId,registry);
     return Object.values(pageModel.nodes).some((node: any) =>
       node?.type === "form" && node?.props?.formId === formId && node?.props?.formBindingVersion === 1);
   } catch {
@@ -90,7 +92,12 @@ export async function loadPublishedForm(env: Env, siteId: string, pageId: string
     WHERE id=? AND site_id=? AND is_published=1 AND archived_at IS NULL
       AND EXISTS(SELECT 1 FROM sites s WHERE s.id=pages.site_id AND s.status='active')${scope ? ' AND '+scope.sql : ''} LIMIT 1`)
     .bind(pageId, siteId, ...(scope?.args || [])).first<PublishedPage>();
-  if (!page || !safeFormBinding(page, formId)) return null;
+  if (!page || !safeFormBinding(page, formId,siteId)) return null;
+  // Authored documents bind the exact stored registry to the same immutable
+  // published row. Existing legacy form publication semantics stay unchanged.
+  try{const document=JSON.parse(page.published_content_json||'null');if(hasAuthoredBreakpointData(document,page.id)){
+    const exact=await env.DB.prepare(`SELECT er.version AS version FROM pages p JOIN editor_revisions er ON er.id=p.published_revision_id AND er.page_id=p.id WHERE p.id=? AND p.site_id=? AND p.is_published=1 AND p.archived_at IS NULL AND p.published_revision_id=? AND p.published_content_json=? AND er.document_json=p.published_content_json LIMIT 1`).bind(page.id,siteId,page.published_revision_id,page.published_content_json).first<{version:number}>();if(!exact||exact.version!==document.revision||exact.version!==document.pages?.[page.id]?.revision)return null;
+  }}catch{return null;}
   const form = await env.DB.prepare(`SELECT f.id,f.retention_days,
       r.version,r.definition_json
     FROM forms f JOIN form_revisions r

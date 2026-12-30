@@ -1,3 +1,4 @@
+import {isCompiledAuthoredBreakpointRegistry,compileAuthoredBreakpointRegistry,compareAuthoredBreakpointRegistries} from './authored-breakpoint-registry.js';
 import {normalizeContainerResponsive} from './container-responsive.js?v=20261222-res013-font-registry-v2&yts=L';
 import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-res013-font-registry-v2&yts=L';
 /*
@@ -7,14 +8,14 @@ import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
 import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
-import {assertValidEditorDocument} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1';
+import {assertValidEditorDocument} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {LAYOUT_TYPES,LAYOUT_PRESETS,LAYOUT_VERSION} from './layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {listProperties} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {STYLE_MAP} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {LAYOUT_TYPES,LAYOUT_PRESETS,LAYOUT_VERSION} from './layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {listProperties} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeFormAppearance} from './form-appearance.js?v=20261222-res013-font-registry-v2&checked-choice=v1';
 import {normalizeDividerStyle} from './decorative-elements.js?v=20261222-res013-font-registry-v2&yts=L';
@@ -23,9 +24,9 @@ import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
 import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
-import {validateMotionKeyframes,remapPageMotionChains} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
-import {STATE_IDS} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {validateMotionKeyframes,remapPageMotionChains} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
+import {STATE_IDS} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
@@ -137,10 +138,10 @@ function validateStyle(style){
 const nodeKeys=['id','type','name','parentId','children','props','style','responsive','states','visibility','locked','component','dataBindings','interactions','accessibility','metadata'];
 const versionKeys=['contentVersion','detachedBlockVersion','a11yVersion','stateVersion','templateVersion','basicContentVersion','editorContentVersion','decorativeVersion','spacerVersion','cardContentVersion','countdownVersion','socialLinksVersion','embedContentVersion'];
 const allowedMetadata=[...versionKeys,'blockKind','blockTemplateId','inspectorStyleContract','motionKeyframes','layoutVersion','layoutPresetId','containerResponsive'];
-function validateMetadata(node,{pageRoot=false}={}){
+function validateMetadata(node,{pageRoot=false,registry}={}){
   keys(node.metadata,pageRoot?[...allowedMetadata,'editorRootVersion']:allowedMetadata,'metadata');
   if(pageRoot&&node.metadata.editorRootVersion!==undefined&&node.metadata.editorRootVersion!==1)fail('Ismeretlen oldalgyökér-verzió.');
-  validateMotionKeyframes(node);normalizeContainerResponsive(node.metadata?.containerResponsive,node);
+  validateMotionKeyframes(node,registry);normalizeContainerResponsive(node.metadata?.containerResponsive,node);
   if(Object.hasOwn(node.metadata,'layoutVersion')||Object.hasOwn(node.metadata,'layoutPresetId')){
     if(!LAYOUT_TYPES.includes(node.type)||node.metadata.layoutVersion!==LAYOUT_VERSION||
        (Object.hasOwn(node.metadata,'layoutPresetId')&&!LAYOUT_PRESETS.some(preset=>preset.id===node.metadata.layoutPresetId)))
@@ -151,7 +152,7 @@ function validateMetadata(node,{pageRoot=false}={}){
   if(Object.hasOwn(node.metadata,'blockTemplateId')&&node.type!=='component')fail('Érvénytelen sablonazonosító.');
   if(node.metadata.inspectorStyleContract!==undefined){
     keys(node.metadata.inspectorStyleContract,['version','fields'],'inspectorStyleContract',['version','fields']);
-    if(!validateInspectorStyleContract(node))fail('Érvénytelen Inspector-stílus szerződés.');
+    if(!validateInspectorStyleContract(node,registry))fail('Érvénytelen Inspector-stílus szerződés.');
   }
 }
 function normalizeAnchor(node,anchors){
@@ -276,16 +277,21 @@ function validateProps(node,anchors){
  * ID, normalized accessibility and structured typed payloads. No page JSON,
  * master links, raw code or unknown fields can enter the stored registry.
  */
-export function validateLibrarySnapshot(snapshot,siteId){
+export function validateLibrarySnapshot(snapshot,siteId,targetRegistry){
+  const authored=targetRegistry!==undefined;if(authored&&!isCompiledAuthoredBreakpointRegistry(targetRegistry))fail('Érvénytelen komponens töréspont-regiszter.');
   assertPlainJson(snapshot);
   keys(snapshot,['format','version','name','clipboard'],'snapshot',['format','version','name','clipboard']);
-  if(snapshot.format!==SNAPSHOT_FORMAT||snapshot.version!==VERSION||!validName(snapshot.name))fail('Érvénytelen vagy ismeretlen komponenssablon.');
+  if(snapshot.format!==SNAPSHOT_FORMAT||snapshot.version!==(authored?2:VERSION)||!validName(snapshot.name))fail('Érvénytelen vagy ismeretlen komponenssablon.');
   if(typeof siteId!=='string'||!siteId.trim()||siteId.length>160)fail('Hiányzó webhely-azonosító.');
   const raw=snapshot.clipboard;
-  keys(raw,['format','version','siteId','pageId','rootIds','nodes'],'clipboard',['format','version','siteId','pageId','rootIds','nodes']);
-  if(raw.format!==CLIPBOARD_FORMAT||raw.version!==VERSION||raw.siteId!==siteId||
+  const clipboardKeys=['format','version','siteId','pageId','rootIds','nodes',...(authored?['documentRevision','pageRevision','registry']:[])];
+  keys(raw,clipboardKeys,'clipboard',clipboardKeys);
+  if(raw.format!==CLIPBOARD_FORMAT||raw.version!==(authored?2:VERSION)||raw.siteId!==siteId||
      !validId(raw.pageId)||!Array.isArray(raw.rootIds)||raw.rootIds.length!==1||!validId(raw.rootIds[0])||!plain(raw.nodes))
     fail('A komponens csak a létrehozó webhelyen használható.');
+  let registry;
+  if(authored){if(raw.registry===undefined||![raw.documentRevision,raw.pageRevision].every(value=>Number.isSafeInteger(value)&&value>=0&&value<=2147483647)||!compareAuthoredBreakpointRegistries(raw.registry,targetRegistry.registry).compatibleForTransfer)fail('A komponens töréspontjai eltérnek.');registry=compileAuthoredBreakpointRegistry(raw.registry);}
+  const scopes=registry?.ids??devices;
   const ids=Object.keys(raw.nodes);
   if(ids.length<1||ids.length>MAX_NODES||ids.some(id=>!validId(id)))fail('A komponens legfeljebb 200 érvényes elemből állhat.');
   const output=structuredClone(snapshot),c=output.clipboard,source=c.nodes,rootId=c.rootIds[0];
@@ -300,17 +306,17 @@ export function validateLibrarySnapshot(snapshot,siteId){
       (parent&&(node.parentId!==parent.id||!canContain(parent,node.type))))
       fail('A komponens sérült, zárolt, csatolt vagy nem támogatott elemet tartalmaz.');
     visited.add(id);
-    validateMetadata(node);
+    validateMetadata(node,{registry});
     validateStyle(node.style);
-    keys(node.responsive,devices,'responsive',devices);
-    for(const d of devices)validateStyle(node.responsive[d]);
-    keys(node.visibility,devices,'visibility',devices);
-    for(const d of devices)if(typeof node.visibility[d]!=='boolean')fail('Érvénytelen láthatóság.');
+    keys(node.responsive,scopes,'responsive',devices);
+    for(const d of scopes)if(Object.hasOwn(node.responsive,d))validateStyle(node.responsive[d]);
+    keys(node.visibility,scopes,'visibility',devices);
+    for(const d of scopes)if(Object.hasOwn(node.visibility,d)&&typeof node.visibility[d]!=='boolean')fail('Érvénytelen láthatóság.');
     keys(node.states,[...STATE_IDS,'focus'],'states');
     for(const [key,state] of Object.entries(node.states)){
       if(!plain(state))fail('Érvénytelen állapotstílus.');
       for(const [k,v] of Object.entries(state)){
-        if(devices.includes(k))validateStyle(v);
+        if(scopes.includes(k))validateStyle(v);
         else validateStyle({[k]:v});
       }
     }
@@ -323,19 +329,27 @@ export function validateLibrarySnapshot(snapshot,siteId){
   if(visited.size!==ids.length)fail('A komponens árva elemet tartalmaz.');
   for(const node of Object.values(source))validateProps(node,anchors);
   source[rootId].parentId=null;
-  c.pageId='library-snapshot';
+  c.pageId='library-snapshot';if(authored){c.documentRevision=0;c.pageRevision=0;c.registry=structuredClone(registry.registry);}
   output.name=output.name.trim();
   // Run the same canonical structural/typed node validators as editor/Save.
   const page=createPage({id:'library-validation',name:'Komponens',slug:'komponens'});
   const root=page.nodes[page.rootId];
   root.children=[rootId];source[rootId].parentId=root.id;
   Object.assign(page.nodes,source);
-  try{assertValidEditorDocument(createDocument(page,{modern:true}));}
+  if(authored)page.settings.authoredBreakpoints=structuredClone(registry.registry);
+  try{const document=createDocument(page,{modern:true});document.siteId=siteId;assertValidEditorDocument(document,{registry});}
   finally{source[rootId].parentId=null;}
   assertPlainJson(output);
   return output;
 }
 
+/** Standalone own-site stored master/checkpoint validation. Unlike insertion,
+ * this admits the master's own registry only when the caller's independent
+ * feature gate permits V2; target geometry is checked separately. */
+export function validateStoredLibrarySnapshot(snapshot,siteId,allowAuthored=false){
+ assertPlainJson(snapshot);if(snapshot?.version===2){if(!allowAuthored||snapshot.clipboard?.registry===undefined)fail('Ismeretlen komponenssablon.');return validateLibrarySnapshot(snapshot,siteId,compileAuthoredBreakpointRegistry(snapshot.clipboard.registry));}
+ return validateLibrarySnapshot(snapshot,siteId);
+}
 /** Data-only, same-site page-template transfer, deliberately sharing the
  * typed detached-library admission rules instead of accepting arbitrary page JSON.
  * Export detaches valid same-site component pins. Import never accepts a live pin.
@@ -361,7 +375,8 @@ function noTransferSecrets(value){
     }
   }
 }
-function portablePageDocument(raw,siteId,name,description,{exporting=false}={}){
+function portablePageDocument(raw,siteId,name,description,{exporting=false,targetRegistry}={}){
+  const authored=targetRegistry!==undefined;if(authored&&!isCompiledAuthoredBreakpointRegistry(targetRegistry))fail('Érvénytelen sablon töréspont-regiszter.');
   assertPlainJson(raw,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);
   noTransferSecrets(raw);
   const document=structuredClone(raw);
@@ -376,7 +391,9 @@ function portablePageDocument(raw,siteId,name,description,{exporting=false}={}){
   keys(page.metadata.openGraph??{},['title','description'],'openGraph');
   if(page.metadata.openGraph?.title!==undefined&&(typeof page.metadata.openGraph.title!=='string'||page.metadata.openGraph.title.length>120)||page.metadata.openGraph?.description!==undefined&&(typeof page.metadata.openGraph.description!=='string'||page.metadata.openGraph.description.length>300))fail('Érvénytelen Open Graph metaadat.');
   for(const key of ['title','description','canonical'])if(page.metadata[key]!==undefined&&typeof page.metadata[key]!=='string')fail('Érvénytelen oldalmetaadat.');
-  keys(page.settings,['templateId','access','customCode'],'page settings',['access','customCode']);
+  keys(page.settings,['templateId','access','customCode',...(authored?['authoredBreakpoints']:[])],'page settings',['access','customCode',...(authored?['authoredBreakpoints']:[])]);
+  let registry;if(authored){if(page.settings.authoredBreakpoints===undefined||!compareAuthoredBreakpointRegistries(page.settings.authoredBreakpoints,targetRegistry.registry).compatibleForTransfer)fail('A sablon töréspontjai eltérnek.');registry=compileAuthoredBreakpointRegistry(page.settings.authoredBreakpoints);}
+  const scopes=registry?.ids??devices;
   keys(page.settings.customCode,['head','bodyStart','bodyEnd'],'customCode',['head','bodyStart','bodyEnd']);
   if(!['public','private','members'].includes(page.settings.access)||Object.values(page.settings.customCode).some(code=>code!==''))fail('Egyedi kód vagy nem támogatott hozzáférési beállítás nem vihető át.');
   if(!exporting&&(page.status!=='draft'||page.metadata.canonical||page.settings.templateId!==null))fail('Csak leválasztott, nem publikált sablonfájl importálható.');
@@ -393,16 +410,16 @@ function portablePageDocument(raw,siteId,name,description,{exporting=false}={}){
       node.component=null;
     }
     visited.add(id);
-    validateMetadata(node,{pageRoot:root});
+    validateMetadata(node,{pageRoot:root,registry});
     validateStyle(node.style);
-    keys(node.responsive,devices,'responsive',devices);
-    for(const device of devices)validateStyle(node.responsive[device]);
-    keys(node.visibility,devices,'visibility',devices);
-    for(const device of devices)if(typeof node.visibility[device]!=='boolean')fail('Érvénytelen láthatóság.');
+    keys(node.responsive,scopes,'responsive',devices);
+    for(const device of scopes)if(Object.hasOwn(node.responsive,device))validateStyle(node.responsive[device]);
+    keys(node.visibility,scopes,'visibility',devices);
+    for(const device of scopes)if(Object.hasOwn(node.visibility,device)&&typeof node.visibility[device]!=='boolean')fail('Érvénytelen láthatóság.');
     keys(node.states,[...STATE_IDS,'focus'],'states');
     for(const state of Object.values(node.states)){
       if(!plain(state))fail('Érvénytelen állapotstílus.');
-      for(const [key,value] of Object.entries(state))devices.includes(key)?validateStyle(value):validateStyle({[key]:value});
+      for(const [key,value] of Object.entries(state))scopes.includes(key)?validateStyle(value):validateStyle({[key]:value});
     }
     normalizeAnchor(node,anchors);
     if(!Array.isArray(node.interactions)||node.interactions.some(item=>!plain(item)||!Object.hasOwn(source,item.targetId)))fail('Az oldalinterakció célja a sablonoldalon legyen.');
@@ -414,7 +431,7 @@ function portablePageDocument(raw,siteId,name,description,{exporting=false}={}){
     if(node.type==='root'){keys(node.props,[],'root props');keys(node.dataBindings,[],'root dataBindings')}
     else validateProps(node,anchors);
   }
-  assertValidEditorDocument(document);
+  assertValidEditorDocument(document,{registry});
   // Fresh neutral page and node IDs on every transfer. An imported file never
   // updates an existing page or references the original component registry.
   const pageId=crypto.randomUUID(),idMap=new Map(ids.map(id=>[id,crypto.randomUUID()])),nodes={};
@@ -423,9 +440,9 @@ function portablePageDocument(raw,siteId,name,description,{exporting=false}={}){
     nodes[id]={...node,id,parentId:node.parentId===null?null:idMap.get(node.parentId),children:node.children.map(child=>idMap.get(child)),interactions:node.interactions.map(action=>({...action,targetId:idMap.get(action.targetId)}))};
   }
   const detachedPage={...page,id:pageId,name,slug:'mentett-sablon',status:'draft',rootId:idMap.get(page.rootId),nodes,revision:1,metadata:{title:name,description,canonical:'',openGraph:{},...(page.metadata.viewTransition!==undefined?{viewTransition:page.metadata.viewTransition}:{})},settings:{...page.settings,templateId:null}};
-  const chains=remapPageMotionChains(page,idMap);if(chains)detachedPage.metadata.motionChains=chains;
+  const chains=remapPageMotionChains(page,idMap,registry);if(chains)detachedPage.metadata.motionChains=chains;
   const detached={type:'sanci-page-document',schemaVersion:1,siteId,activePageId:pageId,pages:{[pageId]:detachedPage},metadata:{},revision:1};
-  assertValidEditorDocument(detached);
+  assertValidEditorDocument(detached,{registry});
   assertPlainJson(detached,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);
   return detached;
 }
@@ -507,27 +524,30 @@ export function materializePortableComponentTransfer(input,siteId){
   return rebindPortableComponent(validatePortableComponentTransfer(input).snapshot,siteId);
 }
 
-function pageTemplateManifest(input,siteId,exporting){
+function pageTemplateManifest(input,siteId,exporting,targetRegistry){
+  const authored=targetRegistry!==undefined;
   assertPlainJson(input,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);
   keys(input,['format','version','transferScope','siteId','schemaVersion','name','description','category','document'],'page template manifest',['format','version','siteId','schemaVersion','name','description','category','document']);
   const portable=input.transferScope==='portable';
+  if(authored&&portable)fail('Szerkesztett töréspont-regiszter nem vihető más webhelyre.');
   if(input.transferScope!==undefined&&input.transferScope!=='portable')fail('Érvénytelen sablonmegosztási hatókör.');
-  if(input.format!==PAGE_TEMPLATE_FORMAT||input.version!==1||input.schemaVersion!==1||input.siteId!==(portable?PORTABLE_TEMPLATE_SITE:siteId)||typeof siteId!=='string'||!siteId.trim()||siteId.length>160||!validName(input.name)||typeof input.description!=='string'||input.description.length>500||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(input.description)||!pageTemplateCategories.includes(input.category))fail('Érvénytelen, másik webhelyhez tartozó vagy nem támogatott sablonfájl.');
+  if(input.format!==PAGE_TEMPLATE_FORMAT||input.version!==(authored?2:1)||input.schemaVersion!==1||input.siteId!==(portable?PORTABLE_TEMPLATE_SITE:siteId)||typeof siteId!=='string'||!siteId.trim()||siteId.length>160||!validName(input.name)||typeof input.description!=='string'||input.description.length>500||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(input.description)||!pageTemplateCategories.includes(input.category))fail('Érvénytelen, másik webhelyhez tartozó vagy nem támogatott sablonfájl.');
   const name=input.name.trim(),description=input.description.trim();
-  const document=portablePageDocument(input.document,portable?PORTABLE_TEMPLATE_SITE:siteId,name,description,{exporting});
+  const document=portablePageDocument(input.document,portable?PORTABLE_TEMPLATE_SITE:siteId,name,description,{exporting,targetRegistry});
   if(portable)assertCrossSitePortableDocument(document);
-  const manifest={format:PAGE_TEMPLATE_FORMAT,version:1,...(portable?{transferScope:'portable'}:{}),siteId:portable?PORTABLE_TEMPLATE_SITE:siteId,schemaVersion:1,name,description,category:input.category,document};
+  const manifest={format:PAGE_TEMPLATE_FORMAT,version:authored?2:1,...(portable?{transferScope:'portable'}:{}),siteId:portable?PORTABLE_TEMPLATE_SITE:siteId,schemaVersion:1,name,description,category:input.category,document};
   noTransferSecrets(manifest);
   assertPlainJson(manifest,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);
   return manifest;
 }
-export function createSavedTemplateTransfer({siteId,schemaVersion,name,description,category,document},expectedSiteId,transferScope='site'){
+export function createSavedTemplateTransfer({siteId,schemaVersion,name,description,category,document},expectedSiteId,transferScope='site',targetRegistry){
+  const authored=targetRegistry!==undefined;
   const portable=transferScope==='portable';
   if(transferScope!=='site'&&!portable)fail('Érvénytelen sablonmegosztási hatókör.');
   if(!document||document.siteId!==siteId)fail('A sablon másik webhelyhez vagy Editor-sémához tartozik.');
-  return pageTemplateManifest({format:PAGE_TEMPLATE_FORMAT,version:1,...(portable?{transferScope:'portable'}:{}),siteId:portable?PORTABLE_TEMPLATE_SITE:siteId,schemaVersion,name,description,category,document:portable?{...document,siteId:PORTABLE_TEMPLATE_SITE}:document},expectedSiteId,true);
+  return pageTemplateManifest({format:PAGE_TEMPLATE_FORMAT,version:authored?2:1,...(portable?{transferScope:'portable'}:{}),siteId:portable?PORTABLE_TEMPLATE_SITE:siteId,schemaVersion,name,description,category,document:portable?{...document,siteId:PORTABLE_TEMPLATE_SITE}:document},expectedSiteId,true,targetRegistry);
 }
-export function validateSavedTemplateTransfer(manifest,siteId){return pageTemplateManifest(manifest,siteId,false)}
+export function validateSavedTemplateTransfer(manifest,siteId,targetRegistry){return pageTemplateManifest(manifest,siteId,false,targetRegistry)}
 
 // Deterministic sorted-key serialization for a change detector, not an
 // authorization signature. Every actual stored subtree value participates,
@@ -563,11 +583,13 @@ function validSourceMap(map){
   const entries=Object.entries(map);
   return entries.length>=1&&entries.length<=MAX_NODES&&entries.every(([source,id])=>validId(source)&&validId(id))&&new Set(entries.map(([,id])=>id)).size===entries.length;
 }
+function validPinRegistry(value){try{return value!==undefined&&Boolean(compileAuthoredBreakpointRegistry(value));}catch{return false;}}
+function documentRegistry(document){const page=getPage(document);return Object.hasOwn(page?.settings??{},'authoredBreakpoints')?compileAuthoredBreakpointRegistry(page.settings.authoredBreakpoints):undefined;}
 export function isLinkedComponentInstance(node){
   const c=node?.component;
   return node?.type==='custom'&&node.metadata?.contentVersion===1&&node.metadata?.detachedBlockVersion===1&&node.metadata?.blockKind==='selection'&&
     Array.isArray(node.children)&&node.children.length>0&&plain(c)&&
-    (c.version===VERSION&&Object.keys(c).length===6||c.version===2&&Object.keys(c).length===7&&validSourceMap(c.sourceMap))&&
+    (c.version===VERSION&&Object.keys(c).length===6||c.version===2&&Object.keys(c).length===7&&validSourceMap(c.sourceMap)||c.version===3&&Object.keys(c).length===8&&validSourceMap(c.sourceMap)&&validPinRegistry(c.registry))&&
     c.kind===INSTANCE_KIND&&typeof c.libraryId==='string'&&UUID.test(c.libraryId)&&Number.isSafeInteger(c.revision)&&c.revision>=1&&
     typeof c.siteId==='string'&&c.siteId.trim().length>0&&c.siteId.length<=160&&typeof c.baseline==='string'&&/^fp1:\d+:[0-9a-f]{16}$/.test(c.baseline);
 }
@@ -587,12 +609,14 @@ export function makeLinkedComponentReference(page,rootId,entry,siteId){
   pair(source.rootIds[0],wrapper.children[0]);
   const sourceMap=Object.fromEntries(pairs);
   if(!validSourceMap(sourceMap)||pairs.length!==Object.keys(source.nodes).length)fail('A komponenspéldány forrásazonosítói nem ellenőrizhetők.');
-  return {version:2,kind:INSTANCE_KIND,libraryId:entry.id,revision:entry.revision,siteId,baseline:libraryInstanceFingerprint(page,rootId),sourceMap};
+  const registry=Object.hasOwn(page.settings??{},'authoredBreakpoints')?compileAuthoredBreakpointRegistry(page.settings.authoredBreakpoints):undefined;
+  if(registry&&(entry.snapshot.version!==2||!compareAuthoredBreakpointRegistries(entry.snapshot.clipboard.registry,registry.registry).compatibleForTransfer)||!registry&&entry.snapshot.version!==1)fail('A komponens töréspontjai eltérnek.');
+  return {version:registry?3:2,kind:INSTANCE_KIND,libraryId:entry.id,revision:entry.revision,siteId,baseline:libraryInstanceFingerprint(page,rootId),sourceMap,...(registry?{registry:structuredClone(registry.registry)}:{})};
 }
-export function validateLibraryEntry(entry,siteId){
+export function validateLibraryEntry(entry,siteId,registry){
   if(!plain(entry)||typeof entry.id!=='string'||!UUID.test(entry.id)||!Number.isSafeInteger(entry.revision)||entry.revision<1||entry.archivedAt)
     fail('Érvénytelen vagy archivált könyvtári komponens.');
-  const snapshot=validateLibrarySnapshot(entry.snapshot,siteId);
+  const snapshot=validateLibrarySnapshot(entry.snapshot,siteId,registry);
   if(entry.name!==undefined&&entry.name!==snapshot.name)fail('A komponens verzióneve eltér a könyvtári adatoktól.');
   return {...entry,snapshot};
 }
@@ -603,6 +627,7 @@ export function getLibraryInstanceState(document,nodeId){
   const ref=node.component;
   const status={linked:true,libraryId:ref.libraryId,revision:ref.revision,baseline:ref.baseline,locallyModified:true,canRefresh:false,canMerge:false,reason:''};
   if(ref.siteId!==document?.siteId)return {...status,reason:'A példány másik webhely könyvtárára hivatkozik.'};
+  const registry=documentRegistry(document);if(registry?(ref.version!==3||!compareAuthoredBreakpointRegistries(ref.registry,registry.registry).compatibleForTransfer):ref.version===3)return {...status,reason:'A kapcsolt példány és az oldal töréspontjai eltérnek; válaszd le a példányt vagy állítsd vissza a kompatibilis regisztert.'};
   let nodes;
   try{
     nodes=subtree(page,nodeId);
@@ -631,7 +656,7 @@ export function getLibraryInstanceState(document,nodeId){
       return {...status,reason:'Másik elem oldalinterakciója a példány belsejére mutat.'};
   }
   if(status.locallyModified){
-    const mapped=ref.version===2&&validSourceMap(ref.sourceMap)&&Object.values(ref.sourceMap).length===childIds.size&&Object.values(ref.sourceMap).every(id=>childIds.has(id));
+    const mapped=(ref.version===2||ref.version===3)&&validSourceMap(ref.sourceMap)&&Object.values(ref.sourceMap).length===childIds.size&&Object.values(ref.sourceMap).every(id=>childIds.has(id));
     return {...status,canMerge:Boolean(mapped),reason:mapped?'A példány helyileg módosult. A korábbi rögzített verzió ellenőrzésével ütközésmentes frissítés lehetséges.':'A példány helyileg módosult. A frissítés vagy csere nem írhatja felül ezeket a változásokat.'};
   }
   return {...status,canRefresh:true};
@@ -691,25 +716,25 @@ function compareInstanceSnapshot(document,nodeId,status,latest){
 export const COMPONENT_CHECKPOINT_MAX_BYTES=LIBRARY_SNAPSHOT_MAX_BYTES+1024;
 const CHECKPOINT_FORMAT='sanci-editor-component-checkpoint';
 const CHECKPOINT_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export function validateComponentCheckpoint(checkpoint,siteId){
+export function validateComponentCheckpoint(checkpoint,siteId,allowAuthored=false){
   assertPlainJson(checkpoint,COMPONENT_CHECKPOINT_MAX_BYTES);
   keys(checkpoint,['format','version','siteId','componentId','sourceRevision','snapshot'],'component checkpoint',['format','version','siteId','componentId','sourceRevision','snapshot']);
-  if(checkpoint.format!==CHECKPOINT_FORMAT||checkpoint.version!==1||checkpoint.siteId!==siteId||typeof checkpoint.componentId!=='string'||!CHECKPOINT_ID.test(checkpoint.componentId)||!Number.isSafeInteger(checkpoint.sourceRevision)||checkpoint.sourceRevision<1||checkpoint.sourceRevision>2147483647)fail('A komponens mentési pontja hibás vagy másik webhelyhez tartozik.');
+  if(checkpoint.format!==CHECKPOINT_FORMAT||checkpoint.version!==(checkpoint.snapshot?.version===2&&allowAuthored?2:1)||checkpoint.siteId!==siteId||typeof checkpoint.componentId!=='string'||!CHECKPOINT_ID.test(checkpoint.componentId)||!Number.isSafeInteger(checkpoint.sourceRevision)||checkpoint.sourceRevision<1||checkpoint.sourceRevision>2147483647)fail('A komponens mentési pontja hibás vagy másik webhelyhez tartozik.');
   noTransferSecrets(checkpoint);
-  const snapshot=validateLibrarySnapshot(checkpoint.snapshot,siteId);
+  const snapshot=validateStoredLibrarySnapshot(checkpoint.snapshot,siteId,allowAuthored);
   noTransferSecrets(snapshot);
-  const output={format:CHECKPOINT_FORMAT,version:1,siteId,componentId:checkpoint.componentId,sourceRevision:checkpoint.sourceRevision,snapshot};
+  const output={format:CHECKPOINT_FORMAT,version:snapshot.version===2?2:1,siteId,componentId:checkpoint.componentId,sourceRevision:checkpoint.sourceRevision,snapshot};
   assertPlainJson(output,COMPONENT_CHECKPOINT_MAX_BYTES);
   return output;
 }
-export function createComponentCheckpoint(entry,siteId){
-  return validateComponentCheckpoint({format:CHECKPOINT_FORMAT,version:1,siteId,componentId:entry?.id,sourceRevision:entry?.revision,snapshot:entry?.snapshot},siteId);
+export function createComponentCheckpoint(entry,siteId,allowAuthored=false){
+  return validateComponentCheckpoint({format:CHECKPOINT_FORMAT,version:entry?.snapshot?.version===2?2:1,siteId,componentId:entry?.id,sourceRevision:entry?.revision,snapshot:entry?.snapshot},siteId,allowAuthored);
 }
-export function compareComponentCheckpoint(current,checkpoint,siteId){
-  const stored=validateLibrarySnapshot(current.snapshot,siteId),target=validateComponentCheckpoint(checkpoint,siteId);
+export function compareComponentCheckpoint(current,checkpoint,siteId,allowAuthored=false){
+  const stored=validateStoredLibrarySnapshot(current.snapshot,siteId,allowAuthored),target=validateComponentCheckpoint(checkpoint,siteId,allowAuthored);
   if(current.id!==target.componentId||!Number.isSafeInteger(current.revision)||current.revision<=target.sourceRevision)fail('Csak a kiválasztott komponens régebbi mentési pontja állítható vissza.');
   const old=stored.clipboard,fresh=target.snapshot.clipboard;
-  return {currentRevision:current.revision,sourceRevision:target.sourceRevision,nameChanged:stored.name!==target.snapshot.name,...compareSnapshotTrees(subtree({nodes:old.nodes},old.rootIds[0]),subtree({nodes:fresh.nodes},fresh.rootIds[0]))};
+  return {currentRevision:current.revision,sourceRevision:target.sourceRevision,nameChanged:stored.name!==target.snapshot.name,...(stored.version===2||target.snapshot.version===2?{registryChanged:!compareAuthoredBreakpointRegistries(stored.clipboard.registry,target.snapshot.clipboard.registry).compatibleForTransfer}:{}),...compareSnapshotTrees(subtree({nodes:old.nodes},old.rootIds[0]),subtree({nodes:fresh.nodes},fresh.rootIds[0]))};
 }
 
 // The single-instance comparison now carries the same exact-content fence as
@@ -819,7 +844,7 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry,resolut
   const choices=readConflictResolutions(resolutions);
   const page=getPage(document),node=getNode(page,nodeId),status=getLibraryInstanceState(document,nodeId);
   if(!status.canMerge)fail(status.reason||'A példány nem alkalmas mezőfrissítésre.');
-  const ref=node.component,latest=validateLibraryEntry(entry,document?.siteId),base=validateLibraryEntry(baseEntry,document?.siteId);
+  const registry=documentRegistry(document),scopes=registry?.ids??devices,ref=node.component,latest=validateLibraryEntry(entry,document?.siteId,registry),base=validateLibraryEntry(baseEntry,document?.siteId,registry);
   if(base.id!==ref.libraryId||base.revision!==ref.revision||latest.id!==ref.libraryId||latest.revision<=ref.revision)fail('A korábbi rögzített verzió vagy a mester azonosítója eltér.');
   const before=projectMappedPin(base,ref,nodeId,node.parentId);
   if(libraryInstanceFingerprint(before,nodeId)!==ref.baseline)fail('A rögzített alapverzió nem egyezik a szerződéses példánnyal.');
@@ -884,7 +909,7 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry,resolut
     output.name=mergeValue(old.name,local.name,next.name,id,['name'],path+'.name');
     for(const key of ['props','style','states','visibility','accessibility'])
       output[key]=mergeMap(old[key],local[key],next[key],id,[key],path+'.'+key);
-    output.responsive=Object.fromEntries(devices.map(d=>[d,mergeMap(old.responsive[d],local.responsive[d],next.responsive[d],id,['responsive',d],path+'.responsive.'+d)]));
+    output.responsive=Object.fromEntries(scopes.filter(d=>Object.hasOwn(old.responsive,d)||Object.hasOwn(local.responsive,d)||Object.hasOwn(next.responsive,d)).map(d=>[d,mergeMap(old.responsive[d]??{},local.responsive[d]??{},next.responsive[d]??{},id,['responsive',d],path+'.responsive.'+d)]));
     // Style marker is a per-field companion to Inspector values. Keep both
     // disjoint memberships, not a whole-map overwrite when devices differ.
     const markers=item=>new Set(item.metadata?.inspectorStyleContract?.fields??[]);
@@ -902,7 +927,7 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry,resolut
       if(bool&&value!==undefined&&value!==null&&value!=='')fields.push(marker);
     }
     if(fields.length)output.metadata.inspectorStyleContract={version:1,fields:fields.sort()};
-    if(!validateInspectorStyleContract(output))fail('Az egyesített Inspector-érték nem érvényes.');
+    if(!validateInspectorStyleContract(output,registry))fail('Az egyesített Inspector-érték nem érvényes.');
     merged[id]=output;
   }
   const canResolve=fieldConflicts>0&&fieldConflicts<=COMPONENT_FIELD_CONFLICT_LIMIT&&!structuralConflicts&&!oversizedConflictId;
@@ -917,7 +942,7 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry,resolut
   // comparison, and again at the actual command boundary.
   const projected=structuredClone(document),projectedPage=getPage(projected);
   for(const id of removedNodeIds)delete projectedPage.nodes[id];
-  Object.assign(projectedPage.nodes,merged);assertValidEditorDocument(projected);
+  Object.assign(projectedPage.nodes,merged);assertValidEditorDocument(projected,{registry});
   // Canonical key order avoids accidental UI selection-order changes while
   // the exact base/local/master bytes remain fenced by the command.
   const resolutionChoices=choices?[...choices].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,choice])=>({id,choice})):undefined;
@@ -927,7 +952,7 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry,resolut
 export function compareLibraryInstance(document,nodeId,entry,baseEntry,resolutions){
   const status=getLibraryInstanceState(document,nodeId);
   if(!status.linked)fail('A kijelölt elem nem kapcsolt példány.');
-  const latest=validateLibraryEntry(entry,document?.siteId);
+  const latest=validateLibraryEntry(entry,document?.siteId,documentRegistry(document));
   if(latest.id!==status.libraryId)fail('Nem a példányhoz tartozó könyvtári komponens.');
   const updateAvailable=latest.revision>status.revision;
   const fence=singleReplacementContext(document,nodeId,status,latest);
@@ -938,7 +963,7 @@ export function compareLibraryInstance(document,nodeId,entry,baseEntry,resolutio
   if(!status.canMerge||!updateAvailable||fence.reason||!baseEntry)
     return resolutions===undefined?result:{...result,canRefresh:false,reason:conflictResolutionError};
   try{
-    const base=validateLibraryEntry(baseEntry,document.siteId),baseSnapshot=canonicalJson(base.snapshot);
+    const base=validateLibraryEntry(baseEntry,document.siteId,documentRegistry(document)),baseSnapshot=canonicalJson(base.snapshot);
     const plan=planLibraryInstanceMerge(document,nodeId,latest,base,resolutions);
     if(plan.conflictCount)return {...result,reason:'A helyi módosítás és a mester változtatása ütközik. A példány változatlan.',conflicts:plan.conflicts,conflictCount:plan.conflictCount,mergeSummary:plan.summary,structuralSummary:plan.structuralSummary,
       ...(plan.conflictOptions?{conflictOptions:plan.conflictOptions,expectation:{...fence.expectation,baseRevision:base.revision,baseSnapshot}}: {})};
@@ -960,7 +985,7 @@ export function assertLibraryInstanceReplacementExpectation(comparison,expected)
 // Compare at most 20 whole wrappers, preserving their IDs and placements.
 export const COMPONENT_BATCH_REFRESH_LIMIT=20;
 export function compareLibraryInstanceBatch(document,nodeIds,entry){
-  const page=getPage(document),latest=validateLibraryEntry(entry,document?.siteId);
+  const page=getPage(document),latest=validateLibraryEntry(entry,document?.siteId,documentRegistry(document));
   if(!page||!Array.isArray(nodeIds)||nodeIds.length<2||nodeIds.length>COMPONENT_BATCH_REFRESH_LIMIT||nodeIds.some(id=>typeof id!=='string'||!ID.test(id))||new Set(nodeIds).size!==nodeIds.length)fail('Jelölj ki 2–20 különböző kapcsolt példányt.');
   const snap=latest.snapshot.clipboard,latestNodes=subtree({nodes:snap.nodes},snap.rootIds[0]);
   let latestDepth=0;
@@ -1009,7 +1034,7 @@ export function assertLibraryInstanceBatchExpectation(document,nodeIds,entry,exp
 export function compareLibraryInstanceAlternative(document,nodeId,entry){
   const status=getLibraryInstanceState(document,nodeId);
   if(!status.linked)fail('A kijelölt elem nem kapcsolt példány.');
-  const latest=validateLibraryEntry(entry,document?.siteId);
+  const latest=validateLibraryEntry(entry,document?.siteId,documentRegistry(document));
   if(latest.id===status.libraryId)fail('Válassz a forrástól eltérő aktív könyvtári komponenst.');
   const fence=singleReplacementContext(document,nodeId,status,latest);
   return {...compareInstanceSnapshot(document,nodeId,status,latest),targetLibraryId:latest.id,canSwitch:status.canRefresh&&!fence.reason,

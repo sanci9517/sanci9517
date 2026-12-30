@@ -1,7 +1,8 @@
+import {isCompiledAuthoredBreakpointRegistry,compareAuthoredBreakpointRegistries} from './authored-breakpoint-registry.js';
 import {parseInspectorGradient} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
-import {parseInspectorShadows,parseInspectorFluidDimension,formatInspectorFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {parseInspectorShadows,parseInspectorFluidDimension,formatInspectorFluidDimension} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 /*
  * A deliberately narrow, versioned appearance snapshot. Content, element
  * size, position and container layout are not part of this clipboard: applying
@@ -9,6 +10,7 @@ import {MEDIA_ASSET_ID} from './background-asset.js?v=20261222-res013-font-regis
  */
 
 export const STYLE_SNAPSHOT_VERSION = 1;
+export const AUTHORED_STYLE_SNAPSHOT_VERSION = 2;
 export const STYLE_SNAPSHOT_PROPERTIES = Object.freeze([
   'color',
   'backgroundColor',
@@ -97,34 +99,44 @@ function pickProperties(source,nodeType) {
   return picked;
 }
 
-export function captureStyleSnapshot(node) {
+const validSite=value=>typeof value==='string'&&value.length>0&&value.length<=160&&value===value.trim();
+const hasCustom=map=>Object.keys(map??{}).some(scope=>scope.startsWith('bp_'));
+function snapshotScopes(node,context){
+  if(context===undefined){if(hasCustom(node?.responsive))throw Error('A szerkesztett töréspont stílusa nem másolható régi formátumba.');return devices;}
+  if(!validSite(context?.siteId)||!isCompiledAuthoredBreakpointRegistry(context?.registry)||!context.registry.isValidResponsiveMap(node?.responsive))throw Error('A töréspont vagy a webhely nem ellenőrizhető.');
+  return context.registry.ids;
+}
+export function captureStyleSnapshot(node,context) {
   if (!node || typeof node !== 'object' || !node.id) {
     throw new Error('Nincs másolható elemstílus.');
   }
-  const responsive = {};
-  for (const device of devices) responsive[device] = pickProperties(node.responsive?.[device],node.type);
+  const scopes=snapshotScopes(node,context),responsive = {};
+  for (const device of scopes) responsive[device] = pickProperties(node.responsive?.[device],node.type);
   return Object.freeze({
-    version: STYLE_SNAPSHOT_VERSION,
+    version: context===undefined?STYLE_SNAPSHOT_VERSION:AUTHORED_STYLE_SNAPSHOT_VERSION,
+    ...(context===undefined?{}:{siteId:context.siteId,registry:context.registry.registry}),
     sourceNodeId: node.id,
     style: Object.freeze(pickProperties(node.style,node.type)),
     responsive: Object.freeze(Object.fromEntries(
-      devices.map(device => [device, Object.freeze(responsive[device])])
+      scopes.map(device => [device, Object.freeze(responsive[device])])
     ))
   });
 }
 
 /** Replace only copyable appearance values, retaining content and geometry. */
-export function applyStyleSnapshot(node, snapshot) {
+export function applyStyleSnapshot(node, snapshot,context) {
   if (!node || typeof node !== 'object') throw new Error('A cél elem nem található.');
-  if (snapshot?.version !== STYLE_SNAPSHOT_VERSION || !snapshot.style || !snapshot.responsive) {
+  const scopes=snapshotScopes(node,context);
+  if (snapshot?.version !== (context===undefined?STYLE_SNAPSHOT_VERSION:AUTHORED_STYLE_SNAPSHOT_VERSION) || !snapshot.style || !snapshot.responsive || context===undefined&&hasCustom(snapshot.responsive)) {
     throw new Error('A stílusmásolat nem támogatott vagy sérült.');
   }
 
+  if(context!==undefined&&(snapshot.siteId!==context.siteId||!compareAuthoredBreakpointRegistries(snapshot.registry,context.registry.registry).compatibleForTransfer||!context.registry.isValidResponsiveMap(snapshot.responsive)||Object.keys(snapshot.responsive).length!==scopes.length||!scopes.every(id=>Object.hasOwn(snapshot.responsive,id))))throw Error('A stílusmásolat más webhelyhez vagy eltérő töréspontokhoz tartozik.');
   const style = { ...(node.style ?? {}) };
   for (const key of propertySet) delete style[key];
   Object.assign(style, pickProperties(snapshot.style,node.type));
 
-  const responsive = Object.fromEntries(devices.map(device => {
+  const responsive = Object.fromEntries(scopes.map(device => {
     const values = { ...(node.responsive?.[device] ?? {}) };
     for (const key of propertySet) delete values[key];
     Object.assign(values, pickProperties(snapshot.responsive?.[device],node.type));

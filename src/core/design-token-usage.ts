@@ -1,5 +1,7 @@
+import {AUTHORED_BREAKPOINTS_READY,authoredBreakpointReadReady,hasAuthoredBreakpointData,verifiedAuthoredBreakpointContext} from './authored-breakpoint-security.ts';
+import {compileAuthoredBreakpointRegistry,type CompiledAuthoredBreakpoints} from '../../public/editor-v2/core/authored-breakpoint-registry.js';
 import { TOKEN_SPECS, compatibleTokens, parseTokenReference } from '../../public/editor-v2/core/design-tokens.js';
-import { isLinkedComponentInstance, validateLibrarySnapshot } from '../../public/editor-v2/core/component-instances.js';
+import { isLinkedComponentInstance, validateStoredLibrarySnapshot } from '../../public/editor-v2/core/component-instances.js';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_HIERARCHY_DEPTH, MAX_PAGE_CHILD_REFERENCE_COUNT } from '../../public/editor-v2/core/hierarchy-limits.js';
 import { STATE_IDS } from '../../public/editor-v2/core/state-styles.js';
 import type { Env } from '../types/env';
@@ -34,7 +36,8 @@ function scanStyle(value:unknown,base:string,nodeId:string,linkedInstance:boolea
     if(found===token){if(out.length>=TOKEN_USAGE_LIMITS.references)return invalid();out.push({...source,nodeId,field:base+'.'+field,linkedInstance});}
   }
 }
-function scanNodes(nodes:unknown,rootId:unknown,siteId:string,component:boolean,token:string,source:TokenUsageSource,out:TokenUsageReference[]){
+function scanNodes(nodes:unknown,rootId:unknown,siteId:string,component:boolean,token:string,source:TokenUsageSource,out:TokenUsageReference[],registry?:CompiledAuthoredBreakpoints){
+  const scopes=registry?.ids??devices;
   if(!record(nodes)||!validId(rootId))return invalid();
   const ids=Object.keys(nodes);if(!ids.length||ids.length>MAX_PAGE_NODE_COUNT)return invalid();
   const visited=new Set<string>(),pending=[{id:rootId,parent:null as string|null,depth:0,linked:false}];let edges=0;
@@ -47,13 +50,13 @@ function scanNodes(nodes:unknown,rootId:unknown,siteId:string,component:boolean,
     let nested=linked;
     if(node.component!==null&&node.component!==undefined){if(component||!isLinkedComponentInstance(node)||!record(node.component)||node.component.siteId!==siteId)return invalid();nested=true;}
     scanStyle(node.style,'style',id,nested,token,source,out);
-    if(!record(node.responsive)||Object.keys(node.responsive).some(key=>!devices.includes(key)))return invalid();
-    for(const device of devices)scanStyle(node.responsive[device],'responsive.'+device,id,nested,token,source,out);
+    if(!record(node.responsive)||Object.keys(node.responsive).some(key=>!scopes.includes(key)))return invalid();
+    for(const device of scopes)if(Object.hasOwn(node.responsive,device)||!registry)scanStyle(node.responsive[device],'responsive.'+device,id,nested,token,source,out);
     if(!record(node.states))return invalid();
     for(const [state,styles] of Object.entries(node.states)){
       if(!states.has(state)||!record(styles))return invalid();
       for(const [key,value] of Object.entries(styles)){
-        if(devices.includes(key))scanStyle(value,'states.'+state+'.'+key,id,nested,token,source,out);
+        if(scopes.includes(key))scanStyle(value,'states.'+state+'.'+key,id,nested,token,source,out);
         else scanStyle({[key]:value},'states.'+state,id,nested,token,source,out);
       }
     }
@@ -61,25 +64,31 @@ function scanNodes(nodes:unknown,rootId:unknown,siteId:string,component:boolean,
   }
   if(visited.size!==ids.length)return invalid();
 }
-function scanDocument(document:unknown,siteId:string,pageId:string|null,source:TokenUsageSource,token:string,out:TokenUsageReference[]){
+function scanDocument(document:unknown,siteId:string,pageId:string|null,source:TokenUsageSource,token:string,out:TokenUsageReference[],allowLocalAuthored=false){
   if(!record(document)||document.type!=='sanci-page-document'||document.schemaVersion!==1||document.siteId!==siteId||!validId(document.activePageId)||pageId!==null&&document.activePageId!==pageId||!record(document.pages)||Object.keys(document.pages).length!==1||!Object.hasOwn(document.pages,document.activePageId))return invalid();
   const page=document.pages[document.activePageId];if(!record(page)||page.id!==document.activePageId)return invalid();
-  scanNodes(page.nodes,page.rootId,siteId,false,token,source,out);
+  let registry:CompiledAuthoredBreakpoints|undefined;
+  if(hasAuthoredBreakpointData(document,document.activePageId)){
+    if(!authoredBreakpointReadReady()&&!allowLocalAuthored)return invalid();
+    if(pageId!==null&&(document.revision!==source.revision||page.revision!==source.revision))return invalid();
+    registry=verifiedAuthoredBreakpointContext(document,document.activePageId,siteId);if(!registry)return invalid();
+  }
+  scanNodes(page.nodes,page.rootId,siteId,false,token,source,out,registry);
 }
-export function inspectTokenUsageSnapshot(row:SnapshotRow,siteId:string,token:string):TokenUsageReference[]{
+export function inspectTokenUsageSnapshot(row:SnapshotRow,siteId:string,token:string,allowLocalAuthored=false):TokenUsageReference[]{
   if(!isUsageToken(token)||!validId(row.sourceId)||!revision(row.revision,row.kind==='page-draft'?0:1)||typeof row.label!=='string'||typeof row.data!=='string'||new TextEncoder().encode(row.data).length>TOKEN_USAGE_LIMITS.snapshotBytes)return invalid();
   const source:TokenUsageSource={kind:row.kind,state:row.state,sourceId:row.sourceId,label:safeLabel(row.label),revision:row.revision},out:TokenUsageReference[]=[];
   const value:unknown=JSON.parse(row.data);
   if(row.kind==='component'){
     if(!['current','archived'].includes(row.state))return invalid();
-    const snapshot=validateLibrarySnapshot(value,siteId);if(snapshot.name!==row.label)return invalid();
-    scanNodes(snapshot.clipboard.nodes,snapshot.clipboard.rootIds[0],siteId,true,token,source,out);
+    const snapshot=validateStoredLibrarySnapshot(value,siteId,authoredBreakpointReadReady()||allowLocalAuthored);if(snapshot.name!==row.label)return invalid();
+    const registry=snapshot.version===2?compileAuthoredBreakpointRegistry(snapshot.clipboard.registry):undefined;scanNodes(snapshot.clipboard.nodes,snapshot.clipboard.rootIds[0],siteId,true,token,source,out,registry);
   }else if(row.kind==='template'){
     if(!['current','archived'].includes(row.state)||!record(value)||value.siteId!==siteId||value.schemaVersion!==row.schemaVersion||value.templateVersion!==row.templateVersion||row.schemaVersion!==1||!revision(row.templateVersion,1)||!record(value.document)||value.document.siteId!==siteId)return invalid();
-    scanDocument(value.document,siteId,null,source,token,out);
+    scanDocument(value.document,siteId,null,source,token,out,allowLocalAuthored);
   }else if(row.kind==='page-draft'||row.kind==='page-public'){
     if(!(row.kind==='page-draft'?['current','archived']:['published','retained']).includes(row.state))return invalid();
-    scanDocument(value,siteId,row.sourceId,source,token,out);
+    scanDocument(value,siteId,row.sourceId,source,token,out,allowLocalAuthored);
   }else return invalid();
   return out;
 }

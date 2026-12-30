@@ -1,9 +1,10 @@
+import {AUTHORED_BREAKPOINTS_READY,authoredBreakpointReadReady} from '../../core/authored-breakpoint-security.ts';
 import { error, ok } from "../../core/response";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { collectPublicationAssetIds, hasAbsoluteMediaLibraryUrl, validatePublicationAssets } from "../../core/editor-publication";
 import { mediaUrlOrigins } from "./media";
-import { validateLibrarySnapshot, createPortableComponentTransfer, materializePortableComponentTransfer, createComponentCheckpoint, validateComponentCheckpoint, compareComponentCheckpoint, type ComponentCheckpoint } from "../../../public/editor-v2/core/component-instances.js";
+import { validateLibrarySnapshot, validateStoredLibrarySnapshot, createPortableComponentTransfer, materializePortableComponentTransfer, createComponentCheckpoint, validateComponentCheckpoint, compareComponentCheckpoint, type ComponentCheckpoint } from "../../../public/editor-v2/core/component-instances.js";
 import type { Env } from "../../types/env";
 import { COMPONENT_USAGE_PAGE_ID, COMPONENT_USAGE_PAGE_LIMIT, COMPONENT_USAGE_HISTORY_LIMIT, COMPONENT_USAGE_SNAPSHOT_BYTES, inspectComponentUsagePage, inspectComponentUsageRevision, type ComponentUsageRow, type ComponentUsageRevisionRow, type ComponentUsageHistoryCursor } from "../../core/component-usage";
 
@@ -37,7 +38,7 @@ const invalidDependency = () => error("COMPONENT_DEPENDENCY_UNAVAILABLE", 409, "
 
 type ComponentMetadata = { id: string; name: string; revision: number; updatedAt: string; archivedAt: string | null };
 type ComponentRow = ComponentMetadata & { componentJson: string };
-type LibrarySnapshot = ReturnType<typeof validateLibrarySnapshot>;
+type LibrarySnapshot = ReturnType<typeof validateStoredLibrarySnapshot>;
 type HistoryState='disabled'|'ready'|'invalid';
 type HistoryRow=ComponentRow&{captureKind:string,recordedAt:string};
 type HistoryMetadata=Omit<HistoryRow,'componentJson'>;
@@ -56,6 +57,12 @@ async function componentHistoryState(env:Env):Promise<HistoryState>{
     const shape=await env.DB.prepare(`SELECT (${HISTORY_SHAPE_SQL}) AS ready`).first<{ready:number}>();
     return shape?.ready===1?'ready':'invalid';
   }catch{return 'invalid';}
+}
+const AUTHORED_HISTORY_MIGRATION='0143_editor_component_authored_breakpoint_history.sql';
+const AUTHORED_HISTORY_TRIGGER_SHA='afee9dd298625c80c83bf89626c02639f6562c6611617effbca2b7a7bb299046';
+async function authoredHistoryReady(env:Env){
+ if(!AUTHORED_BREAKPOINTS_READY)return false;
+ try{const row=await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type='trigger' AND name='editor_component_history_insert_guard' AND tbl_name='editor_component_revisions' AND EXISTS(SELECT 1 FROM d1_migrations WHERE name=?)").bind(AUTHORED_HISTORY_MIGRATION).first<{sql:string}>();if(typeof row?.sql!=='string')return false;const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(row.sql))),byte=>byte.toString(16).padStart(2,'0')).join('');return hash===AUTHORED_HISTORY_TRIGGER_SHA&&await componentHistoryState(env)==='ready';}catch{return false;}
 }
 const historyWriteGuard=(state:HistoryState)=>state==='ready'?` AND ${HISTORY_MARKER_SQL} AND (${HISTORY_SHAPE_SQL})`:'';
 const historyAvailability=(state:HistoryState)=>({historyAvailable:state==='ready'});
@@ -126,10 +133,10 @@ function validMetadata(row: ComponentMetadata, archived = false): boolean {
 function snapshotBytes(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
 }
-function normalizedSnapshot(value: unknown, siteId: string): LibrarySnapshot | Response {
+function normalizedSnapshot(value: unknown, siteId: string,readOnly=false): LibrarySnapshot | Response {
   try {
     if (snapshotBytes(value) > MAX_COMPONENT_SNAPSHOT_BYTES) return error("COMPONENT_SNAPSHOT_TOO_LARGE", 413);
-    const snapshot = validateLibrarySnapshot(value, siteId);
+    const snapshot = validateStoredLibrarySnapshot(value, siteId,readOnly?authoredBreakpointReadReady():AUTHORED_BREAKPOINTS_READY);
     if (!isName(snapshot.name)) return invalidSnapshot();
     if (snapshotBytes(snapshot) > MAX_COMPONENT_SNAPSHOT_BYTES) return error("COMPONENT_SNAPSHOT_TOO_LARGE", 413);
     return snapshot;
@@ -139,7 +146,7 @@ function storedSnapshot(row: ComponentRow, siteId: string, archived = false): Li
   if (!validMetadata(row, archived)) return unavailable();
   try {
     if (new TextEncoder().encode(row.componentJson).byteLength > MAX_COMPONENT_SNAPSHOT_BYTES) return unavailable();
-    const snapshot = normalizedSnapshot(JSON.parse(row.componentJson), siteId);
+    const snapshot = normalizedSnapshot(JSON.parse(row.componentJson), siteId,true);
     if (snapshot instanceof Response || snapshot.name !== row.name) return unavailable();
     return snapshot;
   } catch { return unavailable(); }
@@ -409,7 +416,8 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
           const sourceDenied=await fence.denial();if(sourceDenied)return sourceDenied;
           if(!source)return historyNotFound();if(!validHistoryMetadata(source))return historyUnavailable();
           const saved=storedSnapshot(source,siteId,source.archivedAt!==null);if(saved instanceof Response)return historyUnavailable();
-          let point:ComponentCheckpoint;try{point=createComponentCheckpoint({id,revision:source.revision,snapshot:saved},siteId);}catch{return invalidCheckpoint();}
+          let point:ComponentCheckpoint;try{point=createComponentCheckpoint({id,revision:source.revision,snapshot:saved},siteId,AUTHORED_BREAKPOINTS_READY);}catch{return invalidCheckpoint();}
+          if(point.snapshot.version===2&&!await authoredHistoryReady(env))return historyUnavailable();
           const deps=await checkpointDependencies(request,env,siteId,point.snapshot);const dependencyDenied=await fence.denial();if(dependencyDenied)return dependencyDenied;
           if(deps instanceof Response)return deps;
           const sourceFence={sql:deps.sql+historyWriteGuard(historyState)+` AND EXISTS(SELECT 1 FROM editor_component_revisions WHERE site_id=? AND component_id=? AND revision=? AND name=? AND snapshot_json=? AND updated_at=? AND archived_at IS ? AND capture_kind=? AND recorded_at=?)`,
@@ -425,7 +433,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
           return ok({id,revision:row.revision,checkpoint:point});
         }
         if(checkpoint==='1'){
-          let point:ComponentCheckpoint;try{point=createComponentCheckpoint({...metadata(row),snapshot},siteId);}catch{return invalidCheckpoint();}
+          let point:ComponentCheckpoint;try{point=createComponentCheckpoint({...metadata(row),snapshot},siteId,AUTHORED_BREAKPOINTS_READY);}catch{return invalidCheckpoint();}
           const deps=await checkpointDependencies(request,env,siteId,point.snapshot);
           const dependencyDenied=await fence.denial();if(dependencyDenied)return dependencyDenied;
           if(deps instanceof Response)return deps;
@@ -471,6 +479,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         try{snapshot=materializePortableComponentTransfer(body.manifest,siteId);}catch{return invalidPortable();}
       }else snapshot=normalizedSnapshot(body.snapshot,siteId);
       if (snapshot instanceof Response) return snapshot;
+      if(snapshot.version===2&&!await authoredHistoryReady(env))return historyUnavailable();
       const dependencyError = await verifyDependencies(request, env, siteId, snapshot);
       if (dependencyError) return dependencyError;
       const id = crypto.randomUUID();
@@ -514,8 +523,9 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         source=await historyRow(env,siteId,id,body.sourceRevision,fence);const sourceDenied=await fence.denial();if(sourceDenied)return sourceDenied;
         if(!source)return historyNotFound();if(!validHistoryMetadata(source))return historyUnavailable();
         const saved=storedSnapshot(source,siteId,source.archivedAt!==null);if(saved instanceof Response)return historyUnavailable();
-        try{point=createComponentCheckpoint({id,revision:source.revision,snapshot:saved},siteId);comparison=compareComponentCheckpoint({...metadata(current),snapshot:stored},point,siteId);}catch{return invalidCheckpoint();}
-      }else try{point=validateComponentCheckpoint(body.checkpoint,siteId);comparison=compareComponentCheckpoint({...metadata(current),snapshot:stored},point,siteId);}catch{return invalidCheckpoint();}
+        try{point=createComponentCheckpoint({id,revision:source.revision,snapshot:saved},siteId,AUTHORED_BREAKPOINTS_READY);comparison=compareComponentCheckpoint({...metadata(current),snapshot:stored},point,siteId,AUTHORED_BREAKPOINTS_READY);}catch{return invalidCheckpoint();}
+      }else try{point=validateComponentCheckpoint(body.checkpoint,siteId,AUTHORED_BREAKPOINTS_READY);comparison=compareComponentCheckpoint({...metadata(current),snapshot:stored},point,siteId,AUTHORED_BREAKPOINTS_READY);}catch{return invalidCheckpoint();}
+      if((point.snapshot.version===2||stored.version===2)&&!await authoredHistoryReady(env))return historyUnavailable();
       const deps=await checkpointDependencies(request,env,siteId,point.snapshot);
       const depsDenied=await fence.denial();if(depsDenied)return depsDenied;if(deps instanceof Response)return deps;
       const previewToken=await checkpointPreviewToken(grant.user.id,siteId,current,point,fence,fromHistory?"history":"file");
@@ -565,6 +575,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       // pages are never rewritten. The row identity/JSON is kept intact.
       const snapshot = storedSnapshot(current, siteId, true);
       if (snapshot instanceof Response) return snapshot;
+      if(snapshot.version===2&&!await authoredHistoryReady(env))return historyUnavailable();
       const dependencyError = await verifyDependencies(request, env, siteId, snapshot);
       if (dependencyError) return dependencyError;
       const result = await env.DB.batch([
@@ -587,6 +598,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       return ok({ id, name: current.name, revision, updatedAt, archivedAt: null, snapshot, ...historyAvailability(historyState) });
     }
     if (action === "archive") {
+      try{if(JSON.parse(current.componentJson)?.version===2&&!await authoredHistoryReady(env))return historyUnavailable();}catch{return unavailable();}
       const result = await env.DB.batch([
         env.DB.prepare(`UPDATE editor_components SET archived_at=?,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND ${fence.sql}${historyGuard}`)
           .bind(updatedAt, updatedAt, revision, id, siteId, expectedRevision, ...fence.args),
@@ -603,6 +615,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       snapshot = normalizedSnapshot({ ...stored, name: body.name.trim() }, siteId);
     } else snapshot = normalizedSnapshot(body.snapshot, siteId);
     if (snapshot instanceof Response) return snapshot;
+    if((snapshot.version===2||JSON.parse(current.componentJson)?.version===2)&&!await authoredHistoryReady(env))return historyUnavailable();
     if (action === "update") {
       const dependencyError = await verifyDependencies(request, env, siteId, snapshot);
       if (dependencyError) return dependencyError;

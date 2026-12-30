@@ -1,3 +1,5 @@
+import {isCompiledAuthoredBreakpointRegistry,compareAuthoredBreakpointRegistries,type CompiledAuthoredBreakpoints} from '../../../public/editor-v2/core/authored-breakpoint-registry.js';
+import {AUTHORED_BREAKPOINTS_READY,authoredBreakpointReadReady,hasAuthoredBreakpointData,verifiedAuthoredBreakpointContext} from '../../core/authored-breakpoint-security.ts';
 import {validatePageMotionChains} from '../../../public/editor-v2/core/motion-keyframes.js';
 import {validatePublicSanciShell} from '../../../public/editor-v2/core/sanci-site-shell.js';
 import {SANCI_SITE_SHELL_SLUG,sanciPageRoute} from '../../../public/editor-v2/core/sanci-brand-routes.js';
@@ -31,7 +33,8 @@ function pickPublicFields(value:unknown,keys:readonly string[]):Record<string,un
  const record=value as Record<string,unknown>;
  return Object.fromEntries(keys.filter(key=>Object.hasOwn(record,key)).map(key=>[key,record[key]]));
 }
-export function projectPublicPage(content:Record<string,any>):Record<string,any>{
+export function projectPublicPage(content:Record<string,any>,registry?:CompiledAuthoredBreakpoints):Record<string,any>{
+ if(registry!==undefined&&(!isCompiledAuthoredBreakpointRegistry(registry)||content.settings?.authoredBreakpoints===undefined||!compareAuthoredBreakpointRegistries(content.settings.authoredBreakpoints,registry.registry).compatibleForTransfer))throw Error('INVALID_AUTHORED_BREAKPOINT_PROJECTION');
  const page=pickPublicFields(content,PAGE_PUBLIC_KEYS) as Record<string,any>;
  const metadata=pickPublicFields(content.metadata,PAGE_METADATA_PUBLIC_KEYS);
  if(Object.hasOwn(metadata,'openGraph'))metadata.openGraph=pickPublicFields(metadata.openGraph,['title','description']);
@@ -39,12 +42,13 @@ export function projectPublicPage(content:Record<string,any>):Record<string,any>
  // exposed. Invalid historical metadata gets a non-sensitive static sentinel
  // rather than leaking unknown keys or silently replaying independent effects.
  if(Object.hasOwn(metadata,'motionChains')){
-  try{validatePageMotionChains(content);metadata.motionChains=structuredClone(metadata.motionChains)}
+  try{validatePageMotionChains(content,registry);metadata.motionChains=structuredClone(metadata.motionChains)}
   catch{metadata.motionChains={version:0}}
  }
  if(Object.hasOwn(metadata,'viewTransition')&&!['none','nav-fade'].includes(metadata.viewTransition as string))delete metadata.viewTransition;
  page.metadata=metadata;
  const settings=pickPublicFields(content.settings,['access','templateId','customCode']);
+ if(registry)settings.authoredBreakpoints=structuredClone(registry.registry);
  if(Object.hasOwn(settings,'customCode'))settings.customCode=pickPublicFields(settings.customCode,['head','bodyStart','bodyEnd']);
  page.settings=settings;
  const nodes=content.nodes&&typeof content.nodes==='object'&&!Array.isArray(content.nodes)?content.nodes:{};
@@ -56,12 +60,34 @@ export function projectPublicPage(content:Record<string,any>):Record<string,any>
  }));
  return page;
 }
+/** Pure local projection for the not-yet-admitted authored route. Caller must
+ * supply the already authorized exact stored site/page and both revisions.
+ * Existing public routes never call this while the feature is unfinished. */
+export function projectVerifiedAuthoredPage(document:any,{siteId,pageId,documentRevision,pageRevision}:{siteId:string;pageId:string;documentRevision:number;pageRevision:number}):Record<string,any>{
+ if(document?.revision!==documentRevision||document?.pages?.[pageId]?.revision!==pageRevision)throw Error('INVALID_AUTHORED_BREAKPOINT_PROJECTION');
+ const registry=verifiedAuthoredBreakpointContext(document,pageId,siteId);if(!registry)throw Error('INVALID_AUTHORED_BREAKPOINT_PROJECTION');
+ const projected=projectPublicPage(document.pages[pageId],registry);return {...projected,nodes:stripAuthoringComponentLinks(projected.nodes),type:'sanci-document'};
+}
 // A component master link is private authoring metadata. The self-contained
 // copied nodes render identically without exposing registry IDs, revisions or fingerprints.
 function stripAuthoringComponentLinks(nodes:Record<string,any>):Record<string,any>{
  return Object.fromEntries(Object.entries(nodes).map(([id,node])=>[id,node?.component?.kind==='pinned-instance'?{...node,component:null}:node]));
 }
-export function mapPage(row:PageRow,useDraft=false):MappedPage|null{const raw=parse(useDraft?row.content_json:row.published_content_json);const document=normalizeEditorDocument(raw,row.id,useDraft?row.title:row.published_title??'',useDraft?row.slug:row.published_slug??'',useDraft?row.description:row.published_description??'');if(!document)return null;const content=document.pages[row.id];if(!content)return null;let openGraph:{title?:string;description?:string}={};try{openGraph=normalizeOpenGraphMetadata(content.metadata?.openGraph)}catch{}const projected=projectPublicPage(content);return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),openGraphTitle:openGraph.title||'',openGraphDescription:openGraph.description||'',content:{...projected,nodes:stripAuthoringComponentLinks(projected.nodes),type:'sanci-document'},updatedAt:useDraft?row.updated_at:row.published_at}}
+export function mapPage(row:PageRow,useDraft=false):MappedPage|null{const raw=parse(useDraft?row.content_json:row.published_content_json);if(hasAuthoredBreakpointData(raw,row.id))return null;const document=normalizeEditorDocument(raw,row.id,useDraft?row.title:row.published_title??'',useDraft?row.slug:row.published_slug??'',useDraft?row.description:row.published_description??'');if(!document||hasAuthoredBreakpointData(document,row.id))return null;const content=document.pages[row.id];if(!content)return null;let openGraph:{title?:string;description?:string}={};try{openGraph=normalizeOpenGraphMetadata(content.metadata?.openGraph)}catch{}const projected=projectPublicPage(content);return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),openGraphTitle:openGraph.title||'',openGraphDescription:openGraph.description||'',content:{...projected,nodes:stripAuthoringComponentLinks(projected.nodes),type:'sanci-document'},updatedAt:useDraft?row.updated_at:row.published_at}}
+/** Exact same-site DB proof for an authored snapshot. Public requires the
+ * active immutable published revision, private requires the current saved
+ * latest revision. No draft fallback; legacy rows use the existing corridor. */
+export async function projectAuthorizedAuthoredRow(env:Env,siteId:string,row:PageRow,draft:boolean,allowLocalAuthored=false){
+ const rawString=draft?row.content_json:row.published_content_json,raw=parse(rawString);if(!authoredBreakpointReadReady()&&!allowLocalAuthored||!hasAuthoredBreakpointData(raw,row.id)||typeof rawString!=='string')return null;
+ const proof=draft?await env.DB.prepare('SELECT er.version FROM pages p JOIN editor_revisions er ON er.page_id=p.id AND er.version=(SELECT MAX(version) FROM editor_revisions WHERE page_id=p.id) WHERE p.site_id=? AND p.id=? AND p.archived_at IS NULL AND p.content_json=? AND p.slug IS ? AND p.title IS ? AND p.description IS ? AND er.document_json=p.content_json LIMIT 1').bind(siteId,row.id,rawString,row.slug,row.title,row.description).first<{version:number}>():await env.DB.prepare('SELECT er.version FROM pages p JOIN editor_revisions er ON er.page_id=p.id AND er.id=p.published_revision_id WHERE p.site_id=? AND p.id=? AND p.archived_at IS NULL AND p.is_published=1 AND p.published_content_json=? AND p.published_slug IS ? AND p.published_title IS ? AND p.published_description IS ? AND er.document_json=p.published_content_json LIMIT 1').bind(siteId,row.id,rawString,row.published_slug,row.published_title,row.published_description).first<{version:number}>();
+ if(!proof||!Number.isSafeInteger(proof.version)||proof.version<1)return null;
+ try{return projectVerifiedAuthoredPage(raw,{siteId,pageId:row.id,documentRevision:proof.version,pageRevision:proof.version});}catch{return null;}
+}
+export async function mapAuthorizedPage(env:Env,siteId:string,row:PageRow,useDraft=false):Promise<MappedPage|null>{
+ const raw=parse(useDraft?row.content_json:row.published_content_json);
+ if(!hasAuthoredBreakpointData(raw,row.id))return mapPage(row,useDraft);
+ try{const content=await projectAuthorizedAuthoredRow(env,siteId,row,useDraft);if(!content)return null;let openGraph:{title?:string;description?:string}={};try{openGraph=normalizeOpenGraphMetadata(content.metadata?.openGraph)}catch{}return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),openGraphTitle:openGraph.title||'',openGraphDescription:openGraph.description||'',content:content as MappedPage['content'],updatedAt:useDraft?row.updated_at:row.published_at};}catch{return null;}
+}
 // A second, bounded indexed lookup only when the default-site renderer
 // requests its common shell. Never read or fall back to content_json (draft).
 async function publishedSiteShell(env:Env,siteId:string,slug:string){
@@ -77,14 +103,18 @@ async function savedSiteShell(env:Env,siteId:string){
  if(!row||row.slug!==SANCI_SITE_SHELL_SLUG||typeof row.content_json!=='string'||row.content_json.length>180000||
   new TextEncoder().encode(row.content_json).length>180000)return null;
  const raw=parse(row.content_json);
- if(raw?.type!=='sanci-page-document'||raw.schemaVersion!==1||raw.siteId!==siteId)return null;
+ if(raw?.type!=='sanci-page-document'||raw.schemaVersion!==1||raw.siteId!==siteId||!authoredBreakpointReadReady()&&hasAuthoredBreakpointData(raw,row.id))return null;
  const document=normalizeEditorDocument(raw,row.id,row.title,row.slug,row.description);
  const page=document?.pages?.[row.id];
+ let registry:CompiledAuthoredBreakpoints|undefined;if(hasAuthoredBreakpointData(raw,row.id)){
+  const proof=await projectAuthorizedAuthoredRow(env,siteId,{...row,published_slug:null,published_title:null,published_description:null,published_content_json:null,sort_order:0,published_at:null},true);if(!proof)return null;
+  registry=verifiedAuthoredBreakpointContext(raw,row.id,siteId);if(!registry)return null;
+ }
  // Validate before projecting, so unsafe raw/custom markup cannot be
  // silently removed and mistaken for an eligible native shell draft.
- if(!page||!validatePublicSanciShell(page,{siteId}))return null;
- const snapshot:Record<string,any>={...projectPublicPage(page),type:'sanci-document'};
- if(!validatePublicSanciShell(snapshot,{siteId}))return null;
+ if(!page||!validatePublicSanciShell(page,{siteId,registry}))return null;
+ const snapshot:Record<string,any>={...projectPublicPage(page,registry),type:'sanci-document'};
+ if(!validatePublicSanciShell(snapshot,{siteId,registry}))return null;
  return {row,snapshot,binding:await savedDraftBinding(siteId,row)};
 }
 export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonicalSiteContext().siteId):Promise<Response>{
@@ -115,12 +145,12 @@ export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonic
  if(explicitPreview&&!previewRequest)return finish(invalidDraftPreview());
  if(previewRequest?.shellDraft&&siteId!==DEFAULT_SITE_ID)return finish(error('PREVIEW_SHELL_NOT_AVAILABLE',404));
  if(previewRequest?.shellDraft&&previewRequest.slug===SANCI_SITE_SHELL_SLUG)return finish(invalidDraftPreview());
- if(!slug){const result=await env.DB.prepare('SELECT id,slug,title,description,published_slug,published_title,published_description,published_content_json,content_json,sort_order,updated_at,published_at FROM pages WHERE site_id=? AND archived_at IS NULL AND is_published=1 ORDER BY sort_order ASC LIMIT 100').bind(siteId).all<PageRow>();return finish(ok(result.results.map(r=>mapPage(r,false)).filter(Boolean)))}
+ if(!slug){const result=await env.DB.prepare('SELECT id,slug,title,description,published_slug,published_title,published_description,published_content_json,content_json,sort_order,updated_at,published_at FROM pages WHERE site_id=? AND archived_at IS NULL AND is_published=1 ORDER BY sort_order ASC LIMIT 100').bind(siteId).all<PageRow>();return finish(ok((await Promise.all(result.results.map(r=>mapAuthorizedPage(env,siteId,r,false)))).filter(Boolean)))}
  const useDraft=explicitPreview;
  const row=await env.DB.prepare(`SELECT id,slug,title,description,published_slug,published_title,published_description,published_content_json,content_json,sort_order,updated_at,published_at FROM pages WHERE site_id=?1 AND archived_at IS NULL AND ${useDraft?'slug':'published_slug'}=?2 ${useDraft?'':'AND is_published=1'} LIMIT 1`).bind(siteId,previewRequest?.slug??slug).first<PageRow>();
  if(!row)return finish(error('PAGE_NOT_FOUND',404));
  if(previewRequest&&previewRequest.pageId!==null&&previewRequest.pageId!==row.id)return finish(staleDraftPreview());
- const page=mapPage(row,useDraft);
+ const page=await mapAuthorizedPage(env,siteId,row,useDraft);
  if(!page)return finish(error('PAGE_NOT_CANONICAL',409,'Az oldal dokumentuma nem alakítható canonical Editor v2 Page Modelre.'));
  if(!previewRequest){const shell=url.searchParams.get('siteShell')==='1'?await publishedSiteShell(env,siteId,slug):null;return finish(ok(shell?{...page,siteShell:shell}:page))}
  // Expose the stored revision when present; legacy rows still receive an

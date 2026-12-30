@@ -334,6 +334,7 @@ test('Lottie and Rive retry runtimes use fresh shared cache keys and safe Editor
   assert.match(source,/lottie-vector-runtime\.js\?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v2/);
   assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v2/);
  }
+ for(const [path,name] of [['index.html','app.js'],['../visual-page.html','page-renderer.js'],['../../src/routes/public/sanci-brand.ts','page-renderer.js']])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),name),/&authored-breakpoints=v1&vector-retry=edt042-v2$/);
  assert.match(app,/mountLottieVectors\(pc,\{editor:true,onError:rendererError\}\)/);
  assert.match(app,/mountRiveVectors\(pc,\{editor:true,onError:rendererError\}\)/);
  assert.match(app,/code:'SANCI-EDITOR-RENDER-E001',message:'A vektoranimáció betöltése nem sikerült\.'/);
@@ -384,9 +385,9 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
  const authoredContentVersion='20261224-d06-icon-media-v1';
- assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1');
- for(const source of [templates,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1');
- assert.equal(cacheKeyFor(renderer,'authored-content.js'),authoredContentVersion+'&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&private-lightbox=v1');
+ assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1');
+ for(const source of [templates,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1');
+ assert.equal(cacheKeyFor(renderer,'authored-content.js'),authoredContentVersion+'&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&private-lightbox=v1&authored-breakpoints=v1');
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
  assert.ok(worker.includes('page-renderer.js?v=20261226-rive-v1'));assert.match(worker,/page-renderer\.js\?v=[^"']+&twitch-adaptive=v7/);
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
@@ -582,4 +583,17 @@ test('W15 schedule presentation cache chain is shared by the Editor and visitor 
  const editor=await readFile(resolve(root,'index.html'),'utf8'),publicHtml=await readFile(resolve(root,'../visual-page.html'),'utf8'),legacy=await readFile(resolve(root,'../editor/preview.html'),'utf8'),server=await readFile(resolve(root,'../../src/routes/public/sanci-brand.ts'),'utf8');
  for(const [html,assets] of [[editor,['/editor-v2/app.js','/editor-v2/editor-refresh.css','/editor-v2/schedule-preview.css']],[publicHtml,['/assets/page-renderer.js','/assets/site.css']],[legacy,['/assets/site.css']],[server,['/assets/page-renderer.js']]])for(const asset of assets)assert.match(cacheKeyFor(html,asset),/w15-list=v1/);
  for(const file of ['app.js','../assets/page-renderer.js'])assert.match(await readFile(resolve(root,file),'utf8'),/schedule-presentation\.js\?v=20261229-w15-list-v1/);
+});
+
+test('all product motion-keyframe module imports and lease fixtures share one exact cache identity',async()=>{
+ const suffix='v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1',paths=[];
+ const walk=async dir=>{for(const entry of await readdir(dir,{withFileTypes:true})){if(entry.name==='tests')continue;const p=resolve(dir,entry.name);if(entry.isDirectory())await walk(p);else if(entry.isFile()&&entry.name.endsWith('.js'))paths.push(p);}};
+ await walk(root);await walk(resolve(root,'../assets'));
+ let direct=0,lease=0;
+ for(const p of paths){const source=await readFile(p,'utf8');for(const m of source.matchAll(/['"]([^'"]*\/motion-keyframes\.js)(?:\?([^'"]*))?['"]/g)){
+  if(resolve(dirname(p),m[1])!==resolve(root,'core/motion-keyframes.js'))continue;
+  direct++;assert.equal(m[2],suffix,relative(root,p)+' must share one keyframe module identity');if(source.includes('reserveMotionSlot'))lease++;
+ }}
+ assert.ok(direct>=15,'covers runtime and pure helper imports');assert.ok(lease>=4,'covers reveal, SVG, vector and animation lease consumers');
+ for(const name of ['editor-native-motion-budget.test.js','lottie-vector-runtime.test.js']){const source=await readFile(resolve(import.meta.dirname,'browser',name),'utf8'),refs=[...source.matchAll(/\/editor-v2\/core\/motion-keyframes\.js\?([^'"]+)/g)];assert.ok(refs.length);assert.ok(refs.every(m=>m[1]===suffix),name+' must exercise the exact deployed module identity');}
 });

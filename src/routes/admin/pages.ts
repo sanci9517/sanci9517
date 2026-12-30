@@ -1,3 +1,4 @@
+import {AUTHORED_BREAKPOINTS_READY,hasAuthoredBreakpointData,admittedAuthoredBreakpointContext} from '../../core/authored-breakpoint-security.ts';
 import {remapPageMotionChains} from '../../../public/editor-v2/core/motion-keyframes.js';
 import {firstServiceFormWithChildren,SERVICE_FORM_CHILD_MESSAGE} from '../../../public/editor-v2/core/service-form-hierarchy.js';
 import {sanciPageRoute,isSanciSiteShell,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from '../../../public/editor-v2/core/sanci-brand-routes.js';
@@ -28,7 +29,7 @@ function brandPublicationMeta(row:PageRow,document:any){
  const liveSlug=sanciRouteForSlug(row.published_slug)||row.published_slug===SANCI_SITE_SHELL_SLUG;
  if(!draftSlug&&!liveSlug)return {};
  const current=document?.pages?.[row.id],draftRoute=sanciPageRoute(current,row.site_id);
- const raw=row.is_published&&liveSlug&&row.published_content_json?parse(row.published_content_json):null;
+ const raw=row.is_published&&liveSlug&&row.published_content_json?parse(row.published_content_json??'null'):null;
  const published=raw?.type==='sanci-page-document'&&raw.siteId===row.site_id?raw.pages?.[row.id]:null;
  const liveRoute=published?.slug===row.published_slug?sanciPageRoute(published,row.site_id):null;
  return {draftPublicRoute:current?.slug===row.slug?draftRoute?.path??null:null,
@@ -38,7 +39,7 @@ function brandPublicationMeta(row:PageRow,document:any){
 function serialize(row:PageRow,includeContent=true){const raw=includeContent?parse(row.content_json):null;const nodes=raw?.pages?.[row.id]?.nodes;const nodeLimitExceeded=Boolean(includeContent&&hasExcessPageNodes(nodes));const childReferenceLimitExceeded=Boolean(includeContent&&!nodeLimitExceeded&&hasExcessPageChildReferences(nodes));const document=includeContent&&!nodeLimitExceeded&&!childReferenceLimitExceeded?normalizeEditorDocument(raw,row.id,row.title,row.slug,row.description):null;const revision=Number(row.revision??document?.revision??document?.pages?.[row.id]?.revision??0);return{id:row.id,lifecycleToken:parsePageEpoch(row.lifecycleRaw),listLifecycleToken:parsePageEpoch(row.listLifecycleRaw),slug:row.slug,title:row.title,description:row.description,sortOrder:row.sort_order,revision,...brandPublicationMeta(row,document),...(includeContent?nodeLimitExceeded?{editorNodeLimitExceeded:true}:childReferenceLimitExceeded?{editorChildReferenceLimitExceeded:true}:{content:document||raw}:{}),isPublished:Boolean(row.is_published),hasUnpublishedChanges:Boolean(row.is_published)&&((row.publishedRevisionVersion==null?row.content_json!==row.published_content_json:revision!==row.publishedRevisionVersion)||row.parent_page_id!==row.published_parent_page_id),parentPageId:row.parent_page_id??null,publishedParentPageId:row.published_parent_page_id??null,publishedSlug:row.published_slug??null,archivedAt:row.archived_at??null,publishedRevisionId:row.published_revision_id??null,publishedRevisionVersion:row.publishedRevisionVersion??null,createdAt:row.created_at,updatedAt:row.updated_at}}
 function validSlug(value:string){return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)}
 function duplicateDocument(source:PageRow,id:string,title:string,slug:string,description:string,siteId:string){
- const raw=parse(source.content_json);
+ const raw=parse(source.content_json);let registry;try{if(hasAuthoredBreakpointData(raw,source.id))registry=admittedAuthoredBreakpointContext(raw,source.id,siteId);}catch{return null;}
  if(hasExcessPageNodes(raw?.pages?.[source.id]?.nodes)||hasExcessPageChildReferences(raw?.pages?.[source.id]?.nodes))return null;
  const document=normalizeEditorDocument(raw,source.id,source.title,source.slug,source.description);
  if(!document||!canonical(document,source.id))return null;
@@ -58,7 +59,7 @@ function duplicateDocument(source:PageRow,id:string,title:string,slug:string,des
   nodes[nextId]=copy;
  }
  const nextPage={...structuredClone(page),id,name:title,slug,status:'draft',rootId:nodeIds.get(page.rootId),nodes,revision:1,metadata:{...(page.metadata||{}),title,description,canonical:''}};
- const chains=remapPageMotionChains(page,nodeIds);if(chains)nextPage.metadata.motionChains=chains;
+ const chains=registry?remapPageMotionChains(page,nodeIds,registry):remapPageMotionChains(page,nodeIds);if(chains)nextPage.metadata.motionChains=chains;
  const nextDocument={...scopedDocument,activePageId:id,revision:1,pages:{[id]:nextPage}};
  return validateDraftStructure(nextDocument,id)?null:nextDocument;
 }
@@ -141,7 +142,7 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context
    if(!('parentPageId' in body)||!('expectedParentPageId' in body)||!(body.parentPageId===null||typeof body.parentPageId==='string')||!(body.expectedParentPageId===null||typeof body.expectedParentPageId==='string'))return error('INVALID_PAGE_PARENT',400);
    const parentPageId=body.parentPageId,expectedParentPageId=body.expectedParentPageId;
    if(typeof parentPageId==='string'&&!parentPageId.trim())return error('INVALID_PAGE_PARENT',400);
-   const observed=await env.DB.prepare(`SELECT parent_page_id,${epochColumns()} FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL`).bind(id,siteId).first<EpochRow&{parent_page_id:string|null}>();if(!observed)return error('PAGE_NOT_FOUND',404);
+   const observed=await env.DB.prepare(`SELECT parent_page_id,content_json,published_content_json,${epochColumns()} FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL`).bind(id,siteId).first<EpochRow&{parent_page_id:string|null;content_json:string;published_content_json:string|null}>();if(!observed)return error('PAGE_NOT_FOUND',404);if(!AUTHORED_BREAKPOINTS_READY&&(hasAuthoredBreakpointData(parse(observed.content_json),id)||hasAuthoredBreakpointData(parse(observed.published_content_json??'null'),id)))return error('AUTHORED_BREAKPOINTS_FROZEN',409);
    const epochError=checkEpochs(observed,true);if(epochError)return epochError;
    if(observed.parent_page_id!==expectedParentPageId)return epochConflict();
    const lifecycleToken=parsePageEpoch(observed.lifecycleRaw)!,oldList=parsePageEpoch(observed.listLifecycleRaw)!;
@@ -156,8 +157,8 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context
    return ok({id,parentPageId,changed:true,lifecycleToken,listLifecycleToken});
   }
   if(body.action!=='archive'&&body.action!=='restore')return error('INVALID_PAGE_ACTION',400);
-  const row=await env.DB.prepare(`SELECT id,archived_at,is_published,published_revision_id,${epochColumns()},COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS version FROM pages WHERE id=? AND site_id=? LIMIT 1`).bind(id,siteId).first<EpochRow&{id:string;archived_at:string|null;is_published:number;published_revision_id:string|null;version:number}>();
-  if(!row)return error('PAGE_NOT_FOUND',404);
+  const row=await env.DB.prepare(`SELECT id,archived_at,is_published,published_revision_id,content_json,published_content_json,${epochColumns()},COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS version FROM pages WHERE id=? AND site_id=? LIMIT 1`).bind(id,siteId).first<EpochRow&{id:string;archived_at:string|null;is_published:number;published_revision_id:string|null;version:number;content_json:string;published_content_json:string|null}>();
+  if(!row)return error('PAGE_NOT_FOUND',404);if(!AUTHORED_BREAKPOINTS_READY&&(hasAuthoredBreakpointData(parse(row.content_json),id)||hasAuthoredBreakpointData(parse(row.published_content_json??'null'),id)))return error('AUTHORED_BREAKPOINTS_FROZEN',409);
   if(body.expectedVersion===undefined)return error('EXPECTED_VERSION_REQUIRED',428);
   if(!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<0)return error('INVALID_EXPECTED_VERSION',400);
   if(body.expectedVersion!==row.version)return error('REVISION_CONFLICT',409,'Az oldal időközben módosult. Töltsd újra az oldallistát.');
@@ -184,8 +185,8 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context
  }
  if(request.method==='DELETE'){
   const id=typeof body.id==='string'?body.id:'';if(!id)return error('INVALID_PAGE_ID',400);
-  const existing=await env.DB.prepare(`SELECT sort_order,${epochColumns()},COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS version FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1`).bind(id,siteId).first<EpochRow&{sort_order:number;version:number}>();
-  if(!existing)return error('PAGE_NOT_FOUND',404);
+  const existing=await env.DB.prepare(`SELECT sort_order,content_json,published_content_json,${epochColumns()},COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS version FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1`).bind(id,siteId).first<EpochRow&{sort_order:number;version:number;content_json:string;published_content_json:string|null}>();
+  if(!existing)return error('PAGE_NOT_FOUND',404);if(!AUTHORED_BREAKPOINTS_READY&&(hasAuthoredBreakpointData(parse(existing.content_json),id)||hasAuthoredBreakpointData(parse(existing.published_content_json??'null'),id)))return error('AUTHORED_BREAKPOINTS_FROZEN',409);
   if(body.expectedVersion===undefined)return error('EXPECTED_VERSION_REQUIRED',428);
   if(!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<0)return error('INVALID_EXPECTED_VERSION',400);
   if(body.expectedVersion!==existing.version)return error('REVISION_CONFLICT',409,'Az oldal időközben módosult. Töltsd újra az oldallistát.');
@@ -218,6 +219,7 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context
   const epochError=checkEpochs(existing,requestedOrder!==null);if(epochError)return epochError;
   const guard=observedGuards(id,existing,requestedOrder!==null),listLifecycleToken=requestedOrder!==null?newPageEpoch():parsePageEpoch(existing.listLifecycleRaw)!;
   if(hasExcessPageNodes(parse(existing.content_json)?.pages?.[id]?.nodes))return error('EDITOR_NODE_LIMIT_EXCEEDED',413,`Egy oldalon legfeljebb ${MAX_PAGE_NODE_COUNT} szerkeszthető elem lehet.`);if(hasExcessPageChildReferences(parse(existing.content_json)?.pages?.[id]?.nodes))return error('EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED',413,`Egy oldalon legfeljebb ${MAX_PAGE_CHILD_REFERENCE_COUNT} gyermekhivatkozás lehet.`);
+  if(!AUTHORED_BREAKPOINTS_READY&&('title' in body||'slug' in body||'description' in body)&&(hasAuthoredBreakpointData(parse(existing.content_json),id)||hasAuthoredBreakpointData(parse(existing.published_content_json??'null'),id)))return error('AUTHORED_BREAKPOINTS_FROZEN',409);
   const orderedPages=requestedOrder===null?null:(await env.DB.prepare('SELECT id,sort_order FROM pages WHERE site_id=? AND archived_at IS NULL ORDER BY sort_order ASC,id ASC').bind(siteId).all<{id:string;sort_order:number}>()).results;
   if(requestedOrder!==null&&requestedOrder>=orderedPages!.length)return error('INVALID_PAGE_ORDER',400);
   const nextTitle=title||existing.title;const nextSlug=requestedSlug||existing.slug;const nextDescription=requestedDescription===null?existing.description:requestedDescription;const nextOrder=requestedOrder===null?existing.sort_order:requestedOrder;
@@ -296,11 +298,11 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context
  const isPublished=body.isPublished===true;
  if(firstServiceFormWithChildren(rawDocument?.pages?.[id]))return error('FORM_CHILDREN_REQUIRE_REPARENT',409,SERVICE_FORM_CHILD_MESSAGE);
  const structureError=validateDraftStructure(rawDocument,id);if(structureError)return error(structureError,isPublished?409:400,structureError==='INVALID_RICH_TEXT_TABLE'?'A Rich Text táblázat cellaelrendezése hibás.':structureError==='INVALID_MOTION_KEYFRAMES'?'A kulcskockás animáció beállítása érvénytelen.':structureError==='INVALID_EDITOR_CONTENT'?'Az interaktív állapot beállítása érvénytelen.':'A dokumentum oldalhierarchiája hibás.');
- const initialDocument={...rawDocument,siteId,revision:1,pages:{[id]:{...rawDocument.pages[id],revision:1}}};
- const initialJson=JSON.stringify(initialDocument);
+ let initialDocument={...rawDocument,siteId,revision:1,pages:{[id]:{...rawDocument.pages[id],revision:1}}};
+ let initialJson=JSON.stringify(initialDocument);
  if(new TextEncoder().encode(initialJson).length>180000)return error('PAGE_TOO_LARGE',400);
  let publishedInitialJson=initialJson;let rightsOrigins:ReadonlySet<string>=new Set();
- if(isPublished){const validationError=validatePublishDocument(initialDocument,id);if(validationError)return error(validationError,409,'Az új oldal dokumentuma publikálás előtt nem felel meg az Editor v2 Page Model ellenőrzésnek.');const formError=await validatePublicationForms(env.DB,siteId,initialDocument,id);if(formError)return error(formError,409,'A publikált oldal minden látható űrlapjához válassz publikált, ezen webhelyhez tartozó űrlapot.');const allowedMediaOrigins=(hasAbsoluteMediaLibraryUrl(initialDocument)||hasAbsoluteCreatorPublicationMediaUrl(initialDocument))?await mediaUrlOrigins(env,siteId,new URL(request.url).origin):new Set<string>();if(!allowedMediaOrigins)return error('MEDIA_NOT_FOUND',409,'A webhely média-domainjei nem ellenőrizhetők.');if(await validatePublicationAssets(env.DB,siteId,initialDocument,allowedMediaOrigins))return error('MEDIA_NOT_FOUND',409,'A publikált oldal valamelyik kiválasztott médiafájlja nem érhető el ehhez a webhelyhez.');rightsOrigins=allowedMediaOrigins;const rightsError=await validatePublicationMediaRights(env.DB,siteId,initialDocument,rightsOrigins);if(rightsError)return error(rightsError,409,publicationMediaRightsMessage);publishedInitialJson=JSON.stringify(canonicalizePublicationMediaReferences(initialDocument,allowedMediaOrigins))}
+ if(isPublished){const validationError=validatePublishDocument(initialDocument,id);if(validationError)return error(validationError,409,'Az új oldal dokumentuma publikálás előtt nem felel meg az Editor v2 Page Model ellenőrzésnek.');const formError=await validatePublicationForms(env.DB,siteId,initialDocument,id);if(formError)return error(formError,409,'A publikált oldal minden látható űrlapjához válassz publikált, ezen webhelyhez tartozó űrlapot.');const allowedMediaOrigins=(hasAbsoluteMediaLibraryUrl(initialDocument)||hasAbsoluteCreatorPublicationMediaUrl(initialDocument))?await mediaUrlOrigins(env,siteId,new URL(request.url).origin):new Set<string>();if(!allowedMediaOrigins)return error('MEDIA_NOT_FOUND',409,'A webhely média-domainjei nem ellenőrizhetők.');if(await validatePublicationAssets(env.DB,siteId,initialDocument,allowedMediaOrigins))return error('MEDIA_NOT_FOUND',409,'A publikált oldal valamelyik kiválasztott médiafájlja nem érhető el ehhez a webhelyhez.');rightsOrigins=allowedMediaOrigins;const rightsError=await validatePublicationMediaRights(env.DB,siteId,initialDocument,rightsOrigins);if(rightsError)return error(rightsError,409,publicationMediaRightsMessage);publishedInitialJson=JSON.stringify(canonicalizePublicationMediaReferences(initialDocument,allowedMediaOrigins));if(hasAuthoredBreakpointData(initialDocument,id)){initialJson=publishedInitialJson;initialDocument=JSON.parse(initialJson);}if(new TextEncoder().encode(publishedInitialJson).length>180000)return error('PAGE_TOO_LARGE',400);}
  const revisionId=crypto.randomUUID();
  const oldList=await readEpoch(env,listKey),oldPage=await readEpoch(env,pageKey(id));if(oldList===null||oldPage===null)return epochUnavailable();if(oldPage!=='initial')return epochConflict();const badList=validatePageEpochInput(body.expectedListLifecycleToken,false);if(badList)return badList;if(body.expectedListLifecycleToken!==undefined&&body.expectedListLifecycleToken!==oldList)return epochConflict();const listGuard=epochFence(listKey,oldList),pageGuard=epochFence(pageKey(id),'initial'),lifecycleToken=newPageEpoch(),listLifecycleToken=newPageEpoch();
  const nextOrderRow=await env.DB.prepare('SELECT COALESCE(MAX(sort_order),-1)+1 AS next FROM pages WHERE site_id=? AND archived_at IS NULL').bind(siteId).first<{next:number}>();

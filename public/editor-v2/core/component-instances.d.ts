@@ -1,3 +1,4 @@
+import type {CompiledAuthoredBreakpoints,AuthoredBreakpointRegistry} from './authored-breakpoint-registry.js';
 export const LIBRARY_SNAPSHOT_MAX_BYTES: number;
 export interface LibrarySnapshot {
   format: 'sanci-editor-detached-block';
@@ -18,13 +19,14 @@ export function createPortableComponentTransfer(snapshot:unknown,siteId:string):
 export function validatePortableComponentTransfer(input:unknown):PortableComponentTransfer;
 export function materializePortableComponentTransfer(input:unknown,siteId:string):LibrarySnapshot;
 export interface LinkedComponentReference {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   kind: 'pinned-instance';
   libraryId: string;
   revision: number;
   siteId: string;
   baseline: string;
   sourceMap?: Record<string,string>;
+  registry?: AuthoredBreakpointRegistry;
 }
 export interface LibraryEntry {
   id: string;
@@ -43,7 +45,11 @@ export interface LibraryInstanceState {
   canMerge: boolean;
   reason: string;
 }
+export type AuthoredLibrarySnapshot=Omit<LibrarySnapshot,'version'|'clipboard'>&{version:2;clipboard:Omit<LibrarySnapshot['clipboard'],'version'>&{version:2;documentRevision:number;pageRevision:number;registry:AuthoredBreakpointRegistry}};
+export function validateLibrarySnapshot(snapshot: unknown,siteId: string,targetRegistry:CompiledAuthoredBreakpoints): AuthoredLibrarySnapshot;
 export function validateLibrarySnapshot(snapshot: unknown,siteId: string): LibrarySnapshot;
+export function validateStoredLibrarySnapshot(snapshot:unknown,siteId:string,allowAuthored:boolean):LibrarySnapshot|AuthoredLibrarySnapshot;
+export function validateLibraryEntry(entry: unknown,siteId: string,registry:CompiledAuthoredBreakpoints): Omit<LibraryEntry,'snapshot'>&{snapshot:AuthoredLibrarySnapshot};
 export function validateLibraryEntry(entry: unknown,siteId: string): LibraryEntry;
 export function isLinkedComponentInstance(node: unknown): boolean;
 export function libraryInstanceFingerprint(page: unknown,rootId: string): string;
@@ -114,15 +120,19 @@ export function assertLibraryInstanceBatchExpectation(document:unknown,nodeIds:s
 
 export const SAVED_TEMPLATE_TRANSFER_MAX_BYTES: number;
 export interface SavedTemplateTransfer {format:'sanci-editor-page-template';version:1;transferScope?:'portable';siteId:string;schemaVersion:1;name:string;description:string;category:string;document:any}
+export type AuthoredSavedTemplateTransfer=Omit<SavedTemplateTransfer,'version'|'transferScope'>&{version:2};
+export function createSavedTemplateTransfer(source: Omit<SavedTemplateTransfer,'format'|'version'|'schemaVersion'|'transferScope'> & {schemaVersion:number},siteId:string,transferScope:'site',targetRegistry:CompiledAuthoredBreakpoints):AuthoredSavedTemplateTransfer;
+export function validateSavedTemplateTransfer(manifest:unknown,siteId:string,targetRegistry:CompiledAuthoredBreakpoints):AuthoredSavedTemplateTransfer;
 export function createSavedTemplateTransfer(source: Omit<SavedTemplateTransfer,'format'|'version'|'schemaVersion'|'transferScope'> & {schemaVersion:number},siteId:string,transferScope?:'site'|'portable'):SavedTemplateTransfer;
 export function validateSavedTemplateTransfer(manifest:unknown,siteId:string):SavedTemplateTransfer;
 
+
 export const COMPONENT_CHECKPOINT_MAX_BYTES: number;
-export interface ComponentCheckpoint {format:'sanci-editor-component-checkpoint';version:1;siteId:string;componentId:string;sourceRevision:number;snapshot:LibrarySnapshot}
+export interface ComponentCheckpoint {format:'sanci-editor-component-checkpoint';version:1|2;siteId:string;componentId:string;sourceRevision:number;snapshot:LibrarySnapshot|AuthoredLibrarySnapshot}
 export interface ComponentCheckpointComparison {currentRevision:number;sourceRevision:number;nameChanged:boolean;structureChanged:boolean;contentChanged:boolean;styleChanged:boolean;currentNodeCount:number;latestNodeCount:number;currentTypes:Record<string,number>;latestTypes:Record<string,number>}
-export function validateComponentCheckpoint(checkpoint:unknown,siteId:string):ComponentCheckpoint;
-export function createComponentCheckpoint(entry:LibraryEntry,siteId:string):ComponentCheckpoint;
-export function compareComponentCheckpoint(current:LibraryEntry,checkpoint:unknown,siteId:string):ComponentCheckpointComparison;
+export function validateComponentCheckpoint(checkpoint:unknown,siteId:string,allowAuthored?:boolean):ComponentCheckpoint;
+export function createComponentCheckpoint(entry:Omit<LibraryEntry,'snapshot'>&{snapshot:LibrarySnapshot|AuthoredLibrarySnapshot},siteId:string,allowAuthored?:boolean):ComponentCheckpoint;
+export function compareComponentCheckpoint(current:Omit<LibraryEntry,'snapshot'>&{snapshot:LibrarySnapshot|AuthoredLibrarySnapshot},checkpoint:unknown,siteId:string,allowAuthored?:boolean):ComponentCheckpointComparison;
 export const COMPONENT_HISTORY_VERSION_LIMIT:number;
 export interface ComponentHistoryItem {revision:number;name:string;updatedAt:string;archivedAt:string|null;captureKind:'baseline'|'create'|'change'|'archive'|'restore';recordedAt:string}
 export interface ComponentHistoryList {id:string;siteId:string;currentRevision:number;items:ComponentHistoryItem[];historyStart:number|null;remainingVersions:number}

@@ -1,10 +1,11 @@
+import {AUTHORED_BREAKPOINTS_READY,authoredBreakpointReadReady,hasAuthoredBreakpointData,verifiedAuthoredBreakpointContext} from '../../core/authored-breakpoint-security.ts';
 import { error, ok } from "../../core/response";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { normalizeEditorDocument } from "../../core/page-model";
 import { validateDraftStructure } from "../../core/editor-validation";
 import { collectPublicationAssetIds, hasAbsoluteMediaLibraryUrl, validatePublicationAssets, validatePublicationForms } from "../../core/editor-publication";
-import { createSavedTemplateTransfer, validateSavedTemplateTransfer, SAVED_TEMPLATE_TRANSFER_MAX_BYTES, type SavedTemplateTransfer } from "../../../public/editor-v2/core/component-instances.js";
+import { createSavedTemplateTransfer, validateSavedTemplateTransfer, SAVED_TEMPLATE_TRANSFER_MAX_BYTES, type SavedTemplateTransfer,type AuthoredSavedTemplateTransfer } from "../../../public/editor-v2/core/component-instances.js";
 import { mediaUrlOrigins } from "./media";
 import type { Env } from "../../types/env";
 
@@ -91,7 +92,7 @@ const templateFormDependencyError = (reason: string) => error("TEMPLATE_DEPENDEN
 const invalidTransferDependency = () => error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablonfájl archivált, nem publikált vagy másik webhelyhez tartozó médiafájlt vagy űrlapot használ.");
 /** Authoritative same-site dependency validation and an atomic active-state
  * guard for import, including hidden form bindings and media URLs in links. */
-async function transferDependencies(request: Request, env: Env, siteId: string, manifest: SavedTemplateTransfer) {
+async function transferDependencies(request: Request, env: Env, siteId: string, manifest: SavedTemplateTransfer|AuthoredSavedTemplateTransfer) {
   const mediaIds = new Set(collectPublicationAssetIds(manifest.document));
   const formIds = new Set<string>();
   const pending: unknown[] = [manifest.document];
@@ -186,8 +187,8 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
         let snapshot: unknown; try { snapshot = JSON.parse(row.templateJson); } catch { return unavailable(); }
         if (!isRecord(snapshot) || snapshot.siteId !== siteId || snapshot.schemaVersion !== row.schemaVersion || snapshot.templateVersion !== row.templateVersion || !isRecord(snapshot.document)) return unavailable();
         if (exporting === "1") {
-          let manifest:SavedTemplateTransfer;
-          try { manifest=createSavedTemplateTransfer({...metadata(meta),document:snapshot.document},siteId,portable==="1"?"portable":"site"); } catch { return invalidTransfer(); }
+          let manifest:SavedTemplateTransfer|AuthoredSavedTemplateTransfer;
+          try { const doc=snapshot.document,sourceId=String(doc.activePageId??''),authored=hasAuthoredBreakpointData(doc,sourceId);if(authored){if(!AUTHORED_BREAKPOINTS_READY||portable==='1')return invalidTransfer();const registry=verifiedAuthoredBreakpointContext(doc,sourceId,siteId);if(!registry)return invalidTransfer();manifest=createSavedTemplateTransfer({...metadata(meta),document:doc},siteId,'site',registry);}else manifest=createSavedTemplateTransfer({...metadata(meta),document:doc},siteId,portable==='1'?'portable':'site'); } catch { return invalidTransfer(); }
           const deps=await transferDependencies(request,env,siteId,manifest);
           const exportDenied=await fence.denial();if(exportDenied)return exportDenied;
           if(deps instanceof Response)return deps;
@@ -196,6 +197,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
           if(!latest)return notFound();if(latest.revision!==row.revision)return conflict();
           return ok({id:row.id,siteId,revision:row.revision,transferScope:portable==="1"?"portable":"site",manifest});
         }
+        try{const pageId=String(snapshot.document.activePageId??'');if(hasAuthoredBreakpointData(snapshot.document,pageId)&&(!authoredBreakpointReadReady()||!verifiedAuthoredBreakpointContext(snapshot.document,pageId,siteId)))return unavailable();}catch{return unavailable();}
         return ok({ ...metadata(meta), document: snapshot.document });
       }
       const rows = await env.DB.prepare(`${templateSelect.replace(",template_json AS templateJson", "")} WHERE site_id=? AND (visibility_scope='site' OR owner_user_id=?) AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql} ORDER BY updated_at DESC,id LIMIT ?`).bind(siteId, grant.user.id, ...fence.args, archived ? MAX_TOTAL * 2 : MAX_ACTIVE * 2).all<TemplateMeta>();
@@ -214,9 +216,9 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       if(Object.keys(body).some(key=>!["action","expectedOwnerId","expectedSiteId","name","manifest"].includes(key)))return error("INVALID_TEMPLATE_ACTION",400);
       if(!isName(body.name))return error("INVALID_TEMPLATE_NAME",400);
       const name=body.name.trim();
-      let manifest:SavedTemplateTransfer;
-      try{manifest=validateSavedTemplateTransfer(body.manifest,siteId);}catch{return invalidTransfer();}
-      if(manifest.transferScope==="portable")manifest.document.siteId=siteId;
+      let manifest:SavedTemplateTransfer|AuthoredSavedTemplateTransfer;
+      try{const input=body.manifest;if(isRecord(input)&&input.version===2){if(!AUTHORED_BREAKPOINTS_READY||!isRecord(input.document))return invalidTransfer();const sourceId=String(input.document.activePageId??''),registry=verifiedAuthoredBreakpointContext(input.document,sourceId,siteId);if(!registry)return invalidTransfer();manifest=validateSavedTemplateTransfer(input,siteId,registry);}else manifest=validateSavedTemplateTransfer(input,siteId);}catch{return invalidTransfer();}
+      if('transferScope' in manifest&&manifest.transferScope==="portable")manifest.document.siteId=siteId;
       const deps=await transferDependencies(request,env,siteId,manifest);
       const depsDenied=await fence.denial();if(depsDenied)return depsDenied;
       if(deps instanceof Response)return deps;
@@ -301,6 +303,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       const currentDenied = await fence.denial(); if (currentDenied) return currentDenied;
       if (!current) return notFound();
       if (current.revision !== body.expectedRevision) return conflict();
+      if(!AUTHORED_BREAKPOINTS_READY){try{const snapshot=JSON.parse(current.templateJson),doc=snapshot?.document;if(hasAuthoredBreakpointData(doc,String(doc?.activePageId??'')))return error('AUTHORED_BREAKPOINTS_FROZEN',409);}catch{return unavailable();}}
       if (action === "duplicate" || action === "share") {
         const sharing = action === "share", targetScope = sharing ? "site" : "user";
         const privateSource = (row: TemplateRow) => row.visibilityScope === "user" && row.ownerUserId === grant.user.id;

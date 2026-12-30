@@ -1,3 +1,5 @@
+import {isCompiledAuthoredBreakpointRegistry,compareAuthoredBreakpointRegistries} from './authored-breakpoint-registry.js';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?authored-breakpoints=v1';
 import {validateAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 /*
  * Sanci9517 Visual Editor v2 — canonical validation helpers.
@@ -8,9 +10,9 @@ import {validateAccessibility} from './accessibility.js?v=20261203-editor-functi
 
 import { getNode, validateDocument, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
 import { validateElementContent as validateStructuredContent,isStructuredType } from './element-content.js?v=20261222-res013-font-registry-v2';
-import { validateElementContent as validateAuthoredContent } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1';
-import {validateStateStyles} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {validatePageMotionKeyframes} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
+import { validateElementContent as validateAuthoredContent } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
+import {validateStateStyles} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {validatePageMotionKeyframes} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT,MAX_PAGE_CHILD_REFERENCE_COUNT,hasExcessPageNodes,hasExcessPageChildReferences} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export function findReachableNodeIds(page) {
@@ -161,19 +163,26 @@ export function validateEditorDocument(document,{allowInvalidPageInteractions=fa
   return [...new Set(errors)];
 }
 
-export function assertValidEditorDocument(document,{allowInvalidAuthoredContent=false,allowInvalidPageInteractions=false}={}) {
+export function assertValidEditorDocument(document,{allowInvalidAuthoredContent=false,allowInvalidPageInteractions=false,registry}={}) {
+  if(registry!==undefined&&(!isCompiledAuthoredBreakpointRegistry(registry)||Object.keys(document?.pages??{}).length!==1))throw Error('Érvénytelen szerkesztett töréspont-regiszter.');
   for(const page of Object.values(document?.pages||{})){
     if(!page||typeof page!=='object'||Array.isArray(page))continue;
     if(hasExcessPageNodes(page.nodes))throw new Error(`Invalid editor document: maximum page node count exceeded (${MAX_PAGE_NODE_COUNT})`);
+    const authored=Object.hasOwn(page.settings??{},'authoredBreakpoints');
+    if(registry!==undefined){if(!authored||page.settings.authoredBreakpoints===undefined||!compareAuthoredBreakpointRegistries(page.settings.authoredBreakpoints,registry.registry).compatibleForTransfer)throw Error('Érvénytelen szerkesztett töréspont-regiszter.');}
+    else if(authored)throw Error('A szerkesztett töréspontok még nem engedélyezettek.');
     validateAccessibility(page);
-    validatePageMotionKeyframes(page);
+    validatePageMotionKeyframes(page,registry);
     for(const node of Object.values(page.nodes||{})){
       // Let validateEditorDocument report malformed persisted records through
       // the normal validation path instead of throwing while inspecting them.
       if(!node||typeof node!=='object'||Array.isArray(node))continue;
       if(node.metadata?.structuredContentVersion===1&&isStructuredType(node.type))validateStructuredContent(node.type,node.props?.contentModel);
       if(!allowInvalidAuthoredContent)validateAuthoredContent(node);
-      validateStateStyles(node);
+      validateStateStyles(node,registry);
+      if(registry!==undefined&&(!registry.isValidResponsiveMap(node.responsive)||!registry.isValidVisibilityMap(node.visibility)||!validateInspectorStyleContract(node,registry)))throw Error('Érvénytelen szerkesztett töréspont-érték.');
+      if(node.component?.kind==='pinned-instance'&&(node.component.version===3?(registry===undefined||!compareAuthoredBreakpointRegistries(node.component.registry,registry.registry).compatibleForTransfer):(registry!==undefined&&!compareAuthoredBreakpointRegistries(undefined,registry.registry).compatibleForTransfer)))throw Error('A kapcsolt komponens töréspontjai eltérnek.');
+      if(registry===undefined&&(Object.keys(node.responsive??{}).some(scope=>scope.startsWith('bp_'))||Object.keys(node.visibility??{}).some(scope=>scope.startsWith('bp_'))))throw Error('A szerkesztett töréspontok még nem engedélyezettek.');
     }
   }
   const errors = validateEditorDocument(document,{allowInvalidPageInteractions});

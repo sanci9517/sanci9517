@@ -1,5 +1,5 @@
 import {getNode,getChildren} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
-import {isVisibleOnDevice} from './visibility.js';
+import {isVisibleOnDevice} from './visibility.js?authored-breakpoints=v1';
 
 // Selection operations are non-mutating and canonical tree order is preserved.
 // Root is never added to a multi-selection.

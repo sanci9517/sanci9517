@@ -1,46 +1,48 @@
-import {authoredScheduleForeground,authoredScheduleSurface} from './core/schedule-presentation.js?v=20261229-w15-list-v1&schedule=day-layout-v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&twitch-adaptive=v7';
-import {mountLottieVectors} from './core/lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v2';
-import {mountRiveVectors} from './core/rive-runtime.js?v=20261226-rive-v1&yts=L&retry=edt042-v2';
+import {mountAuthoredBreakpointDialog} from './ui/authored-breakpoints.js?authored-breakpoints=v1';
+import {bindAuthoredViewport,authoredViewportAtWidth} from './core/authored-breakpoint-viewport.js';
+import {authoredScheduleForeground as coreAuthoredScheduleForeground,authoredScheduleSurface as coreAuthoredScheduleSurface} from './core/schedule-presentation.js?v=20261229-w15-list-v1&schedule=day-layout-v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&twitch-adaptive=v7&authored-breakpoints=v1';
+import {mountLottieVectors} from './core/lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v2&authored-breakpoints=v1';
+import {mountRiveVectors} from './core/rive-runtime.js?v=20261226-rive-v1&yts=L&retry=edt042-v2&authored-breakpoints=v1';
 import {siteMotionPolicy} from './core/site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=L';
 import {CONTAINER_RESPONSIVE_TYPES,containerResponsiveAttributes,normalizeContainerResponsive} from './core/container-responsive.js?v=20261222-res013-font-registry-v2&yts=L';
 import {renderContainerResponsiveInspector,renderMultiContainerResponsiveInspector} from './ui/container-responsive.js?v=20261222-res013-font-registry-v2&yts=L';
 import {serviceFormHasChildren,SERVICE_FORM_CHILD_MESSAGE} from './core/service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=L';
 import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261222-res013-font-registry-v2';
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths,PREVIEW_DEVICE_PRESETS,PREVIEW_HEIGHTS,previewDimensions,MAX_CUSTOM_DEVICE_PRESETS,isValidCustomDevicePresets,normalizeCustomDevicePresets,customDevicePresetId} from './core/viewport-width.js?v=20261209-editor-custom-device-presets-v1';
-import {hasContentProfile} from './core/content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L';
+import {hasContentProfile} from './core/content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
-import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
+import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L&authored-breakpoints=v1';
 import {createCanvasMarqueeController} from './ui/canvas-marquee.js?v=20261224-edt006-marquee-v1';
-import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&tenant-head=v2&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&tenant-head=v2&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from './core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages} from './core/page-reference-usages.js?v=20261222-edt011-creator-public-routes-v1';
-import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261222-res013-font-registry-v2';
-import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&neutral-brand=v1';
-import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261222-res013-font-registry-v2&authored-breakpoints=v1';
+import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&neutral-brand=v1&authored-breakpoints=v1';
+import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {comparePageRevisionDocuments} from './core/revision-compare.js?v=20261226-page-revision-compare-v4';
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261222-res013-font-registry-v2';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261223-d06-root-layout-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved,canAuthorBreakpoints} from './core/state.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {execute as coreExecute,executeCoalesced as coreExecuteCoalesced,executeBatch as coreExecuteBatch,containsLockedNode,previewBreakpointCommand,breakpointGeometryPreview} from './core/commands.js?v=20261224-d06-icon-media-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
+import {applyNodeStyle as coreApplyNodeStyle,getNodeGeometry as coreGetNodeGeometry,resolveNodeStyle as coreResolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261223-d06-root-layout-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
 import {collectFontAssetIds,mediaFontFaceRule,normalizeMediaFontFace,fontAssetId,fontAssetToken,FONT_OPTIONS} from './core/font-registry.js?v=20261222-res013-font-registry-v4';
 import {motionTriggerForStyle,isAllowlistedMotionStyle,isTextRevealName,isSvgVectorName} from './core/motion-style.js?v=20261205-motion-components-v1&yts=L';
-import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation,resolvePageMotionChain} from './core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L';
-import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261229-motion-capability-properties-v1&schedule=day-layout-v1&yts=L';
-import {svgDrawPlan,playSvgLineDraw} from './core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=L';
-import {textRevealPlan,playTextReveal} from './core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=L&d06-manual-repair=v1';
-import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261209-editor-qa-round2-v1&yts=L';
+import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {resolveMotionKeyframes as coreResolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation,resolvePageMotionChain as coreResolvePageMotionChain} from './core/motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
+import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261229-motion-capability-properties-v1&schedule=day-layout-v1&yts=L&authored-breakpoints=v1';
+import {svgDrawPlan,playSvgLineDraw} from './core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
+import {textRevealPlan,playTextReveal} from './core/text-reveal.js?v=20261222-res013-font-registry-v2&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
+import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261209-editor-qa-round2-v1&yts=L&authored-breakpoints=v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
-import {measureStructureOverflow,measureCanvasBoundaryOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS,hasAuthoredParityStyle,parityComputedValue,validParityContentWidth} from './core/structure-diagnostics.js?v=20261227-editor-d06-canvas-boundary-v1&d06-manual-repair=v1&inherited-heading=v2';
-import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
-import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
+import {measureStructureOverflow,measureCanvasBoundaryOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS,hasAuthoredParityStyle as coreHasAuthoredParityStyle,parityComputedValue,validParityContentWidth} from './core/structure-diagnostics.js?v=20261227-editor-d06-canvas-boundary-v1&d06-manual-repair=v1&inherited-heading=v2&authored-breakpoints=v1';
+import {hasResponsiveOverride as coreHasResponsiveOverride,resolveResponsiveValue as coreResolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
+import {getNodeVisibilityState as coreGetNodeVisibilityState,isVisibleOnDevice as coreIsVisibleOnDevice} from './core/visibility.js?authored-breakpoints=v1';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
 import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {matchesLayerSearch} from './core/layer-search.js?v=20261220-layer-content-search-v1';
@@ -49,34 +51,34 @@ import {currentBudapestDate,renderScheduleWeek} from './core/schedule-week.js?v=
 import {projectScheduleItems,scheduleSourceKey,renderScheduleList} from './core/domain-source.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1';
 import {renderSchedulePreview} from './core/schedule-preview.js?v=20261215-creator-schedule-source-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&yts=L';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_WEEK_DAY_LAYOUTS,SCHEDULE_NEXT_LAYOUTS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
-import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1';
+import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
-import {createDesignAuditPanel} from './ui/design-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1';
+import {createDesignAuditPanel} from './ui/design-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1';
+import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
 import {responsiveGroupResetActions,planResponsiveScopeActions} from './ui/responsive-group-reset.js?v=20261209-editor-breakpoint-batch-v1';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
 import {MAX_EDITOR_TEMPLATE_FAVORITES,MAX_RECENT_EDITOR_TEMPLATES,normalizeTemplatePreferenceIds,rememberTemplatePreferenceId,templatePreferenceId,toggleTemplatePreferenceId} from './ui/template-preferences.js?v=20261208-edt041-template-preferences-v1';
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1';
-import {listEditorBlocks,listEditorBlockCategories,captureEditorSelection} from './core/editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {createComponentLibrary} from './ui/component-library.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {getElementCapability} from './core/capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&bp=v1';
+import {listEditorBlocks,listEditorBlockCategories,captureEditorSelection} from './core/editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1';
+import {createComponentLibrary} from './ui/component-library.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261222-res013-font-registry-v2&checked-choice=v1';
 import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261222-res013-font-registry-v2';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
 import {renderPageSeoInspector} from './ui/page-seo-inspector.js?v=20261215-editor-page-seo-v1&yts=L';
 import {importRichTextClipboard,createRichTextPasteMode} from './core/richtext-import.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableCopyState,richTextTableRangeActionState,editRichTextTableRange,copyRichTextTableRange,pasteRichTextTableRange,previewRichTextTableRange,richTextTableActionState,crossesRichTextTableBoundary,getRichTextTableCellSelection,restoreRichTextTableCellSelection,richTextTableCellFormat,navigateRichTextTableCell,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from './core/richtext-table-operations.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {richTextTableClipboardPayload,importRichTextTableClipboard} from './core/richtext-table-clipboard.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
-import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261217-clipboard-tenant-fence-v1';
-import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isRenderManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1';
+import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261217-clipboard-tenant-fence-v1&authored-breakpoints=v1';
+import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode as coreLayoutMode,isManagedLayout,isRenderManagedLayout,isLayoutPropertyRelevant as coreIsLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
 import {resolveElementInsertion} from './core/element-insertion.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261222-res013-font-registry-v2';
@@ -90,21 +92,21 @@ import {renderCountdownInspector} from './ui/countdown-inspector.js?v=20261202-e
 import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
-import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&responsive-assets=v1&media-captions=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&creator-layout=v1&twitch-adaptive=v7';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
 import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
-import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L';
+import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast,effectiveAnchorId} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
-import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1';
+import {listStateProperties,listNodeStates,applyStateStyles as coreApplyStateStyles} from './core/state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js?v=20261222-res013-font-registry-v2&yts=L';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261222-res013-font-registry-v2';
-import {renderElementContentControls,pageLinkPicker,mediaAssetPicker,setMediaAssetPickerSelection} from './ui/element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1';
+import {renderElementContentControls,pageLinkPicker,mediaAssetPicker,setMediaAssetPickerSelection} from './ui/element-content-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261222-res013-font-registry-v2';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,resolveCanvasDragPosition,resolveCanvasResizeSize,parseCanvasGridSpacing} from './core/canvas-alignment.js?v=20261222-res013-font-registry-v2';
 import {createCanvasAlignmentAccountSync} from './core/canvas-alignment-account.js?v=20261222-res013-font-registry-v2';
@@ -253,9 +255,42 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
  }catch(e){if(!e?.isApiError)diagnostics.add({source:'api',code:'SANCI-API-E002',message:safeDiagnostic?'Az Editor oldalbetöltési kérése nem sikerült.':e instanceof Error?e.message:String(e),context:url,...(safeDiagnostic?{}:{error:e})});throw e}
 };
 const page=()=>state&&activePage(state);
+// Physical device remains the workspace preference and widget capability.
+// A separately verified exact current saved/local document binds authored
+// styling at its actual Canvas width; no URL or label grants a new scope.
+const canvasAuthorBindings=new WeakMap();
+function canvasAuthorScope(current=page(),physical=state?.viewport?.device||'desktop'){
+ if(!current||!Object.hasOwn(current.settings??{},'authoredBreakpoints'))return {device:physical,registry:undefined};
+ const document=state?.document;if(!document||document.pages?.[current.id]!==current)throw Error('Érvénytelen vászon töréspont-kötés.');
+ let context=canvasAuthorBindings.get(current);if(!context||context.documentRevision!==document.revision||context.pageRevision!==current.revision){context=bindAuthoredViewport(document,{siteId:document.siteId,pageId:current.id,expectedDocumentRevision:document.revision,expectedPageRevision:current.revision});canvasAuthorBindings.set(current,context);}
+ const view=authoredViewportAtWidth(context,sizes[physical]);if(!view)throw Error('Érvénytelen vászon szélesség.');return {device:view.authoredScope,registry:context.registry,context};
+}
+function resolveNodeStyle(node,physical){const scope=canvasAuthorScope(page(),physical);return coreResolveNodeStyle(node,scope.device,scope.registry);}
+function getNodeGeometry(node,physical){const scope=canvasAuthorScope(page(),physical);return coreGetNodeGeometry(node,scope.device,scope.registry);}
+function applyNodeStyle(element,node,physical,options={}){const scope=canvasAuthorScope(page(),physical);return coreApplyNodeStyle(element,node,scope.device,{...options,registry:scope.registry});}
+function resolveResponsiveValue(map,key,physical){const scope=canvasAuthorScope(page(),physical);return scope.registry?scope.registry.resolveResponsiveValue(map,key,scope.device):coreResolveResponsiveValue(map,key,physical);}
+function resolveMotionKeyframes(node,physical){const scope=canvasAuthorScope(page(),physical);return coreResolveMotionKeyframes(node,scope.device,scope.registry);}
+function resolvePageMotionChain(current,physical){const scope=canvasAuthorScope(current,physical);return coreResolvePageMotionChain(current,scope.device,scope.registry);}
+function getNodeVisibilityState(current,id,physical){const scope=canvasAuthorScope(current,physical);return coreGetNodeVisibilityState(current,id,scope.device,scope.registry);}
+function isVisibleOnDevice(node,physical){const scope=canvasAuthorScope(page(),physical);return coreIsVisibleOnDevice(node,scope.device,scope.registry);}
+function applyStateStyles(root,current,physical){const scope=canvasAuthorScope(current,physical);return coreApplyStateStyles(root,current,scope.device,scope.registry);}
+function authoredScheduleForeground(current,node,physical){const scope=canvasAuthorScope(current,physical);return coreAuthoredScheduleForeground(current,node,scope.device,scope.registry);}
+function authoredScheduleSurface(node,physical){const scope=canvasAuthorScope(page(),physical);return coreAuthoredScheduleSurface(node,scope.device,scope.registry);}
+function hasAuthoredParityStyle(current,node,key,physical){const scope=canvasAuthorScope(current,physical);return coreHasAuthoredParityStyle(current,node,key,scope.device,scope.registry);}
+function layoutMode(node,physical){const scope=canvasAuthorScope(page(),physical);return coreLayoutMode(node,scope.device,scope.registry);}
+function isLayoutPropertyRelevant(property,node,parent,physical){const scope=canvasAuthorScope(page(),physical);return coreIsLayoutPropertyRelevant(property,node,parent,scope.device,scope.registry);}
+function hasResponsiveOverride(map,key,physical){const scope=canvasAuthorScope(page(),physical);return scope.registry?Object.hasOwn(map?.[scope.device]??{},key):coreHasResponsiveOverride(map,key,physical);}
+const authoredDeviceCommands=new Set(['responsive.set','states.set','element.visibility.set','motion.keyframes.set','page.motion-chain.set','layout.children.auto']);
+function scopedAction(action){const device=action?.payload?.device;if(!authoredDeviceCommands.has(action?.type)||!['desktop','tablet','mobile'].includes(device)||!Object.hasOwn(page()?.settings??{},'authoredBreakpoints'))return action;const scope=canvasAuthorScope(page(),device);return {...action,payload:{...action.payload,device:scope.device}};}
+function execute(target,action){return coreExecute(target,target===state?scopedAction(action):action);}
+function executeCoalesced(target,action,group,options){return coreExecuteCoalesced(target,target===state?scopedAction(action):action,group,options);}
+function executeBatch(target,actions,options){return coreExecuteBatch(target,target===state?actions.map(scopedAction):actions,options);}
+
+
+
 const expectedPageLifecycle=item=>page()?.id===item?.id?state.persistence.expectedLifecycleToken:readPageLifecycleToken(item?.lifecycleToken);
 const expectedListLifecycle=item=>readPageLifecycleToken(item?.listLifecycleToken);
-const setStatus=t=>$('#saveStatus').textContent=t;
+const setStatus=t=>$('#saveStatus').textContent=state?.persistence?.authoredFrozen===true&&!String(t).includes('Csak olvasható')?'Csak olvasható · '+t:t;
 let localCrash=null,localCrashDialogBusy=false;
 const loadedEditorScopes=new WeakMap();
 const localRecoveryMessage=(message)=>{const status=$('#localRecoveryStatus');if(status)status.textContent=message};
@@ -488,6 +523,7 @@ function persistenceBlocked(){return Boolean(state?.persistence?.conflict||state
 function persistenceStatus(){
  const p=state?.persistence;if(!p)return 'Nincs oldal';
  if(p.saving)return p.operation||'Mentés folyamatban…';
+ if(p.authoredFrozen)return 'Csak olvasható – a töréspontos szerkesztés szünetel; a mentett és publikált nézet megmarad.';
  if(p.conflict)return 'Verzióütközés — helyi változat megőrizve';
  if(p.recovery)return p.recovery.kind==='offline'?'Offline — helyi változat megőrizve':'Mentés állapota bizonytalan — helyi változat megőrizve';
  return p.dirty||pendingEditorInput()?'Nem mentett módosítás':'Mentve';
@@ -644,7 +680,7 @@ function selectedClipboardRoots(current,ids){
  return roots;
 }
 function clipboardPasteTarget({inside=false}={}){
- const current=page();if(!current||!isNodeClipboardForPage(nodeClipboard,current.id,state?.document?.siteId))return null;
+ const current=page();if(!current||!isNodeClipboardForPage(nodeClipboard,current.id,state?.document?.siteId,canvasAuthorScope(current).context))return null;
  const types=nodeClipboard.rootIds.map(id=>nodeClipboard.nodes[id]?.type).filter(Boolean);
  const primary=state.selection.primaryId?getNode(current,state.selection.primaryId):null;
  const preferred=primary?.parentId?getNode(current,primary.parentId):null;
@@ -668,7 +704,7 @@ function syncNodeClipboardActions(){
 }
 function copySelectedNodes(){
  if(!state||state.persistence.accountChanged||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
- try{if(typeof state.document.siteId!=='string'||!state.document.siteId.trim())throw new Error('Az aktív webhely nem igazolt; a másolás a vágólapra le van tiltva.');nodeClipboard=createNodeClipboard(page(),state.selection.ids,{siteId:state.document.siteId});setStatus(`${nodeClipboard.rootIds.length} elem másolva ezen a webhelyen`);syncNodeClipboardActions();return true}
+ try{if(typeof state.document.siteId!=='string'||!state.document.siteId.trim())throw new Error('Az aktív webhely nem igazolt; a másolás a vágólapra le van tiltva.');nodeClipboard=createNodeClipboard(page(),state.selection.ids,{siteId:state.document.siteId,authoredContext:canvasAuthorScope(page()).context});setStatus(`${nodeClipboard.rootIds.length} elem másolva ezen a webhelyen`);syncNodeClipboardActions();return true}
  catch(error){setStatus(error instanceof Error?error.message:'A kijelölés nem másolható.');return false}
 }
 function duplicateSelectedNodes(){
@@ -872,7 +908,7 @@ function componentLibraryContext(){
  const captureSelection=blockCaptureSelection();
  const canCapture=Boolean(current&&siteId&&ownerId&&captureSelection.allowed&&!instance?.linked);
  const canInsert=Boolean(current&&siteId&&ownerId&&resolveElementInsertion(current,state.selection.primaryId,'custom'));
- return {siteId,ownerId,pageId:current?.id||null,batchNodeIds:current&&state.selection.ids.length>1?[...state.selection.ids]:[],selection:node?{id:node.id,name:node.name||node.type,locked:isNodeEffectivelyLocked(current,node),instance}:null,
+ return {siteId,ownerId,pageId:current?.id||null,authoredRegistry:current?canvasAuthorScope(current).registry?.registry:undefined,batchNodeIds:current&&state.selection.ids.length>1?[...state.selection.ids]:[],selection:node?{id:node.id,name:node.name||node.type,locked:isNodeEffectivelyLocked(current,node),instance}:null,
   canCapture,captureName:captureSelection.name,captureNodeIds:captureSelection.ids,captureReason:instance?.linked?'Előbb válaszd le a kapcsolt példányt; a leválasztás visszavonható.':'Jelölj ki nem zárolt, független elemeket vagy szekciókat.',
   canInsert,insertReason:'Nincs szerkeszthető befogadó elem vagy bejelentkezett fiók.'};
 }
@@ -881,7 +917,7 @@ function captureLibrarySelection(name){
  const context=componentLibraryContext();
  if(!context.canCapture)throw new Error(context.captureReason);
  const snapshot=captureEditorSelection(state.document,context.captureNodeIds,{siteId:context.siteId,name});
- return validateLibrarySnapshot(snapshot,context.siteId);
+ return validateLibrarySnapshot(snapshot,context.siteId,canvasAuthorScope(page()).registry);
 }
 function insertLibraryComponent(entry,{linked=false}={}){
  if(!prepareSelectionChange())return false;
@@ -2651,13 +2687,15 @@ function renderRegistryInspector(node,mode='primary'){
       section.append(resetAll);
     }
     if(group.id==='animation'&&node.type!=='root'){
-      const motionState=state,motionPage=page(),motionSite=state.document?.siteId,motionDevice=state.viewport.device;
-      section.append(renderMotionPreviewControls(node),renderMotionKeyframesInspector(node,motionDevice,{
-        locked:isNodeEffectivelyLocked(motionPage,node),namedPresetsApi:api,namedPresetsOwner:loadedEditorScopes.get(motionState)?.ownerUserId||paletteFavoritesUserId,onNamedOwnerChanged:()=>handleEditorAccountChanged(),isCurrent:()=>state===motionState&&page()===motionPage&&state.document?.siteId===motionSite&&state.viewport.device===motionDevice&&state.selection.ids.length===1&&state.selection.primaryId===node.id&&motionPage?.nodes?.[node.id]===node&&!state.persistence?.accountChanged&&!isNodeEffectivelyLocked(motionPage,node),
+      const motionState=state,motionPage=page(),motionSite=state.document?.siteId,motionDevice=state.viewport.device,motionScope=canvasAuthorScope(motionPage,motionDevice);
+      const sameMotionScope=()=>state===motionState&&page()===motionPage&&state.viewport.device===motionDevice&&canvasAuthorScope(motionPage,motionDevice).device===motionScope.device&&canvasAuthorScope(motionPage,motionDevice).registry===motionScope.registry;
+      section.append(renderMotionPreviewControls(node),renderMotionKeyframesInspector(node,motionScope.device,{
+        registry:motionScope.registry,
+        locked:isNodeEffectivelyLocked(motionPage,node),namedPresetsApi:api,namedPresetsOwner:loadedEditorScopes.get(motionState)?.ownerUserId||paletteFavoritesUserId,onNamedOwnerChanged:()=>handleEditorAccountChanged(),isCurrent:()=>sameMotionScope()&&state.document?.siteId===motionSite&&state.selection.ids.length===1&&state.selection.primaryId===node.id&&motionPage?.nodes?.[node.id]===node&&!state.persistence?.accountChanged&&!isNodeEffectivelyLocked(motionPage,node),
         onSet:value=>{
           // A disconnected or stale Inspector must never write an overlapping
           // logical node ID into a newly active site, page or breakpoint.
-          if(state!==motionState||page()!==motionPage||state.document?.siteId!==motionSite||state.viewport.device!==motionDevice||
+          if(!sameMotionScope()||state.document?.siteId!==motionSite||
              state.selection.ids.length!==1||state.selection.primaryId!==node.id||motionPage?.nodes?.[node.id]!==node||isNodeEffectivelyLocked(motionPage,node))
             throw new Error('Az idővonal kijelölése vagy nézete megváltozott; válaszd ki újra az elemet.');
           if(!command('motion.keyframes.set',{nodeId:node.id,device:motionDevice,value}))throw new Error('Az idővonal nem alkalmazható.');
@@ -2859,10 +2897,10 @@ function canPasteContainerRule(){const scope=containerRuleClipboardScope();retur
 function copiedContainerPatch(){const {measure,threshold,mode}=copiedContainerResponsive.value;return {measure,threshold,mode}}
 
 function copySelectedAppearance(node){
-  const snapshot=captureStyleSnapshot(node);
-  const hasAppearance=Object.values(snapshot.style).length>0||['desktop','tablet','mobile'].some(device=>Object.keys(snapshot.responsive[device]||{}).length>0);
+  const scope=canvasAuthorScope(page()),snapshot=captureStyleSnapshot(node,scope.registry?{siteId:state.document.siteId,registry:scope.registry}:undefined);
+  const hasAppearance=Object.values(snapshot.style).length>0||Object.values(snapshot.responsive).some(values=>Object.keys(values||{}).length>0);
   if(!hasAppearance){setStatus('Ezen az elemen még nincs másolható megjelenési stílus.');return}
-  copiedStyleSnapshot={...snapshot,siteId:editorSiteScope(),sourcePageId:page()?.id};
+  copiedStyleSnapshot={...snapshot,siteId:scope.registry?state.document.siteId:editorSiteScope(),sourcePageId:page()?.id};
   setStatus(`Megjelenés másolva innen: ${node.name||node.type}. A tartalom, méret és pozíció kimarad.`);
   renderInspector();
 }
@@ -4892,13 +4930,14 @@ function toggleLayerCollapsed(nodeId){
 }
 function syncPublishControls(){
  const current=page(),meta=current&&pages.find(x=>x.id===current.id),published=Boolean(meta?.isPublished);
- const dirty=Boolean(state?.persistence?.dirty||pendingLayerRename?.dirty?.()),busy=Boolean(state?.persistence?.saving),blocked=Boolean(state?.persistence?.conflict||state?.persistence?.recovery||state?.persistence?.accountChanged);
+ const dirty=Boolean(state?.persistence?.dirty||pendingLayerRename?.dirty?.()),busy=Boolean(state?.persistence?.saving),frozen=state?.persistence?.authoredFrozen===true,blocked=Boolean(state?.persistence?.conflict||state?.persistence?.recovery||state?.persistence?.accountChanged);
+ document.querySelector('.editor-app')?.classList.toggle('authored-breakpoints-frozen',frozen);
  const draftAhead=published&&(Boolean(meta?.hasUnpublishedChanges)||Number(meta?.publishedRevisionVersion??0)<Number(meta?.revision??0));
  const route=sanciPageRoute(current,state?.document?.siteId),shell=isSanciSiteShell(current,state?.document?.siteId);
  const publishLabel=published?(dirty||draftAhead?'Újrapublikálás':'Publikálva'):'Publikálás';
- for(const id of ['publish','mobilePublish']){const button=$('#'+id);if(button){button.textContent=publishLabel;button.title=route?'Publikus útvonal: '+route.path:shell?'Globális SANCI-fejléc és lábléc':'Publikálás';button.disabled=!current||busy||blocked||(!dirty&&!draftAhead&&published);button.setAttribute?.('aria-busy',String(busy))}}
+ for(const id of ['publish','mobilePublish']){const button=$('#'+id);if(button){button.textContent=publishLabel;button.title=route?'Publikus útvonal: '+route.path:shell?'Globális SANCI-fejléc és lábléc':'Publikálás';button.disabled=!current||busy||blocked||frozen||(!dirty&&!draftAhead&&published);button.setAttribute?.('aria-busy',String(busy))}}
  for(const id of ['unpublish','mobileUnpublish']){const button=$('#'+id);if(button){button.hidden=!published;button.disabled=!published||busy||blocked}}
- const saveButton=$('#save');if(saveButton){saveButton.disabled=!current||busy||blocked;saveButton.setAttribute?.('aria-busy',String(busy))}
+ const saveButton=$('#save');if(saveButton){saveButton.disabled=!current||busy||blocked||frozen;saveButton.setAttribute?.('aria-busy',String(busy))}
  const select=$('#pageSelect');if(select)select.disabled=busy||Boolean(state?.persistence?.accountChanged);
  for(const id of ['retrySaveRecovery','reloadConflictPage','exportConflictDraft']){const button=$('#'+id);if(button)button.disabled=busy}
  const conflictCopy=$('#saveConflictDraftCopy');if(conflictCopy){conflictCopy.hidden=!state?.persistence?.conflict||!loadedEditorScopes.get(state)||Boolean(state?.persistence?.accountChanged);conflictCopy.disabled=busy||conflictCopy.hidden}
@@ -4958,7 +4997,7 @@ function renderRevisionPanel(){
  root.replaceChildren();
  if(pages.find(item=>item.id===page()?.id)?.isPublished){const published=document.createElement('button');published.type='button';published.className='revision-compare-button revision-published-compare';published.textContent='Piszkozat összehasonlítása a publikálttal';published.setAttribute('aria-label','A jelenlegi piszkozat összehasonlítása a publikált oldallal');published.onclick=()=>comparePublishedRevision();root.append(published)}
  if(!revisionHistory.length){const empty=document.createElement('div');empty.className='revision-empty';empty.textContent='Nincs korábbi revision.';root.append(empty);return}
- for(let index=0;index<revisionHistory.length;index++){const rev=revisionHistory[index],older=revisionHistory[index+1];const row=document.createElement('div');row.className='revision-row';const info=document.createElement('div');info.className='revision-info';const title=document.createElement('strong');title.textContent=`v${rev.version}`;const note=document.createElement('span');note.textContent=rev.note||'Editor mentés';const author=document.createElement('small');author.textContent=rev.author||'Szerző nélkül';const date=document.createElement('small');date.textContent=rev.created_at?new Date(rev.created_at).toLocaleString('hu-HU'):'—';info.append(title,note,author,date);const actions=document.createElement('div');actions.className='revision-actions';const compare=document.createElement('button');compare.type='button';compare.className='revision-compare-button';compare.textContent='Összehasonlítás';compare.setAttribute('aria-label',`v${rev.version} összehasonlítása a jelenlegi piszkozattal`);compare.onclick=()=>compareRevision(Number(rev.version));const button=document.createElement('button');button.type='button';button.className='revision-restore';button.textContent='Visszaállítás';button.disabled=Number(rev.version)===state?.persistence?.lastSavedRevision;button.title=button.disabled?'Ez az aktuális revision':'Ezt a revisiont állítja vissza új revisionként';button.onclick=()=>rollbackToRevision(Number(rev.version));if(older){const pair=document.createElement('button');pair.type='button';pair.className='revision-compare-button';pair.textContent='Előzővel';pair.title='Összehasonlítás a közvetlenül korábbi mentéssel';pair.setAttribute('aria-label',`v${rev.version} összehasonlítása v${older.version} mentéssel`);pair.onclick=()=>compareRevisionPair(Number(rev.version),Number(older.version));actions.append(pair)}actions.append(compare,button);row.append(info,actions);root.append(row)}
+ for(let index=0;index<revisionHistory.length;index++){const rev=revisionHistory[index],older=revisionHistory[index+1];const row=document.createElement('div');row.className='revision-row';const info=document.createElement('div');info.className='revision-info';const title=document.createElement('strong');title.textContent=`v${rev.version}`;const note=document.createElement('span');note.textContent=rev.note||'Editor mentés';const author=document.createElement('small');author.textContent=rev.author||'Szerző nélkül';const date=document.createElement('small');date.textContent=rev.created_at?new Date(rev.created_at).toLocaleString('hu-HU'):'—';info.append(title,note,author,date);const actions=document.createElement('div');actions.className='revision-actions';const compare=document.createElement('button');compare.type='button';compare.className='revision-compare-button';compare.textContent='Összehasonlítás';compare.setAttribute('aria-label',`v${rev.version} összehasonlítása a jelenlegi piszkozattal`);compare.onclick=()=>compareRevision(Number(rev.version));const button=document.createElement('button');button.type='button';button.className='revision-restore';button.textContent='Visszaállítás';button.disabled=state?.persistence?.authoredFrozen===true||Number(rev.version)===state?.persistence?.lastSavedRevision;button.title=button.disabled?(state?.persistence?.authoredFrozen?'A töréspontos szerkesztés szünetel.':'Ez az aktuális revision'):'Ezt a revisiont állítja vissza új revisionként';button.onclick=()=>rollbackToRevision(Number(rev.version));if(older){const pair=document.createElement('button');pair.type='button';pair.className='revision-compare-button';pair.textContent='Előzővel';pair.title='Összehasonlítás a közvetlenül korábbi mentéssel';pair.setAttribute('aria-label',`v${rev.version} összehasonlítása v${older.version} mentéssel`);pair.onclick=()=>compareRevisionPair(Number(rev.version),Number(older.version));actions.append(pair)}actions.append(compare,button);row.append(info,actions);root.append(row)}
 }
 function revisionCompareList(label,items){if(!items.length)return null;const section=document.createElement('section'),heading=document.createElement('strong'),list=document.createElement('ul');heading.textContent=`${label} (${items.length})`;for(const item of items.slice(0,12)){const entry=document.createElement('li');entry.textContent=typeof item==='string'?item:`${item.label} · ${item.categories.join(', ')}`;list.append(entry)}section.append(heading,list);if(items.length>12){const more=document.createElement('small');more.textContent=`További ${items.length-12} eltérés`;section.append(more)}return section}
 async function compareRevision(version){
@@ -5013,12 +5052,15 @@ function focusScheduleNode(){
   window.sanciEditor?.openPanel?.('right');
   return true;
 }
+let breakpointDialog;
+function syncBreakpointDialog(){const menu=$('#canvasViewportMenu');if(!menu)return;if(!breakpointDialog)breakpointDialog=mountAuthoredBreakpointDialog(menu,{getState:()=>state,enabled:value=>Boolean(value&&canAuthorBreakpoints(value)&&!value.persistence.saving&&!value.persistence.accountChanged),preview:previewBreakpointCommand,geometryPreview:breakpointGeometryPreview,apply:(value,review)=>execute(value,{type:'page.breakpoints.apply',payload:{review}}),onApplied:()=>{queueLocalCrashSnapshot();render();setStatus('Töréspontok módosítva — mentés szükséges.');}});breakpointDialog.sync();}
 function render(){
+  syncBreakpointDialog();
   if(revisionCompareHighlights.size)queueMicrotask(()=>paintRevisionCompareHighlights());
   queueLocalCrashSnapshot();
   if(!flushLayerRename()||flushRichTextDraft?.()===false)return false;
   if(inlineEditingId&&state?.selection?.primaryId!==inlineEditingId)inlineEditingId=null;
-  syncMobileMultiSelectUI();syncNodeClipboardActions();syncPublishControls();renderCanvas();renderInspector();renderLayers();renderRevisionPanel();syncContextualPalette();refreshFormCanvasPreviews();
+  syncMobileMultiSelectUI();syncNodeClipboardActions();syncPublishControls();renderCanvas();renderInspector();if(state?.persistence?.authoredFrozen){for(const input of inspector.querySelectorAll('input:not([type=search]),textarea,select,button')){if(!input.closest('.inspector-search'))input.disabled=true;}for(const editable of canvas.querySelectorAll('[contenteditable=true]'))editable.contentEditable='false';}renderLayers();renderRevisionPanel();syncContextualPalette();refreshFormCanvasPreviews();
   if(state){$('#selection').textContent=`Kijelölés: ${state.selection.primaryId||'—'}`;const announcement=$('#canvasSelectionAnnouncement'),current=page(),primary=current?.nodes?.[state.selection.primaryId],selectedCount=state.selection.ids.filter(id=>current?.nodes?.[id]).length;if(announcement){const name=String(primary?.name||primary?.type||'elem').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,96)||'elem',message=primary?`${name} kijelölve${selectedCount>1?`, ${selectedCount} elem a kijelölésben`:''}`:'Nincs kijelölt elem';if(announcement.textContent!==message)announcement.textContent=message}$('#revision').textContent=`Mentés verziója: ${state.persistence.lastSavedRevision}`;setStatus(persistenceStatus())}
   const schedule=state?Object.values(page()?.nodes||{}).find(node=>node.type===NODE_TYPES.SCHEDULE):null;
   const scheduleStatus=$('#schedulePanelStatus');
@@ -5102,6 +5144,24 @@ async function deletePage(id){
  }catch(error){if(initialState)finishPersistence(initialState);if(wasCurrent&&state===initialState)showWriteRecovery(error,id,'delete');else showError(error)}
 }
 async function loadPages(){creatorPageCapacityLimit=10;setStatus('Oldalak betöltése…');verifiedRouteOrigins=[];verifiedRouteOriginsComplete=true;const data=await api('/api/admin/pages');if(!Array.isArray(data.data))throw new Error('Hibás oldallistázó válasz');verifiedRouteOrigins=Array.isArray(data.verifiedRouteOrigins)?data.verifiedRouteOrigins.filter(value=>typeof value==='string'):[];verifiedRouteOriginsComplete=data.verifiedRouteOriginsComplete!==false;const archiveData=await api('/api/admin/pages?archived=1&meta=1');if(!Array.isArray(archiveData.data))throw new Error('Hibás archívum-válasz');pageListLifecycleToken=readPageLifecycleToken(data.listLifecycleToken);for(const row of [...data.data,...archiveData.data]){readPageLifecycleToken(row.lifecycleToken);readPageLifecycleToken(row.listLifecycleToken)}pages=data.data;archivedPages=archiveData.data;creatorPageCapacityLimit=creatorScope&&data.pageCapacityLimit===11?11:10;renderPageList();const initialId=initialPageId(requestedPageId(),pages);if(!state&&initialId)await loadPage(initialId);else if(state){renderPageList();syncPublishControls();setStatus(persistenceStatus())}else{rememberPageId(null);setStatus('Nincs oldal')}}
+// Recovery gets a bounded, fixed vocabulary. Raw validator messages can
+// include untrusted IDs/labels, so never expose any matched substring.
+function loadRecoveryCategories(error){
+ const raw=error instanceof Error?error.message:'';
+ const kinds=[
+  [/missing child \[invalid\]|invalid child id|children must be an array|invalid children collection/i,'Hibás gyermeklista'],
+  [/missing child |missing node/i,'Hiányzó gyermekhivatkozás'],
+  [/duplicate child id/i,'Ismételt gyermekhivatkozás'],
+  [/invalid node(?::| record:)/i,'Hibás elemrekord'],
+  [/page id mismatch/i,'Oldalazonosító eltérés'],
+  [/maximum hierarchy depth exceeded/i,'Rétegmélységi korlát'],
+  [/maximum page (?:node|child reference) count exceeded/i,'Rétegszám-korlát'],
+  [/töréspont/i,'Töréspont-regiszter'],
+  [/documentumazonosító|dokumentumazonosító|page must be an object|page\.id and page\.rootId|page\.nodes must be an object|root node missing/i,'Hibás oldalszerkezet']
+ ];
+ const labels=kinds.filter(([pattern])=>pattern.test(raw)).map(([,label])=>label);
+ return 'Ellenőrzési kategória: '+(labels.length?labels.join(', '):'Nem támogatott dokumentum')+'.';
+}
 async function loadPage(id,{discardConfirmed=false}={}){
  if(state?.persistence?.saving){renderPageList();setStatus(persistenceStatus());return false}
  if(!flushLayerRename()||!commitActiveInspectorControl()||inspectorValidationError()||flushRichTextDraft?.()===false){renderPageList();return false}
@@ -5127,13 +5187,16 @@ async function loadPage(id,{discardConfirmed=false}={}){
   if(!canonical(document,id))throw new Error('A szerver dokumentumazonosítója vagy verziója nem érvényes.');
   const latestRevision=editorSnapshotVersion(snapshot);
   // Validate before altering the current document or visible list metadata.
-  const nextState=createEditorState(document,{allowInvalidAuthoredContent:true,allowInvalidPageInteractions:true});
-  nextState.document.revision=latestRevision;nextState.document.pages[id].revision=latestRevision;markSaved(nextState,latestRevision);
+  const modelPage=document.pages[id],authored=Object.hasOwn(modelPage.settings??{},'authoredBreakpoints');if(authored&&snapshot.authoredBreakpointsReady!==true&&snapshot.authoredBreakpointsFrozen!==true)throw Error('A szerkesztett töréspont funkció még nincs engedélyezve.');
+  const registry=authored?bindAuthoredViewport(document,{siteId:document.siteId,pageId:id,expectedDocumentRevision:latestRevision,expectedPageRevision:latestRevision}).registry:undefined;
+  const nextState=createEditorState(document,{allowInvalidAuthoredContent:true,allowInvalidPageInteractions:true,registry,enableAuthoredBreakpoints:snapshot.authoredBreakpointsReady===true});
+  nextState.document.revision=latestRevision;nextState.document.pages[id].revision=latestRevision;markSaved(nextState,latestRevision);nextState.persistence.authoredFrozen=snapshot.authoredBreakpointsFrozen===true;
   loadedRevision=latestRevision;loadedState=nextState;
- }catch{
+ }catch(validationError){
+  const categories=loadRecoveryCategories(validationError);
   const message='A kiválasztott oldal hibás vagy nem támogatott dokumentumot tartalmaz. A jelenlegi oldal és a helyi módosítások megmaradtak; próbáld újra később.';
-  diagnostics.add({source:'validation',code:'SANCI-VALID-DOC-E001',message:'A kiválasztott oldal dokumentuma nem tölthető be; az aktív oldal és a helyi módosítások megmaradtak.',context:'/api/admin/editor'});
-  const error=new Error(message);error.diagnosticRecorded=true;error.editorRecoveryStatus='Oldalbetöltési hiba — az aktuális oldal és a helyi módosítások megmaradnak.';throw error;
+  diagnostics.add({source:'validation',code:'SANCI-VALID-DOC-E001',message:'A kiválasztott oldal dokumentuma nem tölthető be; az aktív oldal és a helyi módosítások megmaradtak. '+categories,context:'/api/admin/editor'});
+  const error=new Error(message+' '+categories);error.diagnosticRecorded=true;error.editorRecoveryStatus='Oldalbetöltési hiba — az aktuális oldal és a helyi módosítások megmaradnak.';throw error;
  }
  const latestRevision=loadedRevision,nextState=loadedState;
  const serverPage=snapshot.page;
@@ -5143,9 +5206,10 @@ async function loadPage(id,{discardConfirmed=false}={}){
  meta.revision=latestRevision;meta.content=document;meta.parentPageId=nextState.persistence.expectedParentPageId;meta.lifecycleToken=nextState.persistence.expectedLifecycleToken;
  for(const key of ['title','slug','description','isPublished','publishedRevisionId','publishedSlug','hasUnpublishedChanges','publishedParentPageId'])if(Object.hasOwn(serverPage,key))meta[key]=serverPage[key];
  meta.publishedRevisionVersion=meta.publishedRevisionId?Number(revisions.find(rev=>rev.id===meta.publishedRevisionId)?.version||0):0;
- attachLocalCrashPage(snapshot,nextState);state=nextState;clearPersistenceRecovery();rememberPageId(id);renderPageList();render();setStatus('Mentve');return true;
+ attachLocalCrashPage(snapshot,nextState);state=nextState;clearPersistenceRecovery();rememberPageId(id);renderPageList();render();setStatus(persistenceStatus());return true;
 }
 async function rollbackToRevision(version){
+ if(state?.persistence?.authoredFrozen){setStatus(persistenceStatus());return;}
  const hadPendingRename=Boolean(pendingLayerRename?.dirty?.());
  if(!state||state.persistence.saving||persistenceBlocked()||!flushLayerRename()||!commitActiveInspectorControl()||inspectorValidationError()||flushRichTextDraft?.()===false)return;
  if(state.persistence.dirty){setStatus(hadPendingRename?'Előbb mentsd a rétegnév módosítását a visszaállításhoz.':'Előbb mentsd az aktuális módosításokat a visszaállításhoz.');return}
@@ -5276,12 +5340,16 @@ function renderSavedTemplateTransfer(list){
   try{
    if(chosen.size>SAVED_TEMPLATE_TRANSFER_MAX_BYTES)throw new Error('A sablonfájl túl nagy (200 KB).');
    const raw=new TextDecoder('utf-8',{fatal:true}).decode(await chosen.arrayBuffer());
-   const manifest=validateSavedTemplateTransfer(JSON.parse(raw),context.siteId);
+   const manifest=validateTransferForScope(JSON.parse(raw),context.siteId);
    if(generation!==sequence||!fields.isConnected||!sameSavedTemplateTransferScope(context))return;
    selected=manifest;name.value=`${manifest.name} – import`.slice(0,160);name.disabled=false;status.textContent=`Ellenőrzött ${manifest.transferScope==='portable'?'megosztható, másik webhelyen is használható':'webhelyi'} sablonfájl: ${manifest.name} · ${SAVED_TEMPLATE_CATEGORIES[manifest.category]} · ${Object.keys(manifest.document.pages[manifest.document.activePageId].nodes).length} elem.`;submit.disabled=!canImport();
   }catch(error){if(generation===sequence&&fields.isConnected&&sameSavedTemplateTransferScope(context))status.textContent=error instanceof Error?error.message:'A sablonfájl nem olvasható.'}
  };
  submit.onclick=()=>{if(canImport())importSavedTemplate(context,selected,name.value.trim())};
+}
+function validateTransferForScope(manifest,siteId){
+ if(manifest?.version!==2)return validateSavedTemplateTransfer(manifest,siteId);
+ if(!canAuthorBreakpoints(state)||manifest.siteId!==siteId)throw Error('A szerkesztett töréspontos sablon ezen a webhelyen nem érhető el.');const document=manifest.document,pageId=document?.activePageId,source=document?.pages?.[pageId];const registry=bindAuthoredViewport(document,{siteId,pageId,expectedDocumentRevision:document.revision,expectedPageRevision:source?.revision}).registry;return validateSavedTemplateTransfer(manifest,siteId,registry);
 }
 async function exportSavedTemplate(item,archived,portable=false){
  const context=savedTemplateTransferScope();if(!context||item.siteId!==context.siteId||savedEditorTemplateMutationBusy||savedEditorTemplatesLoadFailed)return;
@@ -5291,7 +5359,7 @@ async function exportSavedTemplate(item,archived,portable=false){
   const response=await api('/api/admin/editor-templates?'+query.toString());
   if(!sameSavedTemplateTransferScope(context))return;
   if(response?.data?.id!==item.id||response.data.siteId!==context.siteId||response.data.revision!==item.revision)throw new Error('A sablon közben megváltozott. A letöltés nem indult el; frissítsd a listát.');
-  const manifest=validateSavedTemplateTransfer(response.data.manifest,context.siteId);
+  const manifest=validateTransferForScope(response.data.manifest,context.siteId);
   if(response.data.transferScope!==(portable?'portable':'site')||manifest.transferScope!==(portable?'portable':undefined))throw new Error('A szerver nem igazolta vissza a kért sablonmegosztási hatókört.');
   if(portable){manifest.siteId='*';manifest.document.siteId='*'}
   if(manifest.name!==item.name||manifest.description!==item.description||manifest.category!==item.category)throw new Error('A sablonfájl adatai nem egyeznek a kiválasztott sablonnal.');
@@ -5603,6 +5671,7 @@ inspector.addEventListener('focusin',event=>{const input=event.target;if(input.m
 inspector.addEventListener('change',event=>{const input=event.target;if(input.matches('input,textarea,select'))input.dataset.focusValue=String(input.type==='checkbox'?input.checked:input.value)});
 async function save(publish=false){
   if(!state)return;
+  if(state.persistence.authoredFrozen){setStatus(persistenceStatus());return;}
   if(state.persistence.accountChanged){setStatus('A fiók azonossága megváltozott — a mentés nem indult el.');return}
   if(!flushLayerRename())return;
   if(!commitActiveInspectorControl()||inspectorValidationError()){
@@ -5614,7 +5683,7 @@ async function save(publish=false){
   if(state.persistence.saving||persistenceBlocked()){setStatus(persistenceStatus());return}
   if(flushRichTextDraft?.()===false){setStatus('Javítsd a jelzett tartalommezőt mentés előtt.');return}
   const current=page();if(!current)return;
-  if(publish){try{validatePageForPublication(current)}catch(error){if(error.nodeId){setSelection(state,[error.nodeId],error.nodeId);inspectorTab='content';window.sanciEditor?.setInspectorTab?.(inspectorTab,{notify:false});render();window.sanciEditor?.openPanel?.('right');const note=document.createElement('p');note.className='property-validation';note.dataset.validationKind='publication';note.setAttribute('role','alert');note.textContent=error.message;inspector.prepend(note)}setStatus(error.message);return}}
+  if(publish){try{validatePageForPublication(current,{registry:canvasAuthorScope(current).registry})}catch(error){if(error.nodeId){setSelection(state,[error.nodeId],error.nodeId);inspectorTab='content';window.sanciEditor?.setInspectorTab?.(inspectorTab,{notify:false});render();window.sanciEditor?.openPanel?.('right');const note=document.createElement('p');note.className='property-validation';note.dataset.validationKind='publication';note.setAttribute('role','alert');note.textContent=error.message;inspector.prepend(note)}setStatus(error.message);return}}
   const meta=pages.find(x=>x.id===current.id);if(!meta)return;
   if(publish){
    const route=sanciPageRoute(current,state.document.siteId),shell=isSanciSiteShell(current,state.document.siteId);
@@ -6154,7 +6223,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      }
    }
  });
- renderPalette();editorBootReady=Promise.all([loadPages(),loadPaletteFavorites()]).then(()=>{if(pendingAccountViewport)applyAccountViewport(pendingAccountViewport);return accountPreferenceWrite}).then(()=>{window.__sanciEditorBoot?.ready();return true}).catch(error=>{showError(error);return false});
+ renderPalette();editorBootReady=Promise.all([loadPages(),loadPaletteFavorites()]).then(()=>{if(pendingAccountViewport)applyAccountViewport(pendingAccountViewport);return accountPreferenceWrite}).then(()=>{window.__sanciEditorBoot?.ready();if(state?.persistence?.authoredFrozen)setStatus(persistenceStatus());return true}).catch(error=>{showError(error);return false});
 });
 
 loadEditorTokens();window.addEventListener('focus',()=>loadEditorTokens());

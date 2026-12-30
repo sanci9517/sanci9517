@@ -24,6 +24,7 @@ test('failed page selection restores the active page and draft, then retries wit
   const pageD=createPage({id:'page-d',name:'D oldal',slug:'d'}),documentD=createDocument(pageD);
   const invalidDocument={...structuredClone(pageBDocument),activePageId:'missing-page'};
   const invalidTreeDocument=structuredClone(pageBDocument);delete invalidTreeDocument.pages[pageB.id].nodes[invalidTreeDocument.pages[pageB.id].rootId];
+  const invalidRegistryDocument=structuredClone(pageBDocument);invalidRegistryDocument.pages[pageB.id].settings.authoredBreakpoints={version:1,scopes:[{id:'desktop',label:'PRIVATE_REJECTED_REGISTRY_LABEL',maxWidth:100}]};
   let pageBAttempts=0;
   const delayedLoads=new Map(),delayedWaiters=new Map();
   const waitForDelayedLoad=id=>new Promise(resolve=>{
@@ -54,9 +55,9 @@ test('failed page selection restores the active page and draft, then retries wit
       }
       pageBAttempts++;
       if(pageBAttempts===1)return json(res,{ok:false,error:{message:'A B oldal most nem érhető el.'}},503);
-      if(pageBAttempts===4)return json(res,{ok:false,error:{message:'Denied for account owner@example.invalid; Bearer secret-page-load-probe; pageId=page-b'}},403);
-      const document=pageBAttempts===2?invalidDocument:pageBAttempts===3?invalidTreeDocument:pageBDocument;
-      return json(res,{ok:true,data:{page:{id,document,publishedRevisionId:null},revisions:[{id:'b-r1',version:1}]}});
+      if(pageBAttempts===5)return json(res,{ok:false,error:{message:'Denied for account owner@example.invalid; Bearer secret-page-load-probe; pageId=page-b'}},403);
+      const document=pageBAttempts===2?invalidDocument:pageBAttempts===3?invalidTreeDocument:pageBAttempts===4?invalidRegistryDocument:pageBDocument;
+      return json(res,{ok:true,data:{page:{id,document,publishedRevisionId:null},revisions:[{id:'b-r1',version:1}],...(pageBAttempts===4?{authoredBreakpointsReady:true}: {})}});
     }
     if(url.pathname==='/api/admin/editor'&&req.method==='POST'){
       let body='';for await(const chunk of req)body+=chunk;requests.push({method:'POST',body:JSON.parse(body)});
@@ -130,6 +131,10 @@ test('failed page selection restores the active page and draft, then retries wit
   await assertActiveDraft('malformed-tree');
   assert.equal(await editor.locator('#diagnosticsList .diagnostic-item').filter({hasText:'SANCI-VALID-DOC-E001'}).count(),2,'each rejected malformed response is recorded once with the stable code');
   await editor.locator('#pageSelect').selectOption(pageB.id);
+  await assertActiveDraft('malformed-authored-registry');
+  assert.equal(await editor.locator('#diagnosticsList .diagnostic-item').filter({hasText:'SANCI-VALID-DOC-E001'}).count(),3);
+  assert.doesNotMatch(await editor.locator('#diagnosticsList').innerText(),/PRIVATE_REJECTED_REGISTRY_LABEL/);
+  await editor.locator('#pageSelect').selectOption(pageB.id);
   await assertActiveDraft('permission-denied');
   const permissionFeedback=await editor.locator('#diagnosticsList').innerText();
   assert.match(permissionFeedback,/SANCI-EDITOR-PERM-E001/,'a 403 receives a stable permission diagnostic');
@@ -142,7 +147,7 @@ test('failed page selection restores the active page and draft, then retries wit
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve'&&document.querySelector('#pageSelect')?.value==='page-b');
   assert.equal(await editor.locator('#pageSelect').inputValue(),'page-b','an explicit retry after the failure loads page B');
   assert.doesNotMatch(await editor.locator('.page-canvas').innerText(),/A nem mentett helyi piszkozata/,'the successful retry displays B without leaking A draft content');
-  assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageB.id).length,5);
+  assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageB.id).length,6);
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'recovery and retry never call Save or Publish implicitly');
   await editor.locator('#pageSelect').selectOption(pageA.id);
   await editor.locator(`.node[data-node-id="${nodeA}"]`).click();
@@ -177,7 +182,7 @@ test('failed page selection restores the active page and draft, then retries wit
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageC.id).length,2);
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageD.id).length,1);
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'out-of-order page recovery never performs implicit Save or Publish');
-  assert.deepEqual(dialogs,['confirm:dismiss','confirm:dismiss','confirm','alert','confirm','alert','confirm','alert','confirm','alert','confirm','confirm','confirm:dismiss','confirm']);
+  assert.deepEqual(dialogs,['confirm:dismiss','confirm:dismiss','confirm','alert','confirm','alert','confirm','alert','confirm','alert','confirm','alert','confirm','confirm','confirm:dismiss','confirm']);
   assert.deepEqual(errors,[]);
 
   // A mobile multi-selection is scoped to the page whose nodes it contains.

@@ -1,3 +1,5 @@
+import {bindProjectedAuthoredViewport} from '../../../public/editor-v2/core/authored-breakpoint-viewport.js';
+import type {CompiledAuthoredBreakpoints} from '../../../public/editor-v2/core/authored-breakpoint-registry.js';
 import {validatePublicSanciShell} from '../../../public/editor-v2/core/sanci-site-shell.js';
 import {sanciPageRoute,sanciRouteForPath} from '../../../public/editor-v2/core/sanci-brand-routes.js';
 import {resolveNodeStyle} from '../../../public/editor-v2/core/canvas-engine.js';
@@ -9,18 +11,21 @@ const esc=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 function literal(value:unknown,limit:number):string|null{
  return typeof value==='string'&&value.trim()&&value.length<=limit&&!/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(value)?value:null;
 }
-function visible(node:any,device:string):boolean{
- if(!isVisibleOnDevice(node,device)||node.accessibility?.decorative===true||node.accessibility?.hidden===true)return false;
- const style=resolveNodeStyle(node,device);
+function visible(node:any,device:string,registry?:CompiledAuthoredBreakpoints):boolean{
+ if(!isVisibleOnDevice(node,device,registry)||node.accessibility?.decorative===true||node.accessibility?.hidden===true)return false;
+ const style=resolveNodeStyle(node,device,registry);
  return style.display!=='none'&&style.visibility!=='hidden'&&style.visibility!=='collapse'&&style.contentVisibility!=='hidden'&&!(style.opacity!==undefined&&style.opacity!==''&&Number(style.opacity)===0);
 }
-function descendants(page:Record<string,any>,nodeId:string,device:string,allowMenu=false){
+function descendants(page:Record<string,any>,nodeId:string,device:string,allowMenu=false,registry?:CompiledAuthoredBreakpoints){
  const result:any[]=[],seen=new Set<string>();
- const visit=(id:string)=>{if(seen.has(id))return;if(seen.size>=MAX_PAGE_NODE_COUNT)throw Error('node-limit');seen.add(id);const node=page.nodes?.[id];if(!node||!visible(node,device)||node.interactions?.length||Object.keys(node.dataBindings??{}).length)return;result.push(node);if(structural.has(node.type)||(allowMenu&&node.type==='menu'))for(const child of safeNodeChildIds(node))visit(child);};
+ const visit=(id:string)=>{if(seen.has(id))return;if(seen.size>=MAX_PAGE_NODE_COUNT)throw Error('node-limit');seen.add(id);const node=page.nodes?.[id];if(!node||!visible(node,device,registry)||node.interactions?.length||Object.keys(node.dataBindings??{}).length)return;result.push(node);if(structural.has(node.type)||(allowMenu&&node.type==='menu'))for(const child of safeNodeChildIds(node))visit(child);};
  visit(nodeId);return result;
 }
+function registryFor(page:Record<string,any>):CompiledAuthoredBreakpoints|undefined{
+ return Object.hasOwn(page.settings??{},'authoredBreakpoints')?bindProjectedAuthoredViewport(page,{pageId:page.id,pageRevision:page.revision}).registry:undefined;
+}
 function common(page:Record<string,any>,nodeId:string){
- const sets=VISIBILITY_DEVICES.map(device=>descendants(page,nodeId,device,true));
+ const registry=registryFor(page),sets=(registry?.ids??VISIBILITY_DEVICES).map(device=>descendants(page,nodeId,device,true,registry));
  return sets[0].filter(node=>sets.every(nodes=>nodes.some(other=>other.id===node.id)));
 }
 function link(node:any,route:string){
@@ -38,9 +43,9 @@ function link(node:any,route:string){
 export function renderSanciInitialMarkup(page:Record<string,any>,shell:Record<string,any>,route:string):string|null{
  try{
   if(sanciPageRoute(page,'site-default')?.path!==route||page.settings?.access!=='public'||Object.values(page.settings?.customCode??{}).some(value=>value!==''))return null;
-  const regions=validatePublicSanciShell(shell,{siteId:'site-default'});if(!regions)return null;
+  const regions=validatePublicSanciShell(shell,{siteId:'site-default',registry:registryFor(shell)});if(!regions)return null;
   if(Object.keys(shell.nodes).some(id=>Object.hasOwn(page.nodes,id)))return null;
-  const headings=VISIBILITY_DEVICES.map(device=>descendants(page,page.rootId,device).filter(n=>n.type==='heading'&&Number(n.props?.level)===1));
+  const registry=registryFor(page),headings=(registry?.ids??VISIBILITY_DEVICES).map(device=>descendants(page,page.rootId,device,false,registry).filter(n=>n.type==='heading'&&Number(n.props?.level)===1));
   if(headings.some(list=>list.length!==1)||!headings.every(list=>list[0].id===headings[0][0].id))return null;
   const h=literal(headings[0][0].props?.text,500);if(!h)return null;
   const header=common(shell,regions.headerId),homes=header.filter(n=>n.type==='link'&&n.props?.href==='/'&&link(n,route));

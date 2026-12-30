@@ -1,9 +1,10 @@
+import {isCompiledAuthoredBreakpointRegistry} from './authored-breakpoint-registry.js';
 import {authorReducedMotion,siteMotionFactor} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=L';
 import {youtubeFeedDefaults,youtubeFeedIssue} from './authored-youtube-feed.js?v=20261222-res013-font-registry-v2&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&twitch-adaptive=v7&yts=L';
 import {liveDefaults,liveIssue} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
-import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1';
-import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
+import {getProperty} from './property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1';
+import {resolveResponsiveValue,normalizeResponsive,isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import {normalizeScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
 import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 
@@ -64,6 +65,8 @@ const nativeLive=node=>liveStatesFor(node).length>0&&node.accessibility?.decorat
 const liveState=(node,state)=>liveStatesFor(node).includes(state);
 export const STATE_IDS=Object.freeze(['expanded','collapsed','hover','active','focus-visible',...FORM_STATES,'selected','disabled','checked',...LIVE_EXTRA_STATES,...MEDIA_STATES,...YOUTUBE_EXTRA_STATES]);
 const DEVICES=['desktop','tablet','mobile'];
+const scopeIds=registry=>registry===undefined?DEVICES:isCompiledAuthoredBreakpointRegistry(registry)?registry.ids:[];
+function requireScopeIds(registry){const ids=scopeIds(registry);if(!ids.length)throw Error('Érvénytelen szerkesztett töréspont-regiszter.');return ids;}
 const LEGACY_STATES=['hover','focus-visible'];
 const NEW_STATES=['expanded','collapsed','active',...FORM_STATES,'selected','disabled','checked',...LIVE_EXTRA_STATES,...MEDIA_STATES,...YOUTUBE_EXTRA_STATES];
 const disabledType=node=>node?.type==='button'&&node?.metadata?.contentVersion===1;
@@ -93,6 +96,7 @@ export function listNodeStates(node){
 }
 const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(['expanded','collapsed'].includes(state)&&expandedType(node))||((FORM_STATES.includes(state)||state==='checked')&&formType(node))||(state==='selected'&&selectedType(node))||(state==='disabled'&&disabledType(node))||liveState(node,state)||youtubeStateShape(node,state)||scheduleStateShape(node,state)||(MEDIA_STATES.includes(state)&&mediaType(node));
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
+const hasAuthoredStateScope=node=>Object.values(node?.states||{}).some(value=>record(value)&&Object.keys(value).some(key=>key.startsWith('bp_')));
 const MOTION_KEYS=new Set(['rotate','scale','transformOrigin','translate']);
 
 /** The editor and mutation/rendering paths share the registry's node filter. */
@@ -100,12 +104,27 @@ export function listStateProperties(node){
   return STATE_PROPERTY_IDS.map(getProperty).filter(property=>property&&(!node?.type||!Array.isArray(property.appliesTo)||property.appliesTo.includes(node.type)));
 }
 
-export function normalizeStatePatch(node,state,device,patch){
-  if(!listNodeStates(node).includes(state)||!DEVICES.includes(device))throw new Error('Érvénytelen állapot vagy nézet ezen az elemen.');
-  return patchStateStyles(node,state,device,patch);
+export function normalizeStatePatch(node,state,device,patch,registry){
+  if(!listNodeStates(node).includes(state)||!requireScopeIds(registry).includes(device))throw new Error('Érvénytelen állapot vagy nézet ezen az elemen.');
+  return patchStateStyles(node,state,device,patch,registry);
 }
-function patchStateStyles(node,state,device,patch){
-  const responsive={...node.states?.[state],...normalizeResponsive(node.states?.[state])};
+function authoredStateScopes(value,state,registry){
+  const ids=requireScopeIds(registry),source=value===undefined?{}:value;if(!record(source))throw Error('Érvénytelen interaktív állapotérték.');
+  const output={};for(const key of Reflect.ownKeys(source)){
+    const descriptor=Object.getOwnPropertyDescriptor(source,key);
+    if(typeof key!=='string'||descriptor?.enumerable!==true||!Object.hasOwn(descriptor,'value'))throw Error('Érvénytelen interaktív állapotérték.');
+    const item=descriptor.value;
+    if(ids.includes(key)){if(!registry.isValidResponsiveMap({[key]:item}))throw Error('Érvénytelen interaktív állapotérték.');output[key]={...item};}
+    else if(LEGACY_STATES.includes(state)&&isSafeResponsivePropertyKey(key)&&(typeof item==='string'&&item.trim()||typeof item==='number'&&Number.isFinite(item)))output[key]=item;
+    else throw Error('Érvénytelen interaktív állapotérték.');
+  }
+  for(const scope of ids)if(!Object.hasOwn(output,scope))output[scope]={};
+  return output;
+}
+function patchStateStyles(node,state,device,patch,registry){
+  if(registry===undefined&&hasAuthoredStateScope(node))throw Error('Szerkesztett állapothoz töréspont-regiszter szükséges.');
+  if(registry!==undefined&&(!record(patch)||Reflect.ownKeys(patch).some(key=>typeof key!=='string'||Object.getOwnPropertyDescriptor(patch,key)?.enumerable!==true||!Object.hasOwn(Object.getOwnPropertyDescriptor(patch,key),'value'))))throw Error('Érvénytelen interaktív állapotérték.');
+  const responsive=registry===undefined?{...node.states?.[state],...normalizeResponsive(node.states?.[state])}:authoredStateScopes(node.states?.[state],state,registry);
   const properties=listStateProperties(node);
   for(const [key,value] of Object.entries(patch||{})){
     const property=properties.find(item=>item.key===key);if(!property)throw new Error('Ez a mező nem használható interaktív állapotban ezen az elemen.');
@@ -113,40 +132,46 @@ function patchStateStyles(node,state,device,patch){
   }
   return {...node.states,[state]:responsive};
 }
-export function validateStateStyles(node){
-  if(node.metadata?.stateVersion!==1)return;
+export function validateStateStyles(node,registry){
+  const ids=requireScopeIds(registry);
+  if(registry===undefined&&hasAuthoredStateScope(node))throw Error('Szerkesztett állapothoz töréspont-regiszter szükséges.');
+  if(registry!==undefined&&!record(node.states))throw Error('Érvénytelen interaktív állapotérték.');
+  if(node.metadata?.stateVersion!==1){
+    if(registry!==undefined&&Object.values(node.states||{}).some(value=>record(value)&&Object.keys(value).some(scope=>ids.includes(scope)&&!DEVICES.includes(scope))))throw Error('Szerkesztett állapothoz verzió szükséges.');
+    return;
+  }
   // Older versioned documents may retain direct legacy hover/focus values.
   // New states accept only typed responsive scopes, never arbitrary selector
   // or legacy CSS fields. A link temporarily missing its destination can keep
   // previously authored active values until repaired, without emitting CSS.
   for(const [state,value] of Object.entries(node.states||{})){
-    if(state==='focus')continue;
+    if(state==='focus'){if(registry!==undefined&&record(value)&&Object.keys(value).some(scope=>ids.includes(scope)))throw Error('A korábbi fókuszmező nem lehet szerkesztett töréspontfüggő.');continue;}
     if(!permittedStateShape(node,state))throw new Error('Érvénytelen interaktív állapot ezen az elemen.');
     if(NEW_STATES.includes(state)){
-      if(!record(value)||Object.keys(value).some(scope=>!DEVICES.includes(scope)))throw new Error('Érvénytelen interaktív állapotérték.');
+      if(!record(value)||Object.keys(value).some(scope=>!ids.includes(scope)))throw new Error('Érvénytelen interaktív állapotérték.');
       for(const scope of Object.keys(value))if(!record(value[scope]))throw new Error('Érvénytelen interaktív állapotérték.');
     }
-    for(const device of DEVICES)patchStateStyles(node,state,device,value?.[device]||{});
+    for(const device of ids)patchStateStyles(node,state,device,value?.[device]||{},registry);
   }
 }
 
 // Resolve the closest valid override, not a malformed legacy value that masks
 // a usable desktop/tablet state. Versioned Save/Publish still reject invalid
 // data; public rendering is defensive and cannot emit arbitrary declarations.
-function resolveStateValue(responsive,property,device){
-  const index=DEVICES.indexOf(device);
-  for(let i=index;i>=0;i--){
-    const scope=DEVICES[i],resolved=resolveResponsiveValue(responsive,property.key,scope);
+function resolveStateValue(responsive,property,device,registry){
+  const cascade=registry===undefined?DEVICES.slice(0,DEVICES.indexOf(device)+1).reverse():registry.cascadeForScope(device);
+  for(const scope of cascade){
+    const resolved=registry===undefined?resolveResponsiveValue(responsive,property.key,scope):registry.resolveResponsiveValue(responsive,property.key,scope);
     if(resolved.source!==scope)continue;
     try{return normalizeInspectorValue(property,resolved.value)}catch{}
   }
   return '';
 }
-function stateDeclarations(node,state,device,intensity=1){
+function stateDeclarations(node,state,device,intensity=1,registry){
   let visual='',motion='';
   const responsive=node.states?.[state];
   for(const property of listStateProperties(node)){
-    const normalized=resolveStateValue(responsive,property,device);if(normalized==='')continue;
+    const normalized=resolveStateValue(responsive,property,device,registry);if(normalized==='')continue;
     const key=property.key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase());
     let value=normalized;
     if(intensity===0.5){
@@ -161,11 +186,12 @@ function stateDeclarations(node,state,device,intensity=1){
   }
   return {visual,motion};
 }
-export function hasStateStyles(node,state,device='desktop'){
-  if(!listNodeStates(node).includes(state)||!DEVICES.includes(device))return false;
+export function hasStateStyles(node,state,device='desktop',registry){
+  if(!listNodeStates(node).includes(state)||!scopeIds(registry).includes(device))return false;
+  if(registry!==undefined||hasAuthoredStateScope(node))try{validateStateStyles(node,registry)}catch{return false;}
   if(state==='focus-visible'&&typeof node?.states?.focus?.outlineColor==='string'&&/^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(node.states.focus.outlineColor))return true;
   if(node?.metadata?.stateVersion!==1)return false;
-  const {visual,motion}=stateDeclarations(node,state,device);return Boolean(visual||motion);
+  const {visual,motion}=stateDeclarations(node,state,device,1,registry);return Boolean(visual||motion);
 }
 // All native selectors end in the same specificity as hover/focus-visible,
 // so source order defines precedence. A disclosure can match only its own
@@ -268,14 +294,15 @@ function actualSelector(selector,node,state){
   }
   return `${base}:${state}`;
 }
-export function buildStateStyles(page,device='desktop',{authorStatic=false,intensity=1}={}){
+export function buildStateStyles(page,device='desktop',{authorStatic=false,intensity=1,registry}={}){
   let css='';
-  if(!DEVICES.includes(device))return css;
+  if(!scopeIds(registry).includes(device))return css;
   for(const node of Object.values(page?.nodes||{})){
     if(node?.metadata?.stateVersion!==1||typeof node.id!=='string'||!/^[-\w]+$/.test(node.id))continue;
+    if(registry!==undefined||hasAuthoredStateScope(node))try{validateStateStyles(node,registry)}catch{continue;}
     for(const state of STATE_IDS){
       if(!listNodeStates(node).includes(state))continue;
-      const {visual,motion:authoredMotion}=stateDeclarations(node,state,device,intensity),motion=authorStatic?'':authoredMotion;
+      const {visual,motion:authoredMotion}=stateDeclarations(node,state,device,intensity,registry),motion=authorStatic?'':authoredMotion;
       if(!visual&&!motion)continue;
       const selector=`.creator-state-enabled[data-node-id="${node.id}"]`;
       const previewBase=`${selector}[data-editor-state="${state}"]`;
@@ -402,6 +429,6 @@ function bindMediaStates(root,page){
     syncMediaState(observer);
   }
 }
-export function applyStateStyles(root,page,device){
-  let sheet=root.querySelector(':scope > style[data-creator-states]');if(!sheet){sheet=document.createElement('style');sheet.dataset.creatorStates='1';root.append(sheet)}sheet.textContent=buildStateStyles(page,device,{authorStatic:authorReducedMotion(root),intensity:siteMotionFactor(root)});bindMediaStates(root,page);
+export function applyStateStyles(root,page,device,registry){
+  let sheet=root.querySelector(':scope > style[data-creator-states]');if(!sheet){sheet=document.createElement('style');sheet.dataset.creatorStates='1';root.append(sheet)}sheet.textContent=buildStateStyles(page,device,{authorStatic:authorReducedMotion(root),intensity:siteMotionFactor(root),registry});bindMediaStates(root,page);
 }

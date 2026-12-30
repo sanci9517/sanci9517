@@ -1,3 +1,4 @@
+import type {CompiledAuthoredBreakpoints} from './authored-breakpoint-registry.js';
 export const SANCI_SITE_SHELL_TEMPLATE: Readonly<{
   id: 'sanci-native-site-shell';
   key: 'site-shell';
@@ -18,5 +19,5 @@ export type SanciShellRegions = {
   twitchConsentChannel?: string;
 };
 export function instantiateSanciSiteShell(options?:{id?:string;title?:string;slug?:string}): unknown;
-export function validatePublicSanciShell(page:unknown, options?:{siteId?:string}): SanciShellRegions | null;
+export function validatePublicSanciShell(page:unknown, options?:{siteId?:string;registry?:CompiledAuthoredBreakpoints}): SanciShellRegions | null;
 export function activateSanciSiteShell(root:unknown,page:unknown,validatedRegions:SanciShellRegions|null):boolean;

@@ -1,4 +1,4 @@
-import {NAMED_MOTION_PRESET_LIMITS,isValidNamedMotionPresets,normalizeNamedMotionPresets,exportNamedMotionPresetLibrary,importNamedMotionPresetLibrary,planNamedMotionPresetImport,planNamedMotionPresetDuplicate,NAMED_MOTION_PRESET_TRANSFER_MAX_BYTES} from '../core/named-motion-presets.js?v=20261229-named-motion-duplicate-v1&yts=L';
+import {NAMED_MOTION_PRESET_LIMITS,isValidNamedMotionPresets,normalizeNamedMotionPresets,exportNamedMotionPresetLibrary,importNamedMotionPresetLibrary,planNamedMotionPresetImport,planNamedMotionPresetDuplicate,NAMED_MOTION_PRESET_TRANSFER_MAX_BYTES} from '../core/named-motion-presets.js?v=20261229-named-motion-duplicate-v1&yts=L&authored-breakpoints=v1';
 
 // A lazy account-scoped library; no browser storage or automatic publication.
 export function renderNamedMotionPresetLibrary({api,expectedOwner,onOwnerChanged,isCurrent,readDraft,onLoad,disabled=false}){

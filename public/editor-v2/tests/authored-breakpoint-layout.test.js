@@ -1,0 +1,7 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createNode} from '../core/schema.js';
+import {authoredBreakpointId,DEFAULT_AUTHORED_BREAKPOINTS,compileAuthoredBreakpointRegistry} from '../core/authored-breakpoint-registry.js';
+import {layoutMode,layoutPresetPatch} from '../core/layout-presets.js';
+const custom=authoredBreakpointId('81000000-0000-4000-8000-000000000001'),registry=compileAuthoredBreakpointRegistry({version:1,scopes:[...DEFAULT_AUTHORED_BREAKPOINTS.scopes.map(item=>({...item})),{id:custom,label:'Small',maxWidth:480}]});
+test('all-scope layout recipe preserves custom non-layout styles and marker, maps recipe to configured legacy range, rejects old unscoped caller',()=>{const node=createNode('flex',{id:'layout-one'});node.responsive[custom]={display:'flex',color:'#abcdef',gap:'12px'};node.metadata.inspectorStyleContract={version:1,fields:[custom+':color',custom+':gap']};const before=JSON.stringify(node);assert.equal(layoutMode(node,custom,registry),'flex');assert.throws(()=>layoutPresetPatch(node,'cards'));const patch=layoutPresetPatch(node,'cards',registry);assert.equal(patch.responsive[custom].color,'#abcdef');assert.equal(patch.responsive[custom].gridTemplateColumns,'1fr');assert.equal(patch.responsive[custom].gap,'16px');assert.ok(patch.metadata.inspectorStyleContract.fields.includes(custom+':color'));assert.equal(layoutMode({...node,...patch},custom,registry),'grid');assert.equal(JSON.stringify(node),before);});

@@ -1,12 +1,14 @@
+import {isCompiledAuthoredBreakpointRegistry} from './authored-breakpoint-registry.js';
+import {resolveNodeStyle} from './canvas-engine.js?authored-breakpoints=v1';
 /* One native Page Model for SANCI's opt-in site-wide header and footer.
  * No persistence, remote requests, custom HTML or authentication in this module.
  * The caller must pass a published, unarchived, site-scoped API snapshot for
  * global use; a Page Model's legacy status field is not publication evidence.
  */
 import {createPage,createDocument,createNode,isLeafType,getNode,validatePage,SCHEMA_VERSION} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
-import {assertValidEditorDocument,validateHierarchy} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
-import {CONTENT_FIELDS,isAuthoredContent,normalizeElementContent,validatePageForPublication,validateElementContent} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1';
-import {isVisibleOnDevice,VISIBILITY_DEVICES} from './visibility.js';
+import {assertValidEditorDocument,validateHierarchy} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {CONTENT_FIELDS,isAuthoredContent,normalizeElementContent,validatePageForPublication,validateElementContent} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
+import {isVisibleOnDevice,VISIBILITY_DEVICES} from './visibility.js?authored-breakpoints=v1';
 import {SANCI_SITE_ID,SANCI_SITE_SHELL_SLUG,isSanciSiteShell,sanciRouteForPath} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
 
 export const SANCI_SITE_SHELL_TEMPLATE=Object.freeze({
@@ -98,9 +100,9 @@ export function instantiateSanciSiteShell({id,title='SANCI · Globális fejléc 
 }
 const allowedTypes=new Set(['section','container','row','columns','grid','flex','stack','group','slot','navbar','menu','footer','text','heading','link','button','image','icon','list','divider','spacer','badge']);
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
-const visible=node=>VISIBILITY_DEVICES.every(device=>{
-  if(!isVisibleOnDevice(node,device))return false;
-  const style={...node.style,...node.responsive?.[device]};
+const visible=(node,registry)=>(registry?.ids??VISIBILITY_DEVICES).every(device=>{
+  if(!isVisibleOnDevice(node,device,registry))return false;
+  const style=registry?resolveNodeStyle(node,device,registry):{...node.style,...node.responsive?.[device]};
   return style.display!=='none'&&style.visibility!=='hidden'&&style.visibility!=='collapse'&&style.contentVisibility!=='hidden'&&
     !(style.opacity!==undefined&&style.opacity!==''&&Number(style.opacity)===0);
 });
@@ -112,10 +114,10 @@ const inside=(page,node,id)=>{
   }
   return false;
 };
-const fullyVisibleAncestors=(page,node,regionId)=>{
+const fullyVisibleAncestors=(page,node,regionId,registry)=>{
   let current=node;const seen=new Set();
   while(current&&!seen.has(current.id)){
-    if(!visible(current))return false;
+    if(!visible(current,registry))return false;
     if(current.id===regionId)return true;
     seen.add(current.id);current=getNode(page,current.parentId);
   }
@@ -125,7 +127,8 @@ const fullyVisibleAncestors=(page,node,regionId)=>{
  * Optional menu/label markers belong only to the header. If absent, the
  * author may design an entirely visible navigation instead.
  */
-export function validatePublicSanciShell(page,{siteId=SANCI_SITE_ID}={}){
+export function validatePublicSanciShell(page,{siteId=SANCI_SITE_ID,registry}={}){
+  if(registry!==undefined&&!isCompiledAuthoredBreakpointRegistry(registry))return null;
   try{
     if(!record(page)||typeof page.id!=='string'||!page.id||!isSanciSiteShell(page,siteId)||page.schemaVersion!==SCHEMA_VERSION||
       !record(page.settings)||page.settings.access!=='public'||
@@ -137,7 +140,7 @@ export function validatePublicSanciShell(page,{siteId=SANCI_SITE_ID}={}){
     if(!root||root.type!=='root'||root.parentId!==null||root.children.length!==2)return null;
     const [headerId,footerId]=root.children,header=getNode(page,headerId),footer=getNode(page,footerId);
     if(header?.type!=='section'||footer?.type!=='section'||header.metadata?.sanciShellRegion!=='header'||footer.metadata?.sanciShellRegion!=='footer'||
-      !visible(header)||!visible(footer))return null;
+      !visible(header,registry)||!visible(footer,registry))return null;
     let menu=null,label=null,twitchConsent=null;
     for(const node of Object.values(page.nodes)){
       const metadata=node.metadata;
@@ -148,7 +151,7 @@ export function validatePublicSanciShell(page,{siteId=SANCI_SITE_ID}={}){
       const consentChannel=node.props?.twitchSiteConsentChannel;
       if(consentChannel!==undefined&&consentChannel!==''){
         if(twitchConsent||node.type!=='link'||typeof consentChannel!=='string'||!/^[A-Za-z0-9_]{3,25}$/.test(consentChannel)||
-          !(typeof node.props.href==='string'&&(/^(https:\/\/|\/(?!\/))/.test(node.props.href)))||!inside(page,node,footerId)||!fullyVisibleAncestors(page,node,footerId)||!visible(node))return null;
+          !(typeof node.props.href==='string'&&(/^(https:\/\/|\/(?!\/))/.test(node.props.href)))||!inside(page,node,footerId)||!fullyVisibleAncestors(page,node,footerId,registry)||!visible(node,registry))return null;
         twitchConsent=node;
       }
       if(metadata?.sanciShellRegion!==undefined&&node.id!==headerId&&node.id!==footerId)return null;
@@ -164,9 +167,9 @@ export function validatePublicSanciShell(page,{siteId=SANCI_SITE_ID}={}){
     if(Boolean(menu)!==Boolean(label))return null;
     if(menu&&(!inside(page,menu,headerId)||label.parentId!==menu.id||menu.children[0]!==label.id||
       typeof label.props?.text!=='string'||!label.props.text.trim()||label.props.text.length>120||/[\u0000-\u001f\u007f]/u.test(label.props.text)||
-      !fullyVisibleAncestors(page,menu,headerId)||!visible(label)))return null;
-    assertValidEditorDocument(createDocument(page));
-    validatePageForPublication(page);
+      !fullyVisibleAncestors(page,menu,headerId,registry)||!visible(label,registry)))return null;
+    assertValidEditorDocument(createDocument(page),{registry});
+    validatePageForPublication(page,{registry});
     return {headerId,footerId,menuId:menu?.id??null,menuLabelId:label?.id??null,...(twitchConsent?{twitchConsentId:twitchConsent.id,twitchConsentChannel:twitchConsent.props.twitchSiteConsentChannel.toLowerCase()}: {})};
   }catch{return null}
 }

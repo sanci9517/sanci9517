@@ -101,6 +101,38 @@ test('anonymous/viewer preview and write attempts are denied without mutations',
   assert.deepEqual(f.state(), before);
 });
 
+test('malformed authored breakpoint payloads cannot save or publish in any admission mode, legacy remains writable',async t=>{
+ const f=await fixture(t),before=f.state(),{AUTHORED_BREAKPOINTS_READY}=await import('../src/core/authored-breakpoint-security.ts');
+ for(const publish of [false,true])for(const mode of ['registry','reserved']){
+  const document=f.document('unreleased');
+  if(mode==='registry') document.pages.p.settings={authoredBreakpoints:{version:1,scopes:[]}};
+  else document.pages.p.nodes.root.responsive={bp_70000000000040008000000000000001:{color:'#ffffff'}};
+  const response=await f.edit({pageId:'p',expectedVersion:1,document,publish});
+  assert.equal(response.status,publish?409:400);assert.equal((await response.json()).error.code,AUTHORED_BREAKPOINTS_READY?'INVALID_EDITOR_CONTENT':'AUTHORED_BREAKPOINTS_UNAVAILABLE');assert.deepEqual(f.state(),before);
+ }
+ assert.equal((await f.edit({pageId:'p',expectedVersion:1,document:f.document('legacy'),publish:false})).status,200);
+});
+
+test('malformed authored breakpoint stored snapshot cannot become a stripped legacy visitor page',async t=>{
+ const f=await fixture(t);assert.equal((await f.read()).status,200);
+ const document=f.document('unreleased');document.pages.p.settings={authoredBreakpoints:{version:1,scopes:[]}};
+ const raw=JSON.stringify(document);f.db.prepare("UPDATE pages SET content_json=?,published_content_json=? WHERE id='p'").run(raw,raw);f.db.prepare("UPDATE editor_revisions SET document_json=? WHERE id='r-p'").run(raw);
+ const before=f.state(),response=await f.read();assert.equal(response.status,409);assert.deepEqual(f.state(),before);
+});
+
+test('local explicitly enabled authored scope Save, Publish, preview and rollback exact own site',async t=>{
+ if(process.env.YOUFREELY_LOCAL_AUTHORED_FIXTURE!=='1')return t.skip('isolated gate-on fixture, production remains OFF');
+ const {AUTHORED_BREAKPOINTS_READY}=await import('../src/core/authored-breakpoint-security.ts');assert.equal(AUTHORED_BREAKPOINTS_READY,true);
+ const {createPage,createDocument,createNode}=await import('../public/editor-v2/core/schema.js'),{authoredBreakpointId,DEFAULT_AUTHORED_BREAKPOINTS}=await import('../public/editor-v2/core/authored-breakpoint-registry.js');
+ const f=await fixture(t),page=createPage({id:'p',name:'Scoped draft',slug:'p'}),custom=authoredBreakpointId('81000000-0000-4000-8000-000000000001');page.revision=1;page.settings.authoredBreakpoints={version:1,scopes:[...DEFAULT_AUTHORED_BREAKPOINTS.scopes.map(item=>({...item})),{id:custom,label:'Small',maxWidth:480}]};const heading=createNode('heading',{id:'head-one',parentId:page.rootId,props:{text:'Scoped draft',level:2},responsive:{desktop:{},tablet:{},mobile:{},[custom]:{color:'#abcdef'}}});page.nodes[heading.id]=heading;const gallery=createNode('gallery',{id:'head-gallery',parentId:page.rootId,props:{contentModel:{version:1,items:[{src:' https://fixtures.invalid/a.png ',alt:'Local synthetic image',caption:''}]}},metadata:{}});delete gallery.metadata?.contentVersion;page.nodes[gallery.id]=gallery;page.nodes[page.rootId].children=[heading.id,gallery.id];const document=createDocument(page);document.siteId='site-default';document.revision=1;
+ const originalPublic=await f.read();assert.equal(originalPublic.status,200);const original=(await originalPublic.json()).data.content;
+ const saved=await f.edit({pageId:'p',expectedVersion:1,document,publish:false});assert.equal(saved.status,200,JSON.stringify(await saved.clone().json()));const row=()=>f.db.prepare("SELECT * FROM pages WHERE id='p'").get(),draft=JSON.parse(row().content_json);assert.equal(draft.revision,2);assert.equal(draft.pages.p.nodes['head-one'].responsive[custom].color,'#abcdef');assert.deepEqual((await (await f.read()).json()).data.content,original);
+ const editorRead=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);assert.equal(editorRead.status,200);assert.equal((await editorRead.json()).data.authoredBreakpointsReady,true);
+ const {savedDraftBinding}=await import('../src/core/draft-preview.ts'),binding=await savedDraftBinding('site-default',row()),previewQuery='?preview=1&slug=p&pageId=p&revision=2&binding='+binding;assert.equal((await f.read(previewQuery)).status,401);assert.equal((await f.read(previewQuery,'viewer')).status,403);const privatePreview=await f.read(previewQuery,'editor');assert.equal(privatePreview.status,200);assert.match(privatePreview.headers.get('Cache-Control'),/no-store/);assert.equal((await privatePreview.json()).data.content.nodes['head-one'].responsive[custom].color,'#abcdef');
+ const published=await f.edit({pageId:'p',expectedVersion:2,document:draft,publish:true});assert.equal(published.status,200,JSON.stringify(await published.clone().json()));const result=await f.read();assert.equal(result.status,200,JSON.stringify(await result.clone().json()));const content=(await result.json()).data.content;assert.equal(content.revision,3);assert.equal(row().published_content_json,row().content_json);assert.equal(row().published_content_json,f.db.prepare("SELECT document_json FROM editor_revisions WHERE page_id='p' AND version=3").get().document_json);assert.equal(JSON.parse(row().published_content_json).pages.p.nodes['head-gallery'].props.contentModel.items[0].src,'https://fixtures.invalid/a.png');assert.equal(content.nodes['head-one'].responsive[custom].color,'#abcdef');assert.deepEqual(content.settings.authoredBreakpoints,page.settings.authoredBreakpoints);assert.equal((await f.read(previewQuery,'editor')).status,409,'old saved preview must not switch to new revision');
+ const foreign=await f.edit({pageId:'foreign',expectedVersion:1,document:draft,publish:true});assert.notEqual(foreign.status,200);const restored=await f.edit({pageId:'p',version:1,expectedVersion:3},'PUT');assert.equal(restored.status,200,JSON.stringify(await restored.clone().json()));assert.equal(JSON.parse(row().content_json).revision,4);assert.deepEqual((await (await f.read()).json()).data.content,content,'rollback of draft never silently changes live');const republished=await f.edit({pageId:'p',expectedVersion:4,document:JSON.parse(row().content_json),publish:true});assert.equal(republished.status,200);const final=(await (await f.read()).json()).data.content;assert.deepEqual(final.nodes,original.nodes);assert.equal(final.settings?.authoredBreakpoints,undefined);
+});
+
 test('Editor route owns the persisted site scope and rejects forged cross-site documents before writes',async t=>{
  const f=await fixture(t);
  const response=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
@@ -1128,4 +1160,16 @@ test('MED-10 recognizes the tenant’s copied public Creator-media URL without t
   const result=await publish(src);assert.equal(result.status,409);assert.equal((await result.json()).error.code,'MEDIA_RIGHTS_RESTRICTED');assert.deepEqual(f.state(),baseline);
  }
  assert.equal((await publish('https://foreign.example.test'+path)).status,200,'unrelated host does not become this tenant’s declared grant');
+});
+
+test('local explicitly enabled authored scope frozen new authored creation and lifecycle writes are denied without changing immutable pages',async t=>{
+ if(process.env.YOUFREELY_LOCAL_AUTHORED_FIXTURE!=='freeze')return t.skip('isolated freeze only');
+ const {AUTHORED_BREAKPOINTS_READY,AUTHORED_BREAKPOINTS_READ_READY}=await import('../src/core/authored-breakpoint-security.ts');assert.equal(AUTHORED_BREAKPOINTS_READY,false);assert.equal(AUTHORED_BREAKPOINTS_READ_READY,true);
+ const {createPage,createDocument,createNode}=await import('../public/editor-v2/core/schema.js'),{authoredBreakpointId,DEFAULT_AUTHORED_BREAKPOINTS}=await import('../public/editor-v2/core/authored-breakpoint-registry.js'),f=await fixture(t),custom=authoredBreakpointId('81000000-0000-4000-8000-000000000001');
+ const page=createPage({id:'p',name:'Frozen',slug:'p'});page.revision=2;page.settings.authoredBreakpoints={version:1,scopes:[...DEFAULT_AUTHORED_BREAKPOINTS.scopes.map(item=>({...item})),{id:custom,label:'Small',maxWidth:480}]};const heading=createNode('heading',{id:'head-one',parentId:page.rootId,props:{text:'Frozen',level:2},responsive:{desktop:{},tablet:{},mobile:{},[custom]:{fontSize:'14px'}}});page.nodes[heading.id]=heading;page.nodes[page.rootId].children=[heading.id];const document=createDocument(page);document.siteId='site-default';document.revision=2;const raw=JSON.stringify(document);f.db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,2,?)').run('r2','p',raw);f.db.prepare('UPDATE pages SET content_json=?,published_content_json=?,published_revision_id=?,title=?,published_title=? WHERE id=?').run(raw,raw,'r2','Frozen','Frozen','p');
+ const before=f.state(),request=(body,method='POST')=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method,headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify(body)}),f.env);
+ for(const body of [{id:'p',title:'New heading',expectedVersion:2},{id:'p',action:'archive',expectedVersion:2},{id:'p',action:'setParent',parentPageId:null,expectedParentPageId:null}]){const r=await request(body,'PATCH');assert.equal(r.status,409,JSON.stringify(await r.clone().json()));assert.equal((await r.json()).error.code,'AUTHORED_BREAKPOINTS_FROZEN');}
+ const deleted=await request({id:'p',expectedVersion:2},'DELETE');assert.equal(deleted.status,409);assert.equal((await deleted.json()).error.code,'AUTHORED_BREAKPOINTS_FROZEN');
+ const clone=structuredClone(document);clone.activePageId='new-authored';clone.pages={'new-authored':{...clone.pages.p,id:'new-authored',slug:'new-authored',name:'New authored'}};const create=await request({id:'new-authored',slug:'new-authored',title:'New authored',document:clone,isPublished:false});assert.equal(create.status,400,JSON.stringify(await create.clone().json()));assert.equal((await create.json()).error.code,'AUTHORED_BREAKPOINTS_UNAVAILABLE');
+ assert.deepEqual(f.state(),before);assert.equal((await f.read()).status,200);
 });

@@ -1,17 +1,26 @@
+import {hasAuthoredState,bindAuthoredState} from './authored-breakpoint-state-capability.js';
+import {compileAuthoredBreakpointRegistry,isCompiledAuthoredBreakpointRegistry} from './authored-breakpoint-registry.js';
 /* Sanci9517 Visual Editor v2 — isolated editor state. */
 
 import { cloneDocument, createDocument, getPage, getNode } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
-import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import { assertValidEditorDocument } from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 
 export const HISTORY_LIMIT = 100;
+export const canAuthorBreakpoints=state=>hasAuthoredState(state)&&state?.persistence?.authoredFrozen!==true;
+export function authoredRegistryForState(state,document=state?.document){
+ const page=getPage(document);if(!page||!Object.hasOwn(page.settings??{},'authoredBreakpoints'))return undefined;
+ if(!hasAuthoredState(state)||page.settings.authoredBreakpoints===undefined)throw Error('A szerkesztett töréspont parancs nincs engedélyezve.');
+ return compileAuthoredBreakpointRegistry(page.settings.authoredBreakpoints);
+}
 
-export function createEditorState(document = createDocument(),{allowInvalidAuthoredContent=false,allowInvalidPageInteractions=false}={}) {
+
+export function createEditorState(document = createDocument(),{allowInvalidAuthoredContent=false,allowInvalidPageInteractions=false,registry,enableAuthoredBreakpoints=false}={}) {
   // Persisted documents may predate the current authored-content rules. Let
   // the Editor load those drafts so the author can repair the affected field;
   // normal commands and publication continue to use strict validation.
-  assertValidEditorDocument(document,{allowInvalidAuthoredContent,allowInvalidPageInteractions});
+  assertValidEditorDocument(document,{allowInvalidAuthoredContent,allowInvalidPageInteractions,registry});
 
-  return {
+  const state={
     document: cloneDocument(document),
     selection: { ids: [], primaryId: null },
     viewport: { device: 'desktop', zoom: 1 },
@@ -41,10 +50,11 @@ export function createEditorState(document = createDocument(),{allowInvalidAutho
     ui: { panel: 'inspector', commandPalette: false },
     runtime: { activeCommand: null, lastError: null }
   };
+  if(registry!==undefined&&isCompiledAuthoredBreakpointRegistry(registry)||enableAuthoredBreakpoints===true&&typeof document.siteId==='string'&&document.siteId.trim())bindAuthoredState(state);return state;
 }
 
 export function cloneState(state) {
-  return structuredClone(state);
+  const copy=structuredClone(state);if(hasAuthoredState(state))bindAuthoredState(copy);return copy;
 }
 
 export function activePage(state) {

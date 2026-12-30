@@ -1,3 +1,4 @@
+import {isCompiledAuthoredBreakpointRegistry} from './authored-breakpoint-registry.js';
 /** Read-only X-ray diagnostics for content that extends beyond a node box. */
 export function measureStructureOverflow(element, tolerance = 1) {
   if (!element || (typeof element !== 'object' && typeof element !== 'function')) return [];
@@ -155,31 +156,31 @@ export const PUBLIC_PARITY_AUTHORED_STYLE_KEYS=Object.freeze([
 /** Compare inherited appearance only when the Page Model explicitly authors
  * the value. This avoids false positives from the Editor and public shell
  * having different theme defaults while retaining responsive overrides. */
-export function hasExplicitParityStyle(node,key,device='desktop'){
+export function hasExplicitParityStyle(node,key,device='desktop',registry){
   if(!node||typeof key!=='string')return false;
   const authored=value=>(typeof value==='string'&&value.trim()!=='')||(typeof value==='number'&&Number.isFinite(value));
   if(authored(node.style?.[key]))return true;
-  const order=device==='mobile'?['mobile','tablet','desktop']:device==='tablet'?['tablet','desktop']:['desktop'];
+  const order=registry!==undefined?(isCompiledAuthoredBreakpointRegistry(registry)?registry.cascadeForScope(device):[]):device==='mobile'?['mobile','tablet','desktop']:device==='tablet'?['tablet','desktop']:['desktop'];
   return order.some(scope=>authored(node.responsive?.[scope]?.[key]));
 }
 /** A modern authored root with its implicit or explicit foreground (or
  * a versioned legacy root with an explicit authored ancestor foreground) owns its heading's inherited presentation. Do not apply
  * this contract to older branded template roots or to detached model nodes. */
-export function authoredHeadingUsesInheritedPresentation(page,node,device='desktop'){
+export function authoredHeadingUsesInheritedPresentation(page,node,device='desktop',registry){
   const root=page?.nodes?.[page.rootId];
   if(node?.type!=='heading'||!root||root.type!=='root'||(root.metadata?.rootStyleVersion!==1&&root.metadata?.editorRootVersion!==1))return false;
   const seen=new Set();let parentId=node.parentId,hasForeground=false;
   for(let depth=0;parentId&&depth<129;depth++){
     if(seen.has(parentId))return false;seen.add(parentId);
     const parent=page.nodes[parentId];if(!parent)return false;
-    if(hasExplicitParityStyle(parent,'color',device))hasForeground=true;
+    if(hasExplicitParityStyle(parent,'color',device,registry))hasForeground=true;
     if(parentId===page.rootId)return hasForeground||root.metadata?.editorRootVersion===1;
     parentId=parent.parentId;
   }
   return false;
 }
-export function hasAuthoredParityStyle(page,node,key,device='desktop'){
-  return hasExplicitParityStyle(node,key,device)||(['color','textShadow'].includes(key)&&authoredHeadingUsesInheritedPresentation(page,node,device));
+export function hasAuthoredParityStyle(page,node,key,device='desktop',registry){
+  return hasExplicitParityStyle(node,key,device,registry)||(['color','textShadow'].includes(key)&&authoredHeadingUsesInheritedPresentation(page,node,device,registry));
 }
 // DOM CSSOM exposes the interoperable line clamp under its prefixed property
 // even when the unprefixed shorthand is not implemented. Measure the actual

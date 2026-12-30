@@ -1,3 +1,5 @@
+import {readableAuthoredBreakpointContext,authoredVisibleScopes,authoredStyleAssetVisible,hasAuthoredBreakpointData} from '../../core/authored-breakpoint-security.ts';
+import type {CompiledAuthoredBreakpoints} from '../../../public/editor-v2/core/authored-breakpoint-registry.js';
 import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
@@ -419,17 +421,18 @@ function legacyPageModel(value: Record<string, unknown>, pageId: string, scan: A
   return scan.complete ? { rootId, nodes } : null;
 }
 
-function documentAssetReferences(json: string, pageId: string, assetId: string, publicOnly = false, mime = "", scan?: AssetReferenceScanStatus, allowedOrigins: ReadonlySet<string> = new Set()): { nodeId: string; nodeName: string; path: string }[] {
+function documentAssetReferences(json: string, pageId: string, assetId: string, publicOnly = false, mime = "", scan?: AssetReferenceScanStatus, allowedOrigins: ReadonlySet<string> = new Set(),registry?:CompiledAuthoredBreakpoints): { nodeId: string; nodeName: string; path: string }[] {
   const scanStatus = scan || { complete: true, visited: 0 };
   const parsed = JSON.parse(json) as Record<string, unknown>;
+  if(publicOnly&&hasAuthoredBreakpointData(parsed,pageId)&&!registry)return [];
   const model = parsed as { pages?: Record<string, { rootId?: string; nodes?: Record<string, { name?: string; type?: string; metadata?: {cardContentVersion?: number;contentVersion?: number;editorContentVersion?: number;rootStyleVersion?: number;editorRootVersion?: number}; props?: unknown; style?: unknown; responsive?: unknown; visibility?: unknown; children?: string[] }> }> };
   const legacy = legacyPageModel(parsed, pageId, scanStatus);
   const page = legacy || model?.pages?.[pageId];
   if (!page) { scanStatus.complete = false; if (scan) scan.complete = false; return []; }
   const nodes = page?.nodes;
   if (!nodes || typeof nodes !== "object") return [];
-  const visibleAt = new Map<string, Set<string>>();
-  if (publicOnly) {
+  const visibleAt = publicOnly&&registry?authoredVisibleScopes(page,registry):new Map<string, Set<string>>();
+  if (publicOnly&&!registry) {
     // The public renderer rejects a document without its root. A media URL
     // must never grant access from a detached node in that invalid snapshot.
     if (!page?.rootId || !nodes[page.rootId]) return [];
@@ -472,7 +475,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
     if (publicOnly && !visibleDevices?.size) continue;
     if (!node || typeof node !== "object") continue;
     const visibility = node.visibility;
-    if (publicOnly && (visibility === false || visibility && typeof visibility === "object" && ["desktop", "tablet", "mobile"].every(device => (visibility as Record<string, unknown>)[device] === false))) continue;
+    if (publicOnly && !registry && (visibility === false || visibility && typeof visibility === "object" && ["desktop", "tablet", "mobile"].every(device => (visibility as Record<string, unknown>)[device] === false))) continue;
     const nodeName = typeof node.name === "string" && node.name.trim() ? node.name : node.type || nodeId;
     const props = node.props as Record<string, unknown> | undefined;
     const rendererAssetId = (value: unknown) => typeof value === "string" && MEDIA_ASSET_ID.test(value);
@@ -509,6 +512,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
       } catch { return false; }
     };
     const renderedBackground = (path: string): boolean => {
+      if(registry)return authoredStyleAssetVisible(node,visibleDevices||new Set(),path,assetId,"image",registry);
       if (!/^(?:style|responsive\.(?:desktop|tablet|mobile))\.backgroundAssetId$/.test(path)) return false;
       if (nodeId === page.rootId && node.metadata?.rootStyleVersion !== 1 && node.metadata?.editorRootVersion !== 1) return false;
       const style = node.style as Record<string, unknown> | undefined;
@@ -579,7 +583,8 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
     const renderedFont = (path: string): boolean => {
       if (!mime || mime !== "font/woff2") return false;
       if (nodeId === page.rootId && node.metadata?.rootStyleVersion !== 1 && node.metadata?.editorRootVersion !== 1) return false;
-      if (/^(?:style|responsive\.(?:desktop|tablet|mobile))\.fontFamily$/.test(path)) {
+      if(registry&&authoredStyleAssetVisible(node,visibleDevices||new Set(),path,assetId,"font/woff2",registry))return true;
+      if (!registry && /^(?:style|responsive\.(?:desktop|tablet|mobile))\.fontFamily$/.test(path)) {
         const style = node.style as Record<string, unknown> | undefined;
         const responsive = node.responsive as Record<string, Record<string, unknown>> | undefined;
         return [...(visibleDevices || [])].some(device => {
@@ -1475,7 +1480,13 @@ export async function publishedMediaRoute(request: Request, env: Env, siteId: st
     for (const page of pages.results) {
       if (!scan.complete) break;
       try {
-        if (documentAssetReferences(page.published_content_json, page.id, normalizedAssetId, true, row.mime_type, scan, allowedOrigins).length) {
+        const document=JSON.parse(page.published_content_json),registry=readableAuthoredBreakpointContext(document,page.id,siteId);
+        if(registry){
+          // The exact published registry must belong to the still-live row
+          // and immutable revision, not a stale or unrelated snapshot.
+          const exact=await env.DB.prepare(`SELECT er.version AS version FROM pages p JOIN editor_revisions er ON er.id=p.published_revision_id AND er.page_id=p.id WHERE p.id=? AND p.site_id=? AND p.is_published=1 AND p.archived_at IS NULL AND p.published_content_json=? AND er.document_json=p.published_content_json LIMIT 1`).bind(page.id,siteId,page.published_content_json).first<{version:number}>();if(!exact||exact.version!==document.revision||exact.version!==document.pages?.[page.id]?.revision)continue;
+        }
+        if (documentAssetReferences(page.published_content_json, page.id, normalizedAssetId, true, row.mime_type, scan, allowedOrigins,registry).length) {
           allowed = true;
           break;
         }

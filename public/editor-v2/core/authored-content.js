@@ -1,3 +1,5 @@
+import {isVisibleOnDevice} from './visibility.js?authored-breakpoints=v1';
+import {isCompiledAuthoredBreakpointRegistry} from './authored-breakpoint-registry.js';
 import {lottieFields,lottieDefaults,lottieIssue,lottieHtml} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=L';
 import {riveFields,riveDefaults,riveIssue,riveHtml} from './authored-rive.js?v=20261226-rive-v1&yts=L';
 import {authorReducedMotion} from './site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=L';
@@ -313,16 +315,18 @@ export function getPublicationContentIssue(node,options){
   return getPublicationContentGuidance(node,options)?.message??null;
 }
 
-export function validatePageForPublication(page,{allowHistoricalServiceFormChildren=false}={}){
+export function validatePageForPublication(page,{allowHistoricalServiceFormChildren=false,registry}={}){
+  if(registry!==undefined&&!isCompiledAuthoredBreakpointRegistry(registry))throw Error('Érvénytelen szerkesztett töréspont-regiszter.');
+  const scopes=registry?.ids??['desktop','tablet','mobile'];
   const seen=new Set();
-  const pending=[{id:page.rootId,visible:[true,true,true]}];
+  const pending=[{id:page.rootId,visible:scopes.map(()=>true)}];
   while(pending.length){
     const {id,visible}=pending.pop();
     if(seen.has(id))continue;
     seen.add(id);
     const node=page.nodes?.[id];if(!node)continue;
     if(!allowHistoricalServiceFormChildren&&serviceFormHasChildren(node)){const error=new Error(`${node.name||node.type}: ${SERVICE_FORM_CHILD_MESSAGE}`);error.nodeId=node.id;throw error;}
-    const modes=['desktop','tablet','mobile'].map((device,index)=>visible[index]&&node.visibility!==false&&node.visibility?.[device]!==false);
+    const modes=scopes.map((device,index)=>visible[index]&&isVisibleOnDevice(node,device,registry));
     if(isAuthoredContent(node)&&modes.some(Boolean)){
       const missing=getPublicationContentIssue(node,{pageNodes:page.nodes});
       if(missing){const error=new Error(`${node.name||node.type}: ${missing}`);error.nodeId=node.id;throw error}

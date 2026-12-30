@@ -1,4 +1,5 @@
-import { resolveNodeStyle } from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L';
+import {isCompiledAuthoredBreakpointRegistry} from './authored-breakpoint-registry.js';
+import { resolveNodeStyle } from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import { LAYOUT_TYPES, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 export { LAYOUT_TYPES } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 
@@ -37,8 +38,8 @@ export function isRenderManagedLayout(node,page) {
     ['flex','grid'].includes(node?.type)&&node.style?.display===node.type);
 }
 
-export function layoutMode(node, device='desktop') {
-  const display=resolveNodeStyle(node,device).display;
+export function layoutMode(node, device='desktop',registry) {
+  const display=resolveNodeStyle(node,device,registry).display;
   return ['flex','inline-flex'].includes(display)?'flex':['grid','inline-grid'].includes(display)?'grid':'block';
 }
 
@@ -94,7 +95,8 @@ export function gridPlacementExceedsColumns(value,columns){
   return false;
 }
 
-export function layoutPresetPatch(node, id) {
+export function layoutPresetPatch(node, id,registry) {
+  if(registry!==undefined?(!isCompiledAuthoredBreakpointRegistry(registry)||!registry.isValidResponsiveMap(node?.responsive)):Object.keys(node?.responsive||{}).some(scope=>scope.startsWith('bp_')))throw new Error('Érvénytelen vagy hiányzó szerkesztett töréspont-regiszter.');
   if (!LAYOUT_TYPES.includes(node?.type)) throw new Error('Elrendezésminta csak elrendezési tárolóra alkalmazható.');
   const preset=LAYOUT_PRESETS.find(item=>item.id===id);
   if (!preset) throw new Error('Ismeretlen elrendezésminta.');
@@ -102,12 +104,13 @@ export function layoutPresetPatch(node, id) {
   // outside this contract are preserved; each device gets an explicit recipe.
   const layoutKeys=['display','flexDirection','flexWrap','justifyContent','alignItems','alignContent','justifyItems','gridTemplateColumns','gridTemplateRows','gridAutoFlow','gridAutoRows','gridAutoColumns','gap','rowGap','columnGap'];
   const withoutLayout=source=>Object.fromEntries(Object.entries(source||{}).filter(([key])=>!layoutKeys.includes(key)));
-  const responsive=Object.fromEntries(['desktop','tablet','mobile'].map((device,index)=>[device,{
+  const devices=['desktop','tablet','mobile'],scopes=registry?.ids??devices;
+  const responsive=Object.fromEntries(scopes.map(device=>{const index=devices.indexOf(registry?registry.legacyScopeForScope(device):device);return [device,{
     ...withoutLayout(node.responsive?.[device]),
     display:'block',flexDirection:'row',flexWrap:'nowrap',justifyContent:'flex-start',alignItems:'stretch',
     gridTemplateColumns:'1fr',gridTemplateRows:'auto',gap:index===2?'16px':'24px',
     ...preset.layouts[index]
-  }]));
+  }]}));
   const style=withoutLayout(node.style);
   const metadata={...node.metadata,layoutVersion:LAYOUT_VERSION,layoutPresetId:preset.id};
   // Replacing a recipe removes old layout overrides; remove only their stale
@@ -119,7 +122,7 @@ export function layoutPresetPatch(node, id) {
     const fields=contract.fields.filter(field=>{
       if(typeof field!=='string')return true;
       const [scope,key,...rest]=field.split(':');
-      if(rest.length||!layoutKeys.includes(key)||!['style','desktop','tablet','mobile'].includes(scope))return true;
+      if(rest.length||!layoutKeys.includes(key)||!['style',...scopes].includes(scope))return true;
       return Object.hasOwn(scope==='style'?style:responsive[scope],key);
     });
     if(fields.length)metadata.inspectorStyleContract={...contract,fields};
@@ -128,13 +131,13 @@ export function layoutPresetPatch(node, id) {
   return {style,responsive,metadata};
 }
 
-export function isLayoutPropertyRelevant(property,node,parent,device='desktop') {
+export function isLayoutPropertyRelevant(property,node,parent,device='desktop',registry) {
   if (!['flex','grid'].includes(property.group)) return true;
   const context=property.layoutContext;
   if(!context)return false;
   return context.kind==='container'
-    ?context.modes.includes(layoutMode(node,device))
-    :context.parentModes.includes(layoutMode(parent,device));
+    ?context.modes.includes(layoutMode(node,device,registry))
+    :context.parentModes.includes(layoutMode(parent,device,registry));
 }
 
 export const CHILD_LAYOUT_DEFAULTS=Object.freeze({gridColumn:'auto',gridRow:'auto',flexGrow:'0',flexShrink:'1',flexBasis:'auto',alignSelf:'auto',justifySelf:'auto',order:'0'});
