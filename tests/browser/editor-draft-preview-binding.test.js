@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import worker from '../../src/index.ts';
 import { hashSessionToken } from '../../src/core/auth/session.ts';
+import {parseCreatorPreview} from '../../src/routes/auth/creator-editor.ts';
 
 const publicRoot=resolve('public');
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2'};
@@ -68,6 +69,13 @@ async function fixture(t){
  t.after(()=>{server.closeAllConnections();server.close();db.close()});
  return {base:'http://127.0.0.1:'+server.address().port,requests,mutate,race:()=>{race=true}};
 }
+
+test('Creator preview accepts exact device height preferences only with its normal scoped preview grammar',()=>{
+ const base='preview=1&pageId=preview-fixture&compare=1&desktopWidth=1920&desktopHeight=1080&tabletWidth=834&tabletHeight=1194&mobileWidth=430&mobileHeight=932';
+ assert.ok(parseCreatorPreview(new URLSearchParams(base)));
+ for(const extra of ['&mobileHeight=900','&forgedHeight=932','&height=8e2'])assert.equal(parseCreatorPreview(new URLSearchParams(base+extra)),null);
+ assert.equal(parseCreatorPreview(new URLSearchParams(base.replace('mobileHeight=932','mobileHeight=0x932'))),null);
+});
 
 test('real Worker preview binds toolbar, viewport iframe and JSON; stale and anonymous requests fail closed',async t=>{
  const {base,requests,mutate,race}=await fixture(t);
@@ -160,11 +168,12 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  assert.equal(await tab.locator('.preview-viewport').count(),1);
  assert.equal(await tab.locator('#previewCompare').getAttribute('aria-pressed'),'false');
  // The Editor shortcut passes only view preferences; the Worker supplies the binding.
- await tab.goto(clean+'&compare=1&desktopWidth=1920&tabletWidth=834&mobileWidth=430&device=mobile');
- for(const [device,width] of [['desktop',1920],['tablet',834],['mobile',430]]){
+ await tab.goto(clean+'&compare=1&desktopWidth=1920&desktopHeight=1080&tabletWidth=834&tabletHeight=1194&mobileWidth=430&mobileHeight=932&device=mobile');
+ for(const [device,width,height] of [['desktop',1920,1080],['tablet',834,1194],['mobile',430,932]]){
   const selector='iframe[data-preview-viewport="'+device+'"]';await tab.frameLocator(selector).getByText('Draft v3',{exact:true}).waitFor();
-  assert.equal(await tab.locator(selector).evaluate(el=>el.contentWindow.innerWidth),width);
-  assert.equal(new URL(await tab.locator(selector).getAttribute('src')).searchParams.get('binding'),binding);
+  assert.deepEqual(await tab.locator(selector).evaluate(el=>({width:el.contentWindow.innerWidth,height:el.contentWindow.innerHeight})),{width,height},device+' retains the exact Editor device dimensions');
+  const embeddedParams=new URL(await tab.locator(selector).getAttribute('src')).searchParams;assert.equal(embeddedParams.get('binding'),binding);
+  for(const key of ['desktopHeight','tabletHeight','mobileHeight'])assert.equal(embeddedParams.has(key),false,'outer preferences do not reach the bound embedded frame');
  }
  await tab.locator('#previewCompare').click();await iframe.getByText('Draft v3',{exact:true}).waitFor();
  // After a saved revision changes, a new comparison cannot load the newer

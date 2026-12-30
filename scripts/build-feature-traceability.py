@@ -1053,6 +1053,11 @@ PARTIAL['DSN'] += [3]
 EXACT_SOURCES['DSN-003'] = ['src/core/design-token-usage.ts','src/routes/admin/presentation.ts','src/routes/auth/creator-workspace.ts','src/routes/admin/editor-components.ts','src/routes/admin/editor-templates.ts','public/editor-v2/core/design-tokens.js','public/editor-v2/core/design-tokens.d.ts','public/admin-design.html','public/assets/admin-design.js','public/assets/admin-design.css']
 EXACT_TESTS['DSN-003'] = ['tests/site-presentation.test.js','tests/editor-components-routes.test.js','tests/editor-templates-routes.test.js','tests/browser/creator-workspace.test.mjs','tests/browser/admin-v3-brand-styles.test.mjs','tests/browser/editor-design-tokens.test.js']
 
+# D-06: explicit same saved revision comparison and per-device dimensions, no implicit publish.
+add_editor_scope(['EDT-025','EDT-032','RES-001'],
+    ['public/editor-v2/app.js','public/editor-v2/core/viewport-width.js','public/assets/page-renderer.js','src/routes/auth/creator-editor.ts'],
+    ['public/editor-v2/tests/viewport-size.test.js','tests/browser/editor-draft-preview-binding.test.js','tests/browser/editor-responsive-layout.test.js','tests/editor-public-asset-cache-bust.test.js'])
+
 
 def build(root=ROOT):
     rows = catalog(root)

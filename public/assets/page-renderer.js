@@ -17,7 +17,7 @@ import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../editor-v2/core/form-field-validation.js?v=20261203-editor-components-responsive-v2";
 import {hasFormCondition,evaluateFormFieldVisibility} from "../editor-v2/core/form-conditions.js?v=20261222-res013-font-registry-v2";
-import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,PREVIEW_HEIGHTS,PREVIEW_DEVICE_LABELS,PREVIEW_DEVICE_PRESETS,previewDimensions,comparisonViewports,previewWidthsFromParams} from "../editor-v2/core/viewport-width.js?v=20261209-editor-custom-device-presets-v1";
+import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,PREVIEW_HEIGHTS,PREVIEW_DEVICE_LABELS,PREVIEW_DEVICE_PRESETS,previewDimensions,comparisonViewports,previewWidthsFromParams,previewHeightsFromParams} from "../editor-v2/core/viewport-width.js?v=20261230-editor-compare-dimensions-v1";
 import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText, textPresentationStyle } from "../editor-v2/core/canvas-engine.js?v=20261223-d06-root-layout-parity-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1";
 import {hasAuthoredParityStyle,authoredHeadingUsesInheritedPresentation,parityComputedValue,validParityContentWidth,PUBLIC_PARITY_STYLE_KEYS,PUBLIC_PARITY_AUTHORED_STYLE_KEYS} from "../editor-v2/core/structure-diagnostics.js?v=20261224-editor-d06-parity-style-catalog-v2&d06-manual-repair=v1&inherited-heading=v2&authored-breakpoints=v1";
 import {mountPublishedSvgDraw} from '../editor-v2/core/svg-line-draw.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
@@ -590,14 +590,14 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    });
    toolbar.insertBefore(shellToggle,compareStatus);
   }
-  const requestedWidths=previewWidthsFromParams(params);
-  const remembered=Object.fromEntries(Object.keys(VIEWPORT_WIDTHS).map(device=>[device,{width:requestedWidths[device]??VIEWPORT_WIDTHS[device],height:PREVIEW_HEIGHTS[device]}]));
+  const requestedWidths=previewWidthsFromParams(params),requestedHeights=previewHeightsFromParams(params);
+  const remembered=Object.fromEntries(Object.keys(VIEWPORT_WIDTHS).map(device=>[device,{width:requestedWidths[device]??VIEWPORT_WIDTHS[device],height:requestedHeights[device]??PREVIEW_HEIGHTS[device]}]));
   let activeDevice='desktop',comparison=false,resizeObserver=null,comparisonCards=[];
   const setStatus=message=>{compareStatus.textContent=message};
   function embeddedUrl(size){
    const url=new URL(location.href);
    url.searchParams.set('preview','1');url.searchParams.set('device',size.device);url.searchParams.set('width',String(size.width));url.searchParams.set('height',String(size.height));
-   for(const key of ['embed','compare','desktopWidth','tabletWidth','mobileWidth'])url.searchParams.delete(key);applyPreviewBinding(url.searchParams);
+   for(const key of ['embed','compare','desktopWidth','tabletWidth','mobileWidth','desktopHeight','tabletHeight','mobileHeight'])url.searchParams.delete(key);applyPreviewBinding(url.searchParams);
    return url;
   }
   function frameFor(size){
@@ -675,7 +675,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   rotate.onclick=()=>{const {width,height}=remembered[activeDevice];setDevice(deviceForViewportWidth(height),height,width)};
   window.addEventListener('resize',()=>{if(comparison)resizeComparison()},{passive:true});
   const requestedWidth=normalizePreviewWidth(params.get('width')),requestedDevice=requestedWidth===null?(Object.hasOwn(VIEWPORT_WIDTHS,params.get('device'))?params.get('device'):'desktop'):deviceForViewportWidth(requestedWidth);
-  const initialWidth=requestedWidth??remembered[requestedDevice].width,initialHeight=normalizePreviewWidth(params.get('height'))??PREVIEW_HEIGHTS[requestedDevice];
+  const initialWidth=requestedWidth??remembered[requestedDevice].width,initialHeight=normalizePreviewWidth(params.get('height'))??remembered[requestedDevice].height;
   if(params.get('compare')==='1'&&canCompare){activeDevice=requestedDevice;remembered[requestedDevice]={width:initialWidth,height:initialHeight};updateInputs({device:requestedDevice,width:initialWidth,height:initialHeight});const url=embeddedUrl({device:requestedDevice,width:initialWidth,height:initialHeight});history.replaceState(null,'',url.toString());showComparison()}
   else setDevice(requestedDevice,initialWidth,initialHeight);
   return true;

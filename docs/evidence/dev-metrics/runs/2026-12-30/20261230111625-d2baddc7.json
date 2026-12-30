@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230111625-d2baddc7",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T11:16:25.640Z",
+  "finished_at": "2026-12-30T11:23:39.333Z",
+  "wall_seconds": 434,
+  "paused_seconds": 0,
+  "measured_seconds": 434,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Three-device viewport heights and explicit dirty preview comparison; exact local regression, full responsive and preview gate, F0/Editor/plan passed; deployment pending",
+  "evidence": [
+    "docs/evidence/youfreely-editor-device-compare-dimensions-2026-12-30.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

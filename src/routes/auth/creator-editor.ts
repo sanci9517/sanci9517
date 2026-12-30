@@ -29,7 +29,7 @@ export async function creatorEditorHtml(env:Env,origin:string,slug:string){
 // The existing renderer receives one immutable, already scoped page. It
 // must never fetch the platform host's default page or presentation.
 type DraftView={pageId:string;binding:string;toolbar:boolean;embedded:boolean};
-const viewportKeys=['width','height','desktopWidth','tabletWidth','mobileWidth'];
+const viewportKeys=['width','height','desktopWidth','tabletWidth','mobileWidth','desktopHeight','tabletHeight','mobileHeight'];
 const previewKeys=['pageId','preview','embed','compare','device','binding','revision','inspectChannel',...viewportKeys];
 
 export function parseCreatorPreview(query:URLSearchParams){

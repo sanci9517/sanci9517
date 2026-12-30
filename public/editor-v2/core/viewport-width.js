@@ -82,3 +82,13 @@ export function previewWidthsFromParams(params){
  }
  return widths;
 }
+
+/** Heights are viewport preferences, not breakpoints; reject non-integer or out-of-range values. */
+export function previewHeightsFromParams(params){
+ const heights={};
+ for(const device of Object.keys(VIEWPORT_WIDTHS)){
+  const height=normalizePreviewWidth(params.get(device+'Height'));
+  if(height!==null)heights[device]=height;
+ }
+ return heights;
+}

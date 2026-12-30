@@ -808,3 +808,45 @@ test('container-rule Inspector reports the actual measuring ancestor and strict 
  await editor.locator('#undo').evaluate(el=>el.click());assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).width),'340px');
  assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
 });
+
+test('dirty three-device preview asks explicitly and preserves all exact viewport dimensions without publishing',{timeout:90000},async t=>{
+ const model=createEditorState(createDocument()),pageId=model.document.activePageId;
+ execute(model,{type:'element.add',payload:{type:'text',parentId:activePage(model).rootId,name:'Preview heading',props:{text:'Comparison fixture'}}});
+ let draft=structuredClone(model.document),version=1;const posts=[],previewRequests=[];
+ const root=resolve(import.meta.dirname,'../../public');
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+  if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:activePage(model).slug,title:'Comparison fixture',content:draft,revision:version,isPublished:false}]});
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft},revisions:[{id:'revision-'+version,version}]}});
+   let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+   return json({ok:true,data:{pageId,version,revisionId:'revision-'+version}});
+  }
+  if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Comparison fixture'}});
+  if(url.pathname.startsWith('/p/')){previewRequests.push(new URL(url));res.setHeader('content-type','text/html');return res.end('<!doctype html><title>Preview URL receiver</title><p>Preview URL receiver</p>')}
+  const file=resolve(root,'.'+url.pathname);if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+ const context=await browser.newContext({viewport:{width:1366,height:900}}),editor=await context.newPage();editor.setDefaultTimeout(15000);
+ const errors=[];editor.on('pageerror',error=>errors.push(error.message));
+ await editor.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
+ const content=editor.locator('.page-canvas .node[data-node-id="'+model.selection.primaryId+'"]');await content.waitFor();const beforeNodes=await editor.locator('.page-canvas .node').count();
+ const setSize=async(device,width,height)=>{await editor.locator(`.canvas-device-btn[data-device="${device}"]`).click();await editor.locator('#canvasMode').click();await editor.locator('#canvasWidth').fill(String(width));await editor.locator('#canvasHeight').fill(String(height));await editor.locator('#applyCanvasWidth').click();assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),width)};
+ await setSize('desktop',1920,1080);await setSize('tablet',834,1194);await setSize('mobile',430,932);
+ await editor.locator('.canvas-device-btn[data-device="desktop"]').click();
+ await content.evaluate(el=>el.click());assert.equal(await content.evaluate(el=>el.classList.contains('selected')),true);const duplicate=editor.locator('#duplicateSelection');assert.equal(await duplicate.isEnabled(),true);await duplicate.evaluate(el=>el.click());await editor.waitForFunction(count=>document.querySelectorAll('.page-canvas .node').length===count+1,beforeNodes);
+ const compare=async()=>{if(!await editor.locator('#canvasViewportMenu').evaluate(el=>el.open))await editor.locator('#canvasMode').click();await editor.locator('#compareCanvasViews').click()};
+ await compare();const dialog=editor.getByRole('dialog',{name:'Melyik változatot szeretnéd látni?'});await dialog.waitFor();
+ assert.match(await dialog.innerText(),/nem mentett helyi módosításaid/);assert.match(await dialog.innerText(),/Nem publikál/);
+ await dialog.getByRole('button',{name:'Mégse'}).click();assert.equal(posts.length,0);assert.equal(previewRequests.length,0);
+ const oldVersion=version;await compare();const oldPopup=context.waitForEvent('page');await dialog.getByRole('button',{name:'Mentett verzió összehasonlítása'}).click();const old=await oldPopup;await old.waitForURL(/\/p\/.*preview=1/);await old.close();
+ assert.equal(posts.length,0);assert.equal(version,oldVersion);assert.equal(previewRequests.length,1);
+ function assertQuery(params,revision){assert.equal(params.get('compare'),'1');assert.equal(params.get('revision'),String(revision));assert.equal(params.get('pageId'),pageId);for(const [device,w,h] of [['desktop',1920,1080],['tablet',834,1194],['mobile',430,932]]){assert.equal(params.get(device+'Width'),String(w));assert.equal(params.get(device+'Height'),String(h))}}
+ assertQuery(previewRequests[0].searchParams,oldVersion);await editor.bringToFront();
+ await compare();const freshPopup=context.waitForEvent('page');await dialog.getByRole('button',{name:'Mentés és összehasonlítás'}).click();const fresh=await freshPopup;await fresh.waitForURL(/\/p\/.*preview=1/);await fresh.close();
+ assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(version,oldVersion+1);assertQuery(previewRequests[1].searchParams,version);assert.equal(Object.values(draft.pages[pageId].nodes).filter(n=>n.type==='text').length,2);
+ assert.deepEqual(errors,[]);
+});

@@ -21,3 +21,4 @@ export function customDevicePresetId(randomId:unknown): string|null;
 export function previewDimensions(width:unknown,height:unknown): PreviewDimensions|null;
 export function comparisonViewports(remembered:Partial<Record<PreviewDevice,{width:unknown;height:unknown}>>): PreviewDimensions[];
 export function previewWidthsFromParams(params:Pick<URLSearchParams,'get'>): Partial<ViewportWidths>;
+export function previewHeightsFromParams(params:Pick<URLSearchParams,'get'>): Partial<ViewportWidths>;

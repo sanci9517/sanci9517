@@ -246,7 +246,7 @@ test('expanded component, source and viewport controls retain exact runtime iden
  const token='20261205-runtime-parity-v1';
  const sourceToken='20261203-editor-components-responsive-v2';
  const [html,app,renderer,schedule,commands]=await Promise.all([readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'app.js'),'utf8'),readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/schedule-preview.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')]);
- for(const source of [app,renderer])assert.ok(source.includes('viewport-width.js?v=20261209-editor-custom-device-presets-v1'));
+ for(const source of [app,renderer])assert.ok(source.includes('viewport-width.js?v=20261230-editor-compare-dimensions-v1'));
  for(const source of [renderer,schedule])assert.ok(source.includes(`domain-source.js?v=20261222-res013-font-registry-v2`));
  assert.ok(renderer.includes(`form-field-validation.js?v=${sourceToken}`));
  assert.ok(html.includes(`schedule-preview.css?v=${token}`));
@@ -269,14 +269,14 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261220-edt011-wrapper-v1':unchangedToken)),asset);
  assert.ok(app.includes('persistence-recovery.js?v='+unchangedToken));
  assert.ok(app.includes('node-clipboard.js?v=20261217-clipboard-tenant-fence-v1'));
- assert.ok(app.includes('viewport-width.js?v=20261209-editor-custom-device-presets-v1'));
+ assert.ok(app.includes('viewport-width.js?v=20261230-editor-compare-dimensions-v1'));
  for(const asset of ['richtext-table-operations.js','canvas-resize-geometry.js'])assert.ok(app.includes(asset+'?v='+'20261222-res013-font-registry-v2'),asset);
  for(const asset of ['local-draft-recovery.js'])assert.ok(app.includes(asset+'?v=20261222-res013-font-registry-v2&schedule=day-layout-v1'),asset);
  assert.ok(app.includes('property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1'));assert.match(app,/ui\/property-controls\.js\?[^"']+&box-shortcut-focus=v1/);
  assert.ok(templates.includes('template-catalog.js?v=20261222-res013-font-registry-v2'));
  assert.ok(commands.includes('node-clipboard.js?v=20261217-clipboard-tenant-fence-v1'));
  assert.ok(renderer.includes('authored-content.js?v='+authoredContentSourceVersion));
- assert.ok(renderer.includes('viewport-width.js?v=20261209-editor-custom-device-presets-v1'));
+ assert.ok(renderer.includes('viewport-width.js?v=20261230-editor-compare-dimensions-v1'));
  assert.ok(renderer.includes('richtext-table-grid.js?v='+token));
  assert.match(shell,/visualViewport/);
 });
@@ -334,10 +334,10 @@ test('Lottie and Rive retry runtimes use fresh shared cache keys and safe Editor
   assert.match(source,/lottie-vector-runtime\.js\?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v2/);
   assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v2/);
  }
- assert.match(cacheKeyFor(await readFile(resolve(root,'index.html'),'utf8'),'app.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&layout-preset-preview=v1&container-rule-status=v1&base-view-reset-label=v1&box-shortcut-focus=v1&authored-scope-feedback=v1&authored-bulk-scope=v1$/);
- for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2$/);
+ assert.match(cacheKeyFor(await readFile(resolve(root,'index.html'),'utf8'),'app.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&layout-preset-preview=v1&container-rule-status=v1&base-view-reset-label=v1&box-shortcut-focus=v1&authored-scope-feedback=v1&authored-bulk-scope=v1&compare-dimensions=v1$/);
+ for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&compare-dimensions=v1$/);
  assert.match(await readFile(resolve(root,'app.js'),'utf8'),/ui\/container-responsive\.js\?[^"']+&container-rule-status=v1/);
- for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2$/);
+ for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2&compare-dimensions=v1$/);
  assert.match(app,/mountLottieVectors\(pc,\{editor:true,onError:rendererError\}\)/);
  assert.match(app,/mountRiveVectors\(pc,\{editor:true,onError:rendererError\}\)/);
  assert.match(app,/code:'SANCI-EDITOR-RENDER-E001',message:'A vektoranimáció betöltése nem sikerült\.'/);

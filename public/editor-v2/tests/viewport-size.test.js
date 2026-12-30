@@ -70,7 +70,7 @@ test('breakpoint batch excludes unregistered, asset and malformed source values 
  assert.equal(inherited.actions.length,0);
 });
 
-import {PREVIEW_DEVICE_PRESETS,PREVIEW_HEIGHTS,previewDimensions,comparisonViewports,previewWidthsFromParams,isValidCustomDevicePresets,normalizeCustomDevicePresets,customDevicePresetId,MAX_CUSTOM_DEVICE_PRESETS} from '../core/viewport-width.js';
+import {PREVIEW_DEVICE_PRESETS,PREVIEW_HEIGHTS,previewDimensions,comparisonViewports,previewWidthsFromParams,previewHeightsFromParams,isValidCustomDevicePresets,normalizeCustomDevicePresets,customDevicePresetId,MAX_CUSTOM_DEVICE_PRESETS} from '../core/viewport-width.js';
 test('one shared preset catalog uses real breakpoint dimensions and rejects mismatched remembered widths',()=>{
  assert.equal(PREVIEW_DEVICE_PRESETS.length,8);
  assert.equal(new Set(PREVIEW_DEVICE_PRESETS.map(p=>p.id)).size,8);
@@ -78,6 +78,8 @@ test('one shared preset catalog uses real breakpoint dimensions and rejects mism
  assert.deepEqual(previewDimensions(1024,768),{width:1024,height:768,device:'desktop'});
  for(const [w,h] of [[239,900],[1440,2561],['3e2',900],[390,''],[null,900],[900,390.5]])assert.equal(previewDimensions(w,h),null);
  assert.deepEqual(previewWidthsFromParams(new URLSearchParams('desktopWidth=1920&tabletWidth=834&mobileWidth=701')),{desktop:1920,tablet:834});
+ assert.deepEqual(previewHeightsFromParams(new URLSearchParams('desktopHeight=1080&tabletHeight=1194&mobileHeight=932')),{desktop:1080,tablet:1194,mobile:932});
+ assert.deepEqual(previewHeightsFromParams(new URLSearchParams('desktopHeight=2561&tabletHeight=8e2&mobileHeight=239')),{});
  assert.deepEqual(comparisonViewports({mobile:{width:430,height:932},tablet:{width:1440,height:900}}),[{device:'desktop',width:1440,height:PREVIEW_HEIGHTS.desktop},{device:'tablet',width:768,height:PREVIEW_HEIGHTS.tablet},{width:430,height:932,device:'mobile'}]);
 });
 test('custom device presets have bounded safe ids, labels and real CSS dimensions',()=>{

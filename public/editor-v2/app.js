@@ -10,7 +10,7 @@ import {serviceFormHasChildren,SERVICE_FORM_CHILD_MESSAGE} from './core/service-
 import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261222-res013-font-registry-v2';
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
 import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
-import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths,PREVIEW_DEVICE_PRESETS,PREVIEW_HEIGHTS,previewDimensions,MAX_CUSTOM_DEVICE_PRESETS,isValidCustomDevicePresets,normalizeCustomDevicePresets,customDevicePresetId} from './core/viewport-width.js?v=20261209-editor-custom-device-presets-v1';
+import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths,PREVIEW_DEVICE_PRESETS,PREVIEW_HEIGHTS,previewDimensions,MAX_CUSTOM_DEVICE_PRESETS,isValidCustomDevicePresets,normalizeCustomDevicePresets,customDevicePresetId} from './core/viewport-width.js?v=20261230-editor-compare-dimensions-v1';
 import {hasContentProfile} from './core/content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
@@ -5843,24 +5843,24 @@ function deleteSelectedCanvasDevicePreset(){
  void persistCustomDevicePresets(customDevicePresets.filter(item=>item.id!==preset.id));
 }
 let savedPreviewChoiceDialog=null;
-function showSavedPreviewChoice(){
+function showSavedPreviewChoice({compare=false}={}){
  const initialState=state,initialPageId=page()?.id;
  if(!initialState||!initialPageId)return;
  savedPreviewChoiceDialog?.remove();
  const dialog=document.createElement('dialog');dialog.className='design-audit-dialog';dialog.setAttribute('aria-labelledby','savedPreviewChoiceTitle');dialog.setAttribute('aria-describedby','savedPreviewChoiceMessage');
  const shell=document.createElement('div');shell.className='design-audit-dialog-shell';
  const title=document.createElement('h2');title.id='savedPreviewChoiceTitle';title.textContent='Melyik változatot szeretnéd látni?';
- const message=document.createElement('p');message.id='savedPreviewChoiceMessage';message.textContent='Ez a mentett verzió. A legutóbbi módosításaid még nem látszanak az előnézetben.';
- const hint=document.createElement('p');hint.textContent='A Mentés és előnézet csak a piszkozatot menti. Nem publikál.';
+ const message=document.createElement('p');message.id='savedPreviewChoiceMessage';message.textContent=compare?'A három nézet ugyanazt a mentett piszkozatot mutatja. A nem mentett helyi módosításaid még nem látszanak.':'Ez a mentett verzió. A legutóbbi módosításaid még nem látszanak az előnézetben.';
+ const hint=document.createElement('p');hint.textContent=compare?'A Mentés és összehasonlítás csak a piszkozatot menti. Nem publikál.':'A Mentés és előnézet csak a piszkozatot menti. Nem publikál.';
  const actions=document.createElement('div');actions.className='public-parity-actions';
- const savePreview=document.createElement('button');savePreview.type='button';savePreview.className='primary-btn';savePreview.textContent='Mentés és előnézet';savePreview.disabled=Boolean(initialState.persistence.saving||persistenceBlocked());
- const oldPreview=document.createElement('button');oldPreview.type='button';oldPreview.className='subtle-btn';oldPreview.textContent='Mentett verzió előnézete';
+ const savePreview=document.createElement('button');savePreview.type='button';savePreview.className='primary-btn';savePreview.textContent=compare?'Mentés és összehasonlítás':'Mentés és előnézet';savePreview.disabled=Boolean(initialState.persistence.saving||persistenceBlocked());
+ const oldPreview=document.createElement('button');oldPreview.type='button';oldPreview.className='subtle-btn';oldPreview.textContent=compare?'Mentett verzió összehasonlítása':'Mentett verzió előnézete';
  const cancel=document.createElement('button');cancel.type='button';cancel.className='subtle-btn';cancel.textContent='Mégse';
  actions.append(savePreview,oldPreview,cancel);shell.append(title,message,hint,actions);dialog.append(shell);document.body.append(dialog);savedPreviewChoiceDialog=dialog;
  const samePage=()=>state===initialState&&page()?.id===initialPageId;
  dialog.addEventListener('close',()=>{dialog.remove();if(savedPreviewChoiceDialog===dialog)savedPreviewChoiceDialog=null},{once:true});
  cancel.onclick=()=>dialog.close();
- oldPreview.onclick=()=>{dialog.close();if(samePage())openSavedPreview({allowStale:true})};
+ oldPreview.onclick=()=>{dialog.close();if(samePage())openSavedPreview({compare,allowStale:true})};
  savePreview.onclick=async()=>{
   if(!samePage()||initialState.persistence.saving||persistenceBlocked()){dialog.close();return}
   // Reserve the tab during the click, not after the awaited network save.
@@ -5868,8 +5868,8 @@ function showSavedPreviewChoice(){
   dialog.close();
   const result=await save(false);
   if(!result||!samePage()||initialState.persistence.dirty||pendingEditorInput()){tab?.close();return}
-  if(tab&&!tab.closed){openSavedPreview({allowStale:true,targetWindow:tab});return}
-  setStatus('Piszkozat mentve. A böngésző nem nyitotta meg az új lapot; kattints az Előnézet gombra.');
+  if(tab&&!tab.closed){openSavedPreview({compare,allowStale:true,targetWindow:tab});return}
+  setStatus(compare?'Piszkozat mentve. A böngésző nem nyitotta meg az új lapot; nyisd meg ismét a Mentett nézetek összehasonlítása műveletet.':'Piszkozat mentve. A böngésző nem nyitotta meg az új lapot; kattints az Előnézet gombra.');
  };
  dialog.showModal();(savePreview.disabled?oldPreview:savePreview).focus();
 }
@@ -5877,9 +5877,9 @@ function openSavedPreview({compare=false,inspectChannel=null,allowStale=false,ta
  const p=page(),device=state?.viewport?.device||'desktop';if(!p)return;
  const savedRevision=state?.persistence?.lastSavedRevision;
  if(!Number.isSafeInteger(savedRevision)||savedRevision<0){setStatus('A mentett verzió nem ellenőrizhető; töltsd újra az oldalt az előnézet előtt.');targetWindow?.close();return}
- if(state.persistence.dirty||pendingEditorInput()){if(!compare&&!allowStale){showSavedPreviewChoice();return}setStatus('A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.');}
+ if(state.persistence.dirty||pendingEditorInput()){if(!allowStale){showSavedPreviewChoice({compare});return}setStatus('A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.');}
  const query=new URLSearchParams({preview:'1',pageId:p.id,revision:String(savedRevision),device,width:String(sizes[device]),height:String(canvasViewportView(device).height)});
- if(compare){query.set('compare','1');for(const view of Object.keys(VIEWPORT_WIDTHS))query.set(view+'Width',String(sizes[view]))}
+ if(compare){query.set('compare','1');for(const view of Object.keys(VIEWPORT_WIDTHS)){query.set(view+'Width',String(sizes[view]));query.set(view+'Height',String(canvasViewportView(view).height))}}
  if(typeof inspectChannel==='string'&&/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(inspectChannel))query.set('inspectChannel',inspectChannel);
  const url=creatorScope?creatorScope+'/preview?'+query.toString():'/p/'+encodeURIComponent(p.slug)+'?'+query.toString();
  if(targetWindow&&!targetWindow.closed){targetWindow.location.replace(url);return}
