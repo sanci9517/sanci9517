@@ -212,3 +212,20 @@ test('typed link-url declarations expose no values, support same-node dual bindi
  assert.equal(resolveComponentFamilySlotPairs(removed,catalog,f.id,source,target,site).length,1);assert.equal(resolveComponentFamilySlotPairs(removed,catalog,f.id,sourceCurrent,target,site).length,0);
  assert.equal(planComponentFamilySelection(catalog,[source,target],{id:'local',instance:{linked:true,libraryId:source.id,revision:1,canRefresh:false,canMerge:true,locallyModified:true}},linkOnly).available,true);
 });
+
+test('family slot capacity preserves existing exact revision rebinding and never silently evicts historical declarations',async()=>{
+ const {editComponentFamilyRegistry,emptyComponentFamilyRegistry}=await import('../core/component-families.js');
+ const {FAMILY_SLOT_LIMITS,isValidComponentFamilySlots,editComponentFamilySlots}=await import('../core/component-family-slots.js');
+ const uid=n=>'84000000-0000-4000-8000-'+String(n).padStart(12,'0');let seq=40;const opts={makeId:()=>uid(seq++)};
+ let catalog=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy']},opts).registry;const f=catalog.families[0],axis=f.axes[0];
+ catalog=editComponentFamilyRegistry(catalog,{type:'set-member',familyId:f.id,componentId:uid(1),coordinates:[{axisId:axis.id,valueId:axis.values[0].id}]},opts).registry;
+ const bind=masterRevision=>({componentId:uid(1),masterRevision,nodeId:'link-node',nodeType:'link',field:'href'}),slot={id:uid(9),name:'URL',kind:'link-url',bindings:Array.from({length:FAMILY_SLOT_LIMITS.bindings},(_,i)=>bind(i+1))};
+ const registry={version:1,revision:1,families:[{familyId:f.id,slots:[slot]}]};assert.equal(isValidComponentFamilySlots(registry),true);
+ const add=binding=>({type:'bind',familyId:f.id,slotId:slot.id,binding});
+ assert.throws(()=>editComponentFamilySlots(registry,catalog,add(bind(33)),opts),/kapacitást/);
+ assert.equal(editComponentFamilySlots(registry,catalog,add(bind(32)),opts).families[0].slots[0].bindings.length,32);
+ const reduced=editComponentFamilySlots(registry,catalog,{type:'unbind',familyId:f.id,slotId:slot.id,componentId:uid(1),masterRevision:1},opts);
+ const after=editComponentFamilySlots(reduced,catalog,add(bind(33)),opts);assert.deepEqual(after.families[0].slots[0].bindings.map(b=>b.masterRevision),Array.from({length:32},(_,i)=>i+2));
+ const full={version:1,revision:1,families:[{familyId:f.id,slots:Array.from({length:FAMILY_SLOT_LIMITS.slots},(_,i)=>({id:uid(10+i),name:'Slot '+i,kind:'plain-text',bindings:[]}))}]};
+ assert.throws(()=>editComponentFamilySlots(full,catalog,{type:'create',familyId:f.id,name:'Extra'},opts),/kapacitását/);
+});

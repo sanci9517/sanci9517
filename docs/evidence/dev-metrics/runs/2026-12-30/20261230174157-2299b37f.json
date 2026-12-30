@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230174157-2299b37f",
+  "task": "editor-family-capacity-ux",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T17:41:57.270Z",
+  "finished_at": "2026-12-30T17:46:03.641Z",
+  "wall_seconds": 246,
+  "paused_seconds": 0,
+  "measured_seconds": 246,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Capacity UX exact guard and clear counts; Editor924, native8, real two Creator PASS, D06 OPEN.",
+  "evidence": [
+    "docs/evidence/youfreely-component-family-capacity-ux-2026-12-30.md"
+  ],
+  "checks": "Editor924,route52+1skip,cache55,F0 18,actual two Creator 1/1,native8,plan22,dryrun",
+  "started_revision": "ea6f35aed75e3374a4a1a6b826d292ae0fc4e250",
+  "finished_revision": "ea6f35aed75e3374a4a1a6b826d292ae0fc4e250",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

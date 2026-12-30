@@ -184,6 +184,9 @@ Minden presethez, ahol értelmezhető, kötelező:
 **2026-12-30 — régi és aktuális komponensverziók párhuzamos mezőhely-hozzárendelése, C3B részjelölt ÉLES (38.2, EDT-015/038/041, DSN, WEB-011):** egy logikai mezőhely több, explicit exact mesterverziót tarthat meg; az új aktív verzió bindje nem írja felül a korábbi pinned változatot. A source pinned és target aktív revision külön pontosan ellenőrzött; egyedi kulcs a mester/revision/node/field, típus, cap, tenant/session, family/slot CAS változatlan. Csak előzetesen érvényes régi kötés tartható meg; törlés után nem építhető vissza történeti kötés tippből. UI aktuális/korábbi verzió megkülönböztetése, explicit revision törlés, ambiguous törlés tiltva. Sem implicit Save/Publish/master write, sem D1 migráció. [Bizonyíték](../evidence/youfreely-component-family-revision-bindings-2026-12-30.md). Éles runtime 52e70258, CF SUCCESS, 36 erőforrás exact hash, anonim 401, D1 változatlan. Teljes D06 OPEN.
 
 
+**2026-12-30 — komponens-mezőhely kapacitás és pontos kötéskezelés, C3C-UX helyi részjelölt (38.2, EDT-015/038/041):** a no-code felület mutatja a család/katalógus mezőhely- és kötéskapacitását, az aktuális és korábbi/nem elérhető verziók számát. A határon új mezőhely/kötés tiltott egyértelmű üzenettel, de az azonos exact revision újrakötése megmarad; csak a felhasználó által pontosan kiválasztott korábbi revision távolítható el, a mester/példány/oldal érintetlen. [Bizonyíték](../evidence/youfreely-component-family-capacity-ux-2026-12-30.md). A desktop színhely és teljes D06 OPEN.
+
+
 ### 38.3 — Canvas és szerkesztési interakciók
 
 - Canvas automatikus szélesség/magasság, content-aware minimum size, hosszú oldal kezelése, scroll/zoom közbeni stabil geometria.
