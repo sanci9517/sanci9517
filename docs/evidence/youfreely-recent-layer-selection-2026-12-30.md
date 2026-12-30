@@ -1,0 +1,11 @@
+# D-06 – Legutóbb kijelölt rétegek (2026-12-30)
+38.17 / EDT-006, EDT-025, EDT-044 részjelölt. A Rétegek panelen külön kinyitható „Legutóbb kijelölt rétegek” lista, legfeljebb 12 kanonikus, egyenként kijelölt node. Az aktuális Page Modelből minden új render során ellenőrzött útvonal és név jelenik meg; root, idegen, törölt, hiányzó vagy megszakadt hierarchia kizárva, multi-select nem írja felül az előzményt. Kijelölés a meglévő selection.set paranccsal, a Canvas a kiválasztott elemhez görget, az izolációban kívüli elem inaktív marad. A lista törölhető, a fókusz kiszámítható. Kizárólag helyi memóriabeli, aktuális page/state munkamenethez tartozó node ID-k: oldal/fiók elhagyása üríti, nincs második Page Model, nem tárol böngészőben vagy szerveren, nem okoz Save/Publish műveletet és nem kapcsolja ki önkényesen az izolációt.
+
+## Helyi teszt
+- Kanonikus breadcrumb és recent lista unit + exact asset cache 40/40 PASS. Teljes Editor 879/879 PASS, typecheck PASS.
+- Natív Chromium desktop és 390×844: egyedi és csoportos kijelölés, korábbi réteghez ugrás, törlés/új kijelölés, a meglévő breadcrumb Canvas/Inspector/Layers paritása, érintéses gyorshivatkozás ≥44px viewporton belül, dokumentum „Mentve” és nulla Save/Publish. Az előző teszt mobil panelbezáró választója csak a valóban látható gombra szűkítve, ellenőrzés nem gyengült. 1/1 PASS.
+- A release kapuk és a teljes tulajdonosi D-06 elfogadás még nyitott. A jelölt jelenleg nem éles.
+
+## Kiadás előtti pontos kapuk – 13:46 CET
+- Native layer-tree persistence 26/26, selection-draft guard 9/9; a desktop+touch 1/1 mellett 36 külön natív eset. Megerősített két negatív próba 2/2 ismételt PASS: izolációban a másik korábbi réteg inaktív, teljes rétegfa visszaállítás után aktív, másik Creator kollidáló azonosítók mellett üres listát kap, újratöltés ürít; account mismatch ténylegesen eltávolítja a korábbi fiók recent hostját. Nincs új preferencia-, oldal- vagy publikációs írás.
+- Exact Editor879/879, F0 18/18, plan22/22, trace396, typecheck PASS; dry-run 5 159 329 bájt, SHA-256 `4edad0fe682b5f8bcfbabe62c193cacdc2b7f03b679c0bb3a9f6e1b02f79191e` (változatlan Worker bundle, kizárólag frontend eszköz). D1 preflight SELECT ledger95/schema681 indexekkel/pages48/changes0. A teljes D-06 és tulajdonosi elfogadás még OPEN.

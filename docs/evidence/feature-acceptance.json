@@ -332,7 +332,8 @@
         "docs/evidence/editor-d06-partial-inspector-catalog-2026-12-23.md",
         "docs/evidence/editor-d06-selection-escape-2026-12-24.json",
         "docs/evidence/editor-d06-canvas-escape-cancel-2026-12-24.json",
-        "docs/evidence/editor-d06-canvas-pointer-capture-loss-2026-12-24.json"
+        "docs/evidence/editor-d06-canvas-pointer-capture-loss-2026-12-24.json",
+        "docs/evidence/youfreely-recent-layer-selection-2026-12-30.md"
       ]
     },
     {
@@ -550,7 +551,8 @@
         "docs/evidence/editor-d06-a11y04-compact-canvas-2026-12-29.md",
         "docs/evidence/youfreely-editor-device-compare-dimensions-2026-12-30.md",
         "docs/evidence/youfreely-editor-compare-session-scope-2026-12-30.md",
-        "docs/evidence/youfreely-editor-local-draft-compare-2026-12-30.md"
+        "docs/evidence/youfreely-editor-local-draft-compare-2026-12-30.md",
+        "docs/evidence/youfreely-recent-layer-selection-2026-12-30.md"
       ]
     },
     {
@@ -800,7 +802,8 @@
         "docs/evidence/editor-d06-preferences-tenant-lifecycle-2026-12-17.md",
         "docs/evidence/editor-edt043-044-regression-refresh-2026-12-19.md",
         "docs/evidence/editor-d06-a11y03-light-chrome-2026-12-29.md",
-        "docs/evidence/youfreely-inspector-property-shortcuts-2026-12-30.md"
+        "docs/evidence/youfreely-inspector-property-shortcuts-2026-12-30.md",
+        "docs/evidence/youfreely-recent-layer-selection-2026-12-30.md"
       ]
     },
     {

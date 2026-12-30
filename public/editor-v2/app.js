@@ -56,6 +56,7 @@ import {renderSchedulePreview} from './core/schedule-preview.js?v=20261215-creat
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_WEEK_DAY_LAYOUTS,SCHEDULE_NEXT_LAYOUTS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
 import {renderPropertyInput} from './ui/property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1&box-shortcut-focus=v1';
+import {recentLayerSelection,renderRecentLayerSelection} from './ui/recent-layer-selection.js?v=20261230-recent-layer-selection-v1';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {createDesignAuditPanel} from './ui/design-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
@@ -341,7 +342,7 @@ function suspendLocalCrashRecovery(){
  syncLocalRecoveryButton();
 }
 function handleEditorAccountChanged(message='A bejelentkezett fiók megváltozott. A korábbi szerkesztett változat nem írható az új fiókból. Jelentkezz vissza az eredeti fiókba, vagy tölts be egy új oldalt.'){
- closeLocalDraftCompare();resetInspectorPropertyPreferences();
+ closeLocalDraftCompare();resetInspectorPropertyPreferences();resetRecentLayerSelection();
  creatorPageCapacityLimit=10;
  clearTimeout(accountWorkspaceTimer);accountWorkspaceTimer=null;clearTimeout(accountLayerTreeTimer);accountLayerTreeTimer=null;accountWorkspaceReady=false;paletteFavoritesUserId=null;collapsedLayerNodesByPage.clear();touchedLayerTreePages.clear();
  layerIsolationByPage.clear();
@@ -4703,6 +4704,21 @@ function syncTextReplacePage(current){
   const apply=$('#pageTextApply');if(apply)apply.disabled=true;
   $('#pageTextReplaceResults')?.replaceChildren();const status=$('#pageTextReplaceStatus');if(status)status.textContent='';
 }
+let recentLayerOwnerState=null,recentLayerPageId=null,recentLayerIds=[],recentLayerSuppressedSelection=null;
+function resetRecentLayerSelection(){recentLayerOwnerState=null;recentLayerPageId=null;recentLayerIds=[];recentLayerSuppressedSelection=null;$('#recentLayerSelectionHost')?.remove()}
+function syncRecentLayerSelection(current,allowed){
+ if(!current||!state||state.persistence?.accountChanged){resetRecentLayerSelection();return}
+ if(recentLayerOwnerState!==state||recentLayerPageId!==current.id){resetRecentLayerSelection();recentLayerOwnerState=state;recentLayerPageId=current.id}
+ const selection=state.selection;
+ if(selection.primaryId!==recentLayerSuppressedSelection)recentLayerSuppressedSelection=null;
+ recentLayerIds=recentLayerSelection(current,recentLayerIds,recentLayerSuppressedSelection?null:selection,selectionBreadcrumbModel);
+ let host=$('#recentLayerSelectionHost');
+ if(!host){const anchor=$('#layerTreeViewControls');if(!anchor)return;host=document.createElement('div');host.id='recentLayerSelectionHost';anchor.after(host)}
+ renderRecentLayerSelection(host,current,recentLayerIds,{allowed,pathModel:selectionBreadcrumbModel,selected:selection.ids.length===1?selection.primaryId:null,onSelect:id=>{
+  if(state!==recentLayerOwnerState||page()?.id!==recentLayerPageId||state.persistence?.accountChanged||!recentLayerIds.includes(id)||(allowed&&!allowed.has(id))||!prepareSelectionChange())return;
+  if(command('selection.set',{ids:[id],primaryId:id}))canvas.querySelector('.node[data-node-id="'+CSS.escape(id)+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+ },onClear:()=>{recentLayerIds=[];recentLayerSuppressedSelection=state.selection.primaryId;syncRecentLayerSelection(current,allowed)}});
+}
 function renderLayers({focusId=null}={}){
   if(!flushLayerRename())return;
   $('#leftPanelLayers')?.querySelector('[data-validation-kind="publication"][data-recovery-kind="unsupported-node"]')?.remove();
@@ -4763,7 +4779,7 @@ function renderLayers({focusId=null}={}){
   const searchStatus=$('#layerSearchStatus');
   if(searchStatus){searchStatus.hidden=!searching;searchStatus.textContent=searching?(displayedMatchCount?`${displayedMatchCount} találat — a szülőrétegekkel együtt.`:'Nincs egyező réteg.'):''}
   const childrenFor=id=>getChildren(current,id).filter(child=>(!searching||visibleIds.has(child.id))&&(!isolationVisibleIds||isolationVisibleIds.has(child.id)));
-  mountLayerTreeViewControls(root);mountLayerWorkControls(root);mountTextReplace();syncTextReplacePage(current);mountMediaReferenceReplacement();mountLayerReferenceUsages();
+  mountLayerTreeViewControls(root);mountLayerWorkControls(root);syncRecentLayerSelection(current,isolationVisibleIds);mountTextReplace();syncTextReplacePage(current);mountMediaReferenceReplacement();mountLayerReferenceUsages();
   const oldActive=root.dataset.pageId===current.id&&root.contains(document.activeElement)?document.activeElement:null;
   const oldId=oldActive?.dataset.nodeId;
   const oldControl=['layer-rename','layer-visibility-toggle','layer-lock-toggle','layer-duplicate'].find(name=>oldActive?.classList.contains(name));

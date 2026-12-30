@@ -83,9 +83,20 @@ test('editor selection breadcrumb follows the hierarchy, selects ancestors with 
   assert.equal(await layerRow(secondId).evaluate(el=>el.classList.contains('active')),false,'secondary selected layers are not confused with the primary row');
   assert.equal(await editor.locator('.multi-inspector h3').textContent(),'2 elem közös beállításai','the Inspector follows the same two-node selection');
   await select(secondId);
+  const recent=editor.locator('#recentLayerSelection');
+  await recent.locator('summary').click();
+  const recentFirst=recent.locator('[data-recent-layer-id="'+firstId+'"]');
+  await recentFirst.click();
+  assert.equal(await current(),firstId);
+  assert.equal(await layerRow(firstId).getAttribute('aria-selected'),'true');
+  await recent.locator('.recent-layer-clear').click();
+  assert.equal(await recent.locator('[data-recent-layer-id]').count(),0);
+  await select(secondId);
+  assert.equal(await recent.locator('[data-recent-layer-id="'+secondId+'"]').count(),1);
+  assert.equal(posts.length,0);
   await editor.setViewportSize({width:390,height:844});
   for(const [side,dock] of [['right','#rightDock'],['left','#leftDock']]){
-    if(!await editor.locator(dock).evaluate(el=>el.classList.contains('closed')))await editor.locator(`${dock} [data-collapse="${side}"]`).click();
+    if(!await editor.locator(dock).evaluate(el=>el.classList.contains('closed')))await editor.locator(`${dock} [data-collapse="${side}"]:visible`).click();
   }
   await trail.waitFor({state:'visible'});
   assert.equal(await current(),secondId);
@@ -97,6 +108,17 @@ test('editor selection breadcrumb follows the hierarchy, selects ancestors with 
   assert.deepEqual(await path(),[rootId]);
   assert.equal(await current(),rootId);
   assert.equal(await canvasNode(rootId).evaluate(el=>el.classList.contains('selected')),true);
+  await editor.locator('#editorMenu').tap();
+  if(await editor.locator('#leftTabLayers').getAttribute('aria-selected')!=='true')await editor.locator('#leftTabLayers').tap();
+  const mobileRecent=editor.locator('#recentLayerSelection');
+  if(!await mobileRecent.evaluate(el=>el.open))await mobileRecent.locator('summary').tap();
+  const mobileChoice=mobileRecent.locator('[data-recent-layer-id="'+secondId+'"]');
+  await mobileChoice.waitFor();
+  const recentBox=await mobileChoice.boundingBox();
+  assert.ok(recentBox.height>=44&&recentBox.x>=0&&recentBox.x+recentBox.width<=391,'recent layer choice is touch-sized and fits mobile dock');
+  await mobileChoice.tap();
+  assert.equal(await current(),secondId);
+
   assert.equal(await editor.locator('#saveStatus').textContent(),'Mentve','selection-only actions do not mark the document dirty');
   assert.equal(posts.length,0,'selection never saves or publishes');
   assert.deepEqual(errors,[]);

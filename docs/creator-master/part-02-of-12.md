@@ -582,6 +582,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 
 **2026-12-29 / P0 Youfreely márkahatár (OPEN):** platform Admin/belépés/Creator/Visual Editor címke, semleges shell és közös sablonhelyőrző; saját SANCI/Tina publikus márka, explicit saját admin brand, oldalmodell, stabil cím/azonosító, auth és integráció változatlan. [Izolált source candidate, biztonsági határ és tesztek](../evidence/youfreely-platform-brand-boundary-2026-12-29.md). Nem teljes Editor tanúsítás.
 
+**2026-12-30 / recent node navigation jelölt (38.17, EDT-006/025/044):** aktuális szerkesztési munkamenetben 12 kanonikus egyedi réteg, izolációt megőrző kiválasztás, törlés és 44px touch cél, nincs oldalmentés vagy perzisztens személyes adat. Lokális unit és desktop/telefon natív próbák PASS. [Bizonyíték](../evidence/youfreely-recent-layer-selection-2026-12-30.md). A kiadás és a teljes D-06 továbbra is OPEN.
+
 ### 38.18 — Integrations and streamer-site block catalog
 
 - Twitch: connection status, live/offline, title/game/channel link, permitted live/player/embed, schedule binding, error/stale state and safe disconnect/reconnect UX.

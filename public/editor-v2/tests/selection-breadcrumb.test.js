@@ -42,3 +42,21 @@ test('broken, cyclic and adversarial paths fail closed and remain bounded',()=>{
   assert.equal(selectionBreadcrumbModel(deep,{ids:['node'+(MAX_PAGE_HIERARCHY_DEPTH+1)]}).kind,'unavailable');
   assert.equal(selectionBreadcrumbModel(deep,{ids:Array(MAX_PAGE_NODE_COUNT+1).fill(leaf)}).kind,'unavailable');
 });
+
+import {recentLayerSelection,recentLayerItems,MAX_RECENT_LAYERS} from '../ui/recent-layer-selection.js';
+test('recent node history is bounded, single-selection only and revalidates canonical node paths',()=>{
+ const page=fixture(),before=structuredClone(page),one=id=>({ids:[id],primaryId:id}),record=(p,ids,sel)=>recentLayerSelection(p,ids,sel,selectionBreadcrumbModel),items=(p,ids,allowed)=>recentLayerItems(p,ids,allowed,selectionBreadcrumbModel);
+ let recent=record(page,[],one('title'));
+ recent=record(page,recent,one('text'));assert.deepEqual(recent,['text','title']);
+ assert.deepEqual(record(page,recent,{ids:['title','text'],primaryId:'title'}),recent);
+ assert.deepEqual(record(page,recent,one('title')),['title','text']);
+ assert.deepEqual(record(page,recent,one('root')),recent);
+ assert.equal(items(page,recent,new Set(['title']))[0].available,false);
+ assert.equal(items(page,recent,new Set(['title']))[1].available,true);
+ assert.deepEqual(page,before);
+ delete page.nodes.text;assert.deepEqual(record(page,recent,null),['title']);
+ page.nodes.title.parentId='missing';assert.deepEqual(record(page,recent,null),[]);
+ const large=fixture();for(let i=0;i<20;i++){const id='extra'+i;large.nodes[id]={id,parentId:'root',name:id,children:[]};large.nodes.root.children.push(id)}
+ const limit=Array.from({length:20},(_,i)=>'extra'+i).reduce((ids,id)=>record(large,ids,one(id)),[]);
+ assert.equal(limit.length,MAX_RECENT_LAYERS);assert.equal(limit[0],'extra19');
+});

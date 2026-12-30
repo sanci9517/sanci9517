@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230124114-a364aee1",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T12:41:14.600Z",
+  "finished_at": "2026-12-30T12:46:27.223Z",
+  "wall_seconds": 313,
+  "paused_seconds": 0,
+  "measured_seconds": 313,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Recent layer selection with bounded volatile canonical node history and tenant/isolation fences",
+  "evidence": [
+    "docs/evidence/youfreely-recent-layer-selection-2026-12-30.md"
+  ],
+  "checks": "Editor879/879; browser36/36; focused fence2/2; F018/18; plan22/22; trace396",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

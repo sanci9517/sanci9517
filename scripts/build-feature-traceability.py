@@ -1075,6 +1075,12 @@ add_editor_scope(['EDT-021','EDT-044'],
     ['tests/editor-preferences-route.test.js','tests/editor-palette-preferences.test.js','tests/browser/editor-workspace-appearance.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
 
 
+# D-06: current-page ephemeral canonical selection navigation.
+add_editor_scope(['EDT-006','EDT-025','EDT-044'],
+    ['public/editor-v2/app.js','public/editor-v2/ui/recent-layer-selection.js','public/editor-v2/editor-refresh.css'],
+    ['public/editor-v2/tests/selection-breadcrumb.test.js','tests/browser/editor-selection-breadcrumb.test.js','tests/browser/editor-layer-tree-persistence.test.js','tests/browser/editor-selection-draft-guard.test.js','tests/editor-public-asset-cache-bust.test.js'])
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}
