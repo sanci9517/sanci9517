@@ -141,7 +141,7 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-08 — DSN-010/011/015, 38.2 hordozható reusable komponens:** explicit kiválasztott master-revízió data-only exportja, független célwebhelyi komponens v1 importja friss azonosítókkal; csak általános, webhelyfüggőségtől mentes snapshot, szerveroldali site/account/session ellenőrzés. A site-local mentés és linked instance külön marad. [Részbizonyíték](../evidence/editor-d-component-next-functional-2026-12-08.md). A kapcsolt family/axis, központi megosztott registry és teljes DSN acceptance OPEN.
 
-**2026-12-30 — személyes hordozható property preset jelölt (38.2/38.7/38.17, EDT-021/024/038/044):** bounded 8 saját névvel menthető csoport, alkalmazás/átnevezés/duplikálás/törlés, canonical registry ID és érték, fiók-CAS, site resource/token/egyedi font hivatkozás kizárva; nem site Page Model. [Bizonyíték](../evidence/youfreely-named-property-group-presets-2026-12-30.md). A jelölt kiadási és teljes D-06 elfogadási kapui OPEN.
+**2026-12-30 — személyes hordozható property preset (38.2/38.7/38.17, EDT-021/024/038/044):** bounded 8 saját névvel menthető csoport, alkalmazás/átnevezés/duplikálás/törlés, canonical registry ID és érték, fiók-CAS, site resource/token/egyedi font hivatkozás kizárva; nem site Page Model. 884 Editor, 31 route és három natív próba PASS; runtime 86669fe1 éles Worker100%, 6/6 asset exact. [Bizonyíték](../evidence/youfreely-named-property-group-presets-2026-12-30.md). A teljes D-06 elfogadás OPEN.
 
 ### 38.3 — Canvas és szerkesztési interakciók
 
