@@ -2107,6 +2107,14 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   await responsiveTransfer.locator('#importNamedResponsiveStylePresetsFile').setInputFiles({name:'responsive.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(responsiveIncoming))});
   await responsiveTransfer.locator('#namedResponsiveStylePresetImportPreview').filter({hasText:responsiveName+' import'}).waitFor();
   assert.deepEqual(JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedResponsiveStylePresets,personalResponsive);
+  const presetCatalog=tab.locator('#inspectorNamedPresetCatalog');if(!await presetCatalog.evaluate(el=>el.open))await presetCatalog.locator(':scope > summary').click();
+  await presetCatalog.locator('#namedPresetCatalogKind').selectOption('responsive');await presetCatalog.locator('#namedPresetCatalogSearch').fill('eltero');
+  const ownCatalogRow=presetCatalog.locator('.named-preset-catalog-row');assert.equal(await ownCatalogRow.count(),1);assert.match(await ownCatalogRow.innerText(),/eltérő nézetek/i);
+  const presetFavoriteWrite=tab.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname===preferencePath&&Object.hasOwn(r.request().postDataJSON(),'namedPresetFavoriteIds'));
+  await ownCatalogRow.locator('[data-preset-favorite]').click();assert.equal((await presetFavoriteWrite).status(),200);
+  const ownFav=JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedPresetFavoriteIds;assert.deepEqual(ownFav,[personalResponsive[0].id]);
+  if(site!=='site-default'){const own=JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind('primary-scope-admin').first()).preferences_json);assert.notDeepEqual(own.namedPresetFavoriteIds,ownFav);assert.deepEqual(own.namedPresetFavoriteIds,[own.namedResponsiveStylePresets[0].id]);}
+  await presetCatalog.locator('#namedPresetCatalogSearch').fill('');await presetCatalog.locator('#namedPresetCatalogKind').selectOption('all');await presetCatalog.locator(':scope > summary').click();
   await responsiveTransfer.locator('#applyNamedResponsiveStylePresetsImport').click();await responsiveLibrary.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
   const responsiveImported=JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedResponsiveStylePresets;assert.equal(responsiveImported.length,2);assert.notEqual(responsiveImported[1].id,'responsive-style-incoming');
   await responsiveLibrary.locator('#deleteNamedResponsiveStylePreset').click();await responsiveLibrary.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
@@ -2204,7 +2212,9 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   if(!await responsiveLibrary.evaluate(el=>el.open))await responsiveLibrary.locator(':scope > summary').click();
   await responsiveLibrary.locator('#responsiveStyleTargetStatus').filter({hasText:'4 cél töréspont'}).waitFor();
   const responsivePreview=responsiveLibrary.locator('#responsiveStyleTargetPreview');await responsivePreview.locator(':scope > summary').click();assert.equal(await responsivePreview.locator(':scope > section').count(),4);assert.match(await responsivePreview.innerText(),/Small/);
-  await responsiveLibrary.locator('#applyNamedResponsiveStylePreset').click();
+  const presetRecentWrite=tab.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname===preferencePath&&Object.hasOwn(r.request().postDataJSON(),'namedPresetRecentIds'));
+  await responsiveLibrary.locator('#applyNamedResponsiveStylePreset').click();assert.equal((await presetRecentWrite).status(),200);
+  const ownRecent=JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedPresetRecentIds;assert.equal(ownRecent[0],personalResponsive[0].id);
   for(const [width,label,font] of [[1440,'desktop','24px'],[481,'mobile','18px'],[480,'custom','14px']]){
    if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill(String(width));await tab.locator('#applyCanvasWidth').click();
    const style=await newHeading.evaluate(el=>({font:getComputedStyle(el).fontSize,color:getComputedStyle(el).color,width:getComputedStyle(el).width}));assert.equal(style.font,font);assert.equal(style.color,site==='site-default'?'rgb(17, 34, 51)':'rgb(51, 68, 85)');assert.equal(style.width,addedBeforeScopes[label].width);

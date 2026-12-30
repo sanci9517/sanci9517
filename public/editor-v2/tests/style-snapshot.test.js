@@ -353,3 +353,20 @@ test('responsive appearance rejects unsafe file shapes, duplicate shared values 
  const envelope=JSON.parse(exportNamedResponsiveStyleLibrary(own,contract));
  for(const text of ['{',' '.repeat(6501),JSON.stringify({...envelope,owner:'secret'}),JSON.stringify({...envelope,kind:'youfreely-named-style-presets'}),JSON.stringify({...envelope,version:2})])assert.throws(()=>importNamedResponsiveStyleLibrary(text,contract));
 });
+
+import {isValidNamedPresetShortcutIds,toggleNamedPresetFavorite,recordNamedPresetRecent,buildNamedPresetCatalog,MAX_NAMED_PRESET_RECENTS,MAX_NAMED_PRESET_FAVORITES} from '../core/named-preset-shortcuts.js';
+test('unified named preset catalog filters only own libraries by accent-insensitive name, kind, favorites and recency',()=>{
+ const lists={properties:[{id:'property-small',label:'Kis címsor',group:'typography',entries:[{}]}],styles:[{id:'style-blue',label:'Kék háttér',entries:[{},{}]}],responsive:[{id:'responsive-style-own',label:'Eltérő nézetek',scopes:[{},{},{}]}]};
+ const favorites=toggleNamedPresetFavorite([], 'style-blue'),recents=recordNamedPresetRecent(recordNamedPresetRecent([],'style-blue'),'responsive-style-own');
+ assert.deepEqual(toggleNamedPresetFavorite(favorites,'style-blue'),[]);
+ assert.deepEqual(recents,['responsive-style-own','style-blue']);
+ for(const invalid of [['node-secret'],['style-x','style-x'],[{}],Array.from({length:MAX_NAMED_PRESET_FAVORITES+1},(_,i)=>'style-'+i)])assert.equal(isValidNamedPresetShortcutIds(invalid,MAX_NAMED_PRESET_FAVORITES),false);
+ assert.equal(recordNamedPresetRecent(Array.from({length:MAX_NAMED_PRESET_RECENTS},(_,i)=>'property-'+i),'style-new').length,MAX_NAMED_PRESET_RECENTS);
+ const options={...lists,favorites,recents,groupLabel:()=> 'Tipográfia'};
+ assert.equal(buildNamedPresetCatalog({...options,query:'kek hatter'}).rows[0].id,'style-blue');
+ assert.equal(buildNamedPresetCatalog({...options,kind:'responsive'}).rows[0].id,'responsive-style-own');
+ assert.deepEqual(buildNamedPresetCatalog({...options,favoriteOnly:true}).rows.map(x=>x.id),['style-blue']);
+ assert.equal(buildNamedPresetCatalog({...options,sort:'recent'}).rows[0].id,'responsive-style-own');
+ assert.equal(buildNamedPresetCatalog({...options,lists:undefined,favorites:['style-foreign'],favoriteOnly:true}).rows.length,0);
+ assert.equal(buildNamedPresetCatalog(options).total,3);
+});

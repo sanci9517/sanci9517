@@ -832,7 +832,7 @@ test('private responsive appearance preset export never downloads the previous a
  await page.context().addCookies([{name:'test_user',value:'user-b',url:`http://127.0.0.1:${fixture.server.address().port}`}]);
  await transfer.locator('#exportNamedResponsiveStylePresets').click();
  await page.waitForFunction(()=>document.querySelector('#revisionConflictTitle')?.textContent?.includes('Fiók megváltozott'));
- assert.equal(await page.locator('#inspectorNamedResponsiveStylePresets').count(),0);assert.deepEqual(downloads,[]);assert.equal(await page.locator('#save').isDisabled(),true);assert.deepEqual(fixture.saveWrites,[]);
+ assert.equal(await page.locator('#inspectorNamedResponsiveStylePresets').count(),0);assert.equal(await page.locator('#inspectorNamedPresetCatalog').count(),0);assert.deepEqual(downloads,[]);assert.equal(await page.locator('#save').isDisabled(),true);assert.deepEqual(fixture.saveWrites,[]);
  const second=await openPage(t,fixture,fixture.first.page.id,'user-b');
  await second.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();if(!await second.page.locator('#inspectorTabDesign').isVisible())await second.page.locator('#openInspector').click();await second.page.locator('#inspectorTabDesign').click();
  const secondLibrary=second.page.locator('#inspectorNamedResponsiveStylePresets');await secondLibrary.locator(':scope > summary').click();assert.match(await secondLibrary.locator('#responsiveStylePresetLibrarySelect option').textContent(),/Nincs saját többnézetes minta/);

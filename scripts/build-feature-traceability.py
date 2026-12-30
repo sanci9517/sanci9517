@@ -1129,6 +1129,12 @@ add_editor_scope(['EDT-021','EDT-024','EDT-038','EDT-044'],
     ['public/editor-v2/tests/style-snapshot.test.js','tests/editor-preferences-route.test.js','tests/browser/editor-style-copy.test.js','tests/browser/creator-workspace.test.mjs','tests/browser/editor-layer-tree-persistence.test.js','tests/editor-public-asset-cache-bust.test.js'])
 
 
+# D-06: unified own preset catalog search and account-scoped shortcut IDs.
+add_editor_scope(['EDT-021','EDT-024','EDT-038','EDT-044'],
+    ['public/editor-v2/app.js','public/editor-v2/core/named-preset-shortcuts.js','public/editor-v2/core/named-preset-shortcuts.d.ts','public/editor-v2/ui/named-preset-catalog.js','public/editor-v2/editor-refresh.css','src/routes/admin/editor-preferences.ts'],
+    ['public/editor-v2/tests/style-snapshot.test.js','tests/editor-preferences-route.test.js','tests/browser/editor-style-copy.test.js','tests/browser/creator-workspace.test.mjs','tests/browser/editor-layer-tree-persistence.test.js','tests/editor-public-asset-cache-bust.test.js'])
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

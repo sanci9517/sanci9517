@@ -13,7 +13,7 @@ test('copy appearance between text elements preserves content and geometry throu
   const original=createDocument();
   const pageId=original.activePageId;
   let draft=structuredClone(original),published=null,version=1;
-  const posts=[];let namedPresets=[],namedRevision=0,stylePresets=[],styleRevision=0,responsiveStylePresets=[],responsiveStyleRevision=0;const presetWrites=[],styleWrites=[],responsiveStyleWrites=[];
+  const posts=[];let namedPresets=[],namedRevision=0,stylePresets=[],styleRevision=0,responsiveStylePresets=[],responsiveStyleRevision=0,presetFavorites=[],presetRecents=[],favoriteRevision=0,recentRevision=0;const presetWrites=[],styleWrites=[],responsiveStyleWrites=[],shortcutWrites=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
@@ -29,8 +29,8 @@ test('copy appearance between text elements preserves content and geometry throu
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
     if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'style-copy-user'}}});
     if(url.pathname==='/api/admin/editor/preferences'){
-      if(req.method==='PUT'){let body='';for await(const chunk of req)body+=chunk;const patch=JSON.parse(body);const style=Object.hasOwn(patch,'namedStylePresets'),responsive=Object.hasOwn(patch,'namedResponsiveStylePresets'),field=responsive?'namedResponsiveStylePresets':style?'namedStylePresets':'namedPropertyGroupPresets';if(patch.ownerUserId!=='style-copy-user'||patch.baseRevisions?.[field]!==(responsive?responsiveStyleRevision:style?styleRevision:namedRevision)){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_CONFLICT'}})}if(responsive){responsiveStylePresets=structuredClone(patch[field]);responsiveStyleRevision++;responsiveStyleWrites.push(patch)}else if(style){stylePresets=structuredClone(patch[field]);styleRevision++;styleWrites.push(patch)}else{namedPresets=structuredClone(patch[field]);namedRevision++;presetWrites.push(patch)}}
-      return json({ok:true,data:{ownerUserId:'style-copy-user',paletteFavoriteTypes:[],namedPropertyGroupPresets:namedPresets,namedStylePresets:stylePresets,namedResponsiveStylePresets:responsiveStylePresets,revisions:{namedPropertyGroupPresets:namedRevision,namedStylePresets:styleRevision,namedResponsiveStylePresets:responsiveStyleRevision}}});
+      if(req.method==='PUT'){let body='';for await(const chunk of req)body+=chunk;const patch=JSON.parse(body);const style=Object.hasOwn(patch,'namedStylePresets'),responsive=Object.hasOwn(patch,'namedResponsiveStylePresets'),favorite=Object.hasOwn(patch,'namedPresetFavoriteIds'),recent=Object.hasOwn(patch,'namedPresetRecentIds'),field=favorite?'namedPresetFavoriteIds':recent?'namedPresetRecentIds':responsive?'namedResponsiveStylePresets':style?'namedStylePresets':'namedPropertyGroupPresets';if(patch.ownerUserId!=='style-copy-user'||patch.baseRevisions?.[field]!==(favorite?favoriteRevision:recent?recentRevision:responsive?responsiveStyleRevision:style?styleRevision:namedRevision)){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_CONFLICT'}})}if(favorite){presetFavorites=structuredClone(patch[field]);favoriteRevision++;shortcutWrites.push(patch)}else if(recent){presetRecents=structuredClone(patch[field]);recentRevision++;shortcutWrites.push(patch)}else if(responsive){responsiveStylePresets=structuredClone(patch[field]);responsiveStyleRevision++;responsiveStyleWrites.push(patch)}else if(style){stylePresets=structuredClone(patch[field]);styleRevision++;styleWrites.push(patch)}else{namedPresets=structuredClone(patch[field]);namedRevision++;presetWrites.push(patch)}}
+      return json({ok:true,data:{ownerUserId:'style-copy-user',paletteFavoriteTypes:[],namedPropertyGroupPresets:namedPresets,namedStylePresets:stylePresets,namedResponsiveStylePresets:responsiveStylePresets,namedPresetFavoriteIds:presetFavorites,namedPresetRecentIds:presetRecents,revisions:{namedPropertyGroupPresets:namedRevision,namedStylePresets:styleRevision,namedResponsiveStylePresets:responsiveStyleRevision,namedPresetFavoriteIds:favoriteRevision,namedPresetRecentIds:recentRevision}}});
     }
     if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
     if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
@@ -170,6 +170,26 @@ test('copy appearance between text elements preserves content and geometry throu
   await responsiveTransfer.locator('#applyNamedResponsiveStylePresetsImport').click();await responsiveLibrary.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
   assert.match(await responsiveLibrary.locator('#responsiveStyleTargetStatus').textContent(),/nem egyezik/);assert.equal(await responsiveLibrary.locator('#applyNamedResponsiveStylePreset').isDisabled(),true);
   tab.once('dialog',d=>d.accept());await responsiveLibrary.locator('#deleteNamedResponsiveStylePreset').click();await responsiveLibrary.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();assert.equal(responsiveStylePresets.length,1);assert.deepEqual(responsiveStylePresets,responsiveExport.items);
+  const catalog=tab.locator('#inspectorNamedPresetCatalog');
+  if(!await catalog.evaluate(el=>el.open))await catalog.locator(':scope > summary').click();
+  assert.equal(await catalog.locator('.named-preset-catalog-row').count(),3,'three own libraries are searchable in a single catalog');
+  await catalog.locator('#namedPresetCatalogSearch').fill('eltero');
+  assert.equal(await catalog.locator('.named-preset-catalog-row').count(),1);
+  const favoriteRow=catalog.locator('.named-preset-catalog-row');assert.match(await favoriteRow.innerText(),/Eltérő asztali és mobil/);
+  const favWrite=tab.waitForResponse(r=>r.request().method()==='PUT'&&r.url().includes('/api/admin/editor/preferences')&&Object.hasOwn(r.request().postDataJSON(),'namedPresetFavoriteIds'));
+  await favoriteRow.locator('[data-preset-favorite]').click();assert.equal((await favWrite).status(),200);
+  assert.deepEqual(presetFavorites,[responsiveStylePresets[0].id]);assert.equal(posts.length,0);
+  await catalog.locator('#namedPresetCatalogSearch').fill('');await catalog.locator('#namedPresetCatalogFavoritesOnly').check();assert.equal(await catalog.locator('.named-preset-catalog-row').count(),1);
+  const unfavoriteWrite=tab.waitForResponse(r=>r.request().method()==='PUT'&&r.url().includes('/api/admin/editor/preferences')&&Object.hasOwn(r.request().postDataJSON(),'namedPresetFavoriteIds'));
+  await catalog.locator('[data-preset-favorite]').click();assert.equal((await unfavoriteWrite).status(),200);
+  await catalog.locator('#namedPresetCatalogStatus').filter({hasText:'0/3 minta'}).waitFor();
+  await tab.waitForFunction(()=>document.activeElement?.id==='namedPresetCatalogFavoritesOnly');
+  await catalog.locator('#namedPresetCatalogFavoritesOnly').uncheck();await catalog.locator('#namedPresetCatalogKind').selectOption('responsive');
+  const restoreFav=tab.waitForResponse(r=>r.request().method()==='PUT'&&r.url().includes('/api/admin/editor/preferences')&&Object.hasOwn(r.request().postDataJSON(),'namedPresetFavoriteIds'));
+  await catalog.locator('[data-preset-favorite]').click();assert.equal((await restoreFav).status(),200);await catalog.locator('#namedPresetCatalogFavoritesOnly').check();
+  await catalog.locator('.named-preset-catalog-jump').click();await responsiveLibrary.locator('#responsiveStylePresetLibrarySelect').waitFor({state:'visible'});
+  assert.equal(await responsiveLibrary.locator('#responsiveStylePresetLibrarySelect').inputValue(),responsiveStylePresets[0].id);assert.deepEqual(presetRecents,[],'opening a preview is not an application');
+  await catalog.locator('#namedPresetCatalogFavoritesOnly').uncheck();await catalog.locator('#namedPresetCatalogKind').selectOption('style');assert.equal(await catalog.locator('.named-preset-catalog-row').count(),1);await catalog.locator('#namedPresetCatalogKind').selectOption('all');await catalog.locator(':scope > summary').click();
   const styleTransfer=styleLibrary.locator('#namedStylePresetTransfer');await styleTransfer.locator(':scope > summary').click();
   const styleDownload=tab.waitForEvent('download');await styleTransfer.locator('#exportNamedStylePresets').click();
   const styleFile=await styleDownload;assert.equal(styleFile.suggestedFilename(),'youfreely-megjelenesmintak.json');const styleExport=JSON.parse(await readFile(await styleFile.path(),'utf8'));assert.equal(styleExport.kind,'youfreely-named-style-presets');assert.deepEqual(styleExport.items,stylePresets);
@@ -253,7 +273,9 @@ test('copy appearance between text elements preserves content and geometry throu
   await responsiveLibrary.locator('#responsiveStyleTargetStatus').filter({hasText:'3 cél töréspont'}).waitFor();
   const responsivePreview=responsiveLibrary.locator('#responsiveStyleTargetPreview');await responsivePreview.locator(':scope > summary').click();assert.equal(await responsivePreview.locator(':scope > section').count(),3);
   tab.once('dialog',d=>d.dismiss());await responsiveLibrary.locator('#applyNamedResponsiveStylePreset').click();assert.equal(await actual(targetId,'fontSize'),beforeAll.mobile.font);
+  const recentWrite=tab.waitForResponse(r=>r.request().method()==='PUT'&&r.url().includes('/api/admin/editor/preferences')&&Object.hasOwn(r.request().postDataJSON(),'namedPresetRecentIds'));
   tab.once('dialog',d=>d.accept());await responsiveLibrary.locator('#applyNamedResponsiveStylePreset').click();
+  assert.equal((await recentWrite).status(),200);assert.equal(presetRecents[0],responsiveStylePresets[0].id);
   for(const scope of ['desktop','tablet','mobile']){
    await tab.locator('.canvas-device-btn[data-device="'+scope+'"]').click();assert.equal(await actual(targetId,'fontSize'),scope==='mobile'?'22px':'30px');assert.equal(await actual(targetId,'backgroundColor'),scope==='mobile'?'rgb(40, 78, 114)':'rgb(25, 55, 91)');assert.equal(await actual(targetId,'width'),beforeAll[scope].width);
   }
@@ -273,6 +295,9 @@ test('copy appearance between text elements preserves content and geometry throu
    const targetControl=responsiveLibrary.locator(control);await targetControl.waitFor({state:'visible'});const box=await targetControl.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' responsive style touch target fits mobile');
   }
   if(await responsiveLibrary.evaluate(el=>el.open))await responsiveLibrary.locator(':scope > summary').click();
+  if(!await catalog.evaluate(el=>el.open))await catalog.locator(':scope > summary').click();
+  for(const control of ['#namedPresetCatalogSearch','.named-preset-catalog-jump','.named-preset-catalog-favorite']){const field=catalog.locator(control).first();await field.waitFor({state:'visible'});const box=await field.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' catalog touch control fits mobile');}
+  if(await catalog.evaluate(el=>el.open))await catalog.locator(':scope > summary').click();
   await tab.setViewportSize({width:1366,height:900});
   assert.equal(await groupClip.locator('#inspectorGroupPasteButton').isEnabled(),true);
   const clipDiff=groupClip.locator('#inspectorGroupPatchPreview');await clipDiff.locator(':scope > summary').click();
@@ -439,6 +464,10 @@ test('copy appearance between text elements preserves content and geometry throu
   const recoveredResponsive=tab.locator('#inspectorNamedResponsiveStylePresets');if(!await recoveredResponsive.evaluate(el=>el.open))await recoveredResponsive.locator(':scope > summary').click();
   await recoveredResponsive.locator('#responsiveStylePresetLibrarySelect option').filter({hasText:'Eltérő asztali és mobil'}).waitFor({state:'attached'});
   const originalResponsiveId=responsiveStylePresets[0].id;
+  const recoveredCatalog=tab.locator('#inspectorNamedPresetCatalog');if(!await recoveredCatalog.evaluate(el=>el.open))await recoveredCatalog.locator(':scope > summary').click();
+  await recoveredCatalog.locator('#namedPresetCatalogFavoritesOnly').check();assert.equal(await recoveredCatalog.locator('.named-preset-catalog-row').count(),1);assert.equal(await recoveredCatalog.locator('[data-preset-favorite]').getAttribute('aria-pressed'),'true');
+  await recoveredCatalog.locator('#namedPresetCatalogFavoritesOnly').uncheck();await recoveredCatalog.locator('#namedPresetCatalogSort').selectOption('recent');assert.ok(presetRecents.length);assert.equal(await recoveredCatalog.locator('.named-preset-catalog-row').first().getAttribute('data-preset-id'),presetRecents[0]);
+  await recoveredCatalog.locator(':scope > summary').click();
   await recoveredResponsive.locator('#responsiveStylePresetLibraryName').fill('Többnézetes másolat');await recoveredResponsive.locator('#duplicateNamedResponsiveStylePreset').click();
   await recoveredResponsive.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();assert.equal(responsiveStylePresets.length,2);
   await recoveredResponsive.locator('#responsiveStylePresetLibraryName').fill('Átnevezett többnézetes');await recoveredResponsive.locator('#renameNamedResponsiveStylePreset').click();

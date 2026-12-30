@@ -9,3 +9,6 @@ Exact F0 18/18 EXIT0, typecheck, Editor894/894, plan22/22, trace396, exact activ
 
 ## Éles visszaellenőrzés – 15:16 CET
 Runtime `b9cc160d3e6627110c685ccb479ab2b075ac6ad9`, tree `c33c82fea56fac1cef8873f2ce7a5b5d78e34818`, Cloudflare build `bd526d16-0849-41c3-8316-ed51048b3e3a` SUCCESS, deployment `72223fff-10c4-4b8b-9e4a-49c371c7a6b2`, Worker `165afa46-276c-49a5-a300-a7ea45f76657` 100%; exact 5/5 asset hashes, health/root200, D1 ledger95/schema681/pages48/changes0 read-only pre/post. Hosted exact runtime still pending; earlier failure preserved in evidence. Full D-06 OPEN.
+
+## Hosted végállapot – 15:37 CET
+Exact runtime b9cc160d3e6627110c685ccb479ab2b075ac6ad9 all six workflows SUCCESS: Editor Core52767761528 18/18, including prior failing shard1; Twitch52767761308, F0 52767761246, source smoke52767761282, canonical plan52767761186, audit52767761166. Older failing SHAs remain failed as documented; corrected exact release fully passed. Full D-06 OPEN.
