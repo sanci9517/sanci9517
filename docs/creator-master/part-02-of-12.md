@@ -151,7 +151,7 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-30 — megjelenésminta export/import és többes alkalmazás ÉLES (38.2/38.7/38.17, EDT-021/024/038/044):** külön typed JSON v1, live owner fence, explicit import preview új ID-val / névütközés és CAS, célonkénti diff, atomi többes Apply/Undo a tényleges szerkesztett törésponton; locked/stale tilt. [Bizonyíték](../evidence/youfreely-named-style-preset-transfer-multi-2026-12-30.md). Cloudflare SUCCESS, 5/5 asset-egyezés; all-scope és teljes D-06 OPEN.
 
-**2026-12-30 — megjelenésminta uniform all-scope Apply jelölt (38.2/38.7/38.17, EDT-021/024/038/044):** aktuális céloldal tényleges explicit szerkesztett registry-ID-jai, scope-onként kompatibilitás/diff, stale preview tilt, külön megerősítés, minden célra atomi typed patch + egy Undo, tartalom/layout/egyéb mezők megmaradnak. [Bizonyíték](../evidence/youfreely-named-style-preset-all-scopes-2026-12-30.md). A jelölt, eltérő per-scope értékek névvel mentése és teljes D-06 OPEN.
+**2026-12-30 — megjelenésminta uniform all-scope Apply ÉLES (38.2/38.7/38.17, EDT-021/024/038/044):** aktuális céloldal tényleges explicit szerkesztett registry-ID-jai, scope-onként kompatibilitás/diff, stale preview tilt, külön megerősítés, minden célra atomi typed patch + egy Undo, tartalom/layout/egyéb mezők megmaradnak. [Bizonyíték](../evidence/youfreely-named-style-preset-all-scopes-2026-12-30.md). Cloudflare SUCCESS, 5/5 asset-egyezés; eltérő per-scope értékek névvel mentése és teljes D-06 OPEN.
 
 ### 38.3 — Canvas és szerkesztési interakciók
 
