@@ -88,3 +88,21 @@ export function editComponentFamilyRegistry(current,action,{makeId=()=>crypto.ra
  if(!isValidComponentFamilyRegistry(next))throw Error('Érvénytelen vagy duplikált név/tengelyérték, komponens, kombináció vagy túllépett könyvtárkorlát.');
  return {registry:next,selected};
 }
+
+/** Read-only finite combination matrix. Only existing exact tuples count as
+ * occupied; unavailable/duplicate catalogue matches are not active masters.
+ * Empty tuples are suggestions for explicit later assignment, never writes. */
+export function summarizeComponentFamilyCombinations(registry,familyId,items,filters={}){
+ if(!isValidComponentFamilyRegistry(registry)||!Array.isArray(items)||!record(filters))return null;
+ const family=registry.families.find(f=>f.id===familyId);if(!family)return null;
+ if(Object.keys(filters).some(axisId=>!family.axes.some(a=>a.id===axisId&&a.values.some(v=>v.id===filters[axisId]))))return null;
+ const key=coords=>JSON.stringify(coords.map(c=>c.valueId)),occupied=new Map(family.members.map(m=>[key(m.coordinates),m]));
+ let combinations=[[]];for(const axis of family.axes){combinations=combinations.flatMap(coords=>axis.values.map(v=>[...coords,{axisId:axis.id,valueId:v.id}]))}
+ const rows=combinations.map(coordinates=>{
+  const member=occupied.get(key(coordinates)),matching=member?items.filter(i=>i?.id===member.componentId):[];
+  const item=matching.length===1&&matching[0].archivedAt===null&&Number.isSafeInteger(matching[0].revision)&&matching[0].revision>0&&typeof matching[0].name==='string'?matching[0]:null;
+  return {coordinates,label:componentFamilyMemberLabel(family,{coordinates}),state:!member?'empty':item?'occupied':'unavailable',componentId:item?.id??null,componentName:item?.name??null};
+ });
+ const counts={total:rows.length,occupied:rows.filter(r=>r.state==='occupied').length,empty:rows.filter(r=>r.state==='empty').length,unavailable:rows.filter(r=>r.state==='unavailable').length};
+ return {...counts,rows:rows.filter(r=>r.coordinates.every(c=>!Object.hasOwn(filters,c.axisId)||filters[c.axisId]===c.valueId))};
+}

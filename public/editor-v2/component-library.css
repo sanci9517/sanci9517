@@ -72,3 +72,11 @@
 .component-family-slot-coverage-cell button[data-coverage-state="missing"]{border-left:3px solid #8296b1;}
 .component-family-slot-coverage summary::before,.component-family-slot-coverage-member summary::before{content:'▸';margin-inline-end:6px;flex:none;}
 .component-family-slot-coverage[open]>summary::before,.component-family-slot-coverage-member[open]>summary::before{content:'▾';}
+
+.component-family-combination-matrix{display:grid;min-width:0;gap:6px;}
+.component-family-combination-matrix:not([open])>:not(summary){display:none;}
+.component-family-combination-matrix>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;overflow-wrap:anywhere;white-space:normal;}
+.component-family-combination-matrix>summary::before{content:'▸';margin-inline-end:6px;flex:none;}
+.component-family-combination-matrix[open]>summary::before{content:'▾';}
+.component-family-combination-matrix button[data-matrix-state="occupied"]{border-left:3px solid #32a77d;}
+.component-family-combination-matrix button[data-matrix-state="empty"]{border-left:3px solid #8296b1;}

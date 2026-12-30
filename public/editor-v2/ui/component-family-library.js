@@ -1,4 +1,4 @@
-import {FAMILY_LIMITS,isValidComponentFamilyRegistry,normalizeComponentFamilyRegistry,editComponentFamilyRegistry,findComponentFamily,componentFamilyMemberLabel,createComponentFamilyBlueprint,parseComponentFamilyBlueprint,FAMILY_BLUEPRINT_MAX_BYTES} from '../core/component-families.js?v=20261230-component-families-v2';
+import {FAMILY_LIMITS,isValidComponentFamilyRegistry,normalizeComponentFamilyRegistry,editComponentFamilyRegistry,findComponentFamily,componentFamilyMemberLabel,createComponentFamilyBlueprint,parseComponentFamilyBlueprint,FAMILY_BLUEPRINT_MAX_BYTES,summarizeComponentFamilyCombinations} from '../core/component-families.js?v=20261230-component-families-v3';
 const API='/api/admin/editor-components';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
 const button=(text,action)=>{const e=node('button',text);e.type='button';e.dataset.familyAction=action;return e};
@@ -15,13 +15,13 @@ export function createComponentFamilyLibrary({getContext,fetcher,onSelectCompone
  const status=node('p');status.id='componentFamilyStatus';status.className='component-library-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const alert=node('p');alert.id='componentFamilyError';alert.className='component-library-error';alert.setAttribute('role','alert');alert.hidden=true;
  const reload=button('Családkatalógus frissítése','reload'),body=node('div');body.className='component-family-body';element.append(status,alert,reload,body);
- let key=null,generation=0,controller=null,registry=null,loading=false,saving=false,available=false,selected=null,filterId=null,renderKey='',disposed=false,blueprint=null,blueprintName='',blueprintRead=0;
+ let key=null,generation=0,controller=null,registry=null,loading=false,saving=false,available=false,selected=null,filterId=null,renderKey='',disposed=false,blueprint=null,blueprintName='',blueprintRead=0,matrixOpen=false,matrixFilters={},matrixPage=0,draftAssignment=null;
  const context=()=>getContext()||{},scope=c=>c?.active&&!c.archiveView&&c.scope?.ownerId&&c.scope?.siteId?JSON.stringify([c.scope.ownerId,c.scope.siteId]):null;
  const current=(stamp,expected)=>!disposed&&stamp===generation&&key===expected&&scope(context())===expected;
  const error=text=>{alert.textContent=text||'';alert.hidden=!text};
  const announce=text=>{status.textContent=text};
  const changeFilter=()=>{onFilterChange?.()};
- const reset=(next)=>{generation++;controller?.abort();controller=null;key=next;registry=null;available=loading=saving=false;selected=filterId=null;blueprint=null;blueprintName='';blueprintRead++;renderKey='';body.replaceChildren();error('');announce('A variánscsaládok még nincsenek betöltve.')};
+ const reset=(next)=>{generation++;controller?.abort();controller=null;key=next;registry=null;available=loading=saving=false;selected=filterId=null;blueprint=null;blueprintName='';blueprintRead++;matrixOpen=false;matrixFilters={};matrixPage=0;draftAssignment=null;renderKey='';body.replaceChildren();error('');announce('A variánscsaládok még nincsenek betöltve.')};
  async function request(c,mutation,signal){
   const q=new URLSearchParams({families:'1',expectedOwnerId:c.scope.ownerId,expectedSiteId:c.scope.siteId});
   const response=await fetcher(mutation?API:API+'?'+q,{credentials:'same-origin',cache:'no-store',signal,...(mutation?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...mutation,expectedOwnerId:c.scope.ownerId,expectedSiteId:c.scope.siteId})}:{})});
@@ -43,7 +43,7 @@ export function createComponentFamilyLibrary({getContext,fetcher,onSelectCompone
   const stamp=generation,abort=new AbortController();controller=abort;saving=true;error('');announce('Családkatalógus mentése…');render(true);
   try{const saved=await request(c,{action:'family-registry-save',expectedRevision:registry.revision,families:candidate.registry.families},abort.signal);
    if(!current(stamp,expected))return;if(JSON.stringify(saved)!==JSON.stringify(candidate.registry))throw Error('A mentett családkatalógus nem egyezik az elküldött változattal.');
-   registry=saved;available=true;selected=candidate.selected;if(action.type==='import-blueprint'){blueprint=null;blueprintName='';blueprintRead++;}if(!registry.families.some(f=>f.id===filterId)){const changed=filterId!==null;filterId=null;if(changed)changeFilter()}else if(filterId)changeFilter();
+   registry=saved;available=true;selected=candidate.selected;matrixFilters={};matrixPage=0;draftAssignment=null;if(action.type==='import-blueprint'){blueprint=null;blueprintName='';blueprintRead++;}if(!registry.families.some(f=>f.id===filterId)){const changed=filterId!==null;filterId=null;if(changed)changeFilter()}else if(filterId)changeFilter();
    announce('Családkatalógus mentve · '+saved.revision+'. verzió. Az oldal változatlan.');
   }catch(e){fail(e,stamp,expected)}finally{if(current(stamp,expected)){saving=false;render(true)}}
  }
@@ -70,7 +70,7 @@ export function createComponentFamilyLibrary({getContext,fetcher,onSelectCompone
   }
   body.append(portable);
   if(!registry.families.length){body.append(notice('Még nincs variánscsalád.'));disable();return}
-  const choose=select('componentFamilySelect',registry.families.map(f=>[f.id,f.name+' · '+f.members.length+' tag']),selected||'');choose.onchange=()=>{selected=choose.value;render(true)};body.append(label('Mentett család',choose));
+  const choose=select('componentFamilySelect',registry.families.map(f=>[f.id,f.name+' · '+f.members.length+' tag']),selected||'');choose.onchange=()=>{selected=choose.value;matrixFilters={};matrixPage=0;draftAssignment=null;render(true)};body.append(label('Mentett család',choose));
   if(!family){disable();return}
   const familyBox=box('Család: '+family.name),rename=input('componentFamilyRename',family.name),renameBtn=button('Család átnevezése','rename'),del=button('Család törlése','delete'),filter=button(filterId===family.id?'Családszűrés kikapcsolása':'A család tagjainak szűrése','filter');
   filter.setAttribute('aria-pressed',String(filterId===family.id));filter.onclick=()=>{filterId=filterId===family.id?null:family.id;render(true);changeFilter()};
@@ -85,11 +85,29 @@ export function createComponentFamilyLibrary({getContext,fetcher,onSelectCompone
   const members=box('Komponensek ('+family.members.length+'/32)'),memberOptions=items.filter(item=>{const owner=findComponentFamily(registry,item.id);return !owner||owner.id===family.id});
   const memberSelect=select('componentFamilyMemberSelect',[['','Válassz aktív komponenst…'],...memberOptions.map(x=>[x.id,x.name])],'');
   const coord=family.axes.map((a,i)=>select('componentFamilyCoordinate-'+i,[['','Válassz értéket…'],...a.values.map(v=>[v.id,v.label])],''));
-  function chooseMember(componentId){memberSelect.value=componentId;const m=family.members.find(x=>x.componentId===componentId);coord.forEach((v,i)=>{v.value=m?.coordinates[i]?.valueId||''})}
-  memberSelect.onchange=()=>chooseMember(memberSelect.value);
+  function rememberAssignment(matrixTarget=false){draftAssignment={familyId:family.id,componentId:memberSelect.value,values:coord.map(v=>v.value),matrixTarget};updateAssignment()}
+  function chooseMember(componentId,keepMatrix=false){memberSelect.value=componentId;const m=family.members.find(x=>x.componentId===componentId);if(m||!keepMatrix)coord.forEach((v,i)=>{v.value=m?.coordinates[i]?.valueId||''});rememberAssignment(keepMatrix&&!m)}
+  memberSelect.onchange=()=>chooseMember(memberSelect.value,Boolean(draftAssignment?.matrixTarget));
+  coord.forEach(v=>v.onchange=()=>rememberAssignment(Boolean(draftAssignment?.matrixTarget)));
   for(const m of family.members){const item=items.find(x=>x.id===m.componentId),entry=box(item?.name||'Nem elérhető/archivált tag'),name=notice(componentFamilyMemberLabel(family,m)),open=button('Komponens megnyitása','open-member'),edit=button('Kombináció szerkesztése','edit-member'),remove=button('Tag eltávolítása','remove-member');entry.dataset.familyMemberId=m.componentId;open.disabled=edit.disabled=!item;open.onclick=()=>item&&onSelectComponent(m.componentId);edit.onclick=()=>{chooseMember(m.componentId);memberSelect.focus()};remove.onclick=()=>{if(confirm('Eltávolítod a tag besorolását? A komponens változatlan marad.'))void mutate({type:'remove-member',familyId:family.id,componentId:m.componentId})};entry.append(name,open,edit,remove);members.append(entry)}
   const assignment=box('Tag hozzárendelése / kombináció frissítése');assignment.append(label('Saját aktív komponens',memberSelect));coord.forEach((v,i)=>assignment.append(label(family.axes[i].label,v)));
-  const save=button('Tag hozzárendelése / frissítése','set-member');save.onclick=()=>void mutate({type:'set-member',familyId:family.id,componentId:memberSelect.value,coordinates:family.axes.map((a,i)=>({axisId:a.id,valueId:coord[i].value}))});assignment.append(save);members.append(assignment);body.append(members);disable();
+  const save=button('Tag hozzárendelése / frissítése','set-member');save.onclick=()=>void mutate({type:'set-member',familyId:family.id,componentId:memberSelect.value,coordinates:family.axes.map((a,i)=>({axisId:a.id,valueId:coord[i].value}))});
+  function updateAssignment(){save.disabled=!ready||!memberSelect.value||coord.some(v=>!v.value)}
+  if(draftAssignment?.familyId===family.id){memberSelect.value=draftAssignment.componentId;coord.forEach((v,i)=>{v.value=draftAssignment.values[i]||''})}updateAssignment();
+  assignment.append(save);members.append(assignment);
+  let matrix=summarizeComponentFamilyCombinations(registry,family.id,items,matrixFilters);
+  if(!matrix){matrixFilters={};matrixPage=0;matrix=summarizeComponentFamilyCombinations(registry,family.id,items)}
+  if(matrix){
+   const board=node('details');board.id='componentFamilyCombinationMatrix';board.className='component-library-box component-family-combination-matrix';board.open=matrixOpen;
+   board.append(node('summary','Kombinációk: '+matrix.occupied+'/'+matrix.total+' aktív · '+matrix.empty+' üres'+(matrix.unavailable?' · '+matrix.unavailable+' nem elérhető':'')),notice('A kombináció kiválasztása csak előkészíti a hozzárendelést. Az üres helyhez külön válassz saját mestert, majd mentsd. A szűrők nem módosítják a katalógust.'));
+   board.ontoggle=()=>{if(board.isConnected)matrixOpen=board.open};
+   for(const [i,a] of family.axes.entries()){const facet=select('componentFamilyMatrixAxis-'+i,[['','Minden érték'],...a.values.map(v=>[v.id,v.label])],matrixFilters[a.id]||'');facet.onchange=()=>{if(facet.value)matrixFilters[a.id]=facet.value;else delete matrixFilters[a.id];matrixPage=0;matrixOpen=true;render(true)};board.append(label(a.label+' szűrő',facet))}
+   const pageSize=16,pages=Math.max(1,Math.ceil(matrix.rows.length/pageSize));matrixPage=Math.max(0,Math.min(matrixPage,pages-1));
+   const pinfo=notice('Találat: '+matrix.rows.length+' · '+(matrixPage+1)+'/'+pages+'. oldal'),prev=button('Előző oldal','matrix-prev'),next=button('Következő oldal','matrix-next');prev.disabled=matrixPage===0;next.disabled=matrixPage===pages-1;prev.onclick=()=>{matrixPage--;matrixOpen=true;render(true)};next.onclick=()=>{matrixPage++;matrixOpen=true;render(true)};board.append(pinfo,prev,next);
+   for(const row of matrix.rows.slice(matrixPage*pageSize,(matrixPage+1)*pageSize)){const text=row.state==='occupied'?'Aktív: '+row.componentName:row.state==='empty'?'Üres kombináció':'Nem elérhető tag';const jump=button(row.label+' · '+text,'matrix-jump');jump.dataset.matrixState=row.state;jump.disabled=row.state==='unavailable';jump.onclick=()=>{memberSelect.value=row.componentId||'';coord.forEach((v,i)=>{v.value=row.coordinates[i].valueId});rememberAssignment(row.state==='empty');memberSelect.scrollIntoView({block:'nearest'});memberSelect.focus({preventScroll:true})};board.append(jump)}
+   body.append(board);
+  }
+  body.append(members);disable();
   function disable(){if(!ready)for(const e of body.querySelectorAll('button,input,select'))e.disabled=true}
  }
  function refresh(){if(disposed)return;const c=context(),next=scope(c);if(key!==next)reset(next);element.hidden=!next;if(!next)return;if(element.open&&!registry&&!loading&&!saving&&c.listAvailable)void load();else render()}
