@@ -10,10 +10,14 @@ import {validatePublicSanciShell} from '../public/editor-v2/core/sanci-site-shel
 const ACTIVE='initial',LIST='33333333-3333-4333-8333-333333333333',NEXT_LIST='44444444-4444-4444-8444-444444444444';
 const app=readFileSync(new URL('../public/editor-v2/app.js',import.meta.url),'utf8');
 const lifecycleHelpers=app.slice(app.indexOf('const expectedPageLifecycle='),app.indexOf('const setStatus='));
+const authorScopeHelpers=app.slice(app.indexOf('const canvasAuthorBindings='),app.indexOf('function resolveNodeStyle('));
 function action(start,end,context){runInNewContext(app.slice(app.indexOf(start),app.indexOf(end))+';this.act='+start.match(/function (\w+)/)[1],context);return context.act}
 function editor(){
  const statuses=[],alerts=[];const meta={id:'p',slug:'p',isPublished:false,revision:1,lifecycleToken:ACTIVE,listLifecycleToken:LIST};const state={document:{revision:1,pages:{p:{id:'p'}}},persistence:{dirty:true,saving:false,lastSavedRevision:1,expectedParentPageId:null,expectedLifecycleToken:ACTIVE}};
  const context={state,filterPageCatalog,readPageLifecycleToken,verifyPageLifecycleAck,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,validatePublicSanciShell,loadedEditorScopes:new WeakMap(),localCrashSaveAcknowledged:()=>{},verifySaveResponse,failedWriteKind,persistenceBlocked:()=>Boolean(state.persistence.conflict||state.persistence.recovery),persistenceStatus:()=>state.persistence.dirty?'Nem mentett módosítás':'Mentve',pendingEditorInput:()=>false,beginPersistence:(s,op)=>{s.persistence.saving=true;s.persistence.operation=op},finishPersistence:s=>{s.persistence.saving=false;s.persistence.operation=null},clearPersistenceRecovery:()=>{state.persistence.recovery=null;state.persistence.conflict=null},showWriteRecovery:(e)=>{state.persistence.recovery={kind:failedWriteKind(e)}},renderRevisionPanel:()=>{},syncPublishControls:()=>{},pages:[meta],revisionHistory:[],page:()=>({id:'p'}),flushLayerRename:()=>true,pendingLayerRename:null,flushRichTextDraft:null,commitActiveInspectorControl:()=>true,inspectorValidationError:()=>null,revealInspectorValidationError:()=>{},validatePageForPublication:()=>{},setStatus:m=>statuses.push(m),alert:m=>alerts.push(m),structuredClone,markSaved:(s,v)=>{s.persistence.dirty=false;s.persistence.saving=false;s.persistence.lastSavedRevision=v},render:()=>{},renderPageList:()=>{},$:()=>null,showRevisionConflict:()=>{},api:async(_url,options)=>({data:{pageId:'p',version:JSON.parse(options.body).expectedVersion+1,revisionId:'r'+(JSON.parse(options.body).expectedVersion+1),lifecycleToken:ACTIVE}})};
+ context.freezeClass=[];context.document={querySelector(selector){assert.equal(selector,'.editor-app');return {classList:{toggle:(name,on)=>context.freezeClass.push([name,on])}}}};
+ // Execute the current real legacy scope helper, not a bypassing registry stub.
+ runInNewContext(authorScopeHelpers+';this.canvasAuthorScope=canvasAuthorScope;',context);
  context.mediaRefreshes=[];
  context.mediaReferenceReplacement={refresh:()=>context.mediaRefreshes.push(context.pages[0].revision)};
  runInNewContext(lifecycleHelpers,context);
@@ -21,6 +25,7 @@ function editor(){
 }
 test('successful publish immediately marks a previously draft page LIVE; subsequent save keeps LIVE with pending draft',async()=>{
  const f=editor();const save=action('async function save(publish=false)','async function unpublishPage()',f.context);
+ assert.deepEqual(JSON.parse(JSON.stringify(f.context.canvasAuthorScope())),{device:'desktop'});
  await save(true);assert.equal(f.context.pages[0].isPublished,true);assert.equal(f.context.pages[0].hasUnpublishedChanges,false);
  assert.deepEqual(f.context.mediaRefreshes,[2]);
  assert.equal(f.context.pages[0].publishedSlug,'p');
@@ -96,6 +101,16 @@ test('draft parent change enables explicit republish even when content revision 
  action('function syncPublishControls()','function renderRevisionPanel()',f.context)();
  assert.equal(publish.disabled,false);assert.equal(mobilePublish.disabled,false);
  assert.equal(publish.textContent,'Újrapublikálás');
+ assert.deepEqual(f.context.freezeClass,[['authored-breakpoints-frozen',false]]);
+});
+test('authored read freeze disables save and publish without hiding authorized explicit withdrawal',async()=>{
+ const f=editor(),publish={},mobilePublish={},unpublish={},mobileUnpublish={},saveButton={};
+ f.context.pages[0]={id:'p',isPublished:true,hasUnpublishedChanges:true,revision:2,publishedRevisionVersion:1};
+ f.context.state.persistence.authoredFrozen=true;f.context.$=id=>({'#publish':publish,'#mobilePublish':mobilePublish,'#unpublish':unpublish,'#mobileUnpublish':mobileUnpublish,'#save':saveButton})[id];
+ const before=JSON.stringify(f.context.state.document);f.context.api=async()=>assert.fail('read freeze must not perform save or publish');
+ action('function syncPublishControls()','function renderRevisionPanel()',f.context)();
+ assert.equal(publish.disabled,true);assert.equal(mobilePublish.disabled,true);assert.equal(saveButton.disabled,true);assert.equal(unpublish.hidden,false);assert.equal(unpublish.disabled,false);assert.equal(mobileUnpublish.disabled,false);assert.deepEqual(f.context.freezeClass,[['authored-breakpoints-frozen',true]]);
+ const save=action('async function save(publish=false)','async function unpublishPage()',f.context);await save(false);await save(true);assert.equal(JSON.stringify(f.context.state.document),before);assert.equal(f.context.state.persistence.dirty,true);
 });
 test('parent action excludes descendants and submits a draft-only parent change',async()=>{
  const f=editor();const calls=[];let promptText='';
