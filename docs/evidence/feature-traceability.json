@@ -8562,6 +8562,7 @@
         "tests/editor-preferences-route.test.js",
         "tests/editor-palette-preferences.test.js",
         "tests/browser/editor-workspace-appearance.test.js",
+        "tests/browser/creator-workspace.test.mjs",
         "tests/editor-public-asset-cache-bust.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
@@ -11026,6 +11027,7 @@
         "tests/editor-preferences-route.test.js",
         "tests/editor-palette-preferences.test.js",
         "tests/browser/editor-workspace-appearance.test.js",
+        "tests/browser/creator-workspace.test.mjs",
         "tests/editor-public-asset-cache-bust.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
