@@ -39,7 +39,7 @@ A mester új verziójának hozzárendelése ne szüntesse meg a még korábbi pi
 
 [C3B bizonyíték](youfreely-component-family-revision-bindings-2026-12-30.md).
 
-### C3C – explicit desktop tipográfiai színhely (helyi részjelölt)
+### C3C – explicit desktop tipográfiai színhely (ÉLES)
 
 A real Inspector `typography.color` szerződésre építve a komponensvariánsok első megjelenés-felülírása legyen egyetlen, kifejezett `desktop-text-color` logikai hely. Csak azonos authored heading/text/button/link típus, explicit, normált, 6 jegyű literál HEX a `responsive.desktop.color` mezőben, mindig az explicit desktop scope. A desktop a V1/V2 registry rögzített azonosítója. A megvalósítás előtt tényleges Inspector command vizsgálat: az adott viewportban a canonical `responsive.set` és scope legyen bizonyított; ha az UI más mezőt ír, ne találgassunk. A tokenhivatkozás/inherited-only, transparent/alpha, custom/device/state, Rich Text inline, anchor/lock/nested, bármely más stílus vagy prop módosítás tiltott. A szerkesztett szín öröklődhet azoknál a kisebb scope-oknál, ahol nincs explicit override; az explicit tablet/telefon értékek nem módosíthatók.
 
