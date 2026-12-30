@@ -1004,3 +1004,33 @@ test('border-radius family slots preserve explicit zero or integer px per scope 
  command(s,'responsive.set',{nodeId:local,device:'mobile',patch:{borderTopLeftRadius:'4px'}});command(s,'selection.set',{ids:[own],primaryId:own});unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs),/metaadat|nem kijelölt|szerkezeti/);command(s,'history.undo');
  command(s,'responsive.set',{nodeId:local,device:'mobile',patch:{borderRadius:'50%'}});command(s,'selection.set',{ids:[own],primaryId:own});unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs),/helyi mezője/);
 });
+
+test('font-weight family slots preserve explicit finite 300–900 weights per scope without transferring unrelated styles',async()=>{
+ const {compareLibraryFamilyTextOverrideSwitch}=await import('../core/component-instances.js');
+ const {isSafeComponentFamilyFontWeight,isSafeComponentFamilyStyleValue,isComponentFamilySlotNode}=await import('../core/component-family-slot-fields.js');
+ assert.deepEqual(['300','400','500','600','700','800','900','200','1000','bold','400.0',400,' 400'].map(isSafeComponentFamilyFontWeight),[true,true,true,true,true,true,true,false,false,false,false,false,false]);assert.equal(isSafeComponentFamilyStyleValue('tablet-font-weight','300'),true);
+ const make=(label,sizes,color)=>{
+  const s=stateAtSite();command(s,'element.add',{type:'container',parentId:activePage(s).rootId});const root=s.selection.primaryId;
+  command(s,'element.add',{type:'link',parentId:root,authored:true,props:{text:label,href:'/p/test',target:'_self'}});const id=s.selection.primaryId;
+  for(const [device,fontWeight] of Object.entries(sizes))command(s,'responsive.set',{nodeId:id,device,patch:{fontWeight}});
+  command(s,'responsive.set',{nodeId:id,device:'tablet',patch:{color}});
+  return libraryEntry(captureEditorBlock(s.document,root));
+ };
+ const base=make('Forrás',{desktop:'300',tablet:'400',mobile:'500'},'#123456'),target=make('Cél',{desktop:'600',tablet:'700',mobile:'800'},'#abcdef');
+ const a=Object.values(base.snapshot.clipboard.nodes).find(n=>n.type==='link'),b=Object.values(target.snapshot.clipboard.nodes).find(n=>n.type==='link');
+ assert.equal(isComponentFamilySlotNode('tablet-font-weight',{...a,responsive:{desktop:{fontWeight:'300'}}}),false);
+ const pair=(kind,field)=>({slotId:crypto.randomUUID(),name:field,kind,source:{componentId:base.id,masterRevision:base.revision,nodeId:a.id,nodeType:'link',field},target:{componentId:target.id,masterRevision:target.revision,nodeId:b.id,nodeType:'link',field}});
+ const pairs=[pair('desktop-font-weight','desktop-font-weight'),pair('tablet-font-weight','tablet-font-weight'),pair('mobile-font-weight','mobile-font-weight'),pair('tablet-text-color','tablet-color')],s=stateAtSite(),own=linked(s,base),local=activePage(s).nodes[own].component.sourceMap[a.id];
+ for(const [device,fontWeight] of Object.entries({desktop:'900',tablet:'600',mobile:'300'}))command(s,'responsive.set',{nodeId:local,device,patch:{fontWeight}});
+ command(s,'responsive.set',{nodeId:local,device:'tablet',patch:{color:'#fedcba'}});command(s,'selection.set',{ids:[own],primaryId:own});
+ const result=compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs);assert.equal(result.canSwitch,true);assert.equal(result.preservedTextSlots.length,4);
+ const before=structuredClone(s.document);command(s,'block.switch-library-preserve-text',{nodeId:own,entry:target,baseEntry:base,pairs,expectedSource:result.expectation,confirm:true});
+ const node=activePage(s).nodes[activePage(s).nodes[own].component.sourceMap[b.id]];
+ assert.deepEqual(['desktop','tablet','mobile'].map(scope=>node.responsive[scope].fontWeight),['900','600','300']);
+ assert.equal(node.responsive.tablet.color,'#fedcba');assert.equal(node.props.text,'Cél');
+ assert.deepEqual(node.metadata.inspectorStyleContract.fields,['desktop:fontWeight','mobile:fontWeight','tablet:color','tablet:fontWeight']);
+ const after=structuredClone(s.document);command(s,'history.undo');assert.deepEqual(s.document,before);command(s,'history.redo');assert.deepEqual(s.document,after);command(s,'history.undo');
+ unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs.slice(0,3)),/nem kijelölt|szerkezeti/);
+ command(s,'responsive.set',{nodeId:local,device:'mobile',patch:{fontStyle:'italic'}});command(s,'selection.set',{ids:[own],primaryId:own});unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs),/metaadat|nem kijelölt|szerkezeti/);command(s,'history.undo');
+ unchanged(s,()=>command(s,'responsive.set',{nodeId:local,device:'mobile',patch:{fontWeight:'bold'}}),/Érvénytelen választási lehetőség/);assert.equal(isComponentFamilySlotNode('mobile-font-weight',{...a,responsive:{mobile:{fontWeight:'bold'}}}),false);
+});

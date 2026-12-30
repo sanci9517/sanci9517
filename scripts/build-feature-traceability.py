@@ -1157,7 +1157,7 @@ add_editor_scope(['EDT-015','EDT-038','EDT-041'],
 
 # D-06: shared site variant-family catalogue, fenced CAS and explicit clean switch.
 add_editor_scope(['EDT-015','EDT-038','EDT-041'],
-    ['public/editor-v2/app.js','public/editor-v2/ui/component-library.js','public/editor-v2/ui/component-family-library.js','public/editor-v2/component-library.css','public/editor-v2/core/component-families.js','public/editor-v2/core/component-families.d.ts','src/core/component-families.ts','src/routes/admin/editor-components.ts'],
+    ['public/editor-v2/app.js','public/editor-v2/ui/component-library.js','public/editor-v2/ui/component-family-library.js','public/editor-v2/component-library.css','public/editor-v2/core/component-families.js','public/editor-v2/core/component-families.d.ts','public/editor-v2/core/component-family-blueprint.js','public/editor-v2/core/component-family-blueprint.d.ts','public/editor-v2/core/component-family-slot-schema.js','public/editor-v2/core/component-family-slot-schema.d.ts','src/core/component-family-slots.ts','src/core/component-families.ts','src/routes/admin/editor-components.ts'],
     ['public/editor-v2/tests/component-library-ui.test.js','tests/editor-components-routes.test.js','tests/site-presentation.test.js','tests/browser/editor-component-library.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
 
 # D-06: direct selected-instance variant picker, exact family/source/target checkpoint.

@@ -1,7 +1,7 @@
 import {AUTHORED_BREAKPOINTS_READY,authoredBreakpointReadReady} from '../../core/authored-breakpoint-security.ts';
 import { error, ok } from "../../core/response";
 import {readComponentFamilies,saveComponentFamilies,componentFamilyCheckpointFence} from "../../core/component-families";
-import {readComponentFamilySlots,saveComponentFamilySlots,componentFamilySlotCheckpointFence} from "../../core/component-family-slots";
+import {readComponentFamilySlots,saveComponentFamilySlots,importComponentFamilyBlueprintV2,componentFamilySlotCheckpointFence} from "../../core/component-family-slots";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { collectPublicationAssetIds, hasAbsoluteMediaLibraryUrl, validatePublicationAssets } from "../../core/editor-publication";
@@ -536,6 +536,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     if(action==="family-registry-save"){if(!hasOnlyKeys(body,[...context,"expectedRevision","families"]))return error("INVALID_COMPONENT_ACTION",400);return await saveComponentFamilies(env,siteId,grant.user.id,fence,body.expectedRevision,body.families);}
     const historyState=await componentHistoryState(env);
     const historyEnabled=historyState==='ready',historyGuard=historyWriteGuard(historyState);
+    if(action==="family-blueprint-v2-import"){if(!hasOnlyKeys(body,[...context,"expectedFamilyRevision","expectedSlotRevision","blueprint","name"]))return error("INVALID_COMPONENT_ACTION",400);if(historyState!=='ready')return historyUnavailable();return await importComponentFamilyBlueprintV2(env,siteId,grant.user.id,fence,body.expectedFamilyRevision,body.expectedSlotRevision,body.blueprint,body.name,historyGuard);}
     if(action==="family-slots-save"){if(!hasOnlyKeys(body,[...context,"expectedRevision","expectedFamilyRevision","families"]))return error("INVALID_COMPONENT_ACTION",400);if(historyState!=='ready')return historyUnavailable();return await saveComponentFamilySlots(env,siteId,grant.user.id,fence,body.expectedRevision,body.expectedFamilyRevision,body.families,historyGuard);}
     if(historyState==='invalid'&&action!=='checkpoint-preview')return historyUnavailable();
     if (action === "create" || action === "portable-import") {

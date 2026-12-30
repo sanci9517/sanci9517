@@ -3,6 +3,7 @@ import type {Env} from '../types/env';
 import type {EditorLibrarySessionFence} from './auth/editor-library-session-fence';
 import {emptyComponentFamilyRegistry,isValidComponentFamilyRegistry,type ComponentFamilyRegistry} from '../../public/editor-v2/core/component-families.js';
 import {emptyComponentFamilySlots,isValidComponentFamilySlots,componentFamilySlotBindingOptions,resolveComponentFamilySlotPairs,FAMILY_SLOT_LIMITS,type ComponentFamilySlots,type FamilySlotBinding,type FamilySlot} from '../../public/editor-v2/core/component-family-slots.js';
+import {isValidComponentFamilyBlueprintV2,planComponentFamilyBlueprintV2Import} from '../../public/editor-v2/core/component-family-blueprint.js';
 import {isSafeComponentFamilyHref,isSafeComponentFamilyStyleValue,componentFamilyStyleDescriptor} from '../../public/editor-v2/core/component-family-slot-fields.js';
 const FAMILY='$.editorComponentFamilies',SLOTS='$.editorComponentFamilySlots';
 const unavailable=()=>error('COMPONENT_FAMILY_SLOTS_UNAVAILABLE',503,'A webhely szöveghely-katalógusa nem érhető el.');
@@ -30,6 +31,28 @@ async function load(env:Env,siteId:string,fence:EditorLibrarySessionFence):Promi
 export async function readComponentFamilySlots(env:Env,siteId:string,fence:EditorLibrarySessionFence){
  const result=await load(env,siteId,fence);if(result instanceof Response)return result;
  return privateOk({siteId,catalog:result.catalog,registry:result.registry});
+}
+/** V2 transfer creates only a new empty own family and empty typed slot
+ * declarations. Both JSON children are replaced in one exact CAS; unrelated
+ * settings, old families, masters/history and all page rows remain untouched. */
+export async function importComponentFamilyBlueprintV2(env:Env,siteId:string,userId:string,fence:EditorLibrarySessionFence,expectedFamily:unknown,expectedSlots:unknown,blueprint:unknown,newName:unknown,historyGuard:string){
+ if(!Number.isSafeInteger(expectedFamily)||Number(expectedFamily)<0||!Number.isSafeInteger(expectedSlots)||Number(expectedSlots)<0||typeof newName!=='string'||!isValidComponentFamilyBlueprintV2(blueprint))return invalid();
+ const previous=await load(env,siteId,fence);if(previous instanceof Response)return previous;
+ if(previous.catalog.revision!==expectedFamily||previous.registry.revision!==expectedSlots)return conflict();
+ let candidate;try{candidate=planComponentFamilyBlueprintV2Import(previous.catalog,previous.registry,blueprint,newName);}catch{return invalid();}
+ const fJson=JSON.stringify(candidate.catalog),sJson=JSON.stringify(candidate.registry);
+ const mutation=env.DB.prepare(`INSERT INTO site_scoped_settings(site_id,key,value_json,updated_at)
+ SELECT ?,'site',json_object('editorComponentFamilies',json(?),'editorComponentFamilySlots',json(?)),CURRENT_TIMESTAMP WHERE
+ ((? IS NULL AND ? IS NULL) OR EXISTS(SELECT 1 FROM site_scoped_settings s WHERE s.site_id=? AND s.key='site' AND json_extract(s.value_json,'${FAMILY}') IS ? AND json_extract(s.value_json,'${SLOTS}') IS ?))
+ AND ${fence.sql}${historyGuard}
+ ON CONFLICT(site_id,key) DO UPDATE SET value_json=json_set(site_scoped_settings.value_json,'${FAMILY}',json_extract(excluded.value_json,'${FAMILY}'),'${SLOTS}',json_extract(excluded.value_json,'${SLOTS}')),updated_at=CURRENT_TIMESTAMP
+ WHERE json_type(site_scoped_settings.value_json)='object' AND json_extract(site_scoped_settings.value_json,'${FAMILY}') IS ? AND json_extract(site_scoped_settings.value_json,'${SLOTS}') IS ?
+ AND (json_type(site_scoped_settings.value_json,'${FAMILY}') IS NULL OR json_type(site_scoped_settings.value_json,'${FAMILY}')='object')
+ AND (json_type(site_scoped_settings.value_json,'${SLOTS}') IS NULL OR json_type(site_scoped_settings.value_json,'${SLOTS}')='object')
+ AND ${fence.sql}${historyGuard}`).bind(siteId,fJson,sJson,previous.familyRaw,previous.slotRaw,siteId,previous.familyRaw,previous.slotRaw,...fence.args,previous.familyRaw,previous.slotRaw,...fence.args);
+ const audit=env.DB.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1 AND ${fence.sql}`).bind(crypto.randomUUID(),userId,'editor-component.family-blueprint.import','editor-component-families',siteId,JSON.stringify({siteId,familyRevision:candidate.catalog.revision,slotRevision:candidate.registry.revision,slotCount:blueprint.slots.length}),...fence.args);
+ const [result]=await env.DB.batch([mutation,audit]);const denied=await fence.denial();if(denied)return denied;
+ if(Number(result?.meta?.changes||0)!==1)return conflict();return privateOk({siteId,...candidate});
 }
 const sameBinding=(a:FamilySlotBinding,b:FamilySlotBinding)=>a.componentId===b.componentId&&a.masterRevision===b.masterRevision&&a.nodeId===b.nodeId&&a.nodeType===b.nodeType&&a.field===b.field;
 type Master={id:string;name:string;revision:number;archivedAt:string|null;componentJson:string};
@@ -70,6 +93,8 @@ export async function saveComponentFamilySlots(env:Env,siteId:string,userId:stri
  }
  // Exact family and slot JSON child CAS, independently of other site fields;
  // immutable master revision + actual field/type rechecked at the SQL write.
+ // Static server-authored kind/field/path rows avoid unbounded SQL OR depth.
+ // No path can be supplied by request data; the lookup only returns fixed literals.
  const checkSql=`NOT EXISTS(SELECT 1 FROM json_each(?) ref WHERE NOT EXISTS(
   SELECT 1 FROM editor_components c WHERE c.site_id=? AND c.id=json_extract(ref.value,'$.componentId') AND c.revision=json_extract(ref.value,'$.masterRevision') AND c.archived_at IS NULL
   AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.type')=json_extract(ref.value,'$.nodeType')
@@ -85,54 +110,12 @@ export async function saveComponentFamilySlots(env:Env,siteId:string,userId:stri
     AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.url') IS NULL
     AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.newWindow') IS NULL
     AND COALESCE(json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.twitchSiteConsentChannel'),'')='')
-   OR (json_extract(ref.value,'$.kind')='desktop-text-color' AND json_extract(ref.value,'$.field')='desktop-color'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.desktop.color')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.desktop.color')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='tablet-text-color' AND json_extract(ref.value,'$.field')='tablet-color'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.tablet.color')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.tablet.color')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='mobile-text-color' AND json_extract(ref.value,'$.field')='mobile-color'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.color')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.color')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='desktop-font-size' AND json_extract(ref.value,'$.field')='desktop-font-size'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.desktop.fontSize')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.desktop.fontSize')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='tablet-font-size' AND json_extract(ref.value,'$.field')='tablet-font-size'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.tablet.fontSize')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.tablet.fontSize')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='mobile-font-size' AND json_extract(ref.value,'$.field')='mobile-font-size'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.fontSize')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.fontSize')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='desktop-background-color' AND json_extract(ref.value,'$.field')='desktop-background-color'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.desktop.backgroundColor')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.desktop.backgroundColor')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='tablet-background-color' AND json_extract(ref.value,'$.field')='tablet-background-color'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.tablet.backgroundColor')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.tablet.backgroundColor')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='mobile-background-color' AND json_extract(ref.value,'$.field')='mobile-background-color'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.backgroundColor')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.backgroundColor')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='desktop-border-radius' AND json_extract(ref.value,'$.field')='desktop-border-radius'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.desktop.borderRadius')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.desktop.borderRadius')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='tablet-border-radius' AND json_extract(ref.value,'$.field')='tablet-border-radius'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.tablet.borderRadius')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.tablet.borderRadius')=json_extract(ref.value,'$.styleValue'))
-   OR (json_extract(ref.value,'$.kind')='mobile-border-radius' AND json_extract(ref.value,'$.field')='mobile-border-radius'
-    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
-    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.borderRadius')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.borderRadius')=json_extract(ref.value,'$.styleValue')))))`;
+   OR (json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link') AND EXISTS(
+    SELECT 1 FROM json_each('[{"kind":"desktop-text-color","field":"desktop-color","path":".responsive.desktop.color"},{"kind":"desktop-font-size","field":"desktop-font-size","path":".responsive.desktop.fontSize"},{"kind":"desktop-background-color","field":"desktop-background-color","path":".responsive.desktop.backgroundColor"},{"kind":"desktop-border-radius","field":"desktop-border-radius","path":".responsive.desktop.borderRadius"},{"kind":"desktop-font-weight","field":"desktop-font-weight","path":".responsive.desktop.fontWeight"},{"kind":"tablet-text-color","field":"tablet-color","path":".responsive.tablet.color"},{"kind":"tablet-font-size","field":"tablet-font-size","path":".responsive.tablet.fontSize"},{"kind":"tablet-background-color","field":"tablet-background-color","path":".responsive.tablet.backgroundColor"},{"kind":"tablet-border-radius","field":"tablet-border-radius","path":".responsive.tablet.borderRadius"},{"kind":"tablet-font-weight","field":"tablet-font-weight","path":".responsive.tablet.fontWeight"},{"kind":"mobile-text-color","field":"mobile-color","path":".responsive.mobile.color"},{"kind":"mobile-font-size","field":"mobile-font-size","path":".responsive.mobile.fontSize"},{"kind":"mobile-background-color","field":"mobile-background-color","path":".responsive.mobile.backgroundColor"},{"kind":"mobile-border-radius","field":"mobile-border-radius","path":".responsive.mobile.borderRadius"},{"kind":"mobile-font-weight","field":"mobile-font-weight","path":".responsive.mobile.fontWeight"}]') sf
+    WHERE json_extract(sf.value,'$.kind')=json_extract(ref.value,'$.kind')
+    AND json_extract(sf.value,'$.field')=json_extract(ref.value,'$.field')
+    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||json_extract(sf.value,'$.path'))='text'
+    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||json_extract(sf.value,'$.path'))=json_extract(ref.value,'$.styleValue'))))))`;
  const mutation=env.DB.prepare(`UPDATE site_scoped_settings SET value_json=json_set(value_json,'${SLOTS}',json(?)),updated_at=CURRENT_TIMESTAMP
   WHERE site_id=? AND key='site' AND json_extract(value_json,'${FAMILY}') IS ? AND json_extract(value_json,'${SLOTS}') IS ?
   AND (json_type(value_json,'${SLOTS}') IS NULL OR json_type(value_json,'${SLOTS}')='object')
