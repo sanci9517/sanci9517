@@ -749,7 +749,12 @@ test('Inspector group clipboard clears on a matching-session account change with
  await row.click();
  if(!await page.locator('#inspectorTabDesign').isVisible())await page.locator('#openInspector').click();
  await page.locator('#inspectorTabDesign').click();
- const group=page.locator('#inspectorGroupCopy');await group.locator(':scope > summary').click();
+ const group=page.locator('#inspectorGroupCopy');
+ // Regression: a synchronous selection change can precede the browser's
+ // asynchronous details toggle event. The actual old DOM owns visibility.
+ await group.evaluate(el=>{el.open=true;const select=el.querySelector('#inspectorGroupCopySelect');select.value='size';select.dispatchEvent(new Event('change',{bubbles:true}))});
+ assert.equal(await group.evaluate(el=>el.open),true,'clipboard disclosure survives same-task subtree rebuild');
+ await group.locator(':scope > summary').click();await group.locator(':scope > summary').click();
  await group.locator('#inspectorGroupCopySelect').selectOption('size');
  await group.locator('#inspectorGroupCopyButton').click();
  assert.match(await group.locator('#inspectorGroupCopyReceipt').textContent(),/Méret.*2 mező/);
@@ -759,11 +764,14 @@ test('Inspector group clipboard clears on a matching-session account change with
  await library.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
  assert.equal(fixture.getPreferences('user-a').namedPropertyGroupPresets[0].label,'Első saját méret');
 
+ const transfer=library.locator('#namedPropertyPresetTransfer');await transfer.locator(':scope > summary').click();
+ const downloads=[];page.on('download',file=>downloads.push(file.suggestedFilename()));
  await page.context().addCookies([{name:'test_user',value:'user-b',url:`http://127.0.0.1:${fixture.server.address().port}`}]);
- await row.locator('.layer-caret').click();
+ await transfer.locator('#exportNamedPropertyPresets').click();
  await page.waitForFunction(()=>document.querySelector('#revisionConflictTitle')?.textContent?.includes('Fiók megváltozott'));
  assert.equal(await page.locator('#inspectorGroupCopy').count(),0,'prior account clipboard UI is removed immediately');
  assert.equal(await page.locator('#inspectorNamedPropertyPresets').count(),0,'prior account named preset UI is removed immediately');
+ assert.deepEqual(downloads,[],'stale previous-account export never initiates a download');
  assert.equal(await page.locator('#save').isDisabled(),true);
  assert.deepEqual(fixture.saveWrites,[]);
  const second=await openPage(t,fixture,fixture.first.page.id,'user-b');

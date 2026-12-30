@@ -1,6 +1,7 @@
+import {renderPropertyGroupPatchPreview} from './inspector-property-group-copy.js?v=20261230-inspector-group-copy-v1&named-property-group-presets=v1&transfer=v1';
 // Named preset browser controls; all validation, account writes and Page Model
 // mutations are owned by the shared contract and caller.
-export function renderNamedPropertyGroupPresets({items,selected,open=false,name='',groupLabel='',sourceCount=0,skipped=0,sourceLabel='',targetLabel='',applyCount=0,applySkipped=0,busy=false,ready=false,editable=false,status='',onOpen,onSelect,onName,onSave,onRename,onDuplicate,onDelete,onApply}){
+export function renderNamedPropertyGroupPresets({items,selected,open=false,name='',groupLabel='',sourceCount=0,skipped=0,sourceLabel='',targetLabel='',applyCount=0,applySkipped=0,previewRows=[],busy=false,ready=false,editable=false,status='',canReplace=false,transferOpen=false,importPreview=[],onOpen,onSelect,onName,onSave,onRename,onDuplicate,onDelete,onApply,onReplace,onTransferOpen,onExport,onImportFile,onImportApply,onImportCancel}){
  const section=document.createElement('details');section.id='inspectorNamedPropertyPresets';section.className='inspector-named-property-presets';section.open=open;
  const summary=document.createElement('summary');summary.textContent='Saját hordozható tulajdonságminták ('+items.length+'/8)';section.append(summary);section.ontoggle=()=>{if(section.isConnected)onOpen(section.open)};
  const description=document.createElement('small');description.textContent='Személyes fiókkönyvtár. A site-specifikus média-, saját font- és tokenhivatkozások nem menthetők. A minta beillesztése a kijelölt stílusnézetre hat.';section.append(description);
@@ -17,9 +18,23 @@ export function renderNamedPropertyGroupPresets({items,selected,open=false,name=
  const rename=makeButton('renameNamedPropertyGroupPreset','Átnevezés',!ready||busy||!selected||!name.trim(),onRename);
  const duplicate=makeButton('duplicateNamedPropertyGroupPreset','Duplikálás',!ready||busy||!selected||!name.trim(),onDuplicate);
  input.oninput=()=>{onName(input.value);save.disabled=!ready||busy||!sourceCount||!input.value.trim();rename.disabled=duplicate.disabled=!ready||busy||!selected||!input.value.trim()};
+ makeButton('replaceNamedPropertyGroupPreset','Kijelölt minta frissítése a csoporttal',!ready||busy||!selected||!canReplace,onReplace);
  makeButton('deleteNamedPropertyGroupPreset','Minta törlése',!ready||busy||!selected,onDelete);
  const target=document.createElement('small');target.textContent='Cél: '+targetLabel+' · '+applyCount+' alkalmazható mező'+(applySkipped?' · '+applySkipped+' nem kompatibilis':'');section.append(target);
+ const patchPreview=renderPropertyGroupPatchPreview(previewRows,'namedPropertyPresetPatchPreview');if(patchPreview)section.append(patchPreview);
  makeButton('applyNamedPropertyGroupPreset','Minta alkalmazása ('+applyCount+')',!ready||busy||!editable||!selected||!applyCount,onApply);
+ const transfer=document.createElement('details');transfer.id='namedPropertyPresetTransfer';transfer.className='named-property-preset-transfer';transfer.open=transferOpen;
+ const transferSummary=document.createElement('summary');transferSummary.textContent='Minták exportja / importja';transfer.append(transferSummary);
+ transfer.ontoggle=()=>{if(transfer.isConnected)onTransferOpen?.(transfer.open)};
+ const transferHelp=document.createElement('small');transferHelp.textContent='Az export kizárólag saját hordozható értékcsomagokat tartalmaz. Az import előnézetet ad, és külön jóváhagyással, új azonosítókkal ad hozzá; meglévő mintát nem ír felül.';transfer.append(transferHelp);
+ const download=document.createElement('button');download.type='button';download.id='exportNamedPropertyPresets';download.textContent='Saját minták letöltése (JSON)';download.disabled=!ready||busy||!items.length;download.onclick=onExport;transfer.append(download);
+ const fileLabel=document.createElement('label');fileLabel.htmlFor='importNamedPropertyPresetsFile';fileLabel.textContent='Importálandó JSON mintafájl';
+ const file=document.createElement('input');file.id='importNamedPropertyPresetsFile';file.type='file';file.accept='.json,application/json';file.disabled=!ready||busy;file.onchange=()=>{const chosen=file.files?.[0];if(chosen)onImportFile?.(chosen)};fileLabel.append(file);transfer.append(fileLabel);
+ const preview=document.createElement('div');preview.id='namedPropertyPresetImportPreview';preview.setAttribute('aria-live','polite');
+ if(importPreview.length){const heading=document.createElement('small');heading.textContent=importPreview.length+' új minta az előnézetben';preview.append(heading);const list=document.createElement('ul');for(const item of importPreview){const row=document.createElement('li');row.textContent=item.label+' · '+item.groupLabel+' · '+item.count+' mező';list.append(row)}preview.append(list)}
+ transfer.append(preview);
+ for(const [id,text,handler] of [['applyNamedPropertyPresetsImport','Ellenőrzött minták hozzáadása',onImportApply],['cancelNamedPropertyPresetsImport','Importelőnézet elvetése',onImportCancel]]){const button=document.createElement('button');button.type='button';button.id=id;button.textContent=text;button.disabled=!ready||busy||!importPreview.length;button.onclick=handler;transfer.append(button)}
+ section.append(transfer);
  const receipt=document.createElement('small');receipt.id='namedPropertyGroupPresetStatus';receipt.setAttribute('role','status');receipt.textContent=status||(ready?'A könyvtár a fiókodhoz tartozik.':'A személyes mintakönyvtár nem érhető el.');section.append(receipt);
  return section;
 }

@@ -2082,6 +2082,22 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   const ownNamed=JSON.parse(ownPresetRow.preferences_json).namedPropertyGroupPresets;
   assert.equal(ownNamed.length,1);assert.equal(ownNamed[0].label,presetName);assert.equal(ownNamed[0].entries.find(x=>x.key==='fontSize').value,'14px');
   if(site!=='site-default'){const own=await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind('primary-scope-admin').first();assert.equal(JSON.parse(own.preferences_json).namedPropertyGroupPresets[0].label,'Primary Small saját');}
+  const transfer=library.locator('#namedPropertyPresetTransfer');await transfer.locator(':scope > summary').click();
+  const filePromise=tab.waitForEvent('download');await transfer.locator('#exportNamedPropertyPresets').click();
+  const file=await filePromise,portable=JSON.parse(readFileSync(await file.path(),'utf8'));
+  assert.equal(portable.kind,'youfreely-named-property-group-presets');assert.deepEqual(portable.items,ownNamed,'download contains only the authenticated own account library');
+  const incoming={...portable,items:[{...portable.items[0],id:'property-incoming-fixture',label:presetName+' import'}]};
+  await transfer.locator('#importNamedPropertyPresetsFile').setInputFiles({name:'portable.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(incoming))});
+  await transfer.locator('#namedPropertyPresetImportPreview').filter({hasText:presetName+' import'}).waitFor();
+  assert.deepEqual(JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedPropertyGroupPresets,ownNamed,'preview never writes account data');
+  await transfer.locator('#applyNamedPropertyPresetsImport').click();
+  await library.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  const imported=JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedPropertyGroupPresets;
+  assert.equal(imported.length,2);assert.equal(imported[1].label,presetName+' import');assert.notEqual(imported[1].id,'property-incoming-fixture');assert.deepEqual(imported[0],ownNamed[0]);
+  await library.locator('#deleteNamedPropertyGroupPreset').click();
+  await library.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.deepEqual(JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedPropertyGroupPresets,ownNamed);
+
 
   assert.equal(await groupClip.locator('#inspectorGroupPasteButton').isDisabled(),true,'same node, same authored scope is a no-op');
   if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill('1440');await tab.locator('#applyCanvasWidth').click();

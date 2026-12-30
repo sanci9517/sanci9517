@@ -11,3 +11,9 @@ export function createNamedPropertyGroupPreset(existing:NamedPropertyGroupPreset
 export function renameNamedPropertyGroupPreset(existing:NamedPropertyGroupPreset[],id:string,label:string,contract:PortablePropertyContract):NamedPropertyGroupPreset[];
 export function duplicateNamedPropertyGroupPreset(existing:NamedPropertyGroupPreset[],id:string,label:string,makeId:()=>string,contract:PortablePropertyContract):NamedPropertyGroupPreset[];
 export function removeNamedPropertyGroupPreset(existing:NamedPropertyGroupPreset[],id:string,contract:PortablePropertyContract):NamedPropertyGroupPreset[];
+export const NAMED_PROPERTY_GROUP_PRESET_TRANSFER_KIND:string;
+export const NAMED_PROPERTY_GROUP_PRESET_TRANSFER_MAX_BYTES:number;
+export function exportNamedPropertyGroupPresetLibrary(items:NamedPropertyGroupPreset[],contract:PortablePropertyContract):string;
+export function importNamedPropertyGroupPresetLibrary(text:string,contract:PortablePropertyContract):NamedPropertyGroupPreset[];
+export function planNamedPropertyGroupPresetImport(existing:NamedPropertyGroupPreset[],imported:NamedPropertyGroupPreset[],makeId:()=>string,contract:PortablePropertyContract):NamedPropertyGroupPreset[];
+export function replaceNamedPropertyGroupPreset(existing:NamedPropertyGroupPreset[],id:string,snapshot:unknown,contract:PortablePropertyContract):NamedPropertyGroupPreset[];

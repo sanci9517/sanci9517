@@ -61,3 +61,34 @@ export function removeNamedPropertyGroupPreset(existing,id,contract){
  check(existing,contract);if(!existing.some(item=>item.id===id))throw Error('A minta nem található.');
  return finish(existing.filter(item=>item.id!==id).map(item=>structuredClone(item)),contract);
 }
+
+// Export/import uses a strictly typed, portable, versioned data envelope.
+// Imported IDs are never reused against the destination account library.
+export const NAMED_PROPERTY_GROUP_PRESET_TRANSFER_KIND='youfreely-named-property-group-presets';
+export const NAMED_PROPERTY_GROUP_PRESET_TRANSFER_MAX_BYTES=6500;
+export function exportNamedPropertyGroupPresetLibrary(items,contract){
+ check(items,contract);
+ return JSON.stringify({kind:NAMED_PROPERTY_GROUP_PRESET_TRANSFER_KIND,version:1,items:normalizeNamedPropertyGroupPresets(items,contract)});
+}
+export function importNamedPropertyGroupPresetLibrary(text,contract){
+ if(typeof text!=='string'||new TextEncoder().encode(text).byteLength>NAMED_PROPERTY_GROUP_PRESET_TRANSFER_MAX_BYTES)throw Error('A mintafájl túl hosszú vagy érvénytelen.');
+ let value;try{value=JSON.parse(text)}catch{throw Error('Érvénytelen JSON mintafájl.')}
+ if(!exactRecord(value,['kind','version','items'])||value.kind!==NAMED_PROPERTY_GROUP_PRESET_TRANSFER_KIND||value.version!==1||!isValidNamedPropertyGroupPresets(value.items,contract)||!value.items.length)throw Error('A fájl nem tartalmaz támogatott, hordozható tulajdonságmintákat.');
+ return normalizeNamedPropertyGroupPresets(value.items,contract);
+}
+export function planNamedPropertyGroupPresetImport(existing,imported,makeId,contract){
+ check(existing,contract);check(imported,contract);
+ if(!imported.length||typeof makeId!=='function')throw Error('Nincs érvényes importálható minta.');
+ const labels=new Set(existing.map(item=>labelKey(item.label)));
+ if(imported.some(item=>labels.has(labelKey(item.label))))throw Error('Már létezik ilyen nevű saját minta. Nevezd át az ütköző mintát, majd próbáld újra.');
+ const next=[...structuredClone(existing),...imported.map(item=>({...structuredClone(item),id:makeId()}))];
+ return finish(next,contract);
+}
+export function replaceNamedPropertyGroupPreset(existing,id,snapshot,contract){
+ check(existing,contract);
+ const current=existing.find(item=>item.id===id);if(!current)throw Error('A minta nem található.');
+ if(snapshot?.group!==current.group)throw Error('A kijelölt minta csak azonos csoport friss értékeivel cserélhető.');
+ const portable=portablePropertyGroupSnapshot(snapshot,contract);
+ if(!portable.entries.length)throw Error('Nincs menthető hordozható tulajdonság.');
+ return finish(existing.map(item=>item.id===id?{...structuredClone(item),entries:portable.entries}:structuredClone(item)),contract);
+}

@@ -139,18 +139,50 @@ test('copy appearance between text elements preserves content and geometry throu
   await groupClip.locator('#inspectorGroupCopySelect').selectOption('typography');
   await groupClip.locator('#inspectorGroupCopyButton').click();
   assert.match(await groupClip.locator('#inspectorGroupCopyReceipt').textContent(),/Tipográfia.*Mobil/);
-  const library=groupClip.locator('#inspectorNamedPropertyPresets');await library.locator('summary').click();
+  const library=groupClip.locator('#inspectorNamedPropertyPresets');await library.locator(':scope > summary').click();
   await library.locator('#propertyPresetLibraryName').fill('Saját 22-es címsor');
   await library.locator('#saveNamedPropertyGroupPreset').click();
   await library.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
   assert.equal(namedPresets.length,1);assert.equal(namedPresets[0].group,'typography');
   assert.equal(namedPresets[0].entries.find(entry=>entry.key==='fontSize').value,'22px');
   assert.equal(presetWrites.length,1);assert.equal(posts.length,0);
+  const transfer=library.locator('#namedPropertyPresetTransfer');await transfer.locator(':scope > summary').click();
+  const download=tab.waitForEvent('download');await transfer.locator('#exportNamedPropertyPresets').click();
+  const savedFile=await download;
+  assert.equal(savedFile.suggestedFilename(),'youfreely-tulajdonsagmintak.json');
+  const exported=JSON.parse(await readFile(await savedFile.path(),'utf8'));
+  assert.equal(exported.kind,'youfreely-named-property-group-presets');
+  assert.deepEqual(exported.items,namedPresets);
+  const external={...exported,items:[{...exported.items[0],id:'property-external',label:'Importált címsor'}]};
+  const inputFile=transfer.locator('#importNamedPropertyPresetsFile');
+  await inputFile.setInputFiles({name:'too-long.json',mimeType:'application/json',buffer:Buffer.alloc(6600,32)});
+  await library.locator('#namedPropertyGroupPresetStatus').filter({hasText:'túl hosszú'}).waitFor();
+  assert.equal(presetWrites.length,1);
+  await inputFile.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"kind":"wrong"}')});
+  await library.locator('#namedPropertyGroupPresetStatus').filter({hasText:'nem tartalmaz támogatott'}).waitFor();
+  assert.equal(presetWrites.length,1);
+  await inputFile.setInputFiles({name:'duplicate.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
+  await library.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Már létezik'}).waitFor();
+  assert.equal(await transfer.locator('#applyNamedPropertyPresetsImport').isDisabled(),true);
+  await inputFile.setInputFiles({name:'external.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(external))});
+  await transfer.locator('#namedPropertyPresetImportPreview').filter({hasText:'Importált címsor'}).waitFor();
+  assert.equal(presetWrites.length,1,'preview must not write account preferences');
+  await transfer.locator('#applyNamedPropertyPresetsImport').click();
+  await library.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.equal(namedPresets.length,2);assert.equal(namedPresets[1].label,'Importált címsor');assert.notEqual(namedPresets[1].id,'property-external');
+  tab.once('dialog',dialog=>dialog.accept());await library.locator('#deleteNamedPropertyGroupPreset').click();
+  await library.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.equal(namedPresets.length,1);assert.equal(namedPresets[0].label,'Saját 22-es címsor');
+  assert.equal(posts.length,0);
+
 
   await tab.locator(`.node[data-node-id="${targetId}"]`).click();
   const actual=(id,property)=>tab.locator(`.node[data-node-id="${id}"]`).evaluate((el,key)=>getComputedStyle(el)[key],property);
   const targetBg=await actual(targetId,'backgroundColor'),targetWidth=await actual(targetId,'width'),targetBefore=await actual(targetId,'fontSize');
   assert.equal(await groupClip.locator('#inspectorGroupPasteButton').isEnabled(),true);
+  const clipDiff=groupClip.locator('#inspectorGroupPatchPreview');await clipDiff.locator(':scope > summary').click();
+  assert.match(await clipDiff.locator('[data-preview-property-id="typography.fontSize"]').textContent(),/22px.*Új saját érték/);
+  assert.equal(await clipDiff.locator('[data-preview-property-id="background.color"]').count(),0);
   await groupClip.locator('#inspectorGroupPasteButton').click();
   assert.equal(await actual(targetId,'fontSize'),'22px');
   assert.equal(await actual(targetId,'fontWeight'),'700');
@@ -158,6 +190,9 @@ test('copy appearance between text elements preserves content and geometry throu
   assert.equal(await actual(targetId,'width'),targetWidth);
   await tab.locator('#undo').click();
   assert.equal(await actual(targetId,'fontSize'),targetBefore);
+  const namedDiff=library.locator('#namedPropertyPresetPatchPreview');await namedDiff.locator(':scope > summary').click();
+  assert.match(await namedDiff.locator('[data-preview-property-id="typography.fontSize"]').textContent(),/22px/);
+  assert.equal(await namedDiff.locator('[data-preview-property-id="background.color"]').count(),0);
   await library.locator('#applyNamedPropertyGroupPreset').click();
   assert.equal(await actual(targetId,'fontSize'),'22px');assert.equal(await actual(targetId,'backgroundColor'),targetBg);
   await tab.locator('#undo').click();assert.equal(await actual(targetId,'fontSize'),targetBefore);
@@ -224,6 +259,11 @@ test('copy appearance between text elements preserves content and geometry throu
   }
 
   assert.ok(actionBounds.every(rect=>rect.width>=40&&rect.height>=44&&rect.left>=0&&rect.right<=390),'style actions must remain readable and tappable in the mobile Inspector');
+  const mobileLibrary=tab.locator('#inspectorNamedPropertyPresets');if(!await mobileLibrary.evaluate(el=>el.open))await mobileLibrary.locator(':scope > summary').click();
+  const mobileTransfer=mobileLibrary.locator('#namedPropertyPresetTransfer');if(!await mobileTransfer.evaluate(el=>el.open))await mobileTransfer.locator(':scope > summary').click();
+  for(const control of ['#replaceNamedPropertyGroupPreset','#exportNamedPropertyPresets','#importNamedPropertyPresetsFile','#applyNamedPropertyPresetsImport','#cancelNamedPropertyPresetsImport']){
+   const box=await tab.locator(control).boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' portable preset control fits mobile');
+  }
   await tab.setViewportSize({width:1366,height:900});
   await tab.locator('#save').click();
   await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
@@ -235,8 +275,17 @@ test('copy appearance between text elements preserves content and geometry throu
   await tab.locator(`.node[data-node-id="${targetId}"]`).click();
   if(!await tab.locator('#inspectorTabDesign').isVisible())await tab.locator('#openInspector').click();
   const recoveredGroup=tab.locator('#inspectorGroupCopy');if(!await recoveredGroup.evaluate(el=>el.open))await recoveredGroup.locator(':scope > summary').click();
-  const recoveredLibrary=tab.locator('#inspectorNamedPropertyPresets');if(!await recoveredLibrary.evaluate(el=>el.open))await recoveredLibrary.locator('summary').click();
+  const recoveredLibrary=tab.locator('#inspectorNamedPropertyPresets');if(!await recoveredLibrary.evaluate(el=>el.open))await recoveredLibrary.locator(':scope > summary').click();
   await recoveredLibrary.locator('#propertyPresetLibrarySelect option').filter({hasText:'Saját 22-es címsor'}).waitFor({state:'attached'});
+  const beforeReplaceId=namedPresets[0].id,oldFontSize=namedPresets[0].entries.find(entry=>entry.key==='fontSize').value;
+  const currentFontSize=await tab.locator(`.node[data-node-id="${targetId}"]`).evaluate(el=>getComputedStyle(el).fontSize);
+  tab.once('dialog',dialog=>dialog.accept());
+  await recoveredLibrary.locator('#replaceNamedPropertyGroupPreset').click();
+  await recoveredLibrary.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.equal(namedPresets[0].id,beforeReplaceId);assert.equal(namedPresets[0].label,'Saját 22-es címsor');
+  assert.equal(namedPresets[0].entries.find(entry=>entry.key==='fontSize').value,currentFontSize);
+  assert.notEqual(currentFontSize,oldFontSize);
+
   await recoveredLibrary.locator('#propertyPresetLibraryName').fill('Címsor módosítva');await recoveredLibrary.locator('#renameNamedPropertyGroupPreset').click();
   await recoveredLibrary.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
   assert.equal(namedPresets[0].label,'Címsor módosítva');
@@ -246,11 +295,16 @@ test('copy appearance between text elements preserves content and geometry throu
   tab.once('dialog',dialog=>dialog.accept());await recoveredLibrary.locator('#deleteNamedPropertyGroupPreset').click();
   await recoveredLibrary.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
   assert.equal(namedPresets.length,1);assert.equal(namedPresets[0].label,'Címsor módosítva');
-  namedRevision+=1; // concurrent same-account update, without replacing the old client list
-  await recoveredLibrary.locator('#propertyPresetLibraryName').fill('Ütköző név');
-  await recoveredLibrary.locator('#renameNamedPropertyGroupPreset').click();
+  const finalTransfer=recoveredLibrary.locator('#namedPropertyPresetTransfer');
+  if(!await finalTransfer.evaluate(el=>el.open))await finalTransfer.locator(':scope > summary').click();
+  const conflictFile={kind:exported.kind,version:1,items:[{...namedPresets[0],id:'property-conflict',label:'Ütköző import'}]};
+  await finalTransfer.locator('#importNamedPropertyPresetsFile').setInputFiles({name:'conflict.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(conflictFile))});
+  await finalTransfer.locator('#namedPropertyPresetImportPreview').filter({hasText:'Ütköző import'}).waitFor();
+  const writesBeforeConflict=presetWrites.length;
+  namedRevision+=1; // concurrent same-account update after preview
+  await finalTransfer.locator('#applyNamedPropertyPresetsImport').click();
   await recoveredLibrary.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Másik munkamenet módosította'}).waitFor();
-  assert.equal(namedPresets[0].label,'Címsor módosítva','stale rename must not overwrite the stored preset');
+  assert.equal(namedPresets[0].label,'Címsor módosítva','stale import must not overwrite the stored preset');assert.equal(presetWrites.length,writesBeforeConflict);assert.equal(namedPresets.length,1);
   assert.equal(await recoveredLibrary.locator('#saveNamedPropertyGroupPreset').isDisabled(),true);
 
 

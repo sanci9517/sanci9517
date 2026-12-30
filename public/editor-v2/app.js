@@ -56,9 +56,9 @@ import {renderSchedulePreview} from './core/schedule-preview.js?v=20261215-creat
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_WEEK_DAY_LAYOUTS,SCHEDULE_NEXT_LAYOUTS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
 import {listPropertyGroups,listProperties,getProperty,isAllowlistedDesignControlStyle} from './core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
 import {renderPropertyInput} from './ui/property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1&box-shortcut-focus=v1';
-import {portablePropertyGroupSnapshot,isValidNamedPropertyGroupPresets,normalizeNamedPropertyGroupPresets,createNamedPropertyGroupPreset,renameNamedPropertyGroupPreset,duplicateNamedPropertyGroupPreset,removeNamedPropertyGroupPreset} from './core/named-property-group-presets.js?v=20261230-named-property-group-presets-v1';
-import {renderNamedPropertyGroupPresets} from './ui/named-property-group-presets.js?v=20261230-named-property-group-presets-v1';
-import {inspectorGroupCopyOptions,captureInspectorPropertyGroup,planInspectorGroupPaste,renderInspectorGroupCopy} from './ui/inspector-property-group-copy.js?v=20261230-inspector-group-copy-v1&named-property-group-presets=v1';
+import {portablePropertyGroupSnapshot,isValidNamedPropertyGroupPresets,normalizeNamedPropertyGroupPresets,createNamedPropertyGroupPreset,renameNamedPropertyGroupPreset,duplicateNamedPropertyGroupPreset,removeNamedPropertyGroupPreset,exportNamedPropertyGroupPresetLibrary,importNamedPropertyGroupPresetLibrary,planNamedPropertyGroupPresetImport,replaceNamedPropertyGroupPreset,NAMED_PROPERTY_GROUP_PRESET_TRANSFER_MAX_BYTES} from './core/named-property-group-presets.js?v=20261230-named-property-group-presets-v1&transfer=v1';
+import {renderNamedPropertyGroupPresets} from './ui/named-property-group-presets.js?v=20261230-named-property-group-presets-v1&transfer=v1';
+import {inspectorGroupCopyOptions,captureInspectorPropertyGroup,planInspectorGroupPaste,renderInspectorGroupCopy,inspectorGroupPatchPreview} from './ui/inspector-property-group-copy.js?v=20261230-inspector-group-copy-v1&named-property-group-presets=v1&transfer=v1';
 import {recentLayerSelection,renderRecentLayerSelection} from './ui/recent-layer-selection.js?v=20261230-recent-layer-selection-v1';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {createDesignAuditPanel} from './ui/design-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
@@ -2932,7 +2932,7 @@ function jumpToInspectorProperty(id){
  });return true;
 }
 function mountInspectorPropertyShortcuts(restorePinFocus=false){
- const old=$('#inspectorPropertyShortcuts');if(old)old.remove();
+ const old=$('#inspectorPropertyShortcuts');if(old){inspectorShortcutPanelOpen=old.open;old.remove()}
  if(!inspectorPropertyPreferencesReady||!paletteFavoritesUserId||state?.persistence?.accountChanged)return;
  const fields=[...inspectorShortcutFields().keys()];
  const panel=renderInspectorShortcuts({fields,favorites:inspectorFavoritePropertyIds,recents:inspectorRecentPropertyIds,open:inspectorShortcutPanelOpen,selected:inspectorShortcutSelection,describe:inspectorShortcutDescription,onOpen:value=>{if(panel.isConnected)inspectorShortcutPanelOpen=value},onSelect:id=>{inspectorShortcutSelection=id},onToggle:toggleInspectorPropertyShortcut,onJump:jumpToInspectorProperty,status:inspectorPreferenceStatus,canToggle:!accountPreferenceConflicts.has('inspectorFavoritePropertyIds')});
@@ -2987,9 +2987,9 @@ function canPasteContainerRule(){const scope=containerRuleClipboardScope();retur
 function copiedContainerPatch(){const {measure,threshold,mode}=copiedContainerResponsive.value;return {measure,threshold,mode}}
 
 const propertyPresetContract={lookup:getProperty,normalize:(property,value)=>{const normalized=normalizeInspectorValue(property,value);if(!isAllowlistedDesignControlStyle(property.key,normalized))throw Error('Érvénytelen hordozható stílus.');return normalized}};
-let namedPropertyPresets=[],namedPropertyPresetsReady=false,namedPropertyPresetBusy=false,namedPropertyPresetOpen=false,namedPropertyPresetId='',namedPropertyPresetName='',namedPropertyPresetStatus='';
-function resetNamedPropertyPresets(){namedPropertyPresets=[];namedPropertyPresetsReady=false;namedPropertyPresetBusy=false;namedPropertyPresetOpen=false;namedPropertyPresetId='';namedPropertyPresetName='';namedPropertyPresetStatus='';$('#inspectorNamedPropertyPresets')?.remove()}
-function refreshNamedPropertyPresetPanel(focusId=null){const old=$('#inspectorNamedPropertyPresets'),node=state?.selection?.ids?.length===1?page()?.nodes?.[state.selection.primaryId]:null;if(!old?.isConnected||!node||state.persistence.accountChanged)return;const next=mountNamedPropertyPresetLibrary(node,state.viewport.device);if(next)old.replaceWith(next);else old.remove();if(focusId)requestAnimationFrame(()=>document.getElementById(focusId)?.focus({preventScroll:true}))}
+let namedPropertyPresets=[],namedPropertyPresetsReady=false,namedPropertyPresetBusy=false,namedPropertyPresetOpen=false,namedPropertyPresetId='',namedPropertyPresetName='',namedPropertyPresetStatus='',namedPropertyPresetTransferOpen=false,namedPropertyPresetImport=null;
+function resetNamedPropertyPresets(){namedPropertyPresets=[];namedPropertyPresetsReady=false;namedPropertyPresetBusy=false;namedPropertyPresetOpen=false;namedPropertyPresetId='';namedPropertyPresetName='';namedPropertyPresetStatus='';namedPropertyPresetTransferOpen=false;namedPropertyPresetImport=null;$('#inspectorNamedPropertyPresets')?.remove()}
+function refreshNamedPropertyPresetPanel(focusId=null){const old=$('#inspectorNamedPropertyPresets'),node=state?.selection?.ids?.length===1?page()?.nodes?.[state.selection.primaryId]:null;if(!old?.isConnected||!node||state.persistence.accountChanged)return;captureInspectorGroupDisclosure();const next=mountNamedPropertyPresetLibrary(node,state.viewport.device);if(next)old.replaceWith(next);else old.remove();if(focusId)requestAnimationFrame(()=>document.getElementById(focusId)?.focus({preventScroll:true}))}
 function saveNamedPropertyPresets(next,selected){
  const owner=paletteFavoritesUserId,field='namedPropertyGroupPresets';
  if(!owner||!namedPropertyPresetsReady||namedPropertyPresetBusy||accountPreferenceConflicts.has(field)||!isValidNamedPropertyGroupPresets(next,propertyPresetContract)||state?.persistence?.accountChanged)return false;
@@ -3000,9 +3000,36 @@ function saveNamedPropertyPresets(next,selected){
   const saved=await api('/api/admin/editor/preferences',{method:'PUT',body:JSON.stringify({ownerUserId:owner,[field]:next,baseRevisions:{[field]:revision}})});
   if(paletteFavoritesUserId!==owner||!namedPropertyPresetsReady)return;
   if(saved?.data?.ownerUserId!==owner||!Number.isSafeInteger(saved?.data?.revisions?.[field])||saved.data.revisions[field]<=revision||!isValidNamedPropertyGroupPresets(saved?.data?.[field],propertyPresetContract)||JSON.stringify(saved.data[field])!==JSON.stringify(next))throw Error('A fiókmentés nem igazolható.');
-  accountPreferenceRevisions[field]=saved.data.revisions[field];namedPropertyPresets=normalizeNamedPropertyGroupPresets(saved.data[field],propertyPresetContract);namedPropertyPresetId=selected;namedPropertyPresetName='';namedPropertyPresetStatus='Mentve a fiókodhoz. Az oldal nem változott.';
- }).catch(error=>{if(paletteFavoritesUserId!==owner)return;if(error?.code==='PREFERENCES_CONFLICT'||error?.code==='PREFERENCES_OWNER_CHANGED'){accountPreferenceConflicts.add(field);namedPropertyPresetStatus='Másik munkamenet módosította a könyvtárat. Töltsd újra az Editort.'}else namedPropertyPresetStatus='A személyes minta mentése sikertelen; a korábbi lista megmaradt.'}).finally(()=>{if(paletteFavoritesUserId===owner){namedPropertyPresetBusy=false;refreshNamedPropertyPresetPanel('propertyPresetLibrarySelect')}});
+  accountPreferenceRevisions[field]=saved.data.revisions[field];namedPropertyPresets=normalizeNamedPropertyGroupPresets(saved.data[field],propertyPresetContract);namedPropertyPresetId=selected;namedPropertyPresetName='';namedPropertyPresetImport=null;namedPropertyPresetStatus='Mentve a fiókodhoz. Az oldal nem változott.';
+ }).catch(error=>{if(paletteFavoritesUserId!==owner)return;if(error?.code==='PREFERENCES_OWNER_CHANGED'||error?.code==='EDITOR_ACCOUNT_CHANGED'||error?.status===401||error?.status===403){handleEditorAccountChanged();return}if(error?.code==='PREFERENCES_CONFLICT'){accountPreferenceConflicts.add(field);namedPropertyPresetStatus='Másik munkamenet módosította a könyvtárat. Töltsd újra az Editort.'}else namedPropertyPresetStatus='A személyes minta mentése sikertelen; a korábbi lista megmaradt.'}).finally(()=>{if(paletteFavoritesUserId===owner){namedPropertyPresetBusy=false;refreshNamedPropertyPresetPanel('propertyPresetLibrarySelect')}});
  return true;
+}
+async function currentPropertyPresetOwner(expected){
+ let session;try{session=await api('/api/auth/session')}catch(error){if(error?.status===401||error?.status===403||error?.code==='PREFERENCES_OWNER_CHANGED'){handleEditorAccountChanged();return false}throw error}
+ if(session?.data?.authenticated!==true||session.data.user?.id!==expected){handleEditorAccountChanged();return false}
+ return paletteFavoritesUserId===expected&&!state?.persistence?.accountChanged;
+}
+async function exportPropertyPresetFile(owner){
+ if(!owner||paletteFavoritesUserId!==owner||!namedPropertyPresetsReady||namedPropertyPresetBusy||accountPreferenceConflicts.has('namedPropertyGroupPresets')||!namedPropertyPresets.length)return;
+ namedPropertyPresetBusy=true;refreshNamedPropertyPresetPanel();
+ try{if(!await currentPropertyPresetOwner(owner))return;const serialized=exportNamedPropertyGroupPresetLibrary(namedPropertyPresets,propertyPresetContract),url=URL.createObjectURL(new Blob([serialized],{type:'application/json'}));const anchor=document.createElement('a');anchor.href=url;anchor.download='youfreely-tulajdonsagmintak.json';document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);namedPropertyPresetStatus='A személyes mintafájl elkészült.'}
+ catch(error){if(paletteFavoritesUserId===owner)namedPropertyPresetStatus=error.message||'A minták exportja sikertelen.'}
+ finally{if(paletteFavoritesUserId===owner){namedPropertyPresetBusy=false;refreshNamedPropertyPresetPanel('exportNamedPropertyPresets')}}
+}
+async function previewPropertyPresetFile(file,owner){
+ const field='namedPropertyGroupPresets',revision=accountPreferenceRevisions[field];
+ if(!owner||paletteFavoritesUserId!==owner||!namedPropertyPresetsReady||namedPropertyPresetBusy||accountPreferenceConflicts.has(field))return;
+ namedPropertyPresetImport=null;namedPropertyPresetBusy=true;refreshNamedPropertyPresetPanel();
+ try{if(!file||file.size>NAMED_PROPERTY_GROUP_PRESET_TRANSFER_MAX_BYTES)throw Error('A mintafájl túl hosszú vagy érvénytelen.');if(!await currentPropertyPresetOwner(owner))return;const text=await file.text();if(paletteFavoritesUserId!==owner||accountPreferenceRevisions[field]!==revision||state?.persistence?.accountChanged)return;
+  const imported=importNamedPropertyGroupPresetLibrary(text,propertyPresetContract),next=planNamedPropertyGroupPresetImport(namedPropertyPresets,imported,()=> 'property-'+crypto.randomUUID(),propertyPresetContract);
+  namedPropertyPresetImport={owner,revision,next,preview:imported.map(item=>({label:item.label,groupLabel:listPropertyGroups().find(group=>group.id===item.group)?.label||item.group,count:item.entries.length}))};namedPropertyPresetStatus=imported.length+' új minta ellenőrizve. Csak a Hozzáadás gombbal kerülnek a fiókkönyvtárba.';
+ }catch(error){if(paletteFavoritesUserId===owner)namedPropertyPresetStatus=error.message||'Az importellenőrzés sikertelen.'}
+ finally{if(paletteFavoritesUserId===owner){namedPropertyPresetBusy=false;refreshNamedPropertyPresetPanel()}}
+}
+function applyPropertyPresetImport(owner){
+ const pending=namedPropertyPresetImport,field='namedPropertyGroupPresets';
+ if(!pending||pending.owner!==owner||paletteFavoritesUserId!==owner||pending.revision!==accountPreferenceRevisions[field]||state?.persistence?.accountChanged)return;
+ saveNamedPropertyPresets(pending.next,pending.next.at(-1)?.id||'');
 }
 function mountNamedPropertyPresetLibrary(node,physical){
  const owner=paletteFavoritesUserId,ownerState=state,ownerPage=page()?.id,ownerNode=node.id,scope=canvasAuthorScope(page(),physical),field='namedPropertyGroupPresets',ready=Boolean(owner&&namedPropertyPresetsReady&&!accountPreferenceConflicts.has(field));
@@ -3012,18 +3039,24 @@ function mountNamedPropertyPresetLibrary(node,physical){
  const pastePlan=target=>selected?planInspectorGroupPaste(selected,groupCopyProperties(target),{normalize:(property,value)=>normalizeGroupCopyValue(target,property,value),isRelevant:property=>isLayoutPropertyRelevant(property,target,target.parentId?getNode(page(),target.parentId):null,physical)}):{valid:false,patch:{},skipped:[]};
  const target=pastePlan(node),makeId=()=> 'property-'+crypto.randomUUID();
  const mutate=fn=>{if(!ready||namedPropertyPresetBusy||!current())return;try{const result=fn();saveNamedPropertyPresets(result.items,result.selected)}catch(error){namedPropertyPresetStatus=error.message;refreshNamedPropertyPresetPanel('propertyPresetLibraryName')}};
- return renderNamedPropertyGroupPresets({items:namedPropertyPresets,selected:namedPropertyPresetId,open:namedPropertyPresetOpen,name:namedPropertyPresetName,groupLabel:listPropertyGroups().find(group=>group.id===inspectorGroupChoice)?.label||'',sourceCount:portable.entries.length,skipped:portable.skipped.length,sourceLabel:inspectorResponsiveViewLabel(scope),targetLabel:inspectorResponsiveViewLabel(scope),applyCount:Object.keys(target.patch).length,applySkipped:target.skipped.length,busy:namedPropertyPresetBusy,ready,editable:!state.persistence.authoredFrozen&&!isNodeEffectivelyLocked(page(),node),status:namedPropertyPresetStatus,onOpen:value=>{namedPropertyPresetOpen=value},onSelect:id=>{if(current()){namedPropertyPresetId=id;refreshNamedPropertyPresetPanel('propertyPresetLibrarySelect')}},onName:value=>{namedPropertyPresetName=value},
+ const panel=renderNamedPropertyGroupPresets({items:namedPropertyPresets,selected:namedPropertyPresetId,open:namedPropertyPresetOpen,name:namedPropertyPresetName,groupLabel:listPropertyGroups().find(group=>group.id===inspectorGroupChoice)?.label||'',sourceCount:portable.entries.length,skipped:portable.skipped.length,sourceLabel:inspectorResponsiveViewLabel(scope),targetLabel:inspectorResponsiveViewLabel(scope),applyCount:Object.keys(target.patch).length,applySkipped:target.skipped.length,previewRows:groupCopyPreviewRows(node,physical,target.patch),busy:namedPropertyPresetBusy,ready,editable:!state.persistence.authoredFrozen&&!isNodeEffectivelyLocked(page(),node),status:namedPropertyPresetStatus,canReplace:Boolean(selected&&selected.group===source.group&&portable.entries.length),transferOpen:namedPropertyPresetTransferOpen,importPreview:namedPropertyPresetImport?.owner===owner&&namedPropertyPresetImport?.revision===accountPreferenceRevisions[field]?namedPropertyPresetImport.preview:[],onTransferOpen:value=>{namedPropertyPresetTransferOpen=value},onExport:()=>void exportPropertyPresetFile(owner),onImportFile:file=>void previewPropertyPresetFile(file,owner),onImportApply:()=>applyPropertyPresetImport(owner),onImportCancel:()=>{namedPropertyPresetImport=null;namedPropertyPresetStatus='Importelőnézet elvetve.';refreshNamedPropertyPresetPanel('importNamedPropertyPresetsFile')},onOpen:value=>{namedPropertyPresetOpen=value},onSelect:id=>{if(current()){namedPropertyPresetId=id;refreshNamedPropertyPresetPanel('propertyPresetLibrarySelect')}},onName:value=>{namedPropertyPresetName=value},
  onSave:()=>mutate(()=>{if(!prepareSelectionChange()||!current())throw Error('Javítsd a jelzett mezőt a minta mentése előtt.');const items=createNamedPropertyGroupPreset(namedPropertyPresets,inspectorGroupSource(page().nodes[ownerNode],inspectorGroupChoice,physical),namedPropertyPresetName,makeId,propertyPresetContract);return {items,selected:items.at(-1).id}}),
  onRename:()=>mutate(()=>({items:renameNamedPropertyGroupPreset(namedPropertyPresets,namedPropertyPresetId,namedPropertyPresetName,propertyPresetContract),selected:namedPropertyPresetId})),
  onDuplicate:()=>mutate(()=>{const items=duplicateNamedPropertyGroupPreset(namedPropertyPresets,namedPropertyPresetId,namedPropertyPresetName,makeId,propertyPresetContract);return {items,selected:items.at(-1).id}}),
+ onReplace:()=>mutate(()=>{if(!prepareSelectionChange()||!current())throw Error('Javítsd a jelzett mezőt a minta frissítése előtt.');if(!confirm('Frissíted a kijelölt saját mintát az aktuális csoportértékekkel? A korábban alkalmazott elemek változatlanok.'))throw Error('A mintafrissítés megszakítva.');return {items:replaceNamedPropertyGroupPreset(namedPropertyPresets,namedPropertyPresetId,inspectorGroupSource(page().nodes[ownerNode],inspectorGroupChoice,physical),propertyPresetContract),selected:namedPropertyPresetId}}),
  onDelete:()=>{if(!current()||!confirm('Törlöd a kiválasztott saját tulajdonságmintát? Az oldal nem változik.'))return;mutate(()=>({items:removeNamedPropertyGroupPreset(namedPropertyPresets,namedPropertyPresetId,propertyPresetContract),selected:''}))},
  onApply:()=>{if(!ready||namedPropertyPresetBusy||!current()||!prepareSelectionChange()||!current()||state.persistence.authoredFrozen||isNodeEffectivelyLocked(page(),page().nodes[ownerNode]))return;const next=pastePlan(page().nodes[ownerNode]);if(next.valid&&command('responsive.set',{nodeId:ownerNode,device:physical,patch:next.patch})){setStatus('Saját tulajdonságminta alkalmazva — mentés szükséges.');requestAnimationFrame(()=>$('#applyNamedPropertyGroupPreset')?.focus({preventScroll:true}))}}
  });
+ const apply=panel.querySelector('#applyNamedPropertyGroupPreset');apply.dataset.inspectorCommand='responsive.set';apply.dataset.inspectorKeys=JSON.stringify(Object.keys(target.patch).map(key=>'responsive.'+scope.device+'.'+key));
+ return panel;
 }
 let inspectorGroupClipboard=null,inspectorGroupCopyOpen=false,inspectorGroupChoice='typography';
 function resetInspectorGroupClipboard(){inspectorGroupClipboard=null;inspectorGroupCopyOpen=false;inspectorGroupChoice='typography';$('#inspectorGroupCopy')?.remove();$('#inspectorGroupMultiPaste')?.remove()}
 function groupCopyProperties(node){return listProperties({nodeType:node.type}).filter(property=>property.id!=='layout.display'||LAYOUT_TYPES.includes(node.type))}
 function normalizeGroupCopyValue(node,property,value){const normalized=normalizeInspectorValue(property,value);if(!isAllowlistedDesignControlStyle(property.key,normalized,node.type))throw Error('Érvénytelen vizuális beállítás.');return normalized}
+function groupCopyPreviewRows(node,physical,patch){
+ return inspectorGroupPatchPreview(patch,groupCopyProperties(node),property=>{const resolved=resolveResponsiveValue(node.responsive,property.key,physical);return {value:resolved.value!==undefined?resolved.value:node.style?.[property.key],own:hasResponsiveOverride(node.responsive,property.key,physical)}});
+}
 function inspectorGroupSource(node,group,physical){
  const parent=node.parentId?getNode(page(),node.parentId):null;
  return captureInspectorPropertyGroup(group,groupCopyProperties(node),{
@@ -3047,8 +3080,8 @@ function mountInspectorGroupCopy(node){
  const current=()=>state===ownerState&&page()?.id===ownerPage&&page()?.nodes?.[ownerNode]&&state.selection.ids.length===1&&state.selection.primaryId===ownerNode&&state.viewport.device===physical&&canvasAuthorScope(page(),physical).device===scope.device&&containerRuleClipboardScope().owner===fence.owner&&containerRuleClipboardScope().site===fence.site&&!state.persistence.accountChanged;
  const copyPreview=inspectorGroupSource(node,inspectorGroupChoice,physical),pastePreview=inspectorGroupPastePlan(node,physical);
  const clipboardLabel=inspectorGroupClipboard&&fence.owner===inspectorGroupClipboard.owner&&fence.site===inspectorGroupClipboard.site?inspectorGroupClipboard.label:'';
- const rerenderFocus=id=>{const previous=$('#inspectorGroupCopy');if(!previous?.isConnected||!current())return;const next=mountInspectorGroupCopy(page().nodes[ownerNode]);if(!next)return;previous.replaceWith(next);requestAnimationFrame(()=>document.getElementById(id)?.focus({preventScroll:true}))};
- const panel=renderInspectorGroupCopy({options,selected:inspectorGroupChoice,open:inspectorGroupCopyOpen,sourceLabel:label,targetLabel:label,copyCount:copyPreview.entries.length,clipboardLabel,pasteCount:Object.keys(pastePreview.patch).length,skipped:pastePreview.skipped.length,copyDisabled:!fence.owner||state.persistence.accountChanged,pasteDisabled:!pastePreview.valid,
+ const rerenderFocus=id=>{const previous=$('#inspectorGroupCopy');if(!previous?.isConnected||!current())return;captureInspectorGroupDisclosure();const next=mountInspectorGroupCopy(page().nodes[ownerNode]);if(!next)return;previous.replaceWith(next);requestAnimationFrame(()=>document.getElementById(id)?.focus({preventScroll:true}))};
+ const panel=renderInspectorGroupCopy({options,selected:inspectorGroupChoice,open:inspectorGroupCopyOpen,sourceLabel:label,targetLabel:label,copyCount:copyPreview.entries.length,clipboardLabel,pasteCount:Object.keys(pastePreview.patch).length,skipped:pastePreview.skipped.length,previewRows:groupCopyPreviewRows(node,physical,pastePreview.patch),copyDisabled:!fence.owner||state.persistence.accountChanged,pasteDisabled:!pastePreview.valid,
   onOpen:value=>{inspectorGroupCopyOpen=value},onSelect:value=>{if(!current()||!options.some(item=>item.id===value))return;inspectorGroupChoice=value;rerenderFocus('inspectorGroupCopySelect')},
   onCopy:()=>{if(!fence.owner||!current()||!prepareSelectionChange()||!current())return;const snapshot=inspectorGroupSource(page().nodes[ownerNode],inspectorGroupChoice,physical);if(!snapshot.entries.length)return;inspectorGroupClipboard={...fence,snapshot,pageId:ownerPage,nodeId:ownerNode,scope:scope.device,label:options.find(item=>item.id===snapshot.group)?.label+' · '+label+' · '+snapshot.entries.length+' mező'};setStatus('Tulajdonságcsoport másolva. A másolás nem írja át az oldalt.');rerenderFocus('inspectorGroupCopyButton')},
   onPaste:()=>{if(!current()||!prepareSelectionChange()||!current())return;const plan=inspectorGroupPastePlan(page().nodes[ownerNode],physical);if(!plan.valid)return;if(command('responsive.set',{nodeId:ownerNode,device:physical,patch:plan.patch})){setStatus(Object.keys(plan.patch).length+' csoportbeállítás beillesztve'+(plan.skipped.length?' · '+plan.skipped.length+' nem alkalmazható mező':'')+' — mentés szükséges.');requestAnimationFrame(()=>document.getElementById('inspectorGroupPasteButton')?.focus({preventScroll:true}))}}
@@ -3117,7 +3150,7 @@ function renderMultiInspector(nodes){
   const plans=()=>ownerIds.map(nodeId=>{const target=page()?.nodes?.[nodeId];return target?{nodeId,...inspectorGroupPastePlan(target,device)}:{nodeId,valid:false,patch:{},skipped:[]}});
   const initialPlans=plans(),compatible=initialPlans.filter(plan=>plan.valid),skipped=initialPlans.reduce((sum,plan)=>sum+plan.skipped.length,0);
   const help=document.createElement('small');help.textContent=compatible.length+' / '+ownerIds.length+' alkalmazható elem'+(skipped?' · '+skipped+' nem alkalmazható mező':'')+'. Csak akkor illeszthető be, ha minden kijelölt elem kompatibilis.';block.append(help);
-  const apply=document.createElement('button');apply.type='button';apply.id='inspectorGroupPasteMultiple';apply.textContent='Másolt csoport beillesztése a kijelölésre';apply.disabled=locked||compatible.length!==ownerIds.length;
+  const apply=document.createElement('button');apply.type='button';apply.id='inspectorGroupPasteMultiple';apply.dataset.inspectorCommand='responsive.set';apply.textContent='Másolt csoport beillesztése a kijelölésre';apply.disabled=locked||compatible.length!==ownerIds.length;
   apply.onclick=()=>{if(apply.disabled||!ensureContext()||!prepareSelectionChange()||!ensureContext()||groupClip!==inspectorGroupClipboard||canvasAuthorScope(page(),device).device!==groupScope.device||containerRuleClipboardScope().owner!==groupOwner.owner)return;
    const targets=plans();if(targets.some(plan=>!plan.valid))return;
    try{executeBatch(state,targets.map(plan=>({type:'responsive.set',payload:{nodeId:plan.nodeId,device,patch:plan.patch}})),{label:'Másolt tulajdonságcsoport a kijelölésre',atomic:true});queueLocalCrashSnapshot();render();setStatus(targets.length+' elem csoportbeállítása módosult — egyetlen Visszavonás, mentés szükséges.');requestAnimationFrame(()=>$('#inspectorGroupPasteMultiple')?.focus({preventScroll:true}))}catch(error){showError(error)}
@@ -3553,7 +3586,15 @@ function renderBreakpointBatch(nodes){
   return panel;
 }
 
+function captureInspectorGroupDisclosure(){
+ const group=$('#inspectorGroupCopy'),library=$('#inspectorNamedPropertyPresets'),transfer=$('#namedPropertyPresetTransfer'),shortcuts=$('#inspectorPropertyShortcuts');
+ if(group?.isConnected)inspectorGroupCopyOpen=group.open;
+ if(library?.isConnected)namedPropertyPresetOpen=library.open;
+ if(transfer?.isConnected)namedPropertyPresetTransferOpen=transfer.open;
+ if(shortcuts?.isConnected)inspectorShortcutPanelOpen=shortcuts.open;
+}
 function renderInspector(){
+  captureInspectorGroupDisclosure();
   syncInspectorTabSemantics();
   const previousScrollTop=inspector.scrollTop;
   const focused=document.activeElement;

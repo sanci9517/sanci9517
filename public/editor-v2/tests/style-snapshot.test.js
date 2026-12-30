@@ -253,3 +253,31 @@ test('personal property presets are portable, bounded and detach from resources 
  assert.equal(isValidNamedPropertyGroupPresets([{...library[0],sourceNodeId:'secret'}],contract),false);
  assert.equal(isValidNamedPropertyGroupPresets(Array.from({length:NAMED_PROPERTY_GROUP_PRESET_LIMITS.count+1},(_,i)=>({...library[0],id:'property-'+i,label:'N'+i})),contract),false);
 });
+
+import {exportNamedPropertyGroupPresetLibrary,importNamedPropertyGroupPresetLibrary,planNamedPropertyGroupPresetImport,replaceNamedPropertyGroupPreset,NAMED_PROPERTY_GROUP_PRESET_TRANSFER_KIND,NAMED_PROPERTY_GROUP_PRESET_TRANSFER_MAX_BYTES} from '../core/named-property-group-presets.js';
+test('property preset export/import is typed, bounded, additive and uses fresh IDs; replace retains preset identity',()=>{
+ const contract={lookup:getProperty,normalize:normalizeInspectorValue};
+ const snapshot={group:'typography',entries:[{id:'typography.fontSize',key:'fontSize',value:'32px'}]};
+ const saved=createNamedPropertyGroupPreset([],snapshot,'Cím',()=> 'property-first',contract);
+ const envelope=exportNamedPropertyGroupPresetLibrary(saved,contract);
+ assert.equal(JSON.parse(envelope).kind,NAMED_PROPERTY_GROUP_PRESET_TRANSFER_KIND);
+ assert.deepEqual(importNamedPropertyGroupPresetLibrary(envelope,contract),saved);
+ for(const text of ['{}','{',' '.repeat(NAMED_PROPERTY_GROUP_PRESET_TRANSFER_MAX_BYTES+1),JSON.stringify({kind:NAMED_PROPERTY_GROUP_PRESET_TRANSFER_KIND,version:2,items:saved}),JSON.stringify({...JSON.parse(envelope),owner:'secret'}),JSON.stringify({kind:NAMED_PROPERTY_GROUP_PRESET_TRANSFER_KIND,version:1,items:[{...saved[0],entries:[{id:'typography.fontFamily',key:'fontFamily',value:'media:11111111-1111-4111-8111-111111111111'}]}]})])assert.throws(()=>importNamedPropertyGroupPresetLibrary(text,contract));
+ assert.throws(()=>planNamedPropertyGroupPresetImport(saved,saved,()=> 'property-new',contract),/létezik/);
+ const external=[{...saved[0],id:'property-external',label:'Külső'}];
+ const next=planNamedPropertyGroupPresetImport(saved,external,()=> 'property-fresh',contract);
+ assert.deepEqual(next[0],saved[0]);assert.equal(next[1].id,'property-fresh');assert.equal(next[1].label,'Külső');assert.equal(external[0].id,'property-external');
+ const changed=replaceNamedPropertyGroupPreset(next,'property-fresh',{group:'typography',entries:[{id:'typography.fontSize',key:'fontSize',value:'50px'}]},contract);
+ assert.equal(changed[1].id,'property-fresh');assert.equal(changed[1].label,'Külső');assert.equal(changed[1].entries[0].value,'50px');assert.equal(next[1].entries[0].value,'32px');
+ assert.throws(()=>replaceNamedPropertyGroupPreset(next,'property-fresh',{group:'size',entries:[{id:'size.width',key:'width',value:'500px'}]},contract));
+});
+
+import {inspectorGroupPatchPreview} from '../ui/inspector-property-group-copy.js';
+test('property group diff explains inherited equal values, target overrides and missing authored values without guessing CSS',()=>{
+ const rows=inspectorGroupPatchPreview({fontSize:'32px',color:'#123456',backgroundAssetId:'11111111-1111-4111-8111-111111111111',unknown:'bad'},listProperties({nodeType:'heading'}),p=>({
+  fontSize:{value:'32px',own:false},color:{value:'#000000',own:true},backgroundAssetId:{value:undefined,own:false}
+ })[p.key]);
+ assert.equal(rows.length,3);assert.equal(rows[0].effect,'Azonos megjelenés, új saját érték');
+ assert.deepEqual([rows[1].from,rows[1].to,rows[1].origin],['#000000','#123456','Saját érték']);
+ assert.equal(rows[2].from,'Alapértelmezett');assert.equal(rows[2].to,'Médiatár-kép');
+});

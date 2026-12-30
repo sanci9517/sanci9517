@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230131836-643ff500",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T13:18:36.946Z",
+  "finished_at": "2026-12-30T13:30:11.349Z",
+  "wall_seconds": 694,
+  "paused_seconds": 0,
+  "measured_seconds": 694,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Portable property preset export/import/replace, target value preview, disclosure race and stale account transfer fences",
+  "evidence": [
+    "docs/evidence/youfreely-named-property-preset-transfer-2026-12-30.md"
+  ],
+  "checks": "Editor887/887; native34/34; exact focused2/2; F018/18; plan22/22; trace396",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
