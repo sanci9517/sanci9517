@@ -161,3 +161,20 @@ test('named family text slot declarations bind only actual compatible exact mast
  const extra=structuredClone(slots);extra.families[0].slots[0].bindings[0].text='content';assert.equal(isValidComponentFamilySlots(extra),false);
  assert.throws(()=>verifiedComponentFamilySlotBinding(catalog,f.id,source,site,'missing'));
 });
+
+test('dirty variant candidates require explicit slot bindings at pinned and target exact revisions',async()=>{
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../core/component-families.js');
+ const {planComponentFamilySelection,componentFamilySelectionExpectation,matchesComponentFamilySelectionExpectation}=await import('../core/component-family-selection.js');
+ const uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');let seq=40;const opts={makeId:()=>uid(seq++)};
+ let catalog=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy','Közepes']},opts).registry;const f=catalog.families[0],axis=f.axes[0];
+ for(const [id,i] of [[uid(1),0],[uid(2),1],[uid(3),2]])catalog=editComponentFamilyRegistry(catalog,{type:'set-member',familyId:f.id,componentId:id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]},opts).registry;
+ const items=[{id:uid(1),name:'Source current',revision:2,archivedAt:null},{id:uid(2),name:'Target',revision:1,archivedAt:null},{id:uid(3),name:'Unbound',revision:1,archivedAt:null}];
+ const selection={id:'node',instance:{linked:true,libraryId:uid(1),revision:1,canRefresh:false,canMerge:true,locallyModified:true}};
+ const bind=(id,n)=>({componentId:id,masterRevision:1,nodeId:n,nodeType:'heading',field:'text'});
+ const slots={version:1,revision:1,families:[{familyId:f.id,slots:[{id:uid(5),name:'Title',kind:'plain-text',bindings:[bind(uid(1),'old'),bind(uid(2),'new')]}]}]};
+ assert.equal(planComponentFamilySelection(catalog,items,selection).available,false);
+ const plan=planComponentFamilySelection(catalog,items,selection,slots);assert.equal(plan.available,true);assert.equal(plan.slotRevision,1);assert.deepEqual(plan.choices.map(c=>c.componentId),[uid(2)]);
+ const expected=componentFamilySelectionExpectation(plan,uid(2));assert.equal(expected.source.masterRevision,2);assert.equal(expected.source.pinnedRevision,1);
+ assert.equal(matchesComponentFamilySelectionExpectation(expected,catalog,items,selection,slots),true);
+ assert.equal(matchesComponentFamilySelectionExpectation(expected,catalog,items,selection,{...slots,revision:2}),false);
+});

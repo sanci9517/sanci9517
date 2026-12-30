@@ -10,7 +10,7 @@ import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPubl
 import {legacyImageSource,legacyImagePresentation,legacyPlayableSource} from './legacy-media-source.js?v=20261222-res013-font-registry-v2&image-ratio=v1';
 import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {normalizePageInteractions} from './page-interactions.js?v=20261222-res013-font-registry-v2';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v2';
 import {normalizeCardContent} from './card-content.js?v=20261222-res013-font-registry-v2';
 import {collectPageRouteLinks} from './page-reference-usages.js?v=20261222-edt011-creator-public-routes-v1';
 import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';

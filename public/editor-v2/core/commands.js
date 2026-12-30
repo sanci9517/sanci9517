@@ -39,8 +39,8 @@ import {normalizeInspectorValue} from './property-values.js?v=20261222-res013-fo
 import {normalizeOpenGraphMetadata} from './seo-metadata.js?v=20261215-editor-page-seo-v1';
 import {getElementContentProfileMetadata} from './content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261217-clipboard-tenant-fence-v1&authored-breakpoints=v1';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v2';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge,compareLibraryFamilyTextOverrideSwitch,planLibraryFamilyTextOverrideSwitch} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v1';
 import {patchMotionKeyframes,patchPageMotionChain,resolvePageMotionChain} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
 import {planHierarchyPlacement} from './layer-drop.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
@@ -493,6 +493,24 @@ export const commands = Object.freeze(Object.assign(Object.create(null),{
     assertLibraryInstanceReplacementExpectation(comparison,expectedSource);
     const resolved=validateLibraryEntry(entry,draft.document.siteId,authoredRegistryForState(draft));
     replaceLibraryInstance(draft,page,node,resolved);
+  }),
+  'block.switch-library-preserve-text': (state,{nodeId,entry,baseEntry,pairs,confirm=false,expectedSource}={}) => commit(state,{type:'block.switch-library-preserve-text',payload:{nodeId}},draft=>{
+    if(confirm!==true)throw new Error('A szövegmegőrző komponensváltáshoz külön megerősítés szükséges.');
+    const {page,node}=requireNode(draft,nodeId);
+    if(draft.selection.primaryId!==nodeId||draft.selection.ids.length!==1)throw new Error('A kijelölés időközben változott.');
+    const comparison=compareLibraryFamilyTextOverrideSwitch(draft.document,nodeId,entry,baseEntry,pairs);
+    assertLibraryInstanceReplacementExpectation(comparison,expectedSource);
+    const plan=planLibraryFamilyTextOverrideSwitch(draft.document,nodeId,entry,baseEntry,pairs);
+    replaceLibraryInstance(draft,page,node,plan.target,{finalize:false});
+    // Baseline must describe the unmodified target master. Preserve the
+    // declared local text only AFTER the target sourceMap/baseline is written.
+    const ref=page.nodes[nodeId].component;
+    for(const override of plan.overrides){
+      const target=page.nodes[ref.sourceMap[override.targetNodeId]];
+      if(!target||target.type!==override.targetNodeType||target.locked||typeof target.props?.text!=='string')throw new Error('A cél szöveghely nem ellenőrizhető.');
+      target.props.text=override.value;if(override.mirrorContent)target.props.content=override.value;
+    }
+    setSelection(draft,[nodeId],nodeId);bumpRevision(draft.document);
   }),
   'block.detach-library-batch': (state,{nodeIds,confirm=false}={}) => commit(state,{type:'block.detach-library-batch',payload:{nodeIds}},draft=>{
     if(confirm!==true)throw new Error('A csoportos leválasztáshoz megerősítés szükséges.');

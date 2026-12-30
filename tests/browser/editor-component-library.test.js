@@ -11,6 +11,7 @@ import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public
 import {validateLibrarySnapshot,createPortableComponentTransfer,materializePortableComponentTransfer,createComponentCheckpoint,validateComponentCheckpoint,compareComponentCheckpoint} from '../../public/editor-v2/core/component-instances.js?v=20261205-public-parity-v1';
 import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261205-public-parity-v1';
 import {emptyComponentFamilyRegistry,isValidComponentFamilyRegistry,componentFamilyMemberIds} from '../../public/editor-v2/core/component-families.js';
+import {emptyComponentFamilySlots,resolveComponentFamilySlotPairs} from '../../public/editor-v2/core/component-family-slots.js';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 const ownerId='component-library-owner',siteId='component-library-site',pageId='component-library-page';
@@ -36,7 +37,7 @@ test('persistent component library multi-entry management, search, import/export
  let draft=structuredClone(model.document),published=structuredClone(draft),pageRevision=1;
  const entries=new Map(),apiReads=[],libraryWrites=[],pageWrites=[];
  let componentFavoriteRefs=[],componentRecentRefs=[],favoriteRevision=0,recentRevision=0;const shortcutWrites=[];
- let familyRegistry=emptyComponentFamilyRegistry(),familyCheckpointMode=null;const familyWrites=[];
+ let familyRegistry=emptyComponentFamilyRegistry(),slotRegistry=emptyComponentFamilySlots(),familyCheckpointMode=null;const familyWrites=[];
  let revisionConflict=false,restoreConflict=false,historyEnabled=false,batchCheckpointMode=null,usageTarget=null,usageVersionOverride=null;
  const historyRows=new Map();
  const remember=(entry,captureKind)=>{const rows=historyRows.get(entry.id)||[];rows.unshift({...structuredClone(entry),captureKind,recordedAt:entry.updatedAt});historyRows.set(entry.id,rows)};
@@ -57,6 +58,7 @@ test('persistent component library multi-entry management, search, import/export
     const requestId=url.searchParams.get('id'),archived=url.searchParams.get('archived')==='1';apiReads.push({owner:url.searchParams.get('expectedOwnerId'),site:url.searchParams.get('expectedSiteId'),id:requestId,archived});
     if(url.searchParams.get('expectedOwnerId')!==ownerId||url.searchParams.get('expectedSiteId')!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
     if(url.searchParams.get('families')==='1')return ok({siteId,registry:familyRegistry});
+    if(url.searchParams.get('familySlots')==='1')return ok({siteId,catalog:familyRegistry,registry:slotRegistry});
     if(requestId){const entry=entries.get(requestId);if(!entry||Boolean(entry.archivedAt)!==archived)return fail('COMPONENT_NOT_FOUND',404);
      if(url.searchParams.get('usage')==='1'){
       if(Number(url.searchParams.get('expectedRevision'))!==entry.revision)return fail('COMPONENT_REVISION_CONFLICT',409);
@@ -74,7 +76,15 @@ test('persistent component library multi-entry management, search, import/export
        if(familyCheckpointMode==='between-reads'){familyCheckpointMode=null;familyRegistry={...familyRegistry,revision:familyRegistry.revision+1};}
        const family=familyRegistry.families.find(f=>f.id===url.searchParams.get('familyId')),sourceId=url.searchParams.get('familySourceId'),source=entries.get(sourceId),sourceMember=family?.members.find(m=>m.componentId===sourceId),targetMember=family?.members.find(m=>m.componentId===requestId);
        if(familyRegistry.revision!==Number(url.searchParams.get('familyRevision'))||!sourceMember||!targetMember||!source||source.archivedAt!==null||source.revision!==Number(url.searchParams.get('familySourceRevision'))||entry.revision!==Number(url.searchParams.get('familyTargetRevision')))return fail('COMPONENT_FAMILIES_CONFLICT',409);
-       return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(entry,siteId),familySelection:{familyId:family.id,catalogRevision:familyRegistry.revision,source:{componentId:sourceId,masterRevision:source.revision,coordinates:sourceMember.coordinates},target:{componentId:entry.id,masterRevision:entry.revision,coordinates:targetMember.coordinates}}});
+       let familySlotSelection;
+       if(url.searchParams.has('familySlotRevision')){
+        if(slotRegistry.revision!==Number(url.searchParams.get('familySlotRevision')))return fail('COMPONENT_FAMILY_SLOTS_CONFLICT',409);
+        const pin=Number(url.searchParams.get('familyPinnedRevision')),baseEntry=pin===source.revision?source:(historyRows.get(sourceId)||[]).find(e=>e.revision===pin&&e.archivedAt===null);
+        const pairs=baseEntry?resolveComponentFamilySlotPairs(slotRegistry,familyRegistry,family.id,baseEntry,entry,siteId):[];
+        if(!pairs.length)return fail('COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE',409);
+        familySlotSelection={familyId:family.id,catalogRevision:familyRegistry.revision,slotRevision:slotRegistry.revision,pairs,sourceCheckpoint:createComponentCheckpoint(baseEntry,siteId)};
+       }
+       return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(entry,siteId),familySelection:{familyId:family.id,catalogRevision:familyRegistry.revision,source:{componentId:sourceId,masterRevision:source.revision,coordinates:sourceMember.coordinates},target:{componentId:entry.id,masterRevision:entry.revision,coordinates:targetMember.coordinates}},...(familySlotSelection?{familySlotSelection}:{})});
       }
       if(batchCheckpointMode==='dependency'){batchCheckpointMode=null;return fail('COMPONENT_DEPENDENCY_UNAVAILABLE',409)}
       if(batchCheckpointMode==='stale'){batchCheckpointMode=null;const newer={...entry,revision:entry.revision+1};return ok({id:entry.id,revision:newer.revision,checkpoint:createComponentCheckpoint(newer,siteId)})}
@@ -239,6 +249,19 @@ test('persistent component library multi-entry management, search, import/export
  await editor.setViewportSize({width:1366,height:900});await palette();if(!await pickerChoice.isVisible())await loadPicker();await pickerChoice.selectOption(master);await pickerCompare.click();await editor.waitForFunction(()=>!document.querySelector('[data-library-action="switch-alternative"]').disabled);await action('switch-alternative').click();await action('confirm').click();
  await node(variantPinnedId).getByText('Frissített tartalom',{exact:true}).waitFor();assert.equal(pageWrites.length,0);assert.equal(libraryWrites.length,switchWritesBefore);
  await editor.locator('#undo').click();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);await editor.locator('#redo').click();assert.match(await node(variantPinnedId).innerText(),/Frissített tartalom/);await editor.locator('#undo').click();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
+ // C2: family declares exact same-type text fields from independent source
+ // and target snapshots; preserve local text by explicit dirty switch.
+ const bindSlot=id=>{const e=entries.get(id),n=Object.values(e.snapshot.clipboard.nodes).find(n=>n.type==='heading');return {componentId:id,masterRevision:e.revision,nodeId:n.id,nodeType:'heading',field:'text'}};
+ slotRegistry={version:1,revision:1,families:[{familyId:familyRegistry.families[0].id,slots:[{id:crypto.randomUUID(),name:'Saját cím',kind:'plain-text',bindings:[bindSlot(alternative),bindSlot(master)]}]}]};
+ const variantHeading=await node(variantPinnedId).locator('.node[data-public-heading]').getAttribute('data-node-id');
+ await layer(variantHeading);if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();await editor.getByRole('textbox',{name:'Szöveg tartalma',exact:true}).fill('Saját variáns cím');
+ await layer(variantPinnedId);await palette();await loadPicker();await pickerCompare.click();await editor.waitForFunction(()=>!document.querySelector('[data-library-action="switch-alternative"]').disabled).catch(async e=>{throw Error(await picker.innerText()+' | '+await instance.innerText()+' | '+await ui.getByRole('alert').allTextContents()+' | '+e.message)});assert.match(await instance.innerText(),/Megőrzött saját szöveghelyek: Saját cím = Saját variáns cím/);
+ await action('switch-alternative').click();slotRegistry={...slotRegistry,revision:2};await action('confirm').click();await picker.locator('#componentFamilyPickerStatus').filter({hasText:/időközben változott/}).waitFor();assert.equal(await action('switch-alternative').isDisabled(),true);assert.match(await node(variantPinnedId).innerText(),/Saját variáns cím/);
+ await loadPicker();await pickerCompare.click();await editor.waitForFunction(()=>!document.querySelector('[data-library-action="switch-alternative"]').disabled);await action('switch-alternative').click();await action('confirm').click();await editor.waitForFunction(()=>document.querySelector('#componentLibrary')?.getAttribute('aria-busy')==='false');
+ assert.match(await node(variantPinnedId).innerText(),/Saját variáns cím/);assert.match(await instance.innerText(),/Rögzített 2\. verzió.*helyben módosítva/s);
+ await action('open-instance').click();await detail.getByRole('heading',{name:'Közösségi CTA',exact:true}).waitFor();
+ assert.equal(pageWrites.length,0);assert.equal(libraryWrites.length,switchWritesBefore);
+ await editor.locator('#undo').click();assert.match(await node(variantPinnedId).innerText(),/Saját variáns cím/);await editor.locator('#redo').click();assert.match(await node(variantPinnedId).innerText(),/Saját variáns cím/);await editor.locator('#undo').click();await editor.locator('#undo').click();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
  await layer(variantPinnedId);await palette();await openFamilies();await families.locator('[data-family-member-id="'+master+'"]').locator('[data-family-action="open-member"]').click();await detail.getByRole('heading',{name:'Közösségi CTA',exact:true}).waitFor();
  assert.equal(await action('update').isDisabled(),true);assert.equal(await action('switch-alternative').isDisabled(),true,'comparison required before switching');
  await action('compare-alternative').click();assert.match(await instance.innerText(),/másik komponens: Közösségi CTA \(2\. verzió\)/);assert.match(await instance.innerText(),/Tartalom: módosult/);
@@ -289,7 +312,7 @@ test('persistent component library multi-entry management, search, import/export
  await layer(first.id);await palette();if(await detail.isHidden())await choose(master);await action('replace').click();await action('confirm').click();await waitRevision(7);
  const pinnedHeading=await node(pinnedId).locator('.node[data-content-type="heading"]').first().getAttribute('data-node-id');
  await layer(pinnedHeading);if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();await editor.getByRole('textbox',{name:'Szöveg tartalma',exact:true}).fill('Helyben átírt szöveg');
- await layer(pinnedId);await palette();if(await detail.isHidden())await action('open-instance').click();await action('compare').click();await editor.waitForFunction(()=>document.querySelector('#componentLibrary')?.getAttribute('aria-busy')==='false');assert.match(await instance.innerText(),/helyben módosítva/i);assert.equal(await action('update').isDisabled(),true,'refresh cannot discard local edits');assert.equal(await action('family-picker-load').isDisabled(),true,'family switch cannot overwrite local edits');
+ await layer(pinnedId);await palette();if(await detail.isHidden())await action('open-instance').click();await action('compare').click();await editor.waitForFunction(()=>document.querySelector('#componentLibrary')?.getAttribute('aria-busy')==='false');assert.match(await instance.innerText(),/helyben módosítva/i);assert.equal(await action('update').isDisabled(),true,'refresh cannot discard local edits');assert.equal(await action('switch-alternative').isDisabled(),true,'ordinary switch cannot overwrite local edits');
  await choose(alternative);await action('compare-alternative').click();assert.equal(await action('switch-alternative').isDisabled(),true,'switch cannot discard local edits');assert.match(await instance.innerText(),/helyi módosítás/);
  await action('detach').click();await action('confirm').click();assert.equal(await instance.isHidden(),true);assert.match(await node(pinnedId).innerText(),/Helyben átírt szöveg/);await editor.locator('#undo').click();assert.match(await instance.innerText(),/Rögzített 2\. verzió/);await editor.locator('#redo').click();assert.equal(await instance.isHidden(),true);
  // Name collision handling uses optimistic revision, refreshes the newer master

@@ -760,3 +760,44 @@ test('managed layout recipes are reusable in the persistent library without admi
  const entry=libraryEntry(snapshot),target=stateAtSite(),instanceId=linked(target,entry);
  assert.ok(below(activePage(target),instanceId).some(n=>n.metadata.layoutPresetId==='cards'&&n.responsive.mobile.gridTemplateColumns==='1fr'));
 });
+
+test('declared text-slot variant switch preserves only exact mapped local text and target baseline in one undo/redo',async()=>{
+ const {compareLibraryFamilyTextOverrideSwitch,planLibraryFamilyTextOverrideSwitch}=await import('../core/component-instances.js');
+ const make=(heading,other)=>{
+  const s=stateAtSite();command(s,'element.add',{type:'container',parentId:activePage(s).rootId});const root=s.selection.primaryId;
+  command(s,'element.add',{type:'heading',parentId:root,authored:true,props:{text:heading,level:2}});
+  command(s,'element.add',{type:'text',parentId:root,authored:true,props:{text:other}});
+  return libraryEntry(captureEditorBlock(s.document,root));
+ };
+ const base=make('Kicsi alap','Forrás másik'),target=make('Nagy alap','Cél új másik'),state=stateAtSite();
+ const a=Object.values(base.snapshot.clipboard.nodes).find(n=>n.type==='heading'),b=Object.values(target.snapshot.clipboard.nodes).find(n=>n.type==='heading');assert.notEqual(a.id,b.id);
+ const pair={slotId:crypto.randomUUID(),name:'Fő cím',kind:'plain-text',source:{componentId:base.id,masterRevision:base.revision,nodeId:a.id,nodeType:'heading',field:'text'},target:{componentId:target.id,masterRevision:target.revision,nodeId:b.id,nodeType:'heading',field:'text'}};
+ const own=linked(state,base),other=linked(state,base),ref=activePage(state).nodes[own].component;
+ const beforeOther=structuredClone(below(activePage(state),other));
+ command(state,'element.content.set',{nodeId:ref.sourceMap[a.id],content:'Saját cím'});
+ command(state,'selection.set',{ids:[own],primaryId:own});
+ assert.equal(compareLibraryInstanceAlternative(state.document,own,target).canSwitch,false);
+ const comparison=compareLibraryFamilyTextOverrideSwitch(state.document,own,target,base,[pair]);assert.equal(comparison.canSwitch,true);assert.equal(comparison.preservedTextSlots[0].value,'Saját cím');
+ const before=structuredClone(state.document),count=state.history.past.length,payload={nodeId:own,entry:target,baseEntry:base,pairs:[pair],confirm:true,expectedSource:comparison.expectation};
+ unchanged(state,()=>command(state,'block.switch-library-preserve-text',{...payload,confirm:false}),/megerősítés/);
+ unchanged(state,()=>command(state,'block.switch-library-preserve-text',{...payload,pairs:[{...pair,target:{...pair.target,nodeId:'missing'}}]}),/kompatibilis|egyezik/);
+ unchanged(state,()=>command(state,'block.switch-library-preserve-text',{...payload,expectedSource:{...comparison.expectation,targetRevision:9}}),/változott/);
+ command(state,'block.switch-library-preserve-text',payload);
+ assert.equal(state.history.past.length,count+1);const page=activePage(state),switched=page.nodes[own];
+ assert.equal(switched.component.libraryId,target.id);assert.equal(page.nodes[switched.component.sourceMap[b.id]].props.text,'Saját cím');assert.equal(page.nodes[switched.component.sourceMap[b.id]].props.content,'Saját cím');
+ assert.equal(below(page,own).find(n=>n.type==='text').props.text,'Cél új másik');assert.deepEqual(below(page,other),beforeOther);
+ assert.equal(getLibraryInstanceState(state.document,own).locallyModified,true);
+ assert.notEqual(libraryInstanceFingerprint(page,own),switched.component.baseline,'baseline describes the target before local override');
+ assert.equal(target.snapshot.clipboard.nodes[b.id].props.text,'Nagy alap');
+ const after=structuredClone(state.document);command(state,'history.undo');assert.deepEqual(state.document,before);command(state,'history.redo');assert.deepEqual(state.document,after);
+ command(state,'history.undo');
+ const localHeading=activePage(state).nodes[activePage(state).nodes[own].component.sourceMap[a.id]];
+ command(state,'element.update',{nodeId:localHeading.id,patch:{props:{...localHeading.props,content:'Független tükörmező'}}});
+ command(state,'selection.set',{ids:[own],primaryId:own});
+ unchanged(state,()=>planLibraryFamilyTextOverrideSwitch(state.document,own,target,base,[pair]),/tükörmező/);
+ command(state,'history.undo');
+ const unbound=below(activePage(state),own).find(n=>n.type==='text');
+ command(state,'content.properties.set',{nodeId:unbound.id,patch:{text:'Másik helyi változás'}});
+ command(state,'selection.set',{ids:[own],primaryId:own});
+ unchanged(state,()=>planLibraryFamilyTextOverrideSwitch(state.document,own,target,base,[pair]),/nem kijelölt|szerkezeti/);
+});

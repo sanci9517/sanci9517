@@ -2,7 +2,7 @@ import {error,ok} from './response';
 import type {Env} from '../types/env';
 import type {EditorLibrarySessionFence} from './auth/editor-library-session-fence';
 import {emptyComponentFamilyRegistry,isValidComponentFamilyRegistry,type ComponentFamilyRegistry} from '../../public/editor-v2/core/component-families.js';
-import {emptyComponentFamilySlots,isValidComponentFamilySlots,componentFamilySlotBindingOptions,FAMILY_SLOT_LIMITS,type ComponentFamilySlots,type FamilySlotBinding} from '../../public/editor-v2/core/component-family-slots.js';
+import {emptyComponentFamilySlots,isValidComponentFamilySlots,componentFamilySlotBindingOptions,resolveComponentFamilySlotPairs,FAMILY_SLOT_LIMITS,type ComponentFamilySlots,type FamilySlotBinding} from '../../public/editor-v2/core/component-family-slots.js';
 const FAMILY='$.editorComponentFamilies',SLOTS='$.editorComponentFamilySlots';
 const unavailable=()=>error('COMPONENT_FAMILY_SLOTS_UNAVAILABLE',503,'A webhely szöveghely-katalógusa nem érhető el.');
 const conflict=()=>error('COMPONENT_FAMILY_SLOTS_CONFLICT',409,'A család, szöveghely vagy mesterverzió időközben változott. Frissítsd a katalógust.');
@@ -75,4 +75,23 @@ export async function saveComponentFamilySlots(env:Env,siteId:string,userId:stri
  const [result]=await env.DB.batch([mutation,audit]);const postDenied=await fence.denial();if(postDenied)return postDenied;
  if(Number(result?.meta?.changes||0)!==1)return conflict();
  return privateOk({siteId,catalog:previous.catalog,registry:candidate});
+}
+
+
+/** Read-only C2 admission. The route combines this slot-manifest fence with
+ * the independently verified active family, source checkpoint and target
+ * dependency fence in its final exact target SELECT. */
+export async function componentFamilySlotCheckpointFence(env:Env,siteId:string,fence:EditorLibrarySessionFence,expected:{
+ familyId:string;catalogRevision:number;slotRevision:number;
+ source:{id:string;name:string;revision:number;archivedAt:null;snapshot:unknown};
+ target:{id:string;name:string;revision:number;archivedAt:null;snapshot:unknown}
+}){
+ const result=await load(env,siteId,fence);if(result instanceof Response)return result;
+ if(!result.familyRaw||!result.slotRaw||result.catalog.revision!==expected.catalogRevision||result.registry.revision!==expected.slotRevision)return conflict();
+ let pairs:ReturnType<typeof resolveComponentFamilySlotPairs>;
+ try{pairs=resolveComponentFamilySlotPairs(result.registry,result.catalog,expected.familyId,expected.source,expected.target,siteId);}catch{return missing();}
+ if(!pairs.length)return missing();
+ return {sql:` AND EXISTS(SELECT 1 FROM site_scoped_settings ss WHERE ss.site_id=? AND ss.key='site' AND json_extract(ss.value_json,'${FAMILY}') IS ? AND json_extract(ss.value_json,'${SLOTS}') IS ?)`,
+  args:[siteId,result.familyRaw,result.slotRaw],
+  receipt:{familyId:expected.familyId,catalogRevision:expected.catalogRevision,slotRevision:result.registry.revision,pairs}};
 }

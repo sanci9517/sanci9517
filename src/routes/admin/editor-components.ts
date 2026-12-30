@@ -1,7 +1,7 @@
 import {AUTHORED_BREAKPOINTS_READY,authoredBreakpointReadReady} from '../../core/authored-breakpoint-security.ts';
 import { error, ok } from "../../core/response";
 import {readComponentFamilies,saveComponentFamilies,componentFamilyCheckpointFence} from "../../core/component-families";
-import {readComponentFamilySlots,saveComponentFamilySlots} from "../../core/component-family-slots";
+import {readComponentFamilySlots,saveComponentFamilySlots,componentFamilySlotCheckpointFence} from "../../core/component-family-slots";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { collectPublicationAssetIds, hasAbsoluteMediaLibraryUrl, validatePublicationAssets } from "../../core/editor-publication";
@@ -362,7 +362,8 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
       const queryKeys = [...url.searchParams.keys()];
       const familyQueryKeys=["familyId","familyRevision","familySourceId","familySourceRevision","familyTargetRevision"];
-      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history", "sourceRevision", "expectedRevision", "usage", "usageAfter", "usageAfterRevision", "portable", "families", "familySlots", ...familyQueryKeys].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
+      const slotQueryKeys=["familySlotRevision","familyPinnedRevision"];
+      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history", "sourceRevision", "expectedRevision", "usage", "usageAfter", "usageAfterRevision", "portable", "families", "familySlots", ...familyQueryKeys, ...slotQueryKeys].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
       if (!await componentSchemaReady(env)) return unavailable();
@@ -387,6 +388,8 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       if(familyRequested&&(checkpoint!=="1"||id===null||archived||historical||history!==null||usage!==null||portable!==null||
         !familyId||!COMPONENT_ID.test(familyId)||!familySourceId||!COMPONENT_ID.test(familySourceId)||familySourceId===id||
         !validRevision(familyRevision)||!validRevision(familySourceRevision)||!validRevision(familyTargetRevision)))return error("INVALID_COMPONENT_QUERY",400);
+      const slotRequested=slotQueryKeys.some(key=>url.searchParams.has(key)),familySlotRevision=url.searchParams.get("familySlotRevision"),familyPinnedRevision=url.searchParams.get("familyPinnedRevision");
+      if(slotRequested&&(!familyRequested||!validRevision(familySlotRevision)||!validRevision(familyPinnedRevision)||Number(familyPinnedRevision)>Number(familySourceRevision)))return error("INVALID_COMPONENT_QUERY",400);
       if (id !== null) {
         if (!COMPONENT_ID.test(id)) return error("INVALID_COMPONENT_ID", 400);
         const row = await componentRow(env, siteId, id, fence, archived);
@@ -453,16 +456,48 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
           // independent dependency result.
           const familyGate=familyRequested?await componentFamilyCheckpointFence(env,siteId,fence,{familyId:familyId!,catalogRevision:Number(familyRevision),sourceId:familySourceId!,sourceRevision:Number(familySourceRevision),targetId:id,targetRevision:Number(familyTargetRevision)}):null;
           if(familyGate instanceof Response)return familyGate;
-          const allDeps=familyGate?{sql:deps.sql+familyGate.sql,args:[...deps.args,...familyGate.args]}:deps;
+          let allDeps=familyGate?{sql:deps.sql+familyGate.sql,args:[...deps.args,...familyGate.args]}:deps;
+          let familySlotSelection:unknown=null;
+          if(slotRequested){
+            // Exact current source remains active in the selected family; the
+            // actual base may be the current revision or a retained immutable
+            // historical checkpoint. Do not recover any missing pin by guess.
+            const sourceId=familySourceId!,sourceRevision=Number(familySourceRevision),pinnedRevision=Number(familyPinnedRevision);
+            const currentSource=await componentRow(env,siteId,sourceId,fence,false),sourceDenied=await fence.denial();if(sourceDenied)return sourceDenied;
+            if(!currentSource||currentSource.revision!==sourceRevision)return conflict();
+            let baseRow:ComponentRow|HistoryRow=currentSource;
+            let sourceSql=` AND EXISTS(SELECT 1 FROM editor_components source_exact WHERE source_exact.site_id=? AND source_exact.id=? AND source_exact.revision=? AND source_exact.archived_at IS NULL AND source_exact.name=? AND source_exact.component_json=?)`;
+            const sourceArgs:(string|number)[]=[siteId,sourceId,sourceRevision,currentSource.name,currentSource.componentJson];
+            if(pinnedRevision!==sourceRevision){
+              if(historyState!=='ready')return historyUnavailable();
+              const historyItems=await listComponentHistory(env,siteId,currentSource,fence);if(historyItems instanceof Response)return historyItems;
+              if(!historyItems.some(item=>item.revision===pinnedRevision&&item.archivedAt===null))return historyNotFound();
+              const recorded=await historyRow(env,siteId,sourceId,pinnedRevision,fence),historyAuth=await fence.denial();if(historyAuth)return historyAuth;
+              if(!recorded||recorded.archivedAt!==null||!validHistoryMetadata(recorded))return historyNotFound();baseRow=recorded;
+              sourceSql+=historyWriteGuard(historyState)+` AND EXISTS(SELECT 1 FROM editor_component_revisions pinned_exact WHERE pinned_exact.site_id=? AND pinned_exact.component_id=? AND pinned_exact.revision=? AND pinned_exact.name=? AND pinned_exact.snapshot_json=? AND pinned_exact.archived_at IS NULL AND pinned_exact.updated_at=? AND pinned_exact.capture_kind=? AND pinned_exact.recorded_at=?)`;
+              sourceArgs.push(siteId,sourceId,pinnedRevision,recorded.name,recorded.componentJson,recorded.updatedAt,recorded.captureKind,recorded.recordedAt);
+            }
+            const baseSnapshot=storedSnapshot(baseRow,siteId,false);if(baseSnapshot instanceof Response)return baseSnapshot;
+            if(baseRow!==currentSource&&baseSnapshot.version===2&&!await authoredHistoryReady(env))return historyUnavailable();
+            let basePoint:ComponentCheckpoint;try{basePoint=createComponentCheckpoint({id:sourceId,revision:pinnedRevision,snapshot:baseSnapshot},siteId,AUTHORED_BREAKPOINTS_READY);}catch{return invalidCheckpoint();}
+            const sourceDeps=await checkpointDependencies(request,env,siteId,basePoint.snapshot);const finalSourceDenied=await fence.denial();if(finalSourceDenied)return finalSourceDenied;
+            if(sourceDeps instanceof Response)return sourceDeps;
+            const slotsGate=await componentFamilySlotCheckpointFence(env,siteId,fence,{familyId:familyId!,catalogRevision:Number(familyRevision),slotRevision:Number(familySlotRevision),
+              source:{id:sourceId,name:baseRow.name,revision:pinnedRevision,archivedAt:null,snapshot:basePoint.snapshot},target:{id,name:row.name,revision:row.revision,archivedAt:null,snapshot:point.snapshot}});
+            if(slotsGate instanceof Response)return slotsGate;
+            allDeps={sql:allDeps.sql+sourceSql+sourceDeps.sql+slotsGate.sql,args:[...allDeps.args,...sourceArgs,...sourceDeps.args,...slotsGate.args]};
+            familySlotSelection={...slotsGate.receipt,sourceCheckpoint:basePoint};
+          }
           const latest=await componentRow(env,siteId,id,fence,archived,allDeps);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
           if(!latest){
             const current=await componentRow(env,siteId,id,fence,archived);const currentDenied=await fence.denial();if(currentDenied)return currentDenied;
             if(!current)return notFound();if(current.revision!==row.revision||current.componentJson!==row.componentJson)return conflict();
+            if(slotRequested)return error("COMPONENT_FAMILY_SLOTS_CONFLICT",409,"A szöveghely, a család, a pinned vagy aktív mester időközben változott. Hasonlítsd össze újra.");
             if(familyGate)return error("COMPONENT_FAMILIES_CONFLICT",409,"A család, az aktív mester vagy a függőség időközben változott. Hasonlítsd össze újra.");
             return invalidDependency();
           }
           if(latest.revision!==row.revision||latest.componentJson!==row.componentJson)return conflict();
-          if(familyGate)return ok({id,revision:row.revision,checkpoint:point,familySelection:familyGate.receipt});
+          if(familyGate)return ok({id,revision:row.revision,checkpoint:point,familySelection:familyGate.receipt,...(familySlotSelection?{familySlotSelection}:{})});
           return ok({id,revision:row.revision,checkpoint:point});
         }
         return ok({ ...metadata(row), snapshot, ...historyAvailability(historyState) });
@@ -642,7 +677,18 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         .bind(snapshot.name, JSON.stringify(snapshot), updatedAt, revision, id, siteId, expectedRevision, ...fence.args),
       auditAfterChange(env, grant.user.id, action, id, siteId, revision)
     ]);
-    if (Number(result[0]?.meta?.changes || 0) !== 1) return (await fence.denial()) ?? (await historyFenceFailure(env,historyState)) ?? conflict();
+    const changes=Number(result[0]?.meta?.changes || 0);
+    if(changes!==1){
+      // D1 may count automatic history trigger writes as auxiliary changes.
+      // Like create, acknowledge only an exact scoped persisted update.
+      if(changes>1){
+        const persisted=await componentRow(env,siteId,id,fence);const denied=await fence.denial();if(denied)return denied;
+        const historyFailure=await historyFenceFailure(env,historyState);if(historyFailure)return historyFailure;
+        if(persisted&&persisted.revision===revision&&persisted.name===snapshot.name&&persisted.updatedAt===updatedAt&&persisted.componentJson===JSON.stringify(snapshot))
+          return ok({id,name:snapshot.name,revision,updatedAt,archivedAt:null,snapshot,...historyAvailability(historyState)});
+      }
+      return (await fence.denial()) ?? (await historyFenceFailure(env,historyState)) ?? conflict();
+    }
     return ok({ id, name: snapshot.name, revision, updatedAt, archivedAt: null, snapshot, ...historyAvailability(historyState) });
   } catch (cause) {
     if(String(cause).includes('COMPONENT_HISTORY_LIMIT'))return historyLimit();

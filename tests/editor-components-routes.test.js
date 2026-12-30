@@ -1039,3 +1039,51 @@ test('named family text slot registry is separate, shared, revision-fenced and v
  assert.equal(db.prepare("SELECT count(*) n FROM audit_log WHERE action='editor-component.family-slots.save'").get().n,3);
  const {publicSiteSettingsRoute}=await import('../src/routes/public/site-settings.ts');const pub=await publicSiteSettingsRoute(env,'site-a','A');assert.deepEqual(await pub.json(),{siteName:'A',tagline:'Original'});
 });
+
+test('slot-preserving family checkpoint returns exact current or retained pinned base and same-type slot pairs; final SQL fences both catalogs and sources',async t=>{
+ const {db,binding,request}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const first=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Small'})}})),second=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Large'})}}));
+ const axis={id:uid(2),label:'Size',values:[{id:uid(3),label:'Small'},{id:uid(4),label:'Large'}]},family={id:uid(1),name:'CTA',axes:[axis],members:[{componentId:first.id,coordinates:[{axisId:axis.id,valueId:uid(3)}]},{componentId:second.id,coordinates:[{axisId:axis.id,valueId:uid(4)}]}]};
+ assert.equal((await request({body:{action:'family-registry-save',families:[family],expectedRevision:0}})).status,200);
+ const bind=e=>({componentId:e.id,masterRevision:e.revision,nodeId:e.snapshot.clipboard.rootIds[0],nodeType:'text',field:'text'});
+ const named={familyId:family.id,slots:[{id:uid(5),name:'Own title',kind:'plain-text',bindings:[bind(first),bind(second)]}]};
+ assert.equal((await request({body:{action:'family-slots-save',families:[named],expectedRevision:0,expectedFamilyRevision:1}})).status,200);
+ const query={id:second.id,checkpoint:1,familyId:family.id,familyRevision:1,familySourceId:first.id,familySourceRevision:1,familyTargetRevision:1,familySlotRevision:1,familyPinnedRevision:1};
+ const counts=()=>db.prepare('SELECT (SELECT COUNT(*) FROM editor_components) AS masters,(SELECT COUNT(*) FROM editor_component_revisions) AS revisions,(SELECT COUNT(*) FROM audit_log) AS audit').get();
+ const before=counts(),current=await data(await request({query}));
+ assert.equal(current.familySlotSelection.sourceCheckpoint.componentId,first.id);assert.equal(current.familySlotSelection.sourceCheckpoint.sourceRevision,1);assert.deepEqual(current.familySlotSelection.sourceCheckpoint.snapshot,first.snapshot);
+ assert.deepEqual(current.familySlotSelection.pairs,[{slotId:uid(5),name:'Own title',kind:'plain-text',source:bind(first),target:bind(second)}]);assert.deepEqual(counts(),before);
+ await rejects(await request({query:{...query,familyPinnedRevision:null}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await request({query:{...query,familyPinnedRevision:2}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await request({query:{...query,familySlotRevision:2}}),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');
+ await rejects(await request({siteId:'site-a',user:'bob',query}),403,'SITE_ACCESS_DENIED');
+ // The source is still active, but the explicit slot is bound to the pinned
+ // immutable revision. The current master and retained snapshot differ.
+ const newer=await data(await request({body:{action:'rename',id:first.id,expectedRevision:1,name:'Small current'}}));
+ assert.equal(newer.revision,2);
+ const historicalQuery={...query,familySourceRevision:2},historic=await data(await request({query:historicalQuery}));
+ assert.deepEqual(historic.familySlotSelection.sourceCheckpoint.snapshot,first.snapshot);
+ assert.equal(historic.familySlotSelection.sourceCheckpoint.sourceRevision,1);assert.deepEqual(historic.familySlotSelection.pairs,current.familySlotSelection.pairs);
+ await rejects(await request({query:{...historicalQuery,familyPinnedRevision:2}}),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ // The slot read happens after historical source checkpoint validation;
+ // mutate the raw child at this boundary, then final target SELECT rejects.
+ binding.afterRead=sql=>{if(sql.includes('slotType')&&sql.includes('editorComponentFamilySlots')){binding.afterRead=null;db.prepare("UPDATE site_scoped_settings SET value_json=json_set(value_json,'$.editorComponentFamilySlots.revision',2) WHERE site_id='site-a'").run();}};
+ await rejects(await request({query:historicalQuery}),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');
+ const q2={...historicalQuery,familySlotRevision:2};assert.equal((await request({query:q2})).status,200);
+ binding.afterRead=sql=>{if(sql.includes('slotType')&&sql.includes('editorComponentFamilySlots')){binding.afterRead=null;db.prepare("UPDATE editor_components SET archived_at=CURRENT_TIMESTAMP,revision=revision+1 WHERE id=?").run(first.id);}};
+ await rejects(await request({query:q2}),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');
+ const generic=await data(await request({query:{id:second.id,checkpoint:1}}));assert.equal(generic.familySlotSelection,undefined);
+});
+
+test('rename and update acknowledge only exact persisted active revision when D1 counts history trigger writes',async t=>{
+ const {db,binding,request}=await fixture(t,{historyStage:'marked'});
+ const original=binding.batch.bind(binding);binding.batch=async statements=>{const result=await original(statements);if(result[0]?.meta?.changes===1)result[0].meta.changes=2;return result};
+ const first=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Before'})}}));
+ const renamed=await data(await request({body:{action:'rename',id:first.id,expectedRevision:1,name:'Renamed'}}));assert.equal(renamed.revision,2);
+ const updated=await data(await request({body:{action:'update',id:first.id,expectedRevision:2,snapshot:snapshot('site-a',{name:'Updated'})}}));assert.equal(updated.revision,3);
+ assert.equal(db.prepare('SELECT revision FROM editor_components WHERE id=?').get(first.id).revision,3);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM editor_component_revisions WHERE component_id=?').get(first.id).n,3);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_log WHERE entity_id=? AND action IN ('editor-component.rename','editor-component.update')").get(first.id).n,2);
+ await rejects(await request({body:{action:'rename',id:first.id,expectedRevision:1,name:'Stale'}}),409,'COMPONENT_REVISION_CONFLICT');
+});
