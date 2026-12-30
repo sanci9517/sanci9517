@@ -10,14 +10,14 @@
 
 **2026-12-29 EDT-042:** retry; vector budget 4/4 Chromium+Firefox; Worker `0c25f1ed` 100%. Manual acceptance OPEN. [Retry](evidence/editor-d06-vector-renderer-retry-2026-12-29.md); [budget](evidence/editor-d06-vector-renderer-budget-2026-12-29.md).
 
-**2026-12-30 D-06:** breakpoint guard PASS; EDT-041 race browser/route PASS; CI 6/6, Worker 100% PASS. [EDT-041](evidence/editor-d06-edt041-create-owner-fence-2026-12-30.md); [breakpoint](evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md). OPEN.
+**2026-12-30 D-06:** EDT-041/breakpoint PASS; EDT-024/025 responsive/reset/focus 6/6. Exact CI 5/6; sticky title selector fixed locally 1/1, test-CI pending. [responsive](evidence/youfreely-editor-layout-preset-responsive-preview-2026-12-30.md); [test](evidence/editor-d06-responsive-reset-test-selector-2026-12-30.md). OPEN.
 
 **2026-12-26 — Revisions:** browser 1/1, CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md).
 
 **2026-12-26 — Rive:** exact CI/deploy PASS; kézi próba halasztva. [Evidence](evidence/editor-d06-rive-runtime-2026-12-26.md). D-06 OPEN.
 **2026-12-27 — 38.9 X-ray vászonhatár:** belső overflow és vászonkeret-kilógás külön jelölése, teljes Editor 864/864; Worker source smoke és élő bájtegyezés PASS. [Evidence](evidence/editor-d06-canvas-boundary-diagnostics-2026-12-27.md). EDT-025, D-06 és Visual Editor OPEN.
 **2026-12-25 — RES-013 WOFF2:** desktop + két-Creator kiadás 6/6 CI, 100% Worker; széles Creator recheck 1/1. Tiltott font bináris lekérés nélkül fallback, valós tesztek PASS; új kiadás függő. [Evidence](evidence/editor-d06-res013-authorized-font-fallback-2026-12-25.md). D-06 OPEN.
-**12/24 kézi lista:** a tulajdonos minden sort PASS-nak jelentett; a lista korábbi source-verziót nevez meg, Aszi éles adminbelépése UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
+**12/24 kézi lista:** owner PASS-jelzés korábbi source-on; Aszi belépés UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
 **2026-12-24 — EDT-006 mobile hardware Escape:** 390 px és 320 px mobil nézetben a nyitott rétegdokk bezárása után a Canvas-fókusz Escape-re törli a kijelölést; érintős hosszan nyomásnál Escape az eredeti kijelölést állítja vissza. Browser 2/2 + 1/1 PASS. Teszt és crosswalk frissítés; runtime/deploy nem változott. [Evidence](evidence/editor-d06-mobile-selection-escape-2026-12-24.json). D-06 OPEN.
 **2026-12-25 — EDT-006/008/009/010:** keyboard 6/6, group 12/12, 320/683 px reflow PASS; 200% zoom nem igazolt. [Bizonyíték](evidence/editor-d06-zoom-equivalent-reflow-2026-12-25.json). D-06 OPEN.
 **2026-12-25 — EDT-036:** 320 px látható shell Rétegek/Inspector oda-vissza, fókusz/kijelölés/mentetlen állapot megmarad. Chromium1/1, terv22/22, trace396 PASS; csak teszt/evidence, Worker változatlan. [Evidence](evidence/editor-d06-mobile-panel-switch-2026-12-25.json). EDT-036, D-06 OPEN / NOT CERTIFIED.
