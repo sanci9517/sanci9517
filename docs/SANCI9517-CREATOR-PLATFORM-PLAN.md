@@ -10,7 +10,7 @@
 
 **2026-12-29 EDT-042:** retry; vector budget 4/4 Chromium+Firefox; Worker `0c25f1ed` 100%. Manual acceptance OPEN. [Retry](evidence/editor-d06-vector-renderer-retry-2026-12-29.md); [budget](evidence/editor-d06-vector-renderer-budget-2026-12-29.md).
 
-**2026-12-30 D-06:** breakpoint guard PASS; EDT-041 owner-bound create race browser/route PASS; CI/release pending. [EDT-041](evidence/editor-d06-edt041-create-owner-fence-2026-12-30.md); [breakpoint](evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md). OPEN.
+**2026-12-30 D-06:** breakpoint guard PASS; EDT-041 race browser/route PASS; CI 6/6, Worker 100% PASS. [EDT-041](evidence/editor-d06-edt041-create-owner-fence-2026-12-30.md); [breakpoint](evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md). OPEN.
 
 **2026-12-26 — Revisions:** browser 1/1, CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md).
 
