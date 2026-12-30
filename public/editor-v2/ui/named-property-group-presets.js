@@ -38,3 +38,24 @@ export function renderNamedPropertyGroupPresets({items,selected,open=false,name=
  const receipt=document.createElement('small');receipt.id='namedPropertyGroupPresetStatus';receipt.setAttribute('role','status');receipt.textContent=status||(ready?'A könyvtár a fiókodhoz tartozik.':'A személyes mintakönyvtár nem érhető el.');section.append(receipt);
  return section;
 }
+
+// Named presets in the shared Inspector: one explicit batch, with counts and
+// no implicit changes to the personal preset library.
+export function renderNamedPropertyPresetMultiApply({items,selected,open=false,ready=false,busy=false,targetLabel='',targets=[],onOpen,onSelect,onApply}){
+ const section=document.createElement('details');section.id='inspectorNamedPropertyMultiApply';section.className='inspector-named-property-presets inspector-group-copy';section.open=open;
+ const summary=document.createElement('summary');summary.textContent='Saját tulajdonságminta a kijelölésre';section.append(summary);section.ontoggle=()=>{if(section.isConnected)onOpen(section.open)};
+ const description=document.createElement('small');description.textContent='A személyes minta csak a cél szerkesztett töréspontjára ír. Minden kijelölt elemnek alkalmazhatónak kell lennie; egyetlen Visszavonás állítja vissza.';section.append(description);
+ const label=document.createElement('label');label.htmlFor='propertyPresetMultiSelect';label.textContent='Mentett hordozható minta';
+ const select=document.createElement('select');select.id='propertyPresetMultiSelect';select.disabled=!ready||busy||!items.length;
+ if(!items.length){const empty=document.createElement('option');empty.value='';empty.textContent='Nincs saját minta';select.append(empty)}
+ for(const item of items){const option=document.createElement('option');option.value=item.id;option.textContent=item.label+' · '+item.entries.length+' mező';select.append(option)}
+ select.value=selected;select.onchange=()=>onSelect(select.value);section.append(label,select);
+ const valid=targets.filter(t=>t.valid),count=valid.reduce((sum,t)=>sum+t.rows.length,0),skipped=targets.reduce((sum,t)=>sum+t.skipped,0),status=document.createElement('small');status.id='namedPropertyPresetMultiStatus';status.setAttribute('role','status');status.textContent=targetLabel+' · '+valid.length+'/'+targets.length+' alkalmazható elem · '+count+' mező'+(skipped?' · '+skipped+' nem kompatibilis':'');section.append(status);
+ const preview=document.createElement('details');preview.id='namedPropertyPresetMultiPreview';preview.className='property-group-patch-preview';
+ const previewSummary=document.createElement('summary');previewSummary.textContent='Kijelölt elemek előnézete ('+targets.length+')';preview.append(previewSummary);
+ for(const target of targets.slice(0,8)){const row=document.createElement('section'),title=document.createElement('strong');title.textContent=target.label+' · '+(target.valid?target.rows.length+' mező':'Nem alkalmazható');row.append(title);if(target.rows.length){const list=renderPropertyGroupPatchPreview(target.rows,'namedPropertyPresetMultiNode-'+target.index);if(list)row.append(list)}preview.append(row)}
+ if(targets.length>8){const rest=document.createElement('small');rest.textContent=(targets.length-8)+' további elem, a fenti teljes darabszám tartalmazza őket.';preview.append(rest)}
+ section.append(preview);
+ const apply=document.createElement('button');apply.type='button';apply.id='applyNamedPropertyPresetMultiple';apply.textContent='Saját minta alkalmazása ('+count+' mező)';apply.disabled=!ready||busy||!selected||!targets.length||valid.length!==targets.length;apply.onclick=onApply;section.append(apply);
+ return section;
+}

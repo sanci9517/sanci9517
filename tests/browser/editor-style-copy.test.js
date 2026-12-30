@@ -215,6 +215,41 @@ test('copy appearance between text elements preserves content and geometry throu
   assert.equal(await actual(sourceId,'fontSize'),'22px');assert.equal(await actual(targetId,'fontSize'),'22px');
   await tab.locator('#undo').click();
   assert.equal(await actual(sourceId,'fontSize'),sourceDesktopBefore);assert.equal(await actual(targetId,'fontSize'),desktopBefore);
+  const presetMulti=tab.locator('#inspectorNamedPropertyMultiApply');
+  await presetMulti.locator(':scope > summary').click();
+  assert.match(await presetMulti.locator('#namedPropertyPresetMultiStatus').textContent(),/2\/2 alkalmazható elem/);
+  const multiPreview=presetMulti.locator('#namedPropertyPresetMultiPreview');await multiPreview.locator(':scope > summary').click();
+  assert.equal(await multiPreview.locator(':scope > section').count(),2);
+  assert.equal(await presetMulti.locator('#applyNamedPropertyPresetMultiple').isEnabled(),true);
+  const presetWriteCount=presetWrites.length;
+  await presetMulti.locator('#applyNamedPropertyPresetMultiple').click();
+  assert.equal(await actual(sourceId,'fontSize'),'22px');assert.equal(await actual(targetId,'fontSize'),'22px');
+  await tab.locator('#undo').click();
+  assert.equal(await actual(sourceId,'fontSize'),sourceDesktopBefore);assert.equal(await actual(targetId,'fontSize'),desktopBefore);
+  assert.equal(presetWrites.length,presetWriteCount,'applying a personal preset must not write preference library');
+  await tab.setViewportSize({width:390,height:844});
+  if(!await presetMulti.isVisible())await tab.locator('#openInspector').click();
+  if(!await presetMulti.evaluate(el=>el.open))await presetMulti.locator(':scope > summary').click();
+  for(const control of ['#propertyPresetMultiSelect','#applyNamedPropertyPresetMultiple']){
+   const box=await tab.locator(control).boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' multi-preset touch target fits mobile');
+  }
+  await tab.setViewportSize({width:1366,height:900});
+
+  // Incompatible/locked target must disable the whole batch, not partially
+  // change another selected element behind the user's back.
+  await tab.locator('.rail-btn[data-tab="layers"]').click();
+  const targetRow=tab.locator(`#layersTree .layer-row[data-node-id="${targetId}"]`),sourceRow=tab.locator(`#layersTree .layer-row[data-node-id="${sourceId}"]`);
+  await targetRow.click();await tab.locator('.inspector-lock-toggle').check();
+  await sourceRow.click();await targetRow.click({modifiers:['Control']});
+  const lockedMulti=tab.locator('#inspectorNamedPropertyMultiApply');
+  if(!await lockedMulti.evaluate(el=>el.open))await lockedMulti.locator(':scope > summary').click();
+  assert.match(await lockedMulti.locator('#namedPropertyPresetMultiStatus').textContent(),/1\/2 alkalmazható elem/);
+  assert.equal(await lockedMulti.locator('#applyNamedPropertyPresetMultiple').isDisabled(),true);
+  assert.equal(await actual(sourceId,'fontSize'),sourceDesktopBefore);assert.equal(await actual(targetId,'fontSize'),desktopBefore);
+  await tab.locator('#undo').click();
+  await sourceRow.click();await targetRow.click({modifiers:['Control']});
+  assert.equal(await lockedMulti.locator('#applyNamedPropertyPresetMultiple').isEnabled(),true);
+
   assert.equal(posts.length,0,'clipboard only changes draft until explicit Save');
   await tab.locator('.canvas-device-btn[data-device="mobile"]').click();
   await tab.locator('.rail-btn[data-tab="layers"]').click();

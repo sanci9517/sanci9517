@@ -1099,6 +1099,12 @@ add_editor_scope(['EDT-021','EDT-024','EDT-038','EDT-044'],
     ['public/editor-v2/tests/style-snapshot.test.js','tests/browser/editor-style-copy.test.js','tests/browser/creator-workspace.test.mjs','tests/browser/editor-layer-tree-persistence.test.js','tests/editor-public-asset-cache-bust.test.js'])
 
 
+# D-06: personal property presets applied to explicit compatible multi-selection.
+add_editor_scope(['EDT-021','EDT-024','EDT-038','EDT-044'],
+    ['public/editor-v2/app.js','public/editor-v2/ui/named-property-group-presets.js','public/editor-v2/editor-refresh.css'],
+    ['tests/browser/editor-style-copy.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-multi-validation.test.js','tests/editor-public-asset-cache-bust.test.js'])
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

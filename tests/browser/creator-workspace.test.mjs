@@ -2109,6 +2109,29 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   await library.locator('#applyNamedPropertyGroupPreset').click();
   assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'14px');
   await tab.locator('#undo').click();assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'24px');
+  // Add a second editable heading through the actual no-code palette, then
+  // apply the saved personal preset atomically to the two own nodes.
+  if(!await tab.locator('#leftTabElements').isVisible())await tab.locator('#editorMenu').click();
+  if(await tab.locator('#leftTabElements').getAttribute('aria-selected')!=='true')await tab.locator('#leftTabElements').click();
+  const headingPalette=tab.locator('#elementList .element').filter({hasText:'Heading'});
+  if(!await headingPalette.isVisible())await tab.locator('.element-group-title').filter({hasText:'Szöveg'}).click();
+  await headingPalette.click();
+  const newHeading=tab.locator('#canvas .node[data-public-heading]').last();
+  await tab.waitForFunction(()=>document.querySelectorAll('#canvas .node[data-public-heading]').length===2);
+  const addedId=await newHeading.getAttribute('data-node-id');assert.notEqual(addedId,id+'-heading');
+  const addedBefore=await newHeading.evaluate(el=>getComputedStyle(el).fontSize);
+  await tab.locator('#leftTabLayers').click();
+  const firstLayer=tab.locator(`#layersTree .layer-row[data-node-id="${id}-heading"]`),addedLayer=tab.locator(`#layersTree .layer-row[data-node-id="${addedId}"]`);
+  await firstLayer.click();await addedLayer.click({modifiers:['Control']});
+  if(!await tab.locator('#inspectorTabDesign').isVisible())await tab.locator('#openInspector').click();
+  const namedMulti=tab.locator('#inspectorNamedPropertyMultiApply');if(!await namedMulti.evaluate(el=>el.open))await namedMulti.locator(':scope > summary').click();
+  assert.match(await namedMulti.locator('#namedPropertyPresetMultiStatus').textContent(),/2\/2 alkalmazható elem/);
+  await namedMulti.locator('#applyNamedPropertyPresetMultiple').click();
+  assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'14px');assert.equal(await newHeading.evaluate(el=>getComputedStyle(el).fontSize),'14px');
+  await tab.locator('#undo').click();assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'24px');assert.equal(await newHeading.evaluate(el=>getComputedStyle(el).fontSize),addedBefore);
+  await tab.locator('#undo').click();await tab.waitForFunction(()=>document.querySelectorAll('#canvas .node[data-public-heading]').length===1);
+  await firstLayer.click();
+
 
   if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill('480');await tab.locator('#applyCanvasWidth').click();
   assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'14px');
