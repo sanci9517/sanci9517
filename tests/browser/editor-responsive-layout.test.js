@@ -811,11 +811,13 @@ test('container-rule Inspector reports the actual measuring ancestor and strict 
 
 test('dirty three-device preview asks explicitly and preserves all exact viewport dimensions without publishing',{timeout:90000},async t=>{
  const model=createEditorState(createDocument()),pageId=model.document.activePageId;
- execute(model,{type:'element.add',payload:{type:'text',parentId:activePage(model).rootId,name:'Preview heading',props:{text:'Comparison fixture'}}});
- let draft=structuredClone(model.document),version=1;const posts=[],previewRequests=[];
+ execute(model,{type:'element.add',payload:{type:'text',parentId:activePage(model).rootId,name:'Preview heading',props:{text:'Comparison fixture'},style:{fontSize:'24px'}}});const headingId=model.selection.primaryId;
+ execute(model,{type:'responsive.set',payload:{nodeId:headingId,device:'tablet',patch:{fontSize:'20px'}}});execute(model,{type:'responsive.set',payload:{nodeId:headingId,device:'mobile',patch:{fontSize:'16px'}}});
+ execute(model,{type:'element.add',payload:{type:'schedule',parentId:activePage(model).rootId,name:'Schedule fixture'}});
+ let draft=structuredClone(model.document),version=1;const posts=[],previewRequests=[],requests=[];
  const root=resolve(import.meta.dirname,'../../public');
  const server=createServer(async(req,res)=>{
-  const url=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+  const url=new URL(req.url,'http://localhost');requests.push({path:url.pathname,method:req.method});const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
   if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:activePage(model).slug,title:'Comparison fixture',content:draft,revision:version,isPublished:false}]});
   if(url.pathname==='/api/admin/editor'){
    if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft},revisions:[{id:'revision-'+version,version}]}});
@@ -833,7 +835,7 @@ test('dirty three-device preview asks explicitly and preserves all exact viewpor
  const context=await browser.newContext({viewport:{width:1366,height:900}}),editor=await context.newPage();editor.setDefaultTimeout(15000);
  const errors=[];editor.on('pageerror',error=>errors.push(error.message));
  await editor.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
- const content=editor.locator('.page-canvas .node[data-node-id="'+model.selection.primaryId+'"]');await content.waitFor();const beforeNodes=await editor.locator('.page-canvas .node').count();
+ const content=editor.locator('.page-canvas .node[data-node-id="'+headingId+'"]');await content.waitFor();const beforeNodes=await editor.locator('.page-canvas .node').count();
  const setSize=async(device,width,height)=>{await editor.locator(`.canvas-device-btn[data-device="${device}"]`).click();await editor.locator('#canvasMode').click();await editor.locator('#canvasWidth').fill(String(width));await editor.locator('#canvasHeight').fill(String(height));await editor.locator('#applyCanvasWidth').click();assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),width)};
  await setSize('desktop',1920,1080);await setSize('tablet',834,1194);await setSize('mobile',430,932);
  await editor.locator('.canvas-device-btn[data-device="desktop"]').click();
@@ -842,6 +844,24 @@ test('dirty three-device preview asks explicitly and preserves all exact viewpor
  await compare();const dialog=editor.getByRole('dialog',{name:'Melyik változatot szeretnéd látni?'});await dialog.waitFor();
  assert.match(await dialog.innerText(),/nem mentett helyi módosításaid/);assert.match(await dialog.innerText(),/Nem publikál/);
  await dialog.getByRole('button',{name:'Mégse'}).click();assert.equal(posts.length,0);assert.equal(previewRequests.length,0);
+ const apiActivityBefore=requests.filter(r=>r.path.startsWith('/api/')).length;
+ await compare();await dialog.getByRole('button',{name:'Helyi piszkozat összehasonlítása'}).click();const local=editor.locator('#localDraftCompareDialog');await local.waitFor();
+ assert.match(await local.innerText(),/Nem ment és nem publikál/);assert.match(await local.innerText(),/élő adatok/);
+ for(const [device,w,h,font] of [['desktop',1920,1080,'24px'],['tablet',834,1194,'20px'],['mobile',430,932,'16px']]){
+  const frameSelector=`iframe[data-local-draft-device="${device}"]`,frame=editor.frameLocator(frameSelector),element=editor.locator(frameSelector);
+  assert.equal(await element.getAttribute('sandbox'),'allow-same-origin');await frame.getByText('Comparison fixture',{exact:true}).nth(1).waitFor();
+  assert.equal(await frame.getByText('Comparison fixture',{exact:true}).count(),2);assert.equal(await frame.getByText('Comparison fixture',{exact:true}).first().evaluate(el=>getComputedStyle(el).fontSize),font);
+  assert.deepEqual(await element.evaluate(el=>({width:el.contentWindow.innerWidth,height:el.contentWindow.innerHeight})),{width:w,height:h});
+  assert.equal(await frame.locator('script,form,iframe').count(),0);await frame.getByText('Élő adásrend · helyi vizuális előnézetben szünetel',{exact:true}).waitFor();
+ }
+ assert.equal(posts.length,0);assert.equal(previewRequests.length,0);assert.equal(requests.filter(r=>r.path.startsWith('/api/')).length,apiActivityBefore,'local visual frames never make API requests');
+ await editor.setViewportSize({width:390,height:844});assert.ok(await local.evaluate(el=>el.getBoundingClientRect().width<=390),'local dialog stays within a phone screen');assert.equal(await editor.locator('iframe[data-local-draft-device=tablet]').evaluate(el=>el.contentWindow.innerWidth),834);await editor.setViewportSize({width:1366,height:900});
+ await local.getByRole('button',{name:'Bezárás'}).click();await local.waitFor({state:'detached'});assert.equal(await editor.locator('.page-canvas .node').count(),beforeNodes+1);assert.equal(await editor.evaluate(()=>document.activeElement?.id),'canvasMode','local visual modal restores the accessible viewport control');
+ // The sanitizer is also exercised using detached DOM with intentionally unsafe
+ // markup; no untrusted script, link, external media or foreign tenant URL survives.
+ const forbiddenRequests=[];await context.route('https://evil.example/**',route=>{forbiddenRequests.push(route.request().url());return route.abort()});
+ const safeCheck=await editor.evaluate(async()=>{const {localDraftPreviewSrcdoc}=await import('/editor-v2/core/local-draft-preview.js?v=20261230-local-draft-compare-v1');const doc=document.implementation.createHTMLDocument('local');const root=doc.createElement('div');root.innerHTML='<script>bad()</script><a href="https://evil.example/" onclick="bad()">link</a><iframe src="https://evil.example/"></iframe><form action="https://evil.example/"><input value="text"></form><img src="https://evil.example/x.png"><img src="/creator/other/media?id=11111111-1111-4111-8111-111111111111"><img src="/api/admin/media?id=11111111-1111-4111-8111-111111111111"><picture><source srcset="https://evil.example/x.png 400w"><img src="https://evil.example/x.png"></picture><div style="background-image:url(https://evil.example/bg.png)"></div><svg><use href="https://evil.example/x.svg#shape"/></svg>';const html=localDraftPreviewSrcdoc(root,{origin:location.origin,creatorScope:'/creator/own',stylesheets:['/editor-v2/editor.css','https://evil.example/x.css']});return {hasEvil:html.includes('evil.example'),hasForeign:html.includes('/creator/other/'),hasOwn:html.includes('/api/admin/media?id=11111111-1111-4111-8111-111111111111'),hasScript:html.includes('<script'),hasForm:html.includes('<form '),policy:html.includes('Content-Security-Policy'),disabled:html.includes('disabled')};});
+ assert.deepEqual(safeCheck,{hasEvil:false,hasForeign:false,hasOwn:true,hasScript:false,hasForm:false,policy:true,disabled:true});assert.deepEqual(forbiddenRequests,[],'detached DOM never initiates untrusted remote image requests');
  const oldVersion=version;await compare();const oldPopup=context.waitForEvent('page');await dialog.getByRole('button',{name:'Mentett verzió összehasonlítása'}).click();const old=await oldPopup;await old.waitForURL(/\/p\/.*preview=1/);await old.close();
  assert.equal(posts.length,0);assert.equal(version,oldVersion);assert.equal(previewRequests.length,1);
  function assertQuery(params,revision){assert.equal(params.get('compare'),'1');assert.equal(params.get('revision'),String(revision));assert.equal(params.get('pageId'),pageId);for(const [device,w,h] of [['desktop',1920,1080],['tablet',834,1194],['mobile',430,932]]){assert.equal(params.get(device+'Width'),String(w));assert.equal(params.get(device+'Height'),String(h))}}

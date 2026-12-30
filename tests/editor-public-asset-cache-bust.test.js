@@ -40,7 +40,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1&d06-calendar-color=v1&d06-schedule-font=v1&ui07-short=v1&w15-list=v1&a11y04-compact=v1&layout-preset-preview=v1&authored-scope-feedback=v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1&d06-calendar-color=v1&d06-schedule-font=v1&ui07-short=v1&w15-list=v1&a11y04-compact=v1&layout-preset-preview=v1&authored-scope-feedback=v1&local-draft-compare=v1"/,
     'the deployed HTML must request the current X-ray stacking-label and visitor-comparison stylesheet');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -99,7 +99,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the cache-keyed entry must request the targeted recovery module');
   assert.match(app,/legacyPlaybackSettings\(node\.props,\{video:node\.type===NODE_TYPES\.VIDEO,editor:true,reducedMotion:prefersReducedMotion\(\)\}\)/,
     'the Editor Canvas must honor reduced motion for legacy media');
-  assert.match(app,/authoredNodeHtml\(node,\{device:state\.viewport\.device,editor:true,reducedMotion:prefersReducedMotion\(\),formPreviewDefinition:[^}]+\}\)/,
+  assert.match(app,/authoredNodeHtml\(node,\{device:physicalDevice,editor:true,reducedMotion:prefersReducedMotion\(\),formPreviewDefinition:[^}]+\}\)/,
     'the Editor Canvas must honor reduced motion for authored media');
   assert.match(app,new RegExp(`core/schema\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request the cache-busted shared Page Model validator');
   assert.match(app,new RegExp(`core/state\\.js\\?v=${editorScriptVersion}`),'the Editor entry must request state validation using the node-count contract');
@@ -334,7 +334,7 @@ test('Lottie and Rive retry runtimes use fresh shared cache keys and safe Editor
   assert.match(source,/lottie-vector-runtime\.js\?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v2/);
   assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v2/);
  }
- assert.match(cacheKeyFor(await readFile(resolve(root,'index.html'),'utf8'),'app.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&layout-preset-preview=v1&container-rule-status=v1&base-view-reset-label=v1&box-shortcut-focus=v1&authored-scope-feedback=v1&authored-bulk-scope=v1&compare-dimensions=v1$/);
+ assert.match(cacheKeyFor(await readFile(resolve(root,'index.html'),'utf8'),'app.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&layout-preset-preview=v1&container-rule-status=v1&base-view-reset-label=v1&box-shortcut-focus=v1&authored-scope-feedback=v1&authored-bulk-scope=v1&compare-dimensions=v1&local-draft-compare=v1$/);
  for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&compare-dimensions=v1&compare-session-scope=v1$/);
  assert.match(await readFile(resolve(root,'app.js'),'utf8'),/ui\/container-responsive\.js\?[^"']+&container-rule-status=v1/);
  for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2&compare-dimensions=v1&compare-session-scope=v1$/);
@@ -600,3 +600,6 @@ test('all product motion-keyframe module imports and lease fixtures share one ex
  assert.ok(direct>=15,'covers runtime and pure helper imports');assert.ok(lease>=4,'covers reveal, SVG, vector and animation lease consumers');
  for(const name of ['editor-native-motion-budget.test.js','lottie-vector-runtime.test.js']){const source=await readFile(resolve(import.meta.dirname,'browser',name),'utf8'),refs=[...source.matchAll(/\/editor-v2\/core\/motion-keyframes\.js\?([^'"]+)/g)];assert.ok(refs.length);assert.ok(refs.every(m=>m[1]===suffix),name+' must exercise the exact deployed module identity');}
 });
+
+
+test('local draft visual comparison uses a versioned sandbox-only snapshot helper and fresh Editor assets',async()=>{const [app,html,helper,css]=await Promise.all(['app.js','index.html','core/local-draft-preview.js','editor-refresh.css'].map(file=>readFile(resolve(root,file),'utf8')));assert.ok(app.includes('core/local-draft-preview.js?v=20261230-local-draft-compare-v1'));assert.match(cacheKeyFor(html,'app.js'),/&local-draft-compare=v1$/);assert.match(cacheKeyFor(html,'editor-refresh.css'),/&local-draft-compare=v1$/);assert.match(app,/frame.setAttribute\('sandbox','allow-same-origin'\)/);assert.doesNotMatch(app,/frame.setAttribute\('sandbox','allow-same-origin allow-scripts'\)/);assert.match(helper,/Content-Security-Policy/);assert.match(helper,/LOCAL_PREVIEW_REQUIRES_DETACHED_DOCUMENT/);assert.match(css,/\.local-draft-compare-dialog/)});

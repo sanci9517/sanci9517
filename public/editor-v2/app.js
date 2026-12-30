@@ -10,6 +10,7 @@ import {serviceFormHasChildren,SERVICE_FORM_CHILD_MESSAGE} from './core/service-
 import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261222-res013-font-registry-v2';
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
 import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {localDraftPreviewSrcdoc} from './core/local-draft-preview.js?v=20261230-local-draft-compare-v1';
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths,PREVIEW_DEVICE_PRESETS,PREVIEW_HEIGHTS,previewDimensions,MAX_CUSTOM_DEVICE_PRESETS,isValidCustomDevicePresets,normalizeCustomDevicePresets,customDevicePresetId} from './core/viewport-width.js?v=20261230-editor-compare-dimensions-v1';
 import {hasContentProfile} from './core/content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
@@ -337,6 +338,7 @@ function suspendLocalCrashRecovery(){
  syncLocalRecoveryButton();
 }
 function handleEditorAccountChanged(message='A bejelentkezett fiók megváltozott. A korábbi szerkesztett változat nem írható az új fiókból. Jelentkezz vissza az eredeti fiókba, vagy tölts be egy új oldalt.'){
+ closeLocalDraftCompare();
  creatorPageCapacityLimit=10;
  clearTimeout(accountWorkspaceTimer);accountWorkspaceTimer=null;clearTimeout(accountLayerTreeTimer);accountLayerTreeTimer=null;accountWorkspaceReady=false;paletteFavoritesUserId=null;collapsedLayerNodesByPage.clear();touchedLayerTreePages.clear();
  layerIsolationByPage.clear();
@@ -1858,69 +1860,69 @@ function openRichTextFormatting(id,{focusLink=false}={}){
   });
 }
 const structureValue=value=>{if(typeof value!=='string'&&typeof value!=='number')return '–';const text=String(value).replace(/[\u0000-\u001f\u007f]/g,' ').trim();return text?text.slice(0,22):'0'};
-function renderNode(currentPage,id,managed=false,comparison=null){const node=getNode(currentPage,id);if(!node)return null;managed=managed||isRenderManagedLayout(node,currentPage)||isAuthoredContent(node);const el=document.createElement('div');el.className=`node ${state.selection.ids.includes(id)?'selected':''}`;el.classList.toggle('managed-layout',managed);el.dataset.nodeId=id;el.dataset.device=state.viewport.device;el.dataset.motionAuthoring='1';for(const [key,value] of Object.entries(containerResponsiveAttributes(node)))el.setAttribute(key,value);if(node.type==='heading'){el.dataset.publicHeading=isAuthoredContent(node)?contentTag(node):'h'+(Number.isInteger(node.props?.level)&&node.props.level>=1&&node.props.level<=6?node.props.level:2);if(!isAuthoredContent(node))el.dataset.publicLegacyHeading='1'}if(node.type==='text'&&!managed)el.dataset.publicLegacyText='1';if(node.type==='section'&&!managed)el.dataset.publicFallbackSection='1';const visibility=getNodeVisibilityState(currentPage,id,state.viewport.device);if(node.type!=='root'&&!visibility.effectiveVisible){el.classList.add(visibility.ownVisible?'visibility-hidden-parent':'visibility-hidden-own');el.dataset.visibility='hidden';}if(isAuthoredContent(node)){el.classList.add('creator-node');el.dataset.contentType=node.type;if(node.type==='button'&&node.props?.disabled===true)el.dataset.previewNativeDisabled='1';if(['accordion','dropdown'].includes(node.type)){const props=node.props||{};el.dataset.detailsBehavior=`${props.singleOpen===true?'exclusive':'multiple'}:${props.openFirst===true?'open':'closed'}`}}if(node.metadata?.stateVersion===1){el.classList.add('creator-state-enabled');if(state.selection.primaryId===id&&statePreview!=='none'&&listNodeStates(node).includes(statePreview))el.dataset.editorState=statePreview;el.tabIndex=0}for(const [key,value] of Object.entries(contentAttributes(node)))if(!['href','target','rel','type','disabled'].includes(key))el.setAttribute(key,value);const resolvedStyle=applyNodeStyle(el,node,state.viewport.device,{viewportWidth:sizes[state.viewport.device],viewportHeight:canvasViewportView(state.viewport.device).height,rootMinHeight:currentPage.metadata?.sanciEditorialVersion===1?320:400});const css=el.style,display=css.display==='grid'?'grid':css.display==='flex'||css.display==='inline-flex'?'flex':'block',position=['static','relative','absolute','fixed','sticky'].includes(css.position)?css.position:'static';if(node.type==='root')el.dataset.xrayRoot='true';const margins=[css.marginTop,css.marginRight,css.marginBottom,css.marginLeft].map(structureValue).join('/'),paddings=[css.paddingTop,css.paddingRight,css.paddingBottom,css.paddingLeft].map(structureValue).join('/'),gap=structureValue(css.gap||css.rowGap||css.columnGap);el.dataset.xrayLayout=display;el.dataset.xrayPosition=position;el.dataset.xrayState=!visibility.effectiveVisible?'hidden':isNodeEffectivelyLocked(currentPage,node)?'locked':'normal';el.dataset.xrayBaseLabel=`${String(node.type||'elem').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,24)} · ${display}/${position} · M ${margins} · P ${paddings} · G ${gap}${el.dataset.xrayState==='hidden'?' · Rejtett':el.dataset.xrayState==='locked'?' · Zárolt':''}`.slice(0,150);el.dataset.xrayLabel=el.dataset.xrayBaseLabel;if(resolveMotionKeyframes(node,state.viewport.device).timeline)el.dataset.motionKeyframes='1';const motionTrigger=motionTriggerForStyle(resolvedStyle);if(motionTrigger)el.dataset.motionTrigger=motionTrigger;
+function renderNode(currentPage,id,managed=false,comparison=null,localView=null){const local=Boolean(localView),renderDoc=localView?.document??document,physicalDevice=localView?.device??state.viewport.device;const node=getNode(currentPage,id);if(!node)return null;managed=managed||isRenderManagedLayout(node,currentPage)||isAuthoredContent(node);const el=renderDoc.createElement('div');el.className=`node ${!local&&state.selection.ids.includes(id)?'selected':''}`;el.classList.toggle('managed-layout',managed);el.dataset.nodeId=id;el.dataset.device=physicalDevice;el.dataset.motionAuthoring='1';for(const [key,value] of Object.entries(containerResponsiveAttributes(node)))el.setAttribute(key,value);if(node.type==='heading'){el.dataset.publicHeading=isAuthoredContent(node)?contentTag(node):'h'+(Number.isInteger(node.props?.level)&&node.props.level>=1&&node.props.level<=6?node.props.level:2);if(!isAuthoredContent(node))el.dataset.publicLegacyHeading='1'}if(node.type==='text'&&!managed)el.dataset.publicLegacyText='1';if(node.type==='section'&&!managed)el.dataset.publicFallbackSection='1';const visibility=getNodeVisibilityState(currentPage,id,physicalDevice);if(node.type!=='root'&&!visibility.effectiveVisible){el.classList.add(visibility.ownVisible?'visibility-hidden-parent':'visibility-hidden-own');el.dataset.visibility='hidden';}if(isAuthoredContent(node)){el.classList.add('creator-node');el.dataset.contentType=node.type;if(node.type==='button'&&node.props?.disabled===true)el.dataset.previewNativeDisabled='1';if(['accordion','dropdown'].includes(node.type)){const props=node.props||{};el.dataset.detailsBehavior=`${props.singleOpen===true?'exclusive':'multiple'}:${props.openFirst===true?'open':'closed'}`}}if(node.metadata?.stateVersion===1){el.classList.add('creator-state-enabled');if(!local&&state.selection.primaryId===id&&statePreview!=='none'&&listNodeStates(node).includes(statePreview))el.dataset.editorState=statePreview;el.tabIndex=0}for(const [key,value] of Object.entries(contentAttributes(node)))if(!['href','target','rel','type','disabled'].includes(key))el.setAttribute(key,value);const resolvedStyle=applyNodeStyle(el,node,physicalDevice,{viewportWidth:sizes[physicalDevice],viewportHeight:canvasViewportView(physicalDevice).height,rootMinHeight:currentPage.metadata?.sanciEditorialVersion===1?320:400});const css=el.style,display=css.display==='grid'?'grid':css.display==='flex'||css.display==='inline-flex'?'flex':'block',position=['static','relative','absolute','fixed','sticky'].includes(css.position)?css.position:'static';if(node.type==='root')el.dataset.xrayRoot='true';const margins=[css.marginTop,css.marginRight,css.marginBottom,css.marginLeft].map(structureValue).join('/'),paddings=[css.paddingTop,css.paddingRight,css.paddingBottom,css.paddingLeft].map(structureValue).join('/'),gap=structureValue(css.gap||css.rowGap||css.columnGap);el.dataset.xrayLayout=display;el.dataset.xrayPosition=position;el.dataset.xrayState=!visibility.effectiveVisible?'hidden':isNodeEffectivelyLocked(currentPage,node)?'locked':'normal';el.dataset.xrayBaseLabel=`${String(node.type||'elem').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,24)} · ${display}/${position} · M ${margins} · P ${paddings} · G ${gap}${el.dataset.xrayState==='hidden'?' · Rejtett':el.dataset.xrayState==='locked'?' · Zárolt':''}`.slice(0,150);el.dataset.xrayLabel=el.dataset.xrayBaseLabel;if(resolveMotionKeyframes(node,physicalDevice).timeline)el.dataset.motionKeyframes='1';const motionTrigger=motionTriggerForStyle(resolvedStyle);if(motionTrigger)el.dataset.motionTrigger=motionTrigger;
  const validHex=value=>typeof value==='string'&&/^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(value)?value:'';
  for(const [value,klass,variable] of [
   [node.states?.hover?.backgroundColor,'visual-hover-bg','--sanci-hover-bg'],
   [node.states?.hover?.color,'visual-hover-text','--sanci-hover-color'],
   [node.states?.focus?.outlineColor,'visual-focus-outline','--sanci-focus-outline']
  ]){const color=validHex(value);if(color){el.classList.add(klass);el.style.setProperty(variable,color)}}
- const head=document.createElement('div');head.className='node-head';const headName=document.createElement('span');headName.textContent=node.name||node.type;const headType=document.createElement('small');headType.textContent=node.type;head.append(headName,headType);if(node.type!=='root'&&!visibility.effectiveVisible){const note=document.createElement('span');note.className='node-visibility-indicator';note.textContent=visibility.ownVisible?'Szülő miatt rejtve':'Rejtve';note.title='Ez az elem ebben a nézetben nem jelenik meg a publikus oldalon.';head.append(note)}if(state.selection.primaryId===id&&id!==currentPage.rootId&&!isNodeEffectivelyLocked(currentPage,node)){const move=document.createElement('button');move.type='button';move.className='canvas-keyboard-move';move.dataset.nodeId=id;move.textContent='Mozgatás';move.setAttribute('aria-label',`${node.name||node.type} elem mozgatása`);move.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown');move.setAttribute('aria-description','Egérrel vagy érintéssel húzd a Mozgatás fogantyút. A nyilak 1 képponttal, a Shift és nyíl 10 képponttal mozgat. Ctrl+Z visszavon, Ctrl+Shift+Z újra végrehajt.');move.title='Húzd az elemet · nyilak: 1 képpont · Shift + nyíl: 10 képpont · Ctrl+Z: visszavonás';move.onpointerdown=event=>{event.stopPropagation();beginCanvasDrag(id,event,el,{moveHandle:true})};move.onclick=event=>event.stopPropagation();move.onkeydown=event=>moveCanvasNodeByKeyboard(id,event);head.append(move)}el.append(head);
+ const head=renderDoc.createElement('div');head.className='node-head';const headName=renderDoc.createElement('span');headName.textContent=node.name||node.type;const headType=renderDoc.createElement('small');headType.textContent=node.type;head.append(headName,headType);if(node.type!=='root'&&!visibility.effectiveVisible){const note=renderDoc.createElement('span');note.className='node-visibility-indicator';note.textContent=visibility.ownVisible?'Szülő miatt rejtve':'Rejtve';note.title='Ez az elem ebben a nézetben nem jelenik meg a publikus oldalon.';head.append(note)}if(!local&&state.selection.primaryId===id&&id!==currentPage.rootId&&!isNodeEffectivelyLocked(currentPage,node)){const move=renderDoc.createElement('button');move.type='button';move.className='canvas-keyboard-move';move.dataset.nodeId=id;move.textContent='Mozgatás';move.setAttribute('aria-label',`${node.name||node.type} elem mozgatása`);move.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown');move.setAttribute('aria-description','Egérrel vagy érintéssel húzd a Mozgatás fogantyút. A nyilak 1 képponttal, a Shift és nyíl 10 képponttal mozgat. Ctrl+Z visszavon, Ctrl+Shift+Z újra végrehajt.');move.title='Húzd az elemet · nyilak: 1 képpont · Shift + nyíl: 10 képpont · Ctrl+Z: visszavonás';move.onpointerdown=event=>{event.stopPropagation();beginCanvasDrag(id,event,el,{moveHandle:true})};move.onclick=event=>event.stopPropagation();move.onkeydown=event=>moveCanvasNodeByKeyboard(id,event);head.append(move)}if(!local)el.append(head);
   if(node.type===NODE_TYPES.CODE&&node.metadata?.codeSnippetVersion===1){
-    const host=document.createElement('div');host.className='node-content code-preview';
+    const host=renderDoc.createElement('div');host.className='node-content code-preview';
     host.innerHTML=renderCodeSnippet(node.props?.codeSnippet??defaultCodeSnippet());
     host.inert=true; // Preview cannot manipulate clipboard or steal Editor focus.
     el.append(host);
   }else if(node.type===NODE_TYPES.EMBED&&node.metadata?.embedContentVersion===1){
-    const host=document.createElement('div');host.className='node-content embed-preview';
+    const host=renderDoc.createElement('div');host.className='node-content embed-preview';
     host.innerHTML=renderEmbedHtml(node.props?.embedContent??defaultEmbedContent());
     host.inert=true; // No third-party requests or keyboard traps inside Editor canvas.
     el.append(host);
   }else if(node.type===NODE_TYPES.SOCIAL&&node.metadata?.socialLinksVersion===1){
-    const host=document.createElement('div');host.className='node-content social-preview';
+    const host=renderDoc.createElement('div');host.className='node-content social-preview';
     host.innerHTML=renderSocialLinksHtml(node.props?.socialLinks??defaultSocialLinks());
     host.inert=true; // Links on the Editor canvas never navigate away or steal focus.
     el.append(host);
   }else if(node.type===NODE_TYPES.COUNTDOWN&&node.metadata?.countdownVersion===1){
-    const host=document.createElement('div');host.className='node-content countdown-preview';
+    const host=renderDoc.createElement('div');host.className='node-content countdown-preview';
     host.innerHTML=renderCountdownContent(node.props?.countdown??defaultCountdownContent());
     el.append(host);
   }else if(node.type===NODE_TYPES.CARD&&node.metadata?.cardContentVersion===1){
     const model={...defaultCardContent(),...(node.props?.cardContent||{})};
-    const body=document.createElement('div');body.className='node-content card-preview';
+    const body=renderDoc.createElement('div');body.className='node-content card-preview';
     body.style.cssText='box-sizing:border-box;max-width:100%;min-width:0;padding:16px;border-radius:12px;border:1px solid #64748b;background:rgba(127,127,127,.09)';
     if(model.variant==='outline')body.style.background='transparent';
     if(model.variant==='glass')body.style.background='rgba(255,255,255,.15)';
     const url=cardImageSrc(model,{editor:true});
     if(url){
-      const image=document.createElement('img');image.src=url;image.alt=String(model.imageAlt||'');
+      const image=renderDoc.createElement('img');image.src=url;image.alt=String(model.imageAlt||'');
       image.style.cssText='display:block;width:100%;max-height:250px;object-fit:cover;margin-bottom:12px;border-radius:8px';
       body.append(image);
     }
-    const title=document.createElement('strong');title.className='card-preview-title';title.textContent=String(model.title||'Kártya címe');body.append(title);
-    if(model.description){const description=document.createElement('p');description.textContent=String(model.description);description.style.whiteSpace='pre-wrap';body.append(description)}
-    if(model.actionLabel){const button=document.createElement('span');button.textContent=String(model.actionLabel);button.className='card-preview-action';button.style.cssText='display:inline-flex;margin-top:8px;padding:8px 12px;border-radius:6px;background:#e2e8f0;color:#111827';body.append(button)}
+    const title=renderDoc.createElement('strong');title.className='card-preview-title';title.textContent=String(model.title||'Kártya címe');body.append(title);
+    if(model.description){const description=renderDoc.createElement('p');description.textContent=String(model.description);description.style.whiteSpace='pre-wrap';body.append(description)}
+    if(model.actionLabel){const button=renderDoc.createElement('span');button.textContent=String(model.actionLabel);button.className='card-preview-action';button.style.cssText='display:inline-flex;margin-top:8px;padding:8px 12px;border-radius:6px;background:#e2e8f0;color:#111827';body.append(button)}
     el.append(body);
   }else if(node.type===NODE_TYPES.DIVIDER&&isAuthoredContent(node)){
-    const line=document.createElement('div');line.className='node-content divider-preview';line.style.cssText='pointer-events:none;width:100%;';
-    line.innerHTML=authoredNodeHtml(node,{device:state.viewport.device,editor:true});el.append(line);
+    const line=renderDoc.createElement('div');line.className='node-content divider-preview';line.style.cssText='pointer-events:none;width:100%;';
+    line.innerHTML=authoredNodeHtml(node,{device:physicalDevice,editor:true});el.append(line);
   }else if(node.type===NODE_TYPES.DIVIDER&&node.metadata?.decorativeVersion===1){
     const config=normalizeDividerStyle(node.props?.decoration);
-    const line=document.createElement('div');line.className='node-content divider-preview';
+    const line=renderDoc.createElement('div');line.className='node-content divider-preview';
     line.style.cssText='box-sizing:border-box;width:100%;min-height:0;border:0;';
     const shape=dividerShapeHtml(config);if(shape)line.innerHTML=shape;else line.style.borderTop=`${config.thickness}px ${config.lineStyle} ${config.color}`;
     line.style.pointerEvents='none';el.append(line);
   }else if(node.type===NODE_TYPES.SPACER&&node.metadata?.spacerVersion===1){
-    const label=document.createElement('small');label.className='node-content spacer-preview';
+    const label=renderDoc.createElement('small');label.className='node-content spacer-preview';
     label.textContent='Üres tér · a Méret panelen vagy itt módosítható';
     label.style.cssText='pointer-events:none;position:absolute;left:8px;top:6px;opacity:.5;font-size:11px;';
     el.append(label);
   }else if(node.type===NODE_TYPES.RICHTEXT){
-    const c=document.createElement('div');c.className='node-content richtext-content';
+    const c=renderDoc.createElement('div');c.className='node-content richtext-content';
     renderRichTextEditor(c,node.props?.richText);
     const empty=!c.textContent.trim();
     el.classList.toggle('richtext-empty',empty);
-    if(inlineEditingId===id&&!isNodeEffectivelyLocked(currentPage,node)){
+    if(!local&&inlineEditingId===id&&!isNodeEffectivelyLocked(currentPage,node)){
       c.classList.add('richtext-inline-surface');c.contentEditable='true';c.spellcheck=true;
       c.setAttribute('role','textbox');c.setAttribute('aria-label','Rich Text közvetlen szerkesztése');c.setAttribute('aria-multiline','true');
       let dirty=false,composing=false,compositionRevision=0;
@@ -1983,42 +1985,42 @@ function renderNode(currentPage,id,managed=false,comparison=null){const node=get
       c.ondblclick=e=>e.stopPropagation();
     }
     el.append(c);
-    if(inlineEditingId!==id&&!isNodeEffectivelyLocked(currentPage,node)){
-      const edit=document.createElement('button');edit.type='button';edit.className='canvas-edit-richtext';
+    if(!local&&inlineEditingId!==id&&!isNodeEffectivelyLocked(currentPage,node)){
+      const edit=renderDoc.createElement('button');edit.type='button';edit.className='canvas-edit-richtext';
       edit.textContent=empty?'Írj ide… · Tartalom szerkesztése':'Tartalom szerkesztése';
       edit.setAttribute('aria-label','Tartalom szerkesztése');
       edit.onpointerdown=e=>e.stopPropagation();edit.onclick=e=>{e.stopPropagation();beginRichTextEditing(id)};
       el.append(edit);
-    }else if(!isNodeEffectivelyLocked(currentPage,node)){
-      const format=document.createElement('button');format.type='button';format.className='canvas-edit-richtext canvas-format-richtext';
+    }else if(!local&&!isNodeEffectivelyLocked(currentPage,node)){
+      const format=renderDoc.createElement('button');format.type='button';format.className='canvas-edit-richtext canvas-format-richtext';
       format.textContent='Formázás és linkek';
       format.onpointerdown=e=>{e.preventDefault();e.stopPropagation()};format.onclick=e=>{e.stopPropagation();openRichTextFormatting(id)};
       el.append(format);
     }
     el.ondblclick=e=>{e.stopPropagation();beginRichTextEditing(id)};
   }else if([NODE_TYPES.BADGE,NODE_TYPES.QUOTE,NODE_TYPES.ICON].includes(node.type)&&!isAuthoredContent(node)){
-   const c=document.createElement('div');c.className='node-content basic-element-preview';
-   if(node.type===NODE_TYPES.ICON){const icon=iconById(node.props?.icon),assetId=node.props?.iconAssetId;c.classList.add('visual-icon');c.setAttribute('role','img');c.setAttribute('aria-label',node.props?.label||icon.label);if(typeof assetId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assetId)){const image=document.createElement('img');image.className='visual-custom-icon';image.src=(creatorScope?creatorScope+'/media':'/api/admin/media')+'?id='+encodeURIComponent(assetId);image.alt='';image.setAttribute('aria-hidden','true');image.decoding='async';c.append(image)}else c.textContent=icon.glyph;}
+   const c=renderDoc.createElement('div');c.className='node-content basic-element-preview';
+   if(node.type===NODE_TYPES.ICON){const icon=iconById(node.props?.icon),assetId=node.props?.iconAssetId;c.classList.add('visual-icon');c.setAttribute('role','img');c.setAttribute('aria-label',node.props?.label||icon.label);if(typeof assetId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assetId)){const image=renderDoc.createElement('img');image.className='visual-custom-icon';image.src=(creatorScope?creatorScope+'/media':'/api/admin/media')+'?id='+encodeURIComponent(assetId);image.alt='';image.setAttribute('aria-hidden','true');image.decoding='async';c.append(image)}else c.textContent=icon.glyph;}
    else if(node.type===NODE_TYPES.BADGE){c.textContent=node.props?.text||'Címke';c.classList.add('visual-badge');}
-   else{const q=document.createElement('blockquote');q.className='visual-quote';const p=document.createElement('p');p.textContent=node.props?.text||'';q.append(p);if(node.props?.attribution){const cite=document.createElement('cite');cite.textContent=node.props.attribution;q.append(cite)}c.append(q)}
+   else{const q=renderDoc.createElement('blockquote');q.className='visual-quote';const p=renderDoc.createElement('p');p.textContent=node.props?.text||'';q.append(p);if(node.props?.attribution){const cite=renderDoc.createElement('cite');cite.textContent=node.props.attribution;q.append(cite)}c.append(q)}
    el.append(c);
- }else if(node.type===NODE_TYPES.SCHEDULE){if(authoredScheduleForeground(currentPage,node,state.viewport.device))el.dataset.scheduleAuthoredForeground='1';if(authoredScheduleSurface(node,state.viewport.device))el.dataset.scheduleAuthoredSurface='1';if(['upcoming','all'].includes(normalizeScheduleConfig(node.props?.schedule).mode)||comparison&&normalizeScheduleConfig(node.props?.schedule).mode==='next')el.dataset.publicScheduleList='1';const c=document.createElement('div');c.className='node-content schedule-preview-host';if(comparison){if(visibility.effectiveVisible)renderVisitorSchedule(c,el,node,comparison.get(id))}else renderSchedulePreview(c,node.props?.schedule,{scopeKey:JSON.stringify([state?.document?.siteId||location.origin,currentPage.id,node.id]),allowSource:visibility.effectiveVisible,fetchImpl:editorScheduleFetch,creatorScope});el.append(c)}else if([NODE_TYPES.IMAGE,NODE_TYPES.VIDEO,NODE_TYPES.AUDIO].includes(node.type)&&!isAuthoredContent(node)){
-    const src=node.type===NODE_TYPES.IMAGE?legacyImageSource(node.props,{editor:true}):legacyPlayableSource(node.props,{editor:true});const c=document.createElement('div');c.className='node-content media-preview';
+ }else if(node.type===NODE_TYPES.SCHEDULE){if(authoredScheduleForeground(currentPage,node,physicalDevice))el.dataset.scheduleAuthoredForeground='1';if(authoredScheduleSurface(node,physicalDevice))el.dataset.scheduleAuthoredSurface='1';if(['upcoming','all'].includes(normalizeScheduleConfig(node.props?.schedule).mode)||comparison&&normalizeScheduleConfig(node.props?.schedule).mode==='next')el.dataset.publicScheduleList='1';const c=renderDoc.createElement('div');c.className='node-content schedule-preview-host';if(local){c.classList.add('local-preview-paused');c.textContent='Élő adásrend · helyi vizuális előnézetben szünetel'}else if(comparison){if(visibility.effectiveVisible)renderVisitorSchedule(c,el,node,comparison.get(id))}else renderSchedulePreview(c,node.props?.schedule,{scopeKey:JSON.stringify([state?.document?.siteId||location.origin,currentPage.id,node.id]),allowSource:visibility.effectiveVisible,fetchImpl:editorScheduleFetch,creatorScope});el.append(c)}else if([NODE_TYPES.IMAGE,NODE_TYPES.VIDEO,NODE_TYPES.AUDIO].includes(node.type)&&!isAuthoredContent(node)){
+    const src=node.type===NODE_TYPES.IMAGE?legacyImageSource(node.props,{editor:true}):legacyPlayableSource(node.props,{editor:true});const c=renderDoc.createElement('div');c.className='node-content media-preview';
     if(src){
-      let media=document.createElement(node.type===NODE_TYPES.IMAGE?'img':node.type===NODE_TYPES.VIDEO?'video':'audio');
+      let media=renderDoc.createElement(node.type===NODE_TYPES.IMAGE?'img':node.type===NODE_TYPES.VIDEO?'video':'audio');
       media.src=src;media.style.maxWidth='100%';media.style.width='100%';
       if(node.type===NODE_TYPES.IMAGE){
-        const cfg=legacyImagePresentation(node.props,{device:state.viewport.device});
+        const cfg=legacyImagePresentation(node.props,{device:physicalDevice});
         const image=media,variants=legacyResponsiveImageSources(node.props,{editor:true}),candidates=responsiveImageCandidates(node.props,{editor:true});
         if(candidates.length){image.srcset=candidates.map(candidate=>`${candidate.src} ${candidate.width}w`).join(', ');image.sizes=['100vw','(max-width: 640px) 100vw, 50vw','(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'].includes(node.props?.sizes)?node.props.sizes:'100vw'}
-        if(variants.length){const picture=document.createElement('picture');for(const variant of variants){const source=document.createElement('source');source.media=variant.media;source.srcset=variant.src;source.dataset.responsiveDevice=variant.device;picture.append(source)}picture.append(image);media=picture;media.style.maxWidth='100%';media.style.width='100%'}
+        if(variants.length){const picture=renderDoc.createElement('picture');for(const variant of variants){const source=renderDoc.createElement('source');source.media=variant.media;source.srcset=variant.src;source.dataset.responsiveDevice=variant.device;picture.append(source)}picture.append(image);media=picture;media.style.maxWidth='100%';media.style.width='100%'}
         image.alt=cfg.alt;image.style.objectFit=cfg.fit;image.style.objectPosition=cfg.objectPosition;
         image.style.aspectRatio=cfg.ratio;image.loading=cfg.loading;
         if(cfg.decorative)image.setAttribute('role','presentation');
         const caption=legacyImageCaption(node.props);
         if(caption){
-          const figure=document.createElement('figure');figure.className='legacy-image-figure';
-          const text=document.createElement('figcaption');text.textContent=caption;
+          const figure=renderDoc.createElement('figure');figure.className='legacy-image-figure';
+          const text=renderDoc.createElement('figcaption');text.textContent=caption;
           figure.append(media,text);c.append(figure);
         }else c.append(media);
       }
@@ -2033,22 +2035,22 @@ function renderNode(currentPage,id,managed=false,comparison=null){const node=get
         if(node.type===NODE_TYPES.VIDEO||node.type===NODE_TYPES.AUDIO){
           const captionsId=node.props?.captionsAssetId,captionsLanguage=node.props?.captionsLanguage;
           if(typeof captionsId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(captionsId)&&typeof captionsLanguage==='string'&&/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(captionsLanguage)){
-            const track=document.createElement('track');track.kind='captions';track.src=legacyPlayableSource({assetId:captionsId},{editor:true});track.srclang=captionsLanguage;track.label=`${node.type===NODE_TYPES.AUDIO?'Átirat':'Felirat'} (${captionsLanguage})`;track.default=true;media.append(track);
+            const track=renderDoc.createElement('track');track.kind='captions';track.src=legacyPlayableSource({assetId:captionsId},{editor:true});track.srclang=captionsLanguage;track.label=`${node.type===NODE_TYPES.AUDIO?'Átirat':'Felirat'} (${captionsLanguage})`;track.default=true;media.append(track);
           }
         }
         media.addEventListener('pointerdown',event=>event.stopPropagation());
       }
       if(node.type!==NODE_TYPES.IMAGE)c.append(media);
-    }else{const placeholder=document.createElement('small');placeholder.textContent='Adj meg egy média URL-t a Tartalom panelen.';c.append(placeholder);}
+    }else{const placeholder=renderDoc.createElement('small');placeholder.textContent='Adj meg egy média URL-t a Tartalom panelen.';c.append(placeholder);}
     el.append(c);
    }else if(isStructuredType(node.type)&&!isAuthoredContent(node)){
-    const c=document.createElement('div');c.className='node-content structured-preview';
+    const c=renderDoc.createElement('div');c.className='node-content structured-preview';
     c.innerHTML=renderElementContent(node.type,node.props?.contentModel??createElementContent(node.type),node.id,{ariaLabel:node.props?.ariaLabel,singleOpen:node.props?.singleOpen,openFirst:node.props?.openFirst});
     for(const eventName of ['pointerdown','click','dblclick'])c.addEventListener(eventName,event=>{if(event.target.closest('button,summary,dialog'))event.stopPropagation()});
-    el.append(c);activateStructuredContent(c);
+    el.append(c);if(!local)activateStructuredContent(c);
   }else if([NODE_TYPES.HEADING,NODE_TYPES.TEXT,NODE_TYPES.BUTTON,NODE_TYPES.LINK].includes(node.type)){
-    const c=document.createElement('div');c.className='node-content plain-text-content-surface';c.textContent=node.props?.text??node.props?.content??node.name;
-    if(inlineEditingId===id&&!isNodeEffectivelyLocked(currentPage,node)){
+    const c=renderDoc.createElement('div');c.className='node-content plain-text-content-surface';c.textContent=node.props?.text??node.props?.content??node.name;
+    if(!local&&inlineEditingId===id&&!isNodeEffectivelyLocked(currentPage,node)){
       c.classList.add('plain-text-inline-surface');c.contentEditable='plaintext-only';c.setAttribute('role','textbox');c.setAttribute('aria-label','Szöveg közvetlen szerkesztése');
       const typingGroup=crypto.randomUUID();let composing=false,dirty=false,compositionRevision=0;
       const flush=()=>{if(composing)return false;if(!dirty)return true;const saved=commitTextSurface(id,c,typingGroup);if(saved)dirty=false;return saved};
@@ -2068,8 +2070,8 @@ function renderNode(currentPage,id,managed=false,comparison=null){const node=get
         });
       });
       for(const type of ['pointerdown','click','dblclick'])c.addEventListener(type,event=>event.stopPropagation());
-    }else if(!isNodeEffectivelyLocked(currentPage,node)){
-      const edit=document.createElement('button');edit.type='button';edit.className='canvas-edit-text';edit.textContent='Szöveg szerkesztése';edit.setAttribute('aria-label','Szöveg szerkesztése');edit.onpointerdown=event=>event.stopPropagation();edit.onclick=event=>{event.stopPropagation();beginRichTextEditing(id)};el.append(edit);
+    }else if(!local&&!isNodeEffectivelyLocked(currentPage,node)){
+      const edit=renderDoc.createElement('button');edit.type='button';edit.className='canvas-edit-text';edit.textContent='Szöveg szerkesztése';edit.setAttribute('aria-label','Szöveg szerkesztése');edit.onpointerdown=event=>event.stopPropagation();edit.onclick=event=>{event.stopPropagation();beginRichTextEditing(id)};el.append(edit);
     }
     if(!c.hasAttribute('contenteditable'))for(const [property,value] of Object.entries(textPresentationStyle(node,resolvedStyle)))c.style.setProperty(property.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase()),value);
     el.ondblclick=event=>{event.stopPropagation();beginRichTextEditing(id)};el.append(c);
@@ -2082,16 +2084,16 @@ function renderNode(currentPage,id,managed=false,comparison=null){const node=get
     const visitorForm=Boolean(comparison&&node.type==='form');
     const visitorSearch=Boolean(comparison&&node.type==='search');
     const formPreview=!visitorForm&&boundForm(node)?featureScope().previews.get(boundForm(node)):null;
-    const markup=visitorForm||visitorSearch?authoredNodeHtml(node,{device:state.viewport.device,editor:false,preview:true,pageId:currentPage.id,reducedMotion:prefersReducedMotion()}):authoredNodeHtml(node,{device:state.viewport.device,editor:true,reducedMotion:prefersReducedMotion(),formPreviewDefinition:formPreview?.definition,formPreviewStatus:formPreview?.status,formCheckedPreview:!comparison&&state.selection.primaryId===id&&statePreview==='checked'&&listNodeStates(node).includes('checked')});
+    const markup=visitorForm||visitorSearch?authoredNodeHtml(node,{device:physicalDevice,editor:false,preview:true,pageId:currentPage.id,reducedMotion:prefersReducedMotion()}):authoredNodeHtml(node,{device:physicalDevice,editor:true,reducedMotion:prefersReducedMotion(),formPreviewDefinition:formPreview?.definition,formPreviewStatus:formPreview?.status,formCheckedPreview:!local&&!comparison&&state.selection.primaryId===id&&statePreview==='checked'&&listNodeStates(node).includes('checked')});
     if(markup){
-      const host=document.createElement('div');host.className='node-content creator-content-host';host.innerHTML=markup;if(visitorSearch){host.inert=true;const search=host.querySelector('.creator-page-search');if(search)search.dataset.searchEditor='1';}if(visitorForm){for(const mount of host.querySelectorAll('[data-public-form-id][data-public-page-id]')){const note=document.createElement('p');note.setAttribute('role','note');note.textContent='Az űrlap beküldése előnézetben ki van kapcsolva.';mount.replaceChildren(note)}}initContentInteractions(host);
+      const host=renderDoc.createElement('div');host.className='node-content creator-content-host';host.innerHTML=markup;if(visitorSearch){host.inert=true;const search=host.querySelector('.creator-page-search');if(search)search.dataset.searchEditor='1';}if(visitorForm){for(const mount of host.querySelectorAll('[data-public-form-id][data-public-page-id]')){const note=renderDoc.createElement('p');note.setAttribute('role','note');note.textContent='Az űrlap beküldése előnézetben ki van kapcsolva.';mount.replaceChildren(note)}}if(!local)initContentInteractions(host);
       host.addEventListener('click',event=>{if(event.target.closest('a'))event.preventDefault()});
       host.addEventListener('pointerdown',event=>{if(event.target.closest('button,summary,video,audio'))event.stopPropagation()});el.append(host);
     }
   }
   // Authored Dropdown children belong to its first disclosure panel. Tooltip children remain outside the tooltip role so interactive descendants are accessible.
   const childTarget=node.type==='dropdown'&&isAuthoredContent(node)?el.querySelector(':scope > .creator-content-host > .creator-accordion > details > div')||el:el;
-  for(const child of getChildren(currentPage,id)){const x=renderNode(currentPage,child.id,managed,comparison);if(x)childTarget.append(x)}if(state.selection.primaryId===id&&id!==currentPage.rootId&&!isNodeEffectivelyLocked(currentPage,node)){const handle=document.createElement('button');handle.type='button';handle.className='canvas-resize-handle';handle.dataset.nodeId=id;const inverseZoom=1/(zoom||1);for(const property of ['width','height','minWidth','minHeight'])handle.style[property]=`${26*inverseZoom}px`;handle.style.right=`${-13*inverseZoom}px`;handle.style.bottom=`${-13*inverseZoom}px`;handle.setAttribute('aria-label',`${node.name||node.type} elem átméretezése`);handle.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown');handle.setAttribute('aria-description','Balra és jobbra a szélesség, fel és le a magasság módosul; Shift+nyíl 10 képpont. Alapértelmezett minimum 24 képpont; az Inspector mérethatárai elsőbbséget élveznek. Az oldalarány az Igazítás menüben zárolható; húzáskor a Shift megfordítja a zárolást. Ctrl+Z visszavon, Ctrl+Shift+Z újra végrehajt.');handle.title='Nyilak: 1 px · Shift+nyíl: 10 px · oldalarány: Igazítás menü';handle.onkeydown=e=>resizeCanvasNodeByKeyboard(id,e);handle.onpointerdown=e=>beginCanvasResize(id,e,el);handle.onpointermove=e=>moveCanvasResize(id,e);handle.onpointerup=e=>finishCanvasResize(id,e);handle.onpointercancel=e=>finishCanvasResize(id,e,true);handle.onlostpointercapture=e=>finishCanvasResize(id,e,true);el.append(handle)}el.onpointerdown=e=>{if(inlineEditingId===id)return;if(e.pointerType==='touch'){e.stopPropagation();handleMobilePointerDown(id,e);return}beginCanvasDrag(id,e,el)};el.onpointermove=e=>{if(canvasResize?.nodeId===id){moveCanvasResize(id,e);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId))handleMobilePointerMove(e);else moveCanvasDrag(id,e)};el.onpointerup=e=>{if(canvasResize?.nodeId===id){finishCanvasResize(id,e);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId)){e.stopPropagation();handleMobilePointerUp(id,e);return}finishCanvasDrag(id,e)};el.onpointercancel=e=>{if(canvasResize?.nodeId===id){finishCanvasResize(id,e,true);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId))handleMobilePointerCancel(e);else finishCanvasDrag(id,e,true)};el.onlostpointercapture=e=>{if(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId)finishCanvasDrag(id,e,true)};el.onclick=e=>{e.stopPropagation();if(isAuthoredContent(node)&&e.target.closest('.creator-content-host')&&e.target.closest('button,summary,video,audio'))return;if(inlineEditingId===id)return;if(mobileTouch.active&&mobileTouch.suppressClick){mobileTouch.suppressClick=false;return}selectNodeInteraction(id,e)};return el}
+  for(const child of getChildren(currentPage,id)){const x=renderNode(currentPage,child.id,managed,comparison,localView);if(x)childTarget.append(x)}if(local)return el;if(!local&&state.selection.primaryId===id&&id!==currentPage.rootId&&!isNodeEffectivelyLocked(currentPage,node)){const handle=renderDoc.createElement('button');handle.type='button';handle.className='canvas-resize-handle';handle.dataset.nodeId=id;const inverseZoom=1/(zoom||1);for(const property of ['width','height','minWidth','minHeight'])handle.style[property]=`${26*inverseZoom}px`;handle.style.right=`${-13*inverseZoom}px`;handle.style.bottom=`${-13*inverseZoom}px`;handle.setAttribute('aria-label',`${node.name||node.type} elem átméretezése`);handle.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown');handle.setAttribute('aria-description','Balra és jobbra a szélesség, fel és le a magasság módosul; Shift+nyíl 10 képpont. Alapértelmezett minimum 24 képpont; az Inspector mérethatárai elsőbbséget élveznek. Az oldalarány az Igazítás menüben zárolható; húzáskor a Shift megfordítja a zárolást. Ctrl+Z visszavon, Ctrl+Shift+Z újra végrehajt.');handle.title='Nyilak: 1 px · Shift+nyíl: 10 px · oldalarány: Igazítás menü';handle.onkeydown=e=>resizeCanvasNodeByKeyboard(id,e);handle.onpointerdown=e=>beginCanvasResize(id,e,el);handle.onpointermove=e=>moveCanvasResize(id,e);handle.onpointerup=e=>finishCanvasResize(id,e);handle.onpointercancel=e=>finishCanvasResize(id,e,true);handle.onlostpointercapture=e=>finishCanvasResize(id,e,true);el.append(handle)}el.onpointerdown=e=>{if(inlineEditingId===id)return;if(e.pointerType==='touch'){e.stopPropagation();handleMobilePointerDown(id,e);return}beginCanvasDrag(id,e,el)};el.onpointermove=e=>{if(canvasResize?.nodeId===id){moveCanvasResize(id,e);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId))handleMobilePointerMove(e);else moveCanvasDrag(id,e)};el.onpointerup=e=>{if(canvasResize?.nodeId===id){finishCanvasResize(id,e);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId)){e.stopPropagation();handleMobilePointerUp(id,e);return}finishCanvasDrag(id,e)};el.onpointercancel=e=>{if(canvasResize?.nodeId===id){finishCanvasResize(id,e,true);return}if(e.pointerType==='touch'&&!(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId))handleMobilePointerCancel(e);else finishCanvasDrag(id,e,true)};el.onlostpointercapture=e=>{if(canvasDrag?.nodeId===id&&canvasDrag.pointerId===e.pointerId)finishCanvasDrag(id,e,true)};el.onclick=e=>{e.stopPropagation();if(isAuthoredContent(node)&&e.target.closest('.creator-content-host')&&e.target.closest('button,summary,video,audio'))return;if(inlineEditingId===id)return;if(mobileTouch.active&&mobileTouch.suppressClick){mobileTouch.suppressClick=false;return}selectNodeInteraction(id,e)};return el}
 
 function removeStructureGapOverlay(target){target?.querySelector(':scope > .structure-gap-overlay')?.remove()}
 function renderStructureGapOverlay(target,nodes){
@@ -4963,7 +4965,7 @@ function syncPublishControls(){
  const select=$('#pageSelect');if(select)select.disabled=busy||Boolean(state?.persistence?.accountChanged);
  for(const id of ['retrySaveRecovery','reloadConflictPage','exportConflictDraft']){const button=$('#'+id);if(button)button.disabled=busy}
  const conflictCopy=$('#saveConflictDraftCopy');if(conflictCopy){conflictCopy.hidden=!state?.persistence?.conflict||!loadedEditorScopes.get(state)||Boolean(state?.persistence?.accountChanged);conflictCopy.disabled=busy||conflictCopy.hidden}
- const comparePreview=$('#compareCanvasViews');if(comparePreview)comparePreview.disabled=!current||busy;
+ const comparePreview=$('#compareCanvasViews');if(comparePreview)comparePreview.disabled=!current||busy;const localCompare=$('#localCanvasCompare');if(localCompare)localCompare.disabled=!current||busy||Boolean(state?.persistence?.accountChanged);
  const preview=$('#preview');if(preview)preview.title=dirty?'A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.':'A mentett piszkozat előnézete';
 }
 function showUnsupportedPublishRecovery(){
@@ -5185,6 +5187,7 @@ function loadRecoveryCategories(error){
  return 'Ellenőrzési kategória: '+(labels.length?labels.join(', '):'Nem támogatott dokumentum')+'.';
 }
 async function loadPage(id,{discardConfirmed=false}={}){
+ closeLocalDraftCompare();
  if(state?.persistence?.saving){renderPageList();setStatus(persistenceStatus());return false}
  if(!flushLayerRename()||!commitActiveInspectorControl()||inspectorValidationError()||flushRichTextDraft?.()===false){renderPageList();return false}
  if((state?.persistence?.dirty||persistenceBlocked())&&!discardConfirmed&&!confirm('Nem mentett vagy nem ellenőrzött módosítások vannak. Elveted őket az oldal betöltésével?')){pageLoadRequestSequence++;renderPageList();setStatus(persistenceStatus());return false}
@@ -5842,6 +5845,31 @@ function deleteSelectedCanvasDevicePreset(){
  if(!window.confirm(`Törlöd a saját „${preset.label}” képernyőmintát a fiókodból?`))return;
  void persistCustomDevicePresets(customDevicePresets.filter(item=>item.id!==preset.id));
 }
+let localDraftCompareDialog=null;
+function closeLocalDraftCompare(){const dialog=localDraftCompareDialog;if(!dialog)return;for(const frame of dialog.querySelectorAll('iframe.local-draft-compare-frame')){frame.removeAttribute('srcdoc');frame.remove()}if(dialog.open)dialog.close();dialog.remove();localDraftCompareDialog=null;}
+window.addEventListener('pagehide',closeLocalDraftCompare);
+function openLocalDraftCompare(){
+ if(!state||state.persistence.accountChanged||persistenceBlocked()||!prepareSelectionChange()||pendingEditorInput()){setStatus('A helyi összehasonlításhoz fejezd be a szerkesztett mezőt, illetve állítsd helyre a jogosult munkamenetet.');return}
+ const current=page();if(!current)return;closeLocalDraftCompare();
+ const initiator=document.activeElement,origin=location.origin,stylesheets=[...document.querySelectorAll('head link[rel="stylesheet"]')].map(link=>link.href),fontCss=$('#editor-media-font-faces')?.textContent||'';
+ const dialog=document.createElement('dialog');dialog.id='localDraftCompareDialog';dialog.className='local-draft-compare-dialog';dialog.setAttribute('aria-labelledby','localDraftCompareTitle');dialog.setAttribute('aria-describedby','localDraftCompareHelp');
+ const header=document.createElement('header'),title=document.createElement('h2'),close=document.createElement('button');title.id='localDraftCompareTitle';title.textContent='Helyi piszkozat összehasonlítása';close.type='button';close.className='subtle-btn';close.textContent='Bezárás';close.onclick=()=>dialog.close();header.append(title,close);
+ const help=document.createElement('p');help.id='localDraftCompareHelp';help.textContent='A pillanatnyi helyi szerkesztővászon három valódi CSS méretben. Nem ment és nem publikál. Külső média, élő adatok, lejátszás, linkek és aktív űrlapműveletek szünetelnek; a teljes látogatói ellenőrzéshez használd a mentett előnézetet.';
+ const cards=document.createElement('div');cards.className='local-draft-compare-cards';const views=[];
+ try{
+  for(const device of Object.keys(VIEWPORT_WIDTHS)){
+   const width=sizes[device],height=canvasViewportView(device).height,scope=canvasAuthorScope(current,device),styleLabel=authoredScopeLabel(scope)||({desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'}[device]);
+   const detached=document.implementation.createHTMLDocument('Local visual snapshot');const pc=detached.createElement('div');pc.className='page-canvas';pc.dataset.device=device;pc.style.width=width+'px';pc.style.minHeight=height+'px';pc.style.setProperty('--creator-preview-vw',width/100+'px');configureOrdinaryPublicGeometry(pc,current,width);applyTokenVariables(pc,editorTokens);pc.append(renderNode(current,current.rootId,false,null,{document:detached,device}));applyStateStyles(pc,current,device);
+   const frame=document.createElement('iframe');frame.className='local-draft-compare-frame';frame.dataset.localDraftDevice=device;frame.title=`${({desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'})[device]} helyi piszkozat · ${width} × ${height} px`;frame.setAttribute('sandbox','allow-same-origin');frame.referrerPolicy='no-referrer';frame.style.width=width+'px';frame.style.height=height+'px';frame.srcdoc=localDraftPreviewSrcdoc(pc,{origin,creatorScope,stylesheets,fontCss});
+   const card=document.createElement('section'),label=document.createElement('h3'),stage=document.createElement('div');card.className='local-draft-compare-card';label.textContent=`${({desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'})[device]} · ${width} × ${height} px · Stílus: ${styleLabel}`;stage.className='local-draft-compare-stage';stage.append(frame);card.append(label,stage);cards.append(card);views.push({card,stage,frame,width,height});
+  }
+ }catch{for(const {frame} of views)frame.remove();setStatus('A helyi vizuális összehasonlítás most nem készíthető el biztonságosan. A piszkozat változatlan.');return}
+ dialog.append(header,help,cards);document.body.append(dialog);localDraftCompareDialog=dialog;
+ const resize=()=>{for(const {card,stage,frame,width,height} of views){const scale=Math.min(1,Math.max(1,card.clientWidth-4)/width);stage.style.width=width*scale+'px';stage.style.height=height*scale+'px';frame.style.transform=`scale(${scale})`}};
+ const observer=typeof ResizeObserver==='function'?new ResizeObserver(resize):null;
+ dialog.addEventListener('close',()=>{observer?.disconnect();for(const {frame} of views){frame.removeAttribute('srcdoc');frame.remove()}dialog.remove();if(localDraftCompareDialog===dialog)localDraftCompareDialog=null;const target=initiator?.isConnected&&initiator.getClientRects().length?initiator:$('#canvasMode');target?.focus({preventScroll:true})},{once:true});
+ dialog.showModal();resize();for(const {card} of views)observer?.observe(card);close.focus();
+}
 let savedPreviewChoiceDialog=null;
 function showSavedPreviewChoice({compare=false}={}){
  const initialState=state,initialPageId=page()?.id;
@@ -5856,7 +5884,7 @@ function showSavedPreviewChoice({compare=false}={}){
  const savePreview=document.createElement('button');savePreview.type='button';savePreview.className='primary-btn';savePreview.textContent=compare?'Mentés és összehasonlítás':'Mentés és előnézet';savePreview.disabled=Boolean(initialState.persistence.saving||persistenceBlocked());
  const oldPreview=document.createElement('button');oldPreview.type='button';oldPreview.className='subtle-btn';oldPreview.textContent=compare?'Mentett verzió összehasonlítása':'Mentett verzió előnézete';
  const cancel=document.createElement('button');cancel.type='button';cancel.className='subtle-btn';cancel.textContent='Mégse';
- actions.append(savePreview,oldPreview,cancel);shell.append(title,message,hint,actions);dialog.append(shell);document.body.append(dialog);savedPreviewChoiceDialog=dialog;
+ actions.append(savePreview,oldPreview);if(compare){const local=document.createElement('button');local.type='button';local.className='subtle-btn';local.textContent='Helyi piszkozat összehasonlítása';local.onclick=()=>{dialog.close();if(samePage())openLocalDraftCompare()};actions.append(local)}actions.append(cancel);shell.append(title,message,hint,actions);dialog.append(shell);document.body.append(dialog);savedPreviewChoiceDialog=dialog;
  const samePage=()=>state===initialState&&page()?.id===initialPageId;
  dialog.addEventListener('close',()=>{dialog.remove();if(savedPreviewChoiceDialog===dialog)savedPreviewChoiceDialog=null},{once:true});
  cancel.onclick=()=>dialog.close();
@@ -6172,7 +6200,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  sizePreset.addEventListener('change',()=>{const preset=[...PREVIEW_DEVICE_PRESETS,...customDevicePresets].find(item=>item.id===sizePreset.value);if(preset){sizeInput.value=String(preset.width);heightInput.value=String(preset.height);sizeRange.value=String(preset.width);applyCanvasWidth()}});
  $('#saveCanvasDevicePreset')?.addEventListener('click',saveCurrentCanvasDevicePreset);
  $('#deleteCanvasDevicePreset')?.addEventListener('click',deleteSelectedCanvasDevicePreset);
- $('#compareCanvasViews').onclick=()=>{sizeMenu.open=false;openSavedPreview({compare:true})};
+ $('#compareCanvasViews').onclick=()=>{sizeMenu.open=false;openSavedPreview({compare:true})};$('#localCanvasCompare').onclick=()=>{sizeMenu.open=false;openLocalDraftCompare()};
  $('#resetCanvasWidth').onclick=()=>{const device=state?.viewport?.device||'desktop';if(setDevice(device,{width:VIEWPORT_WIDTHS[device],resetHeight:true,fit:true})){syncCanvasViewportFields(VIEWPORT_WIDTHS[device],{force:true});clearSizeError()}};
  const sizePopover=sizeMenu.querySelector('.canvas-viewport-controls'),positionSizeMenu=()=>positionCanvasToolbarPopover(sizeMenu,'.canvas-viewport-controls');
  sizeMenu.querySelector('summary').addEventListener('click',()=>{if(!sizeMenu.open){syncCanvasViewportFields(sizes[state?.viewport?.device||'desktop'],{force:true});clearSizeError()}});

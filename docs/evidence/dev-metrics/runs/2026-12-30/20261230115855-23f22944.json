@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230115855-23f22944",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T11:58:55.100Z",
+  "finished_at": "2026-12-30T12:09:58.574Z",
+  "wall_seconds": 663,
+  "paused_seconds": 0,
+  "measured_seconds": 663,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Unsaved three-frame local draft visual comparison, exact modal/cleanup and two tenant private media browser contracts, Editor875/F0/plan and broad regression passed",
+  "evidence": [
+    "docs/evidence/youfreely-editor-local-draft-compare-2026-12-30.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

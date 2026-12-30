@@ -1063,6 +1063,11 @@ add_editor_scope(['EDT-025','EDT-032'],
     ['public/assets/page-renderer.js','public/visual-page.html','src/routes/public/sanci-brand.ts'],
     ['tests/browser/editor-draft-preview-binding.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
 
+# D-06: local three-viewport draft snapshot, no script/network writes/publish.
+add_editor_scope(['EDT-025','EDT-032'],
+    ['public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/core/local-draft-preview.js','public/editor-v2/editor-refresh.css'],
+    ['tests/browser/editor-responsive-layout.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
+
 
 def build(root=ROOT):
     rows = catalog(root)

@@ -37,3 +37,6 @@ The candidate source/test/docs delta is not certified as delivered until it is i
 ## Parallel chatbot/integration boundary
 
 Chatbot and Twitch/Chatbot source ownership remains with Aszi. No chatbot source or integration configuration was changed in this slice. The `d2e5e18f` Twitch Integration exact-SHA CI run passed; this does not certify the full INT-011 or two-real-channel acceptance.
+
+## Production receipt – 2026-12-30 13:16 CET
+Runtime `da295b002ea49e9d4225f98d6296d4b1a905e6a7`, Cloudflare build `a570b530-7fef-4728-9c6f-c2899e64cb1c` SUCCESS, deployment `3a074c87-54e4-4a43-a23f-106612714c49`, version `8acbad07-d8b7-47a2-996e-54714c80d2bc` at 100%; `/api/health` HTTP200. Live changed files 2/2 exact: `authored-rive.js` SHA-256 `56b29693cc11e68a6f33e9f182b14ed1af705019bce9464d10993a3ab329985d`, `element-content-controls.js` SHA-256 `f6551600f515dbe6d4a54b019ae744ea049a3ddb73c39dc5a0687732bdeacb27`. Existing actual importer URLs also serve those exact bytes and `Cache-Control: public, max-age=0, must-revalidate`; the existing authored-content import URL matches its current source. No need for gratuitous global cache-token churn. Canonical Plan, Active Audit, F0, Production Smoke exact runtime SUCCESS; Editor Core and Twitch Integration still running. No production owner playback or manual acceptance claimed. D06 OPEN.

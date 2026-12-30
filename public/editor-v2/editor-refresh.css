@@ -1462,3 +1462,7 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 
 /* Authored scope labels may be user-defined; keep compact canvas toolbar bounded. */
 #canvasMode[data-authored-scope]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%;}
+
+/* Local draft comparison: read-only actual-size sandboxed viewport frames. */
+.local-draft-compare-dialog{width:min(96vw,1600px);max-width:96vw;max-height:92vh;padding:18px;border:1px solid var(--editor-line,#536078);border-radius:14px;background:var(--panel,#10151e);color:var(--text,#e9edf5);overflow:auto;box-sizing:border-box}
+.local-draft-compare-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.local-draft-compare-dialog h2{margin:0;font-size:20px}.local-draft-compare-dialog>p{font-size:13px;line-height:1.55}.local-draft-compare-cards{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;padding:8px 0}.local-draft-compare-card{flex:1 0 220px;min-width:220px;max-width:none}.local-draft-compare-card h3{font-size:13px;line-height:1.45;margin:0 0 8px;overflow-wrap:anywhere}.local-draft-compare-stage{position:relative;overflow:hidden;border:1px solid var(--editor-line,#536078);border-radius:7px;background:white;box-sizing:content-box}.local-draft-compare-frame{position:absolute;inset:0 auto auto 0;border:0;max-width:none;transform-origin:top left;background:#fff}.local-draft-compare-dialog::backdrop{background:rgba(3,8,18,.75)}
