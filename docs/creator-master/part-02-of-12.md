@@ -159,7 +159,7 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-30 — közös személyes mintakatalógus ÉLES (38.2/38.7/38.17, EDT-021/024/038/044):** típus és név szerinti ékezetfüggetlen gyorskereső, kedvenc szűrés és rendezés, legutóbbi tényleges Apply, saját fiók-CAS és az eredeti library preview-ra ugrás, nincs automatikus Apply/oldalmentés. [Bizonyíték](../evidence/youfreely-named-preset-catalog-2026-12-30.md). Cloudflare SUCCESS, 9/9 asset-egyezés; teljes D-06 OPEN.
 
-**2026-12-30 — saját reszponzív elrendezésminták (38.2/38.7/38.17, EDT-021/024/038/044):** külön személyes, hordozható Flex/Grid/normál könyvtár a tényleges szerkesztett töréspontokhoz; külön layout-only értékek, target diff, explicit confirm és atomi Undo, méret/pozíció/térköz/tartalom/gyermekek saját értékei megmaradnak. Keresés, kedvencek, használati előzmény, export/import, owner-CAS. [Bizonyíték](../evidence/youfreely-named-layout-presets-2026-12-30.md). Teljes D-06 OPEN.
+**2026-12-30 — saját reszponzív elrendezésminták ÉLES (38.2/38.7/38.17, EDT-021/024/038/044):** külön személyes, hordozható Flex/Grid/normál könyvtár a tényleges szerkesztett töréspontokhoz; külön layout-only értékek, target diff, explicit confirm és atomi Undo, méret/pozíció/térköz/tartalom/gyermekek saját értékei megmaradnak. Keresés, kedvencek, használati előzmény, export/import, owner-CAS. [Bizonyíték](../evidence/youfreely-named-layout-presets-2026-12-30.md). Cloudflare SUCCESS, 12/12 asset-egyezés; teljes D-06 OPEN.
 
 ### 38.3 — Canvas és szerkesztési interakciók
 
