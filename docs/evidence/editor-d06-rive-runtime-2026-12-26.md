@@ -50,3 +50,7 @@ The vendored runtime package includes its MIT license at `public/assets/vendor/r
 1. Current-source manual Creator acceptance for create/upload/select/save/reload, draft isolation, publish gating, accessible controls, reduced motion, desktop/mobile frame ratio, and a second tenant's denial. Keep Save and Publish separate. The owner deferred this manual Rive acceptance to a later turn.
 
 Until those checks pass, D-06 remains OPEN / NOT CERTIFIED.
+
+## Test-only keyboard acceptance follow-up (2026-12-30)
+
+The actual browser regression now focuses the native Rive playback button, starts the state machine with Enter, pauses it with Space, and separately retains click start plus the reduced-motion stop/disable negative assertion. `node --test --test-concurrency=1 tests/browser/rive-vector-runtime.test.mjs` passed **2/2** on the current integrated runtime source. This follow-up changes test coverage and evidence only; it makes no product/runtime change and does not constitute hosted CI, a new deployment, physical-device verification, or the deferred owner acceptance. D-06 and the full Editor remain OPEN / NOT CERTIFIED.
