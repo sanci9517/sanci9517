@@ -1087,3 +1087,22 @@ test('rename and update acknowledge only exact persisted active revision when D1
  assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_log WHERE entity_id=? AND action IN ('editor-component.rename','editor-component.update')").get(first.id).n,2);
  await rejects(await request({body:{action:'rename',id:first.id,expectedRevision:1,name:'Stale'}}),409,'COMPONENT_REVISION_CONFLICT');
 });
+
+test('all archive and restore mutations acknowledge auxiliary history-trigger writes only after exact scoped readback',async t=>{
+ const {db,binding,request}=await fixture(t,{historyStage:'marked'});
+ const original=binding.batch.bind(binding);binding.batch=async statements=>{const result=await original(statements);if(result[0]?.meta?.changes===1)result[0].meta.changes=2;return result};
+ const a=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Before'})}}));
+ const updated=await data(await request({body:{action:'rename',id:a.id,expectedRevision:1,name:'After'}}));
+ const archived=await data(await request({body:{action:'archive',id:a.id,expectedRevision:2}}));assert.equal(archived.revision,3);assert.ok(archived.archivedAt);
+ const restored=await data(await request({body:{action:'restore',id:a.id,expectedRevision:3}}));assert.equal(restored.revision,4);assert.equal(restored.archivedAt,null);assert.deepEqual(restored.snapshot,updated.snapshot);
+ const body={id:a.id,expectedRevision:4,sourceRevision:1};
+ const preview=await data(await request({body:{...body,action:'history-preview'}}));
+ const historical=await data(await request({body:{...body,action:'history-restore',previewToken:preview.previewToken}}));assert.equal(historical.revision,5);assert.deepEqual(historical.snapshot,a.snapshot);
+ const filePoint=(await data(await request({query:{id:a.id,checkpoint:1,sourceRevision:2,expectedRevision:5}}))).checkpoint;
+ const fileBody={id:a.id,expectedRevision:5,checkpoint:filePoint};
+ const filePreview=await data(await request({body:{...fileBody,action:'checkpoint-preview'}}));
+ const fileRestore=await data(await request({body:{...fileBody,action:'checkpoint-restore',previewToken:filePreview.previewToken}}));assert.equal(fileRestore.revision,6);assert.deepEqual(fileRestore.snapshot,updated.snapshot);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM editor_component_revisions WHERE component_id=?').get(a.id).n,6);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_log WHERE entity_id=? AND action IN ('editor-component.archive','editor-component.restore','editor-component.history-restore','editor-component.checkpoint-restore')").get(a.id).n,4);
+ await rejects(await request({body:{action:'archive',id:a.id,expectedRevision:4}}),409,'COMPONENT_REVISION_CONFLICT');
+});

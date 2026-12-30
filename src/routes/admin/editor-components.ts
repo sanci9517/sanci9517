@@ -241,6 +241,20 @@ async function checkpointPreviewToken(owner:string,siteId:string,row:ComponentRo
 const componentRow = (env: Env, siteId: string, id: string, fence: EditorLibrarySessionFence, archived = false, dependencies?: {sql:string;args:(string|number|null)[]}) => env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt,component_json AS componentJson
   FROM editor_components WHERE site_id=? AND id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql}${dependencies?.sql??''} LIMIT 1`).bind(siteId, id, ...fence.args, ...(dependencies?.args??[])).first<ComponentRow>();
 
+/** D1 can count automatic history-trigger side effects. A positive
+ * auxiliary count alone is not success: the exact scoped master write must
+ * still be observable with the expected new revision, bytes and timestamp. */
+async function acknowledgeComponentChange(env:Env,siteId:string,id:string,fence:EditorLibrarySessionFence,historyState:HistoryState,changes:number,expected:{
+ revision:number;name:string;componentJson:string;updatedAt:string;archivedAt:string|null
+}):Promise<boolean|Response>{
+ if(changes===1)return true;
+ if(!Number.isSafeInteger(changes)||changes<=1)return false;
+ const persisted=await componentRow(env,siteId,id,fence,expected.archivedAt!==null);
+ const denied=await fence.denial();if(denied)return denied;
+ const historyFailure=await historyFenceFailure(env,historyState);if(historyFailure)return historyFailure;
+ return Boolean(persisted&&persisted.revision===expected.revision&&persisted.name===expected.name&&persisted.componentJson===expected.componentJson&&persisted.updatedAt===expected.updatedAt&&persisted.archivedAt===expected.archivedAt);
+}
+
 const historySelect=`SELECT component_id AS id,revision,name,updated_at AS updatedAt,archived_at AS archivedAt,capture_kind AS captureKind,recorded_at AS recordedAt FROM editor_component_revisions`;
 function validHistoryMetadata(row:HistoryMetadata):boolean{
   return validMetadata(row,row.archivedAt!==null)&&['baseline','create','change','archive','restore'].includes(row.captureKind)&&typeof row.recordedAt==='string'&&Number.isFinite(Date.parse(row.recordedAt));
@@ -596,7 +610,9 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         env.DB.prepare(`UPDATE editor_components SET name=?,component_json=?,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND component_json=? AND ${fence.sql}${historyGuard}${deps.sql}${sourceGuard}`).bind(point.snapshot.name,JSON.stringify(point.snapshot),updatedAt,nextRevision,id,siteId,revision,current.componentJson,...fence.args,...deps.args,...sourceArgs),
         auditAfterChange(env,grant.user.id,fromHistory?'history-restore':'checkpoint-restore',id,siteId,nextRevision,point.sourceRevision)
       ]);
-      if(Number(result[0]?.meta?.changes||0)!==1){
+      const acknowledged=await acknowledgeComponentChange(env,siteId,id,fence,historyState,Number(result[0]?.meta?.changes||0),{revision:nextRevision,name:point.snapshot.name,componentJson:JSON.stringify(point.snapshot),updatedAt,archivedAt:null});
+      if(acknowledged instanceof Response)return acknowledged;
+      if(!acknowledged){
         const denied=await fence.denial();if(denied)return denied;
         const historyFailure=await historyFenceFailure(env,historyState);if(historyFailure)return historyFailure;
         const latest=await componentRow(env,siteId,id,fence);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
@@ -636,7 +652,9 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
           .bind(updatedAt, revision, id, siteId, expectedRevision, ...fence.args, siteId, MAX_COMPONENT_ACTIVE_PER_SITE),
         auditAfterChange(env, grant.user.id, "restore", id, siteId, revision)
       ]);
-      if (Number(result[0]?.meta?.changes || 0) !== 1) {
+      const acknowledged=await acknowledgeComponentChange(env,siteId,id,fence,historyState,Number(result[0]?.meta?.changes||0),{revision,name:current.name,componentJson:current.componentJson,updatedAt,archivedAt:null});
+      if(acknowledged instanceof Response)return acknowledged;
+      if(!acknowledged){
         const denied = await fence.denial(); if (denied) return denied;
         const historyFailure=await historyFenceFailure(env,historyState);if(historyFailure)return historyFailure;
         const latest = await componentRow(env, siteId, id, fence, true);
@@ -656,7 +674,9 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
           .bind(updatedAt, updatedAt, revision, id, siteId, expectedRevision, ...fence.args),
         auditAfterChange(env, grant.user.id, "archive", id, siteId, revision)
       ]);
-      if (Number(result[0]?.meta?.changes || 0) !== 1) return (await fence.denial()) ?? (await historyFenceFailure(env,historyState)) ?? conflict();
+      const acknowledged=await acknowledgeComponentChange(env,siteId,id,fence,historyState,Number(result[0]?.meta?.changes||0),{revision,name:current.name,componentJson:current.componentJson,updatedAt,archivedAt:updatedAt});
+      if(acknowledged instanceof Response)return acknowledged;
+      if(!acknowledged)return (await fence.denial()) ?? (await historyFenceFailure(env,historyState)) ?? conflict();
       return ok({ id, name: current.name, revision, updatedAt, archivedAt: updatedAt });
     }
     let snapshot: LibrarySnapshot | Response;
@@ -677,18 +697,9 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         .bind(snapshot.name, JSON.stringify(snapshot), updatedAt, revision, id, siteId, expectedRevision, ...fence.args),
       auditAfterChange(env, grant.user.id, action, id, siteId, revision)
     ]);
-    const changes=Number(result[0]?.meta?.changes || 0);
-    if(changes!==1){
-      // D1 may count automatic history trigger writes as auxiliary changes.
-      // Like create, acknowledge only an exact scoped persisted update.
-      if(changes>1){
-        const persisted=await componentRow(env,siteId,id,fence);const denied=await fence.denial();if(denied)return denied;
-        const historyFailure=await historyFenceFailure(env,historyState);if(historyFailure)return historyFailure;
-        if(persisted&&persisted.revision===revision&&persisted.name===snapshot.name&&persisted.updatedAt===updatedAt&&persisted.componentJson===JSON.stringify(snapshot))
-          return ok({id,name:snapshot.name,revision,updatedAt,archivedAt:null,snapshot,...historyAvailability(historyState)});
-      }
-      return (await fence.denial()) ?? (await historyFenceFailure(env,historyState)) ?? conflict();
-    }
+    const acknowledged=await acknowledgeComponentChange(env,siteId,id,fence,historyState,Number(result[0]?.meta?.changes||0),{revision,name:snapshot.name,componentJson:JSON.stringify(snapshot),updatedAt,archivedAt:null});
+    if(acknowledged instanceof Response)return acknowledged;
+    if(!acknowledged)return (await fence.denial()) ?? (await historyFenceFailure(env,historyState)) ?? conflict();
     return ok({ id, name: snapshot.name, revision, updatedAt, archivedAt: null, snapshot, ...historyAvailability(historyState) });
   } catch (cause) {
     if(String(cause).includes('COMPONENT_HISTORY_LIMIT'))return historyLimit();

@@ -2386,6 +2386,20 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   await tab.locator('#redo').click();assert.match(await tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"]').innerText(),new RegExp(exactLocalText));
   await tab.locator('#undo').click();await tab.locator('#undo').click();await tab.locator('#undo').click();
   assert.equal(await tab.locator('#canvas .node[data-public-heading]').count(),1);assert.deepEqual(await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(id,site).first(),beforeShortcuts);
+  // Actual D1 trigger change-count acknowledgement for each library mutation.
+  // This uses the user's exact authorized route in both real Creator shells;
+  // no persisted page document is changed by the library operations.
+  const mutationPath=site==='site-default'?'/api/admin/editor-components':'/creator/scopepeer/editor-components';
+  const postMaster=async body=>{const result=await tab.evaluate(async({path,body})=>{const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return {status:response.status,payload:await response.json()}},{path:mutationPath,body:{...body,id:componentId,expectedOwnerId:ownerId,expectedSiteId:site}});assert.equal(result.status,200,JSON.stringify(result));return result.payload.data};
+  const archiveAck=await postMaster({action:'archive',expectedRevision:2});assert.equal(archiveAck.revision,3);assert.ok(archiveAck.archivedAt);
+  const restoreAck=await postMaster({action:'restore',expectedRevision:3});assert.equal(restoreAck.revision,4);assert.equal(restoreAck.archivedAt,null);
+  const historyPreview=await postMaster({action:'history-preview',expectedRevision:4,sourceRevision:1});
+  const historyAck=await postMaster({action:'history-restore',expectedRevision:4,sourceRevision:1,previewToken:historyPreview.previewToken});assert.equal(historyAck.revision,5);assert.equal(historyAck.name,label);
+  const priorPoint=await tab.evaluate(async({path,q})=>{const r=await fetch(path+'?'+new URLSearchParams(q));return {status:r.status,payload:await r.json()}},{path:mutationPath,q:{id:componentId,checkpoint:'1',sourceRevision:'2',expectedRevision:'5',expectedOwnerId:ownerId,expectedSiteId:site}});assert.equal(priorPoint.status,200,JSON.stringify(priorPoint));
+  const filePreview=await postMaster({action:'checkpoint-preview',expectedRevision:5,checkpoint:priorPoint.payload.data.checkpoint});
+  const fileAck=await postMaster({action:'checkpoint-restore',expectedRevision:5,checkpoint:priorPoint.payload.data.checkpoint,previewToken:filePreview.previewToken});assert.equal(fileAck.revision,6);assert.equal(fileAck.name,label+' – új mester');
+  assert.equal((await DB.prepare('SELECT count(*) n FROM editor_component_revisions WHERE site_id=? AND component_id=?').bind(site,componentId).first()).n,6);
+  assert.deepEqual(await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(id,site).first(),beforeShortcuts);
   await tab.locator('#leftTabLayers').click();await firstLayer.click();
 
   if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill('480');await tab.locator('#applyCanvasWidth').click();

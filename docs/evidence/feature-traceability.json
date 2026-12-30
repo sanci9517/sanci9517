@@ -764,7 +764,7 @@
     "src/routes/admin/community-tts-speech-grant.ts": "0f0f5a350098ec3935e574c35f4e602cc1b67765ae31738aa4a2405a97ea2b90",
     "src/routes/admin/community-tts-speech-transport.ts": "3d1b2df5d80c6a374dac703a91182fe27476029a65dfa12b6056744bf3af8bf1",
     "src/routes/admin/community-visual-choice.ts": "04dccc546c99d37e3a2c16301226596b724e01b698ec5affc607f4c004e8247e",
-    "src/routes/admin/editor-components.ts": "067f22df16dbe7f0344541dddc67960a4097c832b3bc12846734c68aadbff8da",
+    "src/routes/admin/editor-components.ts": "4878242b262cf80a3e62487650e3373c38e9b8239f1e445650cd4b70a40b41c5",
     "src/routes/admin/editor-preferences.ts": "df04ff66af91f014c62b2e7dfa2e455388afbe161ea0a732574d7dfca8f452a9",
     "src/routes/admin/editor-templates.ts": "e7cbf0c63a43a2d84232dfb71478e7080af6803eafaccfb23bf4310728f630d8",
     "src/routes/admin/editor.ts": "2d5d8112c356e3f096ff7f6afdf7a58725cae74e5b1a59877f80d867f0af10f2",
