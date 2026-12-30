@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261230201330-33bceead",
+  "task": "49.7.A-BR11",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T20:13:30.990Z",
+  "abandoned_at": "2026-12-30T21:11:38.315Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Korábbi BR-11 futás megszakadt; a lezárási idő nem igazolható, az új BR-10 ellenőrzési blokk indítása előtt archiválva.",
+  "started_revision": "fff838ed417041850ac1d3fc52eb834fd4475675",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

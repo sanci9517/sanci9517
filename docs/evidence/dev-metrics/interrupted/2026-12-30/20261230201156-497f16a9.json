@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261230201156-497f16a9",
+  "task": "49.7.A-P1.4",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T20:11:56.938Z",
+  "abandoned_at": "2026-12-30T20:13:30.921Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Frissebb tervbizonyíték alapján a P1.4 szimulátor és receipt tranche már megvalósult; a 49.7.A következő dependency-ready feladata BR-11.",
+  "started_revision": "fff838ed417041850ac1d3fc52eb834fd4475675",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

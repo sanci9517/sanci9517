@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261230211138-57596070",
+  "task": "49.7.A-P2.1-BR-10",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T21:11:38.415Z",
+  "finished_at": "2026-12-30T21:24:44.379Z",
+  "wall_seconds": 786,
+  "paused_seconds": 0,
+  "measured_seconds": 786,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "BR-10 quiz/poll filter-preservation code shipped; exact Canonical Plan workflow exposed stale fingerprints, locally repaired and 22/22 contract tests pass; remaining exact Twitch/Editor CI tracked.",
+  "evidence": [
+    "docs/evidence/2026-12-30-twitch-quiz-poll-filter-preservation.md",
+    "tests/plan-contract.test.py:PASS",
+    "tests/browser/chatbot-quiz-drafts.test.mjs:PASS",
+    "tests/chatbot-quiz-drafts.test.js:PASS"
+  ],
+  "checks": "BR-10 browser 3/3; targeted server/worker 20 PASS 52 SKIP; migration gate PASS; Wrangler dry-run PASS; exact Canonical Plan failed on bcf418e and local correction 22/22 PASS; Worker 4bad 100%, health 200, asset SHA exact",
+  "started_revision": "2baab045a002967ca11b7991892296c8ddd1e3cb",
+  "finished_revision": "bcf418ebb901d9a19aba97658085e635bf6525bf",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
