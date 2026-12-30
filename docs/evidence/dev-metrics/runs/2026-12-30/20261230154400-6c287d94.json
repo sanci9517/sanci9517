@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261230154400-6c287d94",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T15:44:00.215Z",
+  "finished_at": "2026-12-30T15:55:08.346Z",
+  "wall_seconds": 668,
+  "paused_seconds": 0,
+  "measured_seconds": 668,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Canvas selection fit shipped to Worker; local regressions pass; exact Canonical Plan CI failed on the stale 64000-byte ceiling, locally corrected and pending documented test-only push; Editor Core and Twitch CI still running.",
+  "evidence": [
+    "docs/evidence/editor-d06-canvas-selection-fit-2026-12-30.md",
+    "tests/plan-contract.test.py:22/22",
+    "Worker:cb7e8f05-cea4-4ed6-8523-4c1dd7b3de74:100%"
+  ],
+  "checks": "test:editor 909/909; focused 68/68; Chromium 1/1; typecheck and plan gates PASS; exact hosted Plan FAIL; Editor/Twitch IN_PROGRESS",
+  "started_revision": "7be24efd3d9866bff7629d2a1ba675aa00caf44a",
+  "finished_revision": "de1a197a69e9fb12a7fdd7fea59de809154b820d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
