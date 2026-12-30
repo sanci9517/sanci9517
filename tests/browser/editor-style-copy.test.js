@@ -359,6 +359,16 @@ test('copy appearance between text elements preserves content and geometry throu
   assert.equal(await actual(sourceId,'fontSize'),'22px');assert.equal(await actual(targetId,'fontSize'),'22px');assert.equal(await actual(sourceId,'backgroundColor'),'rgb(40, 78, 114)');assert.equal(await actual(targetId,'backgroundColor'),'rgb(40, 78, 114)');
   assert.equal(await actual(sourceId,'width'),sourceDesktopWidth);assert.equal(await actual(targetId,'width'),targetDesktopWidth);
   await tab.locator('#undo').click();assert.equal(await actual(sourceId,'fontSize'),sourceDesktopBefore);assert.equal(await actual(targetId,'fontSize'),desktopBefore);assert.equal(await actual(sourceId,'backgroundColor'),sourceDesktopBg);assert.equal(await actual(targetId,'backgroundColor'),targetDesktopBg);assert.equal(styleWrites.length,3);
+  const responsiveMulti=tab.locator('#inspectorNamedResponsiveStyleMultiApply');
+  const multiReadiness=await responsiveMulti.evaluate(el=>{el.open=true;return el.querySelector('#namedResponsiveStyleMultiStatus').textContent});assert.match(multiReadiness,/2\/2 alkalmazható elem/);
+  await responsiveMulti.locator('#namedResponsiveStyleMultiSelect').selectOption(responsiveStylePresets[0].id);
+  const responsiveMultiPreview=responsiveMulti.locator('#namedResponsiveStyleMultiPreview');await responsiveMultiPreview.locator(':scope > summary').click();assert.equal(await responsiveMultiPreview.locator('[data-target-node]').count(),2);await responsiveMultiPreview.locator('[data-target-node]').first().locator(':scope > summary').click();assert.equal(await responsiveMultiPreview.locator('[data-target-node]').first().locator(':scope > section').count(),3);
+  const ownBefore={};for(const device of ['desktop','tablet','mobile']){await tab.locator('.canvas-device-btn[data-device="'+device+'"]').click();ownBefore[device]=await Promise.all([sourceId,targetId].map(async id=>[await actual(id,'fontSize'),await actual(id,'backgroundColor'),await actual(id,'width')]))}
+  const multiResponsiveApply=responsiveMulti.locator('#applyNamedResponsiveStylePresetMultiple');tab.once('dialog',d=>d.dismiss());await multiResponsiveApply.click();assert.equal(await actual(targetId,'fontSize'),ownBefore.mobile[1][0]);
+  tab.once('dialog',d=>d.accept());await multiResponsiveApply.click();
+  for(const device of ['desktop','tablet','mobile']){await tab.locator('.canvas-device-btn[data-device="'+device+'"]').click();for(const [i,id] of [sourceId,targetId].entries()){assert.equal(await actual(id,'fontSize'),device==='mobile'?'22px':'30px');assert.equal(await actual(id,'backgroundColor'),device==='mobile'?'rgb(40, 78, 114)':'rgb(25, 55, 91)');assert.equal(await actual(id,'width'),ownBefore[device][i][2])}}
+  await tab.locator('#undo').click();for(const device of ['desktop','tablet','mobile']){await tab.locator('.canvas-device-btn[data-device="'+device+'"]').click();for(const [i,id] of [sourceId,targetId].entries()){assert.equal(await actual(id,'fontSize'),ownBefore[device][i][0]);assert.equal(await actual(id,'backgroundColor'),ownBefore[device][i][1])}}
+  assert.equal(posts.length,0);assert.equal(responsiveStyleWrites.length,3);await tab.locator('.canvas-device-btn[data-device="desktop"]').click();
   await tab.setViewportSize({width:390,height:844});
   if(!await presetMulti.isVisible())await tab.locator('#openInspector').click();
   if(!await presetMulti.evaluate(el=>el.open))await presetMulti.locator(':scope > summary').click();
@@ -367,6 +377,8 @@ test('copy appearance between text elements preserves content and geometry throu
   }
   if(!await styleMulti.evaluate(el=>el.open))await styleMulti.locator(':scope > summary').click();
   for(const control of ['#stylePresetMultiSelect','#applyNamedStylePresetMultiple']){const targetControl=styleMulti.locator(control);await targetControl.waitFor({state:'visible'});const box=await targetControl.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' style multi touch target fits mobile');}
+  if(!await responsiveMulti.evaluate(el=>el.open))await responsiveMulti.locator(':scope > summary').click();
+  for(const control of ['#namedResponsiveStyleMultiSelect','#applyNamedResponsiveStylePresetMultiple']){const field=responsiveMulti.locator(control);await field.waitFor({state:'visible'});const box=await field.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' multi responsive touch size');}
   await tab.setViewportSize({width:1366,height:900});
 
   // Incompatible/locked target must disable the whole batch, not partially
@@ -390,6 +402,7 @@ test('copy appearance between text elements preserves content and geometry throu
   assert.equal(await lockedMulti.locator('#applyNamedPropertyPresetMultiple').isDisabled(),true);
   const lockedStyleMulti=tab.locator('#inspectorNamedStyleMultiApply');if(!await lockedStyleMulti.evaluate(el=>el.open))await lockedStyleMulti.locator(':scope > summary').click();
   assert.match(await lockedStyleMulti.locator('#namedStylePresetMultiStatus').textContent(),/1\/2 alkalmazható elem/);assert.equal(await lockedStyleMulti.locator('#applyNamedStylePresetMultiple').isDisabled(),true);
+  assert.match(await responsiveMulti.locator('#namedResponsiveStyleMultiStatus').textContent(),/1\/2 alkalmazható elem/);assert.equal(await responsiveMulti.locator('#applyNamedResponsiveStylePresetMultiple').isDisabled(),true);
   assert.equal(await actual(sourceId,'fontSize'),sourceDesktopBefore);assert.equal(await actual(targetId,'fontSize'),desktopBefore);
   await tab.locator('#undo').click();
   await sourceRow.click();await targetRow.click({modifiers:['Control']});

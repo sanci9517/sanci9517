@@ -2226,6 +2226,16 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   }
   if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill('1440');await tab.locator('#applyCanvasWidth').click();
   assert.deepEqual(JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedResponsiveStylePresets,personalResponsive);
+  await firstLayer.click();await addedLayer.click({modifiers:['Control']});const responsiveMulti=tab.locator('#inspectorNamedResponsiveStyleMultiApply');
+  const status=await responsiveMulti.evaluate(el=>{el.open=true;return el.querySelector('#namedResponsiveStyleMultiStatus').textContent});assert.match(status,/2\/2 alkalmazható elem · 8 cél töréspont/);
+  await responsiveMulti.locator('#applyNamedResponsiveStylePresetMultiple').click();
+  for(const [width,label,font] of [[1440,'desktop','24px'],[481,'mobile','18px'],[480,'custom','14px']]){
+   if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill(String(width));await tab.locator('#applyCanvasWidth').click();
+   for(const node of [head,newHeading]){assert.equal(await node.evaluate(el=>getComputedStyle(el).fontSize),font);assert.equal(await node.evaluate(el=>getComputedStyle(el).color),ownRgb)}
+  }
+  await tab.locator('#undo').click();assert.equal(await newHeading.evaluate(el=>getComputedStyle(el).fontSize),addedBeforeScopes.custom.font);
+  if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill('1440');await tab.locator('#applyCanvasWidth').click();await addedLayer.click();
+  assert.deepEqual(JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedResponsiveStylePresets,personalResponsive);
   if(site!=='site-default'){
    // An explicitly imported cross-tenant portable file maps the distinct own
    // target custom scope by semantic width, never by the source custom ID.
@@ -2276,6 +2286,11 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   await layoutLibrary.locator('#applyNamedLayoutPreset').click();assert.equal(await layoutTarget.evaluate(el=>getComputedStyle(el).display),'grid');
   if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill('480');await tab.locator('#applyCanvasWidth').click();
   assert.equal(await layoutTarget.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);assert.deepEqual(await layoutTarget.evaluate(el=>[getComputedStyle(el).width,getComputedStyle(el).padding,getComputedStyle(el).backgroundColor]),targetGeometry);
+  await tab.locator('#undo').click();assert.equal(await layoutTarget.evaluate(el=>getComputedStyle(el).display),'flex');
+  const sourceLayoutRow=tab.locator('#layersTree .layer-row[data-node-id="'+id+'-layout-source"]'),targetLayoutRow=tab.locator('#layersTree .layer-row[data-node-id="'+id+'-layout-target"]');
+  await sourceLayoutRow.click();await targetLayoutRow.click({modifiers:['Control']});const layoutMulti=tab.locator('#inspectorNamedLayoutMultiApply');const layoutReady=await layoutMulti.evaluate(el=>{el.open=true;return el.querySelector('#namedLayoutMultiStatus').textContent});assert.match(layoutReady,/2\/2 alkalmazható elem · 8 cél töréspont/);
+  await layoutMulti.locator('#applyNamedLayoutPresetMultiple').click();
+  for(const node of [layoutSource,layoutTarget])assert.equal(await node.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
   await tab.locator('#undo').click();assert.equal(await layoutTarget.evaluate(el=>getComputedStyle(el).display),'flex');
   await tab.locator('#undo').click();await tab.locator('#undo').click();
   assert.deepEqual(await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(id,site).first(),beforeShortcuts);

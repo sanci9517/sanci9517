@@ -161,6 +161,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-30 — saját reszponzív elrendezésminták ÉLES (38.2/38.7/38.17, EDT-021/024/038/044):** külön személyes, hordozható Flex/Grid/normál könyvtár a tényleges szerkesztett töréspontokhoz; külön layout-only értékek, target diff, explicit confirm és atomi Undo, méret/pozíció/térköz/tartalom/gyermekek saját értékei megmaradnak. Keresés, kedvencek, használati előzmény, export/import, owner-CAS. [Bizonyíték](../evidence/youfreely-named-layout-presets-2026-12-30.md). Cloudflare SUCCESS, 12/12 asset-egyezés; teljes D-06 OPEN.
 
+**2026-12-30 — több kijelölt elem reszponzív mintái (38.2/38.7/38.17, EDT-021/024/038/044):** külön elrendezési és eltérő törésponti megjelenésminta, célonként és explicit registry scope-onként diff, összes kiválasztott kompatibilitása, külön confirm, atomi canonical batch egy Undo. Legfeljebb 32 cél, lazy részletes előnézet, nincs rejtett dokumentummentés. [Bizonyíték](../evidence/youfreely-named-all-scope-multi-2026-12-30.md). Teljes D-06 OPEN.
+
 ### 38.3 — Canvas és szerkesztési interakciók
 
 - Canvas automatikus szélesség/magasság, content-aware minimum size, hosszú oldal kezelése, scroll/zoom közbeni stabil geometria.

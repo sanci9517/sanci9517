@@ -286,3 +286,19 @@ test('named layout maps different custom IDs only for identical target kind/widt
  const wrong=registry.registry.scopes.map(s=>s.id===targetId?{...s,maxWidth:479}:s);assert.equal(planNamedLayoutPreset(item,wrong,contract).valid,false);
  const forged=structuredClone(plan.targets);forged.at(-1).device=sourceId;assert.throws(()=>namedLayoutValuePatch(node,registry,{signature:plan.signature,targets:forged},contract));
 });
+
+test('named all-scope layout batch applies every target atomically, rejects locked and non-container targets without partial writes',async()=>{
+ const {executeBatch}=await import('../core/commands.js?v=20261205-studio-tools-v1');
+ const {state,id,childId}=fixture(),contract={lookup:getProperty,normalize:normalizeInspectorValue};
+ execute(state,{type:'element.add',payload:{type:'container',parentId:activePage(state).rootId,style:{width:'280px',padding:'8px'}}});const other=state.selection.primaryId;
+ const scopes=DEFAULT_AUTHORED_BREAKPOINTS.scopes.map((s,i)=>({...s,entries:[{id:'layout.display',key:'display',value:'flex'},{id:'flex.direction',key:'flexDirection',value:i?'column':'row'},{id:'flex.gap',key:'gap',value:i?'8px':'24px'}]}));
+ const preset=editNamedLayoutPresets([],{action:'create',label:'Saját sor',scopes,makeId:()=> 'layout-batch'},contract).items[0],plan=planNamedLayoutPreset(preset,scopes,contract);
+ const action=nodeId=>({type:'layout.named-preset.apply',payload:{nodeId,layout:{signature:plan.signature,targets:plan.targets}}});
+ const before=structuredClone(state.document),count=state.history.past.length;
+ executeBatch(state,[action(id),action(other)],{atomic:true,label:'Two layouts'});assert.equal(state.history.past.length,count+1);
+ for(const target of [id,other]){assert.equal(activePage(state).nodes[target].responsive.desktop.gap,'24px');assert.equal(activePage(state).nodes[target].responsive.mobile.flexDirection,'column')}
+ assert.equal(activePage(state).nodes[other].style.width,'280px');assert.deepEqual(activePage(state).nodes[childId],before.pages[before.activePageId].nodes[childId]);execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+ assert.throws(()=>executeBatch(state,[action(id),action(childId)],{atomic:true}));assert.deepEqual(state.document,before);assert.equal(state.history.past.length,count);
+ execute(state,{type:'element.lock.set',payload:{nodeId:other,locked:true}});const locked=structuredClone(state.document),lockedCount=state.history.past.length;
+ assert.throws(()=>executeBatch(state,[action(id),action(other)],{atomic:true}),/locked/);assert.deepEqual(state.document,locked);assert.equal(state.history.past.length,lockedCount);
+});
