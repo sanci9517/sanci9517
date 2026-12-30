@@ -1,0 +1,14 @@
+# P4.53–56 exact retained static-origin reactivation evidence consolidation (2026-12-30)
+
+**LOCAL ONLY / PARTIAL / all 29 CMS gates OFF; no source or SQL publication, production registration, migration, or owner acceptance.** Preserve earlier integrated flags-OFF P4.50 tree `9fb26adc72efbf8ebdec0884b5867def6b473279`, P4.51 budget tree `1e38dbf3b6b2658e17540796cb9426a5ea2ec2bb`, P4.52 exact unregistered ninth proposal tree `88c628615c80295eea71aba36f4b5786149c7335`. The actual production branch's released P2 and subsequent independent fixes remain unchanged. No promotion of P4 runtime.
+
+| Local slice | Exact frozen tree | Actual signed fixture proof (PASS, local only) |
+|---|---|---|
+| P4.53 exact fifth-profile reader/freeze | `8407df744a38f58b2b2770ced03a0c0b137423ab` | ON150.099s, OFF119.212s, previous retained compatibility96.025s; real anonymous scalar and fail-closed corrupted/dangling proof |
+| P4.54 signed metadata-only preflight | `d7202c4b7053c0ee29b2fae0b594a2b31b2ba623` | ON163.195s, reviewOFF149.196s, readOFF138.466s; exact schema/current session, SELECT-only no raw draft return |
+| P4.55 exact explicit reactivation writer and independent outcome | `d8e15f9b6bfa3afeb6ac9139a0a4db62fbe0460b` | ON219.227s, writerOFF172.096s, reviewOFF169.158s, readOFF131.857s; one exact intent, D1 trigger-inclusive changes4 vs loser0, [200,503], retained bytes, lost ACK readback |
+| P4.56 native explicit admin confirmation UI | `55a0a277895dc9de9ec41718d5ff688b89c48def` | ON244.271s, writerOFF201.478s, reviewOFF189.318s, readOFF155.729s, old retained compatibility96.447s; both actual signed shells, native keyboard/dialog at 390/1280, zero unsafe POST and exact anonymous transition |
+
+See the exact four linked per-slice evidence files for individual local test counts and failure corrections. Each keeps default OFF gates, unchanged P2 genuine receipt, exact existing schema prerequisites, no hosting or physical acceptance claims. Latest P4.56 local Editor872/872, default CMS18/18, cache33/33, F0 all18, WEB013180 + browser4, P2 enabled6 and freeze7 plus intended mode skip each, plan22/trace396/type/migration safety and standalone compile PASS. Latest unregistered ninth proposal remains SHA256 `1d8ba292d4be138a2fc22ec1671fcf120aa593f32915282013e47db58ee6df83`; causal prerequisite order retained.
+
+**Next dependency-ready release preparation:** reconcile cumulative local P4.56 source with exact latest actual P2/Codex production source, preserving all prior commits and proof, rerun exact full merged-source tests with all 29 CMS gates OFF. Later lifecycle replacement (including a newer differing private draft), repeated withdrawal/reactivation, immutable audit/history retention, bounded read-budget and throughput, any production storage registration/backup and separate activation approval/actual owner acceptance remain OPEN. No general CMS or competitor parity claim.
