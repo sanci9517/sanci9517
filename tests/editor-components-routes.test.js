@@ -1171,3 +1171,77 @@ test('desktop text color slots verify exact own literal authored desktop fields 
  for(const pinned of [1,2]){const next=await data(await request({query:{...q,familySourceRevision:2,familySlotRevision:2,familyPinnedRevision:pinned}}));assert.equal(next.familySlotSelection.sourceCheckpoint.sourceRevision,pinned);assert.equal(next.familySlotSelection.pairs[0].source.masterRevision,pinned);}
  await rejects(await request({siteId:'site-a',user:'bob',query:{...q,familySourceRevision:2,familySlotRevision:2}}),403,'SITE_ACCESS_DENIED');
 });
+
+
+test('tablet and mobile slots verify exact own scope, rejecting inherited and wrong-scope bindings',async t=>{
+ const {db,request}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const uid=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const colorSnap=(site,name,color,scope='tablet')=>{const s=snapshot(site,{name,type:'link',props:{text:name,href:'/p/test',target:'_self'}});rootNode(s).responsive.desktop={...rootNode(s).responsive.desktop,color:'#112233'};rootNode(s).responsive[scope]={...rootNode(s).responsive[scope],color};return s};
+ const bothSnap=(name,tablet,mobile)=>{const s=colorSnap('site-a',name,tablet);rootNode(s).responsive.mobile={...rootNode(s).responsive.mobile,color:mobile};return s};
+ const first=await data(await request({body:{action:'create',snapshot:bothSnap('Small','#112233','#667788')}}));
+ const second=await data(await request({body:{action:'create',snapshot:bothSnap('Large','#445566','#8899aa')}}));
+ const bad=await data(await request({body:{action:'create',snapshot:colorSnap('site-a','Short','#abc')}}));
+ const axis={id:uid(2),label:'Size',values:[{id:uid(3),label:'S'},{id:uid(4),label:'L'},{id:uid(5),label:'XL'}]};
+ const family={id:uid(1),name:'Colour CTA',axes:[axis],members:[first,second,bad].map((e,i)=>({componentId:e.id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]}))};
+ assert.equal((await request({body:{action:'family-registry-save',families:[family],expectedRevision:0}})).status,200);
+ const bind=e=>({componentId:e.id,masterRevision:e.revision,nodeId:e.snapshot.clipboard.rootIds[0],nodeType:'link',field:'tablet-color'});
+ const slot={id:uid(6),name:'Tablet text',kind:'tablet-text-color',bindings:[bind(first),bind(second)]};
+ const save=(bindings,rev=0)=>request({body:{action:'family-slots-save',families:[{familyId:family.id,slots:[{...slot,bindings}]}],expectedRevision:rev,expectedFamilyRevision:1}});
+ await rejects(await save([bind(bad)]),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await save([{...bind(first),field:'desktop-color'}]),400,'INVALID_COMPONENT_FAMILY_SLOTS');
+ const phone={...slot,id:uid(7),kind:'mobile-text-color',name:'Phone color',bindings:slot.bindings.map(b=>({...b,field:'mobile-color'}))};
+ await rejects(await request({body:{action:'family-slots-save',families:[{familyId:family.id,slots:[{...phone,bindings:[{...bind(bad),field:'mobile-color'}]}]}],expectedRevision:0,expectedFamilyRevision:1}}),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ assert.equal((await save(slot.bindings)).status,200);
+ const q={id:second.id,checkpoint:1,familyId:family.id,familyRevision:1,familySourceId:first.id,familySourceRevision:1,familyTargetRevision:1,familySlotRevision:1,familyPinnedRevision:1};
+ const point=await data(await request({query:q}));assert.deepEqual(point.familySlotSelection.pairs.map(p=>[p.kind,p.source.field,p.target.field]),[['tablet-text-color','tablet-color','tablet-color']]);
+ assert.equal((await data(await request({body:{action:'rename',id:first.id,expectedRevision:1,name:'Renamed'}}))).revision,2);
+ const current=await data(await request({query:{id:first.id}}));assert.equal((await save([...slot.bindings,bind(current)],1)).status,200);
+ for(const pinned of [1,2]){const next=await data(await request({query:{...q,familySourceRevision:2,familySlotRevision:2,familyPinnedRevision:pinned}}));assert.equal(next.familySlotSelection.sourceCheckpoint.sourceRevision,pinned);assert.equal(next.familySlotSelection.pairs[0].source.masterRevision,pinned);}
+ const tablet={...slot,bindings:[...slot.bindings,bind(current)]};const mobile={...phone,bindings:[phone.bindings.find(b=>b.componentId===second.id),{...bind(current),field:'mobile-color'}]};
+ const staleNewPhone={...mobile,bindings:[...mobile.bindings,phone.bindings.find(b=>b.componentId===first.id)]};await rejects(await request({body:{action:'family-slots-save',families:[{familyId:family.id,slots:[tablet,staleNewPhone]}],expectedRevision:2,expectedFamilyRevision:1}}),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ const combined=()=>request({body:{action:'family-slots-save',families:[{familyId:family.id,slots:[tablet,mobile]}],expectedRevision:2,expectedFamilyRevision:1}});assert.equal((await combined()).status,200);
+ const both=await data(await request({query:{...q,familySourceRevision:2,familySlotRevision:3,familyPinnedRevision:2}}));assert.deepEqual(both.familySlotSelection.pairs.map(p=>p.kind),['tablet-text-color','mobile-text-color']);
+ await rejects(await request({siteId:'site-a',user:'bob',query:{...q,familySourceRevision:2,familySlotRevision:3}}),403,'SITE_ACCESS_DENIED');
+});
+
+test('font-size slots verify explicit canonical px values and fixed scope SQL paths',async t=>{
+ const {db,request}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const uid=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const fontSnap=(name,sizes)=>{const s=snapshot('site-a',{name,type:'link',props:{text:name,href:'/p/test',target:'_self'}});for(const [scope,fontSize] of Object.entries(sizes))rootNode(s).responsive[scope]={...rootNode(s).responsive[scope],fontSize};return s};
+ const first=await data(await request({body:{action:'create',snapshot:fontSnap('Small',{desktop:'32px',tablet:'24px',mobile:'16px'})}}));
+ const second=await data(await request({body:{action:'create',snapshot:fontSnap('Large',{desktop:'48px',tablet:'32px',mobile:'20px'})}}));
+ const bad=await data(await request({body:{action:'create',snapshot:fontSnap('Relative',{desktop:'2rem'})}}));
+ const axis={id:uid(2),label:'Size',values:[{id:uid(3),label:'S'},{id:uid(4),label:'L'},{id:uid(5),label:'XL'}]};
+ const family={id:uid(1),name:'Font CTA',axes:[axis],members:[first,second,bad].map((e,i)=>({componentId:e.id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]}))};
+ assert.equal((await request({body:{action:'family-registry-save',families:[family],expectedRevision:0}})).status,200);
+ const bind=(e,scope)=>({componentId:e.id,masterRevision:e.revision,nodeId:e.snapshot.clipboard.rootIds[0],nodeType:'link',field:scope+'-font-size'});
+ const slots=['desktop','tablet','mobile'].map((scope,i)=>({id:uid(6+i),name:scope+' font',kind:scope+'-font-size',bindings:[bind(first,scope),bind(second,scope)]}));
+ const save=(chosen,rev=0)=>request({body:{action:'family-slots-save',families:[{familyId:family.id,slots:chosen}],expectedRevision:rev,expectedFamilyRevision:1}});
+ await rejects(await save([{...slots[0],bindings:[bind(bad,'desktop')]}]),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await save([{...slots[1],bindings:[bind(bad,'tablet')]}]),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await save([{...slots[0],bindings:[bind(first,'tablet')]}]),400,'INVALID_COMPONENT_FAMILY_SLOTS');
+ assert.equal((await save(slots)).status,200);
+ const q={id:second.id,checkpoint:1,familyId:family.id,familyRevision:1,familySourceId:first.id,familySourceRevision:1,familyTargetRevision:1,familySlotRevision:1,familyPinnedRevision:1};
+ const point=await data(await request({query:q}));assert.deepEqual(point.familySlotSelection.pairs.map(p=>[p.kind,p.source.field,p.target.field]),['desktop','tablet','mobile'].map(scope=>Array(3).fill(scope+'-font-size')));
+ await rejects(await request({siteId:'site-a',user:'bob',query:q}),403,'SITE_ACCESS_DENIED');
+});
+
+test('multi-master slot binding is atomic, scoped and one registry revision on real route',async t=>{
+ const {db,request}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const uid=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const first=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Small',type:'heading',props:{text:'A'}})}}));
+ const second=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Large',type:'heading',props:{text:'B'}})}}));
+ const third=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Photo',type:'image',props:{src:'/assets/test.png',alt:'Test'}})}}));
+ const axis={id:uid(2),label:'Size',values:[{id:uid(3),label:'S'},{id:uid(4),label:'L'},{id:uid(5),label:'XL'}]};
+ const family={id:uid(1),name:'Batch CTA',axes:[axis],members:[first,second,third].map((e,i)=>({componentId:e.id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]}))};
+ assert.equal((await request({body:{action:'family-registry-save',families:[family],expectedRevision:0}})).status,200);
+ const slot={id:uid(6),name:'Title',kind:'plain-text',bindings:[]};
+ const save=(bindings,rev)=>request({body:{action:'family-slots-save',families:[{familyId:family.id,slots:[{...slot,bindings}]}],expectedRevision:rev,expectedFamilyRevision:1}});
+ assert.equal((await save([],0)).status,200);
+ const row=()=>db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-a' AND key='site'").get().value_json;
+ const before=row(),bind=e=>({componentId:e.id,masterRevision:e.revision,nodeId:e.snapshot.clipboard.rootIds[0],nodeType:'heading',field:'text'});
+ await rejects(await save([bind(first),bind(third)],1),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');assert.equal(row(),before,'one incompatible choice commits neither selected master');
+ const response=await save([bind(first),bind(second)],1);assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'private, no-store');const valid=(await response.json()).data;assert.equal(valid.registry.revision,2);assert.equal(valid.registry.families[0].slots[0].bindings.length,2);
+ const after=row();await rejects(await save([bind(first)],1),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');assert.equal(row(),after);
+ await rejects(await request({siteId:'site-a',user:'bob',body:{action:'family-slots-save',families:[],expectedRevision:2,expectedFamilyRevision:1}}),403,'SITE_ACCESS_DENIED');assert.equal(row(),after);
+});

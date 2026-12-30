@@ -10,7 +10,7 @@ import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-
 import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
 import {assertValidEditorDocument} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v3';
-import {componentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v2';
+import {FAMILY_SLOT_KINDS,componentFamilySlotField,componentFamilyStyleDescriptor,isKnownComponentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v4';
 import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
 import {STYLE_MAP} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
@@ -1061,17 +1061,17 @@ export function planLibraryFamilyTextOverrideSwitch(document,nodeId,entry,baseEn
  const actual=subtree(page,nodeId),expected=subtree(before,nodeId);
  if(actual.length!==expected.length)fail('A példány szerkezete változott; a szöveghely-csere tiltott.');
  const locally=Object.fromEntries(actual.map(n=>[n.id,structuredClone(n)]));
- const slots=new Set(),sourceFields=new Set(),targetFields=new Set(),overrides=[];
+ const slots=new Set(),sourceFields=new Set(),targetFields=new Set(),overrides=[],styleMarkers=new Map();
  const field=(binding,master,kind)=>{
   keys(binding,['componentId','masterRevision','nodeId','nodeType','field'],'slot binding',['componentId','masterRevision','nodeId','nodeType','field']);
-  if(binding.componentId!==master.id||binding.masterRevision!==master.revision||!validId(binding.nodeId)||!['text','href','desktop-color'].includes(binding.field)||componentFamilySlotField(kind,binding.nodeType)!==binding.field)fail('A szöveghely mestere, verziója vagy mezőtípusa nem egyezik.');
+  if(binding.componentId!==master.id||binding.masterRevision!==master.revision||!validId(binding.nodeId)||!isKnownComponentFamilySlotField(binding.field)||componentFamilySlotField(kind,binding.nodeType)!==binding.field)fail('A szöveghely mestere, verziója vagy mezőtípusa nem egyezik.');
   const n=master.snapshot.clipboard.nodes[binding.nodeId];
   if(!n||n.type!==binding.nodeType||!isComponentFamilySlotNode(kind,n))fail('A szöveghely nem kompatibilis authored szövegmező.');
   return n;
  };
  for(const pair of pairs){
   keys(pair,['slotId','name','kind','source','target'],'family slot pair',['slotId','name','kind','source','target']);
-  if(!UUID.test(String(pair.slotId||''))||slots.has(pair.slotId)||!validName(pair.name)||!['plain-text','link-url','desktop-text-color'].includes(pair.kind))fail('A szöveghely-hozzárendelés azonosítója érvénytelen.');
+  if(!UUID.test(String(pair.slotId||''))||slots.has(pair.slotId)||!validName(pair.name)||!FAMILY_SLOT_KINDS.includes(pair.kind))fail('A szöveghely-hozzárendelés azonosítója érvénytelen.');
   slots.add(pair.slotId);
   const a=field(pair.source,base,pair.kind),b=field(pair.target,latest,pair.kind),property=pair.source.field;
   const sourceKey=JSON.stringify([a.id,property]),targetKey=JSON.stringify([b.id,property]);
@@ -1079,18 +1079,20 @@ export function planLibraryFamilyTextOverrideSwitch(document,nodeId,entry,baseEn
   sourceFields.add(sourceKey);targetFields.add(targetKey);
   const localId=ref.sourceMap[a.id],old=before.nodes[localId],current=locally[localId];
   if(!old||!current||current.type!==a.type||!isComponentFamilySlotNode(pair.kind,current))fail('A példány helyi mezője nem ellenőrizhető.');
-  if(property==='desktop-color'){
+  const styleDescriptor=componentFamilyStyleDescriptor(pair.kind);
+  if(styleDescriptor){
+   const {scope,key,propertyId}=styleDescriptor;
    if(!isComponentFamilySlotNode(pair.kind,old))fail('A forrás színhelye nem ellenőrizhető.');
-   const value=current.responsive.desktop.color,definition=listProperties({nodeType:b.type}).find(f=>f.id==='typography.color'&&f.responsive===true&&f.key==='color');
-   if(!definition||normalizeInspectorValue(definition,value)!==value)fail('A helyi asztali szín nem kompatibilis.');
-   if(value!==old.responsive.desktop.color){
-    // Admit only the exact Inspector marker delta for this desktop field.
-    const expectedNode=structuredClone(old);
-    trackInspectorStylePatch(expectedNode,'desktop',{color:value},registry);
-    if(canonicalJson(current.metadata)!==canonicalJson(expectedNode.metadata))fail('A helyi szín Inspector-jelölése vagy más metaadata nem egyezik.');
-    overrides.push({slotId:pair.slotId,name:pair.name,sourceNodeId:a.id,targetNodeId:b.id,targetNodeType:b.type,value,mirrorContent:false,field:'desktop-color',kind:'desktop-text-color'});
-    current.responsive.desktop.color=old.responsive.desktop.color;
-    current.metadata=structuredClone(old.metadata);
+   const value=current.responsive[scope][key],definition=listProperties({nodeType:b.type}).find(f=>f.id===propertyId&&f.responsive===true&&f.key===key);
+   if(!definition||normalizeInspectorValue(definition,value)!==value)fail('A helyi töréspont tipográfiai értéke nem kompatibilis.');
+   if(value!==old.responsive[scope][key]){
+    // Accumulate the exact expected marker deltas for this node. Different
+    // declared viewport color slots can coexist; other metadata is still exact.
+    const expectedNode=styleMarkers.get(localId)||structuredClone(old);
+    trackInspectorStylePatch(expectedNode,scope,{[key]:value},registry);
+    styleMarkers.set(localId,expectedNode);
+    overrides.push({slotId:pair.slotId,name:pair.name,sourceNodeId:a.id,targetNodeId:b.id,targetNodeType:b.type,value,mirrorContent:false,field:property,kind:pair.kind});
+    current.responsive[scope][key]=old.responsive[scope][key];
    }
    continue;
   }
@@ -1105,6 +1107,10 @@ export function planLibraryFamilyTextOverrideSwitch(document,nodeId,entry,baseEn
     current.props[property]=old.props[property];
     if(mirrorContent){if(Object.hasOwn(old.props,'content'))current.props.content=structuredClone(old.props.content);else delete current.props.content;}
   }
+ }
+ for(const [localId,expectedNode] of styleMarkers){
+  if(canonicalJson(locally[localId].metadata)!==canonicalJson(expectedNode.metadata))fail('A helyi szín Inspector-jelölése vagy más metaadata nem egyezik.');
+  locally[localId].metadata=structuredClone(before.nodes[localId].metadata);
  }
  if(!overrides.length)fail('Nincs megőrizhető, hozzárendelt helyi szövegmódosítás.');
  // Compare every node, every property and hierarchy exactly. The wrapper's

@@ -1,5 +1,8 @@
 import {isValidComponentFamilyRegistry} from '../core/component-families.js?v=20261230-component-families-v1';
-import {FAMILY_SLOT_LIMITS,isValidComponentFamilySlots,editComponentFamilySlots,componentFamilySlotBindingOptions} from '../core/component-family-slots.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&family-slots=v1&slot-overrides=v5';
+const slotKindLabel=kind=>kind==='link-url'?'Hivatkozás':kind==='desktop-text-color'?'Asztali szövegszín':kind==='tablet-text-color'?'Tablet szövegszín':kind==='mobile-text-color'?'Telefonos szövegszín':kind==='desktop-font-size'?'Asztali betűméret':kind==='tablet-font-size'?'Tablet betűméret':kind==='mobile-font-size'?'Telefonos betűméret':'Szöveg';
+const slotLayerLabel=kind=>kind==='link-url'?'hivatkozásréteg':kind==='desktop-text-color'?'asztali színréteg':kind==='tablet-text-color'?'tablet színréteg':kind==='mobile-text-color'?'telefonos színréteg':kind==='desktop-font-size'?'asztali betűméret-réteg':kind==='tablet-font-size'?'tablet betűméret-réteg':kind==='mobile-font-size'?'telefonos betűméret-réteg':'szövegréteg';
+const slotLayerTitle=kind=>kind==='link-url'?'Mester hivatkozásrétegeinek betöltése':kind==='desktop-text-color'?'Mester asztali színrétegeinek betöltése':kind==='tablet-text-color'?'Mester tablet színrétegeinek betöltése':kind==='mobile-text-color'?'Mester telefonos színrétegeinek betöltése':kind==='desktop-font-size'?'Mester asztali betűméret-rétegeinek betöltése':kind==='tablet-font-size'?'Mester tablet betűméret-rétegeinek betöltése':kind==='mobile-font-size'?'Mester telefonos betűméret-rétegeinek betöltése':'Mester szövegrétegeinek betöltése';
+import {FAMILY_SLOT_LIMITS,isValidComponentFamilySlots,editComponentFamilySlots,componentFamilySlotBindingOptions,summarizeComponentFamilySlotCoverage} from '../core/component-family-slots.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&family-slots=v1&slot-overrides=v9';
 const API='/api/admin/editor-components';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
 const button=(text,action)=>{const e=node('button',text);e.type='button';e.dataset.slotAction=action;return e};
@@ -11,16 +14,17 @@ const box=text=>{const e=node('section');e.className='component-library-box';e.a
 const messages={COMPONENT_FAMILY_SLOTS_CONFLICT:'A család, szöveghely vagy mesterverzió időközben változott. Frissítsd a katalógust.',COMPONENT_FAMILY_SLOTS_UNAVAILABLE:'A szöveghely-katalógus nem érhető el.',COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE:'A mesterverzió vagy szövegmező nem aktív és kompatibilis.',INVALID_COMPONENT_FAMILY_SLOTS:'Érvénytelen vagy túl nagy szöveghely-katalógus.'};
 export function createComponentFamilySlotLibrary({getContext,fetcher,onAuthError}){
  const element=node('details');element.id='componentFamilySlotLibrary';element.className='component-library-box component-family-slot-library';element.hidden=true;
- const summary=node('summary','Névvel ellátott mezőhelyek: szöveg, hivatkozás, szín');
+ const summary=node('summary','Névvel ellátott mezőhelyek: szöveg, hivatkozás, tipográfia');
  const status=note('Nyisd meg a szöveghely-katalógust.'),alert=note(''),reload=button('Szöveghely-katalógus frissítése','reload'),body=node('div');
  status.id='componentFamilySlotStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');alert.id='componentFamilySlotError';alert.setAttribute('role','alert');alert.hidden=true;alert.className='component-library-error';
- element.append(summary,note('Jelöld meg, melyik mester melyik szöveg-, hivatkozás- vagy asztali színrétege felel meg ugyanannak a helynek. Az új mesterverzió hozzárendelése megőrzi a korábbi rögzített verziókat; csak a külön megerősített kompatibilis saját értékek maradnak meg variánscserekor. A deklaráció nem módosít példányt vagy oldalt.'),status,alert,reload,body);
- let key=null,generation=0,controller=null,catalog=null,registry=null,available=false,busy=false,disposed=false,familyId='',slotId='',componentId='',bindingOptions=[],renderKey='';
+ element.append(summary,note('Jelöld meg, melyik mester melyik szöveg-, hivatkozás- vagy megjelenésrétege felel meg ugyanannak a helynek. Az új mesterverzió hozzárendelése megőrzi a korábbi rögzített verziókat; csak a külön megerősített kompatibilis saját értékek maradnak meg variánscserekor. A deklaráció nem módosít példányt vagy oldalt.'),status,alert,reload,body);
+ let key=null,generation=0,controller=null,catalog=null,registry=null,available=false,busy=false,disposed=false,familyId='',slotId='',componentId='',bindingOptions=[],batchOptions=[],batchSelected={},coverageOpen=false,coverageMember='',renderKey='';
  const ctx=()=>getContext()||{},scope=c=>c?.active&&!c.archiveView&&c.scope?.ownerId&&c.scope?.siteId?JSON.stringify([c.scope.ownerId,c.scope.siteId]):null;
  const current=(stamp,expected)=>!disposed&&stamp===generation&&key===expected&&scope(ctx())===expected;
  const error=text=>{alert.textContent=text||'';alert.hidden=!text};
- const clearBinding=()=>{componentId='';bindingOptions=[]};
- function reset(next){generation++;controller?.abort();key=next;catalog=registry=null;available=busy=false;familyId=slotId='';clearBinding();renderKey='';body.replaceChildren();error('');status.textContent='Nyisd meg a szöveghely-katalógust.';}
+ const clearBatch=()=>{batchOptions=[];batchSelected={}};
+ const clearBinding=()=>{componentId='';bindingOptions=[];clearBatch()};
+ function reset(next){generation++;controller?.abort();key=next;catalog=registry=null;available=busy=false;familyId=slotId='';clearBinding();coverageOpen=false;coverageMember='';renderKey='';body.replaceChildren();error('');status.textContent='Nyisd meg a szöveghely-katalógust.';}
  async function request(c,{detailId,mutation,signal}={}){
   const q=new URLSearchParams({expectedOwnerId:c.scope.ownerId,expectedSiteId:c.scope.siteId});if(detailId)q.set('id',detailId);else if(!mutation)q.set('familySlots','1');
   const response=await fetcher(mutation?API:API+'?'+q,{credentials:'same-origin',cache:'no-store',signal,...(mutation?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...mutation,expectedOwnerId:c.scope.ownerId,expectedSiteId:c.scope.siteId})}:{})});
@@ -58,37 +62,100 @@ export function createComponentFamilySlotLibrary({getContext,fetcher,onAuthError
  async function loadLayers(){
   const c=ctx(),expected=scope(c),id=componentId,chosenFamily=familyId,chosenSlot=slotId,entry=(c.items||[]).find(e=>e.id===id);
   if(!expected||expected!==key||busy||!available||!entry||!c.listAvailable||c.busy)return;
-  const stamp=generation,abort=new AbortController();controller=abort;busy=true;bindingOptions=[];error('');status.textContent='A mester rétegeinek ellenőrzése…';render(true);
+  const stamp=generation,abort=new AbortController();controller=abort;busy=true;bindingOptions=[];clearBatch();error('');status.textContent='A mester rétegeinek ellenőrzése…';render(true);
   try{
    const master=await request(c,{detailId:id,signal:abort.signal});
    if(!current(stamp,expected)||familyId!==chosenFamily||slotId!==chosenSlot||componentId!==id)return;
    if(master?.id!==id||master.revision!==entry.revision||master.archivedAt!==null)throw Error('A mesterverzió megváltozott. Frissítsd a katalógust.');
    const kind=registry.families.find(f=>f.familyId===familyId)?.slots.find(s=>s.id===slotId)?.kind;
-   bindingOptions=componentFamilySlotBindingOptions(catalog,familyId,master,c.scope.siteId,kind);const fieldLabel=kind==='link-url'?'hivatkozásréteg':kind==='desktop-text-color'?'asztali színréteg':'szövegréteg';status.textContent=bindingOptions.length?bindingOptions.length+' kompatibilis '+fieldLabel+'. Válassz egyet.':'A mesterben nincs kompatibilis '+fieldLabel+'.';
+   bindingOptions=componentFamilySlotBindingOptions(catalog,familyId,master,c.scope.siteId,kind);const fieldLabel=slotLayerLabel(kind);status.textContent=bindingOptions.length?bindingOptions.length+' kompatibilis '+fieldLabel+'. Válassz egyet.':'A mesterben nincs kompatibilis '+fieldLabel+'.';
   }catch(e){fail(e,stamp,expected)}finally{if(current(stamp,expected)){busy=false;render(true)}}
+ }
+ async function loadBatchLayers(){
+  const c=ctx(),expected=scope(c),chosenFamily=familyId,chosenSlot=slotId,active=catalog?.families.find(f=>f.id===chosenFamily),slot=registry?.families.find(f=>f.familyId===chosenFamily)?.slots.find(s=>s.id===chosenSlot);
+  if(!expected||expected!==key||busy||!available||!active||!slot||!c.listAvailable||c.busy)return;
+  const members=(c.items||[]).filter(item=>active.members.some(m=>m.componentId===item.id)&&item.archivedAt===null);
+  if(members.length<2||new Set(members.map(item=>item.id)).size!==members.length)return;
+  const stamp=generation,abort=new AbortController();controller=abort;busy=true;componentId='';bindingOptions=[];clearBatch();error('');status.textContent='A saját mesterek kompatibilis rétegeinek ellenőrzése…';render(true);
+  try{
+   const rows=[];
+   for(const item of members){
+    const master=await request(c,{detailId:item.id,signal:abort.signal});
+    if(!current(stamp,expected)||familyId!==chosenFamily||slotId!==chosenSlot)return;
+    if(master?.id!==item.id||master.revision!==item.revision||master.archivedAt!==null)throw Error('Egy mesterverzió megváltozott. Frissítsd a katalógust.');
+    rows.push({id:item.id,name:item.name,revision:item.revision,options:componentFamilySlotBindingOptions(catalog,chosenFamily,master,c.scope.siteId,slot.kind)});
+   }
+   batchOptions=rows;status.textContent='A mesterek ellenőrizve. Válassz külön réteget azokhoz, amelyeket módosítani szeretnél.';
+  }catch(e){fail(e,stamp,expected)}finally{if(current(stamp,expected)){busy=false;render(true)}}
+ }
+ function batchBindings(c,active){
+  const rows=batchOptions.filter(row=>batchSelected[row.id]);
+  if(!rows.length)return [];
+  return rows.map(row=>{
+   if(!active?.members.some(m=>m.componentId===row.id)||!(c.items||[]).some(item=>item.id===row.id&&item.revision===row.revision&&item.archivedAt===null))throw Error('Egy mesterverzió megváltozott. Töltsd újra a mestereket.');
+   const found=row.options.find(option=>option.nodeId===batchSelected[row.id]);if(!found)throw Error('Válassz újra kompatibilis réteget.');
+   const {name,...binding}=found;return binding;
+  });
  }
  function render(force=false){
   const c=ctx(),items=c.items||[],ready=Boolean(key&&available&&registry&&catalog&&!busy&&c.listAvailable&&!c.busy);
   reload.disabled=!key||busy||!c.listAvailable||c.busy;
-  const signature=JSON.stringify([key,registry?.revision,catalog?.revision,familyId,slotId,componentId,bindingOptions,available,busy,c.busy,c.listAvailable,items.map(x=>[x.id,x.revision,x.name])]);if(!force&&signature===renderKey)return;renderKey=signature;body.replaceChildren();
+  const signature=JSON.stringify([key,registry?.revision,catalog?.revision,familyId,slotId,componentId,bindingOptions,batchOptions,batchSelected,available,busy,c.busy,c.listAvailable,items.map(x=>[x.id,x.revision,x.name])]);if(!force&&signature===renderKey)return;renderKey=signature;body.replaceChildren();
   if(!catalog||!registry){body.append(note('Betöltés után a családok és a szöveghelyek jelennek meg.'));return}
   const choices=[...catalog.families.map(f=>[f.id,f.name]),...registry.families.filter(f=>!catalog.families.some(x=>x.id===f.familyId)).map(f=>[f.familyId,'Nem elérhető család (takarítás)'])];
   if(!choices.length){body.append(note('Előbb hozz létre egy komponens-variánscsaládot.'));return}
-  const familySelect=select('componentFamilySlotFamily',choices,familyId);familySelect.onchange=()=>{familyId=familySelect.value;slotId=registry.families.find(f=>f.familyId===familyId)?.slots[0]?.id||'';clearBinding();render(true)};body.append(label('Variánscsalád',familySelect));
+  const familySelect=select('componentFamilySlotFamily',choices,familyId);familySelect.onchange=()=>{familyId=familySelect.value;slotId=registry.families.find(f=>f.familyId===familyId)?.slots[0]?.id||'';clearBinding();coverageMember='';render(true)};body.append(label('Variánscsalád',familySelect));
   const active=catalog.families.find(f=>f.id===familyId),slots=registry.families.find(f=>f.familyId===familyId)?.slots||[],slot=slots.find(s=>s.id===slotId);
-  const createBox=box('Új mezőhely'),name=input('componentFamilySlotName'),kind=select('componentFamilySlotKind',[['plain-text','Szöveg'],['link-url','Hivatkozás (HTTPS / belső útvonal)'],['desktop-text-color','Asztali szövegszín (HEX)']],'plain-text'),create=button('Mezőhely létrehozása','create');
+  const createBox=box('Új mezőhely'),name=input('componentFamilySlotName'),kind=select('componentFamilySlotKind',[['plain-text','Szöveg'],['link-url','Hivatkozás (HTTPS / belső útvonal)'],['desktop-text-color','Asztali szövegszín (HEX)'],['tablet-text-color','Tablet szövegszín (HEX)'],['mobile-text-color','Telefonos szövegszín (HEX)'],['desktop-font-size','Asztali betűméret (px)'],['tablet-font-size','Tablet betűméret (px)'],['mobile-font-size','Telefonos betűméret (px)']],'plain-text'),create=button('Mezőhely létrehozása','create');
   const totalSlots=registry.families.reduce((n,f)=>n+f.slots.length,0),totalBindings=registry.families.reduce((n,f)=>n+f.slots.reduce((m,s)=>m+s.bindings.length,0),0);const familyExists=registry.families.some(f=>f.familyId===familyId);
   const atSlotLimit=slots.length>=FAMILY_SLOT_LIMITS.slots||totalSlots>=FAMILY_SLOT_LIMITS.totalSlots||!familyExists&&registry.families.length>=FAMILY_SLOT_LIMITS.families;create.disabled=!active||atSlotLimit;create.onclick=()=>void mutate({type:'create',familyId,name:name.value,kind:kind.value});createBox.append(label('Mezőhely neve',name),label('Mezőhely típusa',kind),create,note('Család: '+slots.length+'/'+FAMILY_SLOT_LIMITS.slots+' mezőhely · Katalógus: '+totalSlots+'/'+FAMILY_SLOT_LIMITS.totalSlots+(atSlotLimit?' · Kapacitáskorlát elérve.':'')));body.append(createBox);
-  if(slots.length){const chooser=select('componentFamilySlotSelect',slots.map(s=>[s.id,s.name+' · '+(s.kind==='link-url'?'Hivatkozás':s.kind==='desktop-text-color'?'Asztali szövegszín':'Szöveg')]),slotId);chooser.onchange=()=>{slotId=chooser.value;clearBinding();render(true)};body.append(label('Mentett mezőhely',chooser))}
+  const coverage=summarizeComponentFamilySlotCoverage(registry,catalog,familyId,items);
+  if(coverage&&slots.length){
+   const board=node('details');board.id='componentFamilySlotCoverage';board.className='component-library-box component-family-slot-coverage';board.open=coverageOpen;
+   board.append(node('summary','Mezőhely-lefedettség: '+coverage.current+'/'+coverage.total+' aktuális kötés'+(coverage.unavailable?' · '+coverage.unavailable+' nem elérhető mester':'')),note('A katalógus pontos verzióhoz kötött deklarációit mutatja, nem ígér automatikus kompatibilitást. A csere előtti külön ellenőrzés továbbra is szükséges.'));
+   board.ontoggle=()=>{if(board.isConnected)coverageOpen=board.open};
+   for(const member of coverage.members){
+    const row=node('details');row.dataset.coverageMaster=member.componentId;row.className='component-family-slot-coverage-member';row.name='component-family-slot-coverage-members';row.open=member.componentId===coverageMember&&coverageOpen;
+    row.append(node('summary',member.name+(member.available?' · '+member.revision+'. verzió · '+member.current+'/'+member.total:' · Nem elérhető')));
+    row.ontoggle=()=>{if(row.isConnected){if(row.open)coverageMember=member.componentId;else if(coverageMember===member.componentId)coverageMember=''}};
+    for(const cell of member.cells){
+     const labelText=cell.state==='current'?'Aktuális kötés':cell.state==='historical'?'Csak korábbi kötés':cell.state==='missing'?'Nincs kötés':'Nem elérhető';
+     const item=button(cell.name+' · '+labelText,'coverage-jump');item.dataset.coverageSlot=cell.slotId;item.dataset.coverageState=cell.state;item.disabled=!member.available;
+     item.onclick=()=>{slotId=cell.slotId;clearBinding();componentId=member.componentId;render(true);requestAnimationFrame(()=>{const target=body.querySelector('#componentFamilySlotMaster');target?.scrollIntoView({block:'nearest'});target?.focus({preventScroll:true})})};
+     const line=node('div');line.className='component-family-slot-coverage-cell';line.append(item);if(cell.previousCount)line.append(note(cell.previousCount+' korábbi rögzített verzió'));row.append(line);
+    }
+    board.append(row);
+   }
+   body.append(board);
+  }
+  if(slots.length){const chooser=select('componentFamilySlotSelect',slots.map(s=>[s.id,s.name+' · '+slotKindLabel(s.kind)]),slotId);chooser.onchange=()=>{slotId=chooser.value;clearBinding();render(true)};body.append(label('Mentett mezőhely',chooser))}
   if(slot){
-   const slotBox=box(slot.name+' · '+(slot.kind==='link-url'?'Hivatkozás':slot.kind==='desktop-text-color'?'Asztali szövegszín':'Szöveg')),rename=input('componentFamilySlotRename',slot.name),renameBtn=button('Mezőhely átnevezése','rename'),del=button('Mezőhely törlése','delete');renameBtn.onclick=()=>void mutate({type:'rename',familyId,slotId,name:rename.value});del.onclick=()=>{if(confirm('Törlöd a mezőhely hozzárendeléseit? A mesterek és példányok megmaradnak.'))void mutate({type:'delete',familyId,slotId})};slotBox.append(label('Név',rename),renameBtn,del);
+   const slotBox=box(slot.name+' · '+slotKindLabel(slot.kind)),rename=input('componentFamilySlotRename',slot.name),renameBtn=button('Mezőhely átnevezése','rename'),del=button('Mezőhely törlése','delete');renameBtn.onclick=()=>void mutate({type:'rename',familyId,slotId,name:rename.value});del.onclick=()=>{if(confirm('Törlöd a mezőhely hozzárendeléseit? A mesterek és példányok megmaradnak.'))void mutate({type:'delete',familyId,slotId})};slotBox.append(label('Név',rename),renameBtn,del);
    const currentCount=slot.bindings.filter(b=>active?.members.some(m=>m.componentId===b.componentId)&&items.some(i=>i.id===b.componentId&&i.revision===b.masterRevision)).length;slotBox.append(note('Hozzárendelések: '+slot.bindings.length+'/'+FAMILY_SLOT_LIMITS.bindings+' · '+currentCount+' aktuális · '+(slot.bindings.length-currentCount)+' korábbi/nem elérhető · Katalógus: '+totalBindings+'/'+FAMILY_SLOT_LIMITS.totalBindings));
    for(const binding of slot.bindings){const item=items.find(i=>i.id===binding.componentId),member=active?.members.some(m=>m.componentId===binding.componentId);const row=box((member&&item?item.name:'Nem elérhető tag')+' · '+binding.masterRevision+'. verzió');row.append(note(binding.nodeType+' / '+binding.nodeId+(!member||!item?' · Nem elérhető tag':item.revision!==binding.masterRevision?' · Korábbi, rögzített verzió':' · Aktuális verzió')));const remove=button('Hozzárendelés törlése','unbind');remove.onclick=()=>void mutate({type:'unbind',familyId,slotId,componentId:binding.componentId,masterRevision:binding.masterRevision});row.append(remove);slotBox.append(row)}
    if(active){
     const members=items.filter(item=>active.members.some(m=>m.componentId===item.id));const master=select('componentFamilySlotMaster',[['','Válassz saját aktív mestert…'],...members.map(i=>[i.id,i.name+' · '+i.revision+'. verzió'])],componentId);
-    master.onchange=()=>{componentId=master.value;bindingOptions=[];render(true)};
-    const load=button(slot.kind==='link-url'?'Mester hivatkozásrétegeinek betöltése':slot.kind==='desktop-text-color'?'Mester asztali színrétegeinek betöltése':'Mester szövegrétegeinek betöltése','load-layers');load.disabled=!componentId;load.onclick=()=>void loadLayers();slotBox.append(label('Mesterkomponens',master),load);
+    master.onchange=()=>{componentId=master.value;bindingOptions=[];clearBatch();render(true)};
+    const load=button(slotLayerTitle(slot.kind),'load-layers');load.disabled=!componentId;load.onclick=()=>void loadLayers();slotBox.append(label('Mesterkomponens',master),load);
     if(bindingOptions.length){const layers=select('componentFamilySlotLayer',[['','Válassz kompatibilis réteget…'],...bindingOptions.map(b=>[b.nodeId,b.name+' · '+b.nodeType])],'');const bind=button('Mezőhely hozzárendelése','bind');const capacity=note('');bind.disabled=true;layers.onchange=()=>{const selected=bindingOptions.find(b=>b.nodeId===layers.value),replacing=selected&&slot.bindings.some(b=>b.componentId===selected.componentId&&b.masterRevision===selected.masterRevision),full=!replacing&&(slot.bindings.length>=FAMILY_SLOT_LIMITS.bindings||totalBindings>=FAMILY_SLOT_LIMITS.totalBindings);bind.disabled=!selected||!ready||full;capacity.textContent=selected&&full?'A kötési kapacitás megtelt. Csak már nem használt korábbi kötést törölj.':''};bind.onclick=()=>{const current=bindingOptions.find(b=>b.nodeId===layers.value);if(current&&!bind.disabled){const {name,...binding}=current;void mutate({type:'bind',familyId,slotId,binding})}};slotBox.append(label('Kompatibilis réteg',layers),bind,capacity)}
+    if(members.length>=2){
+     const bulk=box('Több mester hozzárendelése egy mentésben'),openBatch=button('Kompatibilis rétegek betöltése minden saját mesterhez','load-batch');
+     bulk.append(note('Minden kiválasztott mester pontos aktuális verziója külön ellenőrzött. A nem kiválasztott rétegek és korábbi rögzített verziók megmaradnak.'),openBatch);
+     openBatch.onclick=()=>void loadBatchLayers();
+     if(batchOptions.length){
+      const selectedNote=note('0 kiválasztott mester'),saveBatch=button('Kiválasztott mezőhelyek mentése egyben','bind-many');saveBatch.disabled=true;
+      const updateBatch=()=>{const count=Object.values(batchSelected).filter(Boolean).length;let valid=false;try{const bindings=batchBindings(c,active);if(bindings.length){editComponentFamilySlots(registry,catalog,{type:'bind-many',familyId,slotId,bindings});valid=true}}catch(e){selectedNote.textContent=e.message;saveBatch.disabled=true;return}
+       selectedNote.textContent=count+' kiválasztott mester · egyetlen katalógusmentés';saveBatch.disabled=!ready||!valid;
+      };
+      for(const row of batchOptions){
+       const field=select('componentFamilySlotBatch-'+row.id,[['','Nem módosítom'],...row.options.map(option=>[option.nodeId,option.name+' · '+option.nodeType])],batchSelected[row.id]||'');field.dataset.slotBatchMaster=row.id;
+       field.disabled=!row.options.length;field.onchange=()=>{batchSelected[row.id]=field.value;updateBatch()};bulk.append(label(row.name+' · '+row.revision+'. verzió',field));if(!row.options.length)bulk.append(note('Nincs kompatibilis réteg ebben a mesterverzióban.'));
+      }
+      saveBatch.onclick=()=>{if(saveBatch.disabled)return;try{const bindings=batchBindings(ctx(),active);if(bindings.length)void mutate({type:'bind-many',familyId,slotId,bindings})}catch(e){error(e.message);clearBatch();render(true)}};
+      bulk.append(selectedNote,saveBatch);updateBatch();
+     }
+     slotBox.append(bulk);
+    }
    }
    body.append(slotBox);
   }

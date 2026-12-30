@@ -2,8 +2,8 @@
  * extension. Explicit text bindings are scoped to a verified family member
  * and exact master revision; incompatible/missing bindings are inert. */
 import {isValidComponentFamilyRegistry,findComponentFamily} from './component-families.js?v=20261230-component-families-v1';
-import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v5';
-import {FAMILY_SLOT_KINDS,componentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v2';
+import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v9';
+import {FAMILY_SLOT_KINDS,componentFamilySlotField,isKnownComponentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v4';
 export const FAMILY_SLOT_LIMITS=Object.freeze({families:16,slots:8,totalSlots:64,bindings:32,totalBindings:256,bytes:48000,maxRevision:2147483647});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const nodeId=/^[A-Za-z0-9_-]{1,120}$/u;
@@ -29,7 +29,7 @@ export function isValidComponentFamilySlots(value){
     names.add(fold(slot.name));slotIds.add(slot.id);totalSlots++;
     const boundRevisions=new Set();let boundType=null;
     for(const binding of slot.bindings){
-     if(!exact(binding,['componentId','masterRevision','nodeId','nodeType','field'])||!id(binding.componentId)||!revision(binding.masterRevision)||!validNodeId(binding.nodeId)||!['text','href','desktop-color'].includes(binding.field)||componentFamilySlotField(slot.kind,binding.nodeType)!==binding.field||boundRevisions.has(JSON.stringify([binding.componentId,binding.masterRevision])))return false;
+     if(!exact(binding,['componentId','masterRevision','nodeId','nodeType','field'])||!id(binding.componentId)||!revision(binding.masterRevision)||!validNodeId(binding.nodeId)||!isKnownComponentFamilySlotField(binding.field)||componentFamilySlotField(slot.kind,binding.nodeType)!==binding.field||boundRevisions.has(JSON.stringify([binding.componentId,binding.masterRevision])))return false;
      // Multiple exact historical versions can coexist; types must remain compatible.
      if(boundType&&boundType!==binding.nodeType)return false;
      boundType=binding.nodeType;boundRevisions.add(JSON.stringify([binding.componentId,binding.masterRevision]));totalBindings++;
@@ -85,12 +85,17 @@ export function editComponentFamilySlots(current,catalog,action,{makeId=()=>cryp
    if(action.masterRevision===undefined){if(matches.length!==1)throw Error('Válaszd ki a törlendő pontos mesterverziót.');slot.bindings=slot.bindings.filter(b=>b!==matches[0]);}
    else{if(!revision(action.masterRevision)||!matches.some(b=>b.masterRevision===action.masterRevision))throw Error('A kiválasztott mesterverzió hozzárendelése nem található.');slot.bindings=slot.bindings.filter(b=>b.componentId!==action.componentId||b.masterRevision!==action.masterRevision);}
   }
-  else if(action.type==='bind'){
-   const binding=action.binding;
-   if(!active?.members.some(m=>m.componentId===binding?.componentId))throw Error('A mester nem a család aktív tagjelöltje.');
-   const replacing=slot.bindings.some(b=>b.componentId===binding.componentId&&b.masterRevision===binding.masterRevision);
-   if(!replacing&&(slot.bindings.length>=FAMILY_SLOT_LIMITS.bindings||next.families.reduce((n,f)=>n+f.slots.reduce((m,s)=>m+s.bindings.length,0),0)>=FAMILY_SLOT_LIMITS.totalBindings))throw Error('Elérted a hozzárendelési kapacitást. Törölj egy már nem használt pontos mesterverzió-kötést; a régi példányokhoz szükséges kötéseket tartsd meg.');
-   slot.bindings=slot.bindings.filter(b=>b.componentId!==binding.componentId||b.masterRevision!==binding.masterRevision);slot.bindings.push(structuredClone(binding));
+  else if(action.type==='bind'||action.type==='bind-many'){
+   const bindings=action.type==='bind'?[action.binding]:action.bindings;
+   // A batch is explicit, only one selected revision per active family member.
+   // Apply to a private clone and validate all declarations before one CAS write.
+   if(!arr(bindings,1,FAMILY_SLOT_LIMITS.bindings)||new Set(bindings.map(b=>b?.componentId)).size!==bindings.length)throw Error('Válassz külön, egyedi mesterhozzárendeléseket.');
+   for(const binding of bindings){
+    if(!active?.members.some(m=>m.componentId===binding?.componentId))throw Error('A mester nem a család aktív tagjelöltje.');
+    const replacing=slot.bindings.some(b=>b.componentId===binding.componentId&&b.masterRevision===binding.masterRevision);
+    if(!replacing&&(slot.bindings.length>=FAMILY_SLOT_LIMITS.bindings||next.families.reduce((n,f)=>n+f.slots.reduce((m,s)=>m+s.bindings.length,0),0)>=FAMILY_SLOT_LIMITS.totalBindings))throw Error('Elérted a hozzárendelési kapacitást. Törölj egy már nem használt pontos mesterverzió-kötést; a régi példányokhoz szükséges kötéseket tartsd meg.');
+    slot.bindings=slot.bindings.filter(b=>b.componentId!==binding.componentId||b.masterRevision!==binding.masterRevision);slot.bindings.push(structuredClone(binding));
+   }
   }else throw Error('Ismeretlen szöveghelyművelet.');
  }
  next.revision++;
@@ -111,4 +116,28 @@ export function resolveComponentFamilySlotPairs(slots,catalog,familyId,source,ta
   if(!sourceOptions.some(option=>sameBinding(a,option))||!targetOptions.some(option=>sameBinding(b,option)))return [];
   return [{slotId:slot.id,name:slot.name,kind:slot.kind,source:structuredClone(a),target:structuredClone(b)}];
  });
+}
+
+/** Registry declaration coverage from exact current site-owned list metadata.
+ * A declaration is not a guarantee of merge compatibility or a value read;
+ * the existing checkpoint and master validators still independently fence it. */
+export function summarizeComponentFamilySlotCoverage(registry,catalog,familyId,items){
+ if(!isValidComponentFamilySlots(registry)||!isValidComponentFamilyRegistry(catalog)||!Array.isArray(items))return null;
+ const family=catalog.families.find(f=>f.id===familyId);if(!family)return null;
+ const slots=registry.families.find(f=>f.familyId===familyId)?.slots||[];
+ let current=0,total=0,unavailable=0;
+ const members=family.members.map(({componentId})=>{
+  const matching=items.filter(item=>item?.id===componentId);
+  const item=matching.length===1&&isOwnActiveEntry(matching[0])?matching[0]:null;
+  if(!item)unavailable++;
+  const cells=slots.map(slot=>{
+   const bindings=slot.bindings.filter(binding=>binding.componentId===componentId);
+   const exactCurrent=Boolean(item&&bindings.some(binding=>binding.masterRevision===item.revision));
+   const previousCount=bindings.length-(exactCurrent?1:0);
+   if(item){total++;if(exactCurrent)current++}
+   return {slotId:slot.id,name:slot.name,kind:slot.kind,state:!item?'unavailable':exactCurrent?'current':previousCount?'historical':'missing',previousCount};
+  });
+  return {componentId,name:item?.name||'Nem elérhető tag',revision:item?.revision??null,available:Boolean(item),current:cells.filter(cell=>cell.state==='current').length,total:slots.length,cells};
+ });
+ return {current,total,unavailable,members};
 }

@@ -1,5 +1,5 @@
 import {findComponentFamily,isValidComponentFamilyRegistry,componentFamilyMemberLabel} from './component-families.js?v=20261230-component-families-v1';
-import {componentFamilySlotField} from './component-family-slot-fields.js?v=20261230-typed-slots-v2';
+import {FAMILY_SLOT_KINDS,componentFamilySlotField,isKnownComponentFamilySlotField} from './component-family-slot-fields.js?v=20261230-typed-slots-v4';
 const activeEntry=(items,id)=>{
  const matches=items.filter(item=>item?.id===id);
  if(matches.length!==1)return null;
@@ -31,8 +31,8 @@ export function planComponentFamilySelection(registry,items,selection,slots=null
   const target=activeEntry(items,targetMember.componentId);
   if(!target)continue;
   if(dirty&&!slotFamily.slots.some(slot=>{
-   if(!['plain-text','link-url','desktop-text-color'].includes(slot?.kind)||!Array.isArray(slot.bindings)||slot.bindings.length>32)return false;
-   const a=slot.bindings.find(b=>b?.componentId===source.id&&b.masterRevision===instance.revision&&['text','href','desktop-color'].includes(b.field)&&componentFamilySlotField(slot.kind,b.nodeType)===b.field),b=slot.bindings.find(b=>b?.componentId===target.id&&b.masterRevision===target.revision&&['text','href','desktop-color'].includes(b.field)&&componentFamilySlotField(slot.kind,b.nodeType)===b.field);
+   if(!FAMILY_SLOT_KINDS.includes(slot?.kind)||!Array.isArray(slot.bindings)||slot.bindings.length>32)return false;
+   const a=slot.bindings.find(b=>b?.componentId===source.id&&b.masterRevision===instance.revision&&isKnownComponentFamilySlotField(b.field)&&componentFamilySlotField(slot.kind,b.nodeType)===b.field),b=slot.bindings.find(b=>b?.componentId===target.id&&b.masterRevision===target.revision&&isKnownComponentFamilySlotField(b.field)&&componentFamilySlotField(slot.kind,b.nodeType)===b.field);
    return Boolean(a&&b&&a.nodeType===b.nodeType);
   }))continue;
   choices.push({componentId:target.id,masterRevision:target.revision,name:target.name,label:componentFamilyMemberLabel(family,targetMember),coordinates:exactCoordinates(targetMember)});

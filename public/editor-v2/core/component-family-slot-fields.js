@@ -1,10 +1,20 @@
 /** Closed set of authored component-family override fields. No caller-supplied
  * JSON path, coercion, arbitrary prop, anchor, legacy URL or style transfer. */
-export const FAMILY_SLOT_KINDS=Object.freeze(['plain-text','link-url','desktop-text-color']);
+const FAMILY_SLOT_SCOPES=['desktop','tablet','mobile'];
+const FAMILY_STYLE_SLOT_DEFINITIONS=Object.freeze(FAMILY_SLOT_SCOPES.flatMap(scope=>[
+ Object.freeze({kind:scope+'-text-color',field:scope+'-color',scope,key:'color',propertyId:'typography.color'}),
+ Object.freeze({kind:scope+'-font-size',field:scope+'-font-size',scope,key:'fontSize',propertyId:'typography.fontSize'})
+]));
+export const FAMILY_SLOT_KINDS=Object.freeze(['plain-text','link-url',...FAMILY_STYLE_SLOT_DEFINITIONS.map(entry=>entry.kind)]);
+export function componentFamilyStyleDescriptor(kind){return FAMILY_STYLE_SLOT_DEFINITIONS.find(entry=>entry.kind===kind)||null}
+export function componentFamilyStyleFieldDescriptor(field){return FAMILY_STYLE_SLOT_DEFINITIONS.find(entry=>entry.field===field)||null}
+export function isKnownComponentFamilySlotField(field){return field==='text'||field==='href'||componentFamilyStyleFieldDescriptor(field)!==null}
+export function componentFamilyColorScope(kind){const d=componentFamilyStyleDescriptor(kind);return d?.key==='color'?d.scope:null}
+export function componentFamilyColorFieldScope(field){const d=componentFamilyStyleFieldDescriptor(field);return d?.key==='color'?d.scope:null}
 export function componentFamilySlotField(kind,nodeType){
  if(kind==='plain-text'&&['heading','text','button','link'].includes(nodeType))return 'text';
  if(kind==='link-url'&&['button','link'].includes(nodeType))return 'href';
- if(kind==='desktop-text-color'&&['heading','text','button','link'].includes(nodeType))return 'desktop-color';
+ const descriptor=componentFamilyStyleDescriptor(kind);if(descriptor&&['heading','text','button','link'].includes(nodeType))return descriptor.field;
  return null;
 }
 export function isSafeComponentFamilyHref(value){
@@ -14,10 +24,12 @@ export function isSafeComponentFamilyHref(value){
  try{const u=new URL(value);return u.protocol==='https:'&&Boolean(u.hostname)&&!u.username&&!u.password;}catch{return false;}
 }
 export const isSafeComponentFamilyDesktopColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/u.test(value);
+export const isSafeComponentFamilyFontSize=value=>typeof value==='string'&&/^[1-9][0-9]{0,2}px$/u.test(value)&&Number.parseInt(value,10)<=512;
+export function isSafeComponentFamilyStyleValue(kind,value){const d=componentFamilyStyleDescriptor(kind);return d?.key==='color'?isSafeComponentFamilyDesktopColor(value):d?.key==='fontSize'?isSafeComponentFamilyFontSize(value):false}
 export function isComponentFamilySlotNode(kind,node){
  const field=componentFamilySlotField(kind,node?.type),props=node?.props;
  if(!field||node?.metadata?.contentVersion!==1||node.locked)return false;
- if(kind==='desktop-text-color')return Object.hasOwn(node.responsive?.desktop||{},'color')&&isSafeComponentFamilyDesktopColor(node.responsive.desktop.color);
+ const descriptor=componentFamilyStyleDescriptor(kind);if(descriptor)return Object.hasOwn(node.responsive?.[descriptor.scope]||{},descriptor.key)&&isSafeComponentFamilyStyleValue(kind,node.responsive[descriptor.scope][descriptor.key]);
  if(!Object.hasOwn(props||{},field)||typeof props[field]!=='string')return false;
  if(kind==='plain-text')return props.text.length<=20000;
  // A legacy or special-provider navigation contract cannot be inferred from href.

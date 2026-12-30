@@ -229,3 +229,41 @@ test('family slot capacity preserves existing exact revision rebinding and never
  const full={version:1,revision:1,families:[{familyId:f.id,slots:Array.from({length:FAMILY_SLOT_LIMITS.slots},(_,i)=>({id:uid(10+i),name:'Slot '+i,kind:'plain-text',bindings:[]}))}]};
  assert.throws(()=>editComponentFamilySlots(full,catalog,{type:'create',familyId:f.id,name:'Extra'},opts),/kapacitását/);
 });
+
+test('explicit batch slot bindings use one registry revision, preserve history, and reject partial invalid plans',async()=>{
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../core/component-families.js');
+ const {emptyComponentFamilySlots,editComponentFamilySlots}=await import('../core/component-family-slots.js');
+ const uid=n=>'85000000-0000-4000-8000-'+String(n).padStart(12,'0');let seq=40;const opts={makeId:()=>uid(seq++)};
+ let catalog=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy','Közepes']},opts).registry;const f=catalog.families[0],axis=f.axes[0];
+ for(const [id,i] of [[uid(1),0],[uid(2),1],[uid(3),2]])catalog=editComponentFamilyRegistry(catalog,{type:'set-member',familyId:f.id,componentId:id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]},opts).registry;
+ const bind=(id,rev,node)=>({componentId:id,masterRevision:rev,nodeId:node,nodeType:'heading',field:'text'});
+ let registry=editComponentFamilySlots(emptyComponentFamilySlots(),catalog,{type:'create',familyId:f.id,name:'Cím'},opts);const slotId=registry.families[0].slots[0].id;
+ registry=editComponentFamilySlots(registry,catalog,{type:'bind',familyId:f.id,slotId,binding:bind(uid(1),1,'old')},opts);
+ registry=editComponentFamilySlots(registry,catalog,{type:'bind',familyId:f.id,slotId,binding:bind(uid(3),1,'third')},opts);
+ const original=structuredClone(registry),bindings=[bind(uid(1),2,'current'),bind(uid(2),1,'second')];
+ const apply=list=>editComponentFamilySlots(registry,catalog,{type:'bind-many',familyId:f.id,slotId,bindings:list},opts);
+ const next=apply(bindings);assert.equal(next.revision,registry.revision+1);assert.deepEqual(next.families[0].slots[0].bindings,[bind(uid(1),1,'old'),bind(uid(3),1,'third'),...bindings]);
+ assert.deepEqual(registry,original);
+ assert.throws(()=>apply([bindings[0],bind(uid(1),3,'duplicate')]),/egyedi/);
+ assert.throws(()=>apply([bindings[0],bind(uid(9),1,'foreign')]),/aktív tag/);
+ assert.throws(()=>apply([bindings[0],{...bindings[1],field:'mobile-font-size'}]));
+ assert.throws(()=>apply([]),/egyedi/);assert.deepEqual(registry,original);
+});
+
+test('family slot coverage reports exact current, historical, missing and unavailable master declarations',async()=>{
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../core/component-families.js');
+ const {summarizeComponentFamilySlotCoverage}=await import('../core/component-family-slots.js');
+ const uid=n=>'86000000-0000-4000-8000-'+String(n).padStart(12,'0');let seq=40;const opts={makeId:()=>uid(seq++)};
+ let catalog=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy','Közepes']},opts).registry;const f=catalog.families[0],axis=f.axes[0];
+ for(const [id,i] of [[uid(1),0],[uid(2),1],[uid(3),2]])catalog=editComponentFamilyRegistry(catalog,{type:'set-member',familyId:f.id,componentId:id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]},opts).registry;
+ const bind=(id,rev,field)=>({componentId:id,masterRevision:rev,nodeId:'layer',nodeType:'heading',field});
+ const registry={version:1,revision:2,families:[{familyId:f.id,slots:[{id:uid(4),name:'Title',kind:'plain-text',bindings:[bind(uid(1),1,'text'),bind(uid(1),2,'text'),bind(uid(2),1,'text'),bind(uid(3),1,'text')]},{id:uid(5),name:'Phone font',kind:'mobile-font-size',bindings:[bind(uid(1),1,'mobile-font-size')]}]}]};
+ const items=[{id:uid(1),name:'Own A',revision:2,archivedAt:null},{id:uid(2),name:'Own B',revision:2,archivedAt:null},{id:uid(3),name:'Archived',revision:1,archivedAt:'2026-01-01'},{id:uid(9),name:'Other family',revision:1,archivedAt:null}];
+ const before=JSON.stringify({registry,catalog,items}),board=summarizeComponentFamilySlotCoverage(registry,catalog,f.id,items);
+ assert.deepEqual([board.current,board.total,board.unavailable],[1,4,1]);
+ assert.deepEqual(board.members.map(m=>m.cells.map(c=>[c.state,c.previousCount])),[[['current',1],['historical',1]],[['historical',1],['missing',0]],[['unavailable',1],['unavailable',0]]]);
+ assert.ok(!JSON.stringify(board).includes('Other family'));assert.ok(!JSON.stringify(board).includes('nodeId'));
+ assert.equal(summarizeComponentFamilySlotCoverage(registry,catalog,uid(9),items),null);
+ assert.equal(summarizeComponentFamilySlotCoverage(registry,catalog,f.id,[...items,items[0]]).members[0].available,false);
+ assert.equal(JSON.stringify({registry,catalog,items}),before);
+});

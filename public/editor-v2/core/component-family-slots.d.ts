@@ -1,6 +1,6 @@
 import type {ComponentFamilyRegistry} from './component-families.js';
-export type FamilySlotBinding={componentId:string;masterRevision:number;nodeId:string;nodeType:'heading'|'text'|'button'|'link';field:'text'|'href'|'desktop-color'};
-export type FamilySlot={id:string;name:string;kind:'plain-text'|'link-url'|'desktop-text-color';bindings:FamilySlotBinding[]};
+export type FamilySlotBinding={componentId:string;masterRevision:number;nodeId:string;nodeType:'heading'|'text'|'button'|'link';field:'text'|'href'|'desktop-color'|'tablet-color'|'mobile-color'|'desktop-font-size'|'tablet-font-size'|'mobile-font-size'};
+export type FamilySlot={id:string;name:string;kind:'plain-text'|'link-url'|'desktop-text-color'|'tablet-text-color'|'mobile-text-color'|'desktop-font-size'|'tablet-font-size'|'mobile-font-size';bindings:FamilySlotBinding[]};
 export type ComponentFamilySlots={version:1;revision:number;families:{familyId:string;slots:FamilySlot[]}[]};
 export const FAMILY_SLOT_LIMITS:Readonly<{families:number;slots:number;totalSlots:number;bindings:number;totalBindings:number;bytes:number;maxRevision:number}>;
 export function emptyComponentFamilySlots():ComponentFamilySlots;
@@ -10,4 +10,5 @@ type Entry={id:string;name:string;revision:number;archivedAt:string|null;snapsho
 export function componentFamilySlotBindingOptions(catalog:ComponentFamilyRegistry,familyId:string,entry:Entry,siteId:string,kind?:FamilySlot['kind']):(FamilySlotBinding&{name:string})[];
 export function verifiedComponentFamilySlotBinding(catalog:ComponentFamilyRegistry,familyId:string,entry:Entry,siteId:string,requestedNodeId:string,kind?:FamilySlot['kind']):FamilySlotBinding;
 export function editComponentFamilySlots(current:ComponentFamilySlots,catalog:ComponentFamilyRegistry,action:Record<string,unknown>,options?:{makeId?:()=>string}):ComponentFamilySlots;
-export function resolveComponentFamilySlotPairs(slots:ComponentFamilySlots,catalog:ComponentFamilyRegistry,familyId:string,source:Entry,target:Entry,siteId:string):{slotId:string;name:string;kind:'plain-text'|'link-url'|'desktop-text-color';source:FamilySlotBinding;target:FamilySlotBinding}[];
+export function resolveComponentFamilySlotPairs(slots:ComponentFamilySlots,catalog:ComponentFamilyRegistry,familyId:string,source:Entry,target:Entry,siteId:string):{slotId:string;name:string;kind:'plain-text'|'link-url'|'desktop-text-color'|'tablet-text-color'|'mobile-text-color'|'desktop-font-size'|'tablet-font-size'|'mobile-font-size';source:FamilySlotBinding;target:FamilySlotBinding}[];
+export function summarizeComponentFamilySlotCoverage(registry:ComponentFamilySlots,catalog:ComponentFamilyRegistry,familyId:string,items:unknown[]):{current:number;total:number;unavailable:number;members:{componentId:string;name:string;revision:number|null;available:boolean;current:number;total:number;cells:{slotId:string;name:string;kind:FamilySlot['kind'];state:'current'|'historical'|'missing'|'unavailable';previousCount:number}[]}[]}|null;
