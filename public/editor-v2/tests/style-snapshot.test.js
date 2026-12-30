@@ -237,3 +237,19 @@ test('Inspector group clipboard uses the existing atomic responsive command with
  execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id],before);
  execute(state,{type:'history.redo'});assert.deepEqual(activePage(state).nodes[id],after);
 });
+
+import {isValidNamedPropertyGroupPresets,portablePropertyGroupSnapshot,createNamedPropertyGroupPreset,renameNamedPropertyGroupPreset,duplicateNamedPropertyGroupPreset,removeNamedPropertyGroupPreset,NAMED_PROPERTY_GROUP_PRESET_LIMITS} from '../core/named-property-group-presets.js';
+test('personal property presets are portable, bounded and detach from resources or model IDs',()=>{
+ const contract={lookup:getProperty,normalize:normalizeInspectorValue};
+ const snapshot={group:'typography',entries:[{id:'typography.fontSize',key:'fontSize',value:'32px'},{id:'typography.fontFamily',key:'fontFamily',value:'media:11111111-1111-4111-8111-111111111111'},{id:'typography.color',key:'color',value:'var(--creator-colors-primary, #000000)'}]};
+ const portable=portablePropertyGroupSnapshot(snapshot,contract);assert.equal(portable.entries.length,1);assert.equal(portable.skipped.length,2);
+ let library=createNamedPropertyGroupPreset([],snapshot,'Címsor',()=> 'property-1',contract);
+ assert.equal(isValidNamedPropertyGroupPresets(library,contract),true);assert.deepEqual(library[0].entries,portable.entries);
+ assert.throws(()=>createNamedPropertyGroupPreset(library,snapshot,'CÍMSOR',()=> 'property-2',contract));
+ const renamed=renameNamedPropertyGroupPreset(library,'property-1','Cím',contract);assert.equal(library[0].label,'Címsor');
+ library=duplicateNamedPropertyGroupPreset(renamed,'property-1','Másolat',()=> 'property-2',contract);
+ assert.notEqual(library[0].entries,library[1].entries);assert.equal(library.length,2);
+ assert.equal(removeNamedPropertyGroupPreset(library,'property-1',contract).length,1);
+ assert.equal(isValidNamedPropertyGroupPresets([{...library[0],sourceNodeId:'secret'}],contract),false);
+ assert.equal(isValidNamedPropertyGroupPresets(Array.from({length:NAMED_PROPERTY_GROUP_PRESET_LIMITS.count+1},(_,i)=>({...library[0],id:'property-'+i,label:'N'+i})),contract),false);
+});

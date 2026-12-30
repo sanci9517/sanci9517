@@ -13,7 +13,7 @@ test('copy appearance between text elements preserves content and geometry throu
   const original=createDocument();
   const pageId=original.activePageId;
   let draft=structuredClone(original),published=null,version=1;
-  const posts=[];
+  const posts=[];let namedPresets=[],namedRevision=0;const presetWrites=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
@@ -28,7 +28,10 @@ test('copy appearance between text elements preserves content and geometry throu
     if(url.pathname==='/api/public/pages')return json(published?{ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}}:{ok:false});
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
     if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'style-copy-user'}}});
-    if(url.pathname==='/api/admin/editor/preferences')return json({ok:true,data:{ownerUserId:'style-copy-user',paletteFavoriteTypes:[],revisions:{}}});
+    if(url.pathname==='/api/admin/editor/preferences'){
+      if(req.method==='PUT'){let body='';for await(const chunk of req)body+=chunk;const patch=JSON.parse(body);if(patch.ownerUserId!=='style-copy-user'||patch.baseRevisions?.namedPropertyGroupPresets!==namedRevision){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_CONFLICT'}})}namedPresets=structuredClone(patch.namedPropertyGroupPresets);namedRevision++;presetWrites.push(patch);}
+      return json({ok:true,data:{ownerUserId:'style-copy-user',paletteFavoriteTypes:[],namedPropertyGroupPresets:namedPresets,revisions:{namedPropertyGroupPresets:namedRevision}}});
+    }
     if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
     if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
     const asset=url.pathname==='/p/test'?'/visual-page.html':url.pathname;
@@ -105,13 +108,13 @@ test('copy appearance between text elements preserves content and geometry throu
   await invalidColor.fill('not-a-color');await invalidColor.press('Tab');
   assert.match(await tab.locator('.typed-inspector-field[data-property-id="background.color"] .property-validation').textContent(),/HEX/i);
   assert.equal(await tab.locator(`.node[data-node-id="${sourceId}"]`).evaluate(el=>getComputedStyle(el).backgroundColor),originalCanvasColor,'invalid color must not reach the model or canvas');
-  const safeGroup=tab.locator('#inspectorGroupCopy');await safeGroup.locator('summary').click();
+  const safeGroup=tab.locator('#inspectorGroupCopy');await safeGroup.locator(':scope > summary').click();
   await safeGroup.locator('#inspectorGroupCopySelect').selectOption('background');
   assert.match(await tab.locator('.typed-inspector-field[data-property-id="background.color"] .property-validation').textContent(),/HEX/i,'switching clipboard group must preserve pending invalid Inspector input');
   assert.equal(await invalidColor.inputValue(),'not-a-color');
   await safeGroup.locator('#inspectorGroupCopyButton').click();
   assert.match(await safeGroup.locator('#inspectorGroupCopyReceipt').textContent(),/Nincs másolt csoport/,'copy cannot bypass the pending invalid field');
-  await safeGroup.locator('summary').click();
+  await safeGroup.locator(':scope > summary').click();
 
   await editColor('background.color','#19375b');
 
@@ -132,10 +135,18 @@ test('copy appearance between text elements preserves content and geometry throu
   // The new clipboard applies only the chosen group to the explicitly selected
   // authored target scope, without importing unrelated background or geometry.
   const groupClip=tab.locator('#inspectorGroupCopy');
-  await groupClip.locator('summary').click();
+  await groupClip.locator(':scope > summary').click();
   await groupClip.locator('#inspectorGroupCopySelect').selectOption('typography');
   await groupClip.locator('#inspectorGroupCopyButton').click();
   assert.match(await groupClip.locator('#inspectorGroupCopyReceipt').textContent(),/Tipográfia.*Mobil/);
+  const library=groupClip.locator('#inspectorNamedPropertyPresets');await library.locator('summary').click();
+  await library.locator('#propertyPresetLibraryName').fill('Saját 22-es címsor');
+  await library.locator('#saveNamedPropertyGroupPreset').click();
+  await library.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.equal(namedPresets.length,1);assert.equal(namedPresets[0].group,'typography');
+  assert.equal(namedPresets[0].entries.find(entry=>entry.key==='fontSize').value,'22px');
+  assert.equal(presetWrites.length,1);assert.equal(posts.length,0);
+
   await tab.locator(`.node[data-node-id="${targetId}"]`).click();
   const actual=(id,property)=>tab.locator(`.node[data-node-id="${id}"]`).evaluate((el,key)=>getComputedStyle(el)[key],property);
   const targetBg=await actual(targetId,'backgroundColor'),targetWidth=await actual(targetId,'width'),targetBefore=await actual(targetId,'fontSize');
@@ -147,6 +158,9 @@ test('copy appearance between text elements preserves content and geometry throu
   assert.equal(await actual(targetId,'width'),targetWidth);
   await tab.locator('#undo').click();
   assert.equal(await actual(targetId,'fontSize'),targetBefore);
+  await library.locator('#applyNamedPropertyGroupPreset').click();
+  assert.equal(await actual(targetId,'fontSize'),'22px');assert.equal(await actual(targetId,'backgroundColor'),targetBg);
+  await tab.locator('#undo').click();assert.equal(await actual(targetId,'fontSize'),targetBefore);
   await tab.locator('#redo').click();
   assert.equal(await actual(targetId,'fontSize'),'22px');
   await tab.locator('#undo').click();
@@ -204,7 +218,7 @@ test('copy appearance between text elements preserves content and geometry throu
   const actionBounds=await tab.locator('.style-copy-actions button').evaluateAll(buttons=>buttons.map(button=>{const rect=button.getBoundingClientRect();return {left:rect.left,right:rect.right,width:rect.width,height:rect.height}}));
   assert.equal(actionBounds.length,2);
   const groupDetails=tab.locator('#inspectorGroupCopy');
-  if(!await groupDetails.evaluate(el=>el.open))await groupDetails.locator('summary').click();
+  if(!await groupDetails.evaluate(el=>el.open))await groupDetails.locator(':scope > summary').click();
   for(const control of ['#inspectorGroupCopySelect','#inspectorGroupCopyButton','#inspectorGroupPasteButton']){
    const box=await tab.locator(control).boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' touch target remains within Inspector');
   }
@@ -218,6 +232,28 @@ test('copy appearance between text elements preserves content and geometry throu
 
   await tab.reload();
   await tab.locator(`.node[data-node-id="${targetId}"]`).waitFor();
+  await tab.locator(`.node[data-node-id="${targetId}"]`).click();
+  if(!await tab.locator('#inspectorTabDesign').isVisible())await tab.locator('#openInspector').click();
+  const recoveredGroup=tab.locator('#inspectorGroupCopy');if(!await recoveredGroup.evaluate(el=>el.open))await recoveredGroup.locator(':scope > summary').click();
+  const recoveredLibrary=tab.locator('#inspectorNamedPropertyPresets');if(!await recoveredLibrary.evaluate(el=>el.open))await recoveredLibrary.locator('summary').click();
+  await recoveredLibrary.locator('#propertyPresetLibrarySelect option').filter({hasText:'Saját 22-es címsor'}).waitFor({state:'attached'});
+  await recoveredLibrary.locator('#propertyPresetLibraryName').fill('Címsor módosítva');await recoveredLibrary.locator('#renameNamedPropertyGroupPreset').click();
+  await recoveredLibrary.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.equal(namedPresets[0].label,'Címsor módosítva');
+  await recoveredLibrary.locator('#propertyPresetLibraryName').fill('Címsor másolat');await recoveredLibrary.locator('#duplicateNamedPropertyGroupPreset').click();
+  await recoveredLibrary.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.equal(namedPresets.length,2);
+  tab.once('dialog',dialog=>dialog.accept());await recoveredLibrary.locator('#deleteNamedPropertyGroupPreset').click();
+  await recoveredLibrary.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.equal(namedPresets.length,1);assert.equal(namedPresets[0].label,'Címsor módosítva');
+  namedRevision+=1; // concurrent same-account update, without replacing the old client list
+  await recoveredLibrary.locator('#propertyPresetLibraryName').fill('Ütköző név');
+  await recoveredLibrary.locator('#renameNamedPropertyGroupPreset').click();
+  await recoveredLibrary.locator('#namedPropertyGroupPresetStatus').filter({hasText:'Másik munkamenet módosította'}).waitFor();
+  assert.equal(namedPresets[0].label,'Címsor módosítva','stale rename must not overwrite the stored preset');
+  assert.equal(await recoveredLibrary.locator('#saveNamedPropertyGroupPreset').isDisabled(),true);
+
+
   assert.equal(await readNode(targetId,'backgroundColor'),'rgb(25, 55, 91)');
   assert.equal(await readNode(targetId,'width'),'360px');
   await tab.locator('#publish').click();

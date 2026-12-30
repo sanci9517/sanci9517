@@ -1,0 +1,13 @@
+export type PropertyGroupEntry={id:string;key:string;value:string};
+export type NamedPropertyGroupPreset={id:string;label:string;group:string;entries:PropertyGroupEntry[]};
+export type PortableProperty={id:string;key?:string;group:string;responsive?:boolean;command?:string;type?:string};
+export type PortablePropertyContract={lookup:(id:string)=>PortableProperty|null;normalize:(property:PortableProperty,value:unknown)=>string};
+export const INSPECTOR_COPY_GROUP_IDS:readonly string[];
+export const NAMED_PROPERTY_GROUP_PRESET_LIMITS:Readonly<{count:number;labelLength:number;entryCount:number;valueLength:number;bytes:number}>;
+export function portablePropertyGroupSnapshot(snapshot:unknown,contract:PortablePropertyContract):{group:string|null;entries:PropertyGroupEntry[];skipped:string[]};
+export function isValidNamedPropertyGroupPresets(value:unknown,contract:PortablePropertyContract):boolean;
+export function normalizeNamedPropertyGroupPresets(value:unknown,contract:PortablePropertyContract):NamedPropertyGroupPreset[];
+export function createNamedPropertyGroupPreset(existing:NamedPropertyGroupPreset[],snapshot:unknown,label:string,makeId:()=>string,contract:PortablePropertyContract):NamedPropertyGroupPreset[];
+export function renameNamedPropertyGroupPreset(existing:NamedPropertyGroupPreset[],id:string,label:string,contract:PortablePropertyContract):NamedPropertyGroupPreset[];
+export function duplicateNamedPropertyGroupPreset(existing:NamedPropertyGroupPreset[],id:string,label:string,makeId:()=>string,contract:PortablePropertyContract):NamedPropertyGroupPreset[];
+export function removeNamedPropertyGroupPreset(existing:NamedPropertyGroupPreset[],id:string,contract:PortablePropertyContract):NamedPropertyGroupPreset[];

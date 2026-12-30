@@ -1,6 +1,7 @@
 // Canonical read/patch planner. The caller supplies the existing registry,
 // typed normalizer and responsive source resolver; no parallel style store.
-export const INSPECTOR_COPY_GROUP_IDS=Object.freeze(['layout','size','spacing','flex','grid','position','typography','background','border','radius','shadow','opacity','transform','filter']);
+import {INSPECTOR_COPY_GROUP_IDS} from '../core/named-property-group-presets.js?v=20261230-named-property-group-presets-v1';
+export {INSPECTOR_COPY_GROUP_IDS};
 function groupProperties(group,properties){
  if(!INSPECTOR_COPY_GROUP_IDS.includes(group)||!Array.isArray(properties))return [];
  const keys=new Set();

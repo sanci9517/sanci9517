@@ -1087,6 +1087,12 @@ add_editor_scope(['EDT-021','EDT-024','EDT-038','EDT-044'],
     ['public/editor-v2/tests/style-snapshot.test.js','tests/editor-multi-validation.test.js','tests/browser/editor-style-copy.test.js','tests/browser/creator-workspace.test.mjs','tests/browser/editor-layer-tree-persistence.test.js','tests/browser/editor-selection-draft-guard.test.js','tests/editor-public-asset-cache-bust.test.js'])
 
 
+# D-06: bounded, private and portable named property-group presets.
+add_editor_scope(['EDT-021','EDT-024','EDT-038','EDT-044'],
+    ['public/editor-v2/app.js','public/editor-v2/core/named-property-group-presets.js','public/editor-v2/ui/named-property-group-presets.js','src/routes/admin/editor-preferences.ts'],
+    ['public/editor-v2/tests/style-snapshot.test.js','tests/editor-preferences-route.test.js','tests/browser/editor-style-copy.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

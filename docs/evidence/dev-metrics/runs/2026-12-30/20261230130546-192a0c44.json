@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230130546-192a0c44",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T13:05:46.818Z",
+  "finished_at": "2026-12-30T13:14:07.480Z",
+  "wall_seconds": 501,
+  "paused_seconds": 0,
+  "measured_seconds": 501,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Portable named personal Inspector group presets with bounded CAS, actual two Creator and browser lifecycle account conflicts",
+  "evidence": [
+    "docs/evidence/youfreely-named-property-group-presets-2026-12-30.md"
+  ],
+  "checks": "Editor884/884; route31/31; native3/3; F018/18; plan22/22; trace396",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
