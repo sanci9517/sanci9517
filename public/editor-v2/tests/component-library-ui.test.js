@@ -178,3 +178,28 @@ test('dirty variant candidates require explicit slot bindings at pinned and targ
  assert.equal(matchesComponentFamilySelectionExpectation(expected,catalog,items,selection,slots),true);
  assert.equal(matchesComponentFamilySelectionExpectation(expected,catalog,items,selection,{...slots,revision:2}),false);
 });
+
+test('typed link-url declarations expose no values, support same-node dual bindings and require exact safe field types',async()=>{
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../core/component-families.js');
+ const {emptyComponentFamilySlots,isValidComponentFamilySlots,editComponentFamilySlots,verifiedComponentFamilySlotBinding,componentFamilySlotBindingOptions,resolveComponentFamilySlotPairs}=await import('../core/component-family-slots.js');
+ const {planComponentFamilySelection}=await import('../core/component-family-selection.js');
+ const uid=n=>'83000000-0000-4000-8000-'+String(n).padStart(12,'0');let seq=40;const opts={makeId:()=>uid(seq++)};
+ let catalog=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy']},opts).registry;const f=catalog.families[0],axis=f.axes[0];
+ for(const [id,i] of [[uid(1),0],[uid(2),1]])catalog=editComponentFamilyRegistry(catalog,{type:'set-member',familyId:f.id,componentId:id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]},opts).registry;
+ const site='component-alternatives-site';
+ const make=(id,href)=>{const document=createDocument(createPage(),{modern:true});document.siteId=site;const state=createEditorState(document);execute(state,{type:'element.add',payload:{type:'link',parentId:activePage(state).rootId,authored:true,props:{text:'CTA',href,target:'_self'}}});const s=captureEditorBlock(state.document,state.selection.primaryId);return {id,name:s.name,revision:1,archivedAt:null,snapshot:s}};
+ const source=make(uid(1),'/p/first'),target=make(uid(2),'https://example.org/target');
+ const options=componentFamilySlotBindingOptions(catalog,f.id,source,site,'link-url');assert.equal(options.length,1);assert.equal(options[0].field,'href');assert.ok(!JSON.stringify(options).includes('/p/first'));
+ assert.equal(componentFamilySlotBindingOptions(catalog,f.id,make(uid(1),'http://example.org'),site,'link-url').length,0);
+ assert.equal(componentFamilySlotBindingOptions(catalog,f.id,source,site,'unknown').length,0);
+ let slots=emptyComponentFamilySlots();
+ for(const kind of ['plain-text','link-url']){
+  slots=editComponentFamilySlots(slots,catalog,{type:'create',familyId:f.id,name:kind,kind},opts);const slotId=slots.families[0].slots.at(-1).id;
+  for(const entry of [source,target])slots=editComponentFamilySlots(slots,catalog,{type:'bind',familyId:f.id,slotId,binding:verifiedComponentFamilySlotBinding(catalog,f.id,entry,site,entry.snapshot.clipboard.rootIds[0],kind)},opts);
+ }
+ assert.equal(isValidComponentFamilySlots(slots),true);assert.deepEqual(resolveComponentFamilySlotPairs(slots,catalog,f.id,source,target,site).map(p=>p.kind),['plain-text','link-url']);
+ const bad=structuredClone(slots);bad.families[0].slots[1].bindings[0].field='text';assert.equal(isValidComponentFamilySlots(bad),false);
+ const wrong=structuredClone(slots);wrong.families[0].slots[1].bindings[0].nodeType='heading';assert.equal(isValidComponentFamilySlots(wrong),false);
+ assert.equal(resolveComponentFamilySlotPairs(slots,catalog,f.id,source,{...target,revision:2},site).length,0);
+ const linkOnly=structuredClone(slots);linkOnly.families[0].slots.shift();assert.equal(planComponentFamilySelection(catalog,[source,target],{id:'local',instance:{linked:true,libraryId:source.id,revision:1,canRefresh:false,canMerge:true,locallyModified:true}},linkOnly).available,true);
+});

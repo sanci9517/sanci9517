@@ -1106,3 +1106,33 @@ test('all archive and restore mutations acknowledge auxiliary history-trigger wr
  assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_log WHERE entity_id=? AND action IN ('editor-component.archive','editor-component.restore','editor-component.history-restore','editor-component.checkpoint-restore')").get(a.id).n,4);
  await rejects(await request({body:{action:'archive',id:a.id,expectedRevision:4}}),409,'COMPONENT_REVISION_CONFLICT');
 });
+
+test('typed href slots are explicit own site field bindings with exact safe value, CAS and historical checkpoint receipt',async t=>{
+ const {db,binding,request}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const uid=n=>'82000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const create=async(name,href,siteId='site-a',user='alice')=>data(await request({siteId,user,body:{action:'create',snapshot:snapshot(siteId,{name,type:'link',props:{text:name,href,target:'_self'}})}}));
+ const first=await create('Small','/p/first'),second=await create('Large','https://example.org/large'),unsafe=await create('HTTP','http://example.org/legacy'),foreign=await create('Foreign','/foreign','site-b','bob');
+ const axis={id:uid(2),label:'Size',values:[{id:uid(3),label:'Small'},{id:uid(4),label:'Large'},{id:uid(7),label:'Anchor'}]};
+ const family={id:uid(1),name:'CTA',axes:[axis],members:[[first,3],[second,4],[unsafe,7]].map(([e,i])=>({componentId:e.id,coordinates:[{axisId:axis.id,valueId:uid(i)}]}))};
+ assert.equal((await request({body:{action:'family-registry-save',families:[family],expectedRevision:0}})).status,200);
+ const bind=(e,field)=>({componentId:e.id,masterRevision:e.revision,nodeId:e.snapshot.clipboard.rootIds[0],nodeType:'link',field});
+ const textSlot={id:uid(5),name:'Text',kind:'plain-text',bindings:[bind(first,'text'),bind(second,'text')]},hrefSlot={id:uid(6),name:'URL',kind:'link-url',bindings:[bind(first,'href'),bind(second,'href')]};
+ const named={familyId:family.id,slots:[textSlot,hrefSlot]},save=(families,rev=0)=>request({body:{action:'family-slots-save',families,expectedRevision:rev,expectedFamilyRevision:1}});
+ await rejects(await save([{...named,slots:[{...hrefSlot,bindings:[bind(unsafe,'href')]}]}]),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await save([{...named,slots:[{...hrefSlot,bindings:[bind(foreign,'href')]}]}]),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await save([{...named,slots:[{...hrefSlot,bindings:[bind(first,'text')]}]}]),400,'INVALID_COMPONENT_FAMILY_SLOTS');
+ await rejects(await save([{...named,slots:[{...hrefSlot,bindings:[{...bind(first,'href'),nodeType:'heading'}]}]}]),400,'INVALID_COMPONENT_FAMILY_SLOTS');
+ await rejects(await save([{...named,slots:[hrefSlot,{...hrefSlot,id:uid(8),name:'Duplicate'}]}]),400,'INVALID_COMPONENT_FAMILY_SLOTS');
+ const before=db.prepare('SELECT count(*) n FROM editor_component_revisions').get().n;
+ assert.equal((await save([named])).status,200);
+ const read=await request({query:{familySlots:1}});assert.equal(read.status,200);assert.equal(read.headers.get('Cache-Control'),'private, no-store');let result=(await read.json()).data;assert.deepEqual(result.registry.families,[named]);assert.ok(!JSON.stringify(result.registry).includes('/p/first'));assert.equal(db.prepare('SELECT count(*) n FROM editor_component_revisions').get().n,before);
+ await rejects(await save([{...named,slots:[textSlot,{...hrefSlot,kind:'plain-text',bindings:[]}]}],1),400,'INVALID_COMPONENT_FAMILY_SLOTS');
+ let query={id:second.id,checkpoint:1,familyId:family.id,familyRevision:1,familySourceId:first.id,familySourceRevision:1,familyTargetRevision:1,familySlotRevision:1,familyPinnedRevision:1};
+ result=await data(await request({query}));assert.deepEqual(result.familySlotSelection.pairs.map(p=>[p.kind,p.source.field,p.target.field]),[['plain-text','text','text'],['link-url','href','href']]);
+ assert.equal((await data(await request({body:{action:'rename',id:first.id,expectedRevision:1,name:'Renamed'}}))).revision,2);
+ result=await data(await request({query:{...query,familySourceRevision:2}}));assert.equal(result.familySlotSelection.sourceCheckpoint.sourceRevision,1);assert.equal(result.familySlotSelection.pairs[1].source.masterRevision,1);
+ await rejects(await request({query:{...query,familySourceRevision:2,familyPinnedRevision:2}}),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await request({siteId:'site-a',user:'bob',query:{...query,familySourceRevision:2}}),403,'SITE_ACCESS_DENIED');
+ binding.beforeBatch=()=>db.prepare("UPDATE editor_components SET archived_at=CURRENT_TIME,revision=revision+1 WHERE id=?").run(second.id);
+ await rejects(await save([{...named,slots:[textSlot,{...hrefSlot,name:'Updated'}]}],1),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');
+});

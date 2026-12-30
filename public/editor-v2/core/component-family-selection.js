@@ -1,4 +1,5 @@
 import {findComponentFamily,isValidComponentFamilyRegistry,componentFamilyMemberLabel} from './component-families.js?v=20261230-component-families-v1';
+import {componentFamilySlotField} from './component-family-slot-fields.js?v=20261230-typed-slots-v1';
 const activeEntry=(items,id)=>{
  const matches=items.filter(item=>item?.id===id);
  if(matches.length!==1)return null;
@@ -30,8 +31,8 @@ export function planComponentFamilySelection(registry,items,selection,slots=null
   const target=activeEntry(items,targetMember.componentId);
   if(!target)continue;
   if(dirty&&!slotFamily.slots.some(slot=>{
-   if(slot?.kind!=='plain-text'||!Array.isArray(slot.bindings)||slot.bindings.length>32)return false;
-   const a=slot.bindings.find(b=>b?.componentId===source.id&&b.masterRevision===instance.revision&&b.field==='text'),b=slot.bindings.find(b=>b?.componentId===target.id&&b.masterRevision===target.revision&&b.field==='text');
+   if(!['plain-text','link-url'].includes(slot?.kind)||!Array.isArray(slot.bindings)||slot.bindings.length>32)return false;
+   const a=slot.bindings.find(b=>b?.componentId===source.id&&b.masterRevision===instance.revision&&['text','href'].includes(b.field)&&componentFamilySlotField(slot.kind,b.nodeType)===b.field),b=slot.bindings.find(b=>b?.componentId===target.id&&b.masterRevision===target.revision&&['text','href'].includes(b.field)&&componentFamilySlotField(slot.kind,b.nodeType)===b.field);
    return Boolean(a&&b&&a.nodeType===b.nodeType);
   }))continue;
   choices.push({componentId:target.id,masterRevision:target.revision,name:target.name,label:componentFamilyMemberLabel(family,targetMember),coordinates:exactCoordinates(targetMember)});

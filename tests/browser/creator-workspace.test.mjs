@@ -2305,6 +2305,14 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   await firstLayer.click();
   // Actual own component registry and independent account JSON CAS shortcuts.
   if(!await tab.locator('#leftTabElements').isVisible())await tab.locator('#editorMenu').click();if(await tab.locator('#leftTabElements').getAttribute('aria-selected')!=='true')await tab.locator('#leftTabElements').click();
+  // Use one authored Link as the master so the actual Inspector exercises
+  // both independently declared fields on the same node.
+  const linkPalette=tab.locator('#elementList .element').filter({has:tab.locator('span',{hasText:/^Link$/})});
+  if(!await linkPalette.isVisible())await tab.locator('.element-group-title').filter({hasText:'Szöveg'}).click();
+  await linkPalette.click();const sourceLinkId=await tab.locator('#canvas .node.selected').getAttribute('data-node-id');assert.ok(sourceLinkId&&sourceLinkId!==id+'-heading');
+  if(!await tab.locator('#inspectorTabContent').isVisible())await tab.locator('#openInspector').click();await tab.locator('#inspectorTabContent').click();
+  const masterHref=tab.locator('[data-content-key="href"] input');await masterHref.fill('/p/base-cta');await masterHref.press('Tab');assert.equal(await masterHref.inputValue(),'/p/base-cta');
+  if(!await tab.locator('#leftTabElements').isVisible())await tab.locator('#editorMenu').click();if(await tab.locator('#leftTabElements').getAttribute('aria-selected')!=='true')await tab.locator('#leftTabElements').click();
   const componentToggle=tab.locator('#editorPersistentComponentLibrary .element-group-title');if(await componentToggle.getAttribute('aria-expanded')!=='true')await componentToggle.click();
   const componentPanel=tab.locator('#componentLibrary'),componentRows=componentPanel.locator('[data-library-entry-id]');await componentPanel.getByText(/Még nincs mentett komponens/).waitFor();assert.equal(await componentRows.count(),0);
   const componentMode=componentPanel.locator('#componentLibraryShortcutMode');await componentMode.waitFor({state:'visible'});await componentMode.selectOption('favorites');assert.equal(await componentRows.count(),0);await componentMode.selectOption('all');
@@ -2337,6 +2345,9 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   await slotUi.locator('#componentFamilySlotName').fill('Fő cím');
   const slotSave=async(action,rev)=>{const reply=tab.waitForResponse(r=>r.request().method()==='POST'&&r.request().postDataJSON()?.action==='family-slots-save');await slotAction(action).click();const result=await reply;assert.equal(result.status(),200,await result.text());const registry=(await result.json()).data.registry;assert.equal(registry.revision,rev);await slotUi.locator('#componentFamilySlotStatus').filter({hasText:'Szöveghelyek mentve · '+rev+'. verzió'}).waitFor();return registry};
   let ownSlots=await slotSave('create',1);for(const [target,rev] of [[componentId,2],[altId,3]]){await slotUi.locator('#componentFamilySlotMaster').selectOption(target);await slotAction('load-layers').click();const layerChoice=slotUi.locator('#componentFamilySlotLayer');await slotUi.locator('#componentFamilySlotStatus').filter({hasText:/kompatibilis szövegréteg/}).waitFor();await layerChoice.waitFor({state:'visible',timeout:5000}).catch(async e=>{throw Error('Slot layer options: '+await slotUi.innerText()+'; '+e.message)});const ids=await layerChoice.locator('option').evaluateAll(o=>o.map(x=>x.value).filter(Boolean));assert.ok(ids.length>0);await layerChoice.selectOption(ids[0]);ownSlots=await slotSave('bind',rev)}
+  await slotUi.locator('#componentFamilySlotName').fill('Saját URL');await slotUi.locator('#componentFamilySlotKind').selectOption('link-url');ownSlots=await slotSave('create',4);
+  const ownTypedSlot=ownSlots.families[0].slots.find(s=>s.kind==='link-url');await slotUi.locator('#componentFamilySlotSelect').selectOption(ownTypedSlot.id);
+  for(const [target,rev] of [[componentId,5],[altId,6]]){await slotUi.locator('#componentFamilySlotMaster').selectOption(target);await slotAction('load-layers').click();const layerChoice=slotUi.locator('#componentFamilySlotLayer');await slotUi.locator('#componentFamilySlotStatus').filter({hasText:/kompatibilis hivatkozásréteg/}).waitFor();await layerChoice.waitFor({state:'visible',timeout:5000});const ids=await layerChoice.locator('option').evaluateAll(o=>o.map(x=>x.value).filter(Boolean));assert.equal(ids.length,1);await layerChoice.selectOption(ids[0]);ownSlots=await slotSave('bind',rev)}
   const persistedSlots=JSON.parse((await DB.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id=? AND key='site'").bind(site).first()).value_json);assert.deepEqual(persistedSlots.editorComponentFamilySlots,ownSlots);assert.deepEqual(persistedSlots.editorComponentFamilies,ownFamily);
   if(await slotUi.evaluate(el=>el.open))await slotUi.locator(':scope > summary').click();
 
@@ -2367,24 +2378,28 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   await componentPanel.locator('[data-library-action="rename"]').click();const sourceRenamed=await sourceRename;assert.equal(sourceRenamed.status(),200,await sourceRenamed.text());await componentPanel.locator('#componentLibraryDetail').getByRole('heading',{name:label+' – új mester',exact:true}).waitFor();
   // Explicitly modify the authored text inside the pinned instance.
   const linkedWrapper=await tab.locator('#canvas .node.selected').getAttribute('data-node-id');assert.ok(linkedWrapper);
-  const wrappedHeading=tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"] .node[data-public-heading]');await wrappedHeading.waitFor();
-  const wrappedHeadingId=await wrappedHeading.getAttribute('data-node-id');await wrappedHeading.evaluate(el=>el.click());
+  const wrappedLink=tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"] .node').first();await wrappedLink.waitFor();
+  await wrappedLink.evaluate(el=>el.click());
   if(!await tab.locator('#inspectorTabContent').isVisible())await tab.locator('#openInspector').click();
-  await tab.locator('#inspectorTabContent').click();const exactLocalText=site==='site-default'?'Primary own override':'Peer own override';
+  await tab.locator('#inspectorTabContent').click();const exactLocalText=site==='site-default'?'Primary own override':'Peer own override',exactLocalHref=site==='site-default'?'/p/primary-local':'https://example.org/peer-local';
   await tab.getByRole('textbox',{name:'Szöveg tartalma',exact:true}).fill(exactLocalText);
+  await tab.locator('[data-content-key="href"] input').fill(exactLocalHref);await tab.locator('[data-content-key="href"] input').press('Tab');
   await tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"]').evaluate(el=>el.click());
   if(!await componentPanel.isVisible()){if(!await tab.locator('#leftTabElements').isVisible())await tab.locator('#editorMenu').click();if(await tab.locator('#leftTabElements').getAttribute('aria-selected')!=='true')await tab.locator('#leftTabElements').click();if(await componentToggle.getAttribute('aria-expanded')!=='true')await componentToggle.click();}
   await directPicker.locator('[data-library-action="family-picker-load"]').click();await directChoice.waitFor({state:'visible'});await directChoice.selectOption(altId);await directPicker.locator('[data-library-action="family-picker-compare"]').click();await componentPanel.locator('[data-library-action="switch-alternative"]:enabled').waitFor();
-  assert.match(await componentPanel.locator('#componentLibraryComparison').innerText(),new RegExp(exactLocalText));
-  const exactSlotCheckpoint=tab.waitForResponse(r=>new URL(r.url()).searchParams.get('familySlotRevision')==='3'&&new URL(r.url()).searchParams.get('familySourceRevision')==='2'&&new URL(r.url()).searchParams.get('familyPinnedRevision')==='1'&&new URL(r.url()).searchParams.get('checkpoint')==='1');
+  assert.match(await componentPanel.locator('#componentLibraryComparison').innerText(),new RegExp(exactLocalText));assert.ok((await componentPanel.locator('#componentLibraryComparison').innerText()).includes(exactLocalHref));
+  const exactSlotCheckpoint=tab.waitForResponse(r=>new URL(r.url()).searchParams.get('familySlotRevision')==='6'&&new URL(r.url()).searchParams.get('familySourceRevision')==='2'&&new URL(r.url()).searchParams.get('familyPinnedRevision')==='1'&&new URL(r.url()).searchParams.get('checkpoint')==='1');
   await componentPanel.locator('[data-library-action="switch-alternative"]').click();await componentPanel.locator('[data-library-action="confirm"]').click();
   const slotResult=await exactSlotCheckpoint;assert.equal(slotResult.status(),200,await slotResult.text());const slotReceipt=(await slotResult.json()).data.familySlotSelection;
-  assert.equal(slotReceipt.sourceCheckpoint.componentId,componentId);assert.equal(slotReceipt.sourceCheckpoint.sourceRevision,1);assert.equal(slotReceipt.pairs.length,1);assert.equal(slotReceipt.pairs[0].target.componentId,altId);
+  assert.equal(slotReceipt.sourceCheckpoint.componentId,componentId);assert.equal(slotReceipt.sourceCheckpoint.sourceRevision,1);assert.equal(slotReceipt.pairs.length,2);assert.equal(slotReceipt.pairs[0].target.componentId,altId);assert.equal(slotReceipt.pairs[1].kind,'link-url');assert.equal(slotReceipt.pairs[1].target.field,'href');
   await tab.waitForFunction(()=>document.querySelector('#componentLibrary')?.getAttribute('aria-busy')==='false');assert.match(await tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"]').innerText(),new RegExp(exactLocalText));
   await componentPanel.locator('[data-library-action="open-instance"]').click();await componentPanel.locator('#componentLibraryDetail').getByRole('heading',{name:altLabel,exact:true}).waitFor();
-  await tab.locator('#undo').click();assert.match(await tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"]').innerText(),new RegExp(exactLocalText));
-  await tab.locator('#redo').click();assert.match(await tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"]').innerText(),new RegExp(exactLocalText));
-  await tab.locator('#undo').click();await tab.locator('#undo').click();await tab.locator('#undo').click();
+  const checkLink=async()=>{await tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"] .node').first().evaluate(el=>el.click());if(!await tab.locator('#inspectorTabContent').isVisible())await tab.locator('#openInspector').click();await tab.locator('#inspectorTabContent').click();assert.equal(await tab.locator('[data-content-key="href"] input').inputValue(),exactLocalHref);assert.match(await tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"]').innerText(),new RegExp(exactLocalText));await tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"]').evaluate(el=>el.click())};
+  await checkLink();await tab.locator('#undo').click();await checkLink();await tab.locator('#redo').click();await checkLink();
+  // Undo the variant, two overrides, linked insert, master href edit and
+  // temporary source link insertion; the original draft is unchanged.
+  for(let i=0;i<6;i++)await tab.locator('#undo').click();
+  assert.equal(await tab.locator('#canvas .node[data-node-id="'+sourceLinkId+'"]').count(),0);
   assert.equal(await tab.locator('#canvas .node[data-public-heading]').count(),1);assert.deepEqual(await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(id,site).first(),beforeShortcuts);
   // Actual D1 trigger change-count acknowledgement for each library mutation.
   // This uses the user's exact authorized route in both real Creator shells;

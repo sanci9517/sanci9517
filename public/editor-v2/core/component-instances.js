@@ -9,7 +9,8 @@ import {normalizePageViewTransition} from './page-view-transition.js?v=20261222-
  */
 import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
 import {assertValidEditorDocument} from './validation.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v2';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v3';
+import {componentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v1';
 import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
 import {STYLE_MAP} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
@@ -1059,33 +1060,33 @@ export function planLibraryFamilyTextOverrideSwitch(document,nodeId,entry,baseEn
  const actual=subtree(page,nodeId),expected=subtree(before,nodeId);
  if(actual.length!==expected.length)fail('A példány szerkezete változott; a szöveghely-csere tiltott.');
  const locally=Object.fromEntries(actual.map(n=>[n.id,structuredClone(n)]));
- const allowed=new Set(['heading','text','button','link']),slots=new Set(),sourceFields=new Set(),targetFields=new Set(),overrides=[];
- const field=(binding,master)=>{
+ const slots=new Set(),sourceFields=new Set(),targetFields=new Set(),overrides=[];
+ const field=(binding,master,kind)=>{
   keys(binding,['componentId','masterRevision','nodeId','nodeType','field'],'slot binding',['componentId','masterRevision','nodeId','nodeType','field']);
-  if(binding.componentId!==master.id||binding.masterRevision!==master.revision||!validId(binding.nodeId)||!allowed.has(binding.nodeType)||binding.field!=='text')fail('A szöveghely mestere, verziója vagy mezőtípusa nem egyezik.');
+  if(binding.componentId!==master.id||binding.masterRevision!==master.revision||!validId(binding.nodeId)||!['text','href'].includes(binding.field)||componentFamilySlotField(kind,binding.nodeType)!==binding.field)fail('A szöveghely mestere, verziója vagy mezőtípusa nem egyezik.');
   const n=master.snapshot.clipboard.nodes[binding.nodeId];
-  if(!n||n.type!==binding.nodeType||n.locked||n.metadata?.contentVersion!==1||typeof n.props?.text!=='string')fail('A szöveghely nem kompatibilis authored szövegmező.');
+  if(!n||n.type!==binding.nodeType||!isComponentFamilySlotNode(kind,n))fail('A szöveghely nem kompatibilis authored szövegmező.');
   return n;
  };
  for(const pair of pairs){
   keys(pair,['slotId','name','kind','source','target'],'family slot pair',['slotId','name','kind','source','target']);
-  if(!UUID.test(String(pair.slotId||''))||slots.has(pair.slotId)||!validName(pair.name)||pair.kind!=='plain-text')fail('A szöveghely-hozzárendelés azonosítója érvénytelen.');
+  if(!UUID.test(String(pair.slotId||''))||slots.has(pair.slotId)||!validName(pair.name)||!['plain-text','link-url'].includes(pair.kind))fail('A szöveghely-hozzárendelés azonosítója érvénytelen.');
   slots.add(pair.slotId);
-  const a=field(pair.source,base),b=field(pair.target,latest);
-  if(a.type!==b.type||sourceFields.has(a.id)||targetFields.has(b.id))fail('A szöveghely nem egyedi vagy eltérő típusú.');
-  sourceFields.add(a.id);targetFields.add(b.id);
+  const a=field(pair.source,base,pair.kind),b=field(pair.target,latest,pair.kind),property=pair.source.field;
+  const sourceKey=JSON.stringify([a.id,property]),targetKey=JSON.stringify([b.id,property]);
+  if(a.type!==b.type||pair.target.field!==property||sourceFields.has(sourceKey)||targetFields.has(targetKey))fail('A mezőhely nem egyedi vagy eltérő típusú.');
+  sourceFields.add(sourceKey);targetFields.add(targetKey);
   const localId=ref.sourceMap[a.id],old=before.nodes[localId],current=locally[localId];
-  if(!old||!current||current.type!==a.type||current.locked||typeof current.props?.text!=='string')fail('A példány szövegrétege nem ellenőrizhető.');
-  const value=current.props.text,definition=CONTENT_FIELDS[b.type]?.find(f=>f.key==='text');
-  if(!definition||normalizeContentField(definition,value)!==value)fail('A helyi szöveg nem kompatibilis a célmezővel.');
-  if(value!==old.props.text){
-    // The real plain-text Inspector/Canvas command writes text and its legacy
-    // content mirror together. Only that exact mirror is covered by this slot:
-    // an independent content change (or any other field) is still rejected.
-    const mirrorContent=!sameValue(current.props.content,old.props.content)||Object.hasOwn(current.props,'content')!==Object.hasOwn(old.props,'content');
+  if(!old||!current||current.type!==a.type||!isComponentFamilySlotNode(pair.kind,current))fail('A példány helyi mezője nem ellenőrizhető.');
+  const value=current.props[property],definition=CONTENT_FIELDS[b.type]?.find(f=>f.key===property);
+  if(!definition||normalizeContentField(definition,value)!==value)fail('A helyi érték nem kompatibilis a célmezővel.');
+  if(value!==old.props[property]){
+    // Only the real plain-text command's exact legacy content mirror is covered;
+    // a href slot does not transfer target, url, newWindow, or other props.
+    const mirrorContent=pair.kind==='plain-text'&&(!sameValue(current.props.content,old.props.content)||Object.hasOwn(current.props,'content')!==Object.hasOwn(old.props,'content'));
     if(mirrorContent&&current.props.content!==value)fail('A helyi szöveg tükörmezője önállóan változott; a csere nem biztonságos.');
-    overrides.push({slotId:pair.slotId,name:pair.name,sourceNodeId:a.id,targetNodeId:b.id,targetNodeType:b.type,value,mirrorContent});
-    current.props.text=old.props.text;
+    overrides.push({slotId:pair.slotId,name:pair.name,sourceNodeId:a.id,targetNodeId:b.id,targetNodeType:b.type,value,mirrorContent,...(property==='href'?{field:'href',kind:'link-url'}:{})});
+    current.props[property]=old.props[property];
     if(mirrorContent){if(Object.hasOwn(old.props,'content'))current.props.content=structuredClone(old.props.content);else delete current.props.content;}
   }
  }
@@ -1100,7 +1101,7 @@ export function planLibraryFamilyTextOverrideSwitch(document,nodeId,entry,baseEn
 export function compareLibraryFamilyTextOverrideSwitch(document,nodeId,entry,baseEntry,pairs){
  const status=getLibraryInstanceState(document,nodeId);
  const plan=planLibraryFamilyTextOverrideSwitch(document,nodeId,entry,baseEntry,pairs);
- return {...compareInstanceSnapshot(document,nodeId,status,plan.target),targetLibraryId:plan.target.id,canSwitch:true,reason:'Csak a felsorolt saját szövegmódosítások maradnak meg.',preservedTextSlots:plan.overrides,expectation:plan.expectation};
+ return {...compareInstanceSnapshot(document,nodeId,status,plan.target),targetLibraryId:plan.target.id,canSwitch:true,reason:'Csak a felsorolt saját mezőmódosítások maradnak meg.',preservedTextSlots:plan.overrides,expectation:plan.expectation};
 }
 
 /** Validate metadata-only automatic history responses before rendering them. */

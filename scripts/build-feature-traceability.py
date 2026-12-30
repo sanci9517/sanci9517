@@ -1167,7 +1167,7 @@ add_editor_scope(['EDT-015','EDT-038','EDT-041'],
 
 # D-06: C1 named typed text slots, strict per-master revision mapping.
 add_editor_scope(['EDT-015','EDT-038','EDT-041'],
-    ['public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/ui/component-library.js','public/editor-v2/ui/component-family-slot-library.js','public/editor-v2/component-library.css','public/editor-v2/core/component-family-slots.js','public/editor-v2/core/component-family-slots.d.ts','src/core/component-family-slots.ts','src/routes/admin/editor-components.ts'],
+    ['public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/ui/component-library.js','public/editor-v2/ui/component-family-slot-library.js','public/editor-v2/component-library.css','public/editor-v2/core/component-family-slots.js','public/editor-v2/core/component-family-slots.d.ts','public/editor-v2/core/component-family-slot-fields.js','public/editor-v2/core/component-family-slot-fields.d.ts','src/core/component-family-slots.ts','src/routes/admin/editor-components.ts'],
     ['public/editor-v2/tests/component-library-ui.test.js','tests/editor-components-routes.test.js','tests/browser/editor-component-library.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
 
 # D-06: exact pinned-source/target read gate and canonical preserved text slots.

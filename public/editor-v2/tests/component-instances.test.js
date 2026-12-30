@@ -801,3 +801,57 @@ test('declared text-slot variant switch preserves only exact mapped local text a
  command(state,'selection.set',{ids:[own],primaryId:own});
  unchanged(state,()=>planLibraryFamilyTextOverrideSwitch(state.document,own,target,base,[pair]),/nem kijelölt|szerkezeti/);
 });
+
+test('declared text and href on the same authored link survive exact variant swap; unbound navigation or unsafe href fails atomically',async()=>{
+ const {compareLibraryFamilyTextOverrideSwitch}=await import('../core/component-instances.js');
+ const {isSafeComponentFamilyHref}=await import('../core/component-family-slot-fields.js');
+ const make=(text,href)=>{
+  const s=stateAtSite();command(s,'element.add',{type:'container',parentId:activePage(s).rootId});const root=s.selection.primaryId;
+  command(s,'element.add',{type:'link',parentId:root,authored:true,props:{text,href,target:'_self'}});
+  return libraryEntry(captureEditorBlock(s.document,root));
+ };
+ const base=make('Alap','/start'),target=make('Cél','https://example.org/target'),state=stateAtSite();
+ const a=Object.values(base.snapshot.clipboard.nodes).find(n=>n.type==='link'),b=Object.values(target.snapshot.clipboard.nodes).find(n=>n.type==='link');
+ const bind=(entry,node,field)=>({componentId:entry.id,masterRevision:entry.revision,nodeId:node.id,nodeType:'link',field});
+ const textPair={slotId:crypto.randomUUID(),name:'Címke',kind:'plain-text',source:bind(base,a,'text'),target:bind(target,b,'text')};
+ const hrefPair={slotId:crypto.randomUUID(),name:'Cél URL',kind:'link-url',source:bind(base,a,'href'),target:bind(target,b,'href')};
+ const own=linked(state,base),other=linked(state,base),ref=activePage(state).nodes[own].component,local=ref.sourceMap[a.id];
+ const otherBefore=structuredClone(below(activePage(state),other));
+ command(state,'element.content.set',{nodeId:local,content:'Saját címke'});
+ command(state,'content.properties.set',{nodeId:local,patch:{href:'/p/egyedi?utm=one'}});
+ command(state,'selection.set',{ids:[own],primaryId:own});
+ const pairs=[textPair,hrefPair],comparison=compareLibraryFamilyTextOverrideSwitch(state.document,own,target,base,pairs);
+ assert.equal(comparison.canSwitch,true);assert.deepEqual(comparison.preservedTextSlots.map(o=>[o.field??'text',o.value]),[['text','Saját címke'],['href','/p/egyedi?utm=one']]);
+ assert.throws(()=>compareLibraryFamilyTextOverrideSwitch(state.document,own,target,base,[textPair]),/módosítás/);
+ assert.throws(()=>compareLibraryFamilyTextOverrideSwitch(state.document,own,target,base,[hrefPair]),/módosítás/);
+ assert.throws(()=>compareLibraryFamilyTextOverrideSwitch(state.document,own,target,base,[textPair,hrefPair,{...structuredClone(hrefPair),slotId:crypto.randomUUID()}]),/egyedi/);
+ for(const href of ['#anchor','/path#fragment','?q=1','http://example.org','mailto:mail@example.org','tel:123','//example.org','https://u:p@example.org','javascript:alert(1)','https://example.org/a b','', '/\\evil'])assert.equal(isSafeComponentFamilyHref(href),false,href);
+ for(const href of ['/','/p/site?x=1','https://example.org/path'])assert.equal(isSafeComponentFamilyHref(href),true,href);
+ const initial=structuredClone(state.document),count=state.history.past.length;
+ const payload={nodeId:own,entry:target,baseEntry:base,pairs,confirm:true,expectedSource:comparison.expectation};
+ command(state,'block.switch-library-preserve-text',payload);
+ assert.equal(state.history.past.length,count+1);let page=activePage(state),switched=page.nodes[own],newLink=page.nodes[switched.component.sourceMap[b.id]];
+ assert.equal(newLink.props.href,'/p/egyedi?utm=one');assert.equal(newLink.props.text,'Saját címke');assert.equal(newLink.props.target,'_self');assert.equal(getLibraryInstanceState(state.document,own).locallyModified,true);assert.deepEqual(below(page,other),otherBefore);
+ const after=structuredClone(state.document);command(state,'history.undo');assert.deepEqual(state.document,initial);command(state,'history.redo');assert.deepEqual(state.document,after);command(state,'history.undo');
+ for(const patch of [{href:'#anchor'},{href:'http://example.org'},{target:'_blank'}]){command(state,'content.properties.set',{nodeId:local,patch});command(state,'selection.set',{ids:[own],primaryId:own});assert.throws(()=>compareLibraryFamilyTextOverrideSwitch(state.document,own,target,base,pairs),/ellenőrizhető|módosítás/);command(state,'history.undo');}
+});
+
+test('authored button href-only family slot preserves local destination without carrying target or legacy URL props',async()=>{
+ const {compareLibraryFamilyTextOverrideSwitch}=await import('../core/component-instances.js');
+ const make=(href,target)=>{
+  const s=stateAtSite();command(s,'element.add',{type:'button',parentId:activePage(s).rootId,authored:true,props:{text:'CTA',href,target}});
+  return libraryEntry(captureEditorBlock(s.document,s.selection.primaryId));
+ };
+ const base=make('/p/base','_self'),destination=make('https://example.org/variant','_blank'),state=stateAtSite();
+ const a=base.snapshot.clipboard.rootIds[0],b=destination.snapshot.clipboard.rootIds[0],own=linked(state,base);
+ const source={componentId:base.id,masterRevision:base.revision,nodeId:a,nodeType:'button',field:'href'},target={componentId:destination.id,masterRevision:destination.revision,nodeId:b,nodeType:'button',field:'href'},pair={slotId:crypto.randomUUID(),name:'CTA cél',kind:'link-url',source,target};
+ const local=activePage(state).nodes[own].component.sourceMap[a];
+ command(state,'content.properties.set',{nodeId:local,patch:{href:'https://example.org/own'}});command(state,'selection.set',{ids:[own],primaryId:own});
+ const compare=compareLibraryFamilyTextOverrideSwitch(state.document,own,destination,base,[pair]);assert.equal(compare.preservedTextSlots[0].value,'https://example.org/own');
+ const payload={nodeId:own,entry:destination,baseEntry:base,pairs:[pair],confirm:true,expectedSource:compare.expectation};
+ command(state,'block.switch-library-preserve-text',payload);
+ const ref=activePage(state).nodes[own].component,button=activePage(state).nodes[ref.sourceMap[b]];assert.equal(button.props.href,'https://example.org/own');assert.equal(button.props.target,'_blank','target master policy retained, not source');assert.equal(button.props.text,'CTA');
+ command(state,'history.undo');const props=activePage(state).nodes[local].props;
+ command(state,'element.update',{nodeId:local,patch:{props:{...props,url:'https://example.org/legacy'}}});
+ command(state,'selection.set',{ids:[own],primaryId:own});assert.throws(()=>compareLibraryFamilyTextOverrideSwitch(state.document,own,destination,base,[pair]),/ellenőrizhető/);
+});

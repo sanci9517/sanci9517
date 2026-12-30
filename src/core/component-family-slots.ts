@@ -2,7 +2,8 @@ import {error,ok} from './response';
 import type {Env} from '../types/env';
 import type {EditorLibrarySessionFence} from './auth/editor-library-session-fence';
 import {emptyComponentFamilyRegistry,isValidComponentFamilyRegistry,type ComponentFamilyRegistry} from '../../public/editor-v2/core/component-families.js';
-import {emptyComponentFamilySlots,isValidComponentFamilySlots,componentFamilySlotBindingOptions,resolveComponentFamilySlotPairs,FAMILY_SLOT_LIMITS,type ComponentFamilySlots,type FamilySlotBinding} from '../../public/editor-v2/core/component-family-slots.js';
+import {emptyComponentFamilySlots,isValidComponentFamilySlots,componentFamilySlotBindingOptions,resolveComponentFamilySlotPairs,FAMILY_SLOT_LIMITS,type ComponentFamilySlots,type FamilySlotBinding,type FamilySlot} from '../../public/editor-v2/core/component-family-slots.js';
+import {isSafeComponentFamilyHref} from '../../public/editor-v2/core/component-family-slot-fields.js';
 const FAMILY='$.editorComponentFamilies',SLOTS='$.editorComponentFamilySlots';
 const unavailable=()=>error('COMPONENT_FAMILY_SLOTS_UNAVAILABLE',503,'A webhely szöveghely-katalógusa nem érhető el.');
 const conflict=()=>error('COMPONENT_FAMILY_SLOTS_CONFLICT',409,'A család, szöveghely vagy mesterverzió időközben változott. Frissítsd a katalógust.');
@@ -41,22 +42,27 @@ export async function saveComponentFamilySlots(env:Env,siteId:string,userId:stri
  const rows=await env.DB.prepare(`SELECT c.id,c.name,c.revision,c.archived_at archivedAt,c.component_json componentJson FROM editor_components c JOIN json_each(?) j ON j.value=c.id
    WHERE c.site_id=? AND c.archived_at IS NULL AND ${fence.sql}`).bind(JSON.stringify(wanted),siteId,...fence.args).all<Master>();
  const denied=await fence.denial();if(denied)return denied;
- const byId=new Map(rows.results.map(r=>[r.id,r])),activeChecks:FamilySlotBinding[]=[];
+ const byId=new Map(rows.results.map(r=>[r.id,r])),activeChecks:(FamilySlotBinding&{kind:FamilySlot['kind'];hrefValue?:string})[]=[];
  const verified=new Map<string,ReturnType<typeof componentFamilySlotBindingOptions>>();
  for(const family of candidate.families)for(const slot of family.slots){
    const old=previous.registry.families.find(f=>f.familyId===family.familyId)?.slots.find(s=>s.id===slot.id);
    const activeFamily=previous.catalog.families.find(f=>f.id===family.familyId);
    if(!activeFamily&&!old)return missing();
+   if(old&&old.kind!==slot.kind)return invalid();
    for(const binding of slot.bindings){
     const row=byId.get(binding.componentId),member=activeFamily?.members.some(m=>m.componentId===binding.componentId);
     let valid=false;
     if(row&&member&&row.revision===binding.masterRevision){
-      const key=family.familyId+':'+row.id+':'+row.revision;
-      if(!verified.has(key))try{verified.set(key,componentFamilySlotBindingOptions(previous.catalog,family.familyId,{...row,snapshot:JSON.parse(row.componentJson)},siteId));}catch{verified.set(key,[]);}
+      const key=family.familyId+':'+row.id+':'+row.revision+':'+slot.kind;
+      if(!verified.has(key))try{verified.set(key,componentFamilySlotBindingOptions(previous.catalog,family.familyId,{...row,snapshot:JSON.parse(row.componentJson)},siteId,slot.kind));}catch{verified.set(key,[]);}
       valid=verified.get(key)!.some(option=>sameBinding(option,binding));
     }
     if(!valid&&!old?.bindings.some(b=>sameBinding(b,binding)))return missing();
-    if(valid)activeChecks.push(binding);
+    if(valid){
+      const hrefValue=slot.kind==='link-url'?JSON.parse(row!.componentJson).clipboard.nodes[binding.nodeId].props.href:undefined;
+      if(slot.kind==='link-url'&&!isSafeComponentFamilyHref(hrefValue))return missing();
+      activeChecks.push({...binding,kind:slot.kind,...(hrefValue!==undefined?{hrefValue}:{})});
+    }
    }
  }
  // Exact family and slot JSON child CAS, independently of other site fields;
@@ -66,7 +72,16 @@ export async function saveComponentFamilySlots(env:Env,siteId:string,userId:stri
   AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.type')=json_extract(ref.value,'$.nodeType')
   AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.metadata.contentVersion')=1
   AND COALESCE(json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.locked'),0)=0
-  AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.text')='text'))`;
+  AND ((json_extract(ref.value,'$.kind')='plain-text' AND json_extract(ref.value,'$.field')='text'
+    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
+    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.text')='text')
+   OR (json_extract(ref.value,'$.kind')='link-url' AND json_extract(ref.value,'$.field')='href'
+    AND json_extract(ref.value,'$.nodeType') IN ('button','link')
+    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.href')='text'
+    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.href')=json_extract(ref.value,'$.hrefValue')
+    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.url') IS NULL
+    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.newWindow') IS NULL
+    AND COALESCE(json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.twitchSiteConsentChannel'),'')=''))) )`;
  const mutation=env.DB.prepare(`UPDATE site_scoped_settings SET value_json=json_set(value_json,'${SLOTS}',json(?)),updated_at=CURRENT_TIMESTAMP
   WHERE site_id=? AND key='site' AND json_extract(value_json,'${FAMILY}') IS ? AND json_extract(value_json,'${SLOTS}') IS ?
   AND (json_type(value_json,'${SLOTS}') IS NULL OR json_type(value_json,'${SLOTS}')='object')
