@@ -1150,9 +1150,38 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  // The old HTML header/footer remain a reliable fallback. The shared
  // snapshot is rendered by the same typed renderer as page content, and
  // becomes visible only after both regions validate and render successfully.
- let shellMotionCleanup=()=>{},activeSiteTwitchConsent=null;
+ let shellMotionCleanup=()=>{},activeSiteTwitchConsent=null,activeSiteTwitchPresentation=null;
+ // Presentation state only: the validated native footer controller continues
+ // owning consent, storage, trusted user decisions and media subscribers. Never
+ // replay a click or decision to restore an open panel after DOM replacement.
+ function siteTwitchPresentation(controller,footer,regions,page,fixed){
+  if(!controller||!footer||!regions?.twitchConsentId||(!fixed&&typeof page.id!=='string'))return null;
+  const panelId='twitch-site-consent-'+String(regions.twitchConsentId).replace(/[^A-Za-z0-9_-]/g,''),panel=document.getElementById(panelId);
+  const triggers=[...footer.querySelectorAll('button[data-page-node-id]')].filter(el=>el.dataset.pageNodeId===regions.twitchConsentId&&el.getAttribute('aria-controls')===panelId);
+  if(triggers.length!==1||!panel?.isConnected||!panel.classList.contains('twitch-site-consent-preferences')||panel.getAttribute('role')!=='group')return null;
+  const trigger=triggers[0],actions=[...panel.querySelectorAll('button,a[href]')];
+  if(actions.length<3||actions.length>4||actions[0]?.tagName!=='BUTTON'||actions[1]?.tagName!=='BUTTON'||actions.slice(2).some(el=>el.tagName!=='A'))return null;
+  const controls=[trigger,...actions],key=JSON.stringify(['site-default',location.origin,location.pathname,fixed?'fixed':page.id,regions.twitchConsentId,controller.channel,actions.map(el=>[el.tagName,el.tagName==='A'?el.href:null])]);
+  return {controller,footer,panel,trigger,controls,key};
+ }
+ function captureSiteTwitchPresentation(){
+  const p=activeSiteTwitchPresentation;if(!p||p.controller!==activeSiteTwitchConsent||!p.footer.isConnected||!p.panel.isConnected||!p.trigger.isConnected)return null;
+  const open=!p.panel.hidden;if(p.trigger.getAttribute('aria-expanded')!==String(open))return null;
+  return {key:p.key,decision:p.controller.read(),open,inFooter:p.footer.contains(p.panel),focus:p.controls.indexOf(document.activeElement)};
+ }
+ function restoreSiteTwitchPresentation(p,previous){
+  if(!p||!previous||p.key!==previous.key||p.controller.read()!==previous.decision)return;
+  // Same validated document, native site/channel and consent decision. The
+  // new controller's toggle reads these same presentation-only DOM attributes.
+  if(previous.inFooter)p.footer.append(p.panel);
+  else if(p.footer.contains(p.panel)){const header=document.querySelector('body > header[data-native-sanci-shell-region="header"]');if(header)header.after(p.panel);}
+  p.panel.hidden=!previous.open;p.panel.style.display=previous.open?'':'none';p.trigger.setAttribute('aria-expanded',String(previous.open));
+  const target=p.controls[previous.focus],current=document.activeElement;
+  if(target?.isConnected&&(previous.focus===0||previous.open)&&(!current||current===document.body||current===document.documentElement))target.focus({preventScroll:true});
+ }
  function renderSharedSiteShell(shell,page,tokens,preview,fixed=false,draftShell=false){
-  shellMotionCleanup();shellMotionCleanup=()=>{};activeSiteTwitchConsent?.dispose();activeSiteTwitchConsent=null;
+  const previousTwitchPresentation=captureSiteTwitchPresentation();
+  shellMotionCleanup();shellMotionCleanup=()=>{};activeSiteTwitchConsent?.dispose();activeSiteTwitchConsent=null;activeSiteTwitchPresentation=null;
   for(const old of document.querySelectorAll('[data-native-sanci-shell-region]'))old.remove();
   for(const old of document.querySelectorAll('[data-sanci-shell-fallback]')){old.hidden=false;old.removeAttribute('data-sanci-shell-fallback')}
   if((!fixed&&document.body.dataset.sanciShell!=='1')||!shell)return;
@@ -1183,6 +1212,8 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    if(!preview&&!creatorSnapshot&&regions.twitchConsentId){
     const footer=prepared.find(({wrapper})=>wrapper.dataset.nativeSanciShellRegion==='footer')?.wrapper;
     activeSiteTwitchConsent=activateTwitchSiteConsent(footer,regions,{onTwitchPage:location.pathname==='/twitch/'||page.slug==='sanci-route-twitch'});
+    activeSiteTwitchPresentation=siteTwitchPresentation(activeSiteTwitchConsent,footer,regions,page,fixed);
+    restoreSiteTwitchPresentation(activeSiteTwitchPresentation,previousTwitchPresentation);
    }
    const cleanups=prepared.map(({wrapper})=>authoredMotion(wrapper,shell));shellMotionCleanup=()=>cleanups.forEach(cleanup=>cleanup());
    return true;

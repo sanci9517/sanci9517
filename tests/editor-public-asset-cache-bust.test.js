@@ -335,6 +335,7 @@ test('Lottie and Rive retry runtimes use fresh shared cache keys and safe Editor
   assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v2/);
  }
  for(const [path,name] of [['index.html','app.js'],['../visual-page.html','page-renderer.js'],['../../src/routes/public/sanci-brand.ts','page-renderer.js']])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),name),/&authored-breakpoints=v1&vector-retry=edt042-v2$/);
+ for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2$/);
  assert.match(app,/mountLottieVectors\(pc,\{editor:true,onError:rendererError\}\)/);
  assert.match(app,/mountRiveVectors\(pc,\{editor:true,onError:rendererError\}\)/);
  assert.match(app,/code:'SANCI-EDITOR-RENDER-E001',message:'A vektoranimáció betöltése nem sikerült\.'/);
