@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230161044-aa83f60a",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T16:10:44.829Z",
+  "finished_at": "2026-12-30T16:27:43.996Z",
+  "wall_seconds": 1019,
+  "paused_seconds": 319,
+  "measured_seconds": 700,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Direct family picker with atomic family checkpoint and explicit clean switch; concurrent narrow zoom retained; local gates pass, release and C/full D06 pending.",
+  "evidence": [
+    "docs/evidence/youfreely-component-family-picker-2026-12-30.md"
+  ],
+  "checks": "914/914 Editor; route47+1skip; design11; F0 18; native8+layout5+real2Creator1; plan22/22, trace396; dryrun",
+  "started_revision": "ea6f35aed75e3374a4a1a6b826d292ae0fc4e250",
+  "finished_revision": "ea6f35aed75e3374a4a1a6b826d292ae0fc4e250",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

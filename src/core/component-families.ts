@@ -71,3 +71,25 @@ export async function saveComponentFamilies(env:Env,siteId:string,userId:string,
  }
  return privateOk({siteId,registry:candidate});
 }
+
+/** Prepare an exact read-only family admission fence for the existing
+ * current-checkpoint response. The final target SELECT binds this fence
+ * together with the target snapshot and dependency predicate. */
+export async function componentFamilyCheckpointFence(env:Env,siteId:string,fence:EditorLibrarySessionFence,expected:{
+ familyId:string;catalogRevision:number;sourceId:string;sourceRevision:number;targetId:string;targetRevision:number
+}){
+ const result=await load(env,siteId,fence);if(result instanceof Response)return result;
+ if(result.registry.revision!==expected.catalogRevision||!result.raw)return conflict();
+ const family=result.registry.families.find(f=>f.id===expected.familyId);
+ const source=family?.members.find(m=>m.componentId===expected.sourceId),target=family?.members.find(m=>m.componentId===expected.targetId);
+ if(!family||!source||!target||expected.sourceId===expected.targetId)return conflict();
+ return {
+  sql:` AND EXISTS(SELECT 1 FROM site_scoped_settings fs WHERE fs.site_id=? AND fs.key='site' AND json_extract(fs.value_json,'${FIELD}') IS ?)
+   AND EXISTS(SELECT 1 FROM editor_components source_master WHERE source_master.site_id=? AND source_master.id=? AND source_master.revision=? AND source_master.archived_at IS NULL)
+   AND revision=?`,
+  args:[siteId,result.raw,siteId,expected.sourceId,expected.sourceRevision,expected.targetRevision],
+  receipt:{familyId:family.id,catalogRevision:result.registry.revision,
+   source:{componentId:source.componentId,masterRevision:expected.sourceRevision,coordinates:source.coordinates.map(c=>({axisId:c.axisId,valueId:c.valueId}))},
+   target:{componentId:target.componentId,masterRevision:expected.targetRevision,coordinates:target.coordinates.map(c=>({axisId:c.axisId,valueId:c.valueId}))}}
+ };
+}

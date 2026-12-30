@@ -1,6 +1,6 @@
 import {AUTHORED_BREAKPOINTS_READY,authoredBreakpointReadReady} from '../../core/authored-breakpoint-security.ts';
 import { error, ok } from "../../core/response";
-import {readComponentFamilies,saveComponentFamilies} from "../../core/component-families";
+import {readComponentFamilies,saveComponentFamilies,componentFamilyCheckpointFence} from "../../core/component-families";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { collectPublicationAssetIds, hasAbsoluteMediaLibraryUrl, validatePublicationAssets } from "../../core/editor-publication";
@@ -360,7 +360,8 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     if (request.method === "GET") {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
       const queryKeys = [...url.searchParams.keys()];
-      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history", "sourceRevision", "expectedRevision", "usage", "usageAfter", "usageAfterRevision", "portable", "families"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
+      const familyQueryKeys=["familyId","familyRevision","familySourceId","familySourceRevision","familyTargetRevision"];
+      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history", "sourceRevision", "expectedRevision", "usage", "usageAfter", "usageAfterRevision", "portable", "families", ...familyQueryKeys].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
       if (!await componentSchemaReady(env)) return unavailable();
@@ -379,6 +380,11 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       if(usage!==null&&(!['1','history'].includes(usage)||id===null||checkpoint!==null||history!==null||historyRevision!==null||!validRevision(expectedRevision)||usageAfter!==null&&!COMPONENT_USAGE_PAGE_ID.test(usageAfter))||usage===null&&(usageAfter!==null||usageAfterRevision!==null)||usage==='1'&&usageAfterRevision!==null||usage==='history'&&((usageAfter===null)!==(usageAfterRevision===null)||usageAfterRevision!==null&&!validRevision(usageAfterRevision)))return error('INVALID_COMPONENT_QUERY',400);
       if(portable!==null&&(portable!=='1'||id===null||checkpoint!==null||history!==null||historyRevision!==null||usage!==null||archived||!validRevision(expectedRevision)))return error('INVALID_COMPONENT_QUERY',400);
       if(historical&&(checkpoint!=='1'||!validRevision(historyRevision)||!validRevision(expectedRevision)||Number(historyRevision)>=Number(expectedRevision)))return error('INVALID_COMPONENT_HISTORY_REVISION',400);
+      const familyRequested=familyQueryKeys.some(key=>url.searchParams.has(key));
+      const familyId=url.searchParams.get("familyId"),familyRevision=url.searchParams.get("familyRevision"),familySourceId=url.searchParams.get("familySourceId"),familySourceRevision=url.searchParams.get("familySourceRevision"),familyTargetRevision=url.searchParams.get("familyTargetRevision");
+      if(familyRequested&&(checkpoint!=="1"||id===null||archived||historical||history!==null||usage!==null||portable!==null||
+        !familyId||!COMPONENT_ID.test(familyId)||!familySourceId||!COMPONENT_ID.test(familySourceId)||familySourceId===id||
+        !validRevision(familyRevision)||!validRevision(familySourceRevision)||!validRevision(familyTargetRevision)))return error("INVALID_COMPONENT_QUERY",400);
       if (id !== null) {
         if (!COMPONENT_ID.test(id)) return error("INVALID_COMPONENT_ID", 400);
         const row = await componentRow(env, siteId, id, fence, archived);
@@ -443,13 +449,18 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
           // Recheck the authorized registry row and every dependency in the
           // same SELECT, rather than issuing a new row read after a stale
           // independent dependency result.
-          const latest=await componentRow(env,siteId,id,fence,archived,deps);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
+          const familyGate=familyRequested?await componentFamilyCheckpointFence(env,siteId,fence,{familyId:familyId!,catalogRevision:Number(familyRevision),sourceId:familySourceId!,sourceRevision:Number(familySourceRevision),targetId:id,targetRevision:Number(familyTargetRevision)}):null;
+          if(familyGate instanceof Response)return familyGate;
+          const allDeps=familyGate?{sql:deps.sql+familyGate.sql,args:[...deps.args,...familyGate.args]}:deps;
+          const latest=await componentRow(env,siteId,id,fence,archived,allDeps);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
           if(!latest){
             const current=await componentRow(env,siteId,id,fence,archived);const currentDenied=await fence.denial();if(currentDenied)return currentDenied;
             if(!current)return notFound();if(current.revision!==row.revision||current.componentJson!==row.componentJson)return conflict();
+            if(familyGate)return error("COMPONENT_FAMILIES_CONFLICT",409,"A család, az aktív mester vagy a függőség időközben változott. Hasonlítsd össze újra.");
             return invalidDependency();
           }
           if(latest.revision!==row.revision||latest.componentJson!==row.componentJson)return conflict();
+          if(familyGate)return ok({id,revision:row.revision,checkpoint:point,familySelection:familyGate.receipt});
           return ok({id,revision:row.revision,checkpoint:point});
         }
         return ok({ ...metadata(row), snapshot, ...historyAvailability(historyState) });

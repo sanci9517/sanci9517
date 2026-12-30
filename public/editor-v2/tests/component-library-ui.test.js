@@ -121,3 +121,26 @@ test('site family registry is strict, stable, bounded and keeps independent comp
  r=edit(r,{type:'rename-value',familyId:f.id,axisId:axes[0].id,valueId:axes[0].values[0].id,label:'Compact'});assert.match(componentFamilyMemberLabel(r.families[0],r.families[0].members[0]),/Compact/);
  r=edit(r,{type:'remove-member',familyId:f.id,componentId:token(1)});assert.equal(findComponentFamily(r,token(1)),null);r=edit(r,{type:'delete',familyId:f.id});assert.deepEqual(r.families,[]);
 });
+
+test('instance family picker plans only real own active combinations and exact clean-instance expectations',async()=>{
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../core/component-families.js');
+ const {planComponentFamilySelection,componentFamilySelectionExpectation,matchesComponentFamilySelectionExpectation}=await import('../core/component-family-selection.js');
+ const uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');let next=20;const edit=(r,a)=>editComponentFamilyRegistry(r,a,{makeId:()=>uid(next++)}).registry;
+ let registry=edit(emptyComponentFamilyRegistry(),{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy']});const familyId=registry.families[0].id;
+ registry=edit(registry,{type:'add-axis',familyId,axisLabel:'Téma',values:['Világos','Sötét']});const axes=registry.families[0].axes;
+ const coords=(a,b)=>[{axisId:axes[0].id,valueId:axes[0].values[a].id},{axisId:axes[1].id,valueId:axes[1].values[b].id}];
+ for(const [id,a,b] of [[uid(1),0,0],[uid(2),1,1],[uid(3),0,1]])registry=edit(registry,{type:'set-member',familyId,componentId:id,coordinates:coords(a,b)});
+ const items=[{id:uid(1),name:'Small light',revision:2,archivedAt:null},{id:uid(2),name:'Large dark',revision:1,archivedAt:null},{id:uid(3),name:'Archived',revision:1,archivedAt:'2026-12-30'},{id:uid(4),name:'Other family',revision:1,archivedAt:null}];
+ const selection={id:'node',instance:{linked:true,libraryId:uid(1),revision:1,canRefresh:true,locallyModified:false}};
+ const before=JSON.stringify({registry,items,selection}),plan=planComponentFamilySelection(registry,items,selection);
+ assert.equal(plan.available,true);assert.deepEqual(plan.choices.map(x=>x.componentId),[uid(2)]);assert.equal(plan.choices[0].label,'Méret: Nagy · Téma: Sötét');assert.deepEqual(plan.source.coordinates,coords(0,0));
+ const expected=componentFamilySelectionExpectation(plan,uid(2));assert.equal(matchesComponentFamilySelectionExpectation(expected,registry,items,selection),true);
+ assert.equal(componentFamilySelectionExpectation(plan,uid(3)),null);assert.equal(componentFamilySelectionExpectation(plan,uid(4)),null);
+ assert.equal(matchesComponentFamilySelectionExpectation(expected,registry,items.map(x=>x.id===uid(2)?{...x,revision:2}:x),selection),false);
+ assert.equal(matchesComponentFamilySelectionExpectation(expected,edit(registry,{type:'rename',familyId,name:'New CTA'}),items,selection),false);
+ assert.equal(matchesComponentFamilySelectionExpectation(expected,registry,items,{...selection,id:'other'}),false);
+ for(const changed of [{...selection,locked:true},{...selection,instance:{...selection.instance,locallyModified:true}},{...selection,instance:{...selection.instance,canRefresh:false}}])assert.equal(planComponentFamilySelection(registry,items,changed).available,false);
+ assert.equal(planComponentFamilySelection(registry,items.filter(x=>x.id!==uid(1)),selection).reason,'source-unavailable');
+ assert.equal(planComponentFamilySelection(registry,[...items,items[0]],selection).reason,'source-unavailable');
+ assert.equal(JSON.stringify({registry,items,selection}),before);
+});

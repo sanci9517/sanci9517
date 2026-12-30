@@ -965,3 +965,40 @@ test('family registry fails closed on malformed stored data and initializes abse
  const r=await request({body:{action:'family-registry-save',expectedRevision:0,families:[]}});assert.equal(r.status,200,await r.clone().text());
  assert.deepEqual(JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-a'").get().value_json),{editorComponentFamilies:{version:1,revision:1,families:[]}});
 });
+
+test('family-specific checkpoint atomically binds exact catalogue, active source and target revisions with existing dependency fence',async t=>{
+ const {db,binding,request}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const first=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Small'})}})),second=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Large'})}})),foreign=await data(await request({siteId:'site-b',user:'bob',body:{action:'create',snapshot:snapshot('site-b',{name:'Foreign'})}}));
+ const axis={id:uid(2),label:'Size',values:[{id:uid(3),label:'Small'},{id:uid(4),label:'Large'}]};
+ const a={componentId:first.id,coordinates:[{axisId:axis.id,valueId:uid(3)}]},b={componentId:second.id,coordinates:[{axisId:axis.id,valueId:uid(4)}]};
+ const family={id:uid(1),name:'CTA',axes:[axis],members:[a,b]};
+ const save=(families,expectedRevision)=>request({body:{action:'family-registry-save',families,expectedRevision}});
+ assert.equal((await save([family],0)).status,200);
+ const query={id:second.id,checkpoint:1,familyId:family.id,familyRevision:1,familySourceId:first.id,familySourceRevision:1,familyTargetRevision:1};
+ const counts=()=>db.prepare('SELECT (SELECT COUNT(*) FROM editor_components) AS masters,(SELECT COUNT(*) FROM editor_component_revisions) AS revisions,(SELECT COUNT(*) FROM audit_log) AS audit').get();
+ const before=counts();
+ const read=await data(await request({query}));
+ assert.equal(read.checkpoint.componentId,second.id);
+ assert.deepEqual(read.familySelection,{familyId:family.id,catalogRevision:1,source:{componentId:first.id,masterRevision:1,coordinates:a.coordinates},target:{componentId:second.id,masterRevision:1,coordinates:b.coordinates}});
+ assert.deepEqual(counts(),before,'checkpoint is read-only');
+ await rejects(await request({query:{...query,familySourceRevision:null}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await request({query:{...query,checkpoint:null}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await request({query:{...query,archived:1}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await request({query:{...query,familySourceId:second.id}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await request({query:{...query,familySourceId:foreign.id}}),409,'COMPONENT_FAMILIES_CONFLICT');
+ await rejects(await request({query:{...query,familyTargetRevision:2}}),409,'COMPONENT_FAMILIES_CONFLICT');
+ await rejects(await request({siteId:'site-a',user:'bob',query}),403,'SITE_ACCESS_DENIED');
+ await rejects(await request({siteId:'site-b',user:'bob',query}),404,'COMPONENT_NOT_FOUND');
+ // Change the exact family JSON after its authorized read, before final
+ // componentRow SELECT. Even if the target bytes still match, no receipt.
+ binding.afterRead=sql=>{if(sql.includes('siteType')&&sql.includes('editorComponentFamilies')){binding.afterRead=null;db.prepare("UPDATE site_scoped_settings SET value_json=json_set(value_json,'$.editorComponentFamilies.revision',2) WHERE site_id='site-a'").run();}};
+ await rejects(await request({query}),409,'COMPONENT_FAMILIES_CONFLICT');
+ const q2={...query,familyRevision:2};
+ assert.equal((await request({query:q2})).status,200);
+ // Revoke source availability after manifest preload, race at the final SELECT.
+ binding.afterRead=sql=>{if(sql.includes('siteType')&&sql.includes('editorComponentFamilies')){binding.afterRead=null;db.prepare("UPDATE editor_components SET archived_at=CURRENT_TIMESTAMP,revision=revision+1 WHERE id=?").run(first.id);}};
+ await rejects(await request({query:q2}),409,'COMPONENT_FAMILIES_CONFLICT');
+ // Non-family checkpoint retains the ordinary independent alternative route.
+ const ordinary=await data(await request({query:{id:second.id,checkpoint:1}}));assert.equal(ordinary.familySelection,undefined);
+});

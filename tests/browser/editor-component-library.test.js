@@ -36,7 +36,7 @@ test('persistent component library multi-entry management, search, import/export
  let draft=structuredClone(model.document),published=structuredClone(draft),pageRevision=1;
  const entries=new Map(),apiReads=[],libraryWrites=[],pageWrites=[];
  let componentFavoriteRefs=[],componentRecentRefs=[],favoriteRevision=0,recentRevision=0;const shortcutWrites=[];
- let familyRegistry=emptyComponentFamilyRegistry();const familyWrites=[];
+ let familyRegistry=emptyComponentFamilyRegistry(),familyCheckpointMode=null;const familyWrites=[];
  let revisionConflict=false,restoreConflict=false,historyEnabled=false,batchCheckpointMode=null,usageTarget=null,usageVersionOverride=null;
  const historyRows=new Map();
  const remember=(entry,captureKind)=>{const rows=historyRows.get(entry.id)||[];rows.unshift({...structuredClone(entry),captureKind,recordedAt:entry.updatedAt});historyRows.set(entry.id,rows)};
@@ -69,6 +69,12 @@ test('persistent component library multi-entry management, search, import/export
        const source=(historyRows.get(requestId)||[]).find(row=>row.revision===Number(url.searchParams.get('sourceRevision')));
        if(!source)return fail('COMPONENT_HISTORY_NOT_FOUND',404);
        return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(source,siteId)});
+      }
+      if(url.searchParams.has('familyId')){
+       if(familyCheckpointMode==='between-reads'){familyCheckpointMode=null;familyRegistry={...familyRegistry,revision:familyRegistry.revision+1};}
+       const family=familyRegistry.families.find(f=>f.id===url.searchParams.get('familyId')),sourceId=url.searchParams.get('familySourceId'),source=entries.get(sourceId),sourceMember=family?.members.find(m=>m.componentId===sourceId),targetMember=family?.members.find(m=>m.componentId===requestId);
+       if(familyRegistry.revision!==Number(url.searchParams.get('familyRevision'))||!sourceMember||!targetMember||!source||source.archivedAt!==null||source.revision!==Number(url.searchParams.get('familySourceRevision'))||entry.revision!==Number(url.searchParams.get('familyTargetRevision')))return fail('COMPONENT_FAMILIES_CONFLICT',409);
+       return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(entry,siteId),familySelection:{familyId:family.id,catalogRevision:familyRegistry.revision,source:{componentId:sourceId,masterRevision:source.revision,coordinates:sourceMember.coordinates},target:{componentId:entry.id,masterRevision:entry.revision,coordinates:targetMember.coordinates}}});
       }
       if(batchCheckpointMode==='dependency'){batchCheckpointMode=null;return fail('COMPONENT_DEPENDENCY_UNAVAILABLE',409)}
       if(batchCheckpointMode==='stale'){batchCheckpointMode=null;const newer={...entry,revision:entry.revision+1};return ok({id:entry.id,revision:newer.revision,checkpoint:createComponentCheckpoint(newer,siteId)})}
@@ -219,6 +225,20 @@ test('persistent component library multi-entry management, search, import/export
  // A different stored snapshot is not the next revision of the current
  // component. The selected alternative pin can deliberately switch to it.
  const switchWritesBefore=libraryWrites.length,masterBeforeSwitch=structuredClone(entries.get(master)),alternativeBeforeSwitch=structuredClone(entries.get(alternative));
+ await layer(variantPinnedId);await palette();
+ const picker=ui.locator('#componentFamilyPicker'),pickerChoice=picker.locator('#componentFamilyPickerChoice'),pickerLoad=action('family-picker-load'),pickerCompare=action('family-picker-compare');
+ const loadPicker=async()=>{await pickerLoad.click();await pickerChoice.waitFor({state:'visible'});assert.deepEqual(await pickerChoice.locator('option').evaluateAll(options=>options.map(o=>o.value)),['',master]);await pickerChoice.selectOption(master);};
+ await loadPicker();assert.match(await picker.innerText(),/Méret: Nagy.*Téma: Sötét/s);assert.match(await pickerChoice.locator('option').nth(1).textContent(),/Méret: Kicsi.*Téma: Világos/);
+ // Stale exact catalog before comparison, no fallback to the ordinary switch.
+ familyRegistry={...familyRegistry,revision:familyRegistry.revision+1};await pickerCompare.click();await picker.locator('#componentFamilyPickerStatus').filter({hasText:/időközben változott/}).waitFor();assert.equal(await action('switch-alternative').isDisabled(),true);
+ assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
+ await loadPicker();familyCheckpointMode='between-reads';await pickerCompare.click();await picker.locator('#componentFamilyPickerStatus').filter({hasText:/időközben változott/}).waitFor();assert.equal(await action('switch-alternative').isDisabled(),true);
+ await loadPicker();await pickerCompare.click();await action('switch-alternative').waitFor({state:'visible'});await editor.waitForFunction(()=>!document.querySelector('[data-library-action="switch-alternative"]').disabled);assert.equal(await action('compare-alternative').isHidden(),true);
+ await action('switch-alternative').click();familyRegistry={...familyRegistry,revision:familyRegistry.revision+1};await action('confirm').click();await picker.locator('#componentFamilyPickerStatus').filter({hasText:/időközben változott/}).waitFor();assert.equal(await action('switch-alternative').isDisabled(),true);assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
+ await loadPicker();await editor.setViewportSize({width:390,height:844});if(!await ui.isVisible()){await editor.locator('#editorMenu').click();await palette()}await pickerChoice.waitFor({state:'visible'});const pickerRect=await pickerChoice.boundingBox();assert.ok(pickerRect&&pickerRect.height>=44&&pickerRect.x>=0&&pickerRect.x+pickerRect.width<=391);
+ await editor.setViewportSize({width:1366,height:900});await palette();if(!await pickerChoice.isVisible())await loadPicker();await pickerChoice.selectOption(master);await pickerCompare.click();await editor.waitForFunction(()=>!document.querySelector('[data-library-action="switch-alternative"]').disabled);await action('switch-alternative').click();await action('confirm').click();
+ await node(variantPinnedId).getByText('Frissített tartalom',{exact:true}).waitFor();assert.equal(pageWrites.length,0);assert.equal(libraryWrites.length,switchWritesBefore);
+ await editor.locator('#undo').click();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);await editor.locator('#redo').click();assert.match(await node(variantPinnedId).innerText(),/Frissített tartalom/);await editor.locator('#undo').click();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
  await layer(variantPinnedId);await palette();await openFamilies();await families.locator('[data-family-member-id="'+master+'"]').locator('[data-family-action="open-member"]').click();await detail.getByRole('heading',{name:'Közösségi CTA',exact:true}).waitFor();
  assert.equal(await action('update').isDisabled(),true);assert.equal(await action('switch-alternative').isDisabled(),true,'comparison required before switching');
  await action('compare-alternative').click();assert.match(await instance.innerText(),/másik komponens: Közösségi CTA \(2\. verzió\)/);assert.match(await instance.innerText(),/Tartalom: módosult/);
@@ -269,7 +289,7 @@ test('persistent component library multi-entry management, search, import/export
  await layer(first.id);await palette();if(await detail.isHidden())await choose(master);await action('replace').click();await action('confirm').click();await waitRevision(7);
  const pinnedHeading=await node(pinnedId).locator('.node[data-content-type="heading"]').first().getAttribute('data-node-id');
  await layer(pinnedHeading);if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();await editor.getByRole('textbox',{name:'Szöveg tartalma',exact:true}).fill('Helyben átírt szöveg');
- await layer(pinnedId);await palette();if(await detail.isHidden())await action('open-instance').click();await action('compare').click();await editor.waitForFunction(()=>document.querySelector('#componentLibrary')?.getAttribute('aria-busy')==='false');assert.match(await instance.innerText(),/helyben módosítva/i);assert.equal(await action('update').isDisabled(),true,'refresh cannot discard local edits');
+ await layer(pinnedId);await palette();if(await detail.isHidden())await action('open-instance').click();await action('compare').click();await editor.waitForFunction(()=>document.querySelector('#componentLibrary')?.getAttribute('aria-busy')==='false');assert.match(await instance.innerText(),/helyben módosítva/i);assert.equal(await action('update').isDisabled(),true,'refresh cannot discard local edits');assert.equal(await action('family-picker-load').isDisabled(),true,'family switch cannot overwrite local edits');
  await choose(alternative);await action('compare-alternative').click();assert.equal(await action('switch-alternative').isDisabled(),true,'switch cannot discard local edits');assert.match(await instance.innerText(),/helyi módosítás/);
  await action('detach').click();await action('confirm').click();assert.equal(await instance.isHidden(),true);assert.match(await node(pinnedId).innerText(),/Helyben átírt szöveg/);await editor.locator('#undo').click();assert.match(await instance.innerText(),/Rögzített 2\. verzió/);await editor.locator('#redo').click();assert.equal(await instance.isHidden(),true);
  // Name collision handling uses optimistic revision, refreshes the newer master
@@ -714,4 +734,45 @@ test('site family catalogue drops late owner/site responses, filters only confir
  await tab.waitForFunction(()=>errors.length===1);assert.equal(await panel.isVisible(),false);assert.equal(await tab.evaluate(()=>family.filteredFamily()),null);assert.ok(!(await panel.textContent()).includes('B webhely családja'));
  assert.deepEqual(await tab.evaluate(()=>calls.map(r=>new URL(r.url,location.origin).searchParams.toString())),['families=1&expectedOwnerId=owner-A&expectedSiteId=site-A','families=1&expectedOwnerId=owner-B&expectedSiteId=site-B','families=1&expectedOwnerId=owner-B&expectedSiteId=site-B']);
  assert.ok(await tab.evaluate(()=>calls.every(r=>!r.opts.method)));
+});
+
+test('instance family picker discards stale scope and A-B-A selection reads, never exposes old catalogue or writes',async t=>{
+ const fixture=await launch(t,async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');if(url.pathname==='/instance-family-fixture'){
+   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><div id="host"></div><script type="module">
+    import {createComponentLibrary} from '/editor-v2/ui/component-library.js';
+    const uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');
+    window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:{id:'node-A',instance:{linked:true,canRefresh:true,locallyModified:false,libraryId:uid(1),revision:1,baseline:'A'}},canCapture:false,canInsert:true};
+    window.calls=[];window.switches=0;
+    window.library=createComponentLibrary({getContext:()=>ctx,fetcher:(url,opts)=>new Promise(resolve=>calls.push({url,opts,resolve})),onSwitch:()=>{switches++;return true}});
+    document.querySelector('#host').append(library.element);library.show();
+    window.respond=(index,data,status=200)=>calls[index].resolve(new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}));
+   </script>`);
+  }return staticFile(url.pathname,res);
+ });
+ const tab=await fixture.browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await tab.goto(fixture.base+'/instance-family-fixture');
+ const picker=tab.locator('#componentFamilyPicker'),load=picker.locator('[data-library-action="family-picker-load"]'),choice=picker.locator('#componentFamilyPickerChoice'),status=picker.locator('#componentFamilyPickerStatus');
+ const uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0'),items=(a,b,name)=>[{id:uid(a),name:name+' source',revision:1,archivedAt:null},{id:uid(b),name:name+' target',revision:1,archivedAt:null}];
+ const registry=(name,a,b,id)=>({version:1,revision:1,families:[{id:uid(id),name,axes:[{id:uid(id+1),label:'Size',values:[{id:uid(id+2),label:'Small'},{id:uid(id+3),label:'Large'}]}],members:[{componentId:uid(a),coordinates:[{axisId:uid(id+1),valueId:uid(id+2)}]},{componentId:uid(b),coordinates:[{axisId:uid(id+1),valueId:uid(id+3)}]}]}]});
+ const aItems=items(1,2,'A secret'),bItems=items(3,4,'B own');
+ await tab.waitForFunction(()=>window.calls?.length===1);await tab.evaluate(data=>respond(0,{ok:true,data:{items:data}}),aItems);
+ await load.click();await tab.waitForFunction(()=>calls.length===3);
+ // Same scope/selection key returns to A after visiting B; generation must
+ // invalidate the first in-flight read even though its final key matches.
+ await tab.evaluate(()=>{const a=ctx.selection;ctx.selection={...a,id:'node-other'};library.refreshContext();ctx.selection=a;library.refreshContext()});
+ await tab.evaluate(({reg,items})=>{respond(1,{ok:true,data:{siteId:'site-A',registry:reg}});respond(2,{ok:true,data:{items}})}, {reg:registry('A stale family',1,2,10),items:aItems});
+ await load.waitFor({state:'visible'});await tab.waitForFunction(()=>!document.querySelector('[data-library-action="family-picker-load"]').disabled);
+ assert.equal(await choice.isVisible(),false);assert.ok(!(await status.innerText()).includes('A stale family'));
+ await load.click();await tab.waitForFunction(()=>calls.length===5);
+ // Account/site reset while own catalogue and masters are pending.
+ await tab.evaluate(id=>{ctx={ownerId:'owner-B',siteId:'site-B',pageId:'page-B',selection:{id:'node-B',instance:{linked:true,canRefresh:true,locallyModified:false,libraryId:id,revision:1,baseline:'B'}},canCapture:false,canInsert:true};library.refreshContext()},uid(3));
+ await tab.waitForFunction(()=>calls.length===6);
+ await tab.evaluate(data=>respond(5,{ok:true,data:{items:data}}),bItems);
+ await tab.evaluate(({reg,items})=>{respond(3,{ok:true,data:{siteId:'site-A',registry:reg}});respond(4,{ok:true,data:{items}})}, {reg:registry('A secret family',1,2,10),items:aItems});
+ await tab.waitForFunction(()=>!document.querySelector('[data-library-action="family-picker-load"]').disabled);
+ assert.equal(await choice.isVisible(),false);assert.ok(!(await picker.innerText()).includes('A secret'));
+ await load.click();await tab.waitForFunction(()=>calls.length===8);
+ await tab.evaluate(({reg,items})=>{respond(6,{ok:true,data:{siteId:'site-B',registry:reg}});respond(7,{ok:true,data:{items}})}, {reg:registry('B own family',3,4,20),items:bItems});
+ await choice.waitFor({state:'visible'});assert.deepEqual(await choice.locator('option').evaluateAll(x=>x.map(o=>o.value)),['',uid(4)]);assert.match(await picker.innerText(),/B own family/);assert.ok(!(await picker.innerText()).includes('A secret'));
+ assert.equal(await tab.evaluate(()=>switches),0);assert.ok(await tab.evaluate(()=>calls.every(r=>!r.opts.method)));
 });

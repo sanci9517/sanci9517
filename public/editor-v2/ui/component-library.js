@@ -1,5 +1,6 @@
 import {createComponentFamilyLibrary} from './component-family-library.js?v=20261230-component-families-v1';
-import {filterComponentFamilyEntries} from '../core/component-families.js?v=20261230-component-families-v1';
+import {filterComponentFamilyEntries,isValidComponentFamilyRegistry,normalizeComponentFamilyRegistry} from '../core/component-families.js?v=20261230-component-families-v1';
+import {planComponentFamilySelection,componentFamilySelectionExpectation,matchesComponentFamilySelectionExpectation,componentFamilyCheckpointReceipt} from '../core/component-family-selection.js?v=20261230-family-picker-v1';
 import {orderComponentShortcutEntries} from '../core/component-library-shortcuts.js?v=20261230-component-shortcuts-v1';
 import {compareAuthoredBreakpointRegistries} from '../core/authored-breakpoint-registry.js';
 import {createComponentUsagePanel} from './component-usage.js?v=20261222-res013-font-registry-v2';
@@ -20,6 +21,8 @@ const targetOf=ctx=>JSON.stringify([ctx?.ownerId||'',ctx?.siteId||'',ctx?.pageId
 const batchIds=ctx=>Array.isArray(ctx?.batchNodeIds)?ctx.batchNodeIds:[];
 const sameExpectation=(actual,expected)=>Boolean(actual&&expected&&JSON.stringify(actual)===JSON.stringify(expected));
 const errors={
+ COMPONENT_FAMILIES_CONFLICT:'A variánscsalád, annak kombinációja vagy valamelyik mester időközben változott. Töltsd be újra a variánsokat, majd hasonlítsd össze.',
+ COMPONENT_FAMILIES_UNAVAILABLE:'A variánscsalád-katalógus nem érhető el. A példány változatlan.',
  COMPONENT_REVISION_CONFLICT:'A komponens időközben változott. Ellenőrizd a frissített listát és az új verziót, majd próbáld újra.',
  COMPONENT_OWNER_CHANGED:'A bejelentkezett fiók megváltozott. A könyvtár adatai nem használhatók; töltsd újra a szerkesztőt.',
  COMPONENT_SITE_CHANGED:'Az aktív webhely megváltozott. A könyvtár adatai nem használhatók; nyisd meg a megfelelő webhelyet.',
@@ -158,7 +161,14 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
  conflictBox.append(el('h4','Mezőütközések feloldása'),conflictHint,conflictRows,conflictCheck);
  comparison.setAttribute('aria-live','polite');comparison.id='componentLibraryComparison';
  for(const control of [compare,update,compareAlternative,switchAlternative])control.setAttribute('aria-describedby',comparison.id);
- instanceBox.append(el('h4','Kapcsolt példány'),instanceText,instanceReason,openInstance,compare,compareAlternative,comparison,conflictBox,update,switchAlternative,detach);
+ const familyPickerBox=el('section',undefined,'component-library-box component-family-picker');familyPickerBox.id='componentFamilyPicker';
+ const familyPickerStatus=note('Töltsd be a kijelölt példányhoz tartozó aktív variánsokat.');familyPickerStatus.id='componentFamilyPickerStatus';familyPickerStatus.setAttribute('role','status');familyPickerStatus.setAttribute('aria-live','polite');
+ const familyPickerLoad=button('Variánsok betöltése / frissítése','family-picker-load');
+ const familyPickerChoice=el('select');familyPickerChoice.id='componentFamilyPickerChoice';familyPickerChoice.setAttribute('aria-label','A kijelölt példány variánskombinációja');
+ const familyPickerField=field('Aktív kombináció',familyPickerChoice);familyPickerField.hidden=true;
+ const familyPickerCompare=button('Kiválasztott variáns összehasonlítása','family-picker-compare');familyPickerCompare.disabled=true;
+ familyPickerBox.append(el('h4','Példány variánsának kiválasztása'),familyPickerStatus,familyPickerLoad,familyPickerField,familyPickerCompare);
+ instanceBox.append(el('h4','Kapcsolt példány'),instanceText,instanceReason,familyPickerBox,openInstance,compare,compareAlternative,comparison,conflictBox,update,switchAlternative,detach);
  const batchBox=el('section',undefined,'component-library-box');batchBox.id='componentLibraryBatch';batchBox.hidden=true;
  const batchHint=note(''),batchPreview=button('Kijelölt példányok összehasonlítása','batch-preview'),batchApply=button('Kijelölt példányok együttes frissítése','batch-refresh');
  const batchReport=el('ul',undefined,'component-library-list');batchReport.id='componentLibraryBatchReport';batchReport.setAttribute('aria-label','A kijelölt példányok összehasonlítása');batchReport.setAttribute('aria-live','polite');batchReport.hidden=true;
@@ -177,6 +187,7 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
  let archiveView=false,items=[],detail=null,selectedId=null,contextTarget='',pendingConfirm=null,compared=null,imported=null;
  const familyLibrary=createComponentFamilyLibrary({getContext:()=>({scope,active,archiveView,items,listAvailable,busy:busy||listLoading}),fetcher,onSelectComponent:id=>void selectEntry(id),onFilterChange:()=>renderList(),onAuthError:err=>invalidateScopeOnError(err)});
  element.insertBefore(familyLibrary.element,detailBox);
+ let familyPicker=null,familyIntent=null,familyPickerMessage='',familyPickerSignature='',familyPickerGeneration=0;
  let checkpointDraft=null,checkpointCompared=null,checkpointSequence=0;
  let historyData=null,historyCompared=null,batchCompared=null;
  const announce=message=>{status.textContent=message||''};
@@ -185,6 +196,8 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
  const ctx=()=>{try{return getContext()||{}}catch{return {}}};
  const scopeValid=(stamp,key)=>!disposed&&scopeGeneration===stamp&&scope?.key===key&&scopeOf(ctx())?.key===key;
  const selectedInstance=(context=ctx())=>context.selection?.instance?.linked===true?context.selection.instance:null;
+ const familyContextKey=context=>JSON.stringify([targetOf(context),context.selection?.locked===true,context.selection?.instance?.libraryId||'',context.selection?.instance?.revision||0,context.selection?.instance?.baseline||'',context.selection?.instance?.canRefresh===true,context.selection?.instance?.locallyModified===true]);
+ const clearFamilyPicker=()=>{familyPickerGeneration++;familyPicker=null;familyIntent=null;familyPickerMessage='';familyPickerSignature='';};
  const clearConfirmation=({restoreFocus=false}={})=>{const trigger=pendingConfirm?.trigger;pendingConfirm=null;confirmBox.hidden=true;confirmText.textContent='';if(restoreFocus&&trigger?.isConnected&&!trigger.disabled)trigger.focus()};
  let conflictControls=[];
  const clearConflictChoices=()=>{conflictControls=[];conflictRows.replaceChildren();conflictBox.hidden=true;conflictCheck.disabled=true};
@@ -252,6 +265,7 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   if(detailLoading)announce('Komponens betöltése…');
  }
  function comparisonMatches(context,value,instance,record=compared){
+  if(record?.kind==='switch'&&(familyIntent?!sameExpectation(record?.familySelection,familyIntent.expectation):Boolean(record?.familySelection)))return false;
   if(!(record&&value&&instance&&record.target===targetOf(context)&&record.id===value.id&&record.revision===value.revision&&
     record.instanceLibraryId===instance.libraryId&&record.instanceRevision===instance.revision&&record.baseline===instance.baseline&&
     record.locallyModified===instance.locallyModified&&record.instanceCanRefresh===instance.canRefresh&&record.instanceCanMerge===instance.canMerge))return false;
@@ -273,6 +287,26 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
  function batchComparisonMatches(context,value,record=batchCompared){
   if(!record||!value||record.target!==targetOf(context)||record.id!==value.id||record.revision!==value.revision||typeof onCompareBatch!=='function')return false;
   try{const fresh=onCompareBatch(value,[...batchIds(context)]);return Boolean(fresh?.canRefresh===true&&sameExpectation(fresh.expectation,record.expectation));}catch{return false;}
+ }
+ const familyPickerReasons={'catalog-unavailable':'A katalógus most nem ellenőrizhető.', 'clean-instance-required':'Egy változatlan, nem zárolt, kapcsolt példány választhat családi variánst.', 'source-unavailable':'A rögzített példány aktív forrásmestere nem érhető el.', 'family-unavailable':'A forráskomponens nincs aktív variánscsaládhoz rendelve.', 'no-active-alternative':'A családban nincs másik aktív, teljes kombináció.'};
+ function renderFamilyPicker(context,instance,operable){
+  const key=familyContextKey(context),clean=Boolean(instance&&instance.canRefresh&&!instance.locallyModified&&context.selection?.locked!==true);
+  familyPickerBox.hidden=!instance||archiveView;
+  if(familyPicker&&familyPicker.key!==key){clearFamilyPicker();}
+  if(familyIntent&&familyIntent.key!==key){familyIntent=null;clearSingleComparison();clearConfirmation();}
+  familyPickerLoad.disabled=!operable||!clean||archiveView;
+  const plan=familyPicker?.plan,ready=Boolean(clean&&plan?.available&&familyPicker.key===key&&!archiveView);
+  const signature=JSON.stringify([key,ready,plan?.catalogRevision,plan?.choices]);
+  if(signature!==familyPickerSignature){
+   familyPickerSignature=signature;familyPickerChoice.replaceChildren();
+   const empty=el('option','Válassz teljes kombinációt…');empty.value='';familyPickerChoice.append(empty);
+   if(ready)for(const choice of plan.choices){const option=el('option',choice.label+' · '+choice.name+' ('+choice.masterRevision+'. verzió)');option.value=choice.componentId;familyPickerChoice.append(option)}
+   familyPickerChoice.value='';
+  }
+  familyPickerField.hidden=!ready;familyPickerChoice.disabled=!ready||!operable;
+  familyPickerCompare.disabled=!ready||!operable||!plan.choices.some(c=>c.componentId===familyPickerChoice.value);
+  const selectedLabel=ready?plan.axes.map((axis,i)=>axis.label+': '+axis.values.find(v=>v.id===plan.source.coordinates[i]?.valueId)?.label).join(' · '):'';
+  familyPickerStatus.textContent=familyPickerMessage||(!clean?familyPickerReasons['clean-instance-required']:ready?'Család: '+plan.familyName+' · jelenlegi: '+selectedLabel+'. Külön összehasonlítás, majd megerősítés szükséges.':plan?familyPickerReasons[plan.reason]:'Töltsd be a kijelölt példányhoz tartozó aktív variánsokat.');
  }
  function refreshControls(){
   const context=ctx(),authorized=Boolean(scope)&&scopeOf(context)?.key===scope.key,operable=canOperate(context),value=currentDetail(),instance=selectedInstance(context);
@@ -306,6 +340,7 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   checkpointExport.disabled=!usable&&!archivedUsable;checkpointFile.disabled=!usable;checkpointPreview.disabled=!usable||!checkpointMatches(value);checkpointRestore.disabled=!usable||!checkpointPreviewMatches(value);
   if(pendingConfirm?.kind==='checkpoint-restore'&&(!checkpointPreviewMatches(value)||pendingConfirm.checkpointCompared!==checkpointCompared))clearConfirmation();
   instanceBox.hidden=!instance;
+  renderFamilyPicker(context,instance,operable);
   const sameEntry=Boolean(instance&&value?.id===instance.libraryId),newer=sameEntry&&value.revision>instance.revision;
   instanceText.textContent=instance?`Rögzített ${instance.revision}. verzió${instance.locallyModified?' · helyben módosítva':''}. A könyvtár nem írja felül automatikusan.`:'';
   const alternativeEntry=Boolean(instance&&value&&!sameEntry);
@@ -318,8 +353,8 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
     conflictControls.some(({select})=>!['local','master'].includes(select.value));
   for(const {select} of conflictControls)select.disabled=!usable||!newer||!comparedMatches;
   update.disabled=!usable||!newer||!comparedMatches||compared?.kind!=='update'||compared?.canRefresh!==true||!matchesExpectation(compared.expectation,context,value,instance)||!(instance?.canRefresh||instance?.canMerge)||typeof onUpdate!=='function';
-  compareAlternative.hidden=switchAlternative.hidden=!alternativeEntry;
-  compareAlternative.disabled=!usable||!alternativeEntry||typeof onCompareAlternative!=='function';
+  compareAlternative.hidden=!alternativeEntry||Boolean(familyIntent);switchAlternative.hidden=!alternativeEntry;
+  compareAlternative.disabled=!usable||!alternativeEntry||Boolean(familyIntent)||typeof onCompareAlternative!=='function';
   switchAlternative.disabled=!usable||!alternativeEntry||!comparedMatches||compared?.kind!=='switch'||compared?.canSwitch!==true||!matchesExpectation(compared.expectation,context,value,instance)||!instance?.canRefresh||context.selection?.locked===true||typeof onSwitch!=='function';
   if((pendingConfirm?.kind==='switch'||pendingConfirm?.kind==='update')&&((pendingConfirm.kind==='switch'?switchAlternative.disabled:update.disabled)||!sameExpectation(pendingConfirm.expectation,compared?.expectation)))clearConfirmation();
   const selectedBatch=batchIds(context),batchCount=selectedBatch.length,batchCandidate=batchCount>=2&&batchCount<=COMPONENT_BATCH_REFRESH_LIMIT&&new Set(selectedBatch).size===batchCount;
@@ -338,7 +373,7 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
  }
  function resetScope(next){
   scopeGeneration++;listSequence++;detailSequence++;listAbort?.abort();detailAbort?.abort();mutationAbort?.abort();listAbort=detailAbort=mutationAbort=null;
-  scope=next;archiveView=false;shortcutMode.value='all';items=[];selectedId=null;detail=null;loaded=false;listAvailable=false;listLoading=detailLoading=busy=false;
+  clearFamilyPicker();scope=next;archiveView=false;shortcutMode.value='all';items=[];selectedId=null;detail=null;loaded=false;listAvailable=false;listLoading=detailLoading=busy=false;
   search.value='';captureName.value='';renameInput.value='';variantName.value='';clearImport();clearHistory();clearCheckpoint();clearConfirmation();clearComparison();clearError();announce(next?'':'Válassz bejelentkezett fiókot és webhelyet.');
   renderList();renderDetail();
  }
@@ -348,13 +383,15 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   if(blockedScopeKey&&candidate?.key!==blockedScopeKey)blockedScopeKey=null;
   const next=blockedScopeKey&&candidate?.key===blockedScopeKey?null:candidate;
   if(scope?.key!==next?.key){resetScope(next);contextTarget='';}
-  if(contextTarget!==target){contextTarget=target;captureName.value=(context.captureName||context.selection?.name||'').slice(0,160);clearConfirmation();clearComparison();}
+  if(contextTarget!==target){clearFamilyPicker();contextTarget=target;captureName.value=(context.captureName||context.selection?.name||'').slice(0,160);clearConfirmation();clearComparison();}
   refreshControls();familyLibrary.refresh();
   if(load&&active&&scope&&!loaded&&!listLoading&&!busy)void loadList();
  }
- async function request(scopeAtStart,{detailId,mutation,signal,archived=archiveView,checkpoint=false,history=false,portable=false,sourceRevision=null,expectedRevision=null}={}){
+ async function request(scopeAtStart,{detailId,mutation,signal,archived=archiveView,checkpoint=false,history=false,portable=false,sourceRevision=null,expectedRevision=null,families=false,familySelection=null}={}){
   const params=new URLSearchParams({expectedOwnerId:scopeAtStart.ownerId,expectedSiteId:scopeAtStart.siteId});
   if(detailId)params.set('id',detailId);if(archived)params.set('archived','1');if(checkpoint)params.set('checkpoint','1');if(history)params.set('history','1');if(portable)params.set('portable','1');if(sourceRevision!==null)params.set('sourceRevision',String(sourceRevision));if(expectedRevision!==null)params.set('expectedRevision',String(expectedRevision));
+  if(families)params.set('families','1');
+  if(familySelection){params.set('familyId',familySelection.familyId);params.set('familyRevision',String(familySelection.catalogRevision));params.set('familySourceId',familySelection.source.componentId);params.set('familySourceRevision',String(familySelection.source.masterRevision));params.set('familyTargetRevision',String(familySelection.target.masterRevision));}
   const response=await fetcher(mutation?API:`${API}?${params}`,{credentials:'same-origin',cache:'no-store',signal,...(mutation?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...mutation,expectedOwnerId:scopeAtStart.ownerId,expectedSiteId:scopeAtStart.siteId})}:{})});
   const payload=await response.json().catch(()=>null);
   if(!response.ok||payload?.ok!==true)throw new LibraryError(payload?.error?.code,response.status);
@@ -369,7 +406,7 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
  }
  async function loadList({keepError=false,loadSelected=true}={}){
   if(disposed||!active||!scope||busy)return;
-  listAbort?.abort();const abort=new AbortController();listAbort=abort;const sequence=++listSequence,s=scope,stamp=scopeGeneration;
+  clearFamilyPicker();clearConfirmation();clearComparison();listAbort?.abort();const abort=new AbortController();listAbort=abort;const sequence=++listSequence,s=scope,stamp=scopeGeneration;
   listLoading=true;renderList();refreshControls();if(!keepError)clearError();
   try{
    const payload=await request(s,{signal:abort.signal});
@@ -392,7 +429,7 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
  async function selectEntry(id,{keepError=false,allowDuringList=false}={}){
   if(disposed||!active||!scope||busy||(!allowDuringList&&listLoading)||!UUID.test(String(id||'')))return;
   detailAbort?.abort();const abort=new AbortController();detailAbort=abort;const sequence=++detailSequence,s=scope,stamp=scopeGeneration;
-  selectedId=id;detail=null;detailLoading=true;clearHistory();clearCheckpoint();clearConfirmation();clearComparison();if(!keepError)clearError();renderList();renderDetail();refreshControls();
+  clearFamilyPicker();selectedId=id;detail=null;detailLoading=true;clearHistory();clearCheckpoint();clearConfirmation();clearComparison();if(!keepError)clearError();renderList();renderDetail();refreshControls();
   try{
    const payload=await request(s,{detailId:id,signal:abort.signal});
    if(!scopeValid(stamp,s.key)||sequence!==detailSequence||selectedId!==id)return;
@@ -408,6 +445,57 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
    if(scopeValid(stamp,s.key)&&sequence===detailSequence){detailLoading=false;renderList();renderDetail();refreshControls();}
   }
  }
+ async function readFamilyPickerData(s,signal){
+  const [catalog,masters]=await Promise.all([request(s,{families:true,archived:false,signal}),request(s,{archived:false,signal})]);
+  if(catalog?.siteId!==s.siteId||!isValidComponentFamilyRegistry(catalog.registry)||!Array.isArray(masters?.items)||masters.items.length>MAX_ENTRIES)throw new LibraryError('INVALID_RESPONSE',0);
+  const next=masters.items.map(metadata);
+  if(next.some(item=>item.archivedAt!==null)||new Set(next.map(item=>item.id)).size!==next.length)throw new LibraryError('INVALID_RESPONSE',0);
+  return {registry:normalizeComponentFamilyRegistry(catalog.registry),items:next};
+ }
+ function pickerRequestCurrent(stamp,s,key,abort,generation){return generation===familyPickerGeneration&&scopeValid(stamp,s.key)&&active&&!archiveView&&!abort.signal.aborted&&key===familyContextKey(ctx());}
+ async function loadFamilyPicker(){
+  const context=ctx(),s=scope,stamp=scopeGeneration,key=familyContextKey(context);
+  if(familyPickerLoad.disabled||!s||!canOperate(context))return;
+  clearFamilyPicker();clearConfirmation();clearComparison();clearError();const generation=familyPickerGeneration,abort=new AbortController();mutationAbort=abort;busy=true;familyPickerMessage='A családkatalógus és az aktív mesterek betöltése…';refreshControls();
+  try{
+   const fresh=await readFamilyPickerData(s,abort.signal);
+   if(!pickerRequestCurrent(stamp,s,key,abort,generation))return;
+   familyPicker={key,...fresh,plan:planComponentFamilySelection(fresh.registry,fresh.items,ctx().selection)};familyPickerMessage='';
+  }catch(err){
+   if(pickerRequestCurrent(stamp,s,key,abort,generation)&&err.name!=='AbortError'&&!invalidateScopeOnError(err)){familyPickerMessage=err.message;showError(err.message)}
+  }finally{if(scopeValid(stamp,s.key)){busy=false;if(key!==familyContextKey(ctx())||!active)clearFamilyPicker();refreshControls()}}
+ }
+ async function compareFamilyPicker(){
+  const context=ctx(),s=scope,stamp=scopeGeneration,key=familyContextKey(context),expected=componentFamilySelectionExpectation(familyPicker?.plan,familyPickerChoice.value);
+  if(familyPickerCompare.disabled||!s||!canOperate(context)||!expected||familyPicker?.key!==key)return;
+  clearConfirmation();clearComparison();clearError();const generation=familyPickerGeneration,abort=new AbortController();mutationAbort=abort;busy=true;familyIntent={key,expectation:expected};familyPickerMessage='A kombináció és a célmester ellenőrzése…';refreshControls();
+  try{
+   const fresh=await readFamilyPickerData(s,abort.signal);
+   if(!pickerRequestCurrent(stamp,s,key,abort,generation)||familyIntent?.expectation!==expected)return;
+   if(!matchesComponentFamilySelectionExpectation(expected,fresh.registry,fresh.items,ctx().selection))throw new LibraryError('COMPONENT_FAMILIES_CONFLICT',409);
+   const payload=await request(s,{detailId:expected.target.componentId,archived:false,signal:abort.signal});
+   if(!pickerRequestCurrent(stamp,s,key,abort,generation)||familyIntent?.expectation!==expected)return;
+   const entry=detailOf(payload,s.siteId,false);
+   if(entry.id!==expected.target.componentId||entry.revision!==expected.target.masterRevision)throw new LibraryError('COMPONENT_FAMILIES_CONFLICT',409);
+   const preview=await request(s,{detailId:entry.id,archived:false,checkpoint:true,familySelection:expected,signal:abort.signal});
+   if(!pickerRequestCurrent(stamp,s,key,abort,generation)||familyIntent?.expectation!==expected)return;
+   const point=validateComponentCheckpoint(preview?.checkpoint,s.siteId,true);
+   if(preview.id!==entry.id||preview.revision!==entry.revision||point.componentId!==entry.id||point.sourceRevision!==entry.revision||
+     !sameExpectation(preview.familySelection,componentFamilyCheckpointReceipt(expected))||!sameExpectation(point.snapshot,entry.snapshot))throw new LibraryError('COMPONENT_FAMILIES_CONFLICT',409);
+   // The preview and later confirmation independently use the authoritative
+   // family-checkpoint gate; no await after this check before local comparison.
+   items=fresh.items;selectedId=entry.id;detail=entry;clearHistory();clearCheckpoint();renderList();renderDetail();
+   familyPicker={key,...fresh,plan:planComponentFamilySelection(fresh.registry,fresh.items,ctx().selection)};
+   familyPickerMessage='Kombináció összehasonlítva. A példány még változatlan; megerősítés szükséges.';
+   busy=false;renderComparison('switch',entry,ctx(),selectedInstance(),undefined,undefined,expected);
+   if(!switchAlternative.disabled)switchAlternative.focus({preventScroll:true});
+  }catch(err){
+   if(pickerRequestCurrent(stamp,s,key,abort,generation)&&err.name!=='AbortError'&&!invalidateScopeOnError(err)){familyPicker=null;clearComparison();clearConfirmation();familyPickerMessage=err.message;showError(err.message);}
+  }finally{if(scopeValid(stamp,s.key)){busy=false;if(key!==familyContextKey(ctx())||!active)clearFamilyPicker();refreshControls()}}
+ }
+ familyPickerLoad.addEventListener('click',()=>void loadFamilyPicker());
+ familyPickerChoice.addEventListener('change',()=>{clearConfirmation();clearComparison();familyPickerMessage='';refreshControls()});
+ familyPickerCompare.addEventListener('click',()=>void compareFamilyPicker());
  function captureSnapshot(name){
   const context=ctx();if(!canOperate(context)||!context.canCapture||typeof onCapture!=='function'||!validName(name))throw new Error(context.captureReason||'A kijelölés most nem menthető komponensként.');
   const target=targetOf(context),scopeKey=scope.key;
@@ -418,7 +506,7 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
  }
  async function mutate(mutation,successMessage,{focusCreatedEntry=false,expectedHistoryName=null}={}){
   if(!canOperate())return;
-  const s=scope,stamp=scopeGeneration,abort=new AbortController();mutationAbort=abort;busy=true;clearConfirmation();clearComparison();clearHistory();checkpointCompared=null;checkpointSummary.hidden=true;clearError();announce('Könyvtári módosítás mentése…');refreshControls();
+  const s=scope,stamp=scopeGeneration,abort=new AbortController();mutationAbort=abort;busy=true;clearFamilyPicker();clearConfirmation();clearComparison();clearHistory();checkpointCompared=null;checkpointSummary.hidden=true;clearError();announce('Könyvtári módosítás mentése…');refreshControls();
   let conflict=false,removed=false,createdId=null;
   try{
    const data=await request(s,{mutation,signal:abort.signal});
@@ -537,10 +625,10 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   }
   conflictBox.hidden=false;
  }
- function renderComparison(kind,value,context,instance,baseEntry,resolutions){
+ function renderComparison(kind,value,context,instance,baseEntry,resolutions,familySelection=null){
   const isSwitch=kind==='switch';
   clearConflictChoices();
-  compared={kind,target:targetOf(context),id:value.id,revision:value.revision,instanceLibraryId:instance.libraryId,instanceRevision:instance.revision,baseline:instance.baseline,locallyModified:instance.locallyModified,instanceCanRefresh:instance.canRefresh,instanceCanMerge:instance.canMerge,canRefresh:instance.canRefresh,baseEntry};
+  compared={kind,target:targetOf(context),id:value.id,revision:value.revision,instanceLibraryId:instance.libraryId,instanceRevision:instance.revision,baseline:instance.baseline,locallyModified:instance.locallyModified,instanceCanRefresh:instance.canRefresh,instanceCanMerge:instance.canMerge,canRefresh:instance.canRefresh,baseEntry,familySelection};
   let additional='';try{const result=(isSwitch?onCompareAlternative:onCompare)?.(value,baseEntry,resolutions);
    if(!object(result)||typeof result.then==='function')throw new Error('A példány összehasonlítása nem ellenőrizhető.');
    const allowed=isSwitch?result.canSwitch===true:result.canRefresh===true;
@@ -619,8 +707,9 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
    // checkpoint. The final current read fences any intervening master change.
    const base=record.baseEntry?await loadMergeBase(s,value,record.instanceRevision,abort.signal):undefined;
    if(!scopeValid(stamp,s.key)||abort.signal.aborted||!active||compared!==record||record.target!==targetOf(ctx())||!comparisonMatches(ctx(),currentDetail(),selectedInstance(),record))return;
-   const response=await request(s,{detailId:value.id,archived:false,checkpoint:true,signal:abort.signal});
+   const response=await request(s,{detailId:value.id,archived:false,checkpoint:true,signal:abort.signal,familySelection:record.familySelection});
    if(!scopeValid(stamp,s.key)||!active||compared!==record||record.target!==targetOf(ctx())||!comparisonMatches(ctx(),currentDetail(),selectedInstance(),record))return;
+   if(record.familySelection&&!sameExpectation(response?.familySelection,componentFamilyCheckpointReceipt(record.familySelection)))throw new LibraryError('COMPONENT_FAMILIES_CONFLICT',409);
    const point=validateComponentCheckpoint(response?.checkpoint,s.siteId,true);
    if(response.id!==value.id||response.revision!==value.revision||point.componentId!==value.id||point.sourceRevision!==value.revision||point.snapshot.name!==value.name)
     throw new LibraryError('COMPONENT_REVISION_CONFLICT',409);
@@ -629,12 +718,12 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
     throw new LibraryError('COMPONENT_REVISION_CONFLICT',409);
    // No await after the final checkpoint/expectation validation; the local
    // command receives exact source and target bytes and checks them again.
-   busy=false;clearSingleComparison();
+   busy=false;if(record.familySelection)clearFamilyPicker();clearSingleComparison();
    localCommand(isSwitch?onSwitch:onUpdate,isSwitch?[fresh,record.expectation]:[fresh,record.expectation,base],isSwitch?
     'A kijelölt példány a másik komponens verziójához kötve. Az oldal mentése és publikálása külön szükséges.':
     record.expectation.conflictResolutions?'Példány frissítve a kifejezett mezőválasztások szerint. Az oldal mentése és publikálása külön szükséges.':base?'Példány frissítve; a helyi módosítások megmaradtak. Az oldal mentése és publikálása külön szükséges.':'Példány frissítve. Az oldal mentése és publikálása külön szükséges.');
   }catch(err){
-   if(scopeValid(stamp,s.key)&&err.name!=='AbortError'&&!invalidateScopeOnError(err)){clearSingleComparison();showError(err.message);announce('A példányművelet megszakadt; az oldal változatlan.');}
+   if(scopeValid(stamp,s.key)&&err.name!=='AbortError'&&!invalidateScopeOnError(err)){clearSingleComparison();if(record.familySelection){familyPicker=null;familyPickerMessage=err.message;}showError(err.message);announce('A példányművelet megszakadt; az oldal változatlan.');}
   }finally{if(scopeValid(stamp,s.key)){busy=false;refreshControls();}}
  }
  compare.addEventListener('click',()=>runComparison('update'));
@@ -805,5 +894,5 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);announce('Komponens JSON-export elkészült; kizárólag azonos webhelyen importálható.');
  });
  renderList();refreshContext({load:false});
- return {element,refreshContext,refreshShortcuts(){if(!disposed)renderList()},show(){if(disposed)return;const wasActive=active;active=true;refreshContext({load:false});if(scope&&!busy&&!listLoading&&(!wasActive||!loaded))void loadList();},hide(){active=false;clearConfirmation();clearComparison();refreshControls();familyLibrary.refresh();},destroy(){disposed=true;active=false;usagePanel.destroy();familyLibrary.destroy();resetScope(null);element.remove();}};
+ return {element,refreshContext,refreshShortcuts(){if(!disposed)renderList()},show(){if(disposed)return;const wasActive=active;active=true;refreshContext({load:false});if(scope&&!busy&&!listLoading&&(!wasActive||!loaded))void loadList();},hide(){active=false;clearFamilyPicker();clearConfirmation();clearComparison();refreshControls();familyLibrary.refresh();},destroy(){disposed=true;active=false;usagePanel.destroy();familyLibrary.destroy();resetScope(null);element.remove();}};
 }

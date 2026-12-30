@@ -12,3 +12,7 @@
 - Elfogadás: két tenant (egyik nem olvashatja/írhatja a másik manifestet), egy tenant két jogosult felhasználója közös registry-t lát, stale CAS és ownership revocation SQL fence, archivált/idegen/dupla tuple elutasítás; family-scope és master-mentés külön; név/axis/érték módosítás, minden nézet, explicit tiszta switch/Undo/Redo/Save/reload/Publish/rollback. A fennmaradó slot override nem jelölhető késznek, amíg a Fázis C-t nem bizonyítjuk.
 
 Sem a snapshot guard, sem a produkciós D1 migráció nem változott az A/tiszta B implementációban. Teljes D-06 és tulajdonosi fizikai acceptance továbbra is OPEN.
+
+
+## B UX folytatás – jelölt
+A közvetlen, kiválasztott tiszta kapcsolt példányhoz tartozó variánsválasztó külön letöltött privát family registry és aktív saját master lista alapján tervezi a létező teljes tuple-okat. A családspecifikus összehasonlítás és megerősítés is az exact aktuális checkpoint útvonalát használja: catalog ID/revision, source/target UUID és master revision; strict teljes registry preflight, exact nyers family JSON gyermek + aktív source revision + target revision + meglévő resource/session/site SQL read fence ugyanabban a végső SELECT-ben. Válasz canonical family receipt, amelynek mindkét teljes tuple-ját a kliens exact összeveti; nincs implicit visszaesés a nem családi cserére. Lásd [B evidence](youfreely-component-family-picker-2026-12-30.md). Helyi override/slot és nested függőség továbbra nyitott.

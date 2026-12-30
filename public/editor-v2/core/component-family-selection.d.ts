@@ -1,0 +1,13 @@
+import type {ComponentFamilyRegistry,FamilyAxis} from './component-families.js';
+type Tuple={axisId:string;valueId:string}[];
+type Source={componentId:string;masterRevision:number;pinnedRevision:number;coordinates:Tuple};
+type Choice={componentId:string;masterRevision:number;name:string;label:string;coordinates:Tuple};
+type Unavailable={available:false;reason:'catalog-unavailable'|'clean-instance-required'|'source-unavailable'|'family-unavailable'|'no-active-alternative';choices:[]};
+export type ComponentFamilySelectionPlan=Unavailable|{available:true;reason:null;familyId:string;familyName:string;catalogRevision:number;nodeId:string;source:Source;axes:FamilyAxis[];choices:Choice[]};
+export type ComponentFamilySelectionExpectation={familyId:string;catalogRevision:number;nodeId:string;source:Source;target:{componentId:string;masterRevision:number;coordinates:Tuple}};
+type Entry={id:string;name:string;revision:number;archivedAt:string|null};
+type Selection={id:string;locked?:boolean;instance?:{linked:boolean;libraryId:string;revision:number;canRefresh:boolean;locallyModified?:boolean}};
+export function planComponentFamilySelection(registry:ComponentFamilyRegistry|unknown,items:Entry[]|unknown,selection:Selection|unknown):ComponentFamilySelectionPlan;
+export function componentFamilySelectionExpectation(plan:ComponentFamilySelectionPlan,targetId:string):ComponentFamilySelectionExpectation|null;
+export function matchesComponentFamilySelectionExpectation(expected:ComponentFamilySelectionExpectation|null,registry:unknown,items:unknown,selection:unknown):boolean;
+export function componentFamilyCheckpointReceipt(expected:ComponentFamilySelectionExpectation):{familyId:string;catalogRevision:number;source:{componentId:string;masterRevision:number;coordinates:Tuple};target:{componentId:string;masterRevision:number;coordinates:Tuple}};
