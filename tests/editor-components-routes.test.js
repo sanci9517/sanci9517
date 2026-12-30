@@ -1245,3 +1245,18 @@ test('multi-master slot binding is atomic, scoped and one registry revision on r
  const after=row();await rejects(await save([bind(first)],1),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');assert.equal(row(),after);
  await rejects(await request({siteId:'site-a',user:'bob',body:{action:'family-slots-save',families:[],expectedRevision:2,expectedFamilyRevision:1}}),403,'SITE_ACCESS_DENIED');assert.equal(row(),after);
 });
+
+test('portable family blueprint own empty import is one CAS and cannot copy foreign masters or slot metadata',async t=>{
+ const {request,db,binding}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry,createComponentFamilyBlueprint,parseComponentFamilyBlueprint}=await import('../public/editor-v2/core/component-families.js');
+ const master=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Own A'})}}));const make=()=>crypto.randomUUID();let source=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'create',name:'A source',axisLabel:'Méret',values:['Kicsi','Nagy']},{makeId:make}).registry;
+ const f=source.families[0];source=editComponentFamilyRegistry(source,{type:'set-member',familyId:f.id,componentId:master.id,coordinates:[{axisId:f.axes[0].id,valueId:f.axes[0].values[0].id}]},{makeId:make}).registry;
+ const result=await request({body:{action:'family-registry-save',families:source.families,expectedRevision:0}});assert.equal(result.status,200,await result.clone().text());source=(await result.json()).data.registry;
+ const bp=parseComponentFamilyBlueprint(JSON.stringify(createComponentFamilyBlueprint(source,f.id)));assert.ok(!JSON.stringify(bp).includes(master.id));const copy=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'import-blueprint',name:'Own B',blueprint:bp},{makeId:make}).registry;
+ const beforeComponents=db.prepare('SELECT id,component_json,revision FROM editor_components ORDER BY id').all(),beforeHistory=db.prepare('SELECT count(*) n FROM editor_component_revisions').get().n;
+ const bsave=(families,rev=0)=>request({siteId:'site-b',user:'bob',body:{action:'family-registry-save',families,expectedRevision:rev}});
+ const forbidden={...copy.families[0],members:[{componentId:master.id,coordinates:[{axisId:copy.families[0].axes[0].id,valueId:copy.families[0].axes[0].values[0].id}]}]};await rejects(await bsave([forbidden]),409,'COMPONENT_FAMILY_MEMBER_UNAVAILABLE');
+ const own=await bsave(copy.families);assert.equal(own.status,200,await own.clone().text());assert.deepEqual((await own.json()).data.registry,copy);await rejects(await bsave(copy.families),409,'COMPONENT_FAMILIES_CONFLICT');
+ const second=editComponentFamilyRegistry(copy,{type:'import-blueprint',name:'Second B',blueprint:bp},{makeId:make}).registry;binding.beforeBatch=()=>db.prepare("DELETE FROM site_memberships WHERE site_id='site-b' AND user_id='bob'").run();await rejects(await bsave(second.families,1),403,'SITE_ACCESS_DENIED');
+ const a=JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-a'").get().value_json),b=JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-b'").get().value_json);assert.deepEqual(a.editorComponentFamilies,source);assert.deepEqual(b.editorComponentFamilies,copy);assert.equal(b.editorComponentFamilySlots,undefined);assert.deepEqual(db.prepare('SELECT id,component_json,revision FROM editor_components ORDER BY id').all(),beforeComponents);assert.equal(db.prepare('SELECT count(*) n FROM editor_component_revisions').get().n,beforeHistory);
+});

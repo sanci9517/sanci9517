@@ -267,3 +267,16 @@ test('family slot coverage reports exact current, historical, missing and unavai
  assert.equal(summarizeComponentFamilySlotCoverage(registry,catalog,f.id,[...items,items[0]]).members[0].available,false);
  assert.equal(JSON.stringify({registry,catalog,items}),before);
 });
+
+test('portable family blueprint carries only names and axes, creates fresh empty family atomically',async()=>{
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry,createComponentFamilyBlueprint,parseComponentFamilyBlueprint,isValidComponentFamilyBlueprint,FAMILY_BLUEPRINT_MAX_BYTES}=await import('../core/component-families.js');
+ const uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');let i=100;const options={makeId:()=>uid(i++)};const edit=(r,a)=>editComponentFamilyRegistry(r,a,options).registry;
+ let r=edit(emptyComponentFamilyRegistry(),{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy']});const f=r.families[0];r=edit(r,{type:'add-axis',familyId:f.id,axisLabel:'Téma',values:['Világos','Sötét']});
+ r=edit(r,{type:'set-member',familyId:f.id,componentId:uid(1),coordinates:r.families[0].axes.map(a=>({axisId:a.id,valueId:a.values[0].id}))});const before=JSON.stringify(r),value=createComponentFamilyBlueprint(r,f.id);
+ const expected={format:'youfreely-component-family-blueprint',version:1,name:'CTA',axes:[{label:'Méret',values:['Kicsi','Nagy']},{label:'Téma',values:['Világos','Sötét']}]};assert.deepEqual(value,expected);assert.deepEqual(parseComponentFamilyBlueprint(JSON.stringify(value)),expected);assert.ok(!JSON.stringify(value).includes(uid(1)));assert.ok(!JSON.stringify(value).includes(f.id));
+ assert.throws(()=>edit(r,{type:'import-blueprint',name:'cta',blueprint:value}));assert.throws(()=>editComponentFamilyRegistry(r,{type:'import-blueprint',name:'Másolat',blueprint:value},{makeId:()=>f.id}));
+ const result=editComponentFamilyRegistry(r,{type:'import-blueprint',name:'Másolat',blueprint:value},options);assert.equal(result.registry.revision,r.revision+1);assert.equal(JSON.stringify(r),before);assert.deepEqual(result.registry.families[0],r.families[0]);const imported=result.registry.families[1];assert.equal(result.selected,imported.id);assert.deepEqual(imported.members,[]);assert.deepEqual(createComponentFamilyBlueprint(result.registry,imported.id),{...value,name:'Másolat'});
+ const ids=x=>[x.id,...x.axes.flatMap(a=>[a.id,...a.values.map(v=>v.id)])];assert.equal(new Set([...ids(r.families[0]),...ids(imported)]).size,ids(r.families[0]).length+ids(imported).length);
+ for(const invalid of [{...value,version:2},{...value,members:[]},{...value,siteId:'secret'},{...value,axes:[{label:'X',values:['Á','a']}]},{...value,axes:[{label:'X',values:['1','2'],id:uid(2)}]},{...value,axes:[]},{...value,axes:[{label:'X',values:['<b>','safe']}]},{...value,axes:[{label:'X',values:['A','B']},{label:'x',values:['C','D']}]}]){assert.equal(isValidComponentFamilyBlueprint(invalid),false);assert.throws(()=>parseComponentFamilyBlueprint(JSON.stringify(invalid)));assert.throws(()=>edit(r,{type:'import-blueprint',name:'Másolat',blueprint:invalid}));}
+ assert.throws(()=>parseComponentFamilyBlueprint(' '.repeat(FAMILY_BLUEPRINT_MAX_BYTES+1)));assert.throws(()=>parseComponentFamilyBlueprint('bad JSON'));
+});

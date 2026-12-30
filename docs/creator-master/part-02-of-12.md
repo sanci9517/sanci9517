@@ -197,6 +197,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-30 — C3G mezőhely-lefedettségi tábla HELYI JELÖLT:** aktuális/korábbi/hiányzó/nem elérhető saját masterenként, explicit slot+master célra ugrás kötés mentése nélkül; teljes Editor930/930, cache56/56, route50 PASS +1 fixture skip, TypeScript; actual két Creator 1/1 PASS 301.85s, 16/16 és pontos mobil betűméret cél, unchanged registry/original pages; structural parity browser 1/1 PASS 113.75s, plan22/trace396/migration/dryrun PASS. Release pending parallel HEAD reconciliation. [Admission](../evidence/youfreely-component-family-admission-plan-2026-12-30.md). OPEN.
 
+**2026-12-30 — C3H hordozható metaadat-családsablon HELYI JELÖLT:** strict versioned tengely/érték/saját név fájl, sem master vagy slot ID/snapshot; explicit import új üres saját family, one CAS és fresh ID, late tenant file-read eldobás. Editor931/931, native 280px 1/1 PASS, route51 +1 fixture skip, TypeScript/migration PASS; actual két Creator 1/1 PASS257.22s, új empty saját registry v4, másik tenant blueprint és unchanged masters/slots/pages; plan22/trace396/dryrun PASS. Kiadás még nyitott. [Admission](../evidence/youfreely-component-family-admission-plan-2026-12-30.md). OPEN.
+
 
 ### 38.3 — Canvas és szerkesztési interakciók
 

@@ -35,12 +35,38 @@ export function componentFamilyMemberLabel(family,member){return family.axes.map
 export function filterComponentFamilyEntries(items,family){if(!family)return items.slice();const ids=new Set(family.members.map(m=>m.componentId));return items.filter(item=>ids.has(item.id))}
 const clean=(value,max)=>{const v=typeof value==='string'?value.trim():'';if(!name(v,max))throw Error('Adj meg érvényes nevet.');return v};
 const axisFrom=(label,values,makeId)=>({id:makeId(),label:clean(label,48),values:values.map(v=>({id:makeId(),label:clean(v,48)}))});
+/** Portable metadata only. Deliberately excludes all registry, owner, member,
+ * checkpoint and slot IDs. Imports produce an empty family with fresh IDs;
+ * neither a foreign master nor its snapshot can be bound by this format. */
+export const FAMILY_BLUEPRINT_MAX_BYTES=16000;
+export function isValidComponentFamilyBlueprint(raw){
+ if(!exact(raw,['format','version','name','axes'])||raw.format!=='youfreely-component-family-blueprint'||raw.version!==1||!name(raw.name,64)||!arr(raw.axes,1,FAMILY_LIMITS.axes))return false;
+ try{
+  const axes=new Set();for(const a of raw.axes){if(!exact(a,['label','values'])||!name(a.label,48)||axes.has(fold(a.label))||!arr(a.values,2,FAMILY_LIMITS.values))return false;axes.add(fold(a.label));const values=new Set();for(const v of a.values){if(!name(v,48)||values.has(fold(v)))return false;values.add(fold(v))}}
+  return new TextEncoder().encode(JSON.stringify(raw)).byteLength<=FAMILY_BLUEPRINT_MAX_BYTES;
+ }catch{return false}
+}
+export function createComponentFamilyBlueprint(registry,familyId){
+ const current=normalizeComponentFamilyRegistry(registry),family=current.families.find(f=>f.id===familyId);if(!family)throw Error('A variánscsalád nem található.');
+ const result={format:'youfreely-component-family-blueprint',version:1,name:family.name,axes:family.axes.map(a=>({label:a.label,values:a.values.map(v=>v.label)}))};
+ if(!isValidComponentFamilyBlueprint(result))throw Error('Érvénytelen családsablon.');return result;
+}
+export function parseComponentFamilyBlueprint(text){
+ if(typeof text!=='string'||new TextEncoder().encode(text).byteLength>FAMILY_BLUEPRINT_MAX_BYTES)throw Error('A családsablon túl nagy vagy hibás.');
+ let value;try{value=JSON.parse(text)}catch{throw Error('A családsablon nem érvényes JSON.');}
+ if(!isValidComponentFamilyBlueprint(value))throw Error('Nem támogatott vagy érvénytelen Youfreely családsablon.');return structuredClone(value);
+}
 /** Build a candidate only; the server decides revision and active membership. */
 export function editComponentFamilyRegistry(current,action,{makeId=()=>crypto.randomUUID()}={}){
  const next=normalizeComponentFamilyRegistry(current);if(next.revision>=FAMILY_LIMITS.maxRevision)throw Error('A családkatalógus elérte a verziókorlátot.');
  const families=next.families,f=families.find(x=>x.id===action.familyId);let selected=action.familyId??null;
  if(action.type==='create'){
   const newFamily={id:makeId(),name:clean(action.name,64),axes:[axisFrom(action.axisLabel,action.values,makeId)],members:[]};families.push(newFamily);selected=newFamily.id;
+ }else if(action.type==='import-blueprint'){
+  if(!isValidComponentFamilyBlueprint(action.blueprint))throw Error('Érvénytelen családsablon.');
+  const existing=new Set(families.flatMap(f=>[f.id,...f.axes.flatMap(a=>[a.id,...a.values.map(v=>v.id)])]));
+  const fresh=()=>{const v=makeId();if(!id(v)||existing.has(v))throw Error('Nem sikerült új azonosítót létrehozni.');existing.add(v);return v};
+  const newFamily={id:fresh(),name:clean(action.name,64),axes:action.blueprint.axes.map(a=>axisFrom(a.label,a.values,fresh)),members:[]};families.push(newFamily);selected=newFamily.id;
  }else{
   if(!f)throw Error('A variánscsalád nem található.');
   const axis=f.axes.find(a=>a.id===action.axisId);

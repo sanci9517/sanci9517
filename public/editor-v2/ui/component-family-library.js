@@ -1,4 +1,4 @@
-import {FAMILY_LIMITS,isValidComponentFamilyRegistry,normalizeComponentFamilyRegistry,editComponentFamilyRegistry,findComponentFamily,componentFamilyMemberLabel} from '../core/component-families.js?v=20261230-component-families-v1';
+import {FAMILY_LIMITS,isValidComponentFamilyRegistry,normalizeComponentFamilyRegistry,editComponentFamilyRegistry,findComponentFamily,componentFamilyMemberLabel,createComponentFamilyBlueprint,parseComponentFamilyBlueprint,FAMILY_BLUEPRINT_MAX_BYTES} from '../core/component-families.js?v=20261230-component-families-v2';
 const API='/api/admin/editor-components';
 const node=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
 const button=(text,action)=>{const e=node('button',text);e.type='button';e.dataset.familyAction=action;return e};
@@ -15,13 +15,13 @@ export function createComponentFamilyLibrary({getContext,fetcher,onSelectCompone
  const status=node('p');status.id='componentFamilyStatus';status.className='component-library-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const alert=node('p');alert.id='componentFamilyError';alert.className='component-library-error';alert.setAttribute('role','alert');alert.hidden=true;
  const reload=button('Családkatalógus frissítése','reload'),body=node('div');body.className='component-family-body';element.append(status,alert,reload,body);
- let key=null,generation=0,controller=null,registry=null,loading=false,saving=false,available=false,selected=null,filterId=null,renderKey='',disposed=false;
+ let key=null,generation=0,controller=null,registry=null,loading=false,saving=false,available=false,selected=null,filterId=null,renderKey='',disposed=false,blueprint=null,blueprintName='',blueprintRead=0;
  const context=()=>getContext()||{},scope=c=>c?.active&&!c.archiveView&&c.scope?.ownerId&&c.scope?.siteId?JSON.stringify([c.scope.ownerId,c.scope.siteId]):null;
  const current=(stamp,expected)=>!disposed&&stamp===generation&&key===expected&&scope(context())===expected;
  const error=text=>{alert.textContent=text||'';alert.hidden=!text};
  const announce=text=>{status.textContent=text};
  const changeFilter=()=>{onFilterChange?.()};
- const reset=(next)=>{generation++;controller?.abort();controller=null;key=next;registry=null;available=loading=saving=false;selected=filterId=null;renderKey='';body.replaceChildren();error('');announce('A variánscsaládok még nincsenek betöltve.')};
+ const reset=(next)=>{generation++;controller?.abort();controller=null;key=next;registry=null;available=loading=saving=false;selected=filterId=null;blueprint=null;blueprintName='';blueprintRead++;renderKey='';body.replaceChildren();error('');announce('A variánscsaládok még nincsenek betöltve.')};
  async function request(c,mutation,signal){
   const q=new URLSearchParams({families:'1',expectedOwnerId:c.scope.ownerId,expectedSiteId:c.scope.siteId});
   const response=await fetcher(mutation?API:API+'?'+q,{credentials:'same-origin',cache:'no-store',signal,...(mutation?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...mutation,expectedOwnerId:c.scope.ownerId,expectedSiteId:c.scope.siteId})}:{})});
@@ -43,7 +43,7 @@ export function createComponentFamilyLibrary({getContext,fetcher,onSelectCompone
   const stamp=generation,abort=new AbortController();controller=abort;saving=true;error('');announce('Családkatalógus mentése…');render(true);
   try{const saved=await request(c,{action:'family-registry-save',expectedRevision:registry.revision,families:candidate.registry.families},abort.signal);
    if(!current(stamp,expected))return;if(JSON.stringify(saved)!==JSON.stringify(candidate.registry))throw Error('A mentett családkatalógus nem egyezik az elküldött változattal.');
-   registry=saved;available=true;selected=candidate.selected;if(!registry.families.some(f=>f.id===filterId)){const changed=filterId!==null;filterId=null;if(changed)changeFilter()}else if(filterId)changeFilter();
+   registry=saved;available=true;selected=candidate.selected;if(action.type==='import-blueprint'){blueprint=null;blueprintName='';blueprintRead++;}if(!registry.families.some(f=>f.id===filterId)){const changed=filterId!==null;filterId=null;if(changed)changeFilter()}else if(filterId)changeFilter();
    announce('Családkatalógus mentve · '+saved.revision+'. verzió. Az oldal változatlan.');
   }catch(e){fail(e,stamp,expected)}finally{if(current(stamp,expected)){saving=false;render(true)}}
  }
@@ -56,12 +56,25 @@ export function createComponentFamilyLibrary({getContext,fetcher,onSelectCompone
   if(!registry){body.append(notice('Nyisd meg a családkatalógust az adatok betöltéséhez.'));return}
   const create=box('Új variánscsalád'),name=input('componentFamilyName'),axis=input('componentFamilyNewAxis'),values=input('componentFamilyNewValues','',400),createBtn=button('Család létrehozása','create');
   name.placeholder='pl. CTA';axis.placeholder='pl. Méret';values.placeholder='Kicsi, Közepes, Nagy';createBtn.onclick=()=>void mutate({type:'create',name:name.value,axisLabel:axis.value,values:valuesFrom(values.value)});create.append(label('Család neve',name),label('Első tengely neve',axis),label('Értékek, vesszővel elválasztva (2–8)',values),createBtn);body.append(create);
+  const portable=box('Hordozható családsablon'),file=node('input');file.id='componentFamilyBlueprintFile';file.type='file';file.accept='.json,application/json';
+  portable.append(notice('A sablon csak a tengelyeket és az értékneveket tartalmazza. Saját mestert, képanyagot, mezőhelyet vagy példányt nem másol; importáláskor új, üres család jön létre.'),label('Youfreely családsablon fájl',file));
+  file.onchange=async()=>{const chosen=file.files?.[0],stamp=generation,expected=key,serial=++blueprintRead;blueprint=null;blueprintName='';error('');if(!chosen){render(true);return}
+   try{if(chosen.size>FAMILY_BLUEPRINT_MAX_BYTES)throw Error('A családsablon túl nagy.');const parsed=parseComponentFamilyBlueprint(await chosen.text());if(!current(stamp,expected)||serial!==blueprintRead)return;blueprint=parsed;blueprintName=parsed.name;}
+   catch(e){if(!current(stamp,expected)||serial!==blueprintRead)return;error(e.message)}
+   if(current(stamp,expected)&&serial===blueprintRead)render(true);
+  };
+  if(blueprint){const importedName=input('componentFamilyBlueprintName',blueprintName),saveBlueprint=button('Üres család létrehozása sablonból','import-blueprint'),cancelBlueprint=button('Betöltött sablon elvetése','cancel-blueprint');
+   importedName.oninput=()=>{blueprintName=importedName.value};saveBlueprint.disabled=registry.families.length>=FAMILY_LIMITS.families;
+   saveBlueprint.onclick=()=>void mutate({type:'import-blueprint',name:importedName.value,blueprint});cancelBlueprint.onclick=()=>{blueprint=null;blueprintName='';blueprintRead++;render(true)};
+   portable.append(notice('Ellenőrzött sablon: '+blueprint.name+' · '+blueprint.axes.length+' tengely'),...blueprint.axes.map(a=>notice(a.label+': '+a.values.join(', '))),label('Új saját család neve',importedName),saveBlueprint,cancelBlueprint);
+  }
+  body.append(portable);
   if(!registry.families.length){body.append(notice('Még nincs variánscsalád.'));disable();return}
   const choose=select('componentFamilySelect',registry.families.map(f=>[f.id,f.name+' · '+f.members.length+' tag']),selected||'');choose.onchange=()=>{selected=choose.value;render(true)};body.append(label('Mentett család',choose));
   if(!family){disable();return}
   const familyBox=box('Család: '+family.name),rename=input('componentFamilyRename',family.name),renameBtn=button('Család átnevezése','rename'),del=button('Család törlése','delete'),filter=button(filterId===family.id?'Családszűrés kikapcsolása':'A család tagjainak szűrése','filter');
   filter.setAttribute('aria-pressed',String(filterId===family.id));filter.onclick=()=>{filterId=filterId===family.id?null:family.id;render(true);changeFilter()};
-  renameBtn.onclick=()=>void mutate({type:'rename',familyId:family.id,name:rename.value});del.onclick=()=>{if(confirm('Törlöd a család besorolását? A komponensek és példányok megmaradnak.'))void mutate({type:'delete',familyId:family.id})};familyBox.append(label('Család neve',rename),renameBtn,filter,del);body.append(familyBox);
+  renameBtn.onclick=()=>void mutate({type:'rename',familyId:family.id,name:rename.value});del.onclick=()=>{if(confirm('Törlöd a család besorolását? A komponensek és példányok megmaradnak.'))void mutate({type:'delete',familyId:family.id})};const exportBlueprint=button('Családsablon letöltése','export-blueprint');exportBlueprint.onclick=()=>{try{if(!ready||scope(context())!==key)return;const data=createComponentFamilyBlueprint(registry,family.id),blob=new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),anchor=node('a');anchor.href=url;anchor.download='youfreely-csaladsablon.json';document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){error(e.message)}};familyBox.append(label('Család neve',rename),renameBtn,filter,exportBlueprint,del);body.append(familyBox);
   for(const [i,a] of family.axes.entries()){
    const axisBox=box('Tengely: '+a.label),axisRename=input('componentFamilyAxisRename-'+i,a.label,48),renameAxis=button('Tengely átnevezése','rename-axis'),removeAxis=button('Tengely eltávolítása','remove-axis');
    renameAxis.onclick=()=>void mutate({type:'rename-axis',familyId:family.id,axisId:a.id,label:axisRename.value});removeAxis.disabled=family.members.length>0||family.axes.length<=1;removeAxis.onclick=()=>void mutate({type:'remove-axis',familyId:family.id,axisId:a.id});axisBox.append(label('Tengely neve',axisRename),renameAxis,removeAxis);

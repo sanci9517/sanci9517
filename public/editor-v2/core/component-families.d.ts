@@ -12,3 +12,9 @@ export function findComponentFamily(registry:ComponentFamilyRegistry,componentId
 export function componentFamilyMemberLabel(family:ComponentFamily,member:FamilyMember):string;
 export function filterComponentFamilyEntries<T extends {id:string}>(items:T[],family:ComponentFamily|null):T[];
 export function editComponentFamilyRegistry(current:ComponentFamilyRegistry,action:Record<string,unknown>,options?:{makeId?:()=>string}):{registry:ComponentFamilyRegistry;selected:string|null};
+
+export type ComponentFamilyBlueprint={format:'youfreely-component-family-blueprint';version:1;name:string;axes:{label:string;values:string[]}[]};
+export const FAMILY_BLUEPRINT_MAX_BYTES:number;
+export function isValidComponentFamilyBlueprint(raw:unknown):raw is ComponentFamilyBlueprint;
+export function createComponentFamilyBlueprint(registry:ComponentFamilyRegistry,familyId:string):ComponentFamilyBlueprint;
+export function parseComponentFamilyBlueprint(text:string):ComponentFamilyBlueprint;
