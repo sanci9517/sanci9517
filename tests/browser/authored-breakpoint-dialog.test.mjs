@@ -19,7 +19,7 @@ test('authored breakpoint dialog requires explicit scope remap and changes only 
   const model=createPage({id:pageId,name:'Local fixture'});model.settings.authoredBreakpoints=compileAuthoredBreakpointRegistry({version:1,scopes:[...DEFAULT_AUTHORED_BREAKPOINTS.scopes.map(x=>({...x})),{id:custom,label:'Kis telefon',maxWidth:480}]}).registry;
   const node=createNode('heading',{id:'81000000-0000-4000-8000-000000000014',parentId:model.rootId});node.responsive[custom]={color:'#abcdef'};model.nodes[node.id]=node;model.nodes[model.rootId].children=[node.id];
   const modelDocument=createDocument(model);modelDocument.siteId=siteId;const state=createEditorState(modelDocument,{registry:compileAuthoredBreakpointRegistry(model.settings.authoredBreakpoints),enableAuthoredBreakpoints:true});let activeState=state;const saved=JSON.stringify(state.document),publicSnapshot=JSON.stringify(state.document);let applied=0;
-  const dialog=mountAuthoredBreakpointDialog(document.querySelector('#menu'),{getState:()=>activeState,enabled:()=>true,preview:(owner,registry,mapping)=>previewBreakpointCommand(owner,registry,mapping),geometryPreview:breakpointGeometryPreview,apply:(owner,review)=>execute(owner,{type:'page.breakpoints.apply',payload:{review}}),onApplied:()=>applied++});dialog.sync();
+  let accountScope='tenant-one';const dialog=mountAuthoredBreakpointDialog(document.querySelector('#menu'),{getState:()=>activeState,getScope:()=>accountScope,enabled:()=>true,preview:(owner,registry,mapping)=>previewBreakpointCommand(owner,registry,mapping),geometryPreview:breakpointGeometryPreview,apply:(owner,review)=>execute(owner,{type:'page.breakpoints.apply',payload:{review}}),onApplied:()=>applied++});dialog.sync();
   const trigger=window.document.querySelector('#authoredBreakpointOpen');trigger.click();
   const remove=window.document.querySelector('[aria-label="Kis telefon eltávolítása"]');remove.click();
   const actions=()=>[...window.document.querySelectorAll('#authoredBreakpointDialog .authored-breakpoint-actions button')];
@@ -34,8 +34,12 @@ test('authored breakpoint dialog requires explicit scope remap and changes only 
   const unchangedBeforeApply=JSON.stringify(state.document)===saved;
   actions()[2].click();
   const after=activePage(state).nodes[node.id].responsive;
-  trigger.click();const foreignPage=createPage({id:'81000000-0000-4000-8000-000000000021',name:'Other tenant'}),foreignDocument=createDocument(foreignPage);foreignDocument.siteId='81000000-0000-4000-8000-000000000022';const foreignState=createEditorState(foreignDocument),foreignBefore=JSON.stringify(foreignState.document);activeState=foreignState;dialog.sync();
-  return {blockedBeforeMap,statusBeforeMap,blockedAfterMapBeforeReview,readyAfterReview,reviewVisible,unchangedBeforeApply,applied,customStillPresent:Object.hasOwn(after,custom),mappedValue:after.mobile?.color??null,savedRevisionUnchanged:state.persistence.lastSavedRevision===modelDocument.revision,publicSnapshotUnchanged:publicSnapshot===saved,historyEntries:state.history.past.length,dialogClosedAfterTenantSwitch:!window.document.querySelector('#authoredBreakpointDialog').open,foreignStateUnchanged:JSON.stringify(foreignState.document)===foreignBefore,appliedAfterSwitch:applied};
+  trigger.click();const foreignDocument=structuredClone(modelDocument);foreignDocument.siteId='81000000-0000-4000-8000-000000000022';const foreignState={...state,document:foreignDocument,persistence:{...state.persistence}},foreignBefore=JSON.stringify(foreignState.document);activeState=foreignState;accountScope='tenant-two';dialog.sync();
+  const dialogClosedAfterTenantSwitch=!window.document.querySelector('#authoredBreakpointDialog').open,appliedAfterSwitch=applied;
+  activeState=state;accountScope='tenant-one';const nextPage=createPage({id:'81000000-0000-4000-8000-000000000023',name:'Next page'});trigger.click();const nextPageBefore=JSON.stringify(nextPage),staleWidth=window.document.querySelector('[aria-label="Töréspont 3 felső határa"]');staleWidth.value='500';staleWidth.dispatchEvent(new Event('input',{bubbles:true}));actions()[1].click();const readyBeforePageSwitch=!actions()[2].disabled,statusBeforePageSwitch=window.document.querySelector('[role=status]').textContent;state.document.pages={[nextPage.id]:nextPage};state.document.activePageId=nextPage.id;dialog.sync();actions()[2].click();
+  const dialogClosedAfterPageSwitch=!window.document.querySelector('#authoredBreakpointDialog').open,pageUnchangedAfterStaleApply=JSON.stringify(nextPage)===nextPageBefore,appliedAfterPageSwitch=applied;
+  trigger.click();accountScope='tenant-three';dialog.sync();const dialogClosedAfterScopeChange=!window.document.querySelector('#authoredBreakpointDialog').open;
+  return {blockedBeforeMap,statusBeforeMap,blockedAfterMapBeforeReview,readyAfterReview,reviewVisible,unchangedBeforeApply,applied,customStillPresent:Object.hasOwn(after,custom),mappedValue:after.mobile?.color??null,savedRevisionUnchanged:state.persistence.lastSavedRevision===modelDocument.revision,publicSnapshotUnchanged:publicSnapshot===saved,historyEntries:state.history.past.length,dialogClosedAfterTenantSwitch,foreignStateUnchanged:JSON.stringify(foreignState.document)===foreignBefore,appliedAfterSwitch,readyBeforePageSwitch,statusBeforePageSwitch,dialogClosedAfterPageSwitch,pageUnchangedAfterStaleApply,appliedAfterPageSwitch,dialogClosedAfterScopeChange};
  });
  assert.equal(result.blockedBeforeMap,true,'removing a referenced scope cannot be applied without a destination');
  assert.match(result.statusBeforeMap,/válassz pontos célhelyet/);
@@ -49,4 +53,9 @@ test('authored breakpoint dialog requires explicit scope remap and changes only 
  assert.equal(result.dialogClosedAfterTenantSwitch,true,'switching tenants closes the stale revision-bound dialog');
  assert.equal(result.foreignStateUnchanged,true,'a stale review never mutates the next tenant state');
  assert.equal(result.appliedAfterSwitch,1,'tenant switch does not reapply the old one-use review');
+ assert.equal(result.readyBeforePageSwitch,true,'the same-state page fixture produced a reviewed draft change: '+result.statusBeforePageSwitch);
+ assert.equal(result.dialogClosedAfterPageSwitch,true,'changing the active page closes the stale revision-bound dialog even when the editor object is unchanged');
+ assert.equal(result.pageUnchangedAfterStaleApply,true,'a stale same-state review cannot mutate the newly active page');
+ assert.equal(result.appliedAfterPageSwitch,1,'page switching does not apply the previous page review');
+ assert.equal(result.dialogClosedAfterScopeChange,true,'changing the verified account scope closes the dialog even when the editor object is unchanged');
 });

@@ -1,4 +1,4 @@
-import {mountAuthoredBreakpointDialog} from './ui/authored-breakpoints.js?authored-breakpoints=v1';
+import {mountAuthoredBreakpointDialog} from './ui/authored-breakpoints.js?authored-breakpoints=v2';
 import {bindAuthoredViewport,authoredViewportAtWidth} from './core/authored-breakpoint-viewport.js';
 import {authoredScheduleForeground as coreAuthoredScheduleForeground,authoredScheduleSurface as coreAuthoredScheduleSurface} from './core/schedule-presentation.js?v=20261229-w15-list-v1&schedule=day-layout-v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&twitch-adaptive=v7&authored-breakpoints=v1';
 import {mountLottieVectors} from './core/lottie-vector-runtime.js?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v2&authored-breakpoints=v1';
@@ -5053,7 +5053,7 @@ function focusScheduleNode(){
   return true;
 }
 let breakpointDialog;
-function syncBreakpointDialog(){const menu=$('#canvasViewportMenu');if(!menu)return;if(!breakpointDialog)breakpointDialog=mountAuthoredBreakpointDialog(menu,{getState:()=>state,enabled:value=>Boolean(value&&canAuthorBreakpoints(value)&&!value.persistence.saving&&!value.persistence.accountChanged),preview:previewBreakpointCommand,geometryPreview:breakpointGeometryPreview,apply:(value,review)=>execute(value,{type:'page.breakpoints.apply',payload:{review}}),onApplied:()=>{queueLocalCrashSnapshot();render();setStatus('Töréspontok módosítva — mentés szükséges.');}});breakpointDialog.sync();}
+function syncBreakpointDialog(){const menu=$('#canvasViewportMenu');if(!menu)return;if(!breakpointDialog)breakpointDialog=mountAuthoredBreakpointDialog(menu,{getState:()=>state,getScope:value=>[loadedEditorScopes.get(value)?.ownerUserId??null,paletteFavoritesUserId??null],enabled:value=>Boolean(value&&canAuthorBreakpoints(value)&&!value.persistence.saving&&!value.persistence.accountChanged),preview:previewBreakpointCommand,geometryPreview:breakpointGeometryPreview,apply:(value,review)=>execute(value,{type:'page.breakpoints.apply',payload:{review}}),onApplied:()=>{queueLocalCrashSnapshot();render();setStatus('Töréspontok módosítva — mentés szükséges.');}});breakpointDialog.sync();}
 function render(){
   syncBreakpointDialog();
   if(revisionCompareHighlights.size)queueMicrotask(()=>paintRevisionCompareHighlights());
