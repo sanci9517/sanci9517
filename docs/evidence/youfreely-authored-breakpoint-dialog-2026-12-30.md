@@ -4,10 +4,10 @@ Active plan remains `77.44 / WEB-011 → 77.44.7.D`, OPEN / NOT CERTIFIED. This 
 
 ## Evidence
 
-- Added a Chromium test that mounts the actual authored breakpoint dialog and uses the real page review and one-use apply commands against an isolated synthetic page.
+- Added a Chromium test that mounts the actual authored breakpoint dialog and uses the real page review and one-use apply commands against isolated synthetic pages.
 - Removing a scope with a saved responsive value leaves Apply disabled until the owner selects a destination. Changing that mapping invalidates the old review; a fresh review enables exactly one undoable draft change.
-- The test verifies that review alone leaves the document unchanged, applying leaves the prior saved revision unchanged, and the separate public snapshot remains untouched. It does not call a Save or Publish API.
-- `node --test tests/browser/authored-breakpoint-dialog.test.mjs`: 1/1 PASS.
+- The test verifies that review alone leaves the document unchanged, applying leaves the prior saved revision unchanged, and the separate public snapshot remains untouched. It also opens a second tenant state while the dialog is open, verifies that `sync()` closes the stale review, and confirms that no old review applies to the new tenant. It does not call a Save or Publish API.
+- `node --test tests/browser/authored-breakpoint-dialog.test.mjs`: 1/1 PASS, including stale-tenant closure and no-mutation assertions.
 - `npm run test:editor:authored-breakpoints`: 36 core tests PASS; server/projection/security/token group 9 PASS, 1 isolated freeze-only case SKIP by design; browser renderer + dialog 3 PASS.
 - `git diff --check`: PASS. TypeScript check was run in the same local verification command; no diagnostics were emitted.
 - Exact parent SHA `0a7723dd4f1289ebf919c74ba654a33d4c574019` GitHub workflows (Canonical Plan, F0, Editor Core, Twitch Integration): all 4 completed SUCCESS. The added test is wired into the Editor Core authored-breakpoints package command; its own exact-SHA CI still must complete after integration.

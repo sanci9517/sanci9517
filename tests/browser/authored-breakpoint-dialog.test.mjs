@@ -18,8 +18,8 @@ test('authored breakpoint dialog requires explicit scope remap and changes only 
   const pageId='81000000-0000-4000-8000-000000000011',siteId='81000000-0000-4000-8000-000000000012',custom=authoredBreakpointId('81000000-0000-4000-8000-000000000013');
   const model=createPage({id:pageId,name:'Local fixture'});model.settings.authoredBreakpoints=compileAuthoredBreakpointRegistry({version:1,scopes:[...DEFAULT_AUTHORED_BREAKPOINTS.scopes.map(x=>({...x})),{id:custom,label:'Kis telefon',maxWidth:480}]}).registry;
   const node=createNode('heading',{id:'81000000-0000-4000-8000-000000000014',parentId:model.rootId});node.responsive[custom]={color:'#abcdef'};model.nodes[node.id]=node;model.nodes[model.rootId].children=[node.id];
-  const modelDocument=createDocument(model);modelDocument.siteId=siteId;const state=createEditorState(modelDocument,{registry:compileAuthoredBreakpointRegistry(model.settings.authoredBreakpoints),enableAuthoredBreakpoints:true});const saved=JSON.stringify(state.document),publicSnapshot=JSON.stringify(state.document);let applied=0;
-  const dialog=mountAuthoredBreakpointDialog(document.querySelector('#menu'),{getState:()=>state,enabled:()=>true,preview:(owner,registry,mapping)=>previewBreakpointCommand(owner,registry,mapping),geometryPreview:breakpointGeometryPreview,apply:(owner,review)=>execute(owner,{type:'page.breakpoints.apply',payload:{review}}),onApplied:()=>applied++});dialog.sync();
+  const modelDocument=createDocument(model);modelDocument.siteId=siteId;const state=createEditorState(modelDocument,{registry:compileAuthoredBreakpointRegistry(model.settings.authoredBreakpoints),enableAuthoredBreakpoints:true});let activeState=state;const saved=JSON.stringify(state.document),publicSnapshot=JSON.stringify(state.document);let applied=0;
+  const dialog=mountAuthoredBreakpointDialog(document.querySelector('#menu'),{getState:()=>activeState,enabled:()=>true,preview:(owner,registry,mapping)=>previewBreakpointCommand(owner,registry,mapping),geometryPreview:breakpointGeometryPreview,apply:(owner,review)=>execute(owner,{type:'page.breakpoints.apply',payload:{review}}),onApplied:()=>applied++});dialog.sync();
   const trigger=window.document.querySelector('#authoredBreakpointOpen');trigger.click();
   const remove=window.document.querySelector('[aria-label="Kis telefon eltávolítása"]');remove.click();
   const actions=()=>[...window.document.querySelectorAll('#authoredBreakpointDialog .authored-breakpoint-actions button')];
@@ -34,7 +34,8 @@ test('authored breakpoint dialog requires explicit scope remap and changes only 
   const unchangedBeforeApply=JSON.stringify(state.document)===saved;
   actions()[2].click();
   const after=activePage(state).nodes[node.id].responsive;
-  return {blockedBeforeMap,statusBeforeMap,blockedAfterMapBeforeReview,readyAfterReview,reviewVisible,unchangedBeforeApply,applied,customStillPresent:Object.hasOwn(after,custom),mappedValue:after.mobile?.color??null,savedRevisionUnchanged:state.persistence.lastSavedRevision===modelDocument.revision,publicSnapshotUnchanged:publicSnapshot===saved,historyEntries:state.history.past.length};
+  trigger.click();const foreignPage=createPage({id:'81000000-0000-4000-8000-000000000021',name:'Other tenant'}),foreignDocument=createDocument(foreignPage);foreignDocument.siteId='81000000-0000-4000-8000-000000000022';const foreignState=createEditorState(foreignDocument),foreignBefore=JSON.stringify(foreignState.document);activeState=foreignState;dialog.sync();
+  return {blockedBeforeMap,statusBeforeMap,blockedAfterMapBeforeReview,readyAfterReview,reviewVisible,unchangedBeforeApply,applied,customStillPresent:Object.hasOwn(after,custom),mappedValue:after.mobile?.color??null,savedRevisionUnchanged:state.persistence.lastSavedRevision===modelDocument.revision,publicSnapshotUnchanged:publicSnapshot===saved,historyEntries:state.history.past.length,dialogClosedAfterTenantSwitch:!window.document.querySelector('#authoredBreakpointDialog').open,foreignStateUnchanged:JSON.stringify(foreignState.document)===foreignBefore,appliedAfterSwitch:applied};
  });
  assert.equal(result.blockedBeforeMap,true,'removing a referenced scope cannot be applied without a destination');
  assert.match(result.statusBeforeMap,/válassz pontos célhelyet/);
@@ -45,4 +46,7 @@ test('authored breakpoint dialog requires explicit scope remap and changes only 
  assert.equal(result.savedRevisionUnchanged,true,'applying edits the draft but does not Save');
  assert.equal(result.publicSnapshotUnchanged,true,'public content remains unchanged before a distinct Publish');
  assert.equal(result.historyEntries,1,'the reviewed migration is one undoable edit');
+ assert.equal(result.dialogClosedAfterTenantSwitch,true,'switching tenants closes the stale revision-bound dialog');
+ assert.equal(result.foreignStateUnchanged,true,'a stale review never mutates the next tenant state');
+ assert.equal(result.appliedAfterSwitch,1,'tenant switch does not reapply the old one-use review');
 });

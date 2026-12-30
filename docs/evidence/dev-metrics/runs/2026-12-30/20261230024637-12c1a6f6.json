@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261230024637-12c1a6f6",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T02:46:37.084Z",
+  "finished_at": "2026-12-30T02:48:41.597Z",
+  "wall_seconds": 125,
+  "paused_seconds": 0,
+  "measured_seconds": 125,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Added a real Chromium regression that closes stale breakpoint review on tenant switch and verifies no cross-tenant apply; authored suite and gates pass.",
+  "evidence": [
+    "tests/browser/authored-breakpoint-dialog.test.mjs",
+    "docs/evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md"
+  ],
+  "checks": "Browser 1/1; authored core 36/36; projection/security/token 9 pass + 1 designed skip; renderer/dialog 3/3; tsc; plan-contract 22/22; diff-check",
+  "started_revision": "2d7582d636da80b4eba5a7d55272364b15888760",
+  "finished_revision": "2d7582d636da80b4eba5a7d55272364b15888760",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
