@@ -236,3 +236,53 @@ test('layout recipes reset newly authored implicit tracks/alignment while leavin
  }
  execute(state,{type:'element.add',payload:{type:'container',parentId:root}});assert.equal(resolveNodeStyle(activePage(state).nodes[state.selection.primaryId],'desktop').display??'block','block');
  });
+
+import {captureNamedLayoutSnapshot,editNamedLayoutPresets,isValidNamedLayoutPresets,planNamedLayoutPreset,namedLayoutValuePatch,exportNamedLayoutLibrary,importNamedLayoutLibrary,planNamedLayoutImport} from '../core/named-layout-presets.js';
+import {compileAuthoredBreakpointRegistry,DEFAULT_AUTHORED_BREAKPOINTS} from '../core/authored-breakpoint-registry.js';
+test('personal responsive layout recipe replaces only canonical layout, preserves geometry, children and atomic Undo',()=>{
+ const contract={lookup:getProperty,normalize:normalizeInspectorValue};
+ const e=(id,key,value)=>({id,key,value});
+ const scopes=[
+  {id:'desktop',maxWidth:null,entries:[e('layout.display','display','grid'),e('grid.columns','gridTemplateColumns','repeat(3, minmax(0, 1fr))'),e('flex.gap','gap','24px')]},
+  {id:'tablet',maxWidth:900,entries:[e('layout.display','display','grid'),e('grid.columns','gridTemplateColumns','repeat(2, minmax(0, 1fr))'),e('flex.gap','gap','16px')]},
+  {id:'mobile',maxWidth:700,entries:[e('layout.display','display','flex'),e('flex.direction','flexDirection','column'),e('flex.gap','gap','8px')]}
+ ];
+ const capture=captureNamedLayoutSnapshot(scopes,contract);assert.equal(capture.scopes.length,3);assert.ok(!JSON.stringify(capture).includes('"id":"desktop"'));
+ const items=editNamedLayoutPresets([],{action:'create',label:'Saját elrendezés',scopes,makeId:()=> 'layout-custom'},contract).items;assert.equal(isValidNamedLayoutPresets(items,contract),true);
+ assert.equal(isValidNamedLayoutPresets([{...items[0],sourceNodeId:'secret'}],contract),false);
+ for(const entry of [e('size.width','width','200px'),e('spacing.padding','padding','20px'),e('grid.column','gridColumn','2'),e('flex.direction','flexDirection','row'),e('layout.display','display','none'),e('flex.gap','gap','var(--creator-space-md, 8px)')]){
+  const forged=structuredClone(scopes);forged[0].entries.push(entry);assert.throws(()=>captureNamedLayoutSnapshot(forged,contract));
+ }
+ const file=exportNamedLayoutLibrary(items,contract);assert.deepEqual(importNamedLayoutLibrary(file,contract),items);
+ assert.throws(()=>planNamedLayoutImport(items,items,()=> 'layout-import',contract));
+ const importPlan=planNamedLayoutImport(items,[{...items[0],label:'Importált'}],()=> 'layout-import',contract);assert.equal(importPlan[1].id,'layout-import');
+ const {state,id,childId}=fixture();
+ execute(state,{type:'layout.preset.apply',payload:{nodeId:id,presetId:'actions'}});
+ execute(state,{type:'responsive.set',payload:{nodeId:id,device:'desktop',patch:{width:'360px',padding:'12px',gap:'30px',color:'#abcdef'}}});
+ execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'desktop',patch:{flexGrow:'1',width:'100px'}}});
+ const before=structuredClone(activePage(state).nodes),history=state.history.past.length;
+ const plan=planNamedLayoutPreset(items[0],DEFAULT_AUTHORED_BREAKPOINTS.scopes,contract);assert.equal(plan.valid,true);
+ const payload={signature:plan.signature,targets:plan.targets};
+ execute(state,{type:'layout.named-preset.apply',payload:{nodeId:id,layout:payload}});
+ const node=activePage(state).nodes[id];assert.equal(state.history.past.length,history+1);assert.equal(node.responsive.desktop.display,'grid');assert.equal(node.responsive.desktop.gridTemplateColumns,'repeat(3, minmax(0, 1fr))');assert.equal(node.responsive.tablet.gap,'16px');assert.equal(node.responsive.mobile.display,'flex');assert.equal(node.responsive.mobile.flexDirection,'column');
+ assert.equal(node.responsive.desktop.width,'360px');assert.equal(node.responsive.desktop.padding,'12px');assert.equal(node.responsive.desktop.color,'#abcdef');assert.deepEqual(node.props,before[id].props);assert.deepEqual(node.children,before[id].children);assert.deepEqual(activePage(state).nodes[childId],before[childId]);assert.equal(node.metadata.layoutVersion,1);assert.equal(node.metadata.layoutPresetId,undefined);assert.equal(validateInspectorStyleContract(node),true);
+ assert.ok(!JSON.stringify(node).includes('layout-custom'));
+ execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes,before);
+ const unchanged=structuredClone(state.document),count=state.history.past.length;
+ const forged=structuredClone(payload);forged.targets[0].entries.push(e('flex.grow','flexGrow','2'));
+ assert.throws(()=>execute(state,{type:'layout.named-preset.apply',payload:{nodeId:id,layout:forged}}));assert.deepEqual(state.document,unchanged);assert.equal(state.history.past.length,count);
+ execute(state,{type:'element.lock.set',payload:{nodeId:id,locked:true}});assert.throws(()=>execute(state,{type:'layout.named-preset.apply',payload:{nodeId:id,layout:payload}}),/locked/);
+});
+
+test('named layout maps different custom IDs only for identical target kind/width signature',()=>{
+ const contract={lookup:getProperty,normalize:normalizeInspectorValue};
+ const sourceId='bp_81000000-0000-4000-8000-000000000001',targetId='bp_81000000-0000-4000-8000-000000000002';
+ const source=[...DEFAULT_AUTHORED_BREAKPOINTS.scopes,{id:sourceId,label:'Kis',maxWidth:480}].map(s=>({...s,entries:[{id:'layout.display',key:'display',value:'flex'},{id:'flex.direction',key:'flexDirection',value:s.id===sourceId?'column':'row'}]}));
+ const item=editNamedLayoutPresets([],{action:'create',label:'Egyedi',scopes:source,makeId:()=> 'layout-own'},contract).items[0];assert.ok(!JSON.stringify(item).includes(sourceId));assert.ok(!JSON.stringify(item).includes('Kis'));
+ const registry=compileAuthoredBreakpointRegistry({version:1,scopes:[...DEFAULT_AUTHORED_BREAKPOINTS.scopes,{id:targetId,label:'Más',maxWidth:480}]});
+ const plan=planNamedLayoutPreset(item,registry.registry.scopes,contract);assert.equal(plan.valid,true);assert.equal(plan.targets.at(-1).device,targetId);
+ const node={type:'container',style:{width:'400px',display:'block',backgroundColor:'#123456'},responsive:{desktop:{gap:'24px'},tablet:{},mobile:{},[targetId]:{width:'200px'}},metadata:{layoutPresetId:'cards'}};
+ const patched=namedLayoutValuePatch(node,registry,{signature:plan.signature,targets:plan.targets},contract);assert.equal(patched.responsive[targetId].flexDirection,'column');assert.equal(patched.responsive[targetId].width,'200px');assert.equal(patched.style.width,'400px');assert.equal(patched.metadata.layoutPresetId,undefined);
+ const wrong=registry.registry.scopes.map(s=>s.id===targetId?{...s,maxWidth:479}:s);assert.equal(planNamedLayoutPreset(item,wrong,contract).valid,false);
+ const forged=structuredClone(plan.targets);forged.at(-1).device=sourceId;assert.throws(()=>namedLayoutValuePatch(node,registry,{signature:plan.signature,targets:forged},contract));
+});

@@ -29,6 +29,7 @@ import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthore
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeStatePatch} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {NAMED_LAYOUT_KEYS,namedLayoutValuePatch} from './named-layout-presets.js?v=20261230-named-layout-presets-v1';
 import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS, isLayoutPropertyRelevant } from './layout-presets.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js?authored-breakpoints=v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
@@ -397,6 +398,23 @@ export const commands = Object.freeze(Object.assign(Object.create(null),{
   'root.appearance.enable':(state,{nodeId}={})=>commit(state,{type:'root.appearance.enable',payload:{nodeId}},draft=>{const {node}=requireNode(draft,nodeId);if(node.type!=='root')throw new Error('Csak az oldal gyökerén használható.');node.metadata={...node.metadata,editorRootVersion:1};bumpRevision(draft.document)}),
   'layout.preset.apply': (state, {nodeId,presetId}={}) => commit(state,{type:'layout.preset.apply',payload:{nodeId,presetId}},draft=>{
     const {node}=requireNode(draft,nodeId);Object.assign(node,layoutPresetPatch(node,presetId,authoredRegistryForState(draft)));bumpRevision(draft.document);
+  }),
+  'layout.named-preset.apply': (state,{nodeId,layout}={}) => commit(state,{type:'layout.named-preset.apply',payload:{nodeId,layout:structuredClone(layout)}},draft=>{
+    const {page,node}=requireNode(draft,nodeId),registry=authoredRegistryForState(draft),properties=listProperties({nodeType:node.type}),parent=node.parentId?getNode(page,node.parentId):null;
+    const contract={lookup:id=>properties.find(p=>p.id===id)??null,normalize:(property,value)=>{const normalized=normalizeInspectorValue(property,value);if(!isAllowlistedDesignControlStyle(property.key,normalized,node.type))throw Error('Érvénytelen elrendezési mező.');return normalized}};
+    const next=namedLayoutValuePatch(node,registry,layout,contract),candidate={...node,...next};
+    for(const target of layout.targets){const patch=validatedStylePatch(candidate,Object.fromEntries(target.entries.map(e=>[e.key,e.value])));assertLayoutContextPatch(candidate,parent,target.device,patch,registry)}
+    // Remove layout-only historical Inspector markers, then record exactly
+    // the canonical target fields. Never leave a factory preset ID or the
+    // creator's private personal preset ID/name in Page Model metadata.
+    const styleContract=next.metadata.inspectorStyleContract;
+    if(styleContract?.version===1&&Array.isArray(styleContract.fields)){
+      const scopes=new Set(['style',...layout.targets.map(t=>t.device)]),fields=styleContract.fields.filter(field=>{if(typeof field!=='string')return true;const [scope,key,...rest]=field.split(':');return rest.length||!scopes.has(scope)||!NAMED_LAYOUT_KEYS.includes(key)});
+      if(fields.length)next.metadata.inspectorStyleContract={...styleContract,fields};else delete next.metadata.inspectorStyleContract;
+    }
+    Object.assign(node,next);
+    for(const target of layout.targets)trackInspectorStylePatch(node,target.device,Object.fromEntries(target.entries.map(e=>[e.key,e.value])),registry);
+    bumpRevision(draft.document);
   }),
   'layout.children.auto': (state, {nodeId,device}={}) => commit(state,{type:'layout.children.auto',payload:{nodeId,device}},draft=>{
     const {node}=requireNode(draft,nodeId);

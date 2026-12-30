@@ -1,0 +1,38 @@
+import {renderPropertyGroupPatchPreview} from './inspector-property-group-copy.js?v=20261230-inspector-group-copy-v1&named-property-group-presets=v1&transfer=v1';
+export function renderNamedLayoutPresets({items,selected,open=false,name='',sourceScopes=[],sourceReady=false,sourceMessage='',targetPlan=null,ready=false,busy=false,editable=false,status='',transferOpen=false,importPreview=[],onOpen,onSelect,onName,onSave,onRename,onDuplicate,onReplace,onDelete,onApply,onTransferOpen,onExport,onImportFile,onImportApply,onImportCancel}){
+ const section=document.createElement('details');section.id='inspectorNamedLayoutPresets';section.className='inspector-group-copy inspector-named-property-presets';section.open=open;
+ const summary=document.createElement('summary');summary.textContent='Saját reszponzív elrendezésminták ('+items.length+'/8)';section.append(summary);section.ontoggle=()=>{if(section.isConnected)onOpen?.(section.open)};
+ const small=text=>{const el=document.createElement('small');el.textContent=text;section.append(el);return el};
+ small('Tároló Flex/Grid/normál folyás, irány, rács, igazítás és elemek közti távolság minden szerkesztett törésponton. A cél szélessége, magassága, pozíciója, tartalma, gyermekeinek saját rácshelye és vizuális stílusa megmarad. A gyári minták ettől függetlenek.');
+ const label=document.createElement('label');label.htmlFor='layoutPresetLibrarySelect';label.textContent='Mentett saját elrendezésminta';
+ const select=document.createElement('select');select.id='layoutPresetLibrarySelect';select.disabled=!ready||busy||!items.length;
+ if(!items.length){const option=document.createElement('option');option.value='';option.textContent='Nincs saját elrendezésminta';select.append(option)}
+ for(const item of items){const option=document.createElement('option');option.value=item.id;option.textContent=item.label+' · '+item.scopes.length+' töréspont';select.append(option)}
+ select.value=selected;select.onchange=()=>onSelect?.(select.value);section.append(label,select);
+ const sourceStatus=small(sourceMessage||(sourceScopes.length?sourceScopes.length+' forrás töréspont':'A forrásnézetek előnézete lenyitáskor készül el.'));sourceStatus.id='namedLayoutSourceStatus';
+ if(sourceScopes.length){const sourceList=document.createElement('ul');sourceList.className='responsive-style-scope-summary';for(const s of sourceScopes){const row=document.createElement('li');row.textContent=s.label+' · '+s.display+' · '+s.count+' mező';sourceList.append(row)}section.append(sourceList)}
+ const nameLabel=document.createElement('label');nameLabel.htmlFor='layoutPresetLibraryName';nameLabel.textContent='Minta neve';const input=document.createElement('input');input.type='text';input.id='layoutPresetLibraryName';input.maxLength=60;input.value=name;input.disabled=!ready||busy;nameLabel.append(input);section.append(nameLabel);
+ const makeButton=(id,text,disabled,fn)=>{const b=document.createElement('button');b.type='button';b.id=id;b.textContent=text;b.disabled=disabled;b.onclick=fn;section.append(b);return b};
+ const save=makeButton('saveNamedLayoutPreset','Elrendezés mentése saját mintaként',!ready||busy||!sourceReady||!name.trim(),onSave);
+ const rename=makeButton('renameNamedLayoutPreset','Átnevezés',!ready||busy||!selected||!name.trim(),onRename);
+ const duplicate=makeButton('duplicateNamedLayoutPreset','Duplikálás',!ready||busy||!selected||!name.trim(),onDuplicate);
+ input.oninput=()=>{onName?.(input.value);save.disabled=!ready||busy||!sourceReady||!input.value.trim();rename.disabled=duplicate.disabled=!ready||busy||!selected||!input.value.trim()};
+ makeButton('replaceNamedLayoutPreset','Minta frissítése az aktuális elrendezéssel',!ready||busy||!selected||!sourceReady,onReplace);
+ makeButton('deleteNamedLayoutPreset','Minta törlése',!ready||busy||!selected,onDelete);
+ const targets=targetPlan?.targets??[],count=targets.reduce((sum,t)=>sum+t.rows.length,0);
+ const targetStatus=small(targetPlan?.blocked?'Zárolt vagy csak olvasható cél.':!targetPlan?'A célértékek előnézete lenyitáskor készül el.':selected&&!targetPlan.compatible?'A cél töréspontjainak sorrendje vagy szélességhatára, illetve a cél tároló nem kompatibilis.':targets.length+' cél töréspont · '+count+' mező. A minta a korábbi tároló-elrendezési értékeket cseréli.');
+ targetStatus.id='namedLayoutTargetStatus';targetStatus.setAttribute('role','status');
+ const preview=document.createElement('details');preview.id='namedLayoutTargetPreview';preview.className='property-group-patch-preview';
+ const previewSummary=document.createElement('summary');previewSummary.textContent='Elrendezési változások előnézete ('+targets.length+' töréspont)';preview.append(previewSummary);
+ for(const [index,target] of targets.entries()){const row=document.createElement('section'),title=document.createElement('strong');title.textContent=target.label+' · '+target.display+' · '+target.rows.length+' mező';row.append(title);const diff=renderPropertyGroupPatchPreview(target.rows,'namedLayoutScopeDiff-'+index);if(diff)row.append(diff);preview.append(row)}
+ if(targets.length)section.append(preview);
+ makeButton('applyNamedLayoutPreset','Saját elrendezés alkalmazása minden töréspontra',!ready||busy||!editable||!selected||!targetPlan?.valid,onApply);
+ const transfer=document.createElement('details');transfer.id='namedLayoutPresetTransfer';transfer.className='named-property-preset-transfer';transfer.open=transferOpen;const transferSummary=document.createElement('summary');transferSummary.textContent='Elrendezésminták exportja / importja';transfer.append(transferSummary);
+ transfer.ontoggle=()=>{if(transfer.isConnected)onTransferOpen?.(transfer.open)};
+ const help=document.createElement('small');help.textContent='A fájl nem tartalmaz webhelyet, gyermeke(ke)t vagy erőforrásokat. Importáláskor egyező név nem írható felül.';transfer.append(help);
+ const download=document.createElement('button');download.id='exportNamedLayoutPresets';download.type='button';download.textContent='Elrendezésminták letöltése (JSON)';download.disabled=!ready||busy||!items.length;download.onclick=onExport;transfer.append(download);
+ const fileLabel=document.createElement('label');fileLabel.htmlFor='importNamedLayoutPresetsFile';fileLabel.textContent='Importálandó JSON elrendezésmintafájl';const file=document.createElement('input');file.id='importNamedLayoutPresetsFile';file.type='file';file.accept='.json,application/json';file.disabled=!ready||busy;file.onchange=()=>{const chosen=file.files?.[0];if(chosen)onImportFile?.(chosen)};fileLabel.append(file);transfer.append(fileLabel);
+ const importBox=document.createElement('div');importBox.id='namedLayoutPresetImportPreview';importBox.setAttribute('aria-live','polite');if(importPreview.length){const list=document.createElement('ul');for(const item of importPreview){const row=document.createElement('li');row.textContent=item.label+' · '+item.scopes+' töréspont';list.append(row)}importBox.append(list)}transfer.append(importBox);
+ for(const [id,text,handler] of [['applyNamedLayoutPresetsImport','Ellenőrzött elrendezésminták hozzáadása',onImportApply],['cancelNamedLayoutPresetsImport','Importelőnézet elvetése',onImportCancel]]){const button=document.createElement('button');button.type='button';button.id=id;button.textContent=text;button.disabled=!ready||busy||!importPreview.length;button.onclick=handler;transfer.append(button)}
+ section.append(transfer);const receipt=small(status||(ready?'Személyes, webhelyfüggetlen elrendezéskönyvtár.':'A saját elrendezéskönyvtár nem érhető el.'));receipt.id='namedLayoutPresetStatus';receipt.setAttribute('role','status');return section;
+}

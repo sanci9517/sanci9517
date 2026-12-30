@@ -17,6 +17,7 @@ import {isValidNamedPropertyGroupPresets,normalizeNamedPropertyGroupPresets,type
 import {isValidNamedStylePresets,normalizeNamedStylePresets} from "../../../public/editor-v2/core/named-style-presets.js";
 import {isValidNamedResponsiveStylePresets,normalizeNamedResponsiveStylePresets} from "../../../public/editor-v2/core/named-responsive-style-presets.js";
 import {MAX_NAMED_PRESET_FAVORITES,MAX_NAMED_PRESET_RECENTS,isValidNamedPresetShortcutIds,normalizeNamedPresetShortcutIds} from "../../../public/editor-v2/core/named-preset-shortcuts.js";
+import {isValidNamedLayoutPresets,normalizeNamedLayoutPresets} from "../../../public/editor-v2/core/named-layout-presets.js";
 const propertyPresetContract:PortablePropertyContract={lookup:getProperty,normalize:(property,value)=>{const normalized=normalizeInspectorValue(property,value);if(!isAllowlistedDesignControlStyle(property.key??"",normalized))throw Error("Invalid portable style");return normalized}};
 
 
@@ -40,7 +41,7 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/iu;
 const DOCK_TREE_ID = /^[a-z][a-z\d-]{0,63}$/iu;
 
 type WorkspacePreferences = { version: 1; appearance: Record<string, unknown>; dock: Record<string, unknown>; viewport: Record<string, unknown> };
-const PREFERENCE_FIELDS = ["paletteFavoriteTypes", "templateFavoriteIds", "recentTemplateIds", "workspace", "layerTreeByPage", "canvasAlignment", "customDevicePresets", "namedMotionPresets", "inspectorFavoritePropertyIds", "inspectorRecentPropertyIds", "namedPropertyGroupPresets", "namedStylePresets", "namedResponsiveStylePresets", "namedPresetFavoriteIds", "namedPresetRecentIds"] as const;
+const PREFERENCE_FIELDS = ["paletteFavoriteTypes", "templateFavoriteIds", "recentTemplateIds", "workspace", "layerTreeByPage", "canvasAlignment", "customDevicePresets", "namedMotionPresets", "inspectorFavoritePropertyIds", "inspectorRecentPropertyIds", "namedPropertyGroupPresets", "namedStylePresets", "namedResponsiveStylePresets", "namedPresetFavoriteIds", "namedPresetRecentIds", "namedLayoutPresets"] as const;
 type PreferenceField = typeof PREFERENCE_FIELDS[number];
 type StoredPreferences = {
   version: 1;
@@ -59,6 +60,7 @@ type StoredPreferences = {
   namedResponsiveStylePresets: ReturnType<typeof normalizeNamedResponsiveStylePresets>;
   namedPresetFavoriteIds: string[];
   namedPresetRecentIds: string[];
+  namedLayoutPresets: ReturnType<typeof normalizeNamedLayoutPresets>;
   revisions: Record<PreferenceField, number>;
 };
 type PreferenceRow = { preferences_json: string; updated_at: string };
@@ -69,7 +71,7 @@ type CreatorEditorPreferenceContext = {
 };
 
 function defaults(): StoredPreferences {
-  return { version: 1, paletteFavoriteTypes: [], templateFavoriteIds: [], recentTemplateIds: [], workspace: null, layerTreeByPage: {}, canvasAlignment: null, customDevicePresets: [], namedMotionPresets: [], inspectorFavoritePropertyIds: [], inspectorRecentPropertyIds: [], namedPropertyGroupPresets: [], namedStylePresets: [], namedResponsiveStylePresets: [], namedPresetFavoriteIds: [], namedPresetRecentIds: [], revisions: { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0, namedPropertyGroupPresets: 0, namedStylePresets: 0, namedResponsiveStylePresets: 0, namedPresetFavoriteIds: 0, namedPresetRecentIds: 0 } };
+  return { version: 1, paletteFavoriteTypes: [], templateFavoriteIds: [], recentTemplateIds: [], workspace: null, layerTreeByPage: {}, canvasAlignment: null, customDevicePresets: [], namedMotionPresets: [], inspectorFavoritePropertyIds: [], inspectorRecentPropertyIds: [], namedPropertyGroupPresets: [], namedStylePresets: [], namedResponsiveStylePresets: [], namedPresetFavoriteIds: [], namedPresetRecentIds: [], namedLayoutPresets: [], revisions: { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0, namedPropertyGroupPresets: 0, namedStylePresets: 0, namedResponsiveStylePresets: 0, namedPresetFavoriteIds: 0, namedPresetRecentIds: 0, namedLayoutPresets: 0 } };
 }
 
 function normalizeStored(value: unknown): StoredPreferences {
@@ -96,7 +98,8 @@ function normalizeStored(value: unknown): StoredPreferences {
     namedResponsiveStylePresets: normalizeNamedResponsiveStylePresets(record.namedResponsiveStylePresets,propertyPresetContract),
     namedPresetFavoriteIds: normalizeNamedPresetShortcutIds(record.namedPresetFavoriteIds,MAX_NAMED_PRESET_FAVORITES),
     namedPresetRecentIds: normalizeNamedPresetShortcutIds(record.namedPresetRecentIds,MAX_NAMED_PRESET_RECENTS),
-    revisions: { paletteFavoriteTypes: revision("paletteFavoriteTypes"), templateFavoriteIds: revision("templateFavoriteIds"), recentTemplateIds: revision("recentTemplateIds"), workspace: revision("workspace"), layerTreeByPage: revision("layerTreeByPage"), canvasAlignment: revision("canvasAlignment"), customDevicePresets: revision("customDevicePresets"), namedMotionPresets: revision("namedMotionPresets"), inspectorFavoritePropertyIds: revision("inspectorFavoritePropertyIds"), inspectorRecentPropertyIds: revision("inspectorRecentPropertyIds"), namedPropertyGroupPresets: revision("namedPropertyGroupPresets"), namedStylePresets: revision("namedStylePresets"), namedResponsiveStylePresets: revision("namedResponsiveStylePresets"), namedPresetFavoriteIds: revision("namedPresetFavoriteIds"), namedPresetRecentIds: revision("namedPresetRecentIds") }
+    namedLayoutPresets: normalizeNamedLayoutPresets(record.namedLayoutPresets,propertyPresetContract),
+    revisions: { paletteFavoriteTypes: revision("paletteFavoriteTypes"), templateFavoriteIds: revision("templateFavoriteIds"), recentTemplateIds: revision("recentTemplateIds"), workspace: revision("workspace"), layerTreeByPage: revision("layerTreeByPage"), canvasAlignment: revision("canvasAlignment"), customDevicePresets: revision("customDevicePresets"), namedMotionPresets: revision("namedMotionPresets"), inspectorFavoritePropertyIds: revision("inspectorFavoritePropertyIds"), inspectorRecentPropertyIds: revision("inspectorRecentPropertyIds"), namedPropertyGroupPresets: revision("namedPropertyGroupPresets"), namedStylePresets: revision("namedStylePresets"), namedResponsiveStylePresets: revision("namedResponsiveStylePresets"), namedPresetFavoriteIds: revision("namedPresetFavoriteIds"), namedPresetRecentIds: revision("namedPresetRecentIds"), namedLayoutPresets: revision("namedLayoutPresets") }
   };
 }
 
@@ -417,6 +420,7 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
   if ("namedResponsiveStylePresets" in record && !isValidNamedResponsiveStylePresets(record.namedResponsiveStylePresets,propertyPresetContract)) return error("INVALID_PREFERENCES",400,"A hordozható többnézetes megjelenésminták listája érvénytelen vagy túl hosszú.");
   if ("namedPresetFavoriteIds" in record && !isValidNamedPresetShortcutIds(record.namedPresetFavoriteIds,MAX_NAMED_PRESET_FAVORITES)) return error("INVALID_PREFERENCES",400,"Érvénytelen saját mintakedvencek.");
   if ("namedPresetRecentIds" in record && !isValidNamedPresetShortcutIds(record.namedPresetRecentIds,MAX_NAMED_PRESET_RECENTS)) return error("INVALID_PREFERENCES",400,"Érvénytelen legutóbbi saját minták.");
+  if ("namedLayoutPresets" in record && !isValidNamedLayoutPresets(record.namedLayoutPresets,propertyPresetContract)) return error("INVALID_PREFERENCES",400,"A saját elrendezésminták listája érvénytelen vagy túl hosszú.");
   const changedFields = PREFERENCE_FIELDS.filter(field => field in record);
   if (!changedFields.length || !isRecord(record.baseRevisions) ||
       Object.keys(record.baseRevisions).some(field => !changedFields.includes(field as PreferenceField)) ||
@@ -448,6 +452,7 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
     if ("namedResponsiveStylePresets" in record) patch.namedResponsiveStylePresets=normalizeNamedResponsiveStylePresets(record.namedResponsiveStylePresets,propertyPresetContract);
     if ("namedPresetFavoriteIds" in record) patch.namedPresetFavoriteIds=normalizeNamedPresetShortcutIds(record.namedPresetFavoriteIds,MAX_NAMED_PRESET_FAVORITES);
     if ("namedPresetRecentIds" in record) patch.namedPresetRecentIds=normalizeNamedPresetShortcutIds(record.namedPresetRecentIds,MAX_NAMED_PRESET_RECENTS);
+    if ("namedLayoutPresets" in record) patch.namedLayoutPresets=normalizeNamedLayoutPresets(record.namedLayoutPresets,propertyPresetContract);
     const serializedPatch = JSON.stringify(patch);
     const serializedDefaults = JSON.stringify(defaults());
     if (new TextEncoder().encode(serializedPatch).byteLength > MAX_BODY_BYTES) return error("PREFERENCES_TOO_LARGE", 413);

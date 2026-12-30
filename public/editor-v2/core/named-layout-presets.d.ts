@@ -1,0 +1,16 @@
+import type {PortablePropertyContract,PortableProperty,PropertyGroupEntry} from './named-property-group-presets.js';
+import type {ResponsiveStyleScope,ResponsiveStyleScopeSignature} from './named-responsive-style-presets.js';
+export type NamedLayoutPreset={id:string;label:string;version:1;shared:PropertyGroupEntry[];scopes:Array<ResponsiveStyleScopeSignature&{entries:PropertyGroupEntry[]}>};
+export const NAMED_LAYOUT_KEYS:readonly string[];
+export const NAMED_LAYOUT_LIMITS:Readonly<{count:number;bytes:number;maxScopes:number;labelLength:number;maxEntries:number}>;
+export function isNamedLayoutProperty(property:PortableProperty):boolean;
+export function captureNamedLayoutSnapshot(scopes:ResponsiveStyleScope[],contract:PortablePropertyContract):{shared:PropertyGroupEntry[];scopes:NamedLayoutPreset['scopes']};
+export function isValidNamedLayoutPresets(items:unknown,contract:PortablePropertyContract):boolean;
+export function normalizeNamedLayoutPresets(items:unknown,contract:PortablePropertyContract):NamedLayoutPreset[];
+export function editNamedLayoutPresets(existing:NamedLayoutPreset[],operation:{action:string;id?:string;label?:string;scopes?:ResponsiveStyleScope[];makeId?:()=>string},contract:PortablePropertyContract):{items:NamedLayoutPreset[];selected:string};
+export function planNamedLayoutPreset(preset:NamedLayoutPreset,targetScopes:ResponsiveStyleScope[],contract:PortablePropertyContract):{valid:boolean;compatible:boolean;signature?:ResponsiveStyleScopeSignature[];targets:Array<{device:string;entries:PropertyGroupEntry[]}>};
+export const NAMED_LAYOUT_TRANSFER_KIND:string;
+export const NAMED_LAYOUT_TRANSFER_MAX_BYTES:number;
+export function exportNamedLayoutLibrary(items:NamedLayoutPreset[],contract:PortablePropertyContract):string;
+export function importNamedLayoutLibrary(text:string,contract:PortablePropertyContract):NamedLayoutPreset[];
+export function planNamedLayoutImport(existing:NamedLayoutPreset[],imported:NamedLayoutPreset[],makeId:()=>string,contract:PortablePropertyContract):NamedLayoutPreset[];

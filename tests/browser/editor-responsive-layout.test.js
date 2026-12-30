@@ -870,3 +870,75 @@ test('dirty three-device preview asks explicitly and preserves all exact viewpor
  assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(version,oldVersion+1);assertQuery(previewRequests[1].searchParams,version);assert.equal(Object.values(draft.pages[pageId].nodes).filter(n=>n.type==='text').length,2);
  assert.deepEqual(errors,[]);
 });
+
+test('named layout library previews, applies, undoes and transfers personal layouts without changing geometry or publishing',async t=>{
+  const model=createEditorState(createDocument()),pageId=model.document.activePageId,rootId=activePage(model).rootId;
+  execute(model,{type:'element.add',payload:{type:'container',parentId:rootId,name:'Saját forrás',style:{width:'300px',padding:'8px'}}});const source=model.selection.primaryId;
+  execute(model,{type:'element.add',payload:{type:'container',parentId:rootId,name:'Cél',style:{width:'320px',padding:'16px',backgroundColor:'#eef2ff'}}});const target=model.selection.primaryId;
+  const children=[];for(const label of ['Egy','Kettő','Három']){execute(model,{type:'element.add',payload:{type:'text',parentId:target,props:{text:label}}});children.push(model.selection.primaryId)}
+  let draft=structuredClone(model.document),published=structuredClone(model.document),version=1,items=[],fav=[],recent=[];
+  const revisions={namedLayoutPresets:0,namedPresetFavoriteIds:0,namedPresetRecentIds:0},posts=[],writes=[];
+  const root=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const u=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    const body=async()=>{let raw='';for await(const chunk of req)raw+=chunk;return JSON.parse(raw)};
+    if(u.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:String(req.headers.cookie||'').includes('layout_auth=peer')?'peer-other':'layout-user'}}});
+    if(u.pathname==='/api/admin/editor/preferences'){
+      if(req.method==='PUT'){const patch=await body(),field=Object.keys(revisions).find(k=>Object.hasOwn(patch,k));if(!field||patch.ownerUserId!=='layout-user'||patch.baseRevisions?.[field]!==revisions[field]){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_CONFLICT'}})}revisions[field]++;if(field==='namedLayoutPresets')items=structuredClone(patch[field]);else if(field==='namedPresetFavoriteIds')fav=structuredClone(patch[field]);else recent=structuredClone(patch[field]);writes.push(patch)}
+      return json({ok:true,data:{ownerUserId:'layout-user',paletteFavoriteTypes:[],namedLayoutPresets:items,namedPresetFavoriteIds:fav,namedPresetRecentIds:recent,revisions}});
+    }
+    if(u.pathname==='/api/admin/pages')return json({ok:true,data:u.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+    if(u.pathname==='/api/admin/editor'){if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});const request=await body();posts.push(request);draft=structuredClone(request.document);version++;if(request.publish)published=structuredClone(draft);return json({ok:true,data:{pageId,version,revisionId:'revision-'+version}})}
+    if(u.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});if(u.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(u.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test',connected:false}});
+    const file=resolve(root,'.'+(u.pathname==='/p/test'?'/visual-page.html':u.pathname));if(!file.startsWith(root+'/'))return res.writeHead(403).end();try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const base='http://127.0.0.1:'+server.address().port,tab=await browser.newPage({viewport:{width:1366,height:900}}),visitor=await browser.newPage({viewport:{width:390,height:844}});tab.setDefaultTimeout(15000);
+  const errors=[];tab.on('pageerror',e=>errors.push(e.message));const canvas=id=>tab.locator('.node[data-node-id="'+id+'"]');
+  const select=async id=>{await canvas(id).evaluate(el=>el.click());if(await tab.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await tab.locator('#openInspector').click();const title=tab.locator('.inspector-group-title').filter({hasText:'Elrendezési minták'});if(await title.getAttribute('aria-expanded')==='false')await title.click()};
+  const library=tab.locator('#inspectorNamedLayoutPresets'),open=async()=>{if(!await library.evaluate(el=>el.open))await library.locator(':scope > summary').click()};
+  const receipt=library.locator('#namedLayoutPresetStatus'),saved=()=>receipt.filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  const switchDevice=async device=>{await tab.locator('.canvas-device-btn[data-device="'+device+'"]').click()};
+  await tab.goto(base+'/editor-v2/index.html');await select(source);
+  await tab.getByRole('button',{name:'Három kártya elrendezésminta',exact:true}).click();
+  await open();await library.locator('#layoutPresetLibraryName').fill('Saját három kártya');await library.locator('#saveNamedLayoutPreset').click();await saved();
+  assert.equal(items.length,1);const preset=items[0],id=preset.id;assert.equal(preset.scopes.length,3);assert.ok(!JSON.stringify(preset).includes('padding'));assert.ok(!JSON.stringify(preset).includes('"width"'));assert.equal(posts.length,0);
+  await select(target);await tab.getByRole('button',{name:'Tördelődő gombsor elrendezésminta',exact:true}).click();await open();
+  const size=()=>canvas(target).evaluate(el=>{const c=getComputedStyle(el);return [c.width,c.padding,c.backgroundColor]});const dimensions=await size();assert.equal(await canvas(target).evaluate(el=>getComputedStyle(el).display),'flex');
+  const apply=library.locator('#applyNamedLayoutPreset');assert.equal(await apply.isEnabled(),true);await library.locator('#namedLayoutTargetPreview > summary').click();assert.match(await library.locator('#namedLayoutTargetPreview').innerText(),/3 töréspont/);
+  tab.once('dialog',d=>d.dismiss());await apply.click();assert.equal(await canvas(target).evaluate(el=>getComputedStyle(el).display),'flex');
+  tab.once('dialog',d=>d.accept());await apply.click();await tab.waitForFunction(id=>getComputedStyle(document.querySelector('.node[data-node-id="'+id+'"]')).display==='grid',target);
+  for(const [device,cols] of [['desktop',3],['tablet',2],['mobile',1]]){await switchDevice(device);assert.equal(await canvas(target).evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),cols);assert.deepEqual(await size(),dimensions)}
+  assert.equal(posts.length,0);assert.deepEqual(await canvas(target).locator(':scope > .node').evaluateAll(nodes=>nodes.map(n=>n.dataset.nodeId)),children);
+  await tab.locator('#undo').click();assert.equal(await canvas(target).evaluate(el=>getComputedStyle(el).display),'flex');assert.deepEqual(await size(),dimensions);
+  await switchDevice('desktop');await select(target);await open();tab.once('dialog',d=>d.accept());await apply.click();await tab.waitForFunction(id=>getComputedStyle(document.querySelector('.node[data-node-id="'+id+'"]')).display==='grid',target);await switchDevice('desktop');
+  const catalog=tab.locator('#inspectorNamedPresetCatalog');if(!await catalog.evaluate(el=>el.open))await catalog.locator(':scope > summary').click();
+  const row=catalog.locator('[data-preset-id="'+id+'"]');await row.waitFor();await row.locator('[data-preset-favorite]').click();await tab.waitForFunction(id=>document.querySelector('[data-preset-favorite="'+id+'"]')?.getAttribute('aria-pressed')==='true',id);assert.deepEqual(fav,[id]);assert.deepEqual(recent,[id]);await row.locator('[data-preset-jump]').click();assert.equal(await library.evaluate(el=>el.open),true);
+  await library.locator('#layoutPresetLibraryName').fill('Másolat');await library.locator('#duplicateNamedLayoutPreset').click();await saved();assert.equal(items.length,2);
+  const transfer=library.locator('#namedLayoutPresetTransfer');if(!await transfer.evaluate(el=>el.open))await transfer.locator(':scope > summary').click();
+  const download=tab.waitForEvent('download');await transfer.locator('#exportNamedLayoutPresets').click();const file=await (await download).path(),exported=JSON.parse(await readFile(file,'utf8'));assert.equal(exported.kind,'youfreely-named-layout-presets');assert.equal(exported.items.length,2);
+  tab.once('dialog',d=>d.accept());await library.locator('#deleteNamedLayoutPreset').click();await saved();assert.equal(items.length,1);
+  exported.items=exported.items.filter(p=>p.label==='Másolat');await transfer.locator('input[type=file]').setInputFiles({name:'layout.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});await transfer.locator('#applyNamedLayoutPresetsImport').click();await saved();assert.equal(items.length,2);assert.notEqual(items[1].id,exported.items[0].id);
+  await library.locator('#layoutPresetLibraryName').fill('Átnevezett minta');await library.locator('#renameNamedLayoutPreset').click();await saved();assert.equal(items[1].label,'Átnevezett minta');
+  tab.once('dialog',d=>d.accept());await library.locator('#replaceNamedLayoutPreset').click();await saved();assert.equal(items[1].label,'Átnevezett minta');
+  await tab.locator('.inspector-lock-toggle').check();await library.locator('#namedLayoutTargetStatus').filter({hasText:'Zárolt vagy csak olvasható'}).waitFor();assert.equal(await apply.isDisabled(),true);await tab.locator('.inspector-lock-toggle').uncheck();
+  await tab.setViewportSize({width:390,height:844});if(!await tab.locator('#inspectorTabDesign').isVisible())await tab.locator('#openInspector').click();await open();
+  for(const control of ['#layoutPresetLibraryName','#layoutPresetLibrarySelect','#saveNamedLayoutPreset','#applyNamedLayoutPreset'])assert.ok(await library.locator(control).evaluate(el=>el.getBoundingClientRect().height>=44),control+' mobile touch height');
+  assert.equal(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'layout library fits mobile Inspector');
+  await tab.setViewportSize({width:1366,height:900});await select(target);await open();
+  await tab.locator('#save').click();await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));assert.equal(posts.at(-1).publish,false);assert.equal(published.pages[pageId].nodes[target].metadata?.layoutVersion,undefined);assert.deepEqual(draft.pages[pageId].nodes[target].children,children);assert.ok(!JSON.stringify(draft).includes(id));
+  await tab.reload();await select(target);assert.equal(await canvas(target).evaluate(el=>getComputedStyle(el).display),'grid');await open();assert.equal(await library.locator('#layoutPresetLibrarySelect option').count(),2);
+  await tab.locator('#publish').click();await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Publikálva'));assert.equal(posts.at(-1).publish,true);
+  await visitor.goto(base+'/p/test');const live=visitor.locator('[data-node-id="'+target+'"]');await live.waitFor();assert.equal(await live.evaluate(el=>getComputedStyle(el).display),'grid');assert.equal(await live.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+  // A concurrent preference write prevents overwriting the user's library.
+  await select(target);await open();const prior=structuredClone(items);revisions.namedLayoutPresets++;
+  await library.locator('#layoutPresetLibraryName').fill('Ütköző mentés');await library.locator('#renameNamedLayoutPreset').click();
+  await receipt.filter({hasText:'Másik munkamenet módosította'}).waitFor();assert.deepEqual(items,prior);assert.equal(await apply.isDisabled(),true);
+  await tab.reload();await select(target);await open();if(!await transfer.evaluate(el=>el.open))await transfer.locator(':scope > summary').click();
+  const unexpected=[];tab.on('download',d=>unexpected.push(d.suggestedFilename()));const oldPosts=posts.length;
+  await tab.context().addCookies([{name:'layout_auth',value:'peer',url:base}]);await transfer.locator('#exportNamedLayoutPresets').click();
+  await tab.waitForFunction(()=>document.querySelector('#revisionConflictTitle')?.textContent?.includes('Fiók megváltozott'));assert.equal(await library.count(),0);assert.equal(await catalog.count(),0);assert.deepEqual(unexpected,[]);assert.equal(await tab.locator('#save').isDisabled(),true);assert.equal(posts.length,oldPosts);assert.deepEqual(items,prior);assert.deepEqual(errors,[]);
+});
