@@ -1,0 +1,14 @@
+export type FamilyValue={id:string;label:string};
+export type FamilyAxis={id:string;label:string;values:FamilyValue[]};
+export type FamilyMember={componentId:string;coordinates:{axisId:string;valueId:string}[]};
+export type ComponentFamily={id:string;name:string;axes:FamilyAxis[];members:FamilyMember[]};
+export type ComponentFamilyRegistry={version:1;revision:number;families:ComponentFamily[]};
+export const FAMILY_LIMITS:Readonly<{families:number;axes:number;values:number;members:number;totalMembers:number;bytes:number;maxRevision:number}>;
+export function emptyComponentFamilyRegistry():ComponentFamilyRegistry;
+export function isValidComponentFamilyRegistry(value:unknown):value is ComponentFamilyRegistry;
+export function normalizeComponentFamilyRegistry(value:unknown):ComponentFamilyRegistry;
+export function componentFamilyMemberIds(registry:ComponentFamilyRegistry):string[];
+export function findComponentFamily(registry:ComponentFamilyRegistry,componentId:string):ComponentFamily|null;
+export function componentFamilyMemberLabel(family:ComponentFamily,member:FamilyMember):string;
+export function filterComponentFamilyEntries<T extends {id:string}>(items:T[],family:ComponentFamily|null):T[];
+export function editComponentFamilyRegistry(current:ComponentFamilyRegistry,action:Record<string,unknown>,options?:{makeId?:()=>string}):{registry:ComponentFamilyRegistry;selected:string|null};

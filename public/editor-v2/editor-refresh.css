@@ -1489,3 +1489,11 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 
 /* Keep native selects/inputs within floating and narrow Inspector docks. */
 .inspector-group-copy,.inspector-group-copy :is(select,input,button),.named-all-scope-multi-target{box-sizing:border-box;min-width:0;max-width:100%}
+
+/* On extremely narrow effective viewports keep only the zoom controls in
+   this toolbar row. Focus/Fit are already in the mobile action bar, and
+   selection-fit stays reachable via the top overflow menu (and command palette).
+   This prevents the extra selection-fit button from clipping adjacent actions. */
+@media(max-width:240px){
+ .canvas-toolbar>.center-tools :is(#focusCanvas,#fitCanvas,#fitSelection){display:none}
+}

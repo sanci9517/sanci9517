@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230154826-efb2102d",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T15:48:26.702Z",
+  "finished_at": "2026-12-30T16:06:51.967Z",
+  "wall_seconds": 1105,
+  "paused_seconds": 0,
+  "measured_seconds": 1105,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Webhelyi family registry A/tiszta B, háromutas merge a párhuzamos viewport-fit kiadással, szűk zoom toolbar javítás; minden helyi kapu PASS, production és teljes D-06 pending.",
+  "evidence": [
+    "docs/evidence/youfreely-component-families-2026-12-30.md"
+  ],
+  "checks": "Editor 912/912; route46+1skip; design11; F0 18; native component6, Creator actual1, canvas1, layout5; plan22/22; Worker dry-run",
+  "started_revision": "ea6f35aed75e3374a4a1a6b826d292ae0fc4e250",
+  "finished_revision": "ea6f35aed75e3374a4a1a6b826d292ae0fc4e250",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

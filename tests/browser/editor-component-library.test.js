@@ -10,6 +10,7 @@ import {createEditorState,activePage} from '../../public/editor-v2/core/state.js
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
 import {validateLibrarySnapshot,createPortableComponentTransfer,materializePortableComponentTransfer,createComponentCheckpoint,validateComponentCheckpoint,compareComponentCheckpoint} from '../../public/editor-v2/core/component-instances.js?v=20261205-public-parity-v1';
 import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261205-public-parity-v1';
+import {emptyComponentFamilyRegistry,isValidComponentFamilyRegistry,componentFamilyMemberIds} from '../../public/editor-v2/core/component-families.js';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 const ownerId='component-library-owner',siteId='component-library-site',pageId='component-library-page';
@@ -35,6 +36,7 @@ test('persistent component library multi-entry management, search, import/export
  let draft=structuredClone(model.document),published=structuredClone(draft),pageRevision=1;
  const entries=new Map(),apiReads=[],libraryWrites=[],pageWrites=[];
  let componentFavoriteRefs=[],componentRecentRefs=[],favoriteRevision=0,recentRevision=0;const shortcutWrites=[];
+ let familyRegistry=emptyComponentFamilyRegistry();const familyWrites=[];
  let revisionConflict=false,restoreConflict=false,historyEnabled=false,batchCheckpointMode=null,usageTarget=null,usageVersionOverride=null;
  const historyRows=new Map();
  const remember=(entry,captureKind)=>{const rows=historyRows.get(entry.id)||[];rows.unshift({...structuredClone(entry),captureKind,recordedAt:entry.updatedAt});historyRows.set(entry.id,rows)};
@@ -54,6 +56,7 @@ test('persistent component library multi-entry management, search, import/export
    if(req.method==='GET'){
     const requestId=url.searchParams.get('id'),archived=url.searchParams.get('archived')==='1';apiReads.push({owner:url.searchParams.get('expectedOwnerId'),site:url.searchParams.get('expectedSiteId'),id:requestId,archived});
     if(url.searchParams.get('expectedOwnerId')!==ownerId||url.searchParams.get('expectedSiteId')!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
+    if(url.searchParams.get('families')==='1')return ok({siteId,registry:familyRegistry});
     if(requestId){const entry=entries.get(requestId);if(!entry||Boolean(entry.archivedAt)!==archived)return fail('COMPONENT_NOT_FOUND',404);
      if(url.searchParams.get('usage')==='1'){
       if(Number(url.searchParams.get('expectedRevision'))!==entry.revision)return fail('COMPONENT_REVISION_CONFLICT',409);
@@ -75,8 +78,15 @@ test('persistent component library multi-entry management, search, import/export
      return ok(historyEnabled?{...entry,historyAvailable:true}:entry)}
     return ok({items:[...entries.values()].filter(e=>Boolean(e.archivedAt)===archived).map(({snapshot,...meta})=>meta)});
    }
-   const body=await readJson(req);libraryWrites.push(body);
+   const body=await readJson(req);
    if(body.expectedOwnerId!==ownerId||body.expectedSiteId!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
+   if(body.action==='family-registry-save'){
+    if(body.expectedRevision!==familyRegistry.revision)return fail('COMPONENT_FAMILIES_CONFLICT',409);
+    const candidate={version:1,revision:body.expectedRevision+1,families:body.families};if(!isValidComponentFamilyRegistry(candidate))return fail('INVALID_COMPONENT_FAMILIES',400);
+    if(componentFamilyMemberIds(candidate).some(id=>!entries.has(id)||entries.get(id).archivedAt!==null))return fail('COMPONENT_FAMILY_MEMBER_UNAVAILABLE',409);
+    familyRegistry=structuredClone(candidate);familyWrites.push(body);return ok({siteId,registry:familyRegistry});
+   }
+   libraryWrites.push(body);
    if(body.action==='create'){
     const snapshot=validateLibrarySnapshot(body.snapshot,siteId),id=crypto.randomUUID(),entry={id,name:snapshot.name,revision:1,updatedAt:'2026-12-02T18:00:00Z',archivedAt:null,snapshot};entries.set(id,entry);return ok(entry);
    }
@@ -173,6 +183,21 @@ test('persistent component library multi-entry management, search, import/export
  assert.deepEqual(libraryWrites.at(-1),{action:'create',expectedOwnerId:ownerId,expectedSiteId:siteId,snapshot:{...originalEntry.snapshot,name:'Kampány CTA'}});
  assert.equal(await ui.locator(`[data-library-entry-id="${alternative}"]`).getAttribute('aria-pressed'),'true');
  assert.equal(pageWrites.length,0);
+ const families=ui.locator('#componentFamilyLibrary'),familyAction=kind=>families.locator('[data-family-action="'+kind+'"]');
+ const openFamilies=async()=>{if(!await families.evaluate(el=>el.open))await families.locator(':scope > summary').click();await families.locator('#componentFamilyStatus').filter({hasText:/katalógusverzió|Családkatalógus mentve/}).waitFor()};
+ const familySaved=async rev=>{await families.locator('#componentFamilyStatus').filter({hasText:'Családkatalógus mentve · '+rev+'. verzió'}).waitFor()};
+ const beforeFamilyWrites=libraryWrites.length;
+ await openFamilies();await families.locator('#componentFamilyName').fill('CTA változatok');await families.locator('#componentFamilyNewAxis').fill('Méret');await families.locator('#componentFamilyNewValues').fill('Kicsi, Nagy');await familyAction('create').click();await familySaved(1);
+ await families.locator('#componentFamilyAddAxisName').fill('Téma');await families.locator('#componentFamilyAddAxisValues').fill('Világos, Sötét');await familyAction('add-axis').click();await familySaved(2);
+ const family=familyRegistry.families[0],memberSelect=families.locator('#componentFamilyMemberSelect');
+ for(const [member,coord,rev] of [[master,0,3],[alternative,1,4]]){await memberSelect.selectOption(member);for(const [i,axis] of family.axes.entries())await families.locator('#componentFamilyCoordinate-'+i).selectOption(axis.values[coord].id);await familyAction('set-member').click();await familySaved(rev)}
+ assert.deepEqual(familyRegistry.families[0].members.map(m=>m.componentId),[master,alternative]);assert.equal(libraryWrites.length,beforeFamilyWrites);assert.equal(pageWrites.length,0);
+ await familyAction('filter').click();assert.equal(await entryList.count(),2);assert.equal(await entryList.filter({hasText:'Támogató blokk'}).count(),0);await familyAction('filter').click();assert.equal(await entryList.count(),3);
+ await memberSelect.selectOption(alternative);for(const [i,axis] of family.axes.entries())await families.locator('#componentFamilyCoordinate-'+i).selectOption(axis.values[0].id);await familyAction('set-member').click();await families.locator('#componentFamilyError').filter({hasText:/duplikált/}).waitFor();assert.equal(familyWrites.length,4);
+ familyRegistry={...familyRegistry,revision:5};await families.locator('#componentFamilyRename').fill('Nem menthető');await familyAction('rename').click();await families.locator('#componentFamilyError').filter({hasText:/közben változott/}).waitFor();assert.equal(familyRegistry.families[0].name,'CTA változatok');assert.equal(familyWrites.length,4);await familyAction('reload').click();await families.locator('#componentFamilyStatus').filter({hasText:'5. katalógusverzió'}).waitFor();
+ await editor.setViewportSize({width:390,height:844});if(!await ui.isVisible()){await editor.locator('#editorMenu').click();await palette()}await openFamilies();const familySelect=families.locator('#componentFamilySelect');await familySelect.waitFor({state:'visible'});const familyBox=await familySelect.boundingBox();assert.ok(familyBox&&familyBox.height>=44&&familyBox.x>=0&&familyBox.x+familyBox.width<=391);await editor.setViewportSize({width:1366,height:900});await palette();await openFamilies();
+ await families.locator('[data-family-member-id="'+alternative+'"]').locator('[data-family-action="open-member"]').click();await detail.getByRole('heading',{name:'Kampány CTA',exact:true}).waitFor();
+
  await action('insert-linked').click();const variantPinnedId=await selectedId();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
  assert.match(await instance.innerText(),/Rögzített 1\. verzió/);
  await layer(rootId);await palette();await choose(master);const recentWrite=editor.waitForResponse(r=>r.request().method()==='PUT'&&r.url().includes('/api/admin/editor/preferences')&&r.request().postDataJSON()?.componentRecentRefs?.[0]?.componentId===master);await action('insert-copy').click();assert.equal((await recentWrite).status(),200);const copyId=await selectedId();assert.equal(await node(copyId).count(),1);assert.match(await node(copyId).innerText(),/Első tartalom/);
@@ -194,7 +219,7 @@ test('persistent component library multi-entry management, search, import/export
  // A different stored snapshot is not the next revision of the current
  // component. The selected alternative pin can deliberately switch to it.
  const switchWritesBefore=libraryWrites.length,masterBeforeSwitch=structuredClone(entries.get(master)),alternativeBeforeSwitch=structuredClone(entries.get(alternative));
- await layer(variantPinnedId);await palette();await choose(master);
+ await layer(variantPinnedId);await palette();await openFamilies();await families.locator('[data-family-member-id="'+master+'"]').locator('[data-family-action="open-member"]').click();await detail.getByRole('heading',{name:'Közösségi CTA',exact:true}).waitFor();
  assert.equal(await action('update').isDisabled(),true);assert.equal(await action('switch-alternative').isDisabled(),true,'comparison required before switching');
  await action('compare-alternative').click();assert.match(await instance.innerText(),/másik komponens: Közösségi CTA \(2\. verzió\)/);assert.match(await instance.innerText(),/Tartalom: módosult/);
  assert.equal(await action('switch-alternative').isEnabled(),true);
@@ -660,4 +685,33 @@ test('portable component downloads and independent import use the real editor, e
  assert.equal(pageWrites.length,1);assert.equal(pageWrites[0].publish,false);assert.equal(draft.pages[pageId].nodes[instanceId].component.libraryId,importedPortable.id);assert.equal(published.pages[pageId].nodes[instanceId],undefined);
  await viewer.reload();assert.equal(await viewer.locator(`.visual-editor-node[data-node-id="${instanceId}"]`).count(),0);
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');await viewer.reload();await viewer.locator(`.visual-editor-node[data-node-id="${instanceId}"]`).waitFor();assert.deepEqual(errors,[]);
+});
+
+test('site family catalogue drops late owner/site responses, filters only confirmed current scope and clears revoked data',async t=>{
+ const fixture=await launch(t,async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');if(url.pathname==='/family-fixture'){
+   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><div id="host"></div><script type="module">
+    import {createComponentFamilyLibrary} from '/editor-v2/ui/component-family-library.js';
+    window.ctx={active:true,archiveView:false,scope:{ownerId:'owner-A',siteId:'site-A'},items:[],listAvailable:true};
+    window.calls=[];window.errors=[];window.filters=0;
+    window.family=createComponentFamilyLibrary({getContext:()=>window.ctx,fetcher:(url,opts)=>new Promise(resolve=>calls.push({url,opts,resolve})),onSelectComponent:()=>{},onFilterChange:()=>filters++,onAuthError:e=>{errors.push(e.status);ctx.active=false;family.refresh()}});
+    document.querySelector('#host').append(family.element);family.refresh();
+    window.respond=(index,data,status=200)=>calls[index].resolve(new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}));
+   </script>`);
+  }return staticFile(url.pathname,res);
+ });
+ const tab=await fixture.browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await tab.goto(fixture.base+'/family-fixture');
+ const panel=tab.locator('#componentFamilyLibrary'),uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const registry=(name,id)=>({version:1,revision:1,families:[{id:uid(id),name,axes:[{id:uid(id+1),label:'Méret',values:[{id:uid(id+2),label:'Kicsi'},{id:uid(id+3),label:'Nagy'}]}],members:[]}]});
+ await panel.locator(':scope > summary').click();await tab.waitForFunction(()=>window.calls?.length===1);
+ await tab.evaluate(()=>{ctx.scope={ownerId:'owner-B',siteId:'site-B'};family.refresh()});await tab.waitForFunction(()=>window.calls.length===2);
+ await tab.evaluate(data=>respond(1,{ok:true,data:{siteId:'site-B',registry:data}}),registry('B webhely családja',10));await panel.getByRole('heading',{name:'Család: B webhely családja'}).waitFor();
+ await tab.evaluate(data=>respond(0,{ok:true,data:{siteId:'site-A',registry:data}}),registry('A titkos családja',20));
+ assert.ok(!(await panel.innerText()).includes('A titkos családja'));assert.equal(await tab.evaluate(()=>calls[0].opts.signal.aborted),true);
+ await panel.locator('[data-family-action="filter"]').click();assert.equal(await tab.evaluate(()=>family.filteredFamily()?.name),'B webhely családja');
+ await panel.locator('[data-family-action="reload"]').click();await tab.waitForFunction(()=>calls.length===3);
+ await tab.evaluate(()=>respond(2,{ok:false,error:{code:'COMPONENT_OWNER_CHANGED'}},409));
+ await tab.waitForFunction(()=>errors.length===1);assert.equal(await panel.isVisible(),false);assert.equal(await tab.evaluate(()=>family.filteredFamily()),null);assert.ok(!(await panel.textContent()).includes('B webhely családja'));
+ assert.deepEqual(await tab.evaluate(()=>calls.map(r=>new URL(r.url,location.origin).searchParams.toString())),['families=1&expectedOwnerId=owner-A&expectedSiteId=site-A','families=1&expectedOwnerId=owner-B&expectedSiteId=site-B','families=1&expectedOwnerId=owner-B&expectedSiteId=site-B']);
+ assert.ok(await tab.evaluate(()=>calls.every(r=>!r.opts.method)));
 });

@@ -1,5 +1,6 @@
 import {AUTHORED_BREAKPOINTS_READY,authoredBreakpointReadReady} from '../../core/authored-breakpoint-security.ts';
 import { error, ok } from "../../core/response";
+import {readComponentFamilies,saveComponentFamilies} from "../../core/component-families";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { collectPublicationAssetIds, hasAbsoluteMediaLibraryUrl, validatePublicationAssets } from "../../core/editor-publication";
@@ -359,10 +360,11 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     if (request.method === "GET") {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
       const queryKeys = [...url.searchParams.keys()];
-      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history", "sourceRevision", "expectedRevision", "usage", "usageAfter", "usageAfterRevision", "portable"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
+      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history", "sourceRevision", "expectedRevision", "usage", "usageAfter", "usageAfterRevision", "portable", "families"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
       if (!await componentSchemaReady(env)) return unavailable();
+      if(url.searchParams.has("families")){if(url.searchParams.get("families")!=="1"||queryKeys.some(key=>!["families","expectedOwnerId","expectedSiteId"].includes(key)))return error("INVALID_COMPONENT_QUERY",400);return await readComponentFamilies(env,siteId,fence);}
       const archiveQuery = url.searchParams.get("archived");
       if (archiveQuery !== null && archiveQuery !== "1") return error("INVALID_COMPONENT_QUERY", 400);
       const archived = archiveQuery === "1";
@@ -469,6 +471,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     if (!await componentSchemaReady(env)) return unavailable();
     const context = ["action", "expectedOwnerId", "expectedSiteId"];
     const action = body.action;
+    if(action==="family-registry-save"){if(!hasOnlyKeys(body,[...context,"expectedRevision","families"]))return error("INVALID_COMPONENT_ACTION",400);return await saveComponentFamilies(env,siteId,grant.user.id,fence,body.expectedRevision,body.families);}
     const historyState=await componentHistoryState(env);
     const historyEnabled=historyState==='ready',historyGuard=historyWriteGuard(historyState);
     if(historyState==='invalid'&&action!=='checkpoint-preview')return historyUnavailable();

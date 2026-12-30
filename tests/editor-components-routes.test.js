@@ -27,7 +27,7 @@ const snapshot = (siteId="site-a", {name="Reusable creator block",type="text",pr
 };
 const rootNode = value=>value.clipboard.nodes[value.clipboard.rootIds[0]];
 
-async function fixture(t,{stage="ready",historyStage="disabled"}={}) {
+async function fixture(t,{stage="ready",historyStage="disabled",familyStage=false}={}) {
   const db=new DatabaseSync(":memory:");t.after(()=>db.close());
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL,name TEXT NOT NULL);
@@ -47,6 +47,13 @@ async function fixture(t,{stage="ready",historyStage="disabled"}={}) {
     INSERT INTO forms VALUES('${formA}','site-a','draft'),('${formB}','site-b','published'),('${formArchived}','site-a','archived');
     INSERT INTO site_domains VALUES('a.creator.test','site-a','verified','2026-01-01'),('b.creator.test','site-b','verified','2026-01-01');`);
   db.exec(memberships);
+  if(familyStage){
+    const ddl=readFileSync(new URL('../scripts/pending/0027_site_scoped_settings.sql',import.meta.url),'utf8').match(/CREATE TABLE site_scoped_settings \([\s\S]*?\n\);/)[0];db.exec(ddl);
+    const insert=db.prepare("INSERT INTO site_scoped_settings(site_id,key,value_json) VALUES(?,'site',?)");
+    insert.run('site-a',JSON.stringify({siteName:'A',tagline:'Original',presentation:{revision:7,opaque:'keep'},adminName:'Admin A',adminBrandRevision:4}));
+    insert.run('site-b',JSON.stringify({siteName:'B',tagline:'Peer'}));
+  }
+
   db.exec(`INSERT INTO site_memberships(site_id,user_id,role) VALUES('site-a','alice','editor'),('site-b','alice','viewer'),('site-b','bob','editor'),('site-a','both','editor'),('site-b','both','editor'),('site-archived','both','admin'),('site-a','inactive','admin');`);
   for(const id of ["alice","bob","both","no-grant","inactive"])db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(await hashSessionToken(id),id,"2999-01-01T00:00:00.000Z");
   if(stage==="partial")db.exec("ALTER TABLE editor_components ADD COLUMN site_id TEXT REFERENCES sites(id) ON DELETE RESTRICT");
@@ -66,7 +73,7 @@ async function fixture(t,{stage="ready",historyStage="disabled"}={}) {
       db.exec("BEGIN");try{const results=statements.map(statement=>statement._run());db.exec("COMMIT");return results;}catch(error){db.exec("ROLLBACK");throw error;}
     }
   };
-  const env={DB:binding,SITE_MEMBERSHIP_ENFORCEMENT:"disabled"}; // this registry never falls back to global legacy roles
+  const env={DB:binding,SITE_MEMBERSHIP_ENFORCEMENT:"disabled",SITE_SCOPED_SETTINGS_ENABLED:familyStage?"enabled":"disabled"}; // this registry never falls back to global legacy roles
   const request = async ({siteId="site-a",user="alice",body,query={},headers={},method=body===undefined?"GET":"POST",rawBody,origin=new URL(base).origin,token=user}={}) => {
     const context={expectedOwnerId:user,expectedSiteId:siteId};
     const url=new URL("/api/admin/editor-components",origin);if(method==="GET"||Object.keys(query).length)for(const[k,v]of Object.entries({...method==="GET"?context:{},...query}))if(v!==null)url.searchParams.append(k,String(v));
@@ -904,4 +911,57 @@ test("component creation and portable import acknowledge a verified insert when 
 
 test('local explicitly enabled authored scope V2 component store, checkpoint and site isolation',async t=>{
  const mode=process.env.YOUFREELY_LOCAL_AUTHORED_FIXTURE;if(!['1','freeze'].includes(mode))return t.skip('isolated fixture only, production remains OFF');const {AUTHORED_BREAKPOINTS_READY,AUTHORED_BREAKPOINTS_READ_READY}=await import('../src/core/authored-breakpoint-security.ts');assert.equal(AUTHORED_BREAKPOINTS_READY,mode==='1');assert.equal(AUTHORED_BREAKPOINTS_READ_READY,true);const {authoredBreakpointId,DEFAULT_AUTHORED_BREAKPOINTS}=await import('../public/editor-v2/core/authored-breakpoint-registry.js');const {request,db}=await fixture(t,{historyStage:'marked'}),custom=authoredBreakpointId('81000000-0000-4000-8000-000000000001'),page=createPage({id:'scope-component',name:'Page'});page.settings.authoredBreakpoints={version:1,scopes:[...DEFAULT_AUTHORED_BREAKPOINTS.scopes.map(item=>({...item})),{id:custom,label:'Small',maxWidth:480}]};const node=createNode('heading',{id:'head-one',parentId:page.rootId,props:{text:'Master',level:2},responsive:{desktop:{},tablet:{},mobile:{},[custom]:{color:'#abcdef'}}});page.nodes[node.id]=node;page.nodes[page.rootId].children=[node.id];const document=createDocument(page);document.siteId='site-a';const snap=captureEditorBlock(document,node.id);if(mode==='freeze'){db.exec(readFileSync(new URL('../scripts/pending/0143_editor_component_authored_breakpoint_history.sql',import.meta.url),'utf8'));db.prepare("INSERT INTO d1_migrations(name) VALUES('0143_editor_component_authored_breakpoint_history.sql')").run();const id='81100000-0000-4000-8000-000000000001';db.prepare("INSERT INTO editor_components(id,name,component_json,created_by,site_id,revision,updated_at,archived_at) VALUES(?,?,?,'alice','site-a',1,?,NULL)").run(id,snap.name,JSON.stringify(validateStoredLibrarySnapshot(snap,'site-a',true)),'2026-12-29T12:00:00Z');const before=db.prepare("SELECT component_json,revision,archived_at FROM editor_components WHERE id=?").get(id);assert.equal((await data(await request({query:{id}}))).snapshot.version,2);await rejects(await request({body:{action:'create',snapshot:snap}}),400,'INVALID_COMPONENT_SNAPSHOT');await rejects(await request({body:{action:'update',id,expectedRevision:1,snapshot:snapshot()}}),503,'COMPONENT_HISTORY_UNAVAILABLE');await rejects(await request({body:{action:'archive',id,expectedRevision:1}}),503,'COMPONENT_HISTORY_UNAVAILABLE');await rejects(await request({siteId:'site-b',user:'bob',query:{id}}),404,'COMPONENT_NOT_FOUND');assert.deepEqual(db.prepare("SELECT component_json,revision,archived_at FROM editor_components WHERE id=?").get(id),before);assert.equal(db.prepare("SELECT COUNT(*) n FROM editor_component_revisions WHERE component_id=?").get(id).n,1);return;}await rejects(await request({body:{action:'create',snapshot:snap}}),503,'COMPONENT_HISTORY_UNAVAILABLE');assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id='site-a'").get().n,0);db.exec(readFileSync(new URL('../scripts/pending/0143_editor_component_authored_breakpoint_history.sql',import.meta.url),'utf8'));db.prepare("INSERT INTO d1_migrations(name) VALUES('0143_editor_component_authored_breakpoint_history.sql')").run();const created=await data(await request({body:{action:'create',snapshot:snap}}));assert.equal(created.snapshot.version,2);assert.equal(rootNode(created.snapshot).responsive[custom].color,'#abcdef');assert.equal(created.snapshot.clipboard.pageId,'library-snapshot');await rejects(await request({siteId:'site-b',user:'bob',query:{id:created.id}}),404,'COMPONENT_NOT_FOUND');const checkpoint=(await data(await request({query:{id:created.id,checkpoint:1}}))).checkpoint;assert.equal(checkpoint.version,2);assert.deepEqual(checkpoint.snapshot,created.snapshot);const renamed=await data(await request({body:{action:'rename',id:created.id,expectedRevision:1,name:'Renamed V2'}}));assert.equal(renamed.revision,2);assert.equal(rootNode(renamed.snapshot).responsive[custom].color,'#abcdef');assert.equal((await data(await request({query:{id:created.id}}))).snapshot.version,2);
+});
+
+test('site family catalogue is shared within one site, private across sites and CAS-fenced without snapshot or settings overwrites',async t=>{
+ const {request,db,env,binding}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const read=async opts=>{const response=await request({...opts,query:{families:1,...opts?.query}});assert.equal(response.status,200,await response.clone().text());assert.equal(response.headers.get('Cache-Control'),'private, no-store');return (await response.json()).data.registry};
+ const save=(families,expectedRevision=0,opts={})=>request({...opts,body:{action:'family-registry-save',families,expectedRevision,...opts.body}});
+ const uuid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const first=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Small'})}})),second=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Large'})}})),foreign=await data(await request({siteId:'site-b',user:'bob',body:{action:'create',snapshot:snapshot('site-b',{name:'Foreign'})}}));
+ const axes=[{id:uuid(2),label:'Méret',values:[{id:uuid(3),label:'Kicsi'},{id:uuid(4),label:'Nagy'}]}];
+ const member=(componentId,valueId)=>({componentId,coordinates:[{axisId:axes[0].id,valueId}]});
+ const family={id:uuid(1),name:'CTA',axes,members:[member(first.id,uuid(3)),member(second.id,uuid(4))]};
+ const originalRows=db.prepare('SELECT id,component_json,revision FROM editor_components ORDER BY id').all(),originalHistory=db.prepare('SELECT count(*) n FROM editor_component_revisions').get().n;
+ assert.deepEqual(await read(),{version:1,revision:0,families:[]});
+ assert.deepEqual(await read({siteId:'site-b',user:'bob'}),{version:1,revision:0,families:[]});
+ await rejects(await request({siteId:'site-a',user:'bob',query:{families:1}}),403,'SITE_ACCESS_DENIED');
+ await rejects(await request({query:{families:1,id:first.id}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await save([{...family,members:[member(foreign.id,uuid(3))]}]),409,'COMPONENT_FAMILY_MEMBER_UNAVAILABLE');
+ await rejects(await save([{...family,members:[member(first.id,uuid(3)),member(second.id,uuid(3))]}]),400,'INVALID_COMPONENT_FAMILIES');
+ const saved=await save([family]);assert.equal(saved.status,200,await saved.clone().text());assert.deepEqual((await saved.json()).data.registry,{version:1,revision:1,families:[family]});
+ assert.deepEqual(await read({user:'both'}),{version:1,revision:1,families:[family]});
+ assert.deepEqual(await read({siteId:'site-b',user:'both'}),{version:1,revision:0,families:[]});
+ await rejects(await save([],0),409,'COMPONENT_FAMILIES_CONFLICT');
+ const settings=JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-a'").get().value_json);
+ assert.deepEqual(settings.presentation,{revision:7,opaque:'keep'});assert.equal(settings.siteName,'A');assert.equal(settings.adminName,'Admin A');assert.deepEqual(settings.editorComponentFamilies,{version:1,revision:1,families:[family]});
+ const {scopedSettingsUpsert}=await import('../src/core/site-scoped-settings.ts');await scopedSettingsUpsert(env,'site-a',{siteName:'New A',tagline:'Retained'}).run();
+ assert.deepEqual(await read(),{version:1,revision:1,families:[family]});assert.equal(JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-a'").get().value_json).siteName,'New A');
+ const {publicSiteSettingsRoute}=await import('../src/routes/public/site-settings.ts');const publicSettings=await publicSiteSettingsRoute(env,'site-a','A');assert.equal(publicSettings.status,200);assert.deepEqual(await publicSettings.json(),{siteName:'New A',tagline:'Retained'});
+ assert.deepEqual(db.prepare('SELECT id,component_json,revision FROM editor_components ORDER BY id').all(),originalRows);assert.equal(db.prepare('SELECT count(*) n FROM editor_component_revisions').get().n,originalHistory);
+ const audit=db.prepare("SELECT count(*) n FROM audit_log WHERE action='editor-component.families.save'").get().n;assert.equal(audit,1);
+ // Membership revoked at the actual SQL write boundary, not just preflight.
+ binding.beforeBatch=()=>db.prepare("DELETE FROM site_memberships WHERE site_id='site-a' AND user_id='alice'").run();
+ await rejects(await save([],1),403,'SITE_ACCESS_DENIED');assert.deepEqual(await read({user:'both'}),{version:1,revision:1,families:[family]});
+ // A concurrent archive makes the new manifest inadmissible inside SQL.
+ binding.beforeBatch=()=>db.prepare("UPDATE editor_components SET archived_at=CURRENT_TIMESTAMP,revision=revision+1 WHERE id=?").run(second.id);
+ await rejects(await save([family],1,{user:'both'}),409,'COMPONENT_FAMILY_MEMBER_UNAVAILABLE');
+ assert.deepEqual(await read({user:'both'}),{version:1,revision:1,families:[family]});
+ // Existing archived tuple may remain inert while another label changes;
+ // attaching it to a new tuple/family is still explicitly rejected.
+ const changedTuple={...family,members:[family.members[0],member(second.id,uuid(3))]}; // duplicate is independently invalid
+ await rejects(await save([changedTuple],1,{user:'both'}),400,'INVALID_COMPONENT_FAMILIES');
+ const reassigned={...family,members:[member(second.id,uuid(3))]};await rejects(await save([reassigned],1,{user:'both'}),409,'COMPONENT_FAMILY_MEMBER_UNAVAILABLE');
+ const renamed={...family,name:'CTA retained archived'};assert.equal((await save([renamed],1,{user:'both'})).status,200);
+ const cleaned={...renamed,members:[renamed.members[0]]};assert.equal((await save([cleaned],2,{user:'both'})).status,200);
+ assert.equal(db.prepare("SELECT count(*) n FROM audit_log WHERE action='editor-component.families.save'").get().n,3);
+});
+test('family registry fails closed on malformed stored data and initializes absent site row only with owned active references',async t=>{
+ const {request,db}=await fixture(t,{familyStage:true});
+ db.prepare("UPDATE site_scoped_settings SET value_json=json_set(value_json,'$.editorComponentFamilies',json('null')) WHERE site_id='site-a'").run();
+ await rejects(await request({query:{families:1}}),503,'COMPONENT_FAMILIES_UNAVAILABLE');
+ await rejects(await request({body:{action:'family-registry-save',expectedRevision:0,families:[]}}),503,'COMPONENT_FAMILIES_UNAVAILABLE');
+ db.prepare("DELETE FROM site_scoped_settings WHERE site_id='site-a'").run();
+ const r=await request({body:{action:'family-registry-save',expectedRevision:0,families:[]}});assert.equal(r.status,200,await r.clone().text());
+ assert.deepEqual(JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-a'").get().value_json),{editorComponentFamilies:{version:1,revision:1,families:[]}});
 });

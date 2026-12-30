@@ -1,3 +1,5 @@
+import {createComponentFamilyLibrary} from './component-family-library.js?v=20261230-component-families-v1';
+import {filterComponentFamilyEntries} from '../core/component-families.js?v=20261230-component-families-v1';
 import {orderComponentShortcutEntries} from '../core/component-library-shortcuts.js?v=20261230-component-shortcuts-v1';
 import {compareAuthoredBreakpointRegistries} from '../core/authored-breakpoint-registry.js';
 import {createComponentUsagePanel} from './component-usage.js?v=20261222-res013-font-registry-v2';
@@ -173,6 +175,8 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
  let active=false,disposed=false,scope=null,scopeGeneration=0,loaded=false,listAvailable=false,blockedScopeKey=null,listLoading=false,detailLoading=false,busy=false;
  let listSequence=0,detailSequence=0,listAbort=null,detailAbort=null,mutationAbort=null,fileSequence=0;
  let archiveView=false,items=[],detail=null,selectedId=null,contextTarget='',pendingConfirm=null,compared=null,imported=null;
+ const familyLibrary=createComponentFamilyLibrary({getContext:()=>({scope,active,archiveView,items,listAvailable,busy:busy||listLoading}),fetcher,onSelectComponent:id=>void selectEntry(id),onFilterChange:()=>renderList(),onAuthError:err=>invalidateScopeOnError(err)});
+ element.insertBefore(familyLibrary.element,detailBox);
  let checkpointDraft=null,checkpointCompared=null,checkpointSequence=0;
  let historyData=null,historyCompared=null,batchCompared=null;
  const announce=message=>{status.textContent=message||''};
@@ -213,7 +217,8 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   shortcutStatus.textContent=enabled?(shortcuts.status||'A kedvencek a fiókodhoz tartoznak; a legutóbbiak csak tényleges beszúrás vagy példányváltás/frissítés után jelennek meg.'):'';
   const favorites=enabled?shortcuts.favorites||[]:[],recents=enabled?shortcuts.recents||[]:[];
   list.replaceChildren();
-  const filtered=orderComponentShortcutEntries(filterComponentLibraryEntries(items,search.value),enabled?shortcutMode.value:'all',favorites,recents);
+  familyLibrary.refresh();
+  const filtered=orderComponentShortcutEntries(filterComponentFamilyEntries(filterComponentLibraryEntries(items,search.value),archiveView?null:familyLibrary.filteredFamily()),enabled?shortcutMode.value:'all',favorites,recents);
   listLabel.textContent=!scope?'Bejelentkezett fiók és webhely szükséges.':listLoading?'Komponensek betöltése…':!loaded?'A lista nincs betöltve.':items.length===0?(archiveView?'Nincs archivált komponens.':'Még nincs mentett komponens.'):filtered.length===0?'Nincs találat.':`${filtered.length} / ${items.length} komponens`;
   for(const item of filtered){
    const entry=button(item.name);entry.dataset.libraryEntryId=item.id;entry.className='component-library-entry';entry.setAttribute('aria-pressed',String(item.id===selectedId));entry.setAttribute('aria-label',`${item.name}, ${item.revision}. verzió${archiveView?', archivált':''}`);
@@ -344,7 +349,7 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   const next=blockedScopeKey&&candidate?.key===blockedScopeKey?null:candidate;
   if(scope?.key!==next?.key){resetScope(next);contextTarget='';}
   if(contextTarget!==target){contextTarget=target;captureName.value=(context.captureName||context.selection?.name||'').slice(0,160);clearConfirmation();clearComparison();}
-  refreshControls();
+  refreshControls();familyLibrary.refresh();
   if(load&&active&&scope&&!loaded&&!listLoading&&!busy)void loadList();
  }
  async function request(scopeAtStart,{detailId,mutation,signal,archived=archiveView,checkpoint=false,history=false,portable=false,sourceRevision=null,expectedRevision=null}={}){
@@ -800,5 +805,5 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);announce('Komponens JSON-export elkészült; kizárólag azonos webhelyen importálható.');
  });
  renderList();refreshContext({load:false});
- return {element,refreshContext,refreshShortcuts(){if(!disposed)renderList()},show(){if(disposed)return;const wasActive=active;active=true;refreshContext({load:false});if(scope&&!busy&&!listLoading&&(!wasActive||!loaded))void loadList();},hide(){active=false;clearConfirmation();clearComparison();refreshControls();},destroy(){disposed=true;active=false;usagePanel.destroy();resetScope(null);element.remove();}};
+ return {element,refreshContext,refreshShortcuts(){if(!disposed)renderList()},show(){if(disposed)return;const wasActive=active;active=true;refreshContext({load:false});if(scope&&!busy&&!listLoading&&(!wasActive||!loaded))void loadList();},hide(){active=false;clearConfirmation();clearComparison();refreshControls();familyLibrary.refresh();},destroy(){disposed=true;active=false;usagePanel.destroy();familyLibrary.destroy();resetScope(null);element.remove();}};
 }

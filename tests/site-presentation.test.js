@@ -108,17 +108,18 @@ test('site motion policy follows the existing Brand Kit draft, publish and tenan
 
 test('actual scoped one-key storage preserves unrelated site settings, Brand Kit history and cross-site preferences',async t=>{
  const {db,env,admin,live}=await fixture(t);
- db.prepare("INSERT INTO site_scoped_settings VALUES('site-default','site',?,CURRENT_TIMESTAMP)").run(JSON.stringify({siteName:'Original',tagline:'Old',adminName:'Independent admin name',other:{kept:true}}));
+ const familyManifest={version:1,revision:2,families:[]};
+ db.prepare("INSERT INTO site_scoped_settings VALUES('site-default','site',?,CURRENT_TIMESTAMP)").run(JSON.stringify({siteName:'Original',tagline:'Old',adminName:'Independent admin name',other:{kept:true},editorComponentFamilies:familyManifest}));
  const tokens=defaultTokens();tokens.motion.policy='subtle';tokens.colors.primary='#112233';
  assert.equal((await admin({expectedRevision:0,tokens,publish:false})).status,200);
  assert.equal((await(await live()).json()).data.tokens.motion.policy,'system');
  assert.equal((await admin({expectedRevision:1,tokens,publish:true})).status,200);
  assert.equal((await(await live()).json()).data.tokens.motion.policy,'subtle');
  const before=JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-default' AND key='site'").get().value_json);
- assert.equal(before.siteName,'Original');assert.deepEqual(before.other,{kept:true});assert.equal(before.adminName,'Independent admin name');
+ assert.equal(before.siteName,'Original');assert.deepEqual(before.other,{kept:true});assert.deepEqual(before.editorComponentFamilies,familyManifest);assert.equal(before.adminName,'Independent admin name');
  await scopedSettingsUpsert(env,'site-default',{siteName:'Renamed',tagline:'New'}).run();
  const after=JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-default' AND key='site'").get().value_json);
- assert.equal(after.siteName,'Renamed');assert.equal(after.tagline,'New');assert.equal(after.adminName,before.adminName);assert.deepEqual(after.other,before.other);assert.deepEqual(after.presentation,before.presentation);
+ assert.equal(after.siteName,'Renamed');assert.equal(after.tagline,'New');assert.equal(after.adminName,before.adminName);assert.deepEqual(after.other,before.other);assert.deepEqual(after.presentation,before.presentation);assert.deepEqual(after.editorComponentFamilies,familyManifest);
  assert.equal((await(await live()).json()).data.tokens.colors.primary,'#112233');assert.equal((await(await live(false,'','other')).json()).data.tokens.motion.policy,'system');
  assert.equal(db.prepare("SELECT count(*) n FROM site_scoped_settings WHERE site_id='site-default'").get().n,1);
 });

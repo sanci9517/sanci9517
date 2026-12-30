@@ -99,3 +99,25 @@ test('private component shortcuts resolve only the verified current site and pre
  const list=[{id,name:'Zéta'},{id:id2,name:'Árnyék'}];assert.deepEqual(orderComponentShortcutEntries(list,'favorites',componentShortcutIds([b,c],'site-default')),[list[1]]);assert.deepEqual(orderComponentShortcutEntries(list,'recent',[],[id2,'81000000-0000-4000-8000-000000000003',id]),[list[1],list[0]]);
  assert.deepEqual(orderComponentShortcutEntries(list,'name'),[list[1],list[0]]);assert.deepEqual(list.map(i=>i.id),[id,id2]);
 });
+
+test('site family registry is strict, stable, bounded and keeps independent component snapshots unchanged',async()=>{
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry,isValidComponentFamilyRegistry,findComponentFamily,filterComponentFamilyEntries,componentFamilyMemberLabel}=await import('../core/component-families.js');
+ const token=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');let counter=100;const opts={makeId:()=>token(counter++)};const edit=(r,a)=>editComponentFamilyRegistry(r,a,opts).registry;
+ const initial=emptyComponentFamilyRegistry();let r=edit(initial,{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy']});const f=r.families[0];
+ r=edit(r,{type:'add-axis',familyId:f.id,axisLabel:'Téma',values:['Világos','Sötét']});const axes=r.families[0].axes;
+ const coords=(i,j)=>axes.map((a,k)=>({axisId:a.id,valueId:a.values[k===0?i:j].id}));
+ r=edit(r,{type:'set-member',familyId:f.id,componentId:token(1),coordinates:coords(0,0)});
+ r=edit(r,{type:'set-member',familyId:f.id,componentId:token(2),coordinates:coords(1,1)});
+ assert.equal(r.revision,4);assert.deepEqual(initial,emptyComponentFamilyRegistry());assert.equal(isValidComponentFamilyRegistry(r),true);
+ assert.equal(findComponentFamily(r,token(2)).id,f.id);assert.equal(componentFamilyMemberLabel(r.families[0],r.families[0].members[0]),'Méret: Kicsi · Téma: Világos');
+ assert.deepEqual(filterComponentFamilyEntries([{id:token(2)},{id:token(3)}],r.families[0]),[{id:token(2)}]);
+ assert.throws(()=>edit(r,{type:'set-member',familyId:f.id,componentId:token(3),coordinates:coords(0,0)}));
+ assert.throws(()=>edit(r,{type:'add-axis',familyId:f.id,axisLabel:'Másik',values:['A','B']}));
+ assert.throws(()=>edit(r,{type:'remove-value',familyId:f.id,axisId:axes[0].id,valueId:axes[0].values[0].id}));
+ assert.throws(()=>edit(r,{type:'create',name:'cta',axisLabel:'Másik',values:['A','B']}));
+ let duplicate=structuredClone(r);duplicate.families[0].members[0].coordinates.reverse();assert.equal(isValidComponentFamilyRegistry(duplicate),false);
+ duplicate=structuredClone(r);duplicate.families[0].members[0].snapshot={private:'x'};assert.equal(isValidComponentFamilyRegistry(duplicate),false);
+ duplicate=structuredClone(r);duplicate.families[0].members[1].coordinates=duplicate.families[0].members[0].coordinates;assert.equal(isValidComponentFamilyRegistry(duplicate),false);
+ r=edit(r,{type:'rename-value',familyId:f.id,axisId:axes[0].id,valueId:axes[0].values[0].id,label:'Compact'});assert.match(componentFamilyMemberLabel(r.families[0],r.families[0].members[0]),/Compact/);
+ r=edit(r,{type:'remove-member',familyId:f.id,componentId:token(1)});assert.equal(findComponentFamily(r,token(1)),null);r=edit(r,{type:'delete',familyId:f.id});assert.deepEqual(r.families,[]);
+});

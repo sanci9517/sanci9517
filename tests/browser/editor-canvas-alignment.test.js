@@ -158,5 +158,13 @@ test('EDT-010 grid, smart guides, snapping, resize, preferences, undo/save and v
   assert.equal(await editor.locator('#canvasAlignmentMenu').isVisible(),true,'alignment settings remain available in the mobile canvas toolbar');
   await editor.locator('#canvasGridToggle').focus();await editor.keyboard.press('Space');
   assert.equal(await editor.locator('#canvasGridToggle').getAttribute('aria-pressed'),'true','the compact toolbar controls remain keyboard operable');
-  assert.equal(writes.length,1,'tool changes in the narrow viewport also do not save or publish');assert.deepEqual(errors,[]);
+  await editor.locator('#canvasAlignmentMenu').click();
+  await editor.setViewportSize({width:200,height:900});
+  await editor.locator(`.node[data-node-id="${moving.id}"]`).evaluate(el=>el.click());
+  assert.equal(await editor.locator('#fitSelection').isVisible(),false,'extreme-width duplicate toolbar action is hidden');
+  await editor.locator('.more-actions > summary').click();
+  const compactFit=editor.locator('#fitSelectionMenu');await compactFit.scrollIntoViewIfNeeded();
+  assert.ok(await compactFit.isVisible());assert.ok(await compactFit.isEnabled());
+  await compactFit.click();assert.equal(await editor.locator(`.node[data-node-id="${moving.id}"]`).evaluate(el=>el.classList.contains('selected')),true);
+  assert.equal(writes.length,1,'tool changes and overflow fit in the narrow viewport do not save or publish');assert.deepEqual(errors,[]);
 });

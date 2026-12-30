@@ -1155,6 +1155,16 @@ add_editor_scope(['EDT-015','EDT-038','EDT-041'],
     ['public/editor-v2/app.js','public/editor-v2/ui/component-library.js','public/editor-v2/component-library.css','public/editor-v2/core/component-library-shortcuts.js','public/editor-v2/core/component-library-shortcuts.d.ts','src/routes/admin/editor-preferences.ts'],
     ['public/editor-v2/tests/component-library-ui.test.js','tests/editor-preferences-route.test.js','tests/browser/editor-component-library.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
 
+# D-06: shared site variant-family catalogue, fenced CAS and explicit clean switch.
+add_editor_scope(['EDT-015','EDT-038','EDT-041'],
+    ['public/editor-v2/app.js','public/editor-v2/ui/component-library.js','public/editor-v2/ui/component-family-library.js','public/editor-v2/component-library.css','public/editor-v2/core/component-families.js','public/editor-v2/core/component-families.d.ts','src/core/component-families.ts','src/routes/admin/editor-components.ts'],
+    ['public/editor-v2/tests/component-library-ui.test.js','tests/editor-components-routes.test.js','tests/site-presentation.test.js','tests/browser/editor-component-library.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
+
+# D-06: concurrently released viewport-only fit selection, retained on rebase.
+add_editor_scope(['EDT-006','EDT-007'],
+    ['public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/core/canvas-fit-selection.js','public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/action-help.js','public/editor-v2/ui/action-icons.js','public/editor-v2/ui/command-palette.js','public/editor-v2/ui/shell.js'],
+    ['public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-alignment.test.js','tests/editor-public-asset-cache-bust.test.js'])
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}
