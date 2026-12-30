@@ -328,3 +328,28 @@ test('all-scope appearance apply uses explicit target registry ids and equal com
  for(const ids of [[...scopeIds,custom],['desktop','tablet'],['desktop','tablet','mobile','forged']])assert.equal(planNamedStylePresetAllScopes(preset,properties,{scopeIds:ids,normalize:normalizeInspectorValue}).valid,false);
  assert.equal(planNamedStylePresetAllScopes(preset,properties,{scopeIds,normalize:normalizeInspectorValue,isRelevant:(p,id)=>id!==custom||p.key==='fontSize'}).valid,false);
 });
+
+import {createResponsiveAppearanceSnapshot,isValidNamedResponsiveStylePresets,editNamedResponsiveStylePresets,planNamedResponsiveStylePreset,exportNamedResponsiveStyleLibrary,importNamedResponsiveStyleLibrary,planNamedResponsiveStyleImport} from '../core/named-responsive-style-presets.js';
+test('responsive named appearance stores distinct scope values without source custom IDs or site-specific references',()=>{
+ const contract={lookup:getProperty,normalize:normalizeInspectorValue},sourceCustom='bp_81000000-0000-4000-8000-000000000001',targetCustom='bp_81000000-0000-4000-8000-000000000002',entries=size=>[{id:'typography.fontSize',key:'fontSize',value:size+'px'},{id:'background.color',key:'backgroundColor',value:'#123456'}];
+ const scopes=[{id:'desktop',maxWidth:null,entries:entries(32)},{id:'tablet',maxWidth:900,entries:entries(24)},{id:'mobile',maxWidth:700,entries:entries(18)},{id:sourceCustom,maxWidth:480,entries:[...entries(14),{id:'size.width',key:'width',value:'300px'}]}];
+ const captured=createResponsiveAppearanceSnapshot(scopes,contract);assert.equal(captured.shared.length,1);assert.equal(captured.shared[0].key,'backgroundColor');assert.equal(captured.skipped,1);assert.ok(!JSON.stringify(captured).includes(sourceCustom));
+ const own=editNamedResponsiveStylePresets([],{action:'create',label:'Saját responsive',scopes,makeId:()=> 'responsive-style-first'},contract).items;assert.equal(isValidNamedResponsiveStylePresets(own,contract),true);
+ const targetScopes=scopes.map(s=>({id:s.id===sourceCustom?targetCustom:s.id,maxWidth:s.maxWidth})),properties=listProperties({nodeType:'heading'}),options={targetScopes,contract,normalize:normalizeInspectorValue};
+ const plan=planNamedResponsiveStylePreset(own[0],properties,options);assert.equal(plan.valid,true);assert.deepEqual(plan.targets.map(t=>[t.device,t.patch.fontSize]),[['desktop','32px'],['tablet','24px'],['mobile','18px'],[targetCustom,'14px']]);assert.ok(plan.targets.every(t=>t.patch.backgroundColor==='#123456'&&t.patch.width===undefined));
+ const mismatched=planNamedResponsiveStylePreset(own[0],properties,{...options,targetScopes:targetScopes.map(s=>s.id===targetCustom?{...s,maxWidth:479}:s)});assert.equal(mismatched.compatible,false);assert.equal(mismatched.valid,false);
+ const file=exportNamedResponsiveStyleLibrary(own,contract);assert.ok(!file.includes(sourceCustom));assert.deepEqual(importNamedResponsiveStyleLibrary(file,contract),own);assert.throws(()=>planNamedResponsiveStyleImport(own,own,()=> 'responsive-style-new',contract));
+ const imported=planNamedResponsiveStyleImport(own,[{...own[0],label:'Másik'}],()=> 'responsive-style-next',contract);assert.equal(imported[1].id,'responsive-style-next');assert.deepEqual(imported[0],own[0]);
+ assert.equal(isValidNamedResponsiveStylePresets([{...own[0],scopes:own[0].scopes.map((s,i)=>i===3?{...s,id:sourceCustom}:s)}],contract),false);
+});
+
+test('responsive appearance rejects unsafe file shapes, duplicate shared values and wrong scope signatures',()=>{
+ const contract={lookup:getProperty,normalize:normalizeInspectorValue},entry={id:'typography.fontSize',key:'fontSize',value:'22px'},custom='bp_81000000-0000-4000-8000-000000000003',other='bp_81000000-0000-4000-8000-000000000004';
+ const scopes=[{id:custom,maxWidth:null,entries:[{...entry,value:'40px'}]},{id:'desktop',maxWidth:1440,entries:[entry]},{id:'tablet',maxWidth:900,entries:[{...entry,value:'20px'}]},{id:'mobile',maxWidth:700,entries:[{...entry,value:'16px'}]}];
+ const own=editNamedResponsiveStylePresets([],{action:'create',label:'Széles',scopes,makeId:()=> 'responsive-style-wide'},contract).items;
+ const options={targetScopes:scopes.map(s=>({id:s.id===custom?other:s.id,maxWidth:s.maxWidth})),contract,normalize:normalizeInspectorValue};
+ const plan=planNamedResponsiveStylePreset(own[0],listProperties({nodeType:'heading'}),options);assert.equal(plan.valid,true);assert.equal(plan.targets[0].device,other);assert.equal(plan.targets[0].patch.fontSize,'40px');
+ for(const bad of [{...own[0],shared:[entry],scopes:own[0].scopes},{...own[0],scopes:own[0].scopes.map((s,i)=>i===1?{...s,entries:[{id:'typography.fontFamily',key:'fontFamily',value:'media:11111111-1111-4111-8111-111111111111'}]}:s)},{...own[0],scopes:[...own[0].scopes].reverse()},{...own[0],owner:'secret'}])assert.equal(isValidNamedResponsiveStylePresets([bad],contract),false);
+ const envelope=JSON.parse(exportNamedResponsiveStyleLibrary(own,contract));
+ for(const text of ['{',' '.repeat(6501),JSON.stringify({...envelope,owner:'secret'}),JSON.stringify({...envelope,kind:'youfreely-named-style-presets'}),JSON.stringify({...envelope,version:2})])assert.throws(()=>importNamedResponsiveStyleLibrary(text,contract));
+});

@@ -21,3 +21,6 @@ Open: all-authored-scope named appearance values, site/shared/factory style regi
 
 ## Éles visszaellenőrzés – 15:03 CET
 Runtime `8da309d9036e22eec0ec8a6808d818ca98af218b`, exact tree `059efc166bc448e8477bdd6ca228589aaad7abeb`. Cloudflare build `c469c24b-5781-4ece-a694-615d242947b0` SUCCESS; deployment `8df70f80-730b-4838-b8d4-8491bee02ac8`; Worker `34abf2b3-60c9-46a3-b495-80fd16dce531` 100%; 5/5 actual canonical/versioned asset exact SHA256 after cache propagation; /api/health és / HTTP200. D1 postflight read-only ledger95/schema681/pages48/changes0, előtte ugyanaz, no migrations. Hosted runtime CI pending. Full D-06 and owner acceptance OPEN.
+
+## Hosted exact run – 15:24 CET
+Exact runtime 8da309d9: five other workflows SUCCESS including Twitch52765549658, Editor Core52765549700 FAILURE, only shard1 job163316896957 failed style-copy.test.js:273 with transient 0/0 eligible. Not an earlier Twitch consent failure. Corrected runtime b9cc160d live 100% and targeted deterministic native same-task readiness PASS; hosted b9cc exact shard1 succeeded, umbrella still pending. [Guard proof](youfreely-named-style-multi-ready-2026-12-30.md). Do not retroactively label failed SHA green.

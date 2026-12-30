@@ -13,7 +13,7 @@ test('copy appearance between text elements preserves content and geometry throu
   const original=createDocument();
   const pageId=original.activePageId;
   let draft=structuredClone(original),published=null,version=1;
-  const posts=[];let namedPresets=[],namedRevision=0,stylePresets=[],styleRevision=0;const presetWrites=[],styleWrites=[];
+  const posts=[];let namedPresets=[],namedRevision=0,stylePresets=[],styleRevision=0,responsiveStylePresets=[],responsiveStyleRevision=0;const presetWrites=[],styleWrites=[],responsiveStyleWrites=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
@@ -29,8 +29,8 @@ test('copy appearance between text elements preserves content and geometry throu
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
     if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'style-copy-user'}}});
     if(url.pathname==='/api/admin/editor/preferences'){
-      if(req.method==='PUT'){let body='';for await(const chunk of req)body+=chunk;const patch=JSON.parse(body);const style=Object.hasOwn(patch,'namedStylePresets'),field=style?'namedStylePresets':'namedPropertyGroupPresets';if(patch.ownerUserId!=='style-copy-user'||patch.baseRevisions?.[field]!==(style?styleRevision:namedRevision)){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_CONFLICT'}})}if(style){stylePresets=structuredClone(patch[field]);styleRevision++;styleWrites.push(patch)}else{namedPresets=structuredClone(patch[field]);namedRevision++;presetWrites.push(patch)}}
-      return json({ok:true,data:{ownerUserId:'style-copy-user',paletteFavoriteTypes:[],namedPropertyGroupPresets:namedPresets,namedStylePresets:stylePresets,revisions:{namedPropertyGroupPresets:namedRevision,namedStylePresets:styleRevision}}});
+      if(req.method==='PUT'){let body='';for await(const chunk of req)body+=chunk;const patch=JSON.parse(body);const style=Object.hasOwn(patch,'namedStylePresets'),responsive=Object.hasOwn(patch,'namedResponsiveStylePresets'),field=responsive?'namedResponsiveStylePresets':style?'namedStylePresets':'namedPropertyGroupPresets';if(patch.ownerUserId!=='style-copy-user'||patch.baseRevisions?.[field]!==(responsive?responsiveStyleRevision:style?styleRevision:namedRevision)){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_CONFLICT'}})}if(responsive){responsiveStylePresets=structuredClone(patch[field]);responsiveStyleRevision++;responsiveStyleWrites.push(patch)}else if(style){stylePresets=structuredClone(patch[field]);styleRevision++;styleWrites.push(patch)}else{namedPresets=structuredClone(patch[field]);namedRevision++;presetWrites.push(patch)}}
+      return json({ok:true,data:{ownerUserId:'style-copy-user',paletteFavoriteTypes:[],namedPropertyGroupPresets:namedPresets,namedStylePresets:stylePresets,namedResponsiveStylePresets:responsiveStylePresets,revisions:{namedPropertyGroupPresets:namedRevision,namedStylePresets:styleRevision,namedResponsiveStylePresets:responsiveStyleRevision}}});
     }
     if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
     if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
@@ -155,6 +155,21 @@ test('copy appearance between text elements preserves content and geometry throu
   const ownStyle=Object.fromEntries(stylePresets[0].entries.map(x=>[x.key,x.value]));
   assert.equal(ownStyle.fontSize,'22px');assert.equal(ownStyle.backgroundColor,'#284e72');assert.equal(ownStyle.borderWidth,'2px');assert.equal(ownStyle.borderRadius,'14px');assert.equal(ownStyle.width,undefined);assert.equal(ownStyle.padding,undefined);
   assert.equal(posts.length,0,'personal style capture never writes Page Model');
+  const responsiveLibrary=tab.locator('#inspectorNamedResponsiveStylePresets');
+  await responsiveLibrary.locator(':scope > summary').click();await responsiveLibrary.locator('#responsiveStylePresetLibraryName').fill('Eltérő asztali és mobil');
+  await responsiveLibrary.locator('#saveNamedResponsiveStylePreset').click();await responsiveLibrary.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.equal(responsiveStylePresets.length,1);assert.equal(responsiveStyleWrites.length,1);assert.equal(posts.length,0);
+  const ownResponsive=responsiveStylePresets[0],valueAt=(kind,key)=>[...ownResponsive.shared,...ownResponsive.scopes.find(s=>s.kind===kind).entries].find(e=>e.key===key)?.value;
+  assert.equal(valueAt('desktop','fontSize'),'30px');assert.equal(valueAt('tablet','fontSize'),'30px');assert.equal(valueAt('mobile','fontSize'),'22px');assert.equal(valueAt('mobile','backgroundColor'),'#284e72');assert.equal(valueAt('desktop','backgroundColor'),'#19375b');assert.equal(valueAt('desktop','width'),undefined);assert.equal(valueAt('desktop','padding'),undefined);
+  const responsiveTransfer=responsiveLibrary.locator('#namedResponsiveStylePresetTransfer');await responsiveTransfer.locator(':scope > summary').click();
+  const responsiveDownload=tab.waitForEvent('download');await responsiveTransfer.locator('#exportNamedResponsiveStylePresets').click();
+  const responsiveFile=await responsiveDownload;assert.equal(responsiveFile.suggestedFilename(),'youfreely-tobbnezetes-mintak.json');const responsiveExport=JSON.parse(await readFile(await responsiveFile.path(),'utf8'));assert.deepEqual(responsiveExport.items,responsiveStylePresets);assert.equal(responsiveExport.kind,'youfreely-named-responsive-style-presets');
+  const mismatch={...ownResponsive,id:'responsive-style-mismatch',label:'Eltérő küszöb',scopes:ownResponsive.scopes.map(s=>s.kind==='mobile'?{...s,maxWidth:699}:s)};
+  await responsiveTransfer.locator('#importNamedResponsiveStylePresetsFile').setInputFiles({name:'mismatch.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...responsiveExport,items:[mismatch]}))});
+  await responsiveTransfer.locator('#namedResponsiveStylePresetImportPreview').filter({hasText:'Eltérő küszöb'}).waitFor();assert.equal(responsiveStyleWrites.length,1);
+  await responsiveTransfer.locator('#applyNamedResponsiveStylePresetsImport').click();await responsiveLibrary.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.match(await responsiveLibrary.locator('#responsiveStyleTargetStatus').textContent(),/nem egyezik/);assert.equal(await responsiveLibrary.locator('#applyNamedResponsiveStylePreset').isDisabled(),true);
+  tab.once('dialog',d=>d.accept());await responsiveLibrary.locator('#deleteNamedResponsiveStylePreset').click();await responsiveLibrary.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();assert.equal(responsiveStylePresets.length,1);assert.deepEqual(responsiveStylePresets,responsiveExport.items);
   const styleTransfer=styleLibrary.locator('#namedStylePresetTransfer');await styleTransfer.locator(':scope > summary').click();
   const styleDownload=tab.waitForEvent('download');await styleTransfer.locator('#exportNamedStylePresets').click();
   const styleFile=await styleDownload;assert.equal(styleFile.suggestedFilename(),'youfreely-megjelenesmintak.json');const styleExport=JSON.parse(await readFile(await styleFile.path(),'utf8'));assert.equal(styleExport.kind,'youfreely-named-style-presets');assert.deepEqual(styleExport.items,stylePresets);
@@ -218,7 +233,9 @@ test('copy appearance between text elements preserves content and geometry throu
   for(const scope of ['desktop','tablet','mobile']){
    await tab.locator('.canvas-device-btn[data-device="'+scope+'"]').click();beforeAll[scope]={font:await actual(targetId,'fontSize'),color:await actual(targetId,'backgroundColor'),width:await actual(targetId,'width')};
   }
-  const allScopes=styleLibrary.locator('#namedStylePresetAllScopes');if(!await allScopes.evaluate(el=>el.open))await allScopes.locator(':scope > summary').click();
+  const allScopes=styleLibrary.locator('#namedStylePresetAllScopes');
+  const allReceipt=await allScopes.evaluate(el=>{el.open=true;return el.querySelector('#namedStyleAllScopesStatus').textContent});
+  assert.match(allReceipt,/3 töréspont/,'all-scope target preview is ready before the native toggle event');
   await allScopes.locator('#namedStyleAllScopesStatus').filter({hasText:'3 töréspont'}).waitFor();
   assert.equal(await allScopes.locator(':scope > section').count(),3);
   tab.once('dialog',d=>d.dismiss());await allScopes.locator('#applyNamedStylePresetAllScopes').click();assert.equal(await actual(targetId,'fontSize'),beforeAll.mobile.font);
@@ -232,13 +249,30 @@ test('copy appearance between text elements preserves content and geometry throu
   }
   assert.equal(styleWrites.length,3);assert.equal(posts.length,0);
   if(await allScopes.evaluate(el=>el.open))await allScopes.locator(':scope > summary').click();
+  if(!await responsiveLibrary.evaluate(el=>el.open))await responsiveLibrary.locator(':scope > summary').click();
+  await responsiveLibrary.locator('#responsiveStyleTargetStatus').filter({hasText:'3 cél töréspont'}).waitFor();
+  const responsivePreview=responsiveLibrary.locator('#responsiveStyleTargetPreview');await responsivePreview.locator(':scope > summary').click();assert.equal(await responsivePreview.locator(':scope > section').count(),3);
+  tab.once('dialog',d=>d.dismiss());await responsiveLibrary.locator('#applyNamedResponsiveStylePreset').click();assert.equal(await actual(targetId,'fontSize'),beforeAll.mobile.font);
+  tab.once('dialog',d=>d.accept());await responsiveLibrary.locator('#applyNamedResponsiveStylePreset').click();
+  for(const scope of ['desktop','tablet','mobile']){
+   await tab.locator('.canvas-device-btn[data-device="'+scope+'"]').click();assert.equal(await actual(targetId,'fontSize'),scope==='mobile'?'22px':'30px');assert.equal(await actual(targetId,'backgroundColor'),scope==='mobile'?'rgb(40, 78, 114)':'rgb(25, 55, 91)');assert.equal(await actual(targetId,'width'),beforeAll[scope].width);
+  }
+  await tab.locator('#undo').click();
+  for(const scope of ['desktop','tablet','mobile']){await tab.locator('.canvas-device-btn[data-device="'+scope+'"]').click();assert.equal(await actual(targetId,'fontSize'),beforeAll[scope].font);assert.equal(await actual(targetId,'backgroundColor'),beforeAll[scope].color)}
+  assert.equal(responsiveStyleWrites.length,3);assert.equal(posts.length,0);
+  if(await responsiveLibrary.evaluate(el=>el.open))await responsiveLibrary.locator(':scope > summary').click();
   await tab.setViewportSize({width:390,height:844});
   if(!await styleLibrary.isVisible())await tab.locator('#openInspector').click();
   if(!await styleLibrary.evaluate(el=>el.open))await styleLibrary.locator(':scope > summary').click();
   if(!await allScopes.evaluate(el=>el.open))await allScopes.locator(':scope > summary').click();
   for(const control of ['#stylePresetLibrarySelect','#stylePresetLibraryName','#applyNamedStylePreset','#applyNamedStylePresetAllScopes']){
-   const box=await styleLibrary.locator(control).boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' style preset touch target fits mobile');
+   const targetControl=styleLibrary.locator(control);await targetControl.waitFor({state:'visible'});const box=await targetControl.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' style preset touch target fits mobile');
   }
+  if(!await responsiveLibrary.evaluate(el=>el.open))await responsiveLibrary.locator(':scope > summary').click();
+  for(const control of ['#responsiveStylePresetLibrarySelect','#responsiveStylePresetLibraryName','#applyNamedResponsiveStylePreset']){
+   const targetControl=responsiveLibrary.locator(control);await targetControl.waitFor({state:'visible'});const box=await targetControl.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' responsive style touch target fits mobile');
+  }
+  if(await responsiveLibrary.evaluate(el=>el.open))await responsiveLibrary.locator(':scope > summary').click();
   await tab.setViewportSize({width:1366,height:900});
   assert.equal(await groupClip.locator('#inspectorGroupPasteButton').isEnabled(),true);
   const clipDiff=groupClip.locator('#inspectorGroupPatchPreview');await clipDiff.locator(':scope > summary').click();
@@ -304,10 +338,10 @@ test('copy appearance between text elements preserves content and geometry throu
   if(!await presetMulti.isVisible())await tab.locator('#openInspector').click();
   if(!await presetMulti.evaluate(el=>el.open))await presetMulti.locator(':scope > summary').click();
   for(const control of ['#propertyPresetMultiSelect','#applyNamedPropertyPresetMultiple']){
-   const box=await tab.locator(control).boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' multi-preset touch target fits mobile');
+   const targetControl=tab.locator(control);await targetControl.waitFor({state:'visible'});const box=await targetControl.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' multi-preset touch target fits mobile');
   }
   if(!await styleMulti.evaluate(el=>el.open))await styleMulti.locator(':scope > summary').click();
-  for(const control of ['#stylePresetMultiSelect','#applyNamedStylePresetMultiple']){const box=await styleMulti.locator(control).boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' style multi touch target fits mobile');}
+  for(const control of ['#stylePresetMultiSelect','#applyNamedStylePresetMultiple']){const targetControl=styleMulti.locator(control);await targetControl.waitFor({state:'visible'});const box=await targetControl.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' style multi touch target fits mobile');}
   await tab.setViewportSize({width:1366,height:900});
 
   // Incompatible/locked target must disable the whole batch, not partially
@@ -320,6 +354,10 @@ test('copy appearance between text elements preserves content and geometry throu
   if(!await lockedAll.evaluate(el=>el.open))await lockedAll.locator(':scope > summary').click();
   assert.equal(await lockedAll.locator('#applyNamedStylePresetAllScopes').isDisabled(),true);
   if(await lockedAll.evaluate(el=>el.open))await lockedAll.locator(':scope > summary').click();
+  if(!await responsiveLibrary.evaluate(el=>el.open))await responsiveLibrary.locator(':scope > summary').click();
+  await responsiveLibrary.locator('#responsiveStyleTargetStatus').filter({hasText:'Zárolt vagy csak olvasható'}).waitFor();
+  assert.equal(await responsiveLibrary.locator('#applyNamedResponsiveStylePreset').isDisabled(),true);
+  if(await responsiveLibrary.evaluate(el=>el.open))await responsiveLibrary.locator(':scope > summary').click();
   await sourceRow.click();await targetRow.click({modifiers:['Control']});
   const lockedMulti=tab.locator('#inspectorNamedPropertyMultiApply');
   if(!await lockedMulti.evaluate(el=>el.open))await lockedMulti.locator(':scope > summary').click();
@@ -372,14 +410,14 @@ test('copy appearance between text elements preserves content and geometry throu
   const groupDetails=tab.locator('#inspectorGroupCopy');
   if(!await groupDetails.evaluate(el=>el.open))await groupDetails.locator(':scope > summary').click();
   for(const control of ['#inspectorGroupCopySelect','#inspectorGroupCopyButton','#inspectorGroupPasteButton']){
-   const box=await tab.locator(control).boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' touch target remains within Inspector');
+   const targetControl=tab.locator(control);await targetControl.waitFor({state:'visible'});const box=await targetControl.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' touch target remains within Inspector');
   }
 
   assert.ok(actionBounds.every(rect=>rect.width>=40&&rect.height>=44&&rect.left>=0&&rect.right<=390),'style actions must remain readable and tappable in the mobile Inspector');
   const mobileLibrary=tab.locator('#inspectorNamedPropertyPresets');if(!await mobileLibrary.evaluate(el=>el.open))await mobileLibrary.locator(':scope > summary').click();
   const mobileTransfer=mobileLibrary.locator('#namedPropertyPresetTransfer');if(!await mobileTransfer.evaluate(el=>el.open))await mobileTransfer.locator(':scope > summary').click();
   for(const control of ['#replaceNamedPropertyGroupPreset','#exportNamedPropertyPresets','#importNamedPropertyPresetsFile','#applyNamedPropertyPresetsImport','#cancelNamedPropertyPresetsImport']){
-   const box=await tab.locator(control).boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' portable preset control fits mobile');
+   const targetControl=tab.locator(control);await targetControl.waitFor({state:'visible'});const box=await targetControl.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' portable preset control fits mobile');
   }
   await tab.setViewportSize({width:1366,height:900});
   await tab.locator('#save').click();
@@ -398,6 +436,20 @@ test('copy appearance between text elements preserves content and geometry throu
   if(!await recoveredStyle.evaluate(el=>el.open))await recoveredStyle.locator(':scope > summary').click();
   await recoveredStyle.locator('#stylePresetLibrarySelect option').filter({hasText:'Mobil sötét megjelenés'}).waitFor({state:'attached'});
   const originalStyleId=stylePresets[0].id;
+  const recoveredResponsive=tab.locator('#inspectorNamedResponsiveStylePresets');if(!await recoveredResponsive.evaluate(el=>el.open))await recoveredResponsive.locator(':scope > summary').click();
+  await recoveredResponsive.locator('#responsiveStylePresetLibrarySelect option').filter({hasText:'Eltérő asztali és mobil'}).waitFor({state:'attached'});
+  const originalResponsiveId=responsiveStylePresets[0].id;
+  await recoveredResponsive.locator('#responsiveStylePresetLibraryName').fill('Többnézetes másolat');await recoveredResponsive.locator('#duplicateNamedResponsiveStylePreset').click();
+  await recoveredResponsive.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();assert.equal(responsiveStylePresets.length,2);
+  await recoveredResponsive.locator('#responsiveStylePresetLibraryName').fill('Átnevezett többnézetes');await recoveredResponsive.locator('#renameNamedResponsiveStylePreset').click();
+  await recoveredResponsive.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();assert.equal(responsiveStylePresets[1].label,'Átnevezett többnézetes');
+  const responsiveCloneId=responsiveStylePresets[1].id;tab.once('dialog',d=>d.accept());await recoveredResponsive.locator('#replaceNamedResponsiveStylePreset').click();
+  await recoveredResponsive.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();assert.equal(responsiveStylePresets[1].id,responsiveCloneId);assert.equal(responsiveStylePresets[0].id,originalResponsiveId);
+  tab.once('dialog',d=>d.accept());await recoveredResponsive.locator('#deleteNamedResponsiveStylePreset').click();
+  await recoveredResponsive.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();assert.equal(responsiveStylePresets.length,1);assert.equal(responsiveStylePresets[0].id,originalResponsiveId);
+  const responsiveBeforeConflict=structuredClone(responsiveStylePresets),responsiveBeforeWrites=responsiveStyleWrites.length;responsiveStyleRevision++;
+  await recoveredResponsive.locator('#responsiveStylePresetLibraryName').fill('Ütköző többnézetes');await recoveredResponsive.locator('#renameNamedResponsiveStylePreset').click();
+  await recoveredResponsive.locator('#responsiveStylePresetStatus').filter({hasText:'Másik munkamenet'}).waitFor();assert.deepEqual(responsiveStylePresets,responsiveBeforeConflict);assert.equal(responsiveStyleWrites.length,responsiveBeforeWrites);assert.equal(await recoveredResponsive.locator('#applyNamedResponsiveStylePreset').isDisabled(),true);
   await recoveredStyle.locator('#stylePresetLibraryName').fill('Sötét másolat');await recoveredStyle.locator('#duplicateNamedStylePreset').click();
   await recoveredStyle.locator('#namedStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();assert.equal(stylePresets.length,2);
   await recoveredStyle.locator('#stylePresetLibraryName').fill('Átnevezett megjelenés');await recoveredStyle.locator('#renameNamedStylePreset').click();

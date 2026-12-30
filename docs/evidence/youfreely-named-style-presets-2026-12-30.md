@@ -21,3 +21,6 @@ Runtime `79d4f4a4f1ba8e18bb147bb31cd49100162ca2cf`, exact tree `caba5c40e464dd14
 
 ## További bounded typography regression
 Az old-source 76 editable PARTIAL full sweep megszakítva, nem PASS. Az exact named-style source-on 6 valódi PARTIAL típus (container, heading, text, richtext, link, button) 14 typed typography mező, három nézet, Canvas, draft Save, reload, explicit Publish, responsive inheritance reset: native 1/1 PASS 148 606 ms. A teljes típusmátrix nincs ebből igazolva.
+
+## Hosted végállapot – 15:24 CET
+Exact runtime `79d4f4a4f1ba8e18bb147bb31cd49100162ca2cf`: all 6 workflows SUCCESS, Editor Core52764225256, Twitch52764225225, F0 52764225311, source smoke52764225252, plan52764225337, audit52764225123. Full D-06 remains OPEN.

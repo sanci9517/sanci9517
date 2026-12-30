@@ -58,6 +58,9 @@ import {listPropertyGroups,listProperties,getProperty,isAllowlistedDesignControl
 import {renderPropertyInput} from './ui/property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1&box-shortcut-focus=v1';
 import {portablePropertyGroupSnapshot,isValidNamedPropertyGroupPresets,normalizeNamedPropertyGroupPresets,createNamedPropertyGroupPreset,renameNamedPropertyGroupPreset,duplicateNamedPropertyGroupPreset,removeNamedPropertyGroupPreset,exportNamedPropertyGroupPresetLibrary,importNamedPropertyGroupPresetLibrary,planNamedPropertyGroupPresetImport,replaceNamedPropertyGroupPreset,NAMED_PROPERTY_GROUP_PRESET_TRANSFER_MAX_BYTES} from './core/named-property-group-presets.js?v=20261230-named-property-group-presets-v1&transfer=v1';
 import {isPortableAppearanceProperty,portableStyleSnapshot,isValidNamedStylePresets,normalizeNamedStylePresets,editNamedStylePresets,planNamedStylePreset,planNamedStylePresetAllScopes,exportNamedStylePresetLibrary,importNamedStylePresetLibrary,planNamedStylePresetImport,NAMED_STYLE_PRESET_TRANSFER_MAX_BYTES} from './core/named-style-presets.js?v=20261230-named-style-presets-v1&transfer=v1&multi=v1&all-scopes=v1';
+import {DEFAULT_AUTHORED_BREAKPOINTS} from './core/authored-breakpoint-registry.js';
+import {createResponsiveAppearanceSnapshot,isValidNamedResponsiveStylePresets,normalizeNamedResponsiveStylePresets,editNamedResponsiveStylePresets,planNamedResponsiveStylePreset,exportNamedResponsiveStyleLibrary,importNamedResponsiveStyleLibrary,planNamedResponsiveStyleImport,NAMED_RESPONSIVE_STYLE_TRANSFER_MAX_BYTES} from './core/named-responsive-style-presets.js?v=20261230-responsive-style-presets-v1';
+import {renderNamedResponsiveStylePresets} from './ui/named-responsive-style-presets.js?v=20261230-responsive-style-presets-v1';
 import {renderNamedStylePresets,renderNamedStyleMultiApply} from './ui/named-style-presets.js?v=20261230-named-style-presets-v1&transfer=v1&multi=v1&all-scopes=v1';
 import {renderNamedPropertyGroupPresets,renderNamedPropertyPresetMultiApply} from './ui/named-property-group-presets.js?v=20261230-named-property-group-presets-v1&transfer=v1&multi=v1';
 import {inspectorGroupCopyOptions,captureInspectorPropertyGroup,planInspectorGroupPaste,renderInspectorGroupCopy,inspectorGroupPatchPreview} from './ui/inspector-property-group-copy.js?v=20261230-inspector-group-copy-v1&named-property-group-presets=v1&transfer=v1';
@@ -180,7 +183,7 @@ let canvasAspectRatioLocked=false;
 let revisionCompareHighlights=new Map();let revisionCompareHighlightKey=null;let revisionCompareHighlightPageId=null;
 const PALETTE_RECENT_LIMIT=6;let paletteRecentTypes=[];
 let inspectorFavoritePropertyIds=[],inspectorRecentPropertyIds=[],inspectorPropertyPreferencesReady=false,inspectorShortcutPanelOpen=false,inspectorShortcutSelection='',inspectorPreferenceStatus='',inspectorRecentTimer=null;
-let paletteFavoritesUserId=null;let paletteFavoriteTypes=[];let templateFavoriteIds=[];let recentTemplateIds=[];let customDevicePresets=[];let customDevicePresetsReady=false;let templatePreferencesReady=false;let paletteFavoritesReady=false;let accountWorkspaceReady=false;let accountWorkspaceCachePresent=false;let accountWorkspaceTimer=null;let accountLayerTreeTimer=null;let accountPreferenceWrite=Promise.resolve();let pendingAccountViewport=null;let accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0,inspectorFavoritePropertyIds:0,inspectorRecentPropertyIds:0,namedPropertyGroupPresets:0,namedStylePresets:0};let accountPreferenceConflicts=new Set();
+let paletteFavoritesUserId=null;let paletteFavoriteTypes=[];let templateFavoriteIds=[];let recentTemplateIds=[];let customDevicePresets=[];let customDevicePresetsReady=false;let templatePreferencesReady=false;let paletteFavoritesReady=false;let accountWorkspaceReady=false;let accountWorkspaceCachePresent=false;let accountWorkspaceTimer=null;let accountLayerTreeTimer=null;let accountPreferenceWrite=Promise.resolve();let pendingAccountViewport=null;let accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0,inspectorFavoritePropertyIds:0,inspectorRecentPropertyIds:0,namedPropertyGroupPresets:0,namedStylePresets:0,namedResponsiveStylePresets:0};let accountPreferenceConflicts=new Set();
 const $=s=>document.querySelector(s);const canvas=$('#canvas');const inspector=$('#inspectorBody');
 const sizes={...VIEWPORT_WIDTHS};
 // View-only height and fold state lives with the loaded editor state, never in the Page Model or another account.
@@ -1289,7 +1292,7 @@ async function loadPaletteFavorites(){
   if(localCrash?.scope&&(result?.data?.authenticated!==true||user?.id!==localCrash.scope.ownerUserId)){handleEditorAccountChanged();const error=new Error('A fiók közben megváltozott.');error.code='PREFERENCES_OWNER_CHANGED';throw error;}
   if(result?.data?.authenticated===true){
    if(typeof user?.id!=='string')throw new Error('A bejelentkezett fiók azonosítója érvénytelen.');
-   if(paletteFavoritesUserId!==user.id){resetInspectorPropertyPreferences();templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;accountPreferenceConflicts=new Set();accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0,inspectorFavoritePropertyIds:0,inspectorRecentPropertyIds:0,namedPropertyGroupPresets:0,namedStylePresets:0}}
+   if(paletteFavoritesUserId!==user.id){resetInspectorPropertyPreferences();templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;accountPreferenceConflicts=new Set();accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0,inspectorFavoritePropertyIds:0,inspectorRecentPropertyIds:0,namedPropertyGroupPresets:0,namedStylePresets:0,namedResponsiveStylePresets:0}}
    if(window.sanciEditor?.setWorkspacePreferenceOwner?.(user.id)===false)throw new Error('A fiókhoz tartozó munkaterület-tárhely nem állítható be.');
    const alignmentTicket=setCanvasAlignmentPreferenceOwner(user.id);
    const ownedDock=window.sanciEditor?.workspacePreferenceSnapshot?.()?.dock;
@@ -1313,7 +1316,8 @@ async function loadPaletteFavorites(){
      inspectorFavoritePropertyIds:Number.isSafeInteger(revisions?.inspectorFavoritePropertyIds)&&revisions.inspectorFavoritePropertyIds>=0?revisions.inspectorFavoritePropertyIds:0,
      inspectorRecentPropertyIds:Number.isSafeInteger(revisions?.inspectorRecentPropertyIds)&&revisions.inspectorRecentPropertyIds>=0?revisions.inspectorRecentPropertyIds:0,
      namedPropertyGroupPresets:Number.isSafeInteger(revisions?.namedPropertyGroupPresets)&&revisions.namedPropertyGroupPresets>=0?revisions.namedPropertyGroupPresets:0,
-     namedStylePresets:Number.isSafeInteger(revisions?.namedStylePresets)&&revisions.namedStylePresets>=0?revisions.namedStylePresets:0
+     namedStylePresets:Number.isSafeInteger(revisions?.namedStylePresets)&&revisions.namedStylePresets>=0?revisions.namedStylePresets:0,
+     namedResponsiveStylePresets:Number.isSafeInteger(revisions?.namedResponsiveStylePresets)&&revisions.namedResponsiveStylePresets>=0?revisions.namedResponsiveStylePresets:0
     };
     inspectorPropertyPreferencesReady=preferences?.data?.ownerUserId===user.id&&isValidInspectorPropertyIds(preferences?.data?.inspectorFavoritePropertyIds,MAX_INSPECTOR_FAVORITES,knownInspectorProperty)&&isValidInspectorPropertyIds(preferences?.data?.inspectorRecentPropertyIds,MAX_INSPECTOR_RECENTS,knownInspectorProperty);
     inspectorFavoritePropertyIds=normalizeInspectorPropertyIds(preferences?.data?.inspectorFavoritePropertyIds,MAX_INSPECTOR_FAVORITES,knownInspectorProperty);inspectorRecentPropertyIds=normalizeInspectorPropertyIds(preferences?.data?.inspectorRecentPropertyIds,MAX_INSPECTOR_RECENTS,knownInspectorProperty);mountInspectorPropertyShortcuts();
@@ -1321,6 +1325,8 @@ async function loadPaletteFavorites(){
     namedPropertyPresets=normalizeNamedPropertyGroupPresets(preferences?.data?.namedPropertyGroupPresets,propertyPresetContract);refreshNamedPropertyPresetPanel();
     namedStylePresetsReady=preferences?.data?.ownerUserId===user.id&&isValidNamedStylePresets(preferences?.data?.namedStylePresets,propertyPresetContract);
     namedStylePresets=normalizeNamedStylePresets(preferences?.data?.namedStylePresets,propertyPresetContract);refreshNamedStylePresetPanel();
+    namedResponsiveStylePresetsReady=preferences?.data?.ownerUserId===user.id&&isValidNamedResponsiveStylePresets(preferences?.data?.namedResponsiveStylePresets,propertyPresetContract);
+    namedResponsiveStylePresets=normalizeNamedResponsiveStylePresets(preferences?.data?.namedResponsiveStylePresets,propertyPresetContract);refreshNamedResponsiveStylePresetPanel();
 
     customDevicePresets=normalizeCustomDevicePresets(preferences?.data?.customDevicePresets);
     customDevicePresetsReady=Array.isArray(preferences?.data?.customDevicePresets)&&isValidCustomDevicePresets(preferences.data.customDevicePresets);
@@ -2890,7 +2896,7 @@ function filterInspector(){
   if(status)status.textContent=query?`${matches} találat`:'';
 }
 function knownInspectorProperty(id){return Boolean(getProperty(id))}
-function resetInspectorPropertyPreferences(){resetNamedPropertyPresets();resetNamedStylePresets();clearTimeout(inspectorRecentTimer);inspectorRecentTimer=null;inspectorFavoritePropertyIds=[];inspectorRecentPropertyIds=[];inspectorPropertyPreferencesReady=false;inspectorShortcutPanelOpen=false;inspectorShortcutSelection='';inspectorPreferenceStatus='';inspector?.querySelector('#inspectorPropertyShortcuts')?.remove()}
+function resetInspectorPropertyPreferences(){resetNamedPropertyPresets();resetNamedStylePresets();resetNamedResponsiveStylePresets();clearTimeout(inspectorRecentTimer);inspectorRecentTimer=null;inspectorFavoritePropertyIds=[];inspectorRecentPropertyIds=[];inspectorPropertyPreferencesReady=false;inspectorShortcutPanelOpen=false;inspectorShortcutSelection='';inspectorPreferenceStatus='';inspector?.querySelector('#inspectorPropertyShortcuts')?.remove()}
 function inspectorShortcutId(field){
  if(!field)return null;const id=field.dataset.propertyId;if(knownInspectorProperty(id))return id;
  if(!field.matches('.multi-inspector-field')||!field.dataset.propertyKey)return null;
@@ -3183,7 +3189,9 @@ function mountNamedStylePresetLibrary(node,device){
  const source=namedStylePresetOpen&&ready?currentAppearanceSource(node,device):{entries:[],skipped:0},selected=namedStylePresets.find(item=>item.id===namedStylePresetId);
  const pastePlan=target=>planNamedStylePresetTarget(selected,target,device);
  const target=namedStylePresetOpen&&ready?pastePlan(node):{patch:{},skipped:[],valid:false};
- const allScopePlan=namedStylePresetOpen&&namedStylePresetAllScopesOpen&&ready?planNamedStyleAllTargetScopes(selected,node,device):{valid:false,targets:[]};
+ // Precompute once the outer style library is open; the inner disclosure
+ // must not replace freshly visible mobile controls on async toggle.
+ const allScopePlan=namedStylePresetOpen&&ready?planNamedStyleAllTargetScopes(selected,node,device):{valid:false,targets:[]};
  const allScopeSignature=JSON.stringify(allScopePlan),registrySignature=JSON.stringify(scope.registry?.registry??null);
  const applyAllScopes=()=>{
   if(!ready||!selected||namedStylePresetBusy||!current()||!allScopePlan.valid||!prepareSelectionChange()||!current())return;
@@ -3211,7 +3219,7 @@ function mountNamedStylePresetLibrary(node,device){
    saveNamedStylePresets(result.items,result.selected);
   }catch(error){namedStylePresetStatus=error.message;refreshNamedStylePresetPanel('stylePresetLibraryName')}
  };
- const panel=renderNamedStylePresets({items:namedStylePresets,selected:namedStylePresetId,open:namedStylePresetOpen,name:namedStylePresetName,scopeLabel:inspectorResponsiveViewLabel(scope),sourceCount:source.entries.length,sourceSkipped:source.skipped,applyCount:Object.keys(target.patch).length,applySkipped:target.skipped.length,previewRows:groupCopyPreviewRows(node,device,target.patch),ready,busy:namedStylePresetBusy,editable:!state.persistence.authoredFrozen&&!isNodeEffectivelyLocked(page(),node),status:namedStylePresetStatus,allScopesOpen:namedStylePresetAllScopesOpen,allScopesPlan:allScopePlan,onAllScopesOpen:value=>{if(value===namedStylePresetAllScopesOpen)return;namedStylePresetAllScopesOpen=value;if(value)refreshNamedStylePresetPanel()},onApplyAllScopes:applyAllScopes,transferOpen:namedStylePresetTransferOpen,importPreview:namedStylePresetImport?.owner===owner&&namedStylePresetImport?.revision===accountPreferenceRevisions[field]?namedStylePresetImport.preview:[],onTransferOpen:value=>{namedStylePresetTransferOpen=value},onExport:()=>void exportStylePresetFile(owner),onImportFile:file=>void previewStylePresetFile(file,owner),onImportApply:()=>applyStylePresetImport(owner),onImportCancel:()=>{namedStylePresetImport=null;namedStylePresetStatus='Importelőnézet elvetve.';refreshNamedStylePresetPanel('importNamedStylePresetsFile')},
+ const panel=renderNamedStylePresets({items:namedStylePresets,selected:namedStylePresetId,open:namedStylePresetOpen,name:namedStylePresetName,scopeLabel:inspectorResponsiveViewLabel(scope),sourceCount:source.entries.length,sourceSkipped:source.skipped,applyCount:Object.keys(target.patch).length,applySkipped:target.skipped.length,previewRows:groupCopyPreviewRows(node,device,target.patch),ready,busy:namedStylePresetBusy,editable:!state.persistence.authoredFrozen&&!isNodeEffectivelyLocked(page(),node),status:namedStylePresetStatus,allScopesOpen:namedStylePresetAllScopesOpen,allScopesPlan:allScopePlan,onAllScopesOpen:value=>{namedStylePresetAllScopesOpen=value},onApplyAllScopes:applyAllScopes,transferOpen:namedStylePresetTransferOpen,importPreview:namedStylePresetImport?.owner===owner&&namedStylePresetImport?.revision===accountPreferenceRevisions[field]?namedStylePresetImport.preview:[],onTransferOpen:value=>{namedStylePresetTransferOpen=value},onExport:()=>void exportStylePresetFile(owner),onImportFile:file=>void previewStylePresetFile(file,owner),onImportApply:()=>applyStylePresetImport(owner),onImportCancel:()=>{namedStylePresetImport=null;namedStylePresetStatus='Importelőnézet elvetve.';refreshNamedStylePresetPanel('importNamedStylePresetsFile')},
   onOpen:value=>{if(value===namedStylePresetOpen)return;namedStylePresetOpen=value;if(value)refreshNamedStylePresetPanel()},onSelect:id=>{if(current()){namedStylePresetId=id;refreshNamedStylePresetPanel('stylePresetLibrarySelect')}},onName:value=>{namedStylePresetName=value},
   onSave:()=>mutate('create',true),onRename:()=>mutate('rename'),onDuplicate:()=>mutate('duplicate'),onReplace:()=>mutate('replace',true),onDelete:()=>mutate('remove'),
   onApply:()=>{if(!ready||!selected||namedStylePresetBusy||!current()||!prepareSelectionChange()||!current())return;
@@ -3220,6 +3228,112 @@ function mountNamedStylePresetLibrary(node,device){
   }
  });
  const apply=panel.querySelector('#applyNamedStylePreset');apply.dataset.inspectorCommand='responsive.set';apply.dataset.inspectorKeys=JSON.stringify(Object.keys(target.patch).map(key=>'responsive.'+scope.device+'.'+key));return panel;
+}
+
+let namedResponsiveStylePresets=[],namedResponsiveStylePresetsReady=false,namedResponsiveStylePresetBusy=false,namedResponsiveStylePresetOpen=false,namedResponsiveStylePresetId='',namedResponsiveStylePresetName='',namedResponsiveStylePresetStatus='',namedResponsiveStyleTransferOpen=false,namedResponsiveStylePresetImport=null;
+function resetNamedResponsiveStylePresets(){namedResponsiveStylePresets=[];namedResponsiveStylePresetsReady=false;namedResponsiveStylePresetBusy=false;namedResponsiveStylePresetOpen=false;namedResponsiveStylePresetId='';namedResponsiveStylePresetName='';namedResponsiveStylePresetStatus='';namedResponsiveStyleTransferOpen=false;namedResponsiveStylePresetImport=null;$('#inspectorNamedResponsiveStylePresets')?.remove()}
+function refreshNamedResponsiveStylePresetPanel(focusId=null){
+ if(!state||state.persistence?.accountChanged)return;
+ const old=$('#inspectorNamedResponsiveStylePresets'),node=state.selection.ids.length===1?page()?.nodes?.[state.selection.primaryId]:null;
+ if(!old?.isConnected||!node)return;captureInspectorGroupDisclosure();
+ const next=mountNamedResponsiveStylePresetLibrary(node,state.viewport.device);if(next)old.replaceWith(next);else old.remove();
+ if(focusId)requestAnimationFrame(()=>document.getElementById(focusId)?.focus({preventScroll:true}));
+}
+function saveNamedResponsiveStylePresets(next,selected){
+ const owner=paletteFavoritesUserId,field='namedResponsiveStylePresets';
+ if(!owner||!namedResponsiveStylePresetsReady||namedResponsiveStylePresetBusy||accountPreferenceConflicts.has(field)||!isValidNamedResponsiveStylePresets(next,propertyPresetContract)||state?.persistence?.accountChanged)return false;
+ namedResponsiveStylePresetBusy=true;namedResponsiveStylePresetStatus='Többnézetes megjelenésminta mentése a fiókodhoz…';refreshNamedResponsiveStylePresetPanel();
+ accountPreferenceWrite=accountPreferenceWrite.catch(()=>{}).then(async()=>{
+  if(paletteFavoritesUserId!==owner||!namedResponsiveStylePresetsReady||accountPreferenceConflicts.has(field)||state?.persistence?.accountChanged)return;
+  const revision=accountPreferenceRevisions[field];
+  const saved=await api('/api/admin/editor/preferences',{method:'PUT',body:JSON.stringify({ownerUserId:owner,[field]:next,baseRevisions:{[field]:revision}})});
+  if(paletteFavoritesUserId!==owner||!namedResponsiveStylePresetsReady)return;
+  if(saved?.data?.ownerUserId!==owner||!Number.isSafeInteger(saved?.data?.revisions?.[field])||saved.data.revisions[field]<=revision||!isValidNamedResponsiveStylePresets(saved?.data?.[field],propertyPresetContract)||JSON.stringify(saved.data[field])!==JSON.stringify(next))throw Error('A fiókmentés nem igazolható.');
+  accountPreferenceRevisions[field]=saved.data.revisions[field];namedResponsiveStylePresets=normalizeNamedResponsiveStylePresets(saved.data[field],propertyPresetContract);namedResponsiveStylePresetId=selected;namedResponsiveStylePresetName='';namedResponsiveStylePresetImport=null;namedResponsiveStylePresetStatus='Mentve a fiókodhoz. Az oldal változatlan.';
+ }).catch(error=>{if(paletteFavoritesUserId!==owner)return;if(error?.code==='PREFERENCES_OWNER_CHANGED'||error?.code==='EDITOR_ACCOUNT_CHANGED'||error?.status===401||error?.status===403){handleEditorAccountChanged();return}if(error?.code==='PREFERENCES_CONFLICT'){accountPreferenceConflicts.add(field);namedResponsiveStylePresetStatus='Másik munkamenet módosította a többnézetes könyvtárat. Töltsd újra az Editort.'}else namedResponsiveStylePresetStatus='A személyes minta mentése sikertelen; a korábbi lista megmaradt.'}).finally(()=>{if(paletteFavoritesUserId===owner){namedResponsiveStylePresetBusy=false;refreshNamedResponsiveStylePresetPanel('responsiveStylePresetLibrarySelect')}});
+ return true;
+}
+async function exportResponsiveStylePresetFile(owner){
+ const field='namedResponsiveStylePresets';if(!owner||paletteFavoritesUserId!==owner||!namedResponsiveStylePresetsReady||namedResponsiveStylePresetBusy||accountPreferenceConflicts.has(field)||!namedResponsiveStylePresets.length)return;
+ namedResponsiveStylePresetBusy=true;refreshNamedResponsiveStylePresetPanel();
+ try{if(!await currentPropertyPresetOwner(owner))return;const serialized=exportNamedResponsiveStyleLibrary(namedResponsiveStylePresets,propertyPresetContract),url=URL.createObjectURL(new Blob([serialized],{type:'application/json'}));const anchor=document.createElement('a');anchor.href=url;anchor.download='youfreely-tobbnezetes-mintak.json';document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);namedResponsiveStylePresetStatus='A személyes többnézetes mintafájl elkészült.'}
+ catch(error){if(paletteFavoritesUserId===owner)namedResponsiveStylePresetStatus=error.message||'A minták exportja sikertelen.'}
+ finally{if(paletteFavoritesUserId===owner){namedResponsiveStylePresetBusy=false;refreshNamedResponsiveStylePresetPanel('exportNamedResponsiveStylePresets')}}
+}
+async function previewResponsiveStylePresetFile(file,owner){
+ const field='namedResponsiveStylePresets',revision=accountPreferenceRevisions[field];
+ if(!owner||paletteFavoritesUserId!==owner||!namedResponsiveStylePresetsReady||namedResponsiveStylePresetBusy||accountPreferenceConflicts.has(field))return;
+ namedResponsiveStylePresetImport=null;namedResponsiveStylePresetBusy=true;refreshNamedResponsiveStylePresetPanel();
+ try{if(!file||file.size>NAMED_RESPONSIVE_STYLE_TRANSFER_MAX_BYTES)throw Error('A többnézetes mintafájl túl hosszú vagy érvénytelen.');if(!await currentPropertyPresetOwner(owner))return;const text=await file.text();if(paletteFavoritesUserId!==owner||accountPreferenceRevisions[field]!==revision||state?.persistence?.accountChanged)return;
+  const imported=importNamedResponsiveStyleLibrary(text,propertyPresetContract),next=planNamedResponsiveStyleImport(namedResponsiveStylePresets,imported,()=> 'responsive-style-'+crypto.randomUUID(),propertyPresetContract);
+  namedResponsiveStylePresetImport={owner,revision,next,preview:imported.map(item=>({label:item.label,scopes:item.scopes.length}))};namedResponsiveStylePresetStatus=imported.length+' új többnézetes minta ellenőrizve. Csak a Hozzáadás gombbal kerülnek a fiókkönyvtárba.';
+ }catch(error){if(paletteFavoritesUserId===owner)namedResponsiveStylePresetStatus=error.message||'Az importellenőrzés sikertelen.'}
+ finally{if(paletteFavoritesUserId===owner){namedResponsiveStylePresetBusy=false;refreshNamedResponsiveStylePresetPanel()}}
+}
+function applyResponsiveStylePresetImport(owner){
+ const pending=namedResponsiveStylePresetImport,field='namedResponsiveStylePresets';
+ if(!pending||pending.owner!==owner||paletteFavoritesUserId!==owner||pending.revision!==accountPreferenceRevisions[field]||state?.persistence?.accountChanged)return;
+ saveNamedResponsiveStylePresets(pending.next,pending.next.at(-1)?.id||'');
+}
+function responsiveStyleTargetScopes(physical){
+ const authored=canvasAuthorScope(page(),physical);return {registry:authored.registry,scopes:authored.registry?.registry?.scopes??DEFAULT_AUTHORED_BREAKPOINTS.scopes};
+}
+function captureResponsiveStyleScopes(node,physical){
+ const {registry,scopes}=responsiveStyleTargetScopes(physical),parent=node.parentId?getNode(page(),node.parentId):null,properties=groupCopyProperties(node).filter(isPortableAppearanceProperty);let skipped=0;
+ const source=scopes.map(scope=>{
+  const entries=[],seen=new Set();
+  for(const property of properties){
+   if(seen.has(property.key)||!coreIsLayoutPropertyRelevant(property,node,parent,scope.id,registry))continue;
+   const resolved=registry?registry.resolveResponsiveValue(node.responsive,property.key,scope.id):coreResolveResponsiveValue(node.responsive,property.key,scope.id),raw=resolved.value!==undefined?resolved.value:node.style?.[property.key];
+   if(raw===undefined||raw===null||raw==='')continue;
+   try{const value=normalizeGroupCopyValue(node,property,raw);entries.push({id:property.id,key:property.key,value});seen.add(property.key)}catch{skipped++}
+  }
+  const portable=portableStyleSnapshot(entries,propertyPresetContract);skipped+=portable.skipped.length;
+  return {id:scope.id,label:scope.label,maxWidth:scope.maxWidth,entries:portable.entries};
+ });
+ return {source,skipped,valid:source.every(scope=>scope.entries.length>0)};
+}
+function planResponsiveStylePresetForTarget(preset,target,physical){
+ if(!preset||!target)return {valid:false,compatible:false,targets:[]};
+ if(state.persistence.accountChanged||state.persistence.authoredFrozen||isNodeEffectivelyLocked(page(),target))return {valid:false,compatible:false,blocked:true,targets:[]};
+ const {registry,scopes}=responsiveStyleTargetScopes(physical),parent=target.parentId?getNode(page(),target.parentId):null,properties=groupCopyProperties(target);
+ const plan=planNamedResponsiveStylePreset(preset,properties,{targetScopes:scopes,contract:propertyPresetContract,normalize:(property,value)=>normalizeGroupCopyValue(target,property,value),isRelevant:(property,id)=>coreIsLayoutPropertyRelevant(property,target,parent,id,registry)});
+ return {valid:plan.valid,compatible:plan.compatible,targets:plan.targets.map(t=>{const scope=scopes.find(s=>s.id===t.device);return {...t,label:scope?.label||t.device,maxWidth:scope?.maxWidth??null,rows:inspectorGroupPatchPreview(t.patch,properties,property=>{const resolved=registry?registry.resolveResponsiveValue(target.responsive,property.key,t.device):coreResolveResponsiveValue(target.responsive,property.key,t.device);return {value:resolved.value!==undefined?resolved.value:target.style?.[property.key],own:registry?Object.hasOwn(target.responsive?.[t.device]??{},property.key):coreHasResponsiveOverride(target.responsive,property.key,t.device)}})}})};
+}
+function mountNamedResponsiveStylePresetLibrary(node,device){
+ const owner=paletteFavoritesUserId,ownerState=state,ownerPage=page()?.id,ownerNode=node.id,ownerSite=editorSiteScope(),scope=canvasAuthorScope(page(),device),field='namedResponsiveStylePresets',ready=Boolean(owner&&namedResponsiveStylePresetsReady&&!accountPreferenceConflicts.has(field)),registrySignature=JSON.stringify(scope.registry?.registry??null);
+ if(!namedResponsiveStylePresets.some(item=>item.id===namedResponsiveStylePresetId))namedResponsiveStylePresetId=namedResponsiveStylePresets[0]?.id||'';
+ const current=()=>state===ownerState&&page()?.id===ownerPage&&page()?.nodes?.[ownerNode]&&editorSiteScope()===ownerSite&&state.selection.ids.length===1&&state.selection.primaryId===ownerNode&&state.viewport.device===device&&canvasAuthorScope(page(),device).device===scope.device&&JSON.stringify(canvasAuthorScope(page(),device).registry?.registry??null)===registrySignature&&paletteFavoritesUserId===owner&&!state.persistence.accountChanged&&namedResponsiveStylePresetsReady&&!accountPreferenceConflicts.has(field);
+ const source=namedResponsiveStylePresetOpen&&ready?captureResponsiveStyleScopes(node,device):{source:[],skipped:0,valid:false},selected=namedResponsiveStylePresets.find(item=>item.id===namedResponsiveStylePresetId);
+ const target=namedResponsiveStylePresetOpen&&ready?planResponsiveStylePresetForTarget(selected,node,device):null,targetSignature=JSON.stringify(target);
+ const mutate=(action,needsSource=false)=>{
+  if(!ready||namedResponsiveStylePresetBusy||!current())return;
+  try{
+   if(needsSource&&(!prepareSelectionChange()||!current()))throw Error('Javítsd a jelzett mezőt a mentés előtt.');
+   if(action==='replace'&&!confirm('Frissíted a többnézetes mintát? A már alkalmazott elemek változatlanok.'))return;
+   if(action==='remove'&&!confirm('Törlöd a kiválasztott saját többnézetes mintát? Az oldal nem változik.'))return;
+   const captured=needsSource?captureResponsiveStyleScopes(page().nodes[ownerNode],device):null;
+   if(needsSource&&!captured.valid)throw Error('Minden törésponton szükséges legalább egy hordozható megjelenési mező.');
+   const result=editNamedResponsiveStylePresets(namedResponsiveStylePresets,{action,id:namedResponsiveStylePresetId,label:namedResponsiveStylePresetName,scopes:captured?.source,makeId:()=> 'responsive-style-'+crypto.randomUUID()},propertyPresetContract);
+   saveNamedResponsiveStylePresets(result.items,result.selected);
+  }catch(error){namedResponsiveStylePresetStatus=error.message;refreshNamedResponsiveStylePresetPanel('responsiveStylePresetLibraryName')}
+ };
+ const panel=renderNamedResponsiveStylePresets({items:namedResponsiveStylePresets,selected:namedResponsiveStylePresetId,open:namedResponsiveStylePresetOpen,name:namedResponsiveStylePresetName,sourceScopes:source.source.map(s=>({label:s.label,maxWidth:s.maxWidth,count:s.entries.length})),sourceReady:source.valid,sourceSkipped:source.skipped,targetPlan:target,ready,busy:namedResponsiveStylePresetBusy,editable:!state.persistence.authoredFrozen&&!isNodeEffectivelyLocked(page(),node),status:namedResponsiveStylePresetStatus,
+  onOpen:value=>{if(value===namedResponsiveStylePresetOpen)return;namedResponsiveStylePresetOpen=value;if(value)refreshNamedResponsiveStylePresetPanel()},onSelect:id=>{if(current()){namedResponsiveStylePresetId=id;refreshNamedResponsiveStylePresetPanel('responsiveStylePresetLibrarySelect')}},onName:value=>{namedResponsiveStylePresetName=value},
+  onSave:()=>mutate('create',true),onRename:()=>mutate('rename'),onDuplicate:()=>mutate('duplicate'),onReplace:()=>mutate('replace',true),onDelete:()=>mutate('remove'),
+  transferOpen:namedResponsiveStyleTransferOpen,importPreview:namedResponsiveStylePresetImport?.owner===owner&&namedResponsiveStylePresetImport?.revision===accountPreferenceRevisions[field]?namedResponsiveStylePresetImport.preview:[],onTransferOpen:value=>{namedResponsiveStyleTransferOpen=value},onExport:()=>void exportResponsiveStylePresetFile(owner),onImportFile:file=>void previewResponsiveStylePresetFile(file,owner),onImportApply:()=>applyResponsiveStylePresetImport(owner),onImportCancel:()=>{namedResponsiveStylePresetImport=null;namedResponsiveStylePresetStatus='Importelőnézet elvetve.';refreshNamedResponsiveStylePresetPanel('importNamedResponsiveStylePresetsFile')},
+  onApply:()=>{
+   if(!ready||!selected||namedResponsiveStylePresetBusy||!current()||!target?.valid||!prepareSelectionChange()||!current())return;
+   const latest=namedResponsiveStylePresets.find(item=>item.id===selected.id);if(!latest||namedResponsiveStylePresetId!==selected.id||JSON.stringify(latest)!==JSON.stringify(selected))return;
+   const plan=planResponsiveStylePresetForTarget(latest,page().nodes[ownerNode],device);
+   if(!plan.valid||JSON.stringify(plan)!==targetSignature){namedResponsiveStylePresetStatus='A célértékek változtak. Ellenőrizd az új töréspont-előnézetet.';refreshNamedResponsiveStylePresetPanel();return}
+   if(!confirm('Alkalmazod az eltérő megjelenésértékeket mind a '+plan.targets.length+' felsorolt töréspontra? Egyetlen Visszavonás állítja vissza.'))return;
+   if(!current()||JSON.stringify(planResponsiveStylePresetForTarget(latest,page().nodes[ownerNode],device))!==targetSignature)return;
+   const destinations=responsiveStyleTargetScopes(device).scopes.map(s=>s.id);if(plan.targets.length!==destinations.length||!destinations.every(id=>plan.targets.some(t=>t.device===id)))return;
+   try{coreExecuteBatch(state,plan.targets.map(t=>({type:'responsive.set',payload:{nodeId:ownerNode,device:t.device,patch:t.patch}})),{label:'Eltérő megjelenésminta minden töréspontra',atomic:true});queueLocalCrashSnapshot();render();setStatus(plan.targets.length+' eltérő megjelenési nézet alkalmazva — egyetlen Visszavonás, mentés szükséges.');requestAnimationFrame(()=>$('#applyNamedResponsiveStylePreset')?.focus({preventScroll:true}))}catch(error){showError(error)}
+  }
+ });
+ panel.querySelector('#applyNamedResponsiveStylePreset').dataset.inspectorCommand='responsive.set';return panel;
 }
 
 let inspectorGroupClipboard=null,inspectorGroupCopyOpen=false,inspectorGroupChoice='typography';
@@ -3761,10 +3875,12 @@ function renderBreakpointBatch(nodes){
 }
 
 function captureInspectorGroupDisclosure(){
- const group=$('#inspectorGroupCopy'),styleLibrary=$('#inspectorNamedStylePresets'),styleTransfer=$('#namedStylePresetTransfer'),styleAll=$('#namedStylePresetAllScopes'),styleMulti=$('#inspectorNamedStyleMultiApply'),library=$('#inspectorNamedPropertyPresets'),transfer=$('#namedPropertyPresetTransfer'),multi=$('#inspectorNamedPropertyMultiApply'),shortcuts=$('#inspectorPropertyShortcuts');
+ const group=$('#inspectorGroupCopy'),responsiveStyleLibrary=$('#inspectorNamedResponsiveStylePresets'),responsiveStyleTransfer=$('#namedResponsiveStylePresetTransfer'),styleLibrary=$('#inspectorNamedStylePresets'),styleTransfer=$('#namedStylePresetTransfer'),styleAll=$('#namedStylePresetAllScopes'),styleMulti=$('#inspectorNamedStyleMultiApply'),library=$('#inspectorNamedPropertyPresets'),transfer=$('#namedPropertyPresetTransfer'),multi=$('#inspectorNamedPropertyMultiApply'),shortcuts=$('#inspectorPropertyShortcuts');
  if(group?.isConnected)inspectorGroupCopyOpen=group.open;
  if(library?.isConnected)namedPropertyPresetOpen=library.open;
  if(styleLibrary?.isConnected)namedStylePresetOpen=styleLibrary.open;
+ if(responsiveStyleLibrary?.isConnected)namedResponsiveStylePresetOpen=responsiveStyleLibrary.open;
+ if(responsiveStyleTransfer?.isConnected)namedResponsiveStyleTransferOpen=responsiveStyleTransfer.open;
  if(styleTransfer?.isConnected)namedStylePresetTransferOpen=styleTransfer.open;
  if(styleAll?.isConnected)namedStylePresetAllScopesOpen=styleAll.open;
  if(styleMulti?.isConnected)namedStylePresetMultiOpen=styleMulti.open;
@@ -3871,7 +3987,7 @@ function renderInspector(){
   const pasteStyle=document.createElement('button');pasteStyle.type='button';pasteStyle.className='style-paste-button';pasteStyle.dataset.inspectorCommand='style.snapshot.apply';pasteStyle.dataset.inspectorKeys=JSON.stringify([...STYLE_SNAPSHOT_PROPERTIES.map(key=>`style.${key}`),...['desktop','tablet','mobile'].flatMap(view=>STYLE_SNAPSHOT_PROPERTIES.map(key=>`responsive.${view}.${key}`)),...(node.type==='root'?['metadata.rootStyleVersion']:[])]);pasteStyle.textContent='Másolt stílus alkalmazása';pasteStyle.setAttribute('aria-label','Másolt stílus alkalmazása');pasteStyle.disabled=!copiedStyleSnapshot||editorSiteScope()!==copiedStyleSnapshot.siteId||(page()?.id===copiedStyleSnapshot.sourcePageId&&node.id===copiedStyleSnapshot.sourceNodeId)||isNodeEffectivelyLocked(page(),node);pasteStyle.title='A másolt külső megjelenést alkalmazza erre az elemre; a tartalom, méret és pozíció változatlan marad.';pasteStyle.onclick=()=>pasteSelectedAppearance(node);
   styleActions.append(copyStyle,pasteStyle);
   const styleHelp=document.createElement('small');styleHelp.className='style-copy-help';styleHelp.textContent='Másik szövegnél ugyanazt a megjelenést használhatod. A méretet, pozíciót és tartalmat külön kezeli.';
-  const brand=document.createElement('a');brand.className='inspector-brand-link';brand.href='/admin/design';brand.target='_blank';brand.rel='noopener';brand.textContent='Közös webhelystílusok · Brand Kit';header.append(styleActions,styleHelp,brand);if(inspectorTab==='design'){const groupCopy=mountInspectorGroupCopy(node);if(groupCopy)header.append(groupCopy);const styleLibrary=mountNamedStylePresetLibrary(node,state.viewport.device);if(styleLibrary)header.append(styleLibrary)}inspector.append(header);
+  const brand=document.createElement('a');brand.className='inspector-brand-link';brand.href='/admin/design';brand.target='_blank';brand.rel='noopener';brand.textContent='Közös webhelystílusok · Brand Kit';header.append(styleActions,styleHelp,brand);if(inspectorTab==='design'){const groupCopy=mountInspectorGroupCopy(node);if(groupCopy)header.append(groupCopy);const styleLibrary=mountNamedStylePresetLibrary(node,state.viewport.device);if(styleLibrary)header.append(styleLibrary);const responsiveStyleLibrary=mountNamedResponsiveStylePresetLibrary(node,state.viewport.device);if(responsiveStyleLibrary)header.append(responsiveStyleLibrary)}inspector.append(header);
   const lockedAncestor=isLockedParent(page(),node),effectivelyLocked=isNodeEffectivelyLocked(page(),node);
   if(effectivelyLocked){const note=document.createElement('p');note.className='content-field-help inspector-locked-note';note.setAttribute('role','status');note.textContent=lockedAncestor?'Ez az elem egy zárolt tároló része, ezért a beállításai csak olvashatók. A szülő zárolásának feloldása után szerkeszthető.':'Ez az elem zárolt, ezért a beállításai csak olvashatók. A Stílus fülön a „Zárolt elem” jelölést kikapcsolva újra szerkesztheted.';inspector.append(note)}
 

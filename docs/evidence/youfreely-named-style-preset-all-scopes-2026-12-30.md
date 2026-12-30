@@ -16,3 +16,6 @@
 
 ## Éles visszaellenőrzés – 15:10 CET
 Runtime `743e12e7c9bb578cd7cf21bcd5d26f13c67af372`, exact tree `c1370f8d7c3bc97b3d690b9b711b32229d5d4951`. Cloudflare build `fc01ab0f-67e4-424b-a319-2c2d8980555d` SUCCESS; deployment `c7be2bdb-6876-4d19-83fa-525e94dcba80`; Worker `791a70c8-29a7-4069-9e43-c507354d7e16` 100%. 5/5 actual canonical/versioned asset exact SHA256 after cache propagation; health/root HTTP200. D1 read-only postflight ledger95/schema681/pages48/changes0, előtte ugyanaz. Hosted runtime CI pending. Full D-06 remains OPEN.
+
+## Hosted exact run – 15:25 CET
+Exact runtime 743e12e7 Editor Core52766685225 FAILURE (only layout shard1 job163320753073); style-copy.test.js:240 tried to measure mobile control immediately after viewport/disclosure DOM rebuild, boundingBox null. Earlier 8da309d9 transient 0/0 readiness is a separate assertion. The subsequent exact readiness-hotfix b9cc160d hosted shard1 PASS; the new responsive-style candidate additionally precomputes all-scope preview while outer library is open, avoids inner asynchronous child replacement, asserts same-task 3-scope receipt and waits for visible mobile controls before actual 44px bounding-box assertion; not a skipped test. Exact older SHA not relabeled green. Full D-06 OPEN.

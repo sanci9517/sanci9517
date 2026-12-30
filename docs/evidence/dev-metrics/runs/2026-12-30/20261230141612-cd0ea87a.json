@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230141612-cd0ea87a",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T14:16:12.034Z",
+  "finished_at": "2026-12-30T14:29:21.399Z",
+  "wall_seconds": 789,
+  "paused_seconds": 0,
+  "measured_seconds": 789,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Portable distinct per-scope appearance presets, exact custom target mapping, own library, cross-Creator transfer and atomic Undo",
+  "evidence": [
+    "docs/evidence/youfreely-named-responsive-style-presets-2026-12-30.md"
+  ],
+  "checks": "Editor897/897; native18/18; F018/18; plan22/22; trace396",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

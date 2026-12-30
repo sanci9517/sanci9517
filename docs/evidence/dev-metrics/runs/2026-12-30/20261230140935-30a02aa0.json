@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230140935-30a02aa0",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T14:09:35.170Z",
+  "finished_at": "2026-12-30T14:12:25.551Z",
+  "wall_seconds": 170,
+  "paused_seconds": 16,
+  "measured_seconds": 154,
+  "status": "partial",
+  "kind": "code",
+  "summary": "Local responsive distinct-scope appearance contract and independent API, UI not yet integrated; paused for hosted readiness hotfix",
+  "evidence": [
+    "public/editor-v2/core/named-responsive-style-presets.js"
+  ],
+  "checks": "unit18/18; route33/33; typecheck",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

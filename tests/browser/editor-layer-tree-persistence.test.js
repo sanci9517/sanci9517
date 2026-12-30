@@ -60,7 +60,7 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
   const firstLayerWriteGate=new Promise(resolve=>{releaseFirstLayerWrite=resolve});
   const preferences=new Map(Object.entries(seedPreferences).map(([userId,value])=>[userId,structuredClone(value)]));
   const getUser=req=>{const match=String(req.headers.cookie||'').match(/(?:^|;\s*)test_user=([^;]+)/);return decodeURIComponent(match?.[1]||'user-a')};
-  const defaults=()=>({version:1,paletteFavoriteTypes:[],workspace:null,layerTreeByPage:{},...(namedPropertyGroupPresetsFixture?{namedPropertyGroupPresets:[],namedStylePresets:[]}:{}),revisions:{paletteFavoriteTypes:0,workspace:0,layerTreeByPage:0,...(namedPropertyGroupPresetsFixture?{namedPropertyGroupPresets:0,namedStylePresets:0}:{})}});
+  const defaults=()=>({version:1,paletteFavoriteTypes:[],workspace:null,layerTreeByPage:{},...(namedPropertyGroupPresetsFixture?{namedPropertyGroupPresets:[],namedStylePresets:[],namedResponsiveStylePresets:[]}:{}),revisions:{paletteFavoriteTypes:0,workspace:0,layerTreeByPage:0,...(namedPropertyGroupPresetsFixture?{namedPropertyGroupPresets:0,namedStylePresets:0,namedResponsiveStylePresets:0}:{})}});
   const getPreferences=user=>{if(!preferences.has(user))preferences.set(user,defaults());return preferences.get(user)};
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),user=getUser(req);
@@ -85,6 +85,11 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
         if(namedPropertyGroupPresetsFixture&&Object.hasOwn(patch,'namedStylePresets')){
           if(patch.baseRevisions?.namedStylePresets!==current.revisions.namedStylePresets)return json({ok:false,error:{code:'PREFERENCES_CONFLICT'},data:structuredClone(current)},409);
           current.namedStylePresets=structuredClone(patch.namedStylePresets);current.revisions.namedStylePresets++;
+          return json({ok:true,data:{...structuredClone(current),ownerUserId:user}});
+        }
+        if(namedPropertyGroupPresetsFixture&&Object.hasOwn(patch,'namedResponsiveStylePresets')){
+          if(patch.baseRevisions?.namedResponsiveStylePresets!==current.revisions.namedResponsiveStylePresets)return json({ok:false,error:{code:'PREFERENCES_CONFLICT'},data:structuredClone(current)},409);
+          current.namedResponsiveStylePresets=structuredClone(patch.namedResponsiveStylePresets);current.revisions.namedResponsiveStylePresets++;
           return json({ok:true,data:{...structuredClone(current),ownerUserId:user}});
         }
         if(Object.hasOwn(patch,'layerTreeByPage')){
@@ -812,4 +817,24 @@ test('private appearance preset export never downloads the previous account afte
  await second.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();if(!await second.page.locator('#inspectorTabDesign').isVisible())await second.page.locator('#openInspector').click();await second.page.locator('#inspectorTabDesign').click();
  const secondLibrary=second.page.locator('#inspectorNamedStylePresets');await secondLibrary.locator(':scope > summary').click();assert.match(await secondLibrary.locator('#stylePresetLibrarySelect option').textContent(),/Nincs saját megjelenésminta/);
  assert.equal(await secondLibrary.locator('#exportNamedStylePresets').isDisabled(),true);assert.deepEqual(fixture.getPreferences('user-b').namedStylePresets,[]);assert.deepEqual(fixture.getPreferences('user-a').namedStylePresets,saved);assert.deepEqual(errors,[]);assert.deepEqual(second.errors,[]);
+});
+
+test('private responsive appearance preset export never downloads the previous account after a real session switch',async t=>{
+ const fixture=startServer({deep:1,firstGroupStyle:{width:'321px',backgroundColor:'#123456',borderRadius:'12px'},namedPropertyGroupPresetsFixture:true});
+ await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+ const {page,errors}=await openPage(t,fixture,fixture.first.page.id,'user-a');
+ const row=page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`);await row.click();
+ if(!await page.locator('#inspectorTabDesign').isVisible())await page.locator('#openInspector').click();await page.locator('#inspectorTabDesign').click();
+ const library=page.locator('#inspectorNamedResponsiveStylePresets');await library.locator(':scope > summary').click();await library.locator('#responsiveStylePresetLibraryName').fill('Első saját többnézetes');await library.locator('#saveNamedResponsiveStylePreset').click();
+ await library.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+ const saved=fixture.getPreferences('user-a').namedResponsiveStylePresets;assert.equal(saved[0].label,'Első saját többnézetes');assert.equal(saved[0].shared.find(x=>x.key==='backgroundColor').value,'#123456');assert.equal(saved[0].shared.some(x=>x.key==='width'),false);
+ const transfer=library.locator('#namedResponsiveStylePresetTransfer');await transfer.locator(':scope > summary').click();const downloads=[];page.on('download',file=>downloads.push(file.suggestedFilename()));
+ await page.context().addCookies([{name:'test_user',value:'user-b',url:`http://127.0.0.1:${fixture.server.address().port}`}]);
+ await transfer.locator('#exportNamedResponsiveStylePresets').click();
+ await page.waitForFunction(()=>document.querySelector('#revisionConflictTitle')?.textContent?.includes('Fiók megváltozott'));
+ assert.equal(await page.locator('#inspectorNamedResponsiveStylePresets').count(),0);assert.deepEqual(downloads,[]);assert.equal(await page.locator('#save').isDisabled(),true);assert.deepEqual(fixture.saveWrites,[]);
+ const second=await openPage(t,fixture,fixture.first.page.id,'user-b');
+ await second.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();if(!await second.page.locator('#inspectorTabDesign').isVisible())await second.page.locator('#openInspector').click();await second.page.locator('#inspectorTabDesign').click();
+ const secondLibrary=second.page.locator('#inspectorNamedResponsiveStylePresets');await secondLibrary.locator(':scope > summary').click();assert.match(await secondLibrary.locator('#responsiveStylePresetLibrarySelect option').textContent(),/Nincs saját többnézetes minta/);
+ assert.equal(await secondLibrary.locator('#exportNamedResponsiveStylePresets').isDisabled(),true);assert.deepEqual(fixture.getPreferences('user-b').namedResponsiveStylePresets,[]);assert.deepEqual(fixture.getPreferences('user-a').namedResponsiveStylePresets,saved);assert.deepEqual(errors,[]);assert.deepEqual(second.errors,[]);
 });

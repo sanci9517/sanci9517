@@ -1,0 +1,17 @@
+import type {PortablePropertyContract,PortableProperty,PropertyGroupEntry} from './named-property-group-presets.js';
+export type ScopeKind='desktop'|'tablet'|'mobile'|'custom';
+export type ResponsiveStyleScopeSignature={kind:ScopeKind;maxWidth:number|null};
+export type ResponsiveStyleScope={id:string;maxWidth:number|null;entries?:PropertyGroupEntry[]};
+export type NamedResponsiveStylePreset={id:string;label:string;version:1;shared:PropertyGroupEntry[];scopes:Array<ResponsiveStyleScopeSignature&{entries:PropertyGroupEntry[]}>};
+export const NAMED_RESPONSIVE_STYLE_LIMITS:Readonly<{count:number;bytes:number;maxScopes:number;labelLength:number;maxEntries:number}>;
+export function responsiveAppearanceScopeSignature(scopes:ResponsiveStyleScope[]):ResponsiveStyleScopeSignature[];
+export function createResponsiveAppearanceSnapshot(scopes:ResponsiveStyleScope[],contract:PortablePropertyContract):{shared:PropertyGroupEntry[];scopes:NamedResponsiveStylePreset['scopes'];skipped:number};
+export function isValidNamedResponsiveStylePresets(items:unknown,contract:PortablePropertyContract):boolean;
+export function normalizeNamedResponsiveStylePresets(items:unknown,contract:PortablePropertyContract):NamedResponsiveStylePreset[];
+export function editNamedResponsiveStylePresets(existing:NamedResponsiveStylePreset[],operation:{action:string;id?:string;label?:string;scopes?:ResponsiveStyleScope[];makeId?:()=>string},contract:PortablePropertyContract):{items:NamedResponsiveStylePreset[];selected:string};
+export function planNamedResponsiveStylePreset(preset:NamedResponsiveStylePreset,properties:PortableProperty[],options:{targetScopes:ResponsiveStyleScope[];contract:PortablePropertyContract;normalize:PortablePropertyContract['normalize'];isRelevant?:(property:PortableProperty,device:string)=>boolean}):{valid:boolean;compatible:boolean;targets:Array<{device:string;patch:Record<string,string>;skipped:string[];valid:boolean}>};
+export const NAMED_RESPONSIVE_STYLE_TRANSFER_KIND:string;
+export const NAMED_RESPONSIVE_STYLE_TRANSFER_MAX_BYTES:number;
+export function exportNamedResponsiveStyleLibrary(items:NamedResponsiveStylePreset[],contract:PortablePropertyContract):string;
+export function importNamedResponsiveStyleLibrary(text:string,contract:PortablePropertyContract):NamedResponsiveStylePreset[];
+export function planNamedResponsiveStyleImport(existing:NamedResponsiveStylePreset[],imported:NamedResponsiveStylePreset[],makeId:()=>string,contract:PortablePropertyContract):NamedResponsiveStylePreset[];
