@@ -2131,6 +2131,21 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   await library.locator('#applyNamedPropertyGroupPreset').click();
   assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'14px');
   await tab.locator('#undo').click();assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'24px');
+  const allScopes=styleLibrary.locator('#namedStylePresetAllScopes');
+  if(!await styleLibrary.evaluate(el=>el.open))await styleLibrary.locator(':scope > summary').click();
+  if(!await allScopes.evaluate(el=>el.open))await allScopes.locator(':scope > summary').click();
+  await allScopes.locator('#namedStyleAllScopesStatus').filter({hasText:'4 töréspont'}).waitFor();
+  assert.equal(await allScopes.locator(':scope > section').count(),4);assert.match(await allScopes.innerText(),/Small/);
+  await allScopes.locator('#applyNamedStylePresetAllScopes').click();
+  assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'14px');
+  // At 481px the actual authored Phone scope is distinct from Small.
+  if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill('481');await tab.locator('#applyCanvasWidth').click();
+  assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'14px');
+  await tab.locator('#undo').click();assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'18px');
+  if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill('1440');await tab.locator('#applyCanvasWidth').click();
+  assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'24px');
+  assert.deepEqual(JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedStylePresets,personalStyle);
+  if(await allScopes.evaluate(el=>el.open))await allScopes.locator(':scope > summary').click();
   // Add a second editable heading through the actual no-code palette, then
   // apply the saved personal preset atomically to the two own nodes.
   if(!await tab.locator('#leftTabElements').isVisible())await tab.locator('#editorMenu').click();

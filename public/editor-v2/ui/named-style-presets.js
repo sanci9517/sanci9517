@@ -1,5 +1,5 @@
 import {renderPropertyGroupPatchPreview} from './inspector-property-group-copy.js?v=20261230-inspector-group-copy-v1&named-property-group-presets=v1&transfer=v1';
-export function renderNamedStylePresets({items,selected,open=false,name='',scopeLabel='',sourceCount=0,sourceSkipped=0,applyCount=0,applySkipped=0,previewRows=[],ready=false,busy=false,editable=false,status='',transferOpen=false,importPreview=[],onTransferOpen,onExport,onImportFile,onImportApply,onImportCancel,onOpen,onSelect,onName,onSave,onRename,onDuplicate,onReplace,onDelete,onApply}){
+export function renderNamedStylePresets({items,selected,open=false,name='',scopeLabel='',sourceCount=0,sourceSkipped=0,applyCount=0,applySkipped=0,previewRows=[],ready=false,busy=false,editable=false,status='',allScopesOpen=false,allScopesPlan=null,onAllScopesOpen,onApplyAllScopes,transferOpen=false,importPreview=[],onTransferOpen,onExport,onImportFile,onImportApply,onImportCancel,onOpen,onSelect,onName,onSave,onRename,onDuplicate,onReplace,onDelete,onApply}){
  const panel=document.createElement('details');panel.id='inspectorNamedStylePresets';panel.className='inspector-group-copy inspector-named-property-presets';panel.open=open;
  const summary=document.createElement('summary');summary.textContent='Saját megjelenésminták ('+items.length+'/8)';panel.append(summary);panel.ontoggle=()=>{if(panel.isConnected)onOpen(panel.open)};
  const small=text=>{const el=document.createElement('small');el.textContent=text;panel.append(el);return el};
@@ -22,6 +22,14 @@ export function renderNamedStylePresets({items,selected,open=false,name='',scope
  small('Cél: '+scopeLabel+' · '+applyCount+' alkalmazható mező'+(applySkipped?' · '+applySkipped+' nem kompatibilis':'')+'. A meglévő, nem érintett mezők változatlanok.');
  const preview=renderPropertyGroupPatchPreview(previewRows,'namedStylePresetPatchPreview');if(preview)panel.append(preview);
  makeButton('applyNamedStylePreset','Megjelenés alkalmazása ('+applyCount+')',!ready||busy||!editable||!selected||!applyCount,onApply);
+ const all=document.createElement('details');all.id='namedStylePresetAllScopes';all.className='named-property-preset-transfer';all.open=allScopesOpen;
+ const allSummary=document.createElement('summary');allSummary.textContent='Megjelenés egységesítése minden törésponton';all.append(allSummary);
+ all.ontoggle=()=>{if(all.isConnected)onAllScopesOpen?.(all.open)};
+ const allHelp=document.createElement('small');allHelp.textContent='A minta kompatibilis vizuális mezői minden felsorolt saját törésponton felülírásra kerülnek. A többi érték változatlan. Egyetlen Visszavonás; az alkalmazás megerősítést kér.';all.append(allHelp);
+ const targets=allScopesPlan?.targets??[],count=targets.reduce((sum,t)=>sum+t.rows.length,0),skipped=targets.reduce((sum,t)=>sum+t.skipped.length,0),statusLabel=document.createElement('small');statusLabel.id='namedStyleAllScopesStatus';statusLabel.textContent=targets.length+' töréspont · '+count+' mező'+(skipped?' · '+skipped+' kihagyás':'')+(targets.length&&!allScopesPlan?.valid?' · Nem kompatibilis minden célon':'');all.append(statusLabel);
+ for(const [index,target] of targets.entries()){const row=document.createElement('section'),title=document.createElement('strong');title.textContent=target.label+' · '+target.rows.length+' mező';row.append(title);const preview=renderPropertyGroupPatchPreview(target.rows,'namedStyleAllScope-'+index);if(preview)row.append(preview);all.append(row)}
+ const allApply=document.createElement('button');allApply.type='button';allApply.id='applyNamedStylePresetAllScopes';allApply.textContent='Alkalmazás minden töréspontra ('+targets.length+')';allApply.disabled=!ready||busy||!editable||!selected||!allScopesPlan?.valid;allApply.onclick=onApplyAllScopes;all.append(allApply);panel.append(all);
+
  const transfer=document.createElement('details');transfer.id='namedStylePresetTransfer';transfer.className='named-property-preset-transfer';transfer.open=transferOpen;
  const transferSummary=document.createElement('summary');transferSummary.textContent='Megjelenésminták exportja / importja';transfer.append(transferSummary);
  transfer.ontoggle=()=>{if(transfer.isConnected)onTransferOpen?.(transfer.open)};

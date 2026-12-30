@@ -108,3 +108,14 @@ export function planNamedStylePresetImport(existing,imported,makeId,contract){
  if(imported.some(item=>labels.has(labelKey(item.label))))throw Error('Már létezik ilyen nevű megjelenésminta. Nevezd át az ütköző mintát, majd próbáld újra.');
  return validate([...structuredClone(existing),...imported.map(item=>({...structuredClone(item),id:makeId()}))],contract);
 }
+
+// Explicit destination scope IDs come from the already bound target Page
+// Model registry, never from a portable personal preset. The same compatible
+// appearance keys must be applicable in every destination scope.
+export function planNamedStylePresetAllScopes(preset,properties,{scopeIds,normalize,isRelevant=()=>true}={}){
+ const invalid={valid:false,targets:[]};
+ if(!Array.isArray(scopeIds)||scopeIds.length<3||scopeIds.length>6||new Set(scopeIds).size!==scopeIds.length||!['desktop','tablet','mobile'].every(id=>scopeIds.includes(id))||scopeIds.some(id=>typeof id!=='string'||! /^(?:desktop|tablet|mobile|bp_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/.test(id)))return invalid;
+ const targets=scopeIds.map(device=>({device,...planNamedStylePreset(preset,properties,{normalize,isRelevant:property=>isRelevant(property,device)})}));
+ const signature=t=>Object.keys(t.patch).sort().join('|');
+ return {valid:targets.every(t=>t.valid&&signature(t)===signature(targets[0])),targets};
+}

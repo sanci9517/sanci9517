@@ -57,8 +57,8 @@ import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES
 import {listPropertyGroups,listProperties,getProperty,isAllowlistedDesignControlStyle} from './core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
 import {renderPropertyInput} from './ui/property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1&box-shortcut-focus=v1';
 import {portablePropertyGroupSnapshot,isValidNamedPropertyGroupPresets,normalizeNamedPropertyGroupPresets,createNamedPropertyGroupPreset,renameNamedPropertyGroupPreset,duplicateNamedPropertyGroupPreset,removeNamedPropertyGroupPreset,exportNamedPropertyGroupPresetLibrary,importNamedPropertyGroupPresetLibrary,planNamedPropertyGroupPresetImport,replaceNamedPropertyGroupPreset,NAMED_PROPERTY_GROUP_PRESET_TRANSFER_MAX_BYTES} from './core/named-property-group-presets.js?v=20261230-named-property-group-presets-v1&transfer=v1';
-import {isPortableAppearanceProperty,portableStyleSnapshot,isValidNamedStylePresets,normalizeNamedStylePresets,editNamedStylePresets,planNamedStylePreset,exportNamedStylePresetLibrary,importNamedStylePresetLibrary,planNamedStylePresetImport,NAMED_STYLE_PRESET_TRANSFER_MAX_BYTES} from './core/named-style-presets.js?v=20261230-named-style-presets-v1&transfer=v1&multi=v1';
-import {renderNamedStylePresets,renderNamedStyleMultiApply} from './ui/named-style-presets.js?v=20261230-named-style-presets-v1&transfer=v1&multi=v1';
+import {isPortableAppearanceProperty,portableStyleSnapshot,isValidNamedStylePresets,normalizeNamedStylePresets,editNamedStylePresets,planNamedStylePreset,planNamedStylePresetAllScopes,exportNamedStylePresetLibrary,importNamedStylePresetLibrary,planNamedStylePresetImport,NAMED_STYLE_PRESET_TRANSFER_MAX_BYTES} from './core/named-style-presets.js?v=20261230-named-style-presets-v1&transfer=v1&multi=v1&all-scopes=v1';
+import {renderNamedStylePresets,renderNamedStyleMultiApply} from './ui/named-style-presets.js?v=20261230-named-style-presets-v1&transfer=v1&multi=v1&all-scopes=v1';
 import {renderNamedPropertyGroupPresets,renderNamedPropertyPresetMultiApply} from './ui/named-property-group-presets.js?v=20261230-named-property-group-presets-v1&transfer=v1&multi=v1';
 import {inspectorGroupCopyOptions,captureInspectorPropertyGroup,planInspectorGroupPaste,renderInspectorGroupCopy,inspectorGroupPatchPreview} from './ui/inspector-property-group-copy.js?v=20261230-inspector-group-copy-v1&named-property-group-presets=v1&transfer=v1';
 import {recentLayerSelection,renderRecentLayerSelection} from './ui/recent-layer-selection.js?v=20261230-recent-layer-selection-v1';
@@ -3084,8 +3084,8 @@ function mountNamedPropertyPresetLibrary(node,physical){
  const apply=panel.querySelector('#applyNamedPropertyGroupPreset');apply.dataset.inspectorCommand='responsive.set';apply.dataset.inspectorKeys=JSON.stringify(Object.keys(target.patch).map(key=>'responsive.'+scope.device+'.'+key));
  return panel;
 }
-let namedStylePresets=[],namedStylePresetsReady=false,namedStylePresetBusy=false,namedStylePresetOpen=false,namedStylePresetId='',namedStylePresetName='',namedStylePresetStatus='',namedStylePresetTransferOpen=false,namedStylePresetImport=null,namedStylePresetMultiOpen=false;
-function resetNamedStylePresets(){namedStylePresets=[];namedStylePresetsReady=false;namedStylePresetBusy=false;namedStylePresetOpen=false;namedStylePresetId='';namedStylePresetName='';namedStylePresetStatus='';namedStylePresetTransferOpen=false;namedStylePresetImport=null;namedStylePresetMultiOpen=false;$('#inspectorNamedStylePresets')?.remove();$('#inspectorNamedStyleMultiApply')?.remove()}
+let namedStylePresets=[],namedStylePresetsReady=false,namedStylePresetBusy=false,namedStylePresetOpen=false,namedStylePresetId='',namedStylePresetName='',namedStylePresetStatus='',namedStylePresetTransferOpen=false,namedStylePresetImport=null,namedStylePresetMultiOpen=false,namedStylePresetAllScopesOpen=false;
+function resetNamedStylePresets(){namedStylePresets=[];namedStylePresetsReady=false;namedStylePresetBusy=false;namedStylePresetOpen=false;namedStylePresetId='';namedStylePresetName='';namedStylePresetStatus='';namedStylePresetTransferOpen=false;namedStylePresetImport=null;namedStylePresetMultiOpen=false;namedStylePresetAllScopesOpen=false;$('#inspectorNamedStylePresets')?.remove();$('#inspectorNamedStyleMultiApply')?.remove()}
 function refreshNamedStylePresetPanel(focusId=null){
  if(!state||state.persistence?.accountChanged)return;
  const old=$('#inspectorNamedStylePresets'),node=state.selection.ids.length===1?page()?.nodes?.[state.selection.primaryId]:null;
@@ -3168,6 +3168,12 @@ function mountNamedStylePresetMultiApply(nodes,device,ensureContext){
  panel.querySelector('#applyNamedStylePresetMultiple').dataset.inspectorCommand='responsive.set';return panel;
 }
 
+function planNamedStyleAllTargetScopes(preset,target,physical){
+ if(!preset||!target||state.persistence.accountChanged||state.persistence.authoredFrozen||isNodeEffectivelyLocked(page(),target))return {valid:false,targets:[]};
+ const authored=canvasAuthorScope(page(),physical),registry=authored.registry,scopes=registry?registry.registry.scopes:[{id:'desktop',label:'Asztali'},{id:'tablet',label:'Tablet'},{id:'mobile',label:'Telefon'}],parent=target.parentId?getNode(page(),target.parentId):null,properties=groupCopyProperties(target);
+ const plan=planNamedStylePresetAllScopes(preset,properties,{scopeIds:scopes.map(s=>s.id),normalize:(property,value)=>normalizeGroupCopyValue(target,property,value),isRelevant:(property,id)=>coreIsLayoutPropertyRelevant(property,target,parent,id,registry)});
+ return {valid:plan.valid,targets:plan.targets.map(t=>({...t,label:scopes.find(s=>s.id===t.device)?.label||t.device,rows:inspectorGroupPatchPreview(t.patch,properties,property=>{const resolved=registry?registry.resolveResponsiveValue(target.responsive,property.key,t.device):coreResolveResponsiveValue(target.responsive,property.key,t.device);return {value:resolved.value!==undefined?resolved.value:target.style?.[property.key],own:registry?Object.hasOwn(target.responsive?.[t.device]??{},property.key):coreHasResponsiveOverride(target.responsive,property.key,t.device)}})}))};
+}
 function mountNamedStylePresetLibrary(node,device){
  const owner=paletteFavoritesUserId,ownerState=state,ownerPage=page()?.id,ownerNode=node.id,ownerSite=editorSiteScope(),scope=canvasAuthorScope(page(),device),field='namedStylePresets',ready=Boolean(owner&&namedStylePresetsReady&&!accountPreferenceConflicts.has(field));
  if(!namedStylePresets.some(item=>item.id===namedStylePresetId))namedStylePresetId=namedStylePresets[0]?.id||'';
@@ -3175,6 +3181,24 @@ function mountNamedStylePresetLibrary(node,device){
  const source=namedStylePresetOpen&&ready?currentAppearanceSource(node,device):{entries:[],skipped:0},selected=namedStylePresets.find(item=>item.id===namedStylePresetId);
  const pastePlan=target=>planNamedStylePresetTarget(selected,target,device);
  const target=namedStylePresetOpen&&ready?pastePlan(node):{patch:{},skipped:[],valid:false};
+ const allScopePlan=namedStylePresetOpen&&namedStylePresetAllScopesOpen&&ready?planNamedStyleAllTargetScopes(selected,node,device):{valid:false,targets:[]};
+ const allScopeSignature=JSON.stringify(allScopePlan),registrySignature=JSON.stringify(scope.registry?.registry??null);
+ const applyAllScopes=()=>{
+  if(!ready||!selected||namedStylePresetBusy||!current()||!allScopePlan.valid||!prepareSelectionChange()||!current())return;
+  const latest=namedStylePresets.find(item=>item.id===selected.id);if(!latest||namedStylePresetId!==selected.id||JSON.stringify(latest)!==JSON.stringify(selected)||JSON.stringify(canvasAuthorScope(page(),device).registry?.registry??null)!==registrySignature)return;
+  const plan=planNamedStyleAllTargetScopes(latest,page().nodes[ownerNode],device);
+  if(!plan.valid||JSON.stringify(plan)!==allScopeSignature){namedStylePresetStatus='A célértékek változtak. Ellenőrizd az új töréspont-előnézetet.';refreshNamedStylePresetPanel();return}
+  if(!confirm('Alkalmazod a megjelenésmintát mind a '+plan.targets.length+' felsorolt töréspontra? A minta érintett mezői felülíródnak; a művelet egy lépésben visszavonható.'))return;
+  if(!current()||JSON.stringify(canvasAuthorScope(page(),device).registry?.registry??null)!==registrySignature||JSON.stringify(planNamedStyleAllTargetScopes(latest,page().nodes[ownerNode],device))!==allScopeSignature)return;
+  const destinations=scope.registry?.ids??['desktop','tablet','mobile'];if(plan.targets.length!==destinations.length||!destinations.every(id=>plan.targets.some(t=>t.device===id)))return;
+  try{
+   // Explicit registry scope IDs, not physical viewport settings; all commands
+   // use the existing typed Page Model validation and atomic transaction.
+   coreExecuteBatch(state,plan.targets.map(t=>({type:'responsive.set',payload:{nodeId:ownerNode,device:t.device,patch:t.patch}})),{label:'Megjelenésminta minden töréspontra',atomic:true});
+   queueLocalCrashSnapshot();render();setStatus(plan.targets.length+' törésponton alkalmazva — egyetlen Visszavonás, mentés szükséges.');requestAnimationFrame(()=>$('#applyNamedStylePresetAllScopes')?.focus({preventScroll:true}));
+  }catch(error){showError(error)}
+ };
+
  const mutate=(action,needsSource=false)=>{
   if(!ready||namedStylePresetBusy||!current())return;
   try{
@@ -3185,7 +3209,7 @@ function mountNamedStylePresetLibrary(node,device){
    saveNamedStylePresets(result.items,result.selected);
   }catch(error){namedStylePresetStatus=error.message;refreshNamedStylePresetPanel('stylePresetLibraryName')}
  };
- const panel=renderNamedStylePresets({items:namedStylePresets,selected:namedStylePresetId,open:namedStylePresetOpen,name:namedStylePresetName,scopeLabel:inspectorResponsiveViewLabel(scope),sourceCount:source.entries.length,sourceSkipped:source.skipped,applyCount:Object.keys(target.patch).length,applySkipped:target.skipped.length,previewRows:groupCopyPreviewRows(node,device,target.patch),ready,busy:namedStylePresetBusy,editable:!state.persistence.authoredFrozen&&!isNodeEffectivelyLocked(page(),node),status:namedStylePresetStatus,transferOpen:namedStylePresetTransferOpen,importPreview:namedStylePresetImport?.owner===owner&&namedStylePresetImport?.revision===accountPreferenceRevisions[field]?namedStylePresetImport.preview:[],onTransferOpen:value=>{namedStylePresetTransferOpen=value},onExport:()=>void exportStylePresetFile(owner),onImportFile:file=>void previewStylePresetFile(file,owner),onImportApply:()=>applyStylePresetImport(owner),onImportCancel:()=>{namedStylePresetImport=null;namedStylePresetStatus='Importelőnézet elvetve.';refreshNamedStylePresetPanel('importNamedStylePresetsFile')},
+ const panel=renderNamedStylePresets({items:namedStylePresets,selected:namedStylePresetId,open:namedStylePresetOpen,name:namedStylePresetName,scopeLabel:inspectorResponsiveViewLabel(scope),sourceCount:source.entries.length,sourceSkipped:source.skipped,applyCount:Object.keys(target.patch).length,applySkipped:target.skipped.length,previewRows:groupCopyPreviewRows(node,device,target.patch),ready,busy:namedStylePresetBusy,editable:!state.persistence.authoredFrozen&&!isNodeEffectivelyLocked(page(),node),status:namedStylePresetStatus,allScopesOpen:namedStylePresetAllScopesOpen,allScopesPlan:allScopePlan,onAllScopesOpen:value=>{if(value===namedStylePresetAllScopesOpen)return;namedStylePresetAllScopesOpen=value;if(value)refreshNamedStylePresetPanel()},onApplyAllScopes:applyAllScopes,transferOpen:namedStylePresetTransferOpen,importPreview:namedStylePresetImport?.owner===owner&&namedStylePresetImport?.revision===accountPreferenceRevisions[field]?namedStylePresetImport.preview:[],onTransferOpen:value=>{namedStylePresetTransferOpen=value},onExport:()=>void exportStylePresetFile(owner),onImportFile:file=>void previewStylePresetFile(file,owner),onImportApply:()=>applyStylePresetImport(owner),onImportCancel:()=>{namedStylePresetImport=null;namedStylePresetStatus='Importelőnézet elvetve.';refreshNamedStylePresetPanel('importNamedStylePresetsFile')},
   onOpen:value=>{if(value===namedStylePresetOpen)return;namedStylePresetOpen=value;if(value)refreshNamedStylePresetPanel()},onSelect:id=>{if(current()){namedStylePresetId=id;refreshNamedStylePresetPanel('stylePresetLibrarySelect')}},onName:value=>{namedStylePresetName=value},
   onSave:()=>mutate('create',true),onRename:()=>mutate('rename'),onDuplicate:()=>mutate('duplicate'),onReplace:()=>mutate('replace',true),onDelete:()=>mutate('remove'),
   onApply:()=>{if(!ready||!selected||namedStylePresetBusy||!current()||!prepareSelectionChange()||!current())return;
@@ -3735,11 +3759,12 @@ function renderBreakpointBatch(nodes){
 }
 
 function captureInspectorGroupDisclosure(){
- const group=$('#inspectorGroupCopy'),styleLibrary=$('#inspectorNamedStylePresets'),styleTransfer=$('#namedStylePresetTransfer'),styleMulti=$('#inspectorNamedStyleMultiApply'),library=$('#inspectorNamedPropertyPresets'),transfer=$('#namedPropertyPresetTransfer'),multi=$('#inspectorNamedPropertyMultiApply'),shortcuts=$('#inspectorPropertyShortcuts');
+ const group=$('#inspectorGroupCopy'),styleLibrary=$('#inspectorNamedStylePresets'),styleTransfer=$('#namedStylePresetTransfer'),styleAll=$('#namedStylePresetAllScopes'),styleMulti=$('#inspectorNamedStyleMultiApply'),library=$('#inspectorNamedPropertyPresets'),transfer=$('#namedPropertyPresetTransfer'),multi=$('#inspectorNamedPropertyMultiApply'),shortcuts=$('#inspectorPropertyShortcuts');
  if(group?.isConnected)inspectorGroupCopyOpen=group.open;
  if(library?.isConnected)namedPropertyPresetOpen=library.open;
  if(styleLibrary?.isConnected)namedStylePresetOpen=styleLibrary.open;
  if(styleTransfer?.isConnected)namedStylePresetTransferOpen=styleTransfer.open;
+ if(styleAll?.isConnected)namedStylePresetAllScopesOpen=styleAll.open;
  if(styleMulti?.isConnected)namedStylePresetMultiOpen=styleMulti.open;
  if(transfer?.isConnected)namedPropertyPresetTransferOpen=transfer.open;
  if(multi?.isConnected)namedPropertyPresetMultiOpen=multi.open;

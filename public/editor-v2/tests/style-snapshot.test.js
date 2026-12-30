@@ -318,3 +318,13 @@ test('appearance preset transfer is independent, bounded and additive; rejects g
  const external=[{...original[0],id:'style-external',label:'Külső'}],next=planNamedStylePresetImport(original,external,()=> 'style-next',contract);
  assert.equal(next[1].id,'style-next');assert.deepEqual(next[0],original[0]);assert.equal(external[0].id,'style-external');assert.notEqual(next[1].entries,external[0].entries);
 });
+
+import {planNamedStylePresetAllScopes} from '../core/named-style-presets.js';
+test('all-scope appearance apply uses explicit target registry ids and equal compatible keyset',()=>{
+ const contract={lookup:getProperty,normalize:normalizeInspectorValue},entries=[{id:'typography.fontSize',key:'fontSize',value:'22px'},{id:'background.color',key:'backgroundColor',value:'#123456'}];
+ const preset=editNamedStylePresets([],{action:'create',entries,label:'Egységes',makeId:()=> 'style-test'},contract).items[0];
+ const custom='bp_81000000-0000-4000-8000-000000000001',scopeIds=['desktop','tablet','mobile',custom],properties=listProperties({nodeType:'heading'});
+ const plan=planNamedStylePresetAllScopes(preset,properties,{scopeIds,normalize:normalizeInspectorValue});assert.equal(plan.valid,true);assert.deepEqual(plan.targets.map(t=>t.device),scopeIds);assert.ok(plan.targets.every(t=>t.patch.fontSize==='22px'&&t.patch.backgroundColor==='#123456'));
+ for(const ids of [[...scopeIds,custom],['desktop','tablet'],['desktop','tablet','mobile','forged']])assert.equal(planNamedStylePresetAllScopes(preset,properties,{scopeIds:ids,normalize:normalizeInspectorValue}).valid,false);
+ assert.equal(planNamedStylePresetAllScopes(preset,properties,{scopeIds,normalize:normalizeInspectorValue,isRelevant:(p,id)=>id!==custom||p.key==='fontSize'}).valid,false);
+});

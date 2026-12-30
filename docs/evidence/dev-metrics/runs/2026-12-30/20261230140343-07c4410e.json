@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230140343-07c4410e",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T14:03:43.929Z",
+  "finished_at": "2026-12-30T14:07:50.239Z",
+  "wall_seconds": 246,
+  "paused_seconds": 0,
+  "measured_seconds": 246,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Uniform named appearance Apply across explicit authored target scopes with confirmation and atomic Undo",
+  "evidence": [
+    "docs/evidence/youfreely-named-style-preset-all-scopes-2026-12-30.md"
+  ],
+  "checks": "Editor894/894; native2/2; F018/18; plan22/22; trace396",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

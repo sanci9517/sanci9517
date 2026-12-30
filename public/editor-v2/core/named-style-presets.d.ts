@@ -11,3 +11,4 @@ export const NAMED_STYLE_PRESET_TRANSFER_MAX_BYTES:number;
 export function exportNamedStylePresetLibrary(items:NamedStylePreset[],contract:PortablePropertyContract):string;
 export function importNamedStylePresetLibrary(text:string,contract:PortablePropertyContract):NamedStylePreset[];
 export function planNamedStylePresetImport(existing:NamedStylePreset[],imported:NamedStylePreset[],makeId:()=>string,contract:PortablePropertyContract):NamedStylePreset[];
+export function planNamedStylePresetAllScopes(preset:NamedStylePreset,properties:PortableProperty[],options:{scopeIds:string[];normalize:PortablePropertyContract['normalize'];isRelevant?:(property:PortableProperty,device:string)=>boolean}):{valid:boolean;targets:Array<{device:string;patch:Record<string,string>;skipped:string[];valid:boolean}>};

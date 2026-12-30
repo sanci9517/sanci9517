@@ -214,10 +214,29 @@ test('copy appearance between text elements preserves content and geometry throu
   await tab.locator('#undo').click();assert.equal(await actual(targetId,'fontSize'),targetBefore);assert.equal(await actual(targetId,'backgroundColor'),targetBg);assert.equal(await actual(targetId,'borderWidth'),targetBorder);
   await tab.locator('#redo').click();assert.equal(await actual(targetId,'backgroundColor'),'rgb(40, 78, 114)');await tab.locator('#undo').click();
   assert.equal(styleWrites.length,3);assert.equal(posts.length,0);
+  const beforeAll={};
+  for(const scope of ['desktop','tablet','mobile']){
+   await tab.locator('.canvas-device-btn[data-device="'+scope+'"]').click();beforeAll[scope]={font:await actual(targetId,'fontSize'),color:await actual(targetId,'backgroundColor'),width:await actual(targetId,'width')};
+  }
+  const allScopes=styleLibrary.locator('#namedStylePresetAllScopes');if(!await allScopes.evaluate(el=>el.open))await allScopes.locator(':scope > summary').click();
+  await allScopes.locator('#namedStyleAllScopesStatus').filter({hasText:'3 töréspont'}).waitFor();
+  assert.equal(await allScopes.locator(':scope > section').count(),3);
+  tab.once('dialog',d=>d.dismiss());await allScopes.locator('#applyNamedStylePresetAllScopes').click();assert.equal(await actual(targetId,'fontSize'),beforeAll.mobile.font);
+  tab.once('dialog',d=>d.accept());await allScopes.locator('#applyNamedStylePresetAllScopes').click();
+  for(const scope of ['desktop','tablet','mobile']){
+   await tab.locator('.canvas-device-btn[data-device="'+scope+'"]').click();assert.equal(await actual(targetId,'fontSize'),'22px');assert.equal(await actual(targetId,'backgroundColor'),'rgb(40, 78, 114)');assert.equal(await actual(targetId,'width'),beforeAll[scope].width);
+  }
+  await tab.locator('#undo').click();
+  for(const scope of ['desktop','tablet','mobile']){
+   await tab.locator('.canvas-device-btn[data-device="'+scope+'"]').click();assert.equal(await actual(targetId,'fontSize'),beforeAll[scope].font);assert.equal(await actual(targetId,'backgroundColor'),beforeAll[scope].color);
+  }
+  assert.equal(styleWrites.length,3);assert.equal(posts.length,0);
+  if(await allScopes.evaluate(el=>el.open))await allScopes.locator(':scope > summary').click();
   await tab.setViewportSize({width:390,height:844});
   if(!await styleLibrary.isVisible())await tab.locator('#openInspector').click();
   if(!await styleLibrary.evaluate(el=>el.open))await styleLibrary.locator(':scope > summary').click();
-  for(const control of ['#stylePresetLibrarySelect','#stylePresetLibraryName','#applyNamedStylePreset']){
+  if(!await allScopes.evaluate(el=>el.open))await allScopes.locator(':scope > summary').click();
+  for(const control of ['#stylePresetLibrarySelect','#stylePresetLibraryName','#applyNamedStylePreset','#applyNamedStylePresetAllScopes']){
    const box=await styleLibrary.locator(control).boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' style preset touch target fits mobile');
   }
   await tab.setViewportSize({width:1366,height:900});
@@ -293,6 +312,11 @@ test('copy appearance between text elements preserves content and geometry throu
   await tab.locator('.rail-btn[data-tab="layers"]').click();
   const targetRow=tab.locator(`#layersTree .layer-row[data-node-id="${targetId}"]`),sourceRow=tab.locator(`#layersTree .layer-row[data-node-id="${sourceId}"]`);
   await targetRow.click();await tab.locator('.inspector-lock-toggle').check();
+  const lockedAll=tab.locator('#namedStylePresetAllScopes');
+  if(!await styleLibrary.evaluate(el=>el.open))await styleLibrary.locator(':scope > summary').click();
+  if(!await lockedAll.evaluate(el=>el.open))await lockedAll.locator(':scope > summary').click();
+  assert.equal(await lockedAll.locator('#applyNamedStylePresetAllScopes').isDisabled(),true);
+  if(await lockedAll.evaluate(el=>el.open))await lockedAll.locator(':scope > summary').click();
   await sourceRow.click();await targetRow.click({modifiers:['Control']});
   const lockedMulti=tab.locator('#inspectorNamedPropertyMultiApply');
   if(!await lockedMulti.evaluate(el=>el.open))await lockedMulti.locator(':scope > summary').click();
