@@ -715,6 +715,23 @@ test('ordinary layout recipe cards show actual device illustration and localized
  await chooseDevice('desktop');await card('actions').click();assert.equal((await measure()).wrap,'wrap');assert.equal((await measure()).direction,'row');assert.deepEqual((await measure()).children,before.children);await tab.locator('#undo').click();assert.deepEqual(await measure(),before);await tab.locator('#redo').click();assert.equal((await measure()).wrap,'wrap');await tab.locator('#undo').click();assert.deepEqual(await measure(),before);
  const menu=tab.locator('.more-actions'),preferences=tab.locator('#openWorkspaceAppearance');if(!await preferences.isVisible())await menu.locator('summary').first().click();await preferences.click();await tab.locator('#workspaceColorMode').selectOption('light');await tab.locator('#closeWorkspaceAppearance').click();if(await menu.evaluate(el=>el.open))await menu.locator('summary').first().click();await tab.mouse.move(640,320);await tab.waitForFunction(()=>document.querySelector('.editor-app')?.dataset.workspaceColorMode==='light');await openRecipes();await card('cards').evaluate(el=>el.scrollIntoView({block:'center'}));await tab.waitForFunction(()=>{const el=document.querySelector('[data-layout-preset=cards]');return el&&getComputedStyle(el).backgroundColor==='rgb(255, 255, 255)'&&getComputedStyle(el.querySelector('.layout-preset-scope-summary')).color==='rgb(35, 39, 51)';});const colors=await card('cards').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el.querySelector('.layout-preset-scope-summary')).color,preview:getComputedStyle(el.querySelector('.layout-preset-preview > span')).backgroundColor}));assert.deepEqual(colors,{bg:'rgb(255, 255, 255)',fg:'rgb(35, 39, 51)',preview:'rgb(101, 83, 141)'});
  if(process.env.YOUFREELY_LAYOUT_UX_SCREENSHOTS)await tab.screenshot({path:resolve(process.env.YOUFREELY_LAYOUT_UX_SCREENSHOTS,'layout-preview-1280-light.png')});
+ const headerContrast=async()=>tab.evaluate(()=>{const bg=getComputedStyle(document.querySelector('.topbar')).backgroundColor;const lum=rgb=>{const values=rgb.match(/\d+/g).slice(0,3).map(n=>Number(n)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*values[0]+.7152*values[1]+.0722*values[2]};return ['.topbar .brand span','.topbar .top-label'].map(selector=>{const node=document.querySelector(selector),fg=getComputedStyle(node).color,a=lum(fg),b=lum(bg);return {selector,fg,bg,visible:node.getClientRects().length>0,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)}})});
+ const lightLabels=await headerContrast();assert.ok(lightLabels.every(x=>x.visible&&x.ratio>=4.5),JSON.stringify(lightLabels));
+ const inspectorSubtitle=async()=>tab.locator('#rightDock .dock-heading .panel-subtitle').evaluate(node=>{const fg=getComputedStyle(node).color,bg=getComputedStyle(node.closest('.dock-heading')).backgroundColor;const lum=rgb=>{const values=rgb.match(/\d+/g).slice(0,3).map(n=>Number(n)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*values[0]+.7152*values[1]+.0722*values[2]};const a=lum(fg),b=lum(bg);return {fg,bg,visible:node.getClientRects().length>0,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)}});
+ const lightSubtitle=await inspectorSubtitle();assert.ok(lightSubtitle.visible&&lightSubtitle.ratio>=4.5,JSON.stringify(lightSubtitle));assert.equal(lightSubtitle.fg,'rgb(89, 97, 113)');
+ assert.ok(lightLabels.every(x=>x.fg==='rgb(89, 97, 113)'));
+ const setColorMode=async mode=>{if(!await preferences.isVisible())await menu.locator('summary').first().click();await preferences.click();await tab.locator('#workspaceColorMode').selectOption(mode);await tab.locator('#closeWorkspaceAppearance').click();if(await menu.evaluate(el=>el.open))await menu.locator('summary').first().click();await tab.mouse.move(640,320);await tab.waitForFunction(mode=>document.querySelector('.editor-app')?.dataset.workspaceColorMode===mode,mode)};
+ if(process.env.YOUFREELY_HEADER_CONTRAST_SCREENSHOTS){await mkdir(process.env.YOUFREELY_HEADER_CONTRAST_SCREENSHOTS,{recursive:true});await tab.keyboard.press('Escape');await tab.screenshot({path:resolve(process.env.YOUFREELY_HEADER_CONTRAST_SCREENSHOTS,'header-light.png')})}
+ await tab.emulateMedia({colorScheme:'light'});await setColorMode('system');assert.deepEqual(await headerContrast(),lightLabels);assert.deepEqual(await inspectorSubtitle(),lightSubtitle);
+ await tab.emulateMedia({colorScheme:'dark'});const systemDark=await headerContrast();assert.ok(systemDark.every(x=>x.visible&&x.ratio>=4.5),JSON.stringify(systemDark));assert.deepEqual(systemDark.map(x=>x.fg),['rgb(187, 201, 218)','rgb(174, 190, 211)']);
+ const darkSubtitle=await inspectorSubtitle();assert.ok(darkSubtitle.visible&&darkSubtitle.ratio>=4.5);assert.equal(darkSubtitle.fg,'rgb(189, 201, 216)');
+ await setColorMode('dark');assert.deepEqual(await headerContrast(),systemDark);assert.deepEqual(await inspectorSubtitle(),darkSubtitle);
+ if(process.env.YOUFREELY_HEADER_CONTRAST_SCREENSHOTS){await tab.keyboard.press('Escape');await tab.screenshot({path:resolve(process.env.YOUFREELY_HEADER_CONTRAST_SCREENSHOTS,'header-dark.png')})}
+ await setColorMode('light');
+ for(const width of [768,390]){await tab.setViewportSize({width,height:900});await openInspector();assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth),width);assert.ok((await headerContrast()).every(x=>!x.visible),'existing narrow header label visibility is unchanged');const compact=await inspectorSubtitle();assert.ok(compact.visible&&compact.ratio>=4.5,JSON.stringify(compact));if(process.env.YOUFREELY_HEADER_CONTRAST_SCREENSHOTS){await tab.keyboard.press('Escape');await openInspector();await tab.screenshot({path:resolve(process.env.YOUFREELY_HEADER_CONTRAST_SCREENSHOTS,`header-light-${width}.png`)})}}
+
+
+
  assert.equal(posts.length,0);assert.deepEqual(errors,[]);
 });
 
@@ -722,7 +739,7 @@ test('container-rule Inspector reports the actual measuring ancestor and strict 
  const model=createEditorState(createDocument()),pageId=model.document.activePageId;
  const add=payload=>{execute(model,{type:'element.add',payload});return model.selection.primaryId};
  const outer=add({type:'container',parentId:activePage(model).rootId,name:'Measuring container',style:{width:'600px',padding:'0px',margin:'0px',borderWidth:'0px',boxSizing:'border-box'}});
- for(const [device,width] of [['desktop',600],['tablet',480],['mobile',320]])execute(model,{type:'responsive.set',payload:{nodeId:outer,device,patch:{width:(width+20)+'px',padding:'10px'}}});
+ for(const [device,width] of [['desktop',600],['tablet',480],['mobile',320]])execute(model,{type:'responsive.set',payload:{nodeId:outer,device,patch:{width:(width+20)+'px',padding:'20px 10px 15px'}}});
  execute(model,{type:'container.responsive.set',payload:{nodeId:outer,value:{version:1,measure:true,threshold:480,mode:'none'}}});
  const inner=add({type:'grid',parentId:outer,name:'Width-aware cards',style:{display:'grid',gridTemplateColumns:'1fr 1fr'}});
  execute(model,{type:'container.responsive.set',payload:{nodeId:inner,value:{version:1,measure:false,threshold:480,mode:'stack'}}});
@@ -760,5 +777,34 @@ test('container-rule Inspector reports the actual measuring ancestor and strict 
  await editor.locator('#undo').evaluate(el=>el.click());assert.match(await status.textContent(),/Egymás alatt/);assert.equal(await canvas(inner).evaluate(el=>getComputedStyle(el).display),'flex');
  await editor.locator('#redo').evaluate(el=>el.click());assert.match(await status.textContent(),/Két oszlop/);await editor.locator('#undo').evaluate(el=>el.click());assert.match(await status.textContent(),/Egymás alatt/);
  await select(orphan);assert.match(await status.textContent(),/nincs mérőszülő/);assert.equal(await canvas(orphan).evaluate(el=>getComputedStyle(el).display),'grid');
+ for(const [device,view] of [['desktop',1280],['tablet',768],['mobile',390]]){
+ await editor.setViewportSize({width:view,height:900});await editor.locator('.canvas-device-btn[data-device="'+device+'"]').evaluate(el=>el.click());
+ await select(outer);const padding=editor.locator('[data-property-id="spacing.padding"]'),spacing=padding.locator('xpath=ancestor::section[contains(@class,"inspector-group")][1]'),spacingHeader=spacing.locator('.inspector-group-title');if(await spacingHeader.getAttribute('aria-expanded')==='false')await spacingHeader.click();
+ assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).padding),'20px 10px 15px');
+ const all=padding.getByRole('button',{name:'Felül → mind a négy',exact:true});await all.focus();assert.equal(await all.evaluate(el=>document.activeElement===el),true);await all.press('Enter');assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).padding),'20px');await editor.waitForFunction(()=>document.activeElement?.textContent==='Felül → mind a négy',null,{timeout:2000});
+ assert.equal(await all.evaluate(el=>document.activeElement===el),true);assert.ok(await all.evaluate(el=>el.matches(':focus-visible')));
+ if(process.env.YOUFREELY_SPACING_FOCUS_SCREENSHOTS){await mkdir(process.env.YOUFREELY_SPACING_FOCUS_SCREENSHOTS,{recursive:true});await all.evaluate(el=>el.scrollIntoView({block:'center'}));await editor.screenshot({path:resolve(process.env.YOUFREELY_SPACING_FOCUS_SCREENSHOTS,`spacing-focus-${view}.png`)})}
+ await editor.keyboard.press('Tab');const opposite=padding.getByRole('button',{name:'Szemközti oldalak egyezzenek',exact:true});assert.equal(await opposite.evaluate(el=>document.activeElement===el),true);
+ await editor.locator('#undo').evaluate(el=>el.click());assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).padding),'20px 10px 15px');await editor.locator('#redo').evaluate(el=>el.click());assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).padding),'20px');await editor.locator('#undo').evaluate(el=>el.click());assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).padding),'20px 10px 15px');
+ await opposite.focus();await opposite.press('Space');assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).padding),'20px 10px');await editor.waitForFunction(()=>document.activeElement?.textContent==='Szemközti oldalak egyezzenek',null,{timeout:2000});assert.equal(await opposite.evaluate(el=>document.activeElement===el),true);await editor.locator('#undo').evaluate(el=>el.click());assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).padding),'20px 10px 15px');
+ assert.equal(await editor.evaluate(()=>document.documentElement.scrollWidth),view);
+ }
+ // The ordinary base-device reset action must visibly name its exact selected view.
+ for(const [device,view,label] of [['desktop',1280,'Asztali'],['tablet',768,'Tablet'],['mobile',390,'Mobil']]){
+  await editor.setViewportSize({width:view,height:900});await editor.locator('.canvas-device-btn[data-device="'+device+'"]').evaluate(el=>el.click());await select(outer);
+  const geometry=editor.locator('.inspector-group').filter({has:editor.locator('.inspector-group-title').filter({hasText:'Geometria'})});
+  const header=geometry.locator('.inspector-group-title');if(await header.getAttribute('aria-expanded')==='false')await header.click();
+  assert.equal(await header.locator('small').textContent(),label);
+  const reset=geometry.locator('.group-responsive-reset');assert.match(await reset.textContent(),new RegExp(label));assert.match(await reset.getAttribute('title'),new RegExp(label));
+  const spacing=editor.locator('[data-property-id="spacing.padding"]').locator('xpath=ancestor::section[contains(@class,"inspector-group")][1]'),spacingHeader=spacing.locator('.inspector-group-title');if(await spacingHeader.getAttribute('aria-expanded')==='false')await spacingHeader.click();
+  const spacingReset=spacing.locator('.group-responsive-reset');assert.match(await spacingReset.textContent(),new RegExp(label));assert.match(await spacingReset.getAttribute('aria-label'),new RegExp(label));
+  if(process.env.YOUFREELY_VIEW_RESET_SCREENSHOTS){await mkdir(process.env.YOUFREELY_VIEW_RESET_SCREENSHOTS,{recursive:true});await reset.evaluate(el=>el.scrollIntoView({block:'center'}));await editor.screenshot({path:resolve(process.env.YOUFREELY_VIEW_RESET_SCREENSHOTS,`view-reset-${view}.png`)})}
+ }
+ const geometry=editor.locator('.inspector-group').filter({has:editor.locator('.inspector-group-title').filter({hasText:'Geometria'})});
+ const groupReset=geometry.locator('.group-responsive-reset');assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).width),'340px');
+ await groupReset.focus();assert.equal(await groupReset.evaluate(el=>document.activeElement===el),true);await groupReset.press('Enter');assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).width),'500px');
+ await editor.locator('#undo').evaluate(el=>el.click());assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).width),'340px');
+ await editor.locator('#redo').evaluate(el=>el.click());assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).width),'500px');
+ await editor.locator('#undo').evaluate(el=>el.click());assert.equal(await canvas(outer).evaluate(el=>getComputedStyle(el).width),'340px');
  assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
 });

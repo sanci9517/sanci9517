@@ -52,7 +52,7 @@ import {projectScheduleItems,scheduleSourceKey,renderScheduleList} from './core/
 import {renderSchedulePreview} from './core/schedule-preview.js?v=20261215-creator-schedule-source-v1&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&yts=L';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_WEEK_DAY_LAYOUTS,SCHEDULE_NEXT_LAYOUTS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-manual-repair=v1&authored-breakpoints=v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1&box-shortcut-focus=v1';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {createDesignAuditPanel} from './ui/design-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
@@ -2301,14 +2301,15 @@ function markResponsiveActionRoute(control,keys){
   else control.dataset.propertyKeys=JSON.stringify(list);
   return control;
 }
+function ordinaryResponsiveViewLabel(device){return Object.hasOwn(page()?.settings??{},'authoredBreakpoints')?null:({desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'}[device]||null)}
 function renderGeometryInspector(node){
-  const device=state.viewport.device, geometry=resolvedGeometry(node,device);
+  const device=state.viewport.device, geometry=resolvedGeometry(node,device),viewLabel=ordinaryResponsiveViewLabel(device);
   const values={x:geometry.x,y:geometry.y,width:geometry.width,height:geometry.height,
     position:responsiveDisplay(node,'position',device,node.style?.position||'relative')};
   const section=document.createElement('section');section.className='inspector-group';
   section.dataset.inspectorCategory='layout';
   const title=document.createElement('div');title.className='inspector-group-title';
-  title.innerHTML=`<strong>Geometria</strong><small>${device}</small>`;
+  title.innerHTML=`<strong>Geometria</strong><small>${viewLabel||device}</small>`;
   section.append(title);
   for(const [id,key] of [['position.x','x'],['position.y','y'],['size.width','width'],['size.height','height'],['position.position','position']]){
     const prop=getProperty(id);
@@ -2344,9 +2345,9 @@ function renderGeometryInspector(node){
     const resetAll=document.createElement('button');
     resetAll.type='button';
     resetAll.className='group-responsive-reset';
-    resetAll.textContent='Geometria saját értékeinek visszaállítása ('+geometryResets.length+')';
+    resetAll.textContent='Geometria saját értékeinek visszaállítása ('+geometryResets.length+')'+(viewLabel?' · '+viewLabel:'');
     markResponsiveActionRoute(resetAll,geometryResets.map(action=>Object.keys(action.payload.patch)[0]));
-    resetAll.title='Csak az aktuális nézet X/Y pozíciója, szélessége, magassága és pozicionálási módja tér vissza az örökölt értékhez. Egyetlen Undo lépés.';
+    resetAll.title=viewLabel?'Csak a(z) '+viewLabel+' nézet X/Y pozíciója, szélessége, magassága és pozicionálási módja tér vissza az örökölt értékhez. Egyetlen visszavonható lépés.':'Csak az aktuális nézet X/Y pozíciója, szélessége, magassága és pozicionálási módja tér vissza az örökölt értékhez. Egyetlen Undo lépés.';
     resetAll.setAttribute('aria-label',resetAll.textContent);
     resetAll.disabled=isNodeEffectivelyLocked(page(),node);
     resetAll.onclick=()=>{
@@ -2603,7 +2604,7 @@ function renderBulkMotionControls(nodes){
 }
 
 function renderRegistryInspector(node,mode='primary'){
-  const device=state.viewport.device,root=document.createDocumentFragment();
+  const device=state.viewport.device,root=document.createDocumentFragment(),viewLabel=ordinaryResponsiveViewLabel(device);
   const rendered=canvas.querySelector(`.node[data-node-id="${CSS.escape(node.id)}"]`);
   if(mode==='primary'&&rendered?.classList.contains('outside-artboard')){
     const warning=document.createElement('section');warning.className='inspector-group layout-warning';
@@ -2672,9 +2673,9 @@ function renderRegistryInspector(node,mode='primary'){
       const resetAll=document.createElement('button');
       resetAll.type='button';
       resetAll.className='group-responsive-reset';
-      resetAll.textContent='Saját értékek visszaállítása ('+groupResets.length+')';
+      resetAll.textContent='Saját értékek visszaállítása ('+groupResets.length+')'+(viewLabel?' · '+viewLabel:'');
       markResponsiveActionRoute(resetAll,groupResets.map(action=>Object.keys(action.payload.patch)[0]));
-      resetAll.title='Csak a(z) '+device+' nézet aktuális csoportjának saját értékeit törli. Az örökölt és másik nézet értékei változatlanok. A művelet egy lépésben visszavonható.';
+      resetAll.title='Csak a(z) '+(viewLabel||device)+' nézet aktuális csoportjának saját értékeit törli. Az örökölt és másik nézet értékei változatlanok. A művelet egy lépésben visszavonható.';
       resetAll.setAttribute('aria-label',group.label+': '+resetAll.textContent);
       resetAll.disabled=isNodeEffectivelyLocked(page(),node);
       resetAll.onclick=()=>{

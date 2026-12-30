@@ -1,0 +1,17 @@
+# Youfreely Editor — ordinary responsive reset scope clarity (2026-12-30)
+
+**Local / PARTIAL.** Isolated from actual production `8e445fff7e5f98fcc047a876766d09d82ef203e6`, no production/remote/data/model/role/schema change. Existing ordinary three-base-device authoring only; custom authored scope behavior untouched.
+
+## Reproduction and bounded change
+Existing actual Editor Chromium baseline failed the new explicit assertion: Geometry heading rendered `desktop`, not its Hungarian label `Asztali`. Group reset buttons gave only a count and no visible device name, although they clear a specific current base-device override. In the ordinary base-device mode only, show `Asztali`, `Tablet`, `Mobil` consistently in Geometry heading and the existing Geometry and per-property group reset buttons, including descriptions/accessible names, preserving command, inheritance, locked/disabled and single atomic Undo semantics. No new controls, no new CSS, no implicit writes or change to authored breakpoints.
+
+## Actual browser evidence
+Synthetic registered ordinary Editor test expanded without removing any prior assertions: at 1280/768/390 genuine active view label, visible Geometry and spacing group reset suffix and accessible label/title. Native keyboard focus and Enter on Mobile geometry group reset yields actual width 340→500px (inherited tablet); Undo 340, Redo 500, Undo 340. Other existing responsive/observed container rules pass; no page POST and no browser errors. Final focused Chromium 1/1 PASS 7.964s. Three full viewport screenshots visually reviewed and retained in local evidence. Real owner acceptance and deployment remain OPEN.
+
+## Local gates
+Registered responsive browser file 6/6 PASS 133.563s (started before the final tooltip-only preservation of the unchanged authored-mode wording); final focused native case 1/1 PASS 9.067s after that exact wording correction, cache33/33 final. Editor872/872, typecheck, plan22/22, canonical structure and trace396 PASS. This is an independent local checkpoint, not a fully gated release candidate. Existing production combined UX remains unchanged.
+
+## Combined independent local UX checkpoint
+Merged both previously frozen ordinary UI fixes onto exact live source `8e445fff7e5f98fcc047a876766d09d82ef203e6`, preserving separate entry/CSS cache salts and the actual commands/custom scope behavior. [Secondary chrome contrast evidence](youfreely-editor-secondary-chrome-contrast-2026-12-30.md). Final combined actual registered responsive file 6/6 PASS 156.875s (both native new cases, 9.307s reset and 8.131s contrast; seven visually reviewed screenshots), plus existing authored-breakpoint dialogue and ordinary Inspector independent three-device color Save/Publish regression 2/2 PASS 111.369s. Editor872/872, typecheck, cache33/33, exact F0 18/18 commands, WEB013180/180 plus 4/4 browser, migration safety, plan22/22, canonical audit and trace396 PASS. No authored registry/model, Worker, provider, role, schema or data changes. No remote object/ref or deployment; actual current Codex source must remain preserved and be freshly reconciled before any release, owner acceptance OPEN.
+
+**Final three-fix local recheck:** [spacing keyboard focus plus complete combined proof](youfreely-editor-spacing-keyboard-focus-2026-12-30.md#combined-release-preparation-proof-not-yet-released) on exact accepted 6858 base; actual 6/6 responsive, affected browser1/1 and breakpoint/Inspector lifecycle2/2, all listed full local gates PASS. Release and owner acceptance still OPEN pending actual verification.

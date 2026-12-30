@@ -10,7 +10,7 @@ import {fontAssetId,fontAssetToken} from '../core/font-registry.js?v=20261222-re
 
 // Scoped to a synchronous property callback/render only; never persists a
 // selected layer between pages, sessions, users, or unrelated Inspector views.
-let pendingShadowRender=null,pendingGradientRender=null;
+let pendingShadowRender=null,pendingGradientRender=null,pendingBoxShortcutRender=null;
 /** One property input. All changes go through the central command callback. */
 export function renderPropertyInput(property, label, current, onChange, {
   tokens=defaultTokens(), command=property.command, key=property.key
@@ -431,14 +431,29 @@ export function renderPropertyInput(property, label, current, onChange, {
         unit.disabled=Boolean(property.disabled)||Boolean(binding);number.disabled=isAuto||unit.disabled;
       }
     };
-    commitBoxPreset=value=>{if(save(value)){syncSides(sidesOf(value));for(const button of wrap.querySelectorAll('.property-preset[data-value]'))button.setAttribute('aria-pressed',String(button.dataset.value===value));}};
+    commitBoxPreset=(value,focusLabel=null)=>{
+      const previous=pendingBoxShortcutRender;pendingBoxShortcutRender=focusLabel?{propertyId:property.id,focusLabel}:null;
+      let saved;try{saved=save(value);}finally{pendingBoxShortcutRender=previous;}
+      if(saved){syncSides(sidesOf(value));for(const button of wrap.querySelectorAll('.property-preset[data-value]'))button.setAttribute('aria-pressed',String(button.dataset.value===value));}
+    };
     const shortcuts=document.createElement('div');shortcuts.className='property-presets box-side-shortcuts';shortcuts.setAttribute('role','group');shortcuts.setAttribute('aria-label',label+' oldalak összehangolása');
-    const shortcut=(text,handler)=>{const button=document.createElement('button');button.type='button';button.className='box-side-shortcut';button.textContent=text;button.onclick=handler;shortcuts.append(button);return button;};
-    const all=shortcut('Felül → mind a négy',()=>{if(!unsupported)commitBoxPreset(values[0])});
-    const symmetric=shortcut('Szemközti oldalak egyezzenek',()=>{if(!unsupported)commitBoxPreset(values[0]+' '+values[1])});
+    const shortcut=(text,handler)=>{const button=document.createElement('button');button.type='button';button.className='box-side-shortcut';button.textContent=text;button.onclick=event=>handler(event.detail===0&&document.activeElement===button?text:null);shortcuts.append(button);return button;};
+    const all=shortcut('Felül → mind a négy',focusLabel=>{if(!unsupported)commitBoxPreset(values[0],focusLabel)});
+    const symmetric=shortcut('Szemközti oldalak egyezzenek',focusLabel=>{if(!unsupported)commitBoxPreset(values[0]+' '+values[1],focusLabel)});
     all.disabled=symmetric.disabled=unsupported;
     if(unsupported)shortcut('Új, nullás térköz',()=>commitBoxPreset('0'));
     wrap.append(shortcuts);
+    // Keyboard shortcut activation can replace this Inspector synchronously.
+    // Re-focus only the same still-rendered enabled shortcut, and never steal a
+    // later explicit focus change. The normal value command remains unchanged.
+    if(pendingBoxShortcutRender?.propertyId===property.id){
+      const label=pendingBoxShortcutRender.focusLabel;
+      requestAnimationFrame(()=>{
+        if(!wrap.isConnected||document.activeElement!==document.body)return;
+        const target=[...shortcuts.querySelectorAll('button')].find(button=>button.textContent===label&&!button.disabled);
+        if(target?.getClientRects().length)target.focus({preventScroll:true});
+      });
+    }
   } else if (type === 'dimension') {
     const controls=document.createElement('div');controls.className='dimension-controls';
     const contract=getInspectorValueContract(property);

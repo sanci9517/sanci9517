@@ -56,7 +56,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the stylesheet referenced by the versioned link must include the palette-favorites UI');
   assert.match(css,/--tool-rail-width:\s*60px/,'the refreshed Editor CSS must use the compact desktop rail width');
   assert.match(css,/--tool-rail-hit-size:\s*48px/,'the compact desktop rail preserves accessible tool hit targets');
-  assert.match(html,/href="\/editor-v2\/workspace-color-mode\.css\?v=20261223-d06-aa-contrast-v1&a11y03-publish=v1"/,
+  assert.match(html,/href="\/editor-v2\/workspace-color-mode\.css\?v=20261223-d06-aa-contrast-v1&a11y03-publish=v1&header-label-contrast=v1"/,
     'the Editor requests the cache-busted light/dark/system appearance module');
   const colorModeCss=await readFile(resolve(root,'workspace-color-mode.css'),'utf8');
   assert.match(colorModeCss,/@media \(prefers-color-scheme: light\)/,
@@ -272,7 +272,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
  assert.ok(app.includes('viewport-width.js?v=20261209-editor-custom-device-presets-v1'));
  for(const asset of ['richtext-table-operations.js','canvas-resize-geometry.js'])assert.ok(app.includes(asset+'?v='+'20261222-res013-font-registry-v2'),asset);
  for(const asset of ['local-draft-recovery.js'])assert.ok(app.includes(asset+'?v=20261222-res013-font-registry-v2&schedule=day-layout-v1'),asset);
- assert.ok(app.includes('property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1'));
+ assert.ok(app.includes('property-controls.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1'));assert.match(app,/ui\/property-controls\.js\?[^"']+&box-shortcut-focus=v1/);
  assert.ok(templates.includes('template-catalog.js?v=20261222-res013-font-registry-v2'));
  assert.ok(commands.includes('node-clipboard.js?v=20261217-clipboard-tenant-fence-v1'));
  assert.ok(renderer.includes('authored-content.js?v='+authoredContentSourceVersion));
@@ -334,7 +334,7 @@ test('Lottie and Rive retry runtimes use fresh shared cache keys and safe Editor
   assert.match(source,/lottie-vector-runtime\.js\?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v2/);
   assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v2/);
  }
- assert.match(cacheKeyFor(await readFile(resolve(root,'index.html'),'utf8'),'app.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&layout-preset-preview=v1&container-rule-status=v1$/);
+ assert.match(cacheKeyFor(await readFile(resolve(root,'index.html'),'utf8'),'app.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&layout-preset-preview=v1&container-rule-status=v1&base-view-reset-label=v1&box-shortcut-focus=v1$/);
  for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2$/);
  assert.match(await readFile(resolve(root,'app.js'),'utf8'),/ui\/container-responsive\.js\?[^"']+&container-rule-status=v1/);
  for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2$/);
