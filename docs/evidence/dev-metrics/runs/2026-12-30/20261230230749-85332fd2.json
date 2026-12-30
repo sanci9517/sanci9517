@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230230749-85332fd2",
+  "task": "49.7.A-P2.1-BR-10",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T23:07:49.419Z",
+  "finished_at": "2026-12-30T23:38:12.503Z",
+  "wall_seconds": 1823,
+  "paused_seconds": 181,
+  "measured_seconds": 1642,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Released BR-10 quiz/poll input bounds on exact v2/foundation SHA with six green CI workflows and verified 100% Worker; broader INT-011 acceptance remains open.",
+  "evidence": [
+    "docs/evidence/2026-12-30-twitch-quiz-poll-input-lengths.md"
+  ],
+  "checks": "local focused browser 3/3; worker 20 pass; plan contract 22/22; migration gate PASS; dry-run PASS; exact CI 6/6 PASS; D1 SELECT rowsWritten=0; production health and asset hash PASS",
+  "started_revision": "ac5e78250258b5d5fad2639f043b4de1cc075148",
+  "finished_revision": "ac5e78250258b5d5fad2639f043b4de1cc075148",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
