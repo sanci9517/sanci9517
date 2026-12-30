@@ -153,6 +153,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-30 — megjelenésminta uniform all-scope Apply ÉLES (38.2/38.7/38.17, EDT-021/024/038/044):** aktuális céloldal tényleges explicit szerkesztett registry-ID-jai, scope-onként kompatibilitás/diff, stale preview tilt, külön megerősítés, minden célra atomi typed patch + egy Undo, tartalom/layout/egyéb mezők megmaradnak. [Bizonyíték](../evidence/youfreely-named-style-preset-all-scopes-2026-12-30.md). Cloudflare SUCCESS, 5/5 asset-egyezés; eltérő per-scope értékek névvel mentése és teljes D-06 OPEN.
 
+**2026-12-30 — hosted megjelenésminta többes Inspector readiness javítás jelölt (38.2/38.7, EDT-021/024/038/044):** native details megnyitása előtti synchron target compatibility, determinisztikus same-task 2/2 receipt, multi Apply/Undo és lock regresszió. [Bizonyíték](../evidence/youfreely-named-style-multi-ready-2026-12-30.md). A jelölt és teljes D-06 OPEN.
+
 ### 38.3 — Canvas és szerkesztési interakciók
 
 - Canvas automatikus szélesség/magasság, content-aware minimum size, hosszú oldal kezelése, scroll/zoom közbeni stabil geometria.

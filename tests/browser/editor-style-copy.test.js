@@ -288,7 +288,10 @@ test('copy appearance between text elements preserves content and geometry throu
   await tab.locator('#undo').click();
   assert.equal(await actual(sourceId,'fontSize'),sourceDesktopBefore);assert.equal(await actual(targetId,'fontSize'),desktopBefore);
   assert.equal(presetWrites.length,presetWriteCount,'applying a personal preset must not write preference library');
-  const styleMulti=tab.locator('#inspectorNamedStyleMultiApply');await styleMulti.locator(':scope > summary').click();
+  const styleMulti=tab.locator('#inspectorNamedStyleMultiApply');
+  const synchronousReceipt=await styleMulti.evaluate(el=>{el.open=true;return el.querySelector('#namedStylePresetMultiStatus').textContent});
+  assert.match(synchronousReceipt,/2\/2 alkalmazható elem/,'opening the native disclosure is synchronously ready, even before toggle event');
+  await styleMulti.locator('#namedStylePresetMultiStatus').filter({hasText:'2/2 alkalmazható elem'}).waitFor();
   assert.match(await styleMulti.locator('#namedStylePresetMultiStatus').textContent(),/2\/2 alkalmazható elem/);
   const styleMultiPreview=styleMulti.locator('#namedStylePresetMultiPreview');await styleMultiPreview.locator(':scope > summary').click();
   assert.equal(await styleMultiPreview.locator(':scope > section').count(),2);
