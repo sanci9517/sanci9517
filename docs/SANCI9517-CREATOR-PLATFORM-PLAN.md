@@ -10,7 +10,7 @@
 
 **2026-12-29 EDT-042:** retry; vector budget 4/4 Chromium+Firefox; Worker `0c25f1ed` 100%. Manual acceptance OPEN. [Retry](evidence/editor-d06-vector-renderer-retry-2026-12-29.md); [budget](evidence/editor-d06-vector-renderer-budget-2026-12-29.md).
 
-**2026-12-30 D-06:** responsive/reset/focus 6/6; legújabb `a3285063` exact CI 6/6 PASS; 112/112 célzott + 59/59 további lifecycle/tenant technikai eset PASS. SANCI natív kép/hang/TXT-próba PASS; MED-01 célfeltétel igazolt. [133 sor + kézi zárási terv](evidence/youfreely-d06-row-evidence-register-2026-12-30.md). OPEN / NOT CERTIFIED.
+**2026-12-30 D-06:** responsive/reset/focus 6/6; legújabb `a3285063` exact CI 6/6 PASS; 112/112 célzott + 59/59 további lifecycle/tenant technikai eset PASS. SANCI natív kép/hang/TXT-próba PASS; MED-01 célfeltétel igazolt. Natív history/fork/archive PASS; 200% kis magasságú vászon OPEN. [133 sor + kézi zárási terv](evidence/youfreely-d06-row-evidence-register-2026-12-30.md). OPEN / NOT CERTIFIED.
 
 **2026-12-30 — 38.3 Canvas/C1:** narrow zoom `57db2f44` lokális5/5, cache51/51; `17ac21bc` Worker100%. [Canvas](evidence/editor-d06-canvas-selection-fit-2026-12-30.md), [C1](evidence/youfreely-component-family-text-slots-2026-12-30.md). D-06 OPEN.
 
