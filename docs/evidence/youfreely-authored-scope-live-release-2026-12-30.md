@@ -19,3 +19,5 @@ Canonical plan 52737166477 PASS; active audit 52737166444 PASS; F0 52737166365 P
 Ez a konkrét D06 javítás élesen visszatesztelt. A teljes D06/Editor lezárása még nem állítható; hosted CI lezárás és további terv szerinti ellenőrzések nyitottak.
 
 12:20 CET utóellenőrzés: az exact runtime Editor Core 52737166517 SUCCESS; Twitch 52737166419 még fut. A tulajdonosi részteszt és Editor kiadási kapu sikeres.
+
+12:29 CET: mind a hat exact runtime GitHub Actions workflow SUCCESS, beleértve a Twitch Integration 52737166419-et. A D06 konkrét hatókör-/másolási részkiadás ellenőrzése lezárva, a teljes Editor acceptance továbbra is OPEN.
