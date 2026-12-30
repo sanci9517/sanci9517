@@ -974,3 +974,33 @@ test('background-color family slots preserve explicit HEX per scope without tran
  unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs.slice(0,3)),/nem kijelölt|szerkezeti/);
  command(s,'responsive.set',{nodeId:local,device:'mobile',patch:{backgroundColor:'transparent'}});command(s,'selection.set',{ids:[own],primaryId:own});unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs),/helyi mezője/);
 });
+
+test('border-radius family slots preserve explicit zero or integer px per scope without transferring unrelated styles',async()=>{
+ const {compareLibraryFamilyTextOverrideSwitch}=await import('../core/component-instances.js');
+ const {isSafeComponentFamilyBorderRadius,isSafeComponentFamilyStyleValue,isComponentFamilySlotNode}=await import('../core/component-family-slot-fields.js');
+ assert.deepEqual(['0','1px','24px','999px','0px','1000px','-1px','1.5px','50%','2rem','024px'].map(isSafeComponentFamilyBorderRadius),[true,true,true,true,true,false,false,false,false,false,false]);assert.equal(isSafeComponentFamilyStyleValue('tablet-border-radius','0'),true);
+ const make=(label,sizes,color)=>{
+  const s=stateAtSite();command(s,'element.add',{type:'container',parentId:activePage(s).rootId});const root=s.selection.primaryId;
+  command(s,'element.add',{type:'link',parentId:root,authored:true,props:{text:label,href:'/p/test',target:'_self'}});const id=s.selection.primaryId;
+  for(const [device,borderRadius] of Object.entries(sizes))command(s,'responsive.set',{nodeId:id,device,patch:{borderRadius}});
+  command(s,'responsive.set',{nodeId:id,device:'tablet',patch:{color}});
+  return libraryEntry(captureEditorBlock(s.document,root));
+ };
+ const base=make('Forrás',{desktop:'0',tablet:'8px',mobile:'12px'},'#123456'),target=make('Cél',{desktop:'16px',tablet:'24px',mobile:'32px'},'#abcdef');
+ const a=Object.values(base.snapshot.clipboard.nodes).find(n=>n.type==='link'),b=Object.values(target.snapshot.clipboard.nodes).find(n=>n.type==='link');
+ assert.equal(isComponentFamilySlotNode('tablet-border-radius',{...a,responsive:{desktop:{borderRadius:'0'}}}),false);
+ const pair=(kind,field)=>({slotId:crypto.randomUUID(),name:field,kind,source:{componentId:base.id,masterRevision:base.revision,nodeId:a.id,nodeType:'link',field},target:{componentId:target.id,masterRevision:target.revision,nodeId:b.id,nodeType:'link',field}});
+ const pairs=[pair('desktop-border-radius','desktop-border-radius'),pair('tablet-border-radius','tablet-border-radius'),pair('mobile-border-radius','mobile-border-radius'),pair('tablet-text-color','tablet-color')],s=stateAtSite(),own=linked(s,base),local=activePage(s).nodes[own].component.sourceMap[a.id];
+ for(const [device,borderRadius] of Object.entries({desktop:'4px',tablet:'999px',mobile:'0px'}))command(s,'responsive.set',{nodeId:local,device,patch:{borderRadius}});
+ command(s,'responsive.set',{nodeId:local,device:'tablet',patch:{color:'#fedcba'}});command(s,'selection.set',{ids:[own],primaryId:own});
+ const result=compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs);assert.equal(result.canSwitch,true);assert.equal(result.preservedTextSlots.length,4);
+ const before=structuredClone(s.document);command(s,'block.switch-library-preserve-text',{nodeId:own,entry:target,baseEntry:base,pairs,expectedSource:result.expectation,confirm:true});
+ const node=activePage(s).nodes[activePage(s).nodes[own].component.sourceMap[b.id]];
+ assert.deepEqual(['desktop','tablet','mobile'].map(scope=>node.responsive[scope].borderRadius),['4px','999px','0px']);
+ assert.equal(node.responsive.tablet.color,'#fedcba');assert.equal(node.props.text,'Cél');
+ assert.deepEqual(node.metadata.inspectorStyleContract.fields,['desktop:borderRadius','mobile:borderRadius','tablet:borderRadius','tablet:color']);
+ const after=structuredClone(s.document);command(s,'history.undo');assert.deepEqual(s.document,before);command(s,'history.redo');assert.deepEqual(s.document,after);command(s,'history.undo');
+ unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs.slice(0,3)),/nem kijelölt|szerkezeti/);
+ command(s,'responsive.set',{nodeId:local,device:'mobile',patch:{borderTopLeftRadius:'4px'}});command(s,'selection.set',{ids:[own],primaryId:own});unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs),/metaadat|nem kijelölt|szerkezeti/);command(s,'history.undo');
+ command(s,'responsive.set',{nodeId:local,device:'mobile',patch:{borderRadius:'50%'}});command(s,'selection.set',{ids:[own],primaryId:own});unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs),/helyi mezője/);
+});
