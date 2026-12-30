@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "20261230212700-141ce65d",
+  "task": "49.7.A-BR10-release-closeout",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T21:27:00.217Z",
+  "finished_at": "2026-12-30T21:28:00.918Z",
+  "wall_seconds": 61,
+  "paused_seconds": 0,
+  "measured_seconds": 61,
+  "status": "partial",
+  "kind": "test",
+  "summary": "BR-10 release closeout: 100% candidate Worker and source smoke verified; local plan fingerprint correction 22/22 PASS; exact bcf418e Canonical Plan remains failed and Twitch/Editor CI still in progress.",
+  "evidence": [
+    "docs/evidence/2026-12-30-twitch-quiz-poll-filter-preservation.md",
+    "tests/plan-contract.test.py:22/22",
+    "GitHub:52841966783-failure",
+    "GitHub:52841966810-pending",
+    "GitHub:52841966724-pending",
+    "Cloudflare:5b0b5e32-100-percent"
+  ],
+  "checks": "exact bcf418e F0 PASS; source smoke PASS; Canonical Plan FAIL; Twitch in_progress; Editor Core in_progress; Worker 4bad 100%; health 200; live shared JS SHA exact",
+  "started_revision": "eda35a5065349b984271e13bc81c62aaefe1b12d",
+  "finished_revision": "eda35a5065349b984271e13bc81c62aaefe1b12d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
