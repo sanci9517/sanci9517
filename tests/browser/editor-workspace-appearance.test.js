@@ -30,8 +30,8 @@ function getBrowser(){
 after(async()=>{
   if(browserPromise)await (await browserPromise).close();
 });
-function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null,revisionLifecycle=false}={}){
-  const document=initialDocument?structuredClone(initialDocument):createDocument();const pageId=document.activePageId;let draft=structuredClone(document);const writes=[];let revision=1,publishedRevisionId=null,isPublished=false;let activeAccountUser=accountUser,preferencesRevoked=false;const accountPreferencesByUser=new Map();const emptyPreferences=()=>({version:1,paletteFavoriteTypes:[],workspace:null,canvasAlignment:null,revisions:{paletteFavoriteTypes:0,workspace:0,canvasAlignment:0}});const preferencesForUser=()=>{if(!activeAccountUser)return emptyPreferences();if(!accountPreferencesByUser.has(activeAccountUser))accountPreferencesByUser.set(activeAccountUser,emptyPreferences());return accountPreferencesByUser.get(activeAccountUser)};
+function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null,revisionLifecycle=false,inspectorShortcuts=false}={}){
+  const document=initialDocument?structuredClone(initialDocument):createDocument();const pageId=document.activePageId;let draft=structuredClone(document);const writes=[];let revision=1,publishedRevisionId=null,isPublished=false;let activeAccountUser=accountUser,preferencesRevoked=false;const accountPreferencesByUser=new Map();const emptyPreferences=()=>({version:1,paletteFavoriteTypes:[],workspace:null,canvasAlignment:null,...(inspectorShortcuts?{inspectorFavoritePropertyIds:[],inspectorRecentPropertyIds:[]}:{}),revisions:{paletteFavoriteTypes:0,workspace:0,canvasAlignment:0,...(inspectorShortcuts?{inspectorFavoritePropertyIds:0,inspectorRecentPropertyIds:0}:{})}});const preferencesForUser=()=>{if(!activeAccountUser)return emptyPreferences();if(!accountPreferencesByUser.has(activeAccountUser))accountPreferencesByUser.set(activeAccountUser,emptyPreferences());return accountPreferencesByUser.get(activeAccountUser)};
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const json=value=>{res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(value))};
@@ -45,7 +45,7 @@ function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null,r
       if(req.method==='PUT'){
         let body='';for await(const chunk of req)body+=chunk;const patch=JSON.parse(body);
         if(patch.ownerUserId!==activeAccountUser){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_OWNER_CHANGED'},data:structuredClone(accountPreferences)})}
-        const fields=['paletteFavoriteTypes','workspace','canvasAlignment'].filter(field=>Object.hasOwn(patch,field));
+        const fields=['paletteFavoriteTypes','workspace','canvasAlignment',...(inspectorShortcuts?['inspectorFavoritePropertyIds','inspectorRecentPropertyIds']:[])].filter(field=>Object.hasOwn(patch,field));
         if(fields.some(field=>patch.baseRevisions?.[field]!==accountPreferences.revisions[field])){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_CONFLICT'},data:structuredClone(accountPreferences)})}
         if(patch.workspace?.appearance)delete patch.workspace.appearance.profiles;
         for(const field of fields){accountPreferences[field]=structuredClone(patch[field]);accountPreferences.revisions[field]+=1}
@@ -69,8 +69,8 @@ function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null,r
   });
   return {server,writes,accountPreferencesByUser,get accountPreferences(){return preferencesForUser()},switchAccountUser(userId){activeAccountUser=userId},revokePreferences(){preferencesRevoked=true}};
 }
-async function openEditor(t,{width=1366,height=900,isMobile=false,hasTouch=false,blockWorkspaceStorageReads=false,blockShellStorageReads=false,ignoreWorkspacePreferenceWrites=false,initialDockState=null,initialAppearance=null,initialLegacyAppearance=null,unownedDockState=null,unownedAppearance=null,accountUser=null,sessionDelayMs=0,initialDocument=null,revisionLifecycle=false}={}){
-  const fixture=fixtureServer({accountUser,sessionDelayMs,initialDocument,revisionLifecycle});await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));
+async function openEditor(t,{width=1366,height=900,isMobile=false,hasTouch=false,blockWorkspaceStorageReads=false,blockShellStorageReads=false,ignoreWorkspacePreferenceWrites=false,initialDockState=null,initialAppearance=null,initialLegacyAppearance=null,unownedDockState=null,unownedAppearance=null,accountUser=null,sessionDelayMs=0,initialDocument=null,revisionLifecycle=false,inspectorShortcuts=false}={}){
+  const fixture=fixtureServer({accountUser,sessionDelayMs,initialDocument,revisionLifecycle,inspectorShortcuts});await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));
   t.after(()=>new Promise(done=>fixture.server.close(done)));
   const browser=await getBrowser();
   const context=await browser.newContext({viewport:{width,height},isMobile,hasTouch});t.after(()=>context.close());
@@ -4766,4 +4766,66 @@ test('A11Y04 compact control grid preserves W12 menu containment and all 44px qu
   assert.ok(await page.locator('#canvasMode').evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.width>=44&&r.height>=44&&el.contains(hit)}),'focused summary visible and hittable '+width);
   assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);await context.close();
  }
+});
+
+test('Inspector shortcuts pin native controls and record recents per account without saving a page',async t=>{
+ const doc=publishableDocument(),heading=Object.values(doc.pages[doc.activePageId].nodes).find(n=>n.type==='heading');
+ const f=await openEditor(t,{accountUser:'user-a',initialDocument:doc,inspectorShortcuts:true});
+ const {page}=f;
+ await page.locator('#inspectorPropertyShortcuts').waitFor({state:'attached'});
+ await page.locator(`#canvas .node[data-node-id="${heading.id}"]`).click();
+ if(!await page.locator('#inspectorTabDesign').isVisible())await page.locator('#openInspector').click();
+ await page.locator('#inspectorTabDesign').click();
+ const panel=page.locator('#inspectorPropertyShortcuts');
+ await panel.locator('summary').click();
+ const select=page.locator('#inspectorPinSelect');
+ await select.selectOption('size.width');
+ await page.locator('#inspectorPinToggle').click();
+ const shortcut=page.locator('[data-shortcut-kind="favorite"][data-shortcut-property="size.width"]');
+ await shortcut.waitFor();
+ await page.waitForFunction(()=>document.querySelector('#inspectorPropertyPreferenceStatus')?.textContent.includes('Mentve a fiókodhoz'));
+ assert.deepEqual(f.accountPreferences.inspectorFavoritePropertyIds,['size.width']);
+ await page.locator('.inspector-search input').fill('nemlétező tulajdonság');
+ const recentWrite=page.waitForResponse(response=>response.url().endsWith('/api/admin/editor/preferences')&&response.request().method()==='PUT'&&Object.hasOwn(response.request().postDataJSON(),'inspectorRecentPropertyIds'));
+ await shortcut.click();
+ await page.waitForFunction(()=>document.activeElement?.closest('[data-property-id="size.width"]'));
+ assert.equal(await page.locator('.inspector-search input').inputValue(),'');
+ await page.waitForFunction(()=>document.querySelector('#inspectorPropertyPreferenceStatus')?.textContent.includes('Mentve a fiókodhoz'));
+ assert.equal((await recentWrite).status(),200);
+ assert.deepEqual(f.accountPreferences.inspectorRecentPropertyIds,['size.width']);
+ assert.equal(f.writes.length,0);
+ await page.reload({waitUntil:'load'});
+ await page.locator('#inspectorPropertyShortcuts').waitFor({state:'attached'});
+ assert.equal(await page.locator('[data-shortcut-kind="favorite"][data-shortcut-property="size.width"]').count(),1);
+ f.switchAccountUser('user-b');
+ await page.reload({waitUntil:'load'});
+ await page.locator('#inspectorPropertyShortcuts').waitFor({state:'attached'});
+ assert.equal(await page.locator('[data-shortcut-kind="favorite"][data-shortcut-property="size.width"]').count(),0);
+ assert.deepEqual(f.accountPreferencesByUser.get('user-b').inspectorFavoritePropertyIds,[]);
+ assert.deepEqual(f.accountPreferencesByUser.get('user-b').inspectorRecentPropertyIds,[]);
+ assert.equal(f.writes.length,0);
+ assert.deepEqual(f.errors,[]);
+});
+
+test('Inspector shortcuts remain usable on a compact touch viewport',async t=>{
+ const doc=publishableDocument(),heading=Object.values(doc.pages[doc.activePageId].nodes).find(n=>n.type==='heading');
+ const f=await openEditor(t,{width:390,height:844,isMobile:true,hasTouch:true,accountUser:'touch-user',initialDocument:doc,inspectorShortcuts:true});
+ const {page}=f;
+ await page.locator('#inspectorPropertyShortcuts').waitFor({state:'attached'});
+ await page.locator(`#canvas .node[data-node-id="${heading.id}"]`).tap();
+ if(!await page.locator('#inspectorTabDesign').isVisible())await page.locator('#openInspector').tap();
+ await page.locator('#inspectorTabDesign').tap();
+ await page.locator('#inspectorPropertyShortcuts summary').tap();
+ await page.locator('#inspectorPinSelect').selectOption('size.width');
+ await page.locator('#inspectorPinToggle').tap();
+ const favorite=page.locator('[data-shortcut-kind="favorite"][data-shortcut-property="size.width"]');
+ await favorite.waitFor();
+ for(const selector of ['#inspectorPropertyShortcuts summary','#inspectorPinSelect','#inspectorPinToggle','[data-shortcut-kind="favorite"]']){
+  const box=await page.locator(selector).boundingBox();assert.ok(box.height>=44,selector+' has a touch-sized target');assert.ok(box.x>=0&&box.x+box.width<=391,selector+' fits the viewport');
+ }
+ await page.locator('#inspectorPinToggle').tap();
+ assert.equal(await favorite.count(),0);
+ await page.waitForFunction(()=>document.querySelector('#inspectorPropertyPreferenceStatus')?.textContent.includes('Mentve a fiókodhoz'));
+ assert.deepEqual(f.accountPreferences.inspectorFavoritePropertyIds,[]);
+ assert.equal(f.writes.length,0);assert.deepEqual(f.errors,[]);
 });

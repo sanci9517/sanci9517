@@ -9,6 +9,9 @@ import { isValidViewportWidths, normalizeViewportWidths, isValidCustomDevicePres
 import { isValidCanvasAlignmentAccountPreferences, type CanvasAlignmentAccountPreferences } from "../../../public/editor-v2/core/canvas-alignment-preferences-contract.js";
 
 import {isValidNamedMotionPresets,normalizeNamedMotionPresets} from "../../../public/editor-v2/core/named-motion-presets.js";
+import {getProperty} from "../../../public/editor-v2/core/property-registry.js";
+import {MAX_INSPECTOR_FAVORITES,MAX_INSPECTOR_RECENTS,isValidInspectorPropertyIds,normalizeInspectorPropertyIds} from "../../../public/editor-v2/core/inspector-property-preferences.js";
+const knownInspectorProperty=(id:string)=>Boolean(getProperty(id));
 
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_FAVORITES = 32;
@@ -30,7 +33,7 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/iu;
 const DOCK_TREE_ID = /^[a-z][a-z\d-]{0,63}$/iu;
 
 type WorkspacePreferences = { version: 1; appearance: Record<string, unknown>; dock: Record<string, unknown>; viewport: Record<string, unknown> };
-const PREFERENCE_FIELDS = ["paletteFavoriteTypes", "templateFavoriteIds", "recentTemplateIds", "workspace", "layerTreeByPage", "canvasAlignment", "customDevicePresets", "namedMotionPresets"] as const;
+const PREFERENCE_FIELDS = ["paletteFavoriteTypes", "templateFavoriteIds", "recentTemplateIds", "workspace", "layerTreeByPage", "canvasAlignment", "customDevicePresets", "namedMotionPresets", "inspectorFavoritePropertyIds", "inspectorRecentPropertyIds"] as const;
 type PreferenceField = typeof PREFERENCE_FIELDS[number];
 type StoredPreferences = {
   version: 1;
@@ -42,6 +45,8 @@ type StoredPreferences = {
   canvasAlignment: CanvasAlignmentAccountPreferences | null;
   customDevicePresets: ReturnType<typeof normalizeCustomDevicePresets>;
   namedMotionPresets: ReturnType<typeof normalizeNamedMotionPresets>;
+  inspectorFavoritePropertyIds: string[];
+  inspectorRecentPropertyIds: string[];
   revisions: Record<PreferenceField, number>;
 };
 type PreferenceRow = { preferences_json: string; updated_at: string };
@@ -52,7 +57,7 @@ type CreatorEditorPreferenceContext = {
 };
 
 function defaults(): StoredPreferences {
-  return { version: 1, paletteFavoriteTypes: [], templateFavoriteIds: [], recentTemplateIds: [], workspace: null, layerTreeByPage: {}, canvasAlignment: null, customDevicePresets: [], namedMotionPresets: [], revisions: { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0 } };
+  return { version: 1, paletteFavoriteTypes: [], templateFavoriteIds: [], recentTemplateIds: [], workspace: null, layerTreeByPage: {}, canvasAlignment: null, customDevicePresets: [], namedMotionPresets: [], inspectorFavoritePropertyIds: [], inspectorRecentPropertyIds: [], revisions: { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0 } };
 }
 
 function normalizeStored(value: unknown): StoredPreferences {
@@ -72,7 +77,9 @@ function normalizeStored(value: unknown): StoredPreferences {
     canvasAlignment: isValidCanvasAlignmentAccountPreferences(record.canvasAlignment) ? record.canvasAlignment : null,
     customDevicePresets: normalizeCustomDevicePresets(record.customDevicePresets),
     namedMotionPresets: normalizeNamedMotionPresets(record.namedMotionPresets),
-    revisions: { paletteFavoriteTypes: revision("paletteFavoriteTypes"), templateFavoriteIds: revision("templateFavoriteIds"), recentTemplateIds: revision("recentTemplateIds"), workspace: revision("workspace"), layerTreeByPage: revision("layerTreeByPage"), canvasAlignment: revision("canvasAlignment"), customDevicePresets: revision("customDevicePresets"), namedMotionPresets: revision("namedMotionPresets") }
+    inspectorFavoritePropertyIds: normalizeInspectorPropertyIds(record.inspectorFavoritePropertyIds,MAX_INSPECTOR_FAVORITES,knownInspectorProperty),
+    inspectorRecentPropertyIds: normalizeInspectorPropertyIds(record.inspectorRecentPropertyIds,MAX_INSPECTOR_RECENTS,knownInspectorProperty),
+    revisions: { paletteFavoriteTypes: revision("paletteFavoriteTypes"), templateFavoriteIds: revision("templateFavoriteIds"), recentTemplateIds: revision("recentTemplateIds"), workspace: revision("workspace"), layerTreeByPage: revision("layerTreeByPage"), canvasAlignment: revision("canvasAlignment"), customDevicePresets: revision("customDevicePresets"), namedMotionPresets: revision("namedMotionPresets"), inspectorFavoritePropertyIds: revision("inspectorFavoritePropertyIds"), inspectorRecentPropertyIds: revision("inspectorRecentPropertyIds") }
   };
 }
 
@@ -385,6 +392,8 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
 
   if ("namedMotionPresets" in record && !isValidNamedMotionPresets(record.namedMotionPresets)) return error("INVALID_PREFERENCES", 400, "A saját animációminták érvénytelenek vagy túl hosszú a lista.");
 
+  for(const [field,limit] of [["inspectorFavoritePropertyIds",MAX_INSPECTOR_FAVORITES],["inspectorRecentPropertyIds",MAX_INSPECTOR_RECENTS]] as const)if(field in record&&!isValidInspectorPropertyIds(record[field],limit,knownInspectorProperty))return error("INVALID_PREFERENCES",400,"Az Inspector tulajdonságlistája érvénytelen vagy túl hosszú.");
+
   const changedFields = PREFERENCE_FIELDS.filter(field => field in record);
   if (!changedFields.length || !isRecord(record.baseRevisions) ||
       Object.keys(record.baseRevisions).some(field => !changedFields.includes(field as PreferenceField)) ||
@@ -409,6 +418,8 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
     if (isValidCanvasAlignmentAccountPreferences(record.canvasAlignment)) patch.canvasAlignment = record.canvasAlignment;
     if (isValidCustomDevicePresets(record.customDevicePresets)) patch.customDevicePresets = normalizeCustomDevicePresets(record.customDevicePresets);
     if (isValidNamedMotionPresets(record.namedMotionPresets)) patch.namedMotionPresets = normalizeNamedMotionPresets(record.namedMotionPresets);
+    if ("inspectorFavoritePropertyIds" in record) patch.inspectorFavoritePropertyIds=normalizeInspectorPropertyIds(record.inspectorFavoritePropertyIds,MAX_INSPECTOR_FAVORITES,knownInspectorProperty);
+    if ("inspectorRecentPropertyIds" in record) patch.inspectorRecentPropertyIds=normalizeInspectorPropertyIds(record.inspectorRecentPropertyIds,MAX_INSPECTOR_RECENTS,knownInspectorProperty);
     const serializedPatch = JSON.stringify(patch);
     const serializedDefaults = JSON.stringify(defaults());
     if (new TextEncoder().encode(serializedPatch).byteLength > MAX_BODY_BYTES) return error("PREFERENCES_TOO_LARGE", 413);

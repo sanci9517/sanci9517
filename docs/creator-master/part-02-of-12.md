@@ -336,6 +336,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 - Property registry schema version, deprecation notice és migráció; új UI nem tarthat fenn második property store-t.
 - Advanced CSS/custom attributes csak későbbi, explicit sandbox/security contracttal; arbitrary script nem futtatható a szerkesztői jogosultság miatt.
 
+**2026-12-30 / Inspector gyorshivatkozások (38.7/38.17, EDT-021/044):** kanonikus property ID alapú fiókspecifikus 32 kedvenc + 12 MRU, a meglévő vezérlőhöz ugrás és fókusz kereső/kategória feloldásával, külön CAS mezők, nincs Page Model/publikálás vagy új sémamigráció. A desktop kétfiókos és 390 px touch natív próba PASS. [Bizonyíték](../evidence/youfreely-inspector-property-shortcuts-2026-12-30.md). Az EDT-021/044 teljes státusza PARTIAL, a D-06 OPEN.
+
 ### 38.8 — Elementek és tartalmi komponenskatalógus
 
 Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-változatokkal. Legalább az alábbi elemtípusok képességeit kell megőrizni a megfelelő phase-ben:

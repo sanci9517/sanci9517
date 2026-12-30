@@ -40,3 +40,18 @@ test('adding a favorite at the limit evicts only the oldest entry and keeps a st
   assert.equal(result.types.at(-1),'new-type');
   assert.deepEqual(readPaletteFavoriteTypes('user-a',saved),result.types);
 });
+
+import {MAX_INSPECTOR_FAVORITES,MAX_INSPECTOR_RECENTS,normalizeInspectorPropertyIds,isValidInspectorPropertyIds,toggleInspectorFavorite,recordInspectorRecent} from '../public/editor-v2/core/inspector-property-preferences.js';
+test('Inspector shortcut lists deduplicate, bound favorites and maintain recency without property values',()=>{
+  const keys=Array.from({length:40},(_,i)=>'size.test'+i);
+  const known=id=>keys.includes(id);
+  assert.deepEqual(normalizeInspectorPropertyIds([keys[0],null,keys[0],'invalid',keys[1]],32,known),keys.slice(0,2));
+  assert.equal(isValidInspectorPropertyIds([keys[0],keys[0]],32,known),false);
+  assert.equal(isValidInspectorPropertyIds(keys,MAX_INSPECTOR_FAVORITES,known),false);
+  assert.deepEqual(toggleInspectorFavorite(keys.slice(0,32),keys[32],known),{ids:keys.slice(0,32),changed:false,full:true});
+  assert.deepEqual(toggleInspectorFavorite([keys[0],keys[1]],keys[0],known),{ids:[keys[1]],changed:true,full:false});
+  assert.deepEqual(recordInspectorRecent(keys.slice(0,12),keys[5],known),[keys[5],...keys.slice(0,5),...keys.slice(6,12)]);
+  const recent=recordInspectorRecent(keys.slice(0,12),keys[12],known);
+  assert.equal(recent.length,MAX_INSPECTOR_RECENTS);
+  assert.equal(recent[0],keys[12]);
+});

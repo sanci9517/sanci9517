@@ -1069,6 +1069,12 @@ add_editor_scope(['EDT-025','EDT-032'],
     ['tests/browser/editor-responsive-layout.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
 
 
+# Inspector preferences remain private, revision-fenced canonical property identifiers.
+add_editor_scope(['EDT-021','EDT-044'],
+    ['public/editor-v2/app.js','public/editor-v2/core/inspector-property-preferences.js','public/editor-v2/ui/inspector-shortcuts.js','src/routes/admin/editor-preferences.ts'],
+    ['tests/editor-preferences-route.test.js','tests/editor-palette-preferences.test.js','tests/browser/editor-workspace-appearance.test.js','tests/editor-public-asset-cache-bust.test.js'])
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

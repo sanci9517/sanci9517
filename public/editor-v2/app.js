@@ -10,6 +10,8 @@ import {serviceFormHasChildren,SERVICE_FORM_CHILD_MESSAGE} from './core/service-
 import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261222-res013-font-registry-v2';
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
 import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
+import {MAX_INSPECTOR_FAVORITES,MAX_INSPECTOR_RECENTS,normalizeInspectorPropertyIds,isValidInspectorPropertyIds,toggleInspectorFavorite,recordInspectorRecent} from './core/inspector-property-preferences.js?v=20261230-inspector-shortcuts-v1';
+import {renderInspectorShortcuts} from './ui/inspector-shortcuts.js?v=20261230-inspector-shortcuts-v1';
 import {localDraftPreviewSrcdoc} from './core/local-draft-preview.js?v=20261230-local-draft-compare-v1';
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths,PREVIEW_DEVICE_PRESETS,PREVIEW_HEIGHTS,previewDimensions,MAX_CUSTOM_DEVICE_PRESETS,isValidCustomDevicePresets,normalizeCustomDevicePresets,customDevicePresetId} from './core/viewport-width.js?v=20261230-editor-compare-dimensions-v1';
 import {hasContentProfile} from './core/content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
@@ -171,7 +173,8 @@ const canvasAlignmentAccount=createCanvasAlignmentAccountSync({api:(...args)=>ap
 let canvasAspectRatioLocked=false;
 let revisionCompareHighlights=new Map();let revisionCompareHighlightKey=null;let revisionCompareHighlightPageId=null;
 const PALETTE_RECENT_LIMIT=6;let paletteRecentTypes=[];
-let paletteFavoritesUserId=null;let paletteFavoriteTypes=[];let templateFavoriteIds=[];let recentTemplateIds=[];let customDevicePresets=[];let customDevicePresetsReady=false;let templatePreferencesReady=false;let paletteFavoritesReady=false;let accountWorkspaceReady=false;let accountWorkspaceCachePresent=false;let accountWorkspaceTimer=null;let accountLayerTreeTimer=null;let accountPreferenceWrite=Promise.resolve();let pendingAccountViewport=null;let accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0};let accountPreferenceConflicts=new Set();
+let inspectorFavoritePropertyIds=[],inspectorRecentPropertyIds=[],inspectorPropertyPreferencesReady=false,inspectorShortcutPanelOpen=false,inspectorShortcutSelection='',inspectorPreferenceStatus='',inspectorRecentTimer=null;
+let paletteFavoritesUserId=null;let paletteFavoriteTypes=[];let templateFavoriteIds=[];let recentTemplateIds=[];let customDevicePresets=[];let customDevicePresetsReady=false;let templatePreferencesReady=false;let paletteFavoritesReady=false;let accountWorkspaceReady=false;let accountWorkspaceCachePresent=false;let accountWorkspaceTimer=null;let accountLayerTreeTimer=null;let accountPreferenceWrite=Promise.resolve();let pendingAccountViewport=null;let accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0,inspectorFavoritePropertyIds:0,inspectorRecentPropertyIds:0};let accountPreferenceConflicts=new Set();
 const $=s=>document.querySelector(s);const canvas=$('#canvas');const inspector=$('#inspectorBody');
 const sizes={...VIEWPORT_WIDTHS};
 // View-only height and fold state lives with the loaded editor state, never in the Page Model or another account.
@@ -338,7 +341,7 @@ function suspendLocalCrashRecovery(){
  syncLocalRecoveryButton();
 }
 function handleEditorAccountChanged(message='A bejelentkezett fiók megváltozott. A korábbi szerkesztett változat nem írható az új fiókból. Jelentkezz vissza az eredeti fiókba, vagy tölts be egy új oldalt.'){
- closeLocalDraftCompare();
+ closeLocalDraftCompare();resetInspectorPropertyPreferences();
  creatorPageCapacityLimit=10;
  clearTimeout(accountWorkspaceTimer);accountWorkspaceTimer=null;clearTimeout(accountLayerTreeTimer);accountLayerTreeTimer=null;accountWorkspaceReady=false;paletteFavoritesUserId=null;collapsedLayerNodesByPage.clear();touchedLayerTreePages.clear();
  layerIsolationByPage.clear();
@@ -1280,7 +1283,7 @@ async function loadPaletteFavorites(){
   if(localCrash?.scope&&(result?.data?.authenticated!==true||user?.id!==localCrash.scope.ownerUserId)){handleEditorAccountChanged();const error=new Error('A fiók közben megváltozott.');error.code='PREFERENCES_OWNER_CHANGED';throw error;}
   if(result?.data?.authenticated===true){
    if(typeof user?.id!=='string')throw new Error('A bejelentkezett fiók azonosítója érvénytelen.');
-   if(paletteFavoritesUserId!==user.id){templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;accountPreferenceConflicts=new Set();accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0}}
+   if(paletteFavoritesUserId!==user.id){resetInspectorPropertyPreferences();templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;accountPreferenceConflicts=new Set();accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0,inspectorFavoritePropertyIds:0,inspectorRecentPropertyIds:0}}
    if(window.sanciEditor?.setWorkspacePreferenceOwner?.(user.id)===false)throw new Error('A fiókhoz tartozó munkaterület-tárhely nem állítható be.');
    const alignmentTicket=setCanvasAlignmentPreferenceOwner(user.id);
    const ownedDock=window.sanciEditor?.workspacePreferenceSnapshot?.()?.dock;
@@ -1300,8 +1303,12 @@ async function loadPaletteFavorites(){
      recentTemplateIds:Number.isSafeInteger(revisions?.recentTemplateIds)&&revisions.recentTemplateIds>=0?revisions.recentTemplateIds:0,
      workspace:Number.isSafeInteger(revisions?.workspace)&&revisions.workspace>=0?revisions.workspace:0,
      layerTreeByPage:Number.isSafeInteger(revisions?.layerTreeByPage)&&revisions.layerTreeByPage>=0?revisions.layerTreeByPage:0,
-     customDevicePresets:Number.isSafeInteger(revisions?.customDevicePresets)&&revisions.customDevicePresets>=0?revisions.customDevicePresets:0
+     customDevicePresets:Number.isSafeInteger(revisions?.customDevicePresets)&&revisions.customDevicePresets>=0?revisions.customDevicePresets:0,
+     inspectorFavoritePropertyIds:Number.isSafeInteger(revisions?.inspectorFavoritePropertyIds)&&revisions.inspectorFavoritePropertyIds>=0?revisions.inspectorFavoritePropertyIds:0,
+     inspectorRecentPropertyIds:Number.isSafeInteger(revisions?.inspectorRecentPropertyIds)&&revisions.inspectorRecentPropertyIds>=0?revisions.inspectorRecentPropertyIds:0
     };
+    inspectorPropertyPreferencesReady=preferences?.data?.ownerUserId===user.id&&isValidInspectorPropertyIds(preferences?.data?.inspectorFavoritePropertyIds,MAX_INSPECTOR_FAVORITES,knownInspectorProperty)&&isValidInspectorPropertyIds(preferences?.data?.inspectorRecentPropertyIds,MAX_INSPECTOR_RECENTS,knownInspectorProperty);
+    inspectorFavoritePropertyIds=normalizeInspectorPropertyIds(preferences?.data?.inspectorFavoritePropertyIds,MAX_INSPECTOR_FAVORITES,knownInspectorProperty);inspectorRecentPropertyIds=normalizeInspectorPropertyIds(preferences?.data?.inspectorRecentPropertyIds,MAX_INSPECTOR_RECENTS,knownInspectorProperty);mountInspectorPropertyShortcuts();
     customDevicePresets=normalizeCustomDevicePresets(preferences?.data?.customDevicePresets);
     customDevicePresetsReady=Array.isArray(preferences?.data?.customDevicePresets)&&isValidCustomDevicePresets(preferences.data.customDevicePresets);
     renderCanvasDevicePresetOptions();
@@ -1324,16 +1331,16 @@ async function loadPaletteFavorites(){
     if(!hasWorkspace&&accountWorkspaceCachePresent)queueAccountWorkspaceWrite();
     if(locallyTouched.length)queueAccountLayerTreeWrite();
     if(state)renderLayers();
-   }catch(error){if(paletteFavoritesUserId!==user.id)return;if(error?.status===401||error?.status===403||error?.code==='PREFERENCES_OWNER_CHANGED'){canvasAlignmentAccount.invalidate();handleEditorAccountChanged();paletteFavoritesUserId=null;paletteFavoriteTypes=[];accountWorkspaceReady=false;collapsedLayerNodesByPage.clear();}else canvasAlignmentAccount.unavailable(alignmentTicket);templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;renderCanvasDevicePresetOptions();if(status)status.textContent='A fiókbeállítás nem érhető el; a módosítások nem szinkronizálhatók.'}
+   }catch(error){if(paletteFavoritesUserId!==user.id)return;resetInspectorPropertyPreferences();if(error?.status===401||error?.status===403||error?.code==='PREFERENCES_OWNER_CHANGED'){canvasAlignmentAccount.invalidate();handleEditorAccountChanged();paletteFavoritesUserId=null;paletteFavoriteTypes=[];accountWorkspaceReady=false;collapsedLayerNodesByPage.clear();}else canvasAlignmentAccount.unavailable(alignmentTicket);templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;renderCanvasDevicePresetOptions();if(status)status.textContent='A fiókbeállítás nem érhető el; a módosítások nem szinkronizálhatók.'}
   }else if(result?.data?.authenticated===false){
-   paletteFavoritesUserId=null;templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;accountPreferenceConflicts=new Set();renderCanvasDevicePresetOptions();
+   resetInspectorPropertyPreferences();paletteFavoritesUserId=null;templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;accountPreferenceConflicts=new Set();renderCanvasDevicePresetOptions();
    if(window.sanciEditor?.setWorkspacePreferenceOwner?.(null)===false)throw new Error('A helyi munkaterület-tárhely nem állítható be.');
    setCanvasAlignmentPreferenceOwner(null);
    const localDock=window.sanciEditor?.workspacePreferenceSnapshot?.()?.dock;
    if(['design','content','advanced'].includes(localDock?.inspectorTab)){inspectorTab=localDock.inspectorTab;if(state)renderInspector()}
    if(status)status.textContent='A kedvencek használatához jelentkezz be.'
   }else if(status)status.textContent='A munkaterület és a kedvencek betöltése most nem érhető el.'
- }catch{paletteFavoritesUserId=null;paletteFavoriteTypes=[];templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;renderCanvasDevicePresetOptions();canvasAlignmentAccount.invalidate();if(status)status.textContent='A kedvencek betöltése most nem érhető el.'}
+ }catch{resetInspectorPropertyPreferences();paletteFavoritesUserId=null;paletteFavoriteTypes=[];templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;renderCanvasDevicePresetOptions();canvasAlignmentAccount.invalidate();if(status)status.textContent='A kedvencek betöltése most nem érhető el.'}
  paletteFavoritesReady=true;renderPalette($('#elementSearch')?.value||'');renderPageStartCards();
 }
 function syncHierarchyActions(){
@@ -2869,6 +2876,67 @@ function filterInspector(){
   const status=inspector.querySelector('.inspector-search-status');
   if(status)status.textContent=query?`${matches} találat`:'';
 }
+function knownInspectorProperty(id){return Boolean(getProperty(id))}
+function resetInspectorPropertyPreferences(){clearTimeout(inspectorRecentTimer);inspectorRecentTimer=null;inspectorFavoritePropertyIds=[];inspectorRecentPropertyIds=[];inspectorPropertyPreferencesReady=false;inspectorShortcutPanelOpen=false;inspectorShortcutSelection='';inspectorPreferenceStatus='';inspector?.querySelector('#inspectorPropertyShortcuts')?.remove()}
+function inspectorShortcutId(field){
+ if(!field)return null;const id=field.dataset.propertyId;if(knownInspectorProperty(id))return id;
+ if(!field.matches('.multi-inspector-field')||!field.dataset.propertyKey)return null;
+ const matches=listProperties().filter(property=>property.key===field.dataset.propertyKey&&property.command===field.dataset.propertyCommand);
+ return matches.length===1?matches[0].id:null;
+}
+function inspectorShortcutFields(){const map=new Map();for(const field of inspector.querySelectorAll('.field[data-property-id],.multi-inspector-field[data-property-id]')){const id=inspectorShortcutId(field);if(id&&!map.has(id))map.set(id,field)}return map}
+function inspectorShortcutDescription(id){const property=getProperty(id);const group=listPropertyGroups().find(row=>row.id===property?.group);return property?property.label+(group?' · '+group.label:''):id}
+function setInspectorPreferenceStatus(message){inspectorPreferenceStatus=message;const receipt=$('#inspectorPropertyPreferenceStatus');if(receipt)receipt.textContent=message}
+function saveInspectorPropertyPreference(field,ids){
+ const ownerUserId=paletteFavoritesUserId;if(!ownerUserId||!inspectorPropertyPreferencesReady||accountPreferenceConflicts.has(field)||state?.persistence?.accountChanged)return Promise.resolve(false);
+ const normalized=normalizeInspectorPropertyIds(ids,field==='inspectorFavoritePropertyIds'?MAX_INSPECTOR_FAVORITES:MAX_INSPECTOR_RECENTS,knownInspectorProperty);
+ setInspectorPreferenceStatus('Személyes Inspector-beállítás mentése…');
+ accountPreferenceWrite=accountPreferenceWrite.catch(()=>{}).then(async()=>{
+  if(paletteFavoritesUserId!==ownerUserId||!inspectorPropertyPreferencesReady||accountPreferenceConflicts.has(field)||state?.persistence?.accountChanged)return false;
+  const saved=await api('/api/admin/editor/preferences',{method:'PUT',body:JSON.stringify({ownerUserId,[field]:normalized,baseRevisions:{[field]:accountPreferenceRevisions[field]}})});
+  if(paletteFavoritesUserId!==ownerUserId||!inspectorPropertyPreferencesReady)return false;
+  const revision=saved?.data?.revisions?.[field];if(saved?.data?.ownerUserId!==ownerUserId||!Number.isSafeInteger(revision)||revision<=accountPreferenceRevisions[field])throw new Error('Az Inspector fiókbeállítás új verziója nem igazolható.');
+  accountPreferenceRevisions[field]=revision;
+  const current=field==='inspectorFavoritePropertyIds'?inspectorFavoritePropertyIds:inspectorRecentPropertyIds;
+  if(current.join('\0')===normalized.join('\0'))setInspectorPreferenceStatus('Mentve a fiókodhoz. Az oldal piszkozata nem változott.');
+  return true;
+ }).catch(error=>{
+  if(paletteFavoritesUserId!==ownerUserId)return false;
+  if(error?.code==='PREFERENCES_CONFLICT'||error?.code==='PREFERENCES_OWNER_CHANGED'){accountPreferenceConflicts.add(field);setInspectorPreferenceStatus('Másik munkamenet módosította a beállítást. Ez a lista helyben maradt, a fiók legfrissebb állapotához töltsd újra az Editort.');mountInspectorPropertyShortcuts();}
+  else setInspectorPreferenceStatus('A lista ebben a munkamenetben megmaradt, de a fiókszinkron most nem érhető el.');
+  return false;
+ });return accountPreferenceWrite;
+}
+function toggleInspectorPropertyShortcut(id){
+ if(!inspectorPropertyPreferencesReady||!paletteFavoritesUserId||accountPreferenceConflicts.has('inspectorFavoritePropertyIds'))return;
+ const outcome=toggleInspectorFavorite(inspectorFavoritePropertyIds,id,knownInspectorProperty);if(!outcome.changed){if(outcome.full)setInspectorPreferenceStatus('A kedvenc lista megtelt (32 tulajdonság). Távolíts el egyet.');return}
+ inspectorFavoritePropertyIds=outcome.ids;inspectorShortcutSelection=id;mountInspectorPropertyShortcuts(true);void saveInspectorPropertyPreference('inspectorFavoritePropertyIds',inspectorFavoritePropertyIds);
+}
+function jumpToInspectorProperty(id){
+ if(!inspectorShortcutFields().has(id)||!prepareSelectionChange())return false;
+ const ownerState=state,ownerPage=page()?.id;
+ inspectorQuery='';const input=inspector.querySelector('.inspector-search input');if(input)input.value='';inspectorCategory='all';
+ for(const button of inspector.querySelectorAll('[data-inspector-category]'))if(button.tagName==='BUTTON')button.setAttribute('aria-pressed',String(button.dataset.inspectorCategory==='all'));
+ filterInspector();requestAnimationFrame(()=>{
+  if(state!==ownerState||page()?.id!==ownerPage)return;const field=inspectorShortcutFields().get(id);if(!field?.isConnected)return;
+  for(let ancestor=field.parentElement;ancestor&&ancestor!==inspector;ancestor=ancestor.parentElement){if(ancestor.matches('details')&&!ancestor.open)ancestor.open=true;const title=ancestor.matches('.inspector-group')?ancestor.querySelector(':scope > .inspector-group-title'):null;if(title?.getAttribute('aria-expanded')==='false')title.click()}
+  const native=[...field.querySelectorAll('input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled])')].find(el=>el.getClientRects().length);const target=native||field;if(!native){field.tabIndex=-1;field.setAttribute('aria-label',inspectorShortcutDescription(id))}field.scrollIntoView({block:'center',behavior:'auto'});target.focus({preventScroll:true});
+ });return true;
+}
+function mountInspectorPropertyShortcuts(restorePinFocus=false){
+ const old=$('#inspectorPropertyShortcuts');if(old)old.remove();
+ if(!inspectorPropertyPreferencesReady||!paletteFavoritesUserId||state?.persistence?.accountChanged)return;
+ const fields=[...inspectorShortcutFields().keys()];
+ const panel=renderInspectorShortcuts({fields,favorites:inspectorFavoritePropertyIds,recents:inspectorRecentPropertyIds,open:inspectorShortcutPanelOpen,selected:inspectorShortcutSelection,describe:inspectorShortcutDescription,onOpen:value=>{if(panel.isConnected)inspectorShortcutPanelOpen=value},onSelect:id=>{inspectorShortcutSelection=id},onToggle:toggleInspectorPropertyShortcut,onJump:jumpToInspectorProperty,status:inspectorPreferenceStatus,canToggle:!accountPreferenceConflicts.has('inspectorFavoritePropertyIds')});
+ inspector.insertBefore(panel,inspector.children[1]||null);if(restorePinFocus)panel.querySelector('#inspectorPinToggle')?.focus({preventScroll:true});
+}
+inspector.addEventListener('focusin',event=>{
+ if(!inspectorPropertyPreferencesReady||!paletteFavoritesUserId||accountPreferenceConflicts.has('inspectorRecentPropertyIds')||!event.target?.matches?.('input:not([type=hidden]),select,textarea'))return;
+ const field=event.target.closest('.field[data-property-id],.multi-inspector-field[data-property-id]'),id=inspectorShortcutId(field);if(!id)return;
+ const next=recordInspectorRecent(inspectorRecentPropertyIds,id,knownInspectorProperty);if(next.join('\0')===inspectorRecentPropertyIds.join('\0'))return;
+ inspectorRecentPropertyIds=next;inspectorShortcutSelection=id;mountInspectorPropertyShortcuts();clearTimeout(inspectorRecentTimer);const owner=paletteFavoritesUserId;
+ inspectorRecentTimer=setTimeout(()=>{inspectorRecentTimer=null;if(paletteFavoritesUserId===owner)void saveInspectorPropertyPreference('inspectorRecentPropertyIds',inspectorRecentPropertyIds)},800);
+});
 function renderInspectorSearch(){
   const wrap=document.createElement('label');wrap.className='inspector-search';
   const title=document.createElement('span');title.textContent='Beállítás keresése';
@@ -3454,7 +3522,7 @@ function renderInspector(){
   inspector.replaceChildren();
   renderInspectorSearch();
   const nodes=state?selectedNodes(state):[];
-  if(!nodes.length){inspector.insertAdjacentHTML('beforeend','<div class="inspector-empty"><b>Inspector</b><span>Válassz ki egy elemet a vásznon vagy a Rétegek panelen.</span></div>');filterInspector();restoreScroll();return}
+  if(!nodes.length){inspector.insertAdjacentHTML('beforeend','<div class="inspector-empty"><b>Inspector</b><span>Válassz ki egy elemet a vásznon vagy a Rétegek panelen.</span></div>');filterInspector();mountInspectorPropertyShortcuts();restoreScroll();return}
   if(nodes.length>1){
     const bulkMotion=renderBulkMotionControls(nodes);
     const sharedScopeKey=()=>JSON.stringify([state?.document?.siteId??null,loadedEditorScopes.get(state)?.ownerUserId??null]);
@@ -3476,7 +3544,7 @@ function renderInspector(){
         try{executeBatch(state,actions,{label:scope.mode==='sequence'?'Közös betöltési sorrend':'Közös kulcskockák időzítése',atomic:true});queueLocalCrashSnapshot();render();setStatus(scope.mode==='sequence'?'Betöltési sorrend alkalmazva — mentés szükséges.':'Közös időzítések alkalmazva — mentés szükséges.');return true}catch(error){showError(error);return false}
       }
     });
-    bulkMotion.append(sharedMotionTimeline.element);inspector.append(renderBreakpointBatch(nodes),renderMultiInspector(nodes),bulkMotion);filterInspector();restoreScroll();return;
+    bulkMotion.append(sharedMotionTimeline.element);inspector.append(renderBreakpointBatch(nodes),renderMultiInspector(nodes),bulkMotion);filterInspector();mountInspectorPropertyShortcuts();restoreScroll();return;
   }
   const node=nodes[0];
   const composition=createCompositionInputs(flush=>{flushRichTextDraft=flush});
@@ -4231,7 +4299,7 @@ function renderInspector(){
     }
     for(const editor of inspector.querySelectorAll('[contenteditable]'))editor.contentEditable='false';
   }
-  filterInspector();restoreScroll()
+  filterInspector();mountInspectorPropertyShortcuts();restoreScroll()
 }
 function paintLayerDrop(row,placement,touch=false){
   document.querySelectorAll('.layer-row[data-layer-drop]').forEach(item=>{
