@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230035540-b8eca5bf",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T03:55:40.708Z",
+  "finished_at": "2026-12-30T04:13:23.787Z",
+  "wall_seconds": 1063,
+  "paused_seconds": 0,
+  "measured_seconds": 1063,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Runtime guard deployed and verified; exact Editor Core and Twitch CI still running.",
+  "evidence": [
+    "docs/evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md:release-and-local-test-results"
+  ],
+  "checks": "Plan/F0/source smoke PASS; Editor Core/Twitch in progress; Worker 100%, health and assets PASS",
+  "started_revision": "8d4d87aabef2409054ee0ce6ae1e44ab81fe773b",
+  "finished_revision": "18cf6f45b325b24fd3cea7753442c14f4833af27",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
