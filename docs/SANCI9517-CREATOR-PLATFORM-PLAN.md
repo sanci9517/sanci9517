@@ -4,13 +4,13 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**2026-12-29 D-06:** [PRE06/WOFF2](evidence/editor-d06-woff2-implicit-root-2026-12-29.md); [PRE09](evidence/editor-d06-pre09-initial-document-2026-12-29.md); W15, A11Y03/04; [tenant QA](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md). Cleanup OPEN.
+**2026-12-29 D-06:** PRE06/WOFF2, PRE09, W15, A11Y03/04; tenant QA; cleanup OPEN. [PRE06](evidence/editor-d06-woff2-implicit-root-2026-12-29.md), [PRE09](evidence/editor-d06-pre09-initial-document-2026-12-29.md), [QA](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md).
 
 **2026-12-29 EDT-040:** saját mozgásminta másolása; unit 40/40 + Chromium 1/1 + cache 31/31. [Bizonyíték](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
 
-**2026-12-29 EDT-042:** `5597846` retry status; Worker `0c25f1ed` 100%, health + 4 hashes, exact CI 6/6 PASS. Focused 34/34, Firefox 2/2, Editor 871/871. Test-only Lottie/Rive budget boundary 4/4 in Chromium and Firefox; no runtime/deploy/manual acceptance. D-06 OPEN. [Retry evidence](evidence/editor-d06-vector-renderer-retry-2026-12-29.md); [budget evidence](evidence/editor-d06-vector-renderer-budget-2026-12-29.md).
+**2026-12-29 EDT-042:** `5597846` retry; vector budget 4/4 Chromium+Firefox; Worker `0c25f1ed` 100%. No runtime/deploy/manual acceptance; D-06 OPEN. [Retry](evidence/editor-d06-vector-renderer-retry-2026-12-29.md); [budget](evidence/editor-d06-vector-renderer-budget-2026-12-29.md).
 
-**2026-12-30 — authored breakpoint párbeszéd:** a tényleges Editor dialógus böngészős regressziója kötelező explicit scope-átvezetést, review-invalidálást és külön Save/Publish viselkedést igazol izolált piszkozatban. Browser 1/1, authored-breakpoint core 36/36, route/projection/security/token 9 PASS + 1 tervezett freeze-only SKIP, public renderer/dialog 3/3; TypeScript és diff check PASS. A 0a7723dd parent exact CI 4/4 zöld; az új commit exact CI-ja integrálás után ellenőrzendő. Worker `ef582053` 100%, health 200; nincs deploy vagy production adatírás. [Részletek](evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md). A kézi, kétfiókos/éles Editor próba nincs kiváltva; D-06 és Editor OPEN / NOT CERTIFIED.
+**2026-12-30 — breakpoint UI:** scope-átvezetés, review-reset, draft Apply; Chromium 1/1. [Evidence](evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md). Éles/kétfiókos próba és D-06 OPEN.
 
 **2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 
@@ -19,7 +19,7 @@
 **2026-12-25 — RES-013 WOFF2:** desktop + két-Creator kiadás 6/6 CI, 100% Worker; széles Creator recheck 1/1. Tiltott font bináris lekérés nélkül fallback, valós tesztek PASS; új kiadás függő. [Evidence](evidence/editor-d06-res013-authorized-font-fallback-2026-12-25.md). D-06 OPEN.
 **12/24 kézi lista:** a tulajdonos minden sort PASS-nak jelentett; a lista korábbi source-verziót nevez meg, Aszi éles adminbelépése UNVERIFIED. [Evidence](evidence/editor-d06-owner-residual-manual-pass-2026-12-24.md). D-06 OPEN.
 **2026-12-24 — EDT-006 mobile hardware Escape:** 390 px és 320 px mobil nézetben a nyitott rétegdokk bezárása után a Canvas-fókusz Escape-re törli a kijelölést; érintős hosszan nyomásnál Escape az eredeti kijelölést állítja vissza. Browser 2/2 + 1/1 PASS. Teszt és crosswalk frissítés; runtime/deploy nem változott. [Evidence](evidence/editor-d06-mobile-selection-escape-2026-12-24.json). D-06 OPEN.
-**2026-12-25 — EDT-006/008/009/010:** 6/6 keyboard, 12/12 group, 1/1 320 px és 683 px reflow PASS; valódi 200% zoom továbbra sem igazolt. Runtime változatlan; Worker `374a65f5` 100%, health 200. [Zoom-bizonyíték](evidence/editor-d06-zoom-equivalent-reflow-2026-12-25.json). D-06 OPEN.
+**2026-12-25 — EDT-006/008/009/010:** keyboard 6/6, group 12/12, 320/683 px reflow PASS; 200% zoom nem igazolt. [Bizonyíték](evidence/editor-d06-zoom-equivalent-reflow-2026-12-25.json). D-06 OPEN.
 **2026-12-25 — EDT-036:** 320 px látható shell Rétegek/Inspector oda-vissza, fókusz/kijelölés/mentetlen állapot megmarad. Chromium1/1, terv22/22, trace396 PASS; csak teszt/evidence, Worker változatlan. [Evidence](evidence/editor-d06-mobile-panel-switch-2026-12-25.json). EDT-036, D-06 OPEN / NOT CERTIFIED.
 **2026-12-25 — EDT-037:** [keyboard group move](evidence/editor-d06-keyboard-multiselect-move-2026-12-25.json). D-06 OPEN.
 **Exact-SHA CI — `99ff8804`:** F0 `51727911326`, plan `51727911296`, audit `51727911343`, Twitch `51727911299`, Editor `51727911408` PASS after the 390px assertion retry.
