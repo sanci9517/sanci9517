@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {existsSync} from 'node:fs';
 import {chromium,firefox,webkit} from 'playwright';
+import {riveHtml} from '../../public/editor-v2/core/authored-rive.js';
 const selected=process.env.MOTION_TEST_BROWSER||'chromium',engines={chromium,firefox,webkit};
 assert.ok(Object.hasOwn(engines,selected),'unsupported motion test browser');
 const publicDir=resolve(import.meta.dirname,'../../public');
@@ -12,6 +13,35 @@ const id='00000000-0000-4000-8000-000000000123';
 const malformedId='00000000-0000-4000-8000-000000000124';
 const fixture=await readFile(new URL('../fixtures/rive/runtime-nested-inputs.riv',import.meta.url));
 const malformed=Uint8Array.from([0x52,0x49,0x56,0x45,...Array(20).fill(0)]);
+test('Rive authored aspect ratios render at their selected geometry and invalid ratios fail closed',async t=>{
+ const styles=await readFile(new URL('../../public/editor-v2/element-content.css',import.meta.url),'utf8');
+ const props={assetId:id,stateMachine:'MainStateMachine',ariaLabel:'Rive képarány próba'};
+ const rows=[['square','1 / 1',1],['landscape','16 / 9',16/9],['portrait','9 / 16',9/16]];
+ const render=rows.map(([frameRatio])=>riveHtml({type:'rive'}, {...props,frameRatio},{esc:value=>String(value).replaceAll('&','&amp;').replaceAll('"','&quot;')})).join('');
+ const invalid=riveHtml({type:'rive'}, {...props,frameRatio:'21:1'},{esc:value=>String(value).replaceAll('&','&amp;').replaceAll('"','&quot;')});
+ assert.match(invalid,/creator-media-empty/,'an unsupported ratio renders the safe unavailable state');
+ assert.doesNotMatch(invalid,/data-rive-asset-id|data-rive-play/,'an unsupported ratio cannot mount an asset or start playback');
+ const server=createServer((req,res)=>{
+  if(req.url!=='/'){res.writeHead(404).end();return}
+  res.writeHead(200,{'Content-Type':'text/html'});
+  res.end(`<!doctype html><meta charset="utf-8"><style>${styles}</style><main style="width:320px">${render}</main>${invalid}`);
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));let browser;
+ t.after(async()=>{try{await browser?.close()}finally{server.closeAllConnections();await new Promise(done=>server.close(done))}});
+ browser=await engines[selected].launch(selected==='chromium'?{executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']}:{headless:true});
+ const page=await browser.newPage({viewport:{width:720,height:580}});await page.goto(`http://127.0.0.1:${server.address().port}/`);
+ const verify=async width=>{
+  await page.locator('main').evaluate((el,value)=>el.style.width=value+'px',width);
+  const measured=await page.locator('main .creator-rive canvas').evaluateAll(nodes=>nodes.map(node=>{const rect=node.getBoundingClientRect();return {ratio:node.parentElement.dataset.riveRatio,computed:getComputedStyle(node).aspectRatio,width:rect.width,height:rect.height}}));
+  assert.equal(measured.length,3,'only the three supported ratio nodes mount');
+  rows.forEach(([ratio,computed,scale],index)=>{
+   const item=measured[index];assert.equal(item.ratio,ratio,ratio+' keeps the authored Inspector value');assert.equal(item.computed,computed,ratio+' uses the selected CSS ratio');
+   assert.ok(item.width>0&&Math.abs(item.width/item.height-scale)<0.01,`${ratio} has actual rendered ratio at ${width}px: ${JSON.stringify(item)}`);
+  });
+  assert.equal(await page.locator('.creator-media-empty').count(),1,'invalid ratios remain static and visible');
+ };
+ await verify(320);await verify(280);
+});
 test('Rive renderer budget accepts the final in-budget host and fails closed beyond the cap',async t=>{
  const requests=[],external=[],limit=2,ids=Array.from({length:limit+1},(_,i)=>'00000000-0000-4000-8000-'+String(i+10).padStart(12,'0'));
  const host=asset=>'<div data-rive-asset-id="'+asset+'" data-rive-machine="MainStateMachine" data-rive-ratio="square"><canvas data-rive-canvas role="img" aria-label="Rive budget próba" style="width:160px;height:160px"></canvas><button type="button" data-rive-play>Interakció indítása</button><span data-rive-status role="status" aria-live="polite"></span></div>';
