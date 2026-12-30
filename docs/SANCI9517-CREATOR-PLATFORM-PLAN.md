@@ -10,7 +10,7 @@
 
 **2026-12-29 EDT-042:** `5597846` retry; vector budget 4/4 Chromium+Firefox; Worker `0c25f1ed` 100%. No runtime/deploy/manual acceptance; D-06 OPEN. [Retry](evidence/editor-d06-vector-renderer-retry-2026-12-29.md); [budget](evidence/editor-d06-vector-renderer-budget-2026-12-29.md).
 
-**2026-12-30 — breakpoint UI:** stale scope close; draft-only; Chromium 2/2; Worker 100%, hashes+smoke ok; CI pending. [Evidence](evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md). D-06 OPEN.
+**2026-12-30 — breakpoint UI:** stale-scope guard; local Chromium 2/2; runtime PASS; test-only follow-up CI pending. [Evidence](evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md). D-06 OPEN.
 
 **2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 
