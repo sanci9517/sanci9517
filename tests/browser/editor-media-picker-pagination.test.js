@@ -83,6 +83,15 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
       const picker=mediaAssetPicker('',(assetId,asset)=>{window.__choices.push({id:assetId,alt:asset?.altText||'',license:asset?.license||''});return true});
       document.getElementById('fixture').append(picker);
     });
+    const savedMediaLabels=await page.evaluate(async()=>{
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
+      const lottie=mediaAssetPicker('00000000-0000-4000-8000-000000000121',()=>true,{mimes:['application/json'],selectedKind:'animation'});
+      const rive=mediaAssetPicker('00000000-0000-4000-8000-000000000122',()=>true,{mimes:['application/octet-stream'],selectedKind:'rive'});
+      return [lottie.querySelector('.editor-media-selected')?.getAttribute('aria-label'),lottie.querySelector('button')?.textContent,
+        rive.querySelector('.editor-media-selected')?.getAttribute('aria-label'),rive.querySelector('button')?.textContent];
+    });
+    assert.deepEqual(savedMediaLabels,['Kiválasztott Lottie animáció','Lottie animáció eltávolítása','Kiválasztott Rive állapotgép','Rive állapotgép eltávolítása'],
+      'persisted Rive and Lottie references keep distinct, accessible media labels');
     const picker=page.locator('.editor-media-picker'),choices=picker.locator('.editor-media-choice');
     await picker.getByRole('button',{name:'Médiatár megnyitása'}).click();
     await page.waitForFunction(()=>document.querySelectorAll('.editor-media-choice').length===50);

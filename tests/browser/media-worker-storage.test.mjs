@@ -24,6 +24,7 @@ const mp3=readFileSync(resolve(import.meta.dirname,'../fixtures/editor-sample.mp
 const ogg=readFileSync(resolve(import.meta.dirname,'../fixtures/editor-sample.ogg'));
 // Reuse the repository's tiny, procedurally generated, known-playable VP9 fixture.
 const webm=readFileSync(resolve(import.meta.dirname,'../fixtures/editor-sample.webm'));
+const rive=readFileSync(resolve(import.meta.dirname,'../fixtures/rive/runtime-nested-inputs.riv'));
 const digest=bytes=>createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 
 // Independent Miniflare stores and browser contexts keep each lifecycle
@@ -940,6 +941,83 @@ test('real Worker audio and video upload, Save-reload-Publish and playback with 
  }
  await checkWorkspace(workspace);
  await page.screenshot({path:'/tmp/media-worker-storage-390.png',fullPage:true});
+});
+
+test('real Worker Rive Media Library and Editor picker exclude another site through Save, reload, and separate Publish',{timeout:240000},async t=>{
+ const workspace=await mediaWorkspace(t);
+ const {DB,MEDIA,context,page,base,errors}=workspace;
+ const foreignId=crypto.randomUUID(),foreignKey=`sites/site-secondary/media/${foreignId}.riv`;
+ await MEDIA.put(foreignKey,rive,{httpMetadata:{contentType:'application/octet-stream'}});
+ await DB.prepare('INSERT INTO media(id,site_id,object_key,original_name,mime_type,size_bytes,alt_text) VALUES(?,?,?,?,?,?,?)')
+  .bind(foreignId,'site-secondary',foreignKey,'secondary-private-animation.riv','application/octet-stream',rive.length,'foreign private Rive fixture').run();
+ const asset=crypto.randomUUID(),assetKey=`sites/site-default/media/${asset}.riv`;
+ await MEDIA.put(assetKey,rive,{httpMetadata:{contentType:'application/octet-stream'}});
+ await DB.prepare('INSERT INTO media(id,site_id,object_key,original_name,mime_type,size_bytes,alt_text) VALUES(?,?,?,?,?,?,?)')
+  .bind(asset,'site-default',assetKey,'tenant-rive.riv','application/octet-stream',rive.length,'site-owned Rive fixture').run();
+ assert.equal((await context.request.get(base+'/api/admin/media?id='+foreignId)).status(),404,
+  'the signed-in primary site cannot privately read the secondary site Rive asset');
+ assert.equal((await context.request.get(base+'/media/'+foreignId)).status(),404,
+  'the secondary site Rive asset remains private before its own publication');
+
+ const pageId=crypto.randomUUID(),slug='rive-tenant-'+crypto.randomUUID().replaceAll('-','');
+ const draft=createPage({id:pageId,name:'Rive tenant lifecycle',slug});
+ const node=createNode(NODE_TYPES.RIVE,{name:'Interaktív animáció',parentId:draft.rootId,
+  props:{assetId:'',stateMachine:'NestedInputs',ariaLabel:'Tenant próba animáció',frameRatio:'portrait'},
+  metadata:{contentVersion:1},style:{width:'320px',height:'420px'}});
+ draft.nodes[node.id]=node;draft.nodes[draft.rootId].children.push(node.id);
+ const created=await context.request.post(base+'/api/admin/pages',{data:{id:pageId,title:draft.name,slug,description:'',document:createDocument(draft,{modern:true})}});
+ assert.equal(created.status(),200,'the real Worker accepts a draft-only page for the Rive lifecycle');
+
+ const editor=await context.newPage();editor.setDefaultTimeout(30000);editor.on('pageerror',error=>errors.push(error.message));
+ await editor.setViewportSize({width:720,height:450});
+ await editor.goto(base+'/admin/editor?pageId='+encodeURIComponent(pageId));
+ await editor.locator(`.node[data-node-id="${node.id}"]`).evaluate(element=>element.click());
+ if(await editor.locator('#rightDock').evaluate(element=>element.classList.contains('closed')))await editor.locator('#openInspector').click();
+ await editor.locator('.inspector-tabs button').nth(1).click();
+ const picker=editor.locator('#inspectorBody [data-content-key="assetId"] .editor-media-picker');
+ await picker.getByRole('button',{name:'Médiatár megnyitása'}).click();
+ const choices=picker.getByRole('region',{name:'Médiatár találatok'});
+ assert.equal(await choices.getByRole('button',{name:'secondary-private-animation.riv kiválasztása',exact:true}).count(),0,
+  'the actual Editor picker omits a same-type Rive asset owned by the secondary site');
+ await choices.getByRole('button',{name:'tenant-rive.riv kiválasztása',exact:true}).click();
+ const canvas=editor.locator(`.node[data-node-id="${node.id}"] .creator-rive`);
+ assert.equal(await canvas.getAttribute('data-rive-asset-id'),asset,'selecting the own Media Library row updates only the Rive draft Canvas');
+ assert.equal(await canvas.getAttribute('data-rive-machine'),'NestedInputs');
+ assert.equal(await canvas.getAttribute('data-rive-ratio'),'portrait');
+ assert.equal(JSON.parse((await DB.prepare('SELECT content_json FROM pages WHERE id=?').bind(pageId).first()).content_json).pages[pageId].nodes[node.id].props.assetId,'',
+  'the local Inspector selection is not persisted before explicit Save');
+ await editor.locator('#save').click();
+ await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+ const saved=JSON.parse((await DB.prepare('SELECT content_json FROM pages WHERE id=?').bind(pageId).first()).content_json).pages[pageId].nodes[node.id].props;
+ assert.equal(saved.assetId,asset,'Save persists the exact active-site Rive asset reference');
+ assert.equal((await context.request.get(base+'/api/admin/media?id='+asset)).status(),200,'the active site can privately preview the saved draft asset');
+ assert.equal((await context.request.get(base+'/media/'+asset)).status(),404,'draft Save does not grant public Rive delivery');
+
+ await editor.reload();
+ await editor.locator(`.node[data-node-id="${node.id}"]`).evaluate(element=>element.click());
+ if(await editor.locator('#rightDock').evaluate(element=>element.classList.contains('closed')))await editor.locator('#openInspector').click();
+ await editor.locator('.inspector-tabs button').nth(1).click();
+ const reloadedPicker=editor.locator('#inspectorBody [data-content-key="assetId"] .editor-media-picker');
+ await reloadedPicker.locator('.editor-media-selected').waitFor();
+ assert.equal(await reloadedPicker.locator('.editor-media-selected').getAttribute('aria-label'),'Kiválasztott Rive állapotgép',
+  'Editor reload restores the accessible Rive asset selection');
+ assert.equal(await editor.locator(`.node[data-node-id="${node.id}"] .creator-rive`).getAttribute('data-rive-asset-id'),asset,
+  'Editor reload restores the active-site private Rive preview');
+
+ await editor.locator('#publish').click();
+ await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Publikálva'));
+ const publicRead=await context.request.get(base+'/media/'+asset);
+ assert.equal(publicRead.status(),200,'only the separate Publish grants public delivery to the referenced Rive file');
+ assert.equal(publicRead.headers()['content-type'],'application/octet-stream');
+ assert.deepEqual(await publicRead.body(),rive,'public Rive delivery preserves the exact validated asset bytes');
+ assert.equal((await context.request.get(base+'/media/'+foreignId)).status(),404,
+  'publishing the primary site cannot expose the secondary site Rive object');
+ const publicPage=await context.newPage();publicPage.on('pageerror',error=>errors.push(error.message));
+ await publicPage.goto(base+'/p/'+slug);
+ assert.equal(await publicPage.locator(`.visual-editor-node[data-node-id="${node.id}"] .creator-rive`).getAttribute('data-rive-asset-id'),asset,
+  'the public route renders the explicitly published Rive state machine');
+ assert.deepEqual(errors,[],'the real Worker and Editor Rive lifecycle produce no browser errors');
+ await editor.close();await publicPage.close();
 });
 
 test('D-06 bulk replacement and revision restore keep public assets bound to explicit publication',{timeout:240000},async t=>{

@@ -91,9 +91,9 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     const revision=++selectionRevision;
     retryUpload.hidden=true;retryFile=null;
     selection.replaceChildren();selection.classList.remove('is-unavailable');status.textContent='';if(!id)return;
-    const mediaKind=asset?.mimeType?.split('/')[0]||selectedKind;
+    const mediaKind=asset?.mimeType==='application/octet-stream'&&selectedKind==='rive'?'rive':asset?.mimeType?.split('/')[0]||selectedKind;
     const isImage=mediaKind==='image';
-    const kindLabel=asset?.mimeType==='application/json'||mediaKind==='animation'?'Lottie animáció':asset?.mimeType==='font/woff2'||mediaKind==='font'?'betűtípus':asset?.mimeType==='text/vtt'||mediaKind==='text'?'felirat':mediaKind==='video'?'videó':mediaKind==='audio'?'hang':mediaKind==='image'?'kép':'médiafájl';
+    const kindLabel=asset?.mimeType==='application/json'||mediaKind==='animation'?'Lottie animáció':mediaKind==='rive'?'Rive állapotgép':asset?.mimeType==='font/woff2'||mediaKind==='font'?'betűtípus':asset?.mimeType==='text/vtt'||mediaKind==='text'?'felirat':mediaKind==='video'?'videó':mediaKind==='audio'?'hang':mediaKind==='image'?'kép':'médiafájl';
     const preview=document.createElement(isImage?'img':'span');preview.className='editor-media-selected';
     if(isImage){
       preview.src=mediaApi+'?id='+encodeURIComponent(id);preview.alt='Kiválasztott kép';

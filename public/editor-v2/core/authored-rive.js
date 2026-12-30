@@ -2,7 +2,7 @@ const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const labelValid=value=>typeof value==='string'&&value.trim().length>0&&value.length<=160&&!/[\u0000-\u001f\u007f]/u.test(value);
 const machineValid=value=>typeof value==='string'&&value.trim().length>0&&value.length<=120&&!/[\u0000-\u001f\u007f]/u.test(value);
 export const riveFields=field=>({rive:[
- field('assetId','Rive-fájl a Médiatárból','asset',{mimes:['application/octet-stream'],selectedKind:'animation',help:'Helyi .riv állomány, legfeljebb 4 MiB. A Rive runtime és a WASM saját originről tölt be; külső asset és beágyazott URL tiltva.'}),
+ field('assetId','Rive-fájl a Médiatárból','asset',{mimes:['application/octet-stream'],selectedKind:'rive',help:'Helyi .riv állomány, legfeljebb 4 MiB. A Rive runtime és a WASM saját originről tölt be; külső asset és beágyazott URL tiltva.'}),
  field('stateMachine','Állapotgép neve','text',{max:120,help:'A Rive-fájlban lévő, pontos állapotgépnév. Hibás vagy hiányzó névnél statikus hibajelzés jelenik meg.'}),
  field('ariaLabel','Animáció leírása','text',{max:160}),
  field('frameRatio','Képarány','select',{options:{square:'1:1',landscape:'16:9',portrait:'9:16'}})
