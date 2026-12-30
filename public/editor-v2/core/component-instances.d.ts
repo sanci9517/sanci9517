@@ -137,6 +137,6 @@ export const COMPONENT_HISTORY_VERSION_LIMIT:number;
 export interface ComponentHistoryItem {revision:number;name:string;updatedAt:string;archivedAt:string|null;captureKind:'baseline'|'create'|'change'|'archive'|'restore';recordedAt:string}
 export interface ComponentHistoryList {id:string;siteId:string;currentRevision:number;items:ComponentHistoryItem[];historyStart:number|null;remainingVersions:number}
 export function validateComponentHistoryList(value:unknown,context:{siteId:string;componentId:string;currentRevision:number}):ComponentHistoryList;
-export interface LibraryFamilyTextOverride {slotId:string;name:string;sourceNodeId:string;targetNodeId:string;targetNodeType:string;value:string;mirrorContent:boolean;field?:'href';kind?:'link-url'}
+export interface LibraryFamilyTextOverride {slotId:string;name:string;sourceNodeId:string;targetNodeId:string;targetNodeType:string;value:string;mirrorContent:boolean;field?:'href'|'desktop-color';kind?:'link-url'|'desktop-text-color'}
 export function planLibraryFamilyTextOverrideSwitch(document:unknown,nodeId:string,entry:unknown,baseEntry:unknown,pairs:unknown):{overrides:LibraryFamilyTextOverride[];expectation:LibraryAlternativeSwitchExpectation;target:LibraryEntry};
 export function compareLibraryFamilyTextOverrideSwitch(document:unknown,nodeId:string,entry:unknown,baseEntry:unknown,pairs:unknown):LibraryInstanceSnapshotComparison&{targetLibraryId:string;canSwitch:boolean;preservedTextSlots:LibraryFamilyTextOverride[];expectation:LibraryAlternativeSwitchExpectation};

@@ -40,7 +40,7 @@ import {normalizeOpenGraphMetadata} from './seo-metadata.js?v=20261215-editor-pa
 import {getElementContentProfileMetadata} from './content-profiles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261217-clipboard-tenant-fence-v1&authored-breakpoints=v1';
 import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v3';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge,compareLibraryFamilyTextOverrideSwitch,planLibraryFamilyTextOverrideSwitch} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v4';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge,compareLibraryFamilyTextOverrideSwitch,planLibraryFamilyTextOverrideSwitch} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v5';
 import {patchMotionKeyframes,patchPageMotionChain,resolvePageMotionChain} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
 import {planHierarchyPlacement} from './layer-drop.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
 import {MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
@@ -507,6 +507,12 @@ export const commands = Object.freeze(Object.assign(Object.create(null),{
     const ref=page.nodes[nodeId].component;
     for(const override of plan.overrides){
       const target=page.nodes[ref.sourceMap[override.targetNodeId]],property=override.field==='href'?'href':'text';
+      if(override.field==='desktop-color'){
+        if(!target||target.type!==override.targetNodeType||target.locked||typeof target.responsive?.desktop?.color!=='string')throw new Error('A cél asztali színhelye nem ellenőrizhető.');
+        trackInspectorStylePatch(target,'desktop',{color:override.value},authoredRegistryForState(draft));
+        target.responsive.desktop.color=override.value;
+        continue;
+      }
       if(!target||target.type!==override.targetNodeType||target.locked||typeof target.props?.[property]!=='string')throw new Error('A cél mezőhely nem ellenőrizhető.');
       target.props[property]=override.value;if(property==='text'&&override.mirrorContent)target.props.content=override.value;
     }

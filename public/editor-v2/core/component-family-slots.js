@@ -2,8 +2,8 @@
  * extension. Explicit text bindings are scoped to a verified family member
  * and exact master revision; incompatible/missing bindings are inert. */
 import {isValidComponentFamilyRegistry,findComponentFamily} from './component-families.js?v=20261230-component-families-v1';
-import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v4';
-import {FAMILY_SLOT_KINDS,componentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v1';
+import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v5';
+import {FAMILY_SLOT_KINDS,componentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v2';
 export const FAMILY_SLOT_LIMITS=Object.freeze({families:16,slots:8,totalSlots:64,bindings:32,totalBindings:256,bytes:48000,maxRevision:2147483647});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const nodeId=/^[A-Za-z0-9_-]{1,120}$/u;
@@ -29,7 +29,7 @@ export function isValidComponentFamilySlots(value){
     names.add(fold(slot.name));slotIds.add(slot.id);totalSlots++;
     const boundRevisions=new Set();let boundType=null;
     for(const binding of slot.bindings){
-     if(!exact(binding,['componentId','masterRevision','nodeId','nodeType','field'])||!id(binding.componentId)||!revision(binding.masterRevision)||!validNodeId(binding.nodeId)||!['text','href'].includes(binding.field)||componentFamilySlotField(slot.kind,binding.nodeType)!==binding.field||boundRevisions.has(JSON.stringify([binding.componentId,binding.masterRevision])))return false;
+     if(!exact(binding,['componentId','masterRevision','nodeId','nodeType','field'])||!id(binding.componentId)||!revision(binding.masterRevision)||!validNodeId(binding.nodeId)||!['text','href','desktop-color'].includes(binding.field)||componentFamilySlotField(slot.kind,binding.nodeType)!==binding.field||boundRevisions.has(JSON.stringify([binding.componentId,binding.masterRevision])))return false;
      // Multiple exact historical versions can coexist; types must remain compatible.
      if(boundType&&boundType!==binding.nodeType)return false;
      boundType=binding.nodeType;boundRevisions.add(JSON.stringify([binding.componentId,binding.masterRevision]));totalBindings++;

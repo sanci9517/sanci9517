@@ -1147,3 +1147,27 @@ test('typed href slots are explicit own site field bindings with exact safe valu
  binding.beforeBatch=()=>db.prepare("UPDATE editor_components SET archived_at=CURRENT_TIME,revision=revision+1 WHERE id=?").run(second.id);
  await rejects(await save([{...removed,slots:[removed.slots[0],{...removed.slots[1],name:'Updated'}]}],3),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');
 });
+
+test('desktop text color slots verify exact own literal authored desktop fields and pinned checkpoint',async t=>{
+ const {db,request}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const uid=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const colorSnap=(site,name,color)=>{const s=snapshot(site,{name,type:'link',props:{text:name,href:'/p/test',target:'_self'}});rootNode(s).responsive.desktop={...rootNode(s).responsive.desktop,color};return s};
+ const first=await data(await request({body:{action:'create',snapshot:colorSnap('site-a','Small','#112233')}}));
+ const second=await data(await request({body:{action:'create',snapshot:colorSnap('site-a','Large','#445566')}}));
+ const bad=await data(await request({body:{action:'create',snapshot:colorSnap('site-a','Short','#abc')}}));
+ const axis={id:uid(2),label:'Size',values:[{id:uid(3),label:'S'},{id:uid(4),label:'L'},{id:uid(5),label:'XL'}]};
+ const family={id:uid(1),name:'Colour CTA',axes:[axis],members:[first,second,bad].map((e,i)=>({componentId:e.id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]}))};
+ assert.equal((await request({body:{action:'family-registry-save',families:[family],expectedRevision:0}})).status,200);
+ const bind=e=>({componentId:e.id,masterRevision:e.revision,nodeId:e.snapshot.clipboard.rootIds[0],nodeType:'link',field:'desktop-color'});
+ const slot={id:uid(6),name:'Desktop text',kind:'desktop-text-color',bindings:[bind(first),bind(second)]};
+ const save=(bindings,rev=0)=>request({body:{action:'family-slots-save',families:[{familyId:family.id,slots:[{...slot,bindings}]}],expectedRevision:rev,expectedFamilyRevision:1}});
+ await rejects(await save([bind(bad)]),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await save([{...bind(first),field:'href'}]),400,'INVALID_COMPONENT_FAMILY_SLOTS');
+ assert.equal((await save(slot.bindings)).status,200);
+ const q={id:second.id,checkpoint:1,familyId:family.id,familyRevision:1,familySourceId:first.id,familySourceRevision:1,familyTargetRevision:1,familySlotRevision:1,familyPinnedRevision:1};
+ const point=await data(await request({query:q}));assert.deepEqual(point.familySlotSelection.pairs.map(p=>[p.kind,p.source.field,p.target.field]),[['desktop-text-color','desktop-color','desktop-color']]);
+ assert.equal((await data(await request({body:{action:'rename',id:first.id,expectedRevision:1,name:'Renamed'}}))).revision,2);
+ const current=await data(await request({query:{id:first.id}}));assert.equal((await save([...slot.bindings,bind(current)],1)).status,200);
+ for(const pinned of [1,2]){const next=await data(await request({query:{...q,familySourceRevision:2,familySlotRevision:2,familyPinnedRevision:pinned}}));assert.equal(next.familySlotSelection.sourceCheckpoint.sourceRevision,pinned);assert.equal(next.familySlotSelection.pairs[0].source.masterRevision,pinned);}
+ await rejects(await request({siteId:'site-a',user:'bob',query:{...q,familySourceRevision:2,familySlotRevision:2}}),403,'SITE_ACCESS_DENIED');
+});
