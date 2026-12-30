@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdir} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
@@ -686,4 +686,79 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   assert.deepEqual(preferencesFor('second-user').customDevicePresets,[],'the second account never receives the first account’s preset');
   assert.equal(posts.length,pageWriteCount,'device preset CRUD never saves or publishes the page');
   assert.deepEqual(posts.map(post=>Boolean(post.publish)),[false,true]);assert.deepEqual(errors,[]);
+});
+
+test('ordinary layout recipe cards show actual device illustration and localized scope summary; one native Undo/Redo and zero write',async t=>{
+ const model=createEditorState(createDocument()),pageId=model.document.activePageId,rootId=activePage(model).rootId;
+ execute(model,{type:'element.add',payload:{type:'container',parentId:rootId,name:'Tartalmi próba',style:{width:'320px',padding:'12px',gap:'12px',display:'flex',flexDirection:'row'}}});const id=model.selection.primaryId;
+ for(const content of ['Első tartalom','Második tartalom','Harmadik tartalom'])execute(model,{type:'element.add',payload:{type:'text',parentId:id,props:{text:content}}});
+ const draft=structuredClone(model.document),posts=[],root=resolve(import.meta.dirname,'../../public');
+ const server=createServer(async(req,res)=>{const u=new URL(req.url,'http://localhost'),json=x=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(x));};
+  if(u.pathname==='/api/admin/pages')return json({ok:true,data:u.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:1,isPublished:false}]});
+  if(u.pathname==='/api/admin/editor'){if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:null},revisions:[{id:'revision-1',version:1}]}});posts.push(req.method);return json({ok:false,error:{code:'NO_WRITE_IN_REHEARSAL'}});}
+  if(u.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Layout UX test'}});
+  const file=resolve(root,'.'+u.pathname);if(!file.startsWith(root+'/'))return res.writeHead(403).end();try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file));}catch{res.writeHead(404).end();}
+ });await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
+ const tab=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];tab.on('pageerror',e=>errors.push(e.message));await tab.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');const node=tab.locator('.node[data-node-id="'+id+'"]');await node.waitFor();await node.evaluate(el=>el.click());
+ const inspector=tab.locator('#rightDock'),openInspector=async()=>{if(await inspector.evaluate(el=>el.classList.contains('closed')))await tab.locator('#openInspector').click();};
+ const recipes=tab.locator('.inspector-group-title').filter({hasText:'Elrendezési minták'}),openRecipes=async()=>{await openInspector();if(await recipes.getAttribute('aria-expanded')==='false')await recipes.click();};
+ const card=preset=>tab.locator('[data-layout-preset="'+preset+'"]');
+ const measure=()=>node.evaluate(el=>({display:getComputedStyle(el).display,direction:getComputedStyle(el).flexDirection,wrap:getComputedStyle(el).flexWrap,gap:getComputedStyle(el).gap,grid:getComputedStyle(el).gridTemplateColumns,children:[...el.querySelectorAll(':scope > .node')].map(n=>n.textContent)}));
+ await openRecipes();const before=await measure();assert.equal(before.display,'flex');assert.equal(before.direction,'row');assert.equal(before.gap,'12px');
+ const chooseDevice=async device=>{await tab.setViewportSize({width:1280,height:900});const button=tab.locator('.canvas-device-btn[data-device="'+device+'"]');await button.click();await openRecipes();await card('cards').waitFor();await tab.waitForFunction(d=>document.querySelector('[data-layout-preset="cards"] .layout-preset-preview')?.dataset.layoutDevice===d,device);};
+ for(const [device,width,columns,label] of [['desktop',1280,3,'Asztali'],['tablet',768,2,'Tablet'],['mobile',390,1,'Mobil']]){
+  await chooseDevice(device);await tab.setViewportSize({width,height:900});await openRecipes();const cards=card('cards');await cards.evaluate(el=>el.scrollIntoView({block:'center'}));const preview=cards.locator('.layout-preset-preview');assert.equal(await preview.getAttribute('data-layout-device'),device);assert.equal(await preview.evaluate(el=>getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length),columns);assert.deepEqual(await cards.locator('.layout-preset-scope-summary [aria-current="true"] > span').allTextContents(),[label,columns+' oszlop']);assert.equal(await cards.locator('.layout-preset-scope-summary > span').count(),3);assert.equal(await card('actions').locator('.layout-preset-preview').getAttribute('data-layout-illustration'),'wrap');assert.equal(await card('actions').locator('.layout-preset-preview').evaluate(el=>getComputedStyle(el).flexWrap),'wrap');assert.equal(await card('stack').locator('.layout-preset-preview').getAttribute('data-layout-illustration'),'column');
+  assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth),width);assert.ok(await cards.evaluate(el=>el.scrollWidth<=el.clientWidth+1));assert.equal(posts.length,0);
+  if(process.env.YOUFREELY_LAYOUT_UX_SCREENSHOTS){await mkdir(process.env.YOUFREELY_LAYOUT_UX_SCREENSHOTS,{recursive:true});await tab.screenshot({path:resolve(process.env.YOUFREELY_LAYOUT_UX_SCREENSHOTS,'layout-preview-'+width+'.png')});}
+ }
+ await chooseDevice('desktop');await card('actions').click();assert.equal((await measure()).wrap,'wrap');assert.equal((await measure()).direction,'row');assert.deepEqual((await measure()).children,before.children);await tab.locator('#undo').click();assert.deepEqual(await measure(),before);await tab.locator('#redo').click();assert.equal((await measure()).wrap,'wrap');await tab.locator('#undo').click();assert.deepEqual(await measure(),before);
+ const menu=tab.locator('.more-actions'),preferences=tab.locator('#openWorkspaceAppearance');if(!await preferences.isVisible())await menu.locator('summary').first().click();await preferences.click();await tab.locator('#workspaceColorMode').selectOption('light');await tab.locator('#closeWorkspaceAppearance').click();if(await menu.evaluate(el=>el.open))await menu.locator('summary').first().click();await tab.mouse.move(640,320);await tab.waitForFunction(()=>document.querySelector('.editor-app')?.dataset.workspaceColorMode==='light');await openRecipes();await card('cards').evaluate(el=>el.scrollIntoView({block:'center'}));await tab.waitForFunction(()=>{const el=document.querySelector('[data-layout-preset=cards]');return el&&getComputedStyle(el).backgroundColor==='rgb(255, 255, 255)'&&getComputedStyle(el.querySelector('.layout-preset-scope-summary')).color==='rgb(35, 39, 51)';});const colors=await card('cards').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,fg:getComputedStyle(el.querySelector('.layout-preset-scope-summary')).color,preview:getComputedStyle(el.querySelector('.layout-preset-preview > span')).backgroundColor}));assert.deepEqual(colors,{bg:'rgb(255, 255, 255)',fg:'rgb(35, 39, 51)',preview:'rgb(101, 83, 141)'});
+ if(process.env.YOUFREELY_LAYOUT_UX_SCREENSHOTS)await tab.screenshot({path:resolve(process.env.YOUFREELY_LAYOUT_UX_SCREENSHOTS,'layout-preview-1280-light.png')});
+ assert.equal(posts.length,0);assert.deepEqual(errors,[]);
+});
+
+test('container-rule Inspector reports the actual measuring ancestor and strict width boundary without changing the model', {timeout:90000}, async t=>{
+ const model=createEditorState(createDocument()),pageId=model.document.activePageId;
+ const add=payload=>{execute(model,{type:'element.add',payload});return model.selection.primaryId};
+ const outer=add({type:'container',parentId:activePage(model).rootId,name:'Measuring container',style:{width:'600px',padding:'0px',margin:'0px',borderWidth:'0px',boxSizing:'border-box'}});
+ for(const [device,width] of [['desktop',600],['tablet',480],['mobile',320]])execute(model,{type:'responsive.set',payload:{nodeId:outer,device,patch:{width:(width+20)+'px',padding:'10px'}}});
+ execute(model,{type:'container.responsive.set',payload:{nodeId:outer,value:{version:1,measure:true,threshold:480,mode:'none'}}});
+ const inner=add({type:'grid',parentId:outer,name:'Width-aware cards',style:{display:'grid',gridTemplateColumns:'1fr 1fr'}});
+ execute(model,{type:'container.responsive.set',payload:{nodeId:inner,value:{version:1,measure:false,threshold:480,mode:'stack'}}});
+ add({type:'text',parentId:inner,props:{text:'First'}});add({type:'text',parentId:inner,props:{text:'Second'}});
+ const orphan=add({type:'grid',parentId:activePage(model).rootId,name:'No measuring container',style:{display:'grid'}});
+ execute(model,{type:'container.responsive.set',payload:{nodeId:orphan,value:{version:1,measure:false,threshold:480,mode:'stack'}}});
+ const draft=structuredClone(model.document),posts=[],errors=[],publicDir=resolve(import.meta.dirname,'../../public');
+ const server=createServer(async(req,res)=>{
+  const u=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+  if(u.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'layout-fixture',role:'editor'}}});
+  if(u.pathname==='/api/admin/pages')return json({ok:true,data:u.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:1,isPublished:false}]});
+  if(u.pathname==='/api/admin/editor'){if(req.method==='GET')return json({ok:true,data:{ownerUserId:'layout-fixture',page:{id:pageId,version:1,document:draft},revisions:[]}});posts.push(req.method);return json({ok:false})}
+  if(u.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+  const file=resolve(publicDir,'.'+u.pathname);if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ let browser;t.after(async()=>{try{await browser?.close()}finally{server.closeAllConnections();if(server.listening)await new Promise(done=>server.close(done))}});
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ const editor=await browser.newPage({viewport:{width:1280,height:900}});editor.on('pageerror',e=>errors.push(e.message));
+ await editor.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
+ const canvas=id=>editor.locator('.page-canvas .node[data-node-id="'+id+'"]');
+ const select=async id=>{await canvas(id).evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('.inspector-tabs button').first().click()};
+ const status=editor.locator('[data-container-rule-status]');
+ await select(inner);
+ for(const [device,view,width,expected] of [['desktop',1280,600,'grid'],['tablet',768,480,'grid'],['mobile',390,320,'flex']]){
+  await editor.setViewportSize({width:view,height:900});await editor.locator('.canvas-device-btn[data-device="'+device+'"]').evaluate(el=>el.click());await select(inner);
+  assert.equal(await canvas(inner).evaluate(el=>getComputedStyle(el).display),expected);
+  assert.match(await status.textContent(),new RegExp('Mérőszülő: '+width+' px'));
+  assert.match(await status.textContent(),expected==='flex'?/Egymás alatt \(keskeny szabály\)/:/Eredeti elrendezés/);
+  assert.equal(await editor.evaluate(()=>document.documentElement.scrollWidth),view);
+  if(process.env.YOUFREELY_CONTAINER_UX_SCREENSHOTS){await mkdir(process.env.YOUFREELY_CONTAINER_UX_SCREENSHOTS,{recursive:true});await status.scrollIntoViewIfNeeded();await editor.screenshot({path:resolve(process.env.YOUFREELY_CONTAINER_UX_SCREENSHOTS,`container-rule-${view}.png`)})}
+ }
+ const selectMode=editor.getByLabel('Elrendezés keskeny konténerben',{exact:true});await selectMode.selectOption('grid2');assert.match(await status.textContent(),/Két oszlop/);assert.equal(await canvas(inner).evaluate(el=>getComputedStyle(el).display),'grid');
+ await editor.locator('#undo').evaluate(el=>el.click());assert.match(await status.textContent(),/Egymás alatt/);assert.equal(await canvas(inner).evaluate(el=>getComputedStyle(el).display),'flex');
+ await editor.locator('#redo').evaluate(el=>el.click());assert.match(await status.textContent(),/Két oszlop/);await editor.locator('#undo').evaluate(el=>el.click());assert.match(await status.textContent(),/Egymás alatt/);
+ await select(orphan);assert.match(await status.textContent(),/nincs mérőszülő/);assert.equal(await canvas(orphan).evaluate(el=>getComputedStyle(el).display),'grid');
+ assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
 });

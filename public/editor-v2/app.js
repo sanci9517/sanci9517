@@ -5,7 +5,7 @@ import {mountLottieVectors} from './core/lottie-vector-runtime.js?v=20261222-res
 import {mountRiveVectors} from './core/rive-runtime.js?v=20261226-rive-v1&yts=L&retry=edt042-v2&authored-breakpoints=v1';
 import {siteMotionPolicy} from './core/site-motion-policy.js?v=20261222-res013-font-registry-v2&yts=L';
 import {CONTAINER_RESPONSIVE_TYPES,containerResponsiveAttributes,normalizeContainerResponsive} from './core/container-responsive.js?v=20261222-res013-font-registry-v2&yts=L';
-import {renderContainerResponsiveInspector,renderMultiContainerResponsiveInspector} from './ui/container-responsive.js?v=20261222-res013-font-registry-v2&yts=L';
+import {renderContainerResponsiveInspector,renderMultiContainerResponsiveInspector} from './ui/container-responsive.js?v=20261222-res013-font-registry-v2&yts=L&container-rule-status=v1';
 import {serviceFormHasChildren,SERVICE_FORM_CHILD_MESSAGE} from './core/service-form-hierarchy.js?v=20261225-form-hierarchy-v1&yts=L';
 import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261222-res013-font-registry-v2';
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
@@ -2758,8 +2758,9 @@ function renderLayoutInspector(node){
   const title=document.createElement('div');title.className='inspector-group-title';
   const name=document.createElement('strong');name.textContent=LAYOUT_TYPES.includes(node.type)?'Elrendezési minták':'Szülő és elhelyezés';title.append(name);section.append(title);
   const device=state.viewport.device,parent=page()?.nodes?.[node.parentId];
+  const deviceNames={desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'},deviceOrder=['desktop','tablet','mobile'];
   const modeName=mode=>({flex:'Flex',grid:'Grid',block:'Normál folyás'}[mode]);
-  const context=document.createElement('p');context.className='layout-context';context.textContent=`Ez az elem: ${modeName(layoutMode(node,device))} · ${device}.`;
+  const context=document.createElement('p');context.className='layout-context';context.textContent=`Ez az elem: ${modeName(layoutMode(node,device))} · ${deviceNames[device]||device}.`;
   section.append(context);
   if(node.type==='root'&&node.metadata?.editorRootVersion!==1){const enable=document.createElement('button');enable.type='button';enable.className='layout-parent';enable.dataset.inspectorCommand='root.appearance.enable';enable.dataset.inspectorKey='metadata.editorRootVersion';enable.textContent='Oldalgyökér stílusainak használata az előnézetben';enable.onclick=()=>command('root.appearance.enable',{nodeId:node.id});section.append(enable)}
   if(parent){
@@ -2773,14 +2774,19 @@ function renderLayoutInspector(node){
     if(!rendered?.classList.contains('managed-layout')){
       const legacy=document.createElement('p');legacy.className='layout-help';legacy.textContent='Ez még a korábbi publikus megjelenést használja, annak automatikus kártyakeretével és mobilos tördelésével. Az alábbi minták valamelyikével bekapcsolható az új, vászonnal egyező elrendezés. Publikálás előtt ellenőrizd az előnézetet.';section.append(legacy);
     }
-    const note=document.createElement('p');note.className='layout-help';note.textContent='Egy minta mindhárom nézet elrendezését beállítja, egyetlen visszavonható lépésben. Tartalmat nem cserél és nem publikál. Az elemek saját mérete, pozíciója és rácshelye megmarad; szükség esetén lent automatikus elhelyezés kérhető.';section.append(note);
+    const note=document.createElement('p');note.className='layout-help';note.textContent='Az ábra az aktuális nézetet mutatja. Egy minta mindhárom alapnézet elrendezését beállítja, egyetlen visszavonható lépésben. Tartalmat nem cserél és nem publikál. Az elemek saját mérete, pozíciója és rácshelye megmarad; szükség esetén lent automatikus elhelyezés kérhető.';section.append(note);
+    const layoutSummary=layout=>layout.display==='grid'?(explicitGridColumnCount(layout.gridTemplateColumns)?explicitGridColumnCount(layout.gridTemplateColumns)+' oszlop':'Automatikus rács'):layout.flexDirection==='column'?(layout.alignItems==='center'?'Középre, egymás alatt':'Egymás alatt'):layout.flexWrap==='wrap'?'Tördelődő sor':layout.justifyContent==='space-between'?'Két szélre':'Egymás mellett';
     const grid=document.createElement('div');grid.className='layout-preset-grid';
     for(const preset of LAYOUT_PRESETS){
       const button=document.createElement('button');button.type='button';button.className='layout-preset';button.dataset.layoutPreset=preset.id;button.dataset.inspectorCommand='layout.preset.apply';button.dataset.inspectorKeys=JSON.stringify([...['display','flexDirection','flexWrap','justifyContent','alignItems','gridTemplateColumns','gridTemplateRows','gap','rowGap','columnGap'].map(key=>`style.${key}`),...['desktop','tablet','mobile'].flatMap(view=>['display','flexDirection','flexWrap','justifyContent','alignItems','gridTemplateColumns','gridTemplateRows','gap','rowGap','columnGap'].map(key=>`responsive.${view}.${key}`)),'metadata.layoutVersion','metadata.layoutPresetId']);button.dataset.inspectorPresetId=preset.id;button.disabled=isNodeEffectivelyLocked(page(),node);button.title=preset.help;button.setAttribute('aria-label',preset.label+' elrendezésminta');
-      const preview=document.createElement('span');preview.className='layout-preset-preview';preview.setAttribute('aria-hidden','true');Object.assign(preview.style,preset.layouts[0]);
-      const previewCount=explicitGridColumnCount(preset.layouts[0].gridTemplateColumns)||3;
+      const activeIndex=Math.max(0,deviceOrder.indexOf(device)),activeLayout=preset.layouts[activeIndex];
+      const preview=document.createElement('span');preview.className='layout-preset-preview';preview.dataset.layoutDevice=deviceOrder[activeIndex];preview.dataset.layoutIllustration=activeLayout.display==='grid'?'grid':activeLayout.flexDirection==='column'?(activeLayout.alignItems==='center'?'centered':'column'):activeLayout.flexWrap==='wrap'?'wrap':'row';preview.setAttribute('aria-hidden','true');Object.assign(preview.style,activeLayout);
+      const columns=explicitGridColumnCount(activeLayout.gridTemplateColumns),previewCount=activeLayout.display==='grid'?Math.max(3,columns||3):activeLayout.flexWrap==='wrap'?4:3;
       for(let index=0;index<previewCount;index++)preview.append(document.createElement('span'));
-      const label=document.createElement('strong');label.textContent=preset.label;const hint=document.createElement('small');hint.textContent=preset.help;button.append(preview,label,hint);
+      const label=document.createElement('strong');label.textContent=preset.label;
+      const summary=document.createElement('span');summary.className='layout-preset-scope-summary';summary.id='layout-preset-scope-'+preset.id;
+      for(const [index,view] of deviceOrder.entries()){const item=document.createElement('span');item.dataset.layoutDevice=view;item.classList.toggle('is-current',index===activeIndex);const scope=document.createElement('span');scope.textContent=deviceNames[view];const value=document.createElement('span');value.textContent=layoutSummary(preset.layouts[index]);item.append(scope,value);if(index===activeIndex)item.setAttribute('aria-current','true');summary.append(item);}
+      button.setAttribute('aria-describedby',summary.id);const hint=document.createElement('small');hint.textContent=preset.help;button.append(preview,label,summary,hint);
       button.onclick=()=>{if(command('layout.preset.apply',{nodeId:node.id,presetId:preset.id}))setStatus('Reszponzív elrendezés beállítva. Mentés és Publikálás külön művelet.')};grid.append(button);
     }
     section.append(grid);

@@ -1,8 +1,8 @@
 import {normalizeContainerResponsive,DEFAULT_CONTAINER_RESPONSIVE,CONTAINER_RESPONSIVE_MODES,CONTAINER_RESPONSIVE_THRESHOLDS} from '../core/container-responsive.js?v=20261222-res013-font-registry-v2&yts=L';
 const FIELD_HELP={
  measure:'Bekapcsolva ez a konténer lesz a gyermekei legközelebbi mérőszülője. A belső szélességet figyeli; a konténernek adj megfelelő szélességet.',
- threshold:'Ha a legközelebbi mérőszülő belső szélessége eléri vagy alulmúlja ezt a határt, az alábbi keskeny elrendezés lép életbe. Mérőszülő nélkül a normál eszköznézet marad.',
- mode:'Keskeny mérőszülőnél válassz egymás alatti vagy kétoszlopos elrendezést. A Nincs érték az eredeti elrendezést tartja meg; a mérethatár felett is az eredeti marad.'
+ threshold:'Ha a legközelebbi mérőszülő belső szélessége ennél a határnál keskenyebb, az alábbi keskeny elrendezés lép életbe. Mérőszülő nélkül a normál eszköznézet marad.',
+ mode:'Keskeny mérőszülőnél válassz egymás alatti vagy kétoszlopos elrendezést. Az Eredeti elrendezés beállítás nem ad hozzá keskeny szabályt; a mérethatárt elérve vagy felette is az eredeti marad.'
 };
 let fieldSequence=0;
 function containerField(root,key,label,control,disabled,command){
@@ -18,6 +18,26 @@ function containerField(root,key,label,control,disabled,command){
  info.onclick=()=>{help.hidden=!help.hidden;info.setAttribute('aria-expanded',String(!help.hidden));};
  heading.append(caption,info);row.append(heading,help,control);root.append(row);return control;
 }
+// Observed current Canvas only; never infer a running rule from device width.
+function currentRuleStatus(node,cfg){
+ if(cfg.mode==='none')return 'Jelenleg: eredeti elrendezés (nincs keskeny szabály).';
+ const el=document.querySelector('.page-canvas .node[data-node-id="'+CSS.escape(node.id)+'"]');
+ if(!el?.getClientRects().length||!CSS.supports('container-type','inline-size'))return 'Jelenleg: a konténerszélesség nem mérhető a vásznon.';
+ let parent=el.parentElement;
+ while(parent&&!parent.classList.contains('page-canvas')){
+  const style=getComputedStyle(parent);
+  if(style.containerName.split(/\s+/).includes('creator-layout')&&['inline-size','size'].includes(style.containerType)){
+   if(!parent.getClientRects().length||!style.inlineSize.endsWith('px')||['scroll','auto'].includes(style.overflowX)||['scroll','auto'].includes(style.overflowY))return 'Jelenleg: a konténerszélesség nem mérhető megbízhatóan a vásznon.';
+   let width=parseFloat(style.inlineSize);
+   if(style.boxSizing==='border-box')width-=['paddingInlineStart','paddingInlineEnd','borderInlineStartWidth','borderInlineEndWidth'].reduce((sum,key)=>sum+(parseFloat(style[key])||0),0);
+   if(!Number.isFinite(width)||width<0)return 'Jelenleg: a konténerszélesség nem mérhető a vásznon.';
+   const observed=new Intl.NumberFormat('hu-HU',{maximumFractionDigits:2}).format(width);
+   return `Mérőszülő: ${observed} px · ${width<cfg.threshold?CONTAINER_RESPONSIVE_MODES[cfg.mode]+' (keskeny szabály)':'Eredeti elrendezés (a határt eléri vagy meghaladja)'}.`;
+  }
+  parent=parent.parentElement;
+ }
+ return 'Jelenleg: eredeti elrendezés (nincs mérőszülő).';
+}
 export function renderContainerResponsiveInspector(node,onChange,disabled=false,{onCopy,onPaste,pasteDisabled=true,copyDisabled=false}={}){
  let cfg;try{cfg=normalizeContainerResponsive(node.metadata?.containerResponsive,node)}catch{cfg=normalizeContainerResponsive(undefined,node)}
  const root=document.createElement('section');root.className='inspector-group container-responsive-inspector';const head=document.createElement('h3');head.textContent='Konténerszélesség';root.append(head);
@@ -29,7 +49,8 @@ export function renderContainerResponsiveInspector(node,onChange,disabled=false,
  threshold.value=String(cfg.threshold);threshold.onchange=()=>set('threshold',Number(threshold.value));
  const mode=field('mode','Elrendezés keskeny konténerben',document.createElement('select'));for(const [key,label] of Object.entries(CONTAINER_RESPONSIVE_MODES)){const option=document.createElement('option');option.value=key;option.textContent=label;mode.append(option)}
  mode.value=cfg.mode;mode.onchange=()=>set('mode',mode.value);
- const help=document.createElement('small');help.className='content-field-help';help.textContent='A legközelebbi kijelölt szülő konténer belső szélessége számít, nem a képernyő. A mérő konténernek adj megfelelő szélességet. Határ felett az eszköznézet eredeti elrendezése marad.';root.append(help);const reset=document.createElement('button');reset.type='button';reset.className='property-reset';reset.textContent='Konténerszabály visszaállítása';reset.disabled=disabled;reset.dataset.inspectorCommand='container.responsive.set';reset.onclick=()=>onChange({...DEFAULT_CONTAINER_RESPONSIVE});root.append(reset);
+ const status=document.createElement('p');status.className='content-field-help';status.dataset.containerRuleStatus='';status.setAttribute('role','status');status.textContent=currentRuleStatus(node,cfg);root.append(status);
+ const help=document.createElement('small');help.className='content-field-help';help.textContent='A legközelebbi kijelölt szülő konténer belső szélessége számít, nem a képernyő. A mérő konténernek adj megfelelő szélességet. A határt elérve vagy felette az eszköznézet eredeti elrendezése marad.';root.append(help);const reset=document.createElement('button');reset.type='button';reset.className='property-reset';reset.textContent='Konténerszabály visszaállítása';reset.disabled=disabled;reset.dataset.inspectorCommand='container.responsive.set';reset.onclick=()=>onChange({...DEFAULT_CONTAINER_RESPONSIVE});root.append(reset);
  if(onCopy||onPaste)root.append(containerClipboardButtons(onCopy,onPaste,copyDisabled||disabled,pasteDisabled||disabled));
  return root;
 }

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230073434-ddca5d78",
+  "task": "editor-responsive-layout-preset-ux",
+  "trigger": "manual",
+  "started_at": "2026-12-30T07:34:34.557Z",
+  "finished_at": "2026-12-30T07:43:00.194Z",
+  "wall_seconds": 506,
+  "paused_seconds": 0,
+  "measured_seconds": 506,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Ordinary layout recipe visual previews current viewport and localized device scope, native reversible command, no model changes",
+  "evidence": [
+    "docs/evidence/youfreely-editor-layout-preset-responsive-preview-2026-12-30.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "00136dc17da887d6b7b748131c984f82a25fe635",
+  "finished_revision": "00136dc17da887d6b7b748131c984f82a25fe635",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

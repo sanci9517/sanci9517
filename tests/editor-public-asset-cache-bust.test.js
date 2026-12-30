@@ -40,7 +40,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1&d06-calendar-color=v1&d06-schedule-font=v1&ui07-short=v1&w15-list=v1&a11y04-compact=v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1&d06-calendar-color=v1&d06-schedule-font=v1&ui07-short=v1&w15-list=v1&a11y04-compact=v1&layout-preset-preview=v1"/,
     'the deployed HTML must request the current X-ray stacking-label and visitor-comparison stylesheet');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -334,7 +334,9 @@ test('Lottie and Rive retry runtimes use fresh shared cache keys and safe Editor
   assert.match(source,/lottie-vector-runtime\.js\?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v2/);
   assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v2/);
  }
- for(const [path,name] of [['index.html','app.js'],['../visual-page.html','page-renderer.js'],['../../src/routes/public/sanci-brand.ts','page-renderer.js']])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),name),/&authored-breakpoints=v1&vector-retry=edt042-v2$/);
+ assert.match(cacheKeyFor(await readFile(resolve(root,'index.html'),'utf8'),'app.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&layout-preset-preview=v1&container-rule-status=v1$/);
+ for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2$/);
+ assert.match(await readFile(resolve(root,'app.js'),'utf8'),/ui\/container-responsive\.js\?[^"']+&container-rule-status=v1/);
  for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2$/);
  assert.match(app,/mountLottieVectors\(pc,\{editor:true,onError:rendererError\}\)/);
  assert.match(app,/mountRiveVectors\(pc,\{editor:true,onError:rendererError\}\)/);
