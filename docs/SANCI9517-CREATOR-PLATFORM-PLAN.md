@@ -12,7 +12,7 @@
 
 **2026-12-30 D-06:** EDT-041/breakpoint PASS; EDT-024/025 responsive/reset/focus 6/6. Exact CI 5/6; sticky title selector fixed locally 1/1, test-CI pending. [responsive](evidence/youfreely-editor-layout-preset-responsive-preview-2026-12-30.md); [test](evidence/editor-d06-responsive-reset-test-selector-2026-12-30.md). OPEN.
 
-**2026-12-30 — 38.3 Canvas kijelöléshez igazítása:** viewport-only zoom, Page Model/Save/Publish változatlan; helyi teljes Editor 909/909, célteszt 68/68, Chromium 1/1. Runtime `de1a197a6` Worker build/source smoke PASS, 100%; health 200. Exact-SHA Canonical Plan tesztje elbukott a 64,000 byte-os kereten (friss összefoglaló 64,432); tesztküszöb 64 KiB-ra javítva, helyi contract 22/22 PASS. Editor/Twitch hosted CI még folyamatban az evidence frissítésekor. [Evidence](evidence/editor-d06-canvas-selection-fit-2026-12-30.md). D-06 OPEN.
+**2026-12-30 — 38.3 Canvas kijelöléshez igazítása:** viewport-only zoom, Page Model/Save/Publish változatlan. Előző jelölt `de1a197a6`: F0/audit/source-smoke és Worker build PASS, 100%; a hosted Editor Core 200px/150% narrow-viewport overflow regressziót talált, a Canonical Plan pedig a régi 64,000 byte-os tesztküszöbön bukott. Javítás: 150px alatti effektív szélességnél a fókusz/zoom a kétoszlopos alsó action sávban marad; cache-contract 49/49, teljes browser layout 5/5, Editor 909/909, typecheck, contract 22/22 és trace 396 PASS. Új jelölt exact CI és Worker rollout pending. [Evidence](evidence/editor-d06-canvas-selection-fit-2026-12-30.md). D-06 OPEN / NOT CERTIFIED.
 
 **2026-12-26 — Revisions:** browser 1/1, CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md).
 

@@ -168,6 +168,19 @@ test('Editor shell has no inaccessible or overlapping controls across widths and
     await page.locator('#pageSelect').evaluate(el=>{el.innerHTML='<option>Rendkívül hosszú magyar oldalcím és állapotjelzés</option>'});
     await page.locator('#saveStatus').evaluate(el=>{el.textContent='A mentés folyamatban, kérjük várj a visszajelzésre'});
     await audit(page,`${width}px/${zoom*100}% closed`);
+    if(width===200&&zoom===1.5){
+      const narrowCanvasActions=await page.evaluate(()=>{
+        const toolbar=document.querySelector('.canvas-toolbar .center-tools');
+        const bar=document.querySelector('.mobile-bottom-bar');
+        const controls=['mobileCanvasFocus','mobileZoomOut','mobileZoomIn'].map(id=>{
+          const el=document.getElementById(id),r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+          return {id,visible:getComputedStyle(el).display!=='none'&&r.width>0&&r.height>0,reachable:!!hit&&(hit===el||el.contains(hit)),width:r.width,height:r.height};
+        });
+        return {centerTools:getComputedStyle(toolbar).display,barColumns:getComputedStyle(bar).gridTemplateColumns.split(' ').length,controls};
+      });
+      assert.equal(narrowCanvasActions.centerTools,'none','extreme effective-width zoom removes the overflowing duplicate toolbar group');
+      assert.ok(narrowCanvasActions.controls.every(control=>control.visible&&control.reachable&&control.width>=44&&control.height>=44),`focus and zoom remain reachable from the narrow mobile action bar: ${JSON.stringify(narrowCanvasActions)}`);
+    }
     if(effective>=1025){
       const rail=await page.locator('.tool-rail').evaluate(el=>({
         width:el.getBoundingClientRect().width,
