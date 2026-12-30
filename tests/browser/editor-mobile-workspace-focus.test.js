@@ -153,7 +153,7 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   // Owner-observed native Chrome 150% and 200% CSS viewports: the old
   // multi-row toolbar plus fixed mobile actions could move the entire canvas
   // below the visible window, even in Canvas focus mode.
-  for(const viewport of [{width:1013,height:421},{width:760,height:315}]){
+  for(const viewport of [{width:1013,height:421},{width:760,height:315},{width:521,height:426},{width:600,height:426},{width:640,height:426},{width:640,height:450},{width:720,height:450}]){
     await zoomEquivalent.setViewportSize(viewport);
     if(!await zoomEquivalent.locator('.workspace').evaluate(el=>el.classList.contains('canvas-focus')))await zoomEquivalent.locator('#mobileCanvasFocus').click();
     await zoomEquivalent.waitForFunction(()=>document.querySelector('.workspace').classList.contains('canvas-focus'));
