@@ -1,7 +1,7 @@
 import {renderPropertyGroupPatchPreview} from './inspector-property-group-copy.js?v=20261230-inspector-group-copy-v1&named-property-group-presets=v1&transfer=v1';
 export function renderNamedStylePresets({items,selected,open=false,name='',scopeLabel='',sourceCount=0,sourceSkipped=0,applyCount=0,applySkipped=0,previewRows=[],ready=false,busy=false,editable=false,status='',allScopesOpen=false,allScopesPlan=null,onAllScopesOpen,onApplyAllScopes,transferOpen=false,importPreview=[],onTransferOpen,onExport,onImportFile,onImportApply,onImportCancel,onOpen,onSelect,onName,onSave,onRename,onDuplicate,onReplace,onDelete,onApply}){
  const panel=document.createElement('details');panel.id='inspectorNamedStylePresets';panel.className='inspector-group-copy inspector-named-property-presets';panel.open=open;
- const summary=document.createElement('summary');summary.textContent='Saját megjelenésminták ('+items.length+'/8)';panel.append(summary);panel.ontoggle=()=>{if(panel.isConnected)onOpen(panel.open)};
+ const summary=document.createElement('summary');summary.textContent='Saját megjelenésminták ('+items.length+'/8)';panel.append(summary);summary.addEventListener('click',()=>{if(panel.isConnected)onOpen?.(!panel.open)});panel.ontoggle=()=>{if(panel.isConnected)onOpen(panel.open)};
  const small=text=>{const el=document.createElement('small');el.textContent=text;panel.append(el);return el};
  small('Színek, tipográfia, keret, árnyék és vizuális effektek együtt. Csak az aktuális szerkesztett töréspont értékei: nem ment méretet, pozíciót, térközt, elrendezést, tartalmat vagy webhelyfüggő hivatkozást.');
  const label=document.createElement('label');label.htmlFor='stylePresetLibrarySelect';label.textContent='Mentett megjelenésminta';

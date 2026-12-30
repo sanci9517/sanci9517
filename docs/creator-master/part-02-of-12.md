@@ -163,6 +163,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-30 — több kijelölt elem reszponzív mintái ÉLES (38.2/38.7/38.17, EDT-021/024/038/044):** külön elrendezési és eltérő törésponti megjelenésminta, célonként és explicit registry scope-onként diff, összes kiválasztott kompatibilitása, külön confirm, atomi canonical batch egy Undo. Legfeljebb 32 cél, lazy részletes előnézet, nincs rejtett dokumentummentés. [Bizonyíték](../evidence/youfreely-named-all-scope-multi-2026-12-30.md). Cloudflare SUCCESS, 13/13 asset-egyezés; teljes D-06 OPEN.
 
+**2026-12-30 — natív mintamegnyitás és tömeges előnézet időzítési javítása (38.2/38.7/38.17, EDT-021/024/038/044):** a három saját könyvtár forrás- és célterve a natív lenyitás előtt kész, a már látható vezérlők nem cserélődnek le aszinkron toggle eseményre; a tömeges előnézetben a scope fejlécek azonnal rendelkezésre állnak, a részletes mezők a kattintás feladatában jelennek meg. A keskeny mobilos Inspector mezői legalább 44px magasak és elférnek. [Bizonyíték](../evidence/youfreely-preset-disclosure-ready-2026-12-30.md). Teljes D-06 OPEN.
+
 ### 38.3 — Canvas és szerkesztési interakciók
 
 - Canvas automatikus szélesség/magasság, content-aware minimum size, hosszú oldal kezelése, scroll/zoom közbeni stabil geometria.

@@ -16,7 +16,14 @@ export function renderNamedAllScopeMultiApply({kind,items,selected,open=false,re
  for(const [index,target] of targets.entries()){
   const entry=document.createElement('details');entry.className='named-all-scope-multi-target';entry.dataset.targetNode=target.id;
   const heading=document.createElement('summary');heading.textContent=target.label+' · '+(target.valid?(target.targets.length+' töréspont · '+target.targets.reduce((n,s)=>n+s.rows.length,0)+' mező'):target.blocked?'Zárolt vagy csak olvasható':'Nem kompatibilis');entry.append(heading);
-  if(target.valid)entry.ontoggle=()=>{if(!entry.open||entry.childElementCount>1)return;for(const [scopeIndex,scope] of target.targets.entries()){const part=document.createElement('section'),name=document.createElement('strong');name.textContent=scope.label+' · '+scope.rows.length+' mező';part.append(name);const rows=renderPropertyGroupPatchPreview(scope.rows,prefix+'Multi-'+index+'-'+scopeIndex);if(rows)part.append(rows);entry.append(part)}};
+  if(target.valid){
+   // Scope headers are available even in the same task as programmatic open.
+   // Defer the field diff DOM until the target is opened, but hydrate inside
+   // the user activation before the native asynchronous toggle event.
+   const parts=target.targets.map(scope=>{const part=document.createElement('section'),name=document.createElement('strong');name.textContent=scope.label+' · '+scope.rows.length+' mező';part.append(name);entry.append(part);return part});
+   let hydrated=false;const hydrate=()=>{if(hydrated)return;hydrated=true;for(const [scopeIndex,scope] of target.targets.entries()){const rows=renderPropertyGroupPatchPreview(scope.rows,prefix+'Multi-'+index+'-'+scopeIndex);if(rows)parts[scopeIndex].append(rows)}};
+   heading.addEventListener('click',()=>{if(!entry.open)hydrate()});entry.ontoggle=()=>{if(entry.open)hydrate()};
+  }
   preview.append(entry);
  }
  if(targets.length)section.append(preview);

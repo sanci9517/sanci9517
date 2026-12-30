@@ -1,7 +1,7 @@
 import {renderPropertyGroupPatchPreview} from './inspector-property-group-copy.js?v=20261230-inspector-group-copy-v1&named-property-group-presets=v1&transfer=v1';
 export function renderNamedLayoutPresets({items,selected,open=false,name='',sourceScopes=[],sourceReady=false,sourceMessage='',targetPlan=null,ready=false,busy=false,editable=false,status='',transferOpen=false,importPreview=[],onOpen,onSelect,onName,onSave,onRename,onDuplicate,onReplace,onDelete,onApply,onTransferOpen,onExport,onImportFile,onImportApply,onImportCancel}){
  const section=document.createElement('details');section.id='inspectorNamedLayoutPresets';section.className='inspector-group-copy inspector-named-property-presets';section.open=open;
- const summary=document.createElement('summary');summary.textContent='Saját reszponzív elrendezésminták ('+items.length+'/8)';section.append(summary);section.ontoggle=()=>{if(section.isConnected)onOpen?.(section.open)};
+ const summary=document.createElement('summary');summary.textContent='Saját reszponzív elrendezésminták ('+items.length+'/8)';section.append(summary);summary.addEventListener('click',()=>{if(section.isConnected)onOpen?.(!section.open)});section.ontoggle=()=>{if(section.isConnected)onOpen?.(section.open)};
  const small=text=>{const el=document.createElement('small');el.textContent=text;section.append(el);return el};
  small('Tároló Flex/Grid/normál folyás, irány, rács, igazítás és elemek közti távolság minden szerkesztett törésponton. A cél szélessége, magassága, pozíciója, tartalma, gyermekeinek saját rácshelye és vizuális stílusa megmarad. A gyári minták ettől függetlenek.');
  const label=document.createElement('label');label.htmlFor='layoutPresetLibrarySelect';label.textContent='Mentett saját elrendezésminta';

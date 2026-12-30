@@ -62,11 +62,11 @@ import {DEFAULT_AUTHORED_BREAKPOINTS} from './core/authored-breakpoint-registry.
 import {createResponsiveAppearanceSnapshot,isValidNamedResponsiveStylePresets,normalizeNamedResponsiveStylePresets,editNamedResponsiveStylePresets,planNamedResponsiveStylePreset,exportNamedResponsiveStyleLibrary,importNamedResponsiveStyleLibrary,planNamedResponsiveStyleImport,NAMED_RESPONSIVE_STYLE_TRANSFER_MAX_BYTES} from './core/named-responsive-style-presets.js?v=20261230-responsive-style-presets-v1';
 import {MAX_NAMED_PRESET_FAVORITES,MAX_NAMED_PRESET_RECENTS,isValidNamedPresetShortcutIds,normalizeNamedPresetShortcutIds,toggleNamedPresetFavorite,recordNamedPresetRecent,buildNamedPresetCatalog} from './core/named-preset-shortcuts.js?v=20261230-named-preset-catalog-v1&layout=v1';
 import {NAMED_LAYOUT_KEYS,isNamedLayoutProperty,isValidNamedLayoutPresets,normalizeNamedLayoutPresets,editNamedLayoutPresets,planNamedLayoutPreset,namedLayoutValuePatch,exportNamedLayoutLibrary,importNamedLayoutLibrary,planNamedLayoutImport,NAMED_LAYOUT_TRANSFER_MAX_BYTES} from './core/named-layout-presets.js?v=20261230-named-layout-presets-v1';
-import {renderNamedLayoutPresets} from './ui/named-layout-presets.js?v=20261230-named-layout-presets-v1';
-import {renderNamedAllScopeMultiApply} from './ui/named-all-scope-multi.js?v=20261230-named-all-scope-multi-v1';
+import {renderNamedLayoutPresets} from './ui/named-layout-presets.js?v=20261230-named-layout-presets-v1&disclosure-ready=v1';
+import {renderNamedAllScopeMultiApply} from './ui/named-all-scope-multi.js?v=20261230-named-all-scope-multi-v1&disclosure-ready=v1';
 import {renderNamedPresetCatalog} from './ui/named-preset-catalog.js?v=20261230-named-preset-catalog-v1&layout=v1';
-import {renderNamedResponsiveStylePresets} from './ui/named-responsive-style-presets.js?v=20261230-responsive-style-presets-v1';
-import {renderNamedStylePresets,renderNamedStyleMultiApply} from './ui/named-style-presets.js?v=20261230-named-style-presets-v1&transfer=v1&multi=v1&all-scopes=v1';
+import {renderNamedResponsiveStylePresets} from './ui/named-responsive-style-presets.js?v=20261230-responsive-style-presets-v1&disclosure-ready=v1';
+import {renderNamedStylePresets,renderNamedStyleMultiApply} from './ui/named-style-presets.js?v=20261230-named-style-presets-v1&transfer=v1&multi=v1&all-scopes=v1&disclosure-ready=v1';
 import {renderNamedPropertyGroupPresets,renderNamedPropertyPresetMultiApply} from './ui/named-property-group-presets.js?v=20261230-named-property-group-presets-v1&transfer=v1&multi=v1';
 import {inspectorGroupCopyOptions,captureInspectorPropertyGroup,planInspectorGroupPaste,renderInspectorGroupCopy,inspectorGroupPatchPreview} from './ui/inspector-property-group-copy.js?v=20261230-inspector-group-copy-v1&named-property-group-presets=v1&transfer=v1';
 import {recentLayerSelection,renderRecentLayerSelection} from './ui/recent-layer-selection.js?v=20261230-recent-layer-selection-v1';
@@ -3199,12 +3199,12 @@ function mountNamedStylePresetLibrary(node,device){
  const owner=paletteFavoritesUserId,ownerState=state,ownerPage=page()?.id,ownerNode=node.id,ownerSite=editorSiteScope(),scope=canvasAuthorScope(page(),device),field='namedStylePresets',ready=Boolean(owner&&namedStylePresetsReady&&!accountPreferenceConflicts.has(field));
  if(!namedStylePresets.some(item=>item.id===namedStylePresetId))namedStylePresetId=namedStylePresets[0]?.id||'';
  const current=()=>state===ownerState&&page()?.id===ownerPage&&page()?.nodes?.[ownerNode]&&editorSiteScope()===ownerSite&&state.selection.ids.length===1&&state.selection.primaryId===ownerNode&&state.viewport.device===device&&canvasAuthorScope(page(),device).device===scope.device&&paletteFavoritesUserId===owner&&!state.persistence.accountChanged&&namedStylePresetsReady&&!accountPreferenceConflicts.has(field);
- const source=namedStylePresetOpen&&ready?currentAppearanceSource(node,device):{entries:[],skipped:0},selected=namedStylePresets.find(item=>item.id===namedStylePresetId);
+ const source=ready?currentAppearanceSource(node,device):{entries:[],skipped:0},selected=namedStylePresets.find(item=>item.id===namedStylePresetId);
  const pastePlan=target=>planNamedStylePresetTarget(selected,target,device);
- const target=namedStylePresetOpen&&ready?pastePlan(node):{patch:{},skipped:[],valid:false};
- // Precompute once the outer style library is open; the inner disclosure
- // must not replace freshly visible mobile controls on async toggle.
- const allScopePlan=namedStylePresetOpen&&ready?planNamedStyleAllTargetScopes(selected,node,device):{valid:false,targets:[]};
+ const target=ready?pastePlan(node):{patch:{},skipped:[],valid:false};
+ // Prepare source and target plans before either native disclosure opens.
+ // A toggle is view-only: freshly visible mobile controls stay mounted.
+ const allScopePlan=ready?planNamedStyleAllTargetScopes(selected,node,device):{valid:false,targets:[]};
  const allScopeSignature=JSON.stringify(allScopePlan),registrySignature=JSON.stringify(scope.registry?.registry??null);
  const applyAllScopes=()=>{
   if(!ready||!selected||namedStylePresetBusy||!current()||!allScopePlan.valid||!prepareSelectionChange()||!current())return;
@@ -3233,7 +3233,7 @@ function mountNamedStylePresetLibrary(node,device){
   }catch(error){namedStylePresetStatus=error.message;refreshNamedStylePresetPanel('stylePresetLibraryName')}
  };
  const panel=renderNamedStylePresets({items:namedStylePresets,selected:namedStylePresetId,open:namedStylePresetOpen,name:namedStylePresetName,scopeLabel:inspectorResponsiveViewLabel(scope),sourceCount:source.entries.length,sourceSkipped:source.skipped,applyCount:Object.keys(target.patch).length,applySkipped:target.skipped.length,previewRows:groupCopyPreviewRows(node,device,target.patch),ready,busy:namedStylePresetBusy,editable:!state.persistence.authoredFrozen&&!isNodeEffectivelyLocked(page(),node),status:namedStylePresetStatus,allScopesOpen:namedStylePresetAllScopesOpen,allScopesPlan:allScopePlan,onAllScopesOpen:value=>{namedStylePresetAllScopesOpen=value},onApplyAllScopes:applyAllScopes,transferOpen:namedStylePresetTransferOpen,importPreview:namedStylePresetImport?.owner===owner&&namedStylePresetImport?.revision===accountPreferenceRevisions[field]?namedStylePresetImport.preview:[],onTransferOpen:value=>{namedStylePresetTransferOpen=value},onExport:()=>void exportStylePresetFile(owner),onImportFile:file=>void previewStylePresetFile(file,owner),onImportApply:()=>applyStylePresetImport(owner),onImportCancel:()=>{namedStylePresetImport=null;namedStylePresetStatus='Importelőnézet elvetve.';refreshNamedStylePresetPanel('importNamedStylePresetsFile')},
-  onOpen:value=>{if(value===namedStylePresetOpen)return;namedStylePresetOpen=value;if(value)refreshNamedStylePresetPanel()},onSelect:id=>{if(current()){namedStylePresetId=id;refreshNamedStylePresetPanel('stylePresetLibrarySelect')}},onName:value=>{namedStylePresetName=value},
+  onOpen:value=>{namedStylePresetOpen=value},onSelect:id=>{if(current()){namedStylePresetId=id;refreshNamedStylePresetPanel('stylePresetLibrarySelect')}},onName:value=>{namedStylePresetName=value},
   onSave:()=>mutate('create',true),onRename:()=>mutate('rename'),onDuplicate:()=>mutate('duplicate'),onReplace:()=>mutate('replace',true),onDelete:()=>mutate('remove'),
   onApply:()=>{if(!ready||!selected||namedStylePresetBusy||!current()||!prepareSelectionChange()||!current())return;
    const latest=namedStylePresets.find(item=>item.id===selected.id);if(!latest||namedStylePresetId!==selected.id||JSON.stringify(latest)!==JSON.stringify(selected))return;
@@ -3317,8 +3317,8 @@ function mountNamedResponsiveStylePresetLibrary(node,device){
  const owner=paletteFavoritesUserId,ownerState=state,ownerPage=page()?.id,ownerNode=node.id,ownerSite=editorSiteScope(),scope=canvasAuthorScope(page(),device),field='namedResponsiveStylePresets',ready=Boolean(owner&&namedResponsiveStylePresetsReady&&!accountPreferenceConflicts.has(field)),registrySignature=JSON.stringify(scope.registry?.registry??null);
  if(!namedResponsiveStylePresets.some(item=>item.id===namedResponsiveStylePresetId))namedResponsiveStylePresetId=namedResponsiveStylePresets[0]?.id||'';
  const current=()=>state===ownerState&&page()?.id===ownerPage&&page()?.nodes?.[ownerNode]&&editorSiteScope()===ownerSite&&state.selection.ids.length===1&&state.selection.primaryId===ownerNode&&state.viewport.device===device&&canvasAuthorScope(page(),device).device===scope.device&&JSON.stringify(canvasAuthorScope(page(),device).registry?.registry??null)===registrySignature&&paletteFavoritesUserId===owner&&!state.persistence.accountChanged&&namedResponsiveStylePresetsReady&&!accountPreferenceConflicts.has(field);
- const source=namedResponsiveStylePresetOpen&&ready?captureResponsiveStyleScopes(node,device):{source:[],skipped:0,valid:false},selected=namedResponsiveStylePresets.find(item=>item.id===namedResponsiveStylePresetId);
- const target=namedResponsiveStylePresetOpen&&ready?planResponsiveStylePresetForTarget(selected,node,device):null,targetSignature=JSON.stringify(target);
+ const source=ready?captureResponsiveStyleScopes(node,device):{source:[],skipped:0,valid:false},selected=namedResponsiveStylePresets.find(item=>item.id===namedResponsiveStylePresetId);
+ const target=ready?planResponsiveStylePresetForTarget(selected,node,device):null,targetSignature=JSON.stringify(target);
  const mutate=(action,needsSource=false)=>{
   if(!ready||namedResponsiveStylePresetBusy||!current())return;
   try{
@@ -3332,7 +3332,7 @@ function mountNamedResponsiveStylePresetLibrary(node,device){
   }catch(error){namedResponsiveStylePresetStatus=error.message;refreshNamedResponsiveStylePresetPanel('responsiveStylePresetLibraryName')}
  };
  const panel=renderNamedResponsiveStylePresets({items:namedResponsiveStylePresets,selected:namedResponsiveStylePresetId,open:namedResponsiveStylePresetOpen,name:namedResponsiveStylePresetName,sourceScopes:source.source.map(s=>({label:s.label,maxWidth:s.maxWidth,count:s.entries.length})),sourceReady:source.valid,sourceSkipped:source.skipped,targetPlan:target,ready,busy:namedResponsiveStylePresetBusy,editable:!state.persistence.authoredFrozen&&!isNodeEffectivelyLocked(page(),node),status:namedResponsiveStylePresetStatus,
-  onOpen:value=>{if(value===namedResponsiveStylePresetOpen)return;namedResponsiveStylePresetOpen=value;if(value)refreshNamedResponsiveStylePresetPanel()},onSelect:id=>{if(current()){namedResponsiveStylePresetId=id;refreshNamedResponsiveStylePresetPanel('responsiveStylePresetLibrarySelect')}},onName:value=>{namedResponsiveStylePresetName=value},
+  onOpen:value=>{namedResponsiveStylePresetOpen=value},onSelect:id=>{if(current()){namedResponsiveStylePresetId=id;refreshNamedResponsiveStylePresetPanel('responsiveStylePresetLibrarySelect')}},onName:value=>{namedResponsiveStylePresetName=value},
   onSave:()=>mutate('create',true),onRename:()=>mutate('rename'),onDuplicate:()=>mutate('duplicate'),onReplace:()=>mutate('replace',true),onDelete:()=>mutate('remove'),
   transferOpen:namedResponsiveStyleTransferOpen,importPreview:namedResponsiveStylePresetImport?.owner===owner&&namedResponsiveStylePresetImport?.revision===accountPreferenceRevisions[field]?namedResponsiveStylePresetImport.preview:[],onTransferOpen:value=>{namedResponsiveStyleTransferOpen=value},onExport:()=>void exportResponsiveStylePresetFile(owner),onImportFile:file=>void previewResponsiveStylePresetFile(file,owner),onImportApply:()=>applyResponsiveStylePresetImport(owner),onImportCancel:()=>{namedResponsiveStylePresetImport=null;namedResponsiveStylePresetStatus='Importelőnézet elvetve.';refreshNamedResponsiveStylePresetPanel('importNamedResponsiveStylePresetsFile')},
   onApply:()=>{
@@ -3507,8 +3507,8 @@ function mountNamedLayoutPresetLibrary(node,device){
  const owner=paletteFavoritesUserId,ownerState=state,ownerPage=page()?.id,ownerNode=node.id,ownerSite=editorSiteScope(),scope=canvasAuthorScope(page(),device),field='namedLayoutPresets',ready=Boolean(owner&&namedLayoutPresetsReady&&!accountPreferenceConflicts.has(field)),registrySignature=JSON.stringify(scope.registry?.registry??null);
  if(!namedLayoutPresets.some(item=>item.id===namedLayoutPresetId))namedLayoutPresetId=namedLayoutPresets[0]?.id||'';
  const current=()=>state===ownerState&&page()?.id===ownerPage&&page()?.nodes?.[ownerNode]&&editorSiteScope()===ownerSite&&state.selection.ids.length===1&&state.selection.primaryId===ownerNode&&state.viewport.device===device&&canvasAuthorScope(page(),device).device===scope.device&&JSON.stringify(canvasAuthorScope(page(),device).registry?.registry??null)===registrySignature&&paletteFavoritesUserId===owner&&!state.persistence.accountChanged&&namedLayoutPresetsReady&&!accountPreferenceConflicts.has(field);
- const source=namedLayoutPresetOpen&&ready?captureNamedLayoutSource(node,device):{source:[],valid:false,message:''},selected=namedLayoutPresets.find(item=>item.id===namedLayoutPresetId);
- const target=namedLayoutPresetOpen&&ready?planNamedLayoutForTarget(selected,node,device):null,targetSignature=JSON.stringify(target);
+ const source=ready?captureNamedLayoutSource(node,device):{source:[],valid:false,message:''},selected=namedLayoutPresets.find(item=>item.id===namedLayoutPresetId);
+ const target=ready?planNamedLayoutForTarget(selected,node,device):null,targetSignature=JSON.stringify(target);
  const mutate=(action,needsSource=false)=>{
   if(!ready||namedLayoutPresetBusy||!current())return;
   try{
@@ -3522,7 +3522,7 @@ function mountNamedLayoutPresetLibrary(node,device){
   }catch(error){namedLayoutPresetStatus=error.message;refreshNamedLayoutPresetPanel('layoutPresetLibraryName')}
  };
  const panel=renderNamedLayoutPresets({items:namedLayoutPresets,selected:namedLayoutPresetId,open:namedLayoutPresetOpen,name:namedLayoutPresetName,sourceScopes:source.source.map(s=>({label:s.label,display:s.entries.find(e=>e.key==='display')?.value??'—',count:s.entries.length})),sourceReady:source.valid,sourceMessage:source.message,targetPlan:target,ready,busy:namedLayoutPresetBusy,editable:!state.persistence.authoredFrozen&&!isNodeEffectivelyLocked(page(),node),status:namedLayoutPresetStatus,
-  onOpen:value=>{if(value===namedLayoutPresetOpen)return;namedLayoutPresetOpen=value;if(value)refreshNamedLayoutPresetPanel()},onSelect:id=>{if(current()){namedLayoutPresetId=id;refreshNamedLayoutPresetPanel('layoutPresetLibrarySelect')}},onName:value=>{namedLayoutPresetName=value},
+  onOpen:value=>{namedLayoutPresetOpen=value},onSelect:id=>{if(current()){namedLayoutPresetId=id;refreshNamedLayoutPresetPanel('layoutPresetLibrarySelect')}},onName:value=>{namedLayoutPresetName=value},
   onSave:()=>mutate('create',true),onRename:()=>mutate('rename'),onDuplicate:()=>mutate('duplicate'),onReplace:()=>mutate('replace',true),onDelete:()=>mutate('remove'),
   transferOpen:namedLayoutTransferOpen,importPreview:namedLayoutPresetImport?.owner===owner&&namedLayoutPresetImport?.revision===accountPreferenceRevisions[field]?namedLayoutPresetImport.preview:[],onTransferOpen:value=>{namedLayoutTransferOpen=value},onExport:()=>void exportLayoutPresetFile(owner),onImportFile:file=>void previewLayoutPresetFile(file,owner),onImportApply:()=>applyLayoutPresetImport(owner),onImportCancel:()=>{namedLayoutPresetImport=null;namedLayoutPresetStatus='Importelőnézet elvetve.';refreshNamedLayoutPresetPanel('importNamedLayoutPresetsFile')},
   onApply:()=>{

@@ -1486,3 +1486,6 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 #namedLayoutTargetPreview>section{padding:5px 0;border-top:1px solid var(--editor-line,#536078)}#namedLayoutTargetPreview>section>strong{display:block;font-size:12px;overflow-wrap:anywhere}
 
 .named-all-scope-multi-target{border-top:1px solid var(--editor-line,#536078);padding:4px 0;max-width:100%;overflow-wrap:anywhere}.named-all-scope-multi-target>summary{min-height:44px;display:flex;align-items:center;font-size:12px;cursor:pointer}.named-all-scope-multi-target>section{padding:4px 0}.named-all-scope-multi-target>section>strong{display:block;font-size:12px}
+
+/* Keep native selects/inputs within floating and narrow Inspector docks. */
+.inspector-group-copy,.inspector-group-copy :is(select,input,button),.named-all-scope-multi-target{box-sizing:border-box;min-width:0;max-width:100%}

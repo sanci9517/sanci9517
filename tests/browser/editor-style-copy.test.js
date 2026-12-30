@@ -147,7 +147,9 @@ test('copy appearance between text elements preserves content and geometry throu
   assert.equal(namedPresets[0].entries.find(entry=>entry.key==='fontSize').value,'22px');
   assert.equal(presetWrites.length,1);assert.equal(posts.length,0);
   const styleLibrary=tab.locator('#inspectorNamedStylePresets');
-  await styleLibrary.locator(':scope > summary').click();
+  const styleImmediate=await styleLibrary.evaluate(el=>{el.querySelector('#stylePresetLibraryName').dataset.disclosureIdentity='kept';el.querySelector(':scope > summary').click();return {open:el.open,source:[...el.querySelectorAll('small')].find(x=>x.textContent.startsWith('Forrás:'))?.textContent}});
+  assert.equal(styleImmediate.open,true);assert.match(styleImmediate.source,/· [1-9][0-9]* menthető mező/);
+  await styleLibrary.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));assert.equal(await styleLibrary.locator('#stylePresetLibraryName').getAttribute('data-disclosure-identity'),'kept','native open must not replace the input after the toggle event');
   await styleLibrary.locator('#stylePresetLibraryName').fill('Mobil sötét megjelenés');
   await styleLibrary.locator('#saveNamedStylePreset').click();
   await styleLibrary.locator('#namedStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
@@ -156,7 +158,9 @@ test('copy appearance between text elements preserves content and geometry throu
   assert.equal(ownStyle.fontSize,'22px');assert.equal(ownStyle.backgroundColor,'#284e72');assert.equal(ownStyle.borderWidth,'2px');assert.equal(ownStyle.borderRadius,'14px');assert.equal(ownStyle.width,undefined);assert.equal(ownStyle.padding,undefined);
   assert.equal(posts.length,0,'personal style capture never writes Page Model');
   const responsiveLibrary=tab.locator('#inspectorNamedResponsiveStylePresets');
-  await responsiveLibrary.locator(':scope > summary').click();await responsiveLibrary.locator('#responsiveStylePresetLibraryName').fill('Eltérő asztali és mobil');
+  const responsiveImmediate=await responsiveLibrary.evaluate(el=>{el.querySelector('#responsiveStylePresetLibrarySelect').dataset.disclosureIdentity='kept';el.querySelector(':scope > summary').click();return {open:el.open,source:el.querySelector('#responsiveStyleSourceStatus').textContent}});
+  assert.equal(responsiveImmediate.open,true);assert.match(responsiveImmediate.source,/3 forrás töréspont/);await responsiveLibrary.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));assert.equal(await responsiveLibrary.locator('#responsiveStylePresetLibrarySelect').getAttribute('data-disclosure-identity'),'kept','same native control after delayed toggle');
+  await responsiveLibrary.locator('#responsiveStylePresetLibraryName').fill('Eltérő asztali és mobil');
   await responsiveLibrary.locator('#saveNamedResponsiveStylePreset').click();await responsiveLibrary.locator('#responsiveStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
   assert.equal(responsiveStylePresets.length,1);assert.equal(responsiveStyleWrites.length,1);assert.equal(posts.length,0);
   const ownResponsive=responsiveStylePresets[0],valueAt=(kind,key)=>[...ownResponsive.shared,...ownResponsive.scopes.find(s=>s.kind===kind).entries].find(e=>e.key===key)?.value;
@@ -290,7 +294,11 @@ test('copy appearance between text elements preserves content and geometry throu
   for(const control of ['#stylePresetLibrarySelect','#stylePresetLibraryName','#applyNamedStylePreset','#applyNamedStylePresetAllScopes']){
    const targetControl=styleLibrary.locator(control);await targetControl.waitFor({state:'visible'});const box=await targetControl.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' style preset touch target fits mobile');
   }
-  if(!await responsiveLibrary.evaluate(el=>el.open))await responsiveLibrary.locator(':scope > summary').click();
+  if(!await responsiveLibrary.evaluate(el=>el.open)){
+   const immediate=await responsiveLibrary.evaluate(el=>{const select=el.querySelector('#responsiveStylePresetLibrarySelect');select.dataset.mobileDisclosureIdentity='kept';el.querySelector(':scope > summary').click();return {open:el.open,receipt:el.querySelector('#responsiveStyleTargetStatus').textContent,height:select.getBoundingClientRect().height}});
+   assert.equal(immediate.open,true);assert.match(immediate.receipt,/3 cél töréspont/);assert.ok(immediate.height>=44);
+   await responsiveLibrary.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));assert.equal(await responsiveLibrary.locator('#responsiveStylePresetLibrarySelect').getAttribute('data-mobile-disclosure-identity'),'kept');
+  }
   for(const control of ['#responsiveStylePresetLibrarySelect','#responsiveStylePresetLibraryName','#applyNamedResponsiveStylePreset']){
    const targetControl=responsiveLibrary.locator(control);await targetControl.waitFor({state:'visible'});const box=await targetControl.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' responsive style touch target fits mobile');
   }
@@ -362,7 +370,7 @@ test('copy appearance between text elements preserves content and geometry throu
   const responsiveMulti=tab.locator('#inspectorNamedResponsiveStyleMultiApply');
   const multiReadiness=await responsiveMulti.evaluate(el=>{el.open=true;return el.querySelector('#namedResponsiveStyleMultiStatus').textContent});assert.match(multiReadiness,/2\/2 alkalmazható elem/);
   await responsiveMulti.locator('#namedResponsiveStyleMultiSelect').selectOption(responsiveStylePresets[0].id);
-  const responsiveMultiPreview=responsiveMulti.locator('#namedResponsiveStyleMultiPreview');await responsiveMultiPreview.locator(':scope > summary').click();assert.equal(await responsiveMultiPreview.locator('[data-target-node]').count(),2);await responsiveMultiPreview.locator('[data-target-node]').first().locator(':scope > summary').click();assert.equal(await responsiveMultiPreview.locator('[data-target-node]').first().locator(':scope > section').count(),3);
+  const responsiveMultiPreview=responsiveMulti.locator('#namedResponsiveStyleMultiPreview');await responsiveMultiPreview.locator(':scope > summary').click();assert.equal(await responsiveMultiPreview.locator('[data-target-node]').count(),2);const responsiveDetail=responsiveMultiPreview.locator('[data-target-node]').first();const responsiveScopeRead=await responsiveDetail.evaluate(el=>{const before=el.querySelectorAll('[data-preview-property-id]').length;el.querySelector(':scope > summary').click();return {before,open:el.open,scopes:el.querySelectorAll(':scope > section').length,fields:el.querySelectorAll('[data-preview-property-id]').length}});assert.equal(responsiveScopeRead.before,0,'field rows remain lazy before user opens target');assert.equal(responsiveScopeRead.open,true);assert.equal(responsiveScopeRead.scopes,3);assert.ok(responsiveScopeRead.fields>0,'field diff is ready within the native click task');
   const ownBefore={};for(const device of ['desktop','tablet','mobile']){await tab.locator('.canvas-device-btn[data-device="'+device+'"]').click();ownBefore[device]=await Promise.all([sourceId,targetId].map(async id=>[await actual(id,'fontSize'),await actual(id,'backgroundColor'),await actual(id,'width')]))}
   const multiResponsiveApply=responsiveMulti.locator('#applyNamedResponsiveStylePresetMultiple');tab.once('dialog',d=>d.dismiss());await multiResponsiveApply.click();assert.equal(await actual(targetId,'fontSize'),ownBefore.mobile[1][0]);
   tab.once('dialog',d=>d.accept());await multiResponsiveApply.click();
