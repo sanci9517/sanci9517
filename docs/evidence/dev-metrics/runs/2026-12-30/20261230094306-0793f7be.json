@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261230094306-0793f7be",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T09:43:06.689Z",
+  "finished_at": "2026-12-30T10:10:40.189Z",
+  "wall_seconds": 1654,
+  "paused_seconds": 0,
+  "measured_seconds": 1654,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Rive frame ratio geometry and invalid-ratio fail-closed regression added; targeted browser checks PASS, while exact hosted validation of the evidence-only tip remains in progress and D-06 stays open.",
+  "evidence": [
+    "docs/evidence/editor-d06-rive-ratio-browser-2026-12-30.md",
+    "1ff0722907ead091e1133d6b5582382bd14a6f49",
+    "f43f6328b390345876ff77d722a2f33f8059ceb8"
+  ],
+  "checks": "Chromium 3/3 PASS; Firefox 3/3 PASS; Rive unit 2/2 PASS; plan contract 22/22 PASS; exact f43f632 CI pending",
+  "started_revision": "61ae3cf1f522a822baf9ea13a010bafcaa11aaf2",
+  "finished_revision": "f43f6328b390345876ff77d722a2f33f8059ceb8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
