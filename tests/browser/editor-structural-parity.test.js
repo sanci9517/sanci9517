@@ -203,15 +203,21 @@ test('each authored structural type preserves its semantics and responsive layou
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
   assert.equal(models[hiddenType].draft.pages[hiddenType].nodes[hiddenId].visibility.mobile,false);
   assert.equal(models[hiddenType].published.pages[hiddenType].nodes[hiddenId].visibility.mobile,true,'Save does not publish the hidden subtree');
+  const renderedRoot=live.locator('#content-canvas[data-node-id="'+models[hiddenType].published.pages[hiddenType].rootId+'"]');
   await live.setViewportSize({width:390,height:900});await live.goto(base+'/p/'+hiddenType);
+  await renderedRoot.waitFor({state:'attached'});
+  await live.locator(`[data-node-id="${hiddenId}"]`).waitFor({state:'attached'});
   assert.equal(await live.locator(`[data-node-id="${hiddenId}"]`).count(),1,'published mobile page is unchanged after Save');
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');
   await live.reload();
+  await renderedRoot.waitFor({state:'attached'});
   assert.equal(await live.locator(`[data-node-id="${hiddenId}"]`).count(),0,'published mobile hides the parent');
   assert.equal(await live.locator(`[data-node-id="${childId}"]`).count(),0,'published mobile hides the nested child');
   for(const width of [768,1440]){
     await live.setViewportSize({width,height:900});await live.reload();
+    await renderedRoot.waitFor({state:'attached'});
+    await live.locator(`[data-node-id="${hiddenId}"]`).waitFor({state:'attached'});
     assert.equal(await live.locator(`[data-node-id="${hiddenId}"]`).count(),1,width+' other viewport still shows the element');
   }
   await editor.reload();
@@ -234,7 +240,7 @@ test('each authored structural type preserves its semantics and responsive layou
   assert.equal(JSON.stringify(models[hiddenType].published),hiddenPublished,'rollback does not change published bytes');
   assert.equal(posts,STRUCTURAL_TYPES.length*2+2,'rollback neither saves nor publishes through POST');
   await live.setViewportSize({width:390,height:900});await live.reload();
-  await live.locator('#content-canvas').waitFor();
+  await renderedRoot.waitFor({state:'attached'});
   assert.equal(await live.locator(`[data-node-id="${hiddenId}"]`).count(),0,'mobile public subtree remains hidden after rollback');
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');
