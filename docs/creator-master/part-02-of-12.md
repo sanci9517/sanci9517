@@ -181,6 +181,9 @@ Minden presethez, ahol értelmezhető, kötelező:
 **2026-12-30 — egyedi CTA hivatkozás megőrzése variánscserekor, C3A részjelölt ÉLES (38.2, EDT-015/038/041, DSN, WEB-011):** névvel ellátott, explicit `link-url` típusú mezőhely, csak az azonos authored link/button `props.href` mező szigorú normalizált HTTPS/belső útvonal értékével. Nincs anchor, üres, query-only, nem HTTPS, legacy URL, target vagy más mező átírás. A felhasználó egy rétegen külön szöveg- és hivatkozáshelyet köthet; a manifestben csak identity/field/kind van, nincs érték. A SQL write whitelist + exact saját master/revision/href readback, site/session CAS és a C2 exact pinned checkpoint/preview/confirm, atomi switch/Undo/Redo és Save ≠ Publish változatlan. [Bizonyíték](../evidence/youfreely-component-family-link-overrides-2026-12-30.md). Éles runtime 23c87331, CF SUCCESS, 36 erőforrás exact hash, anonim 401, D1 változatlan. A többi property, nested/transfer és teljes D06 OPEN.
 
 
+**2026-12-30 — régi és aktuális komponensverziók párhuzamos mezőhely-hozzárendelése, C3B részjelölt (38.2, EDT-015/038/041, DSN, WEB-011):** egy logikai mezőhely több, explicit exact mesterverziót tarthat meg; az új aktív verzió bindje nem írja felül a korábbi pinned változatot. A source pinned és target aktív revision külön pontosan ellenőrzött; egyedi kulcs a mester/revision/node/field, típus, cap, tenant/session, family/slot CAS változatlan. Csak előzetesen érvényes régi kötés tartható meg; törlés után nem építhető vissza történeti kötés tippből. UI aktuális/korábbi verzió megkülönböztetése, explicit revision törlés, ambiguous törlés tiltva. Sem implicit Save/Publish/master write, sem D1 migráció. [Bizonyíték](../evidence/youfreely-component-family-revision-bindings-2026-12-30.md). Teljes D06 OPEN.
+
+
 ### 38.3 — Canvas és szerkesztési interakciók
 
 - Canvas automatikus szélesség/magasság, content-aware minimum size, hosszú oldal kezelése, scroll/zoom közbeni stabil geometria.

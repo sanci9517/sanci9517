@@ -33,6 +33,8 @@ Kapuk: registry backward compatibility, dupla mező/kind mismatch/missing/new st
 
 [C3A bizonyíték](youfreely-component-family-link-overrides-2026-12-30.md).
 
-### C3B – párhuzamos, pontos mesterverzióhoz kapcsolt mezőhelyek (következő részjelölt)
+### C3B – párhuzamos, pontos mesterverzióhoz kapcsolt mezőhelyek (helyi részjelölt)
 
 A mester új verziójának hozzárendelése ne szüntesse meg a még korábbi pinned mastert használó példányok meglévő mezőhelyét. Egy slotban unique (componentId, masterRevision), a családon belüli mező-ütközés unique (componentId, masterRevision, nodeId, field). A régi revision csak korábban validált, változatlan bindingként tartható meg; új binding kizárólag exact aktuális saját aktív master, a history gate és tenant fence változatlan. Registry korábbi V1 kompatibilis, max 32 binding/slot és 256 összes, nem automatikus history feltöltés. A picker és checkpoint a pinned source és aktuális target revisiont választja ki, nem sorrendből. UI a korábbi és aktuális verzió külön címkéjével és revision-szintű törléssel; több találat esetén a régi ambiguous unbind elutasítandó. Nincs master/page write, nincs DDL. Actual két Creator r1,r2 saját text+href és explicit régi pinned váltás, registry CAS/stale/cross-site, tiszta és C2/C3A regresszió, teljes teszt+readback kapu.
+
+[C3B bizonyíték](youfreely-component-family-revision-bindings-2026-12-30.md).

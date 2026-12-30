@@ -1133,6 +1133,17 @@ test('typed href slots are explicit own site field bindings with exact safe valu
  result=await data(await request({query:{...query,familySourceRevision:2}}));assert.equal(result.familySlotSelection.sourceCheckpoint.sourceRevision,1);assert.equal(result.familySlotSelection.pairs[1].source.masterRevision,1);
  await rejects(await request({query:{...query,familySourceRevision:2,familyPinnedRevision:2}}),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
  await rejects(await request({siteId:'site-a',user:'bob',query:{...query,familySourceRevision:2}}),403,'SITE_ACCESS_DENIED');
+ // New active revision binding can coexist with the immutable prior pin.
+ const currentFirst=await data(await request({query:{id:first.id}}));assert.equal(currentFirst.revision,2);
+ const retain={...named,slots:[{...textSlot,bindings:[...textSlot.bindings,bind(currentFirst,'text')]},{...hrefSlot,bindings:[...hrefSlot.bindings,bind(currentFirst,'href')]}]};
+ await rejects(await save([{...retain,slots:[retain.slots[0],{...retain.slots[1],bindings:[...retain.slots[1].bindings,{...bind(currentFirst,'href'),masterRevision:3}]}]}],1),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await save([{...retain,slots:[retain.slots[0],{...retain.slots[1],bindings:[...retain.slots[1].bindings,bind(currentFirst,'href')]}]}],1),400,'INVALID_COMPONENT_FAMILY_SLOTS');
+ assert.equal((await save([retain],1)).status,200);
+ for(const pinned of [1,2]){const checkpoint=await data(await request({query:{...query,familySourceRevision:2,familyPinnedRevision:pinned,familySlotRevision:2}}));assert.equal(checkpoint.familySlotSelection.sourceCheckpoint.sourceRevision,pinned);assert.deepEqual(checkpoint.familySlotSelection.pairs.map(p=>p.source.masterRevision),[pinned,pinned]);}
+ const removed={...retain,slots:[retain.slots[0],{...retain.slots[1],bindings:retain.slots[1].bindings.filter(b=>b.componentId!==first.id||b.masterRevision!==1)}]};
+ assert.equal((await save([removed],2)).status,200);
+ const prior=await data(await request({query:{...query,familySourceRevision:2,familyPinnedRevision:1,familySlotRevision:3}}));assert.deepEqual(prior.familySlotSelection.pairs.map(p=>p.kind),['plain-text']);
+ await rejects(await save([retain],3),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
  binding.beforeBatch=()=>db.prepare("UPDATE editor_components SET archived_at=CURRENT_TIME,revision=revision+1 WHERE id=?").run(second.id);
- await rejects(await save([{...named,slots:[textSlot,{...hrefSlot,name:'Updated'}]}],1),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');
+ await rejects(await save([{...removed,slots:[removed.slots[0],{...removed.slots[1],name:'Updated'}]}],3),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');
 });

@@ -201,5 +201,14 @@ test('typed link-url declarations expose no values, support same-node dual bindi
  const bad=structuredClone(slots);bad.families[0].slots[1].bindings[0].field='text';assert.equal(isValidComponentFamilySlots(bad),false);
  const wrong=structuredClone(slots);wrong.families[0].slots[1].bindings[0].nodeType='heading';assert.equal(isValidComponentFamilySlots(wrong),false);
  assert.equal(resolveComponentFamilySlotPairs(slots,catalog,f.id,source,{...target,revision:2},site).length,0);
- const linkOnly=structuredClone(slots);linkOnly.families[0].slots.shift();assert.equal(planComponentFamilySelection(catalog,[source,target],{id:'local',instance:{linked:true,libraryId:source.id,revision:1,canRefresh:false,canMerge:true,locallyModified:true}},linkOnly).available,true);
+ const linkOnly=structuredClone(slots);linkOnly.families[0].slots.shift();
+ const sourceCurrent={...source,revision:2},linkSlotId=linkOnly.families[0].slots[0].id;
+ const currentBinding=verifiedComponentFamilySlotBinding(catalog,f.id,sourceCurrent,site,sourceCurrent.snapshot.clipboard.rootIds[0],'link-url');
+ const retained=editComponentFamilySlots(linkOnly,catalog,{type:'bind',familyId:f.id,slotId:linkSlotId,binding:currentBinding},opts);
+ assert.equal(retained.families[0].slots[0].bindings.length,3);
+ for(const entry of [source,sourceCurrent])assert.equal(resolveComponentFamilySlotPairs(retained,catalog,f.id,entry,target,site)[0].source.masterRevision,entry.revision);
+ assert.throws(()=>editComponentFamilySlots(retained,catalog,{type:'unbind',familyId:f.id,slotId:linkSlotId,componentId:source.id},opts),/pontos mesterverzió/);
+ const removed=editComponentFamilySlots(retained,catalog,{type:'unbind',familyId:f.id,slotId:linkSlotId,componentId:source.id,masterRevision:2},opts);
+ assert.equal(resolveComponentFamilySlotPairs(removed,catalog,f.id,source,target,site).length,1);assert.equal(resolveComponentFamilySlotPairs(removed,catalog,f.id,sourceCurrent,target,site).length,0);
+ assert.equal(planComponentFamilySelection(catalog,[source,target],{id:'local',instance:{linked:true,libraryId:source.id,revision:1,canRefresh:false,canMerge:true,locallyModified:true}},linkOnly).available,true);
 });

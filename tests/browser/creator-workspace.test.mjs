@@ -2376,6 +2376,16 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   await componentPanel.locator('#componentLibraryRename').fill(label+' – új mester');
   const sourceRename=tab.waitForResponse(r=>r.request().method()==='POST'&&r.request().postDataJSON()?.action==='rename');
   await componentPanel.locator('[data-library-action="rename"]').click();const sourceRenamed=await sourceRename;assert.equal(sourceRenamed.status(),200,await sourceRenamed.text());await componentPanel.locator('#componentLibraryDetail').getByRole('heading',{name:label+' – új mester',exact:true}).waitFor();
+  // The current r2 mappings can be added without consuming the immutable
+  // r1 declarations still used by the linked instance on the canvas.
+  if(!await slotUi.evaluate(el=>el.open))await slotUi.locator(':scope > summary').click();
+  await slotUi.locator('#componentFamilySlotSelect').waitFor();
+  for(const [kind,rev] of [['plain-text',7],['link-url',8]]){
+   const slot=ownSlots.families[0].slots.find(s=>s.kind===kind);await slotUi.locator('#componentFamilySlotSelect').selectOption(slot.id);
+   await slotUi.locator('#componentFamilySlotMaster').selectOption(componentId);await slotAction('load-layers').click();const layerChoice=slotUi.locator('#componentFamilySlotLayer');await layerChoice.waitFor({state:'visible',timeout:5000});const ids=await layerChoice.locator('option').evaluateAll(o=>o.map(x=>x.value).filter(Boolean));assert.equal(ids.length,1);await layerChoice.selectOption(ids[0]);ownSlots=await slotSave('bind',rev);
+   assert.deepEqual(ownSlots.families[0].slots.find(s=>s.kind===kind).bindings.filter(b=>b.componentId===componentId).map(b=>b.masterRevision).sort(),[1,2]);
+  }
+  if(await slotUi.evaluate(el=>el.open))await slotUi.locator(':scope > summary').click();
   // Explicitly modify the authored text inside the pinned instance.
   const linkedWrapper=await tab.locator('#canvas .node.selected').getAttribute('data-node-id');assert.ok(linkedWrapper);
   const wrappedLink=tab.locator('#canvas .node[data-node-id="'+linkedWrapper+'"] .node').first();await wrappedLink.waitFor();
@@ -2388,7 +2398,7 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   if(!await componentPanel.isVisible()){if(!await tab.locator('#leftTabElements').isVisible())await tab.locator('#editorMenu').click();if(await tab.locator('#leftTabElements').getAttribute('aria-selected')!=='true')await tab.locator('#leftTabElements').click();if(await componentToggle.getAttribute('aria-expanded')!=='true')await componentToggle.click();}
   await directPicker.locator('[data-library-action="family-picker-load"]').click();await directChoice.waitFor({state:'visible'});await directChoice.selectOption(altId);await directPicker.locator('[data-library-action="family-picker-compare"]').click();await componentPanel.locator('[data-library-action="switch-alternative"]:enabled').waitFor();
   assert.match(await componentPanel.locator('#componentLibraryComparison').innerText(),new RegExp(exactLocalText));assert.ok((await componentPanel.locator('#componentLibraryComparison').innerText()).includes(exactLocalHref));
-  const exactSlotCheckpoint=tab.waitForResponse(r=>new URL(r.url()).searchParams.get('familySlotRevision')==='6'&&new URL(r.url()).searchParams.get('familySourceRevision')==='2'&&new URL(r.url()).searchParams.get('familyPinnedRevision')==='1'&&new URL(r.url()).searchParams.get('checkpoint')==='1');
+  const exactSlotCheckpoint=tab.waitForResponse(r=>new URL(r.url()).searchParams.get('familySlotRevision')==='8'&&new URL(r.url()).searchParams.get('familySourceRevision')==='2'&&new URL(r.url()).searchParams.get('familyPinnedRevision')==='1'&&new URL(r.url()).searchParams.get('checkpoint')==='1');
   await componentPanel.locator('[data-library-action="switch-alternative"]').click();await componentPanel.locator('[data-library-action="confirm"]').click();
   const slotResult=await exactSlotCheckpoint;assert.equal(slotResult.status(),200,await slotResult.text());const slotReceipt=(await slotResult.json()).data.familySlotSelection;
   assert.equal(slotReceipt.sourceCheckpoint.componentId,componentId);assert.equal(slotReceipt.sourceCheckpoint.sourceRevision,1);assert.equal(slotReceipt.pairs.length,2);assert.equal(slotReceipt.pairs[0].target.componentId,altId);assert.equal(slotReceipt.pairs[1].kind,'link-url');assert.equal(slotReceipt.pairs[1].target.field,'href');
