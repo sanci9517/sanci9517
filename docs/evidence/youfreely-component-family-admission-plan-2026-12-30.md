@@ -14,5 +14,5 @@
 Sem a snapshot guard, sem a produkciós D1 migráció nem változott az A/tiszta B implementációban. Teljes D-06 és tulajdonosi fizikai acceptance továbbra is OPEN.
 
 
-## B UX folytatás – jelölt
+## B UX folytatás – ÉLES
 A közvetlen, kiválasztott tiszta kapcsolt példányhoz tartozó variánsválasztó külön letöltött privát family registry és aktív saját master lista alapján tervezi a létező teljes tuple-okat. A családspecifikus összehasonlítás és megerősítés is az exact aktuális checkpoint útvonalát használja: catalog ID/revision, source/target UUID és master revision; strict teljes registry preflight, exact nyers family JSON gyermek + aktív source revision + target revision + meglévő resource/session/site SQL read fence ugyanabban a végső SELECT-ben. Válasz canonical family receipt, amelynek mindkét teljes tuple-ját a kliens exact összeveti; nincs implicit visszaesés a nem családi cserére. Lásd [B evidence](youfreely-component-family-picker-2026-12-30.md). Helyi override/slot és nested függőség továbbra nyitott.
