@@ -6,3 +6,6 @@ Local exact native desktop+390px complete style closure 1/1 PASS 40 751 ms, incl
 
 ## Megerősített kapuk – 15:14 CET
 Exact F0 18/18 EXIT0, typecheck, Editor894/894, plan22/22, trace396, exact active master. Actual two Creator Worker/Miniflare D1/Chromium native1/1 PASS 61 764 ms, including own private style export/import, three/four scope behavior, explicit lock/own selection and one Undo. Same-task native deterministic2/2 earlier PASS. Prior production source smoke and build SUCCESS 100%, no competing build; D1 preflight SELECT ledger95/schema681/pages48/changes0. Release candidate ready, no schema/paid services.
+
+## Éles visszaellenőrzés – 15:16 CET
+Runtime `b9cc160d3e6627110c685ccb479ab2b075ac6ad9`, tree `c33c82fea56fac1cef8873f2ce7a5b5d78e34818`, Cloudflare build `bd526d16-0849-41c3-8316-ed51048b3e3a` SUCCESS, deployment `72223fff-10c4-4b8b-9e4a-49c371c7a6b2`, Worker `165afa46-276c-49a5-a300-a7ea45f76657` 100%; exact 5/5 asset hashes, health/root200, D1 ledger95/schema681/pages48/changes0 read-only pre/post. Hosted exact runtime still pending; earlier failure preserved in evidence. Full D-06 OPEN.
