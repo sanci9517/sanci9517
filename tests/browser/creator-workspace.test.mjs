@@ -2066,6 +2066,22 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   assert.deepEqual(JSON.parse(accountRow.preferences_json).inspectorFavoritePropertyIds,[preferred]);
   if(site!== 'site-default'){const primaryRow=await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind('primary-scope-admin').first();assert.deepEqual(JSON.parse(primaryRow.preferences_json).inspectorFavoritePropertyIds,['size.width']);}
   assert.deepEqual(await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(id,site).first(),beforeShortcuts,'shortcuts never write Page Model');
+  // A true authored custom scope, not the physical device label, owns the group paste.
+  const groupClip=tab.locator('#inspectorGroupCopy');await groupClip.locator('summary').click();
+  assert.match(await groupClip.locator('#inspectorGroupCopyReceipt').textContent(),/Nincs másolt csoport/);
+  await groupClip.locator('#inspectorGroupCopySelect').selectOption('typography');
+  await groupClip.locator('#inspectorGroupCopyButton').click();
+  assert.match(await groupClip.locator('#inspectorGroupCopyReceipt').textContent(),/Tipográfia.*Small/);
+  assert.equal(await groupClip.locator('#inspectorGroupPasteButton').isDisabled(),true,'same node, same authored scope is a no-op');
+  if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill('1440');await tab.locator('#applyCanvasWidth').click();
+  assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'24px');
+  assert.match(await groupClip.locator('#inspectorGroupCopyReceipt').textContent(),/cél: Asztali/);
+  await groupClip.locator('#inspectorGroupPasteButton').click();
+  assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'14px');
+  await tab.locator('#undo').click();assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'24px');
+  if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#canvasWidth').fill('480');await tab.locator('#applyCanvasWidth').click();
+  assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'14px');
+  assert.deepEqual(await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(id,site).first(),beforeShortcuts,'group copy and paste/undo did not write persisted Page Model');
   const beforeLocal=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(id,site).first();
   if(!await tab.locator('#canvasViewportMenu').evaluate(el=>el.open))await tab.locator('#canvasMode').click();await tab.locator('#localCanvasCompare').click();const local=tab.locator('#localDraftCompareDialog');await local.waitFor();
   const mobileLocal=tab.frameLocator('iframe[data-local-draft-device=mobile]');const localHeading=mobileLocal.locator(`[data-node-id="${id}-heading"]`);await localHeading.waitFor();assert.equal(await localHeading.evaluate(el=>getComputedStyle(el).fontSize),'14px');assert.match(await local.innerText(),/Stílus: Small/);

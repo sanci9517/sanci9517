@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230124946-dc2ea236",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T12:49:46.235Z",
+  "finished_at": "2026-12-30T13:03:22.873Z",
+  "wall_seconds": 817,
+  "paused_seconds": 0,
+  "measured_seconds": 817,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Targeted canonical group copy/paste including multi-selection and custom authored scope privacy guard",
+  "evidence": [
+    "docs/evidence/youfreely-inspector-property-group-copy-2026-12-30.md"
+  ],
+  "checks": "Editor882/882; native15/15; F018/18; plan22/22; trace396",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

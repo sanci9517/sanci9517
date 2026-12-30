@@ -338,6 +338,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-30 / Inspector gyorshivatkozások (38.7/38.17, EDT-021/044):** kanonikus property ID alapú fiókspecifikus 32 kedvenc + 12 MRU, a meglévő vezérlőhöz ugrás és fókusz kereső/kategória feloldásával, külön CAS mezők, nincs Page Model/publikálás vagy új sémamigráció. A desktop kétfiókos és 390 px touch natív próba, valamint tényleges két külön hitelesített Creator Worker/D1/Chromium PASS. Éles runtime 9dc0fa36, Worker 100%, 5/5 asset byte-exact, Editor 877/877. [Bizonyíték](../evidence/youfreely-inspector-property-shortcuts-2026-12-30.md). Az EDT-021/044 teljes státusza PARTIAL, a D-06 OPEN.
 
+**2026-12-30 / Inspector célzott csoportmásolás (38.7/38.17, EDT-021/024/038/044):** 14 natív design-csoport, saját/örökölt typed értékek a tényleges szerkesztett scope-ból, cél scope-ban explicit, egyedileg vagy atomi multi-select paste, más mezők megmaradnak, owner/site fence és Undo. Célzott desktop/telefon, valós két Creator custom-scope és account-mismatch tesztek PASS. [Bizonyíték](../evidence/youfreely-inspector-property-group-copy-2026-12-30.md). A jelölt és a teljes D-06 elfogadás még OPEN.
+
 ### 38.8 — Elementek és tartalmi komponenskatalógus
 
 Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-változatokkal. Legalább az alábbi elemtípusok képességeit kell megőrizni a megfelelő phase-ben:

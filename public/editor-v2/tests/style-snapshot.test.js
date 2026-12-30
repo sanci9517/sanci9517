@@ -203,3 +203,37 @@ test('multi-element style paste keeps content, geometry and atomic history acros
  assert.throws(()=>executeBatch(state,actions,{label:'Locked bulk appearance',atomic:true}));
  assert.deepEqual(state.document,lockedBefore);
 });
+
+import {captureInspectorPropertyGroup,planInspectorGroupPaste,inspectorGroupCopyOptions} from '../ui/inspector-property-group-copy.js';
+test('typed Inspector group clipboard copies only known valid fields, excludes absent values and incompatible target fields',()=>{
+ const source={fontSize:'32px',fontWeight:'700',backgroundColor:'#123456',textStrokeWidth:'invalid',color:'url(/private)',fontFamily:'not-a-font'};
+ const props=listProperties({nodeType:'heading'});
+ const options=inspectorGroupCopyOptions(listPropertyGroups(),props);
+ assert.ok(options.some(item=>item.id==='typography'));assert.ok(!options.some(item=>item.id==='content'));
+ const snap=captureInspectorPropertyGroup('typography',props,{readValue:p=>source[p.key],normalize:normalizeInspectorValue});
+ assert.deepEqual(snap.entries.map(e=>[e.id,e.value]),[['typography.fontSize','32px'],['typography.fontWeight','700']]);
+ assert.equal(snap.entries.some(e=>e.key==='backgroundColor'),false);
+ const target=planInspectorGroupPaste(snap,listProperties({nodeType:'text'}),{normalize:normalizeInspectorValue});
+ assert.deepEqual(target.patch,{fontSize:'32px',fontWeight:'700'});assert.equal(target.valid,true);assert.deepEqual(target.skipped,[]);
+ const forged={group:'typography',entries:[...snap.entries,{id:'typography.color',key:'backgroundColor',value:'#ffffff'},{id:'typography.fontWeight',key:'fontWeight',value:'invalid'},{id:'__proto__',key:'__proto__',value:'bad'}]};
+ const clean=planInspectorGroupPaste(forged,listProperties({nodeType:'heading'}),{normalize:normalizeInspectorValue});
+ assert.deepEqual(clean.patch,target.patch);assert.equal(clean.skipped.length,3);
+ const incompatible=planInspectorGroupPaste(snap,props,{normalize:normalizeInspectorValue,isRelevant:()=>false});
+ assert.equal(incompatible.valid,false);assert.deepEqual(incompatible.patch,{});assert.equal(incompatible.skipped.length,2);
+});
+test('Inspector group clipboard uses the existing atomic responsive command without changing unrelated page data or scopes',()=>{
+ const state=createEditorState(createDocument()),p=activePage(state);
+ execute(state,{type:'element.add',payload:{type:'heading',parentId:p.rootId,props:{text:'Target'},style:{width:'300px',backgroundColor:'#000000'}}});
+ const id=state.selection.primaryId;
+ execute(state,{type:'responsive.set',payload:{nodeId:id,device:'desktop',patch:{fontSize:'24px',color:'#abcdef'}}});
+ const before=structuredClone(activePage(state).nodes[id]),props=listProperties({nodeType:'heading'});
+ const snap=captureInspectorPropertyGroup('typography',props,{readValue:p=>({fontSize:'31px',fontWeight:'700'})[p.key],normalize:normalizeInspectorValue});
+ const {patch}=planInspectorGroupPaste(snap,props,{normalize:normalizeInspectorValue});
+ execute(state,{type:'responsive.set',payload:{nodeId:id,device:'mobile',patch}});
+ const after=activePage(state).nodes[id];
+ assert.deepEqual(after.props,before.props);assert.deepEqual(after.style,before.style);
+ assert.deepEqual(after.responsive.desktop,before.responsive.desktop);assert.deepEqual(after.responsive.tablet,before.responsive.tablet);
+ assert.deepEqual(after.responsive.mobile,{fontSize:'31px',fontWeight:'700'});
+ execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id],before);
+ execute(state,{type:'history.redo'});assert.deepEqual(activePage(state).nodes[id],after);
+});

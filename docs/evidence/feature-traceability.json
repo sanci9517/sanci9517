@@ -183,7 +183,7 @@
     "public/chatbot-overlay.html": "9f9892ea121433fbe9c844fffd727c49d5a7a2c04b1a66d7561e05ebfd70530d",
     "public/chatbot-overlay.js": "ae3fb8459e93f4c7a84730c40bff985e278380a24357f0b0de4a670fc47ab893",
     "public/editor-v2/action-help.css": "591c1a09dd8602196329d7a2f21d692091174a4b2c2ade2b734e65a7631f8602",
-    "public/editor-v2/app.js": "b72093a03a21154647803686ee6f3e83e8df1114f489493c7df0cb710b853177",
+    "public/editor-v2/app.js": "bdb5040c7e8f6d7b2c46cdfd45dc58616b601fa605516fd60e953c10877c4e6c",
     "public/editor-v2/command-palette.css": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
     "public/editor-v2/component-library.css": "2bcce6a3bbe03b68dd1971abc47482ab15c1daf31ecf6e2d721ad428a582e854",
     "public/editor-v2/core/authored-community-state.js": "cd26ff3a762f4be46750f2900b2945d53d50bb8df5f6343b72c0db7ab03a77eb",
@@ -309,12 +309,12 @@
     "public/editor-v2/design-audit.css": "7ce45bdd239513d72874504553d60ceaf21fe7e3f36d540ea6bdd4044c380cf2",
     "public/editor-v2/diagnostics.js": "1acc11bcd0e3286c5b81527a9b6f71f1eb9b7c356eb4ad0546b53c3578ce2539",
     "public/editor-v2/editor-motion.css": "4b8813f546fd24a4f3aa648ad538fcc651f17ef9d44c62ea3a39297e3912230b",
-    "public/editor-v2/editor-refresh.css": "99d722d188182585a52c0c5863f2b5ae6f2ab86025f1d2b07e989dcac7e60cc0",
+    "public/editor-v2/editor-refresh.css": "2003f556d0d3d60f38d8e02a7318cf95ff314b14e9778206d12b6252afd9f33e",
     "public/editor-v2/editor-templates.css": "7191d59d6b18b6fac2d8f74ed21a5c1c17b8f9a6bf21a20b252d8584c338b034",
     "public/editor-v2/editor.css": "235e60fd31ef1bd10e2ac6d05e5bda566a28d693c12b9054ae658cde326a0a0e",
     "public/editor-v2/element-content.css": "9428c178ad046a81825ba141e16feb5e8eb10465066405aef6481be19c077634",
     "public/editor-v2/form-appearance.css": "69bbe1c9fd647db280ef7ab5ac806314f44b80fa7beabfb8d8c84de4ac039bc5",
-    "public/editor-v2/index.html": "6769bcc88263fad8eb3d0fd738d8222ac8351535ddfa21efb02b0fa28ff67a8a",
+    "public/editor-v2/index.html": "46d7aa0a311c3a377cc57ca95f54c160a417b4aa48fcfa776a2665ca9c586360",
     "public/editor-v2/live-content.css": "47cbde8345c9c783dba915d5734a5db0d158a15437d04f0b00724b40dc233619",
     "public/editor-v2/mobile-workspace.css": "c8ad1333ecd3b135113c22d32cd303a1bbf07d0fe88d5be81dadc7dee092fc96",
     "public/editor-v2/modal-content.css": "85277c5b429a422bbe176483a601bf4069ffc08a1a1e36805790d2537d1996bd",
@@ -346,6 +346,7 @@
     "public/editor-v2/ui/element-content-controls.js": "f6551600f515dbe6d4a54b019ae744ea049a3ddb73c39dc5a0687732bdeacb27",
     "public/editor-v2/ui/form-appearance-inspector.js": "f2a885259be05ba1319ff61d297819a18c071052c39684e791f7ddd0cda535a0",
     "public/editor-v2/ui/forms-inspector.js": "e9bd422fcc8e6ce146c2b88ac2db8e789f8481e690be87829c5b57dbdf70a77e",
+    "public/editor-v2/ui/inspector-property-group-copy.js": "e436a0d57ec43507f9769c518808371be5e72eb8ed647ee46a57c4a58bfc7f2e",
     "public/editor-v2/ui/inspector-shortcuts.js": "b001b1b854cb2198a92fd80af04d01c8488f3b132f092562b08c73ad98def50d",
     "public/editor-v2/ui/legacy-media-inspector.js": "e14e893825b49caf6b49e88e08ba7204df8e56bbe5ac73b340d31fb216afa287",
     "public/editor-v2/ui/media-reference-navigation.js": "1a9980eae228b7410fda4518d7fb0ca31ba2ced40eb777b1beda136b25073ec1",
@@ -850,7 +851,7 @@
     "tests/editor-content-profiles.test.js": "632eddbe8acb71253a763405bb2eed4776d1540f0407f0aafec0f7b73a2f89c9",
     "tests/editor-palette-preferences.test.js": "485de2a37e3ddf40c6660688ce32eeaccdbec4144e9ad584fc009a25450baebc",
     "tests/editor-preferences-route.test.js": "e50ce5812520fddf69762ccc5c1c1a34a519747ff8e6484af5a0100ce2ed9e94",
-    "tests/editor-public-asset-cache-bust.test.js": "aa7d35acda6651ccf33ba45cf29771818f858444e9ad69daf88d7d7796324a9c",
+    "tests/editor-public-asset-cache-bust.test.js": "0e124ff7bdf92828a33c9b2569f053ce02428e0b8886edea14245beca20b7952",
     "tests/editor-workspace-appearance.test.js": "17eb28f4984771d16fd1169c74423b659e1aeca8581196d171ddbb7935b0806f",
     "tests/f0-3-route-integration.test.js": "2804e2caf010b793a1cd58507814135a5ac50374781be442e6f253509e6ce94f",
     "tests/forms-contract.test.js": "4bf6962333bcb61563eaa6798e5e8b37541e69bc8cd3736513f58322caca5053",
@@ -8541,7 +8542,10 @@
         "public/editor-v2/app.js",
         "public/editor-v2/core/inspector-property-preferences.js",
         "public/editor-v2/ui/inspector-shortcuts.js",
-        "src/routes/admin/editor-preferences.ts"
+        "src/routes/admin/editor-preferences.ts",
+        "public/editor-v2/app.js",
+        "public/editor-v2/ui/inspector-property-group-copy.js",
+        "public/editor-v2/editor-refresh.css"
       ],
       "test_candidates": [
         "public/editor-v2/tests/viewport-size.test.js",
@@ -8567,6 +8571,13 @@
         "tests/editor-palette-preferences.test.js",
         "tests/browser/editor-workspace-appearance.test.js",
         "tests/browser/creator-workspace.test.mjs",
+        "tests/editor-public-asset-cache-bust.test.js",
+        "public/editor-v2/tests/style-snapshot.test.js",
+        "tests/editor-multi-validation.test.js",
+        "tests/browser/editor-style-copy.test.js",
+        "tests/browser/creator-workspace.test.mjs",
+        "tests/browser/editor-layer-tree-persistence.test.js",
+        "tests/browser/editor-selection-draft-guard.test.js",
         "tests/editor-public-asset-cache-bust.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
@@ -9211,7 +9222,10 @@
         "public/editor-v2/ui/element-content-controls.js",
         "public/editor-v2/core/inspector-style-contract.js",
         "public/editor-v2/core/design-audit.js",
-        "public/editor-v2/core/canvas-resize-geometry.js"
+        "public/editor-v2/core/canvas-resize-geometry.js",
+        "public/editor-v2/app.js",
+        "public/editor-v2/ui/inspector-property-group-copy.js",
+        "public/editor-v2/editor-refresh.css"
       ],
       "test_candidates": [
         "public/editor-v2/tests/authored-breakpoint-canvas-resolver.test.js",
@@ -9453,7 +9467,8 @@
         "tests/editor-workspace-appearance.test.js",
         "tests/f0-3-route-integration.test.js",
         "tests/browser/creator-container-responsive.test.mjs",
-        "tests/browser/creator-native-interaction-states.test.mjs"
+        "tests/browser/creator-native-interaction-states.test.mjs",
+        "tests/browser/creator-workspace.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -10479,7 +10494,10 @@
         "public/assets/page-renderer.js",
         "public/editor-v2/element-content.css",
         "public/editor-v2/core/richtext-table-clipboard.js",
-        "public/editor-v2/core/table-tsv.js"
+        "public/editor-v2/core/table-tsv.js",
+        "public/editor-v2/app.js",
+        "public/editor-v2/ui/inspector-property-group-copy.js",
+        "public/editor-v2/editor-refresh.css"
       ],
       "test_candidates": [
         "public/editor-v2/tests/clipboard-selection.test.js",
@@ -10499,7 +10517,14 @@
         "tests/browser/editor-structured-content.test.js",
         "tests/editor-d-content-contract.test.js",
         "public/editor-v2/tests/carousel-pills-link-glyph.test.js",
-        "tests/browser/editor-gallery-crop-parity.test.js"
+        "tests/browser/editor-gallery-crop-parity.test.js",
+        "public/editor-v2/tests/style-snapshot.test.js",
+        "tests/editor-multi-validation.test.js",
+        "tests/browser/editor-style-copy.test.js",
+        "tests/browser/creator-workspace.test.mjs",
+        "tests/browser/editor-layer-tree-persistence.test.js",
+        "tests/browser/editor-selection-draft-guard.test.js",
+        "tests/editor-public-asset-cache-bust.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -11030,6 +11055,9 @@
         "src/routes/admin/editor-preferences.ts",
         "public/editor-v2/app.js",
         "public/editor-v2/ui/recent-layer-selection.js",
+        "public/editor-v2/editor-refresh.css",
+        "public/editor-v2/app.js",
+        "public/editor-v2/ui/inspector-property-group-copy.js",
         "public/editor-v2/editor-refresh.css"
       ],
       "test_candidates": [
@@ -11046,6 +11074,13 @@
         "tests/editor-public-asset-cache-bust.test.js",
         "public/editor-v2/tests/selection-breadcrumb.test.js",
         "tests/browser/editor-selection-breadcrumb.test.js",
+        "tests/browser/editor-layer-tree-persistence.test.js",
+        "tests/browser/editor-selection-draft-guard.test.js",
+        "tests/editor-public-asset-cache-bust.test.js",
+        "public/editor-v2/tests/style-snapshot.test.js",
+        "tests/editor-multi-validation.test.js",
+        "tests/browser/editor-style-copy.test.js",
+        "tests/browser/creator-workspace.test.mjs",
         "tests/browser/editor-layer-tree-persistence.test.js",
         "tests/browser/editor-selection-draft-guard.test.js",
         "tests/editor-public-asset-cache-bust.test.js"

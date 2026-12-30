@@ -27,6 +27,8 @@ test('copy appearance between text elements preserves content and geometry throu
     }
     if(url.pathname==='/api/public/pages')return json(published?{ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}}:{ok:false});
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'style-copy-user'}}});
+    if(url.pathname==='/api/admin/editor/preferences')return json({ok:true,data:{ownerUserId:'style-copy-user',paletteFavoriteTypes:[],revisions:{}}});
     if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
     if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
     const asset=url.pathname==='/p/test'?'/visual-page.html':url.pathname;
@@ -103,6 +105,14 @@ test('copy appearance between text elements preserves content and geometry throu
   await invalidColor.fill('not-a-color');await invalidColor.press('Tab');
   assert.match(await tab.locator('.typed-inspector-field[data-property-id="background.color"] .property-validation').textContent(),/HEX/i);
   assert.equal(await tab.locator(`.node[data-node-id="${sourceId}"]`).evaluate(el=>getComputedStyle(el).backgroundColor),originalCanvasColor,'invalid color must not reach the model or canvas');
+  const safeGroup=tab.locator('#inspectorGroupCopy');await safeGroup.locator('summary').click();
+  await safeGroup.locator('#inspectorGroupCopySelect').selectOption('background');
+  assert.match(await tab.locator('.typed-inspector-field[data-property-id="background.color"] .property-validation').textContent(),/HEX/i,'switching clipboard group must preserve pending invalid Inspector input');
+  assert.equal(await invalidColor.inputValue(),'not-a-color');
+  await safeGroup.locator('#inspectorGroupCopyButton').click();
+  assert.match(await safeGroup.locator('#inspectorGroupCopyReceipt').textContent(),/Nincs másolt csoport/,'copy cannot bypass the pending invalid field');
+  await safeGroup.locator('summary').click();
+
   await editColor('background.color','#19375b');
 
   await tab.locator('.canvas-device-btn[data-device="mobile"]').click();
@@ -119,6 +129,48 @@ test('copy appearance between text elements preserves content and geometry throu
   assert.equal(await tab.locator(`.node[data-node-id="${sourceId}"]`).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(25, 55, 91)');
   assert.equal(await tab.locator('.typed-inspector-field[data-property-id="background.color"] .responsive-origin').textContent(),'Örökölt · Asztali','responsive origin must identify the inherited desktop source after reset');
   await editColor('background.color','#284e72');
+  // The new clipboard applies only the chosen group to the explicitly selected
+  // authored target scope, without importing unrelated background or geometry.
+  const groupClip=tab.locator('#inspectorGroupCopy');
+  await groupClip.locator('summary').click();
+  await groupClip.locator('#inspectorGroupCopySelect').selectOption('typography');
+  await groupClip.locator('#inspectorGroupCopyButton').click();
+  assert.match(await groupClip.locator('#inspectorGroupCopyReceipt').textContent(),/Tipográfia.*Mobil/);
+  await tab.locator(`.node[data-node-id="${targetId}"]`).click();
+  const actual=(id,property)=>tab.locator(`.node[data-node-id="${id}"]`).evaluate((el,key)=>getComputedStyle(el)[key],property);
+  const targetBg=await actual(targetId,'backgroundColor'),targetWidth=await actual(targetId,'width'),targetBefore=await actual(targetId,'fontSize');
+  assert.equal(await groupClip.locator('#inspectorGroupPasteButton').isEnabled(),true);
+  await groupClip.locator('#inspectorGroupPasteButton').click();
+  assert.equal(await actual(targetId,'fontSize'),'22px');
+  assert.equal(await actual(targetId,'fontWeight'),'700');
+  assert.equal(await actual(targetId,'backgroundColor'),targetBg);
+  assert.equal(await actual(targetId,'width'),targetWidth);
+  await tab.locator('#undo').click();
+  assert.equal(await actual(targetId,'fontSize'),targetBefore);
+  await tab.locator('#redo').click();
+  assert.equal(await actual(targetId,'fontSize'),'22px');
+  await tab.locator('#undo').click();
+  await tab.locator('.canvas-device-btn[data-device="desktop"]').click();
+  const desktopBefore=await actual(targetId,'fontSize');
+  assert.match(await groupClip.locator('#inspectorGroupCopyReceipt').textContent(),/cél: Asztali/);
+  await groupClip.locator('#inspectorGroupPasteButton').click();
+  assert.equal(await actual(targetId,'fontSize'),'22px');
+  await tab.locator('#undo').click();
+  assert.equal(await actual(targetId,'fontSize'),desktopBefore);
+  const sourceDesktopBefore=await actual(sourceId,'fontSize');
+  await tab.locator(`.node[data-node-id="${sourceId}"]`).click();
+  await tab.locator(`.node[data-node-id="${targetId}"]`).click({modifiers:['Control']});
+  const groupBatch=tab.locator('#inspectorGroupPasteMultiple');
+  assert.equal(await groupBatch.isEnabled(),true);
+  await groupBatch.click();
+  assert.equal(await actual(sourceId,'fontSize'),'22px');assert.equal(await actual(targetId,'fontSize'),'22px');
+  await tab.locator('#undo').click();
+  assert.equal(await actual(sourceId,'fontSize'),sourceDesktopBefore);assert.equal(await actual(targetId,'fontSize'),desktopBefore);
+  assert.equal(posts.length,0,'clipboard only changes draft until explicit Save');
+  await tab.locator('.canvas-device-btn[data-device="mobile"]').click();
+  await tab.locator('.rail-btn[data-tab="layers"]').click();
+  await tab.locator(`#layersTree .layer-row[data-node-id="${sourceId}"]`).click({modifiers:[]});
+  assert.equal(await tab.locator('.multi-inspector').count(),0,'layer navigation restores a single selection after batch Undo');
   await tab.getByRole('button',{name:'Megjelenés másolása'}).click();
   assert.match(await tab.locator('#saveStatus').textContent(),/Megjelenés másolva/);
   await tab.locator(`.node[data-node-id="${targetId}"]`).click();
@@ -151,6 +203,12 @@ test('copy appearance between text elements preserves content and geometry throu
   await tab.setViewportSize({width:390,height:844});
   const actionBounds=await tab.locator('.style-copy-actions button').evaluateAll(buttons=>buttons.map(button=>{const rect=button.getBoundingClientRect();return {left:rect.left,right:rect.right,width:rect.width,height:rect.height}}));
   assert.equal(actionBounds.length,2);
+  const groupDetails=tab.locator('#inspectorGroupCopy');
+  if(!await groupDetails.evaluate(el=>el.open))await groupDetails.locator('summary').click();
+  for(const control of ['#inspectorGroupCopySelect','#inspectorGroupCopyButton','#inspectorGroupPasteButton']){
+   const box=await tab.locator(control).boundingBox();assert.ok(box.height>=44&&box.x>=0&&box.x+box.width<=391,control+' touch target remains within Inspector');
+  }
+
   assert.ok(actionBounds.every(rect=>rect.width>=40&&rect.height>=44&&rect.left>=0&&rect.right<=390),'style actions must remain readable and tappable in the mobile Inspector');
   await tab.setViewportSize({width:1366,height:900});
   await tab.locator('#save').click();

@@ -27,8 +27,9 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,crossPageSocialReference=false,omitFirstAnchor=false,stalePageCatalog=false,pageInventoryFailurePageId=null,verifiedRouteOrigins=[],siteNavigationReferences=false,creatorWorkspace=false,navigationFailurePlacement=null,navigationMissingPublishedPlacement=null}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,crossPageSocialReference=false,omitFirstAnchor=false,stalePageCatalog=false,pageInventoryFailurePageId=null,verifiedRouteOrigins=[],siteNavigationReferences=false,creatorWorkspace=false,navigationFailurePlacement=null,navigationMissingPublishedPlacement=null,firstGroupStyle=null}={}){
   const first=treePage('page_first','Első oldal',{deep});
+  if(firstGroupStyle)first.section.style={...first.section.style,...firstGroupStyle};
   const second=treePage('page_second','Második oldal',{deep:secondDeep});
   if(creatorWorkspace){first.page.slug='kezdolap';second.page.slug='naplo'}
   if(crossPageReference||crossPageSocialReference){first.page.slug=creatorWorkspace?'kezdolap':'first-page';if(!omitFirstAnchor)first.section.accessibility={...(first.section.accessibility||{}),id:'usage-anchor'};}
@@ -733,4 +734,32 @@ test('maximum valid layer tree mounts a bounded row window and preserves selecti
   assert.ok(await root.locator('.layer-row').count()<=56,'restoring selection does not mount the full page');
   assert.deepEqual(fixture.saveWrites,[],'virtual navigation and search do not save or publish');
   assert.deepEqual(errors,[]);
+});
+
+test('Inspector group clipboard clears on a matching-session account change with colliding node IDs',async t=>{
+ const fixture=startServer({deep:1,firstGroupStyle:{width:'321px',height:'80px'}});
+ await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+ const {page,errors}=await openPage(t,fixture,fixture.first.page.id,'user-a');
+ const row=page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`);
+ await row.click();
+ if(!await page.locator('#inspectorTabDesign').isVisible())await page.locator('#openInspector').click();
+ await page.locator('#inspectorTabDesign').click();
+ const group=page.locator('#inspectorGroupCopy');await group.locator('summary').click();
+ await group.locator('#inspectorGroupCopySelect').selectOption('size');
+ await group.locator('#inspectorGroupCopyButton').click();
+ assert.match(await group.locator('#inspectorGroupCopyReceipt').textContent(),/Méret.*2 mező/);
+ await page.context().addCookies([{name:'test_user',value:'user-b',url:`http://127.0.0.1:${fixture.server.address().port}`}]);
+ await row.locator('.layer-caret').click();
+ await page.waitForFunction(()=>document.querySelector('#revisionConflictTitle')?.textContent?.includes('Fiók megváltozott'));
+ assert.equal(await page.locator('#inspectorGroupCopy').count(),0,'prior account clipboard UI is removed immediately');
+ assert.equal(await page.locator('#save').isDisabled(),true);
+ assert.deepEqual(fixture.saveWrites,[]);
+ const second=await openPage(t,fixture,fixture.first.page.id,'user-b');
+ await second.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
+ if(!await second.page.locator('#inspectorTabDesign').isVisible())await second.page.locator('#openInspector').click();
+ await second.page.locator('#inspectorTabDesign').click();
+ const secondGroup=second.page.locator('#inspectorGroupCopy');await secondGroup.locator('summary').click();
+ assert.match(await secondGroup.locator('#inspectorGroupCopyReceipt').textContent(),/Nincs másolt csoport/);
+ assert.equal(await secondGroup.locator('#inspectorGroupPasteButton').isDisabled(),true);
+ assert.deepEqual(errors,[]);assert.deepEqual(second.errors,[]);
 });
