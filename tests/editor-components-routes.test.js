@@ -1260,3 +1260,25 @@ test('portable family blueprint own empty import is one CAS and cannot copy fore
  const second=editComponentFamilyRegistry(copy,{type:'import-blueprint',name:'Second B',blueprint:bp},{makeId:make}).registry;binding.beforeBatch=()=>db.prepare("DELETE FROM site_memberships WHERE site_id='site-b' AND user_id='bob'").run();await rejects(await bsave(second.families,1),403,'SITE_ACCESS_DENIED');
  const a=JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-a'").get().value_json),b=JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-b'").get().value_json);assert.deepEqual(a.editorComponentFamilies,source);assert.deepEqual(b.editorComponentFamilies,copy);assert.equal(b.editorComponentFamilySlots,undefined);assert.deepEqual(db.prepare('SELECT id,component_json,revision FROM editor_components ORDER BY id').all(),beforeComponents);assert.equal(db.prepare('SELECT count(*) n FROM editor_component_revisions').get().n,beforeHistory);
 });
+
+test('background-color slots verify explicit canonical HEX values and fixed scope SQL paths',async t=>{
+ const {db,request}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const uid=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const bgSnap=(name,sizes)=>{const s=snapshot('site-a',{name,type:'link',props:{text:name,href:'/p/test',target:'_self'}});for(const [scope,backgroundColor] of Object.entries(sizes))rootNode(s).responsive[scope]={...rootNode(s).responsive[scope],backgroundColor};return s};
+ const first=await data(await request({body:{action:'create',snapshot:bgSnap('Small',{desktop:'#112233',tablet:'#223344',mobile:'#334455'})}}));
+ const second=await data(await request({body:{action:'create',snapshot:bgSnap('Large',{desktop:'#556677',tablet:'#112233',mobile:'#778899'})}}));
+ const bad=await data(await request({body:{action:'create',snapshot:bgSnap('Transparent',{desktop:'transparent'})}}));
+ const axis={id:uid(2),label:'Size',values:[{id:uid(3),label:'S'},{id:uid(4),label:'L'},{id:uid(5),label:'XL'}]};
+ const family={id:uid(1),name:'Background CTA',axes:[axis],members:[first,second,bad].map((e,i)=>({componentId:e.id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]}))};
+ assert.equal((await request({body:{action:'family-registry-save',families:[family],expectedRevision:0}})).status,200);
+ const bind=(e,scope)=>({componentId:e.id,masterRevision:e.revision,nodeId:e.snapshot.clipboard.rootIds[0],nodeType:'link',field:scope+'-background-color'});
+ const slots=['desktop','tablet','mobile'].map((scope,i)=>({id:uid(6+i),name:scope+' background',kind:scope+'-background-color',bindings:[bind(first,scope),bind(second,scope)]}));
+ const save=(chosen,rev=0)=>request({body:{action:'family-slots-save',families:[{familyId:family.id,slots:chosen}],expectedRevision:rev,expectedFamilyRevision:1}});
+ await rejects(await save([{...slots[0],bindings:[bind(bad,'desktop')]}]),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await save([{...slots[1],bindings:[bind(bad,'tablet')]}]),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await save([{...slots[0],bindings:[bind(first,'tablet')]}]),400,'INVALID_COMPONENT_FAMILY_SLOTS');
+ assert.equal((await save(slots)).status,200);
+ const q={id:second.id,checkpoint:1,familyId:family.id,familyRevision:1,familySourceId:first.id,familySourceRevision:1,familyTargetRevision:1,familySlotRevision:1,familyPinnedRevision:1};
+ const point=await data(await request({query:q}));assert.deepEqual(point.familySlotSelection.pairs.map(p=>[p.kind,p.source.field,p.target.field]),['desktop','tablet','mobile'].map(scope=>Array(3).fill(scope+'-background-color')));
+ await rejects(await request({siteId:'site-a',user:'bob',query:q}),403,'SITE_ACCESS_DENIED');
+});

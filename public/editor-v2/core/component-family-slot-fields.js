@@ -3,7 +3,8 @@
 const FAMILY_SLOT_SCOPES=['desktop','tablet','mobile'];
 const FAMILY_STYLE_SLOT_DEFINITIONS=Object.freeze(FAMILY_SLOT_SCOPES.flatMap(scope=>[
  Object.freeze({kind:scope+'-text-color',field:scope+'-color',scope,key:'color',propertyId:'typography.color'}),
- Object.freeze({kind:scope+'-font-size',field:scope+'-font-size',scope,key:'fontSize',propertyId:'typography.fontSize'})
+ Object.freeze({kind:scope+'-font-size',field:scope+'-font-size',scope,key:'fontSize',propertyId:'typography.fontSize'}),
+ Object.freeze({kind:scope+'-background-color',field:scope+'-background-color',scope,key:'backgroundColor',propertyId:'background.color'})
 ]));
 export const FAMILY_SLOT_KINDS=Object.freeze(['plain-text','link-url',...FAMILY_STYLE_SLOT_DEFINITIONS.map(entry=>entry.kind)]);
 export function componentFamilyStyleDescriptor(kind){return FAMILY_STYLE_SLOT_DEFINITIONS.find(entry=>entry.kind===kind)||null}
@@ -25,7 +26,7 @@ export function isSafeComponentFamilyHref(value){
 }
 export const isSafeComponentFamilyDesktopColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/u.test(value);
 export const isSafeComponentFamilyFontSize=value=>typeof value==='string'&&/^[1-9][0-9]{0,2}px$/u.test(value)&&Number.parseInt(value,10)<=512;
-export function isSafeComponentFamilyStyleValue(kind,value){const d=componentFamilyStyleDescriptor(kind);return d?.key==='color'?isSafeComponentFamilyDesktopColor(value):d?.key==='fontSize'?isSafeComponentFamilyFontSize(value):false}
+export function isSafeComponentFamilyStyleValue(kind,value){const d=componentFamilyStyleDescriptor(kind);return (d?.key==='color'||d?.key==='backgroundColor')?isSafeComponentFamilyDesktopColor(value):d?.key==='fontSize'?isSafeComponentFamilyFontSize(value):false}
 export function isComponentFamilySlotNode(kind,node){
  const field=componentFamilySlotField(kind,node?.type),props=node?.props;
  if(!field||node?.metadata?.contentVersion!==1||node.locked)return false;

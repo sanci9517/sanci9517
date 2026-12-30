@@ -108,7 +108,19 @@ export async function saveComponentFamilySlots(env:Env,siteId:string,userId:stri
    OR (json_extract(ref.value,'$.kind')='mobile-font-size' AND json_extract(ref.value,'$.field')='mobile-font-size'
     AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
     AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.fontSize')='text'
-    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.fontSize')=json_extract(ref.value,'$.styleValue')))))`;
+    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.fontSize')=json_extract(ref.value,'$.styleValue'))
+   OR (json_extract(ref.value,'$.kind')='desktop-background-color' AND json_extract(ref.value,'$.field')='desktop-background-color'
+    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
+    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.desktop.backgroundColor')='text'
+    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.desktop.backgroundColor')=json_extract(ref.value,'$.styleValue'))
+   OR (json_extract(ref.value,'$.kind')='tablet-background-color' AND json_extract(ref.value,'$.field')='tablet-background-color'
+    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
+    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.tablet.backgroundColor')='text'
+    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.tablet.backgroundColor')=json_extract(ref.value,'$.styleValue'))
+   OR (json_extract(ref.value,'$.kind')='mobile-background-color' AND json_extract(ref.value,'$.field')='mobile-background-color'
+    AND json_extract(ref.value,'$.nodeType') IN ('heading','text','button','link')
+    AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.backgroundColor')='text'
+    AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.responsive.mobile.backgroundColor')=json_extract(ref.value,'$.styleValue')))))`;
  const mutation=env.DB.prepare(`UPDATE site_scoped_settings SET value_json=json_set(value_json,'${SLOTS}',json(?)),updated_at=CURRENT_TIMESTAMP
   WHERE site_id=? AND key='site' AND json_extract(value_json,'${FAMILY}') IS ? AND json_extract(value_json,'${SLOTS}') IS ?
   AND (json_type(value_json,'${SLOTS}') IS NULL OR json_type(value_json,'${SLOTS}')='object')

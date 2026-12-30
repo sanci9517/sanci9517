@@ -1,11 +1,11 @@
-export const FAMILY_SLOT_KINDS:readonly ('plain-text'|'link-url'|'desktop-text-color'|'tablet-text-color'|'mobile-text-color'|'desktop-font-size'|'tablet-font-size'|'mobile-font-size')[];
-export function componentFamilySlotField(kind:unknown,nodeType:unknown):'text'|'href'|'desktop-color'|'tablet-color'|'mobile-color'|'desktop-font-size'|'tablet-font-size'|'mobile-font-size'|null;
+export const FAMILY_SLOT_KINDS:readonly ('plain-text'|'link-url'|'desktop-text-color'|'tablet-text-color'|'mobile-text-color'|'desktop-font-size'|'tablet-font-size'|'mobile-font-size'|'desktop-background-color'|'tablet-background-color'|'mobile-background-color')[];
+export function componentFamilySlotField(kind:unknown,nodeType:unknown):'text'|'href'|'desktop-color'|'tablet-color'|'mobile-color'|'desktop-font-size'|'tablet-font-size'|'mobile-font-size'|'desktop-background-color'|'tablet-background-color'|'mobile-background-color'|null;
 export function isSafeComponentFamilyHref(value:unknown):value is string;
 export function isComponentFamilySlotNode(kind:unknown,node:unknown):boolean;
 export function isSafeComponentFamilyDesktopColor(value:unknown):value is string;
 export function componentFamilyColorScope(kind:unknown):'desktop'|'tablet'|'mobile'|null;
 export function componentFamilyColorFieldScope(field:unknown):'desktop'|'tablet'|'mobile'|null;
-export type FamilySlotStyleDescriptor=Readonly<{kind:string;field:string;scope:'desktop'|'tablet'|'mobile';key:'color'|'fontSize';propertyId:'typography.color'|'typography.fontSize'}>;
+export type FamilySlotStyleDescriptor=Readonly<{kind:string;field:string;scope:'desktop'|'tablet'|'mobile';key:'color'|'fontSize'|'backgroundColor';propertyId:'typography.color'|'typography.fontSize'|'background.color'}>;
 export function componentFamilyStyleDescriptor(kind:unknown):FamilySlotStyleDescriptor|null;
 export function componentFamilyStyleFieldDescriptor(field:unknown):FamilySlotStyleDescriptor|null;
 export function isKnownComponentFamilySlotField(field:unknown):boolean;

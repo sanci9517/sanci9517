@@ -201,6 +201,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-30 — C3I kombináció-lefedettség és célzott hozzárendelés ÉLES / TECH VERIFIED:** exact aktív/üres/nem elérhető tuple, véges512/16 oldal, axis szűrő, explicit tuple→master→CAS, megőrzött mentetlen választás, no implicit writes. Editor932/932, native280px 1/1 PASS, route51+1 skip, TS/migration/dryrun PASS; actual két Creator 1/1 PASS220.71s, matrix0/2→2/2 explicit own CAS, full component-library browser10/10; plan22/trace396 PASS. Közös runtime `55fe4a65`, live readback és exact CI6/6 PASS; owner acceptance OPEN. [Admission](../evidence/youfreely-component-family-admission-plan-2026-12-30.md). OPEN.
 
+**2026-12-30 — C3J három explicit háttérszín-hely HELYI JELÖLT:** desktop/tablet/mobile HEX exact `background.color` authored scope, fixed SQL paths, cumulative marker, no arbitrary style; teljes Editor933/933, route52 PASS +1 fixture skip, TS/migration/dryrun PASS; actual két Creator új háttérszín 1/1 PASS235.36s, régi font-size 1/1 PASS225.15s, native library10/10, plan22/trace396 PASS. Kiadás még nyitott. [Admission](../evidence/youfreely-component-family-admission-plan-2026-12-30.md). OPEN.
+
 
 ### 38.3 — Canvas és szerkesztési interakciók
 
