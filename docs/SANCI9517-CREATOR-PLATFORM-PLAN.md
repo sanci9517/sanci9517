@@ -4,15 +4,15 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**2026-12-29 D-06:** PRE06/WOFF2, PRE09, W15, A11Y03/04; tenant QA; cleanup OPEN. [PRE06](evidence/editor-d06-woff2-implicit-root-2026-12-29.md), [PRE09](evidence/editor-d06-pre09-initial-document-2026-12-29.md), [QA](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md).
+**2026-12-29 D-06:** PRE06/WOFF2, PRE09, W15, A11Y03/04; tenant QA/cleanup OPEN. [PRE06](evidence/editor-d06-woff2-implicit-root-2026-12-29.md); [PRE09](evidence/editor-d06-pre09-initial-document-2026-12-29.md); [QA](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md).
 
-**2026-12-29 EDT-040:** saját mozgásminta másolása; unit 40/40 + Chromium 1/1 + cache 31/31. [Bizonyíték](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
+**2026-12-29 EDT-040:** mozgásminta másolás; unit 40/40, Chromium 1/1, cache 31/31. [Evidence](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
 
-**2026-12-29 EDT-042:** `5597846` retry; vector budget 4/4 Chromium+Firefox; Worker `0c25f1ed` 100%. No runtime/deploy/manual acceptance; D-06 OPEN. [Retry](evidence/editor-d06-vector-renderer-retry-2026-12-29.md); [budget](evidence/editor-d06-vector-renderer-budget-2026-12-29.md).
+**2026-12-29 EDT-042:** retry; vector budget 4/4 Chromium+Firefox; Worker `0c25f1ed` 100%. Manual acceptance OPEN. [Retry](evidence/editor-d06-vector-renderer-retry-2026-12-29.md); [budget](evidence/editor-d06-vector-renderer-budget-2026-12-29.md).
 
-**2026-12-30 — breakpoint UI:** stale-scope guard; local Chromium 2/2; runtime PASS; test-only follow-up CI pending. [Evidence](evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md). D-06 OPEN.
+**2026-12-30 D-06:** breakpoint guard PASS; EDT-041 owner-bound create race browser/route PASS; CI/release pending. [EDT-041](evidence/editor-d06-edt041-create-owner-fence-2026-12-30.md); [breakpoint](evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md). OPEN.
 
-**2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
+**2026-12-26 — Revisions:** browser 1/1, CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md).
 
 **2026-12-26 — Rive:** exact CI/deploy PASS; kézi próba halasztva. [Evidence](evidence/editor-d06-rive-runtime-2026-12-26.md). D-06 OPEN.
 **2026-12-27 — 38.9 X-ray vászonhatár:** belső overflow és vászonkeret-kilógás külön jelölése, teljes Editor 864/864; Worker source smoke és élő bájtegyezés PASS. [Evidence](evidence/editor-d06-canvas-boundary-diagnostics-2026-12-27.md). EDT-025, D-06 és Visual Editor OPEN.

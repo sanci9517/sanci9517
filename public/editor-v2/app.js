@@ -5566,7 +5566,7 @@ function initializePageStartDialog(){
         document=instantiateSavedPageTemplate(detail.data,{title:cleanTitle,slug:cleanSlug,siteId:scope.siteId});
       }else document=instantiateEditorTemplate(pageStartTemplate,{title:cleanTitle,slug:cleanSlug,bindPublicRoute:$('#newPageBindRoute').checked,...pageStartScope()});
       const id=document.activePageId;
-      const result=await api('/api/admin/pages',{method:'POST',body:JSON.stringify({id,title:cleanTitle,slug:cleanSlug,description:document.pages[id].metadata.description||'',isPublished:false,document,expectedListLifecycleToken:pageListLifecycleToken})});
+      const result=await api('/api/admin/pages',{method:'POST',body:JSON.stringify({id,title:cleanTitle,slug:cleanSlug,description:document.pages[id].metadata.description||'',isPublished:false,document,expectedOwnerUserId:creationOwnerUserId,expectedListLifecycleToken:pageListLifecycleToken})});
       if(result?.data?.id!==id||result?.data?.isPublished===true)throw new Error('A szerver nem igazolta vissza az új piszkozatot. Ellenőrizd az oldallistát, mielőtt újra próbálkozol.');
       // The write preflight protects the request from an already-stale tab. A
       // shared browser can still switch accounts while the server is handling
@@ -5582,7 +5582,7 @@ function initializePageStartDialog(){
       createdId=id;void recordRecentTemplate(pageStartTemplate);dialog.close();setStatus('Új oldal piszkozatként létrehozva');await loadPages();
       if(!await loadPage(id))throw new Error('Az új piszkozat létrejött, de az aktuális Editor nem váltott át rá. Ellenőrizd az oldallistát, mielőtt újra próbálkozol.');
       setStatus('Új piszkozat megnyitva — mentés és publikálás külön történik.');
-    }catch(e){if(e?.code==='EDITOR_ACCOUNT_CHANGED')return;if(createdId){setStatus('A piszkozat létrejött, de nem sikerült automatikusan megnyitni. Frissítsd az oldallistát.');try{await loadPages()}catch{}}else{const code=e?.code;if(code==='PAGE_LIMIT_REACHED'&&creatorScope){creatorPageCapacityLimit=10;try{await loadPages()}catch{}}error.textContent=code==='PAGE_LIMIT_REACHED'?(e.message+' Frissítsd az oldallistát.'):e instanceof Error?e.message:String(e);error.hidden=false;$('#newPageTemplateStatus').textContent='A létrehozás nem sikerült. A kiválasztott sablon és az űrlap adatai megmaradtak.';}}
+    }catch(e){if(e?.code==='EDITOR_ACCOUNT_CHANGED'){if(state===creationEditor&&!creationEditor.persistence?.accountChanged)handleEditorAccountChanged(e.message||'A fiók a piszkozat létrehozása közben megváltozott. A korábbi munkaterületet újratöltésig elrejtjük.');return}if(createdId){setStatus('A piszkozat létrejött, de nem sikerült automatikusan megnyitni. Frissítsd az oldallistát.');try{await loadPages()}catch{}}else{const code=e?.code;if(code==='PAGE_LIMIT_REACHED'&&creatorScope){creatorPageCapacityLimit=10;try{await loadPages()}catch{}}error.textContent=code==='PAGE_LIMIT_REACHED'?(e.message+' Frissítsd az oldallistát.'):e instanceof Error?e.message:String(e);error.hidden=false;$('#newPageTemplateStatus').textContent='A létrehozás nem sikerült. A kiválasztott sablon és az űrlap adatai megmaradtak.';}}
     finally{pageCreateBusy=false;title.disabled=false;slug.disabled=false;cards.removeAttribute('aria-busy');syncPageStartFilter()}
   });
 }

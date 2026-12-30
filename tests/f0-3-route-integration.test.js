@@ -985,7 +985,7 @@ test('concurrent form archival at the publication transaction boundary blocks in
  assert.equal((await publish()).status,200);
 });
 
-test('loaded account binding rejects an authenticated account switch without saving or publishing another account draft',async t=>{
+test('loaded account binding rejects an authenticated account switch without saving, publishing, or creating another account page',async t=>{
  const f=await fixture(t);
  f.db.prepare('INSERT INTO users VALUES (?,?,?,?,1)').run('other-editor','other@example.test','Other editor','editor');
  f.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(await hashSessionToken('other-editor'),'other-editor','2999-01-01');
@@ -994,6 +994,8 @@ test('loaded account binding rejects an authenticated account switch without sav
   const response=await f.edit(body,method,'other-editor');assert.equal(response.status,409);
   assert.equal((await response.json()).error.code,'EDITOR_ACCOUNT_CHANGED');assert.deepEqual(f.state(),baseline);
  }
+ const create=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=other-editor'},body:JSON.stringify({id:'page-from-previous-account',title:'Previous account template',slug:'previous-account-template',document,expectedOwnerUserId:'editor',isPublished:false})}),f.env);
+ assert.equal(create.status,409);assert.equal((await create.json()).error.code,'EDITOR_ACCOUNT_CHANGED');assert.deepEqual(f.state(),baseline,'a stale template-start request cannot create a page after the account changes');
  const save=await f.edit({pageId:'p',expectedVersion:1,expectedOwnerUserId:'editor',document,publish:false});
  assert.equal(save.status,200);assert.equal((await save.json()).data.ownerUserId,'editor');
 });

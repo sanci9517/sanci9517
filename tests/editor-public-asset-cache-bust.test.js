@@ -262,7 +262,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261226-rive-v1'),'Editor entrypoint requests the current report-fix bundle');
+ assert.ok(html.includes('app.js?v=20261226-rive-v1&canvas-marquee=edt006-v1'),'Editor entrypoint keeps the existing bundle identity');assert.ok(html.includes('create-account-fence=v2'),'owner-bound page creation ships under a fresh Editor cache identity');
  assert.ok(html.includes('ui/inspector-groups.js?v=20261215-editor-page-seo-v1'),'SEO Inspector first-open behavior bypasses the stale cached group module');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  assert.ok(html.includes('element-content.css?v=20261226-rive-v1'));assert.ok(html.includes('component-library.css?v=20261222-res013-font-registry-v2'));
@@ -376,7 +376,7 @@ test('canonical route and site shell use the same release keys in both entrypoin
  const v='20261205-route-shell-v1';
  for(const source of [files[1],files[2],files[3],files[4],files[6]])assert.ok(source.includes('sanci-brand-routes.js?v='+v));
  for(const source of [files[1],files[2],files[6]])assert.ok(source.includes('sanci-site-shell.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1'));
- assert.ok(files[0].includes('editor-templates.css?v=20261220-edt011-reference-usage-v1'));assert.ok(files[0].includes('app.js?v=20261226-rive-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
+ assert.ok(files[0].includes('editor-templates.css?v=20261220-edt011-reference-usage-v1'));assert.ok(files[0].includes('create-account-fence=v2'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
 });
 
 test('visual fidelity assets and static site shell have consistent cache keys',async()=>{

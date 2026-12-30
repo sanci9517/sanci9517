@@ -97,6 +97,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
       const body = JSON.parse(raw); pageCreates.push(body);
       if ([...pages.values()].some(page => page.slug === body.slug)) return json({ ok: false, error: { code: 'SLUG_EXISTS', message: 'Slug already exists' } }, 409);
       if(blockNextPageCreate){blockNextPageCreate=false;await new Promise(resolve=>{releasePageCreate=resolve;onPageCreateCaptured?.()});}
+      if(body.expectedOwnerUserId!==sessionUserId)return json({ok:false,error:{code:'EDITOR_ACCOUNT_CHANGED',message:'A fiók a kérés közben megváltozott. Nem történt oldalírás.'}},409);
       assert.doesNotThrow(() => assertValidEditorDocument(body.document));
       const page = body.document.pages[body.id];
       documents.set(body.id, structuredClone(body.document));
@@ -252,6 +253,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.deepEqual(editorPreferences.recentTemplateIds,['factory:creator-schedule']);
   assert.equal(pageCreates.length, 2, 'one rejected attempt and one explicit retry are issued');
   const body = pageCreates[1], page = body.document.pages[body.id], nodes = Object.values(page.nodes), nodeIds = nodes.map(node => node.id);
+  assert.equal(body.expectedOwnerUserId,'alice','new drafts are conditionally created for the account that opened the Editor');
   assert.equal(body.slug, 'creator-menetrend');
   assert.equal(body.document.activePageId, body.id);
   assert.equal(new Set(nodeIds).size, nodeIds.length);
@@ -493,9 +495,9 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(pageCreates.length,5,'the owner can create a new draft above the Creator cap');
   assert.equal(pageCreates[4].isPublished,false);
   assert.equal(JSON.stringify(publishedDocuments.get(originalId)),originalPublishedBytes);
-  // A second tab can switch the shared browser account after the scoped create
-  // request is accepted but before its response is delivered. The former
-  // tenant's new draft must never be opened by the newly authenticated Editor.
+  // A second tab can switch the shared browser account while the create
+  // request is in flight. The former tenant's template content must not be
+  // written into the newly authenticated account's page list.
   await editor.locator('#newPage').click();
   await editor.locator('#newPageName').fill('Fiókváltás közben létrehozott piszkozat');
   await editor.locator('#newPageSlug').fill('fiokvaltas-kozben-letrehozott-piszkozat');
@@ -504,10 +506,11 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   await editor.locator('#createNewPage').click();
   await switchedCreateCaptured;
   const switchedPageId=pageCreates.at(-1).id;
+  assert.equal(pageCreates.at(-1).expectedOwnerUserId,'alice');
   sessionUserId='bob';releasePageCreate?.();
   await editor.waitForFunction(()=>document.querySelector('#revisionConflictTitle')?.textContent==='Fiók megváltozott');
   assert.equal(pageCreates.length,6);
-  assert.ok(pages.has(switchedPageId),'the original request may already have created its draft for its original tenant');
+  assert.equal(pages.has(switchedPageId),false,'the server rejects an in-flight create after its authenticated owner changes');
   assert.equal(editorPageReads.includes(switchedPageId),false,'the response from the former account is not opened after a session change');
   assert.equal(await editor.locator('.editor-app').evaluate(element=>element.classList.contains('account-context-changed')),true);
   assert.equal(JSON.stringify(publishedDocuments.get(originalId)),originalPublishedBytes,'the account-change fence does not publish or alter the existing live page');
