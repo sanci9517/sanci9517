@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230064904-7efc1cf2",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T06:49:04.803Z",
+  "finished_at": "2026-12-30T06:55:04.966Z",
+  "wall_seconds": 360,
+  "paused_seconds": 0,
+  "measured_seconds": 360,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Completed EDT-041 exact-SHA evidence after Twitch CI passed; reconciled two parallel docs commits and updated canonical summary.",
+  "evidence": [
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md; docs/evidence/editor-d06-edt041-create-owner-fence-2026-12-30.md; runtime=29346da46b068c0f028d1d476c07a54d894432b6"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "1a888b64035f1f7a293a3f2cfda522407fe90848",
+  "finished_revision": "4e945e041a253ac91ecbe5260108f6363f6be391",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

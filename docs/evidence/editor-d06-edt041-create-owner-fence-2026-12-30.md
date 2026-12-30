@@ -1,6 +1,6 @@
 # EDT-041 account-bound page creation: in-flight tenant switch (2026-12-30)
 
-**Status: local regression and runtime release PASS; 5/6 exact-SHA workflows PASS with Twitch Integration still in progress. D-06 / 77.44.7.D remain OPEN / NOT CERTIFIED.** This is one scoped owner-fence correction, not overall Editor or two-Creator acceptance.
+**Status: implementation, regressions, exact-SHA CI and runtime release PASS (6/6 workflows). D-06 / 77.44.7.D remain OPEN / NOT CERTIFIED.** This is one scoped owner-fence correction, not overall Editor or two-Creator acceptance.
 
 ## Reproduction and correction
 
@@ -15,6 +15,6 @@ The Editor now includes the owner captured from the verified session on the crea
 - `npm run test:editor`: **872/872 PASS**. `npm run test:editor:publish-guard`: **81 PASS, 2 intentional fixture-only skips**. `npm run test:editor:templates`: **28 PASS, 1 intentional fixture-only skip**. `npm run typecheck`: PASS. `tests/editor-public-asset-cache-bust.test.js`: **33/33 PASS**.
 - Preflight used only SELECT statements: 95 migration rows, 475 schema objects, verified domain count 1, zero active users missing membership, zero default-setting mismatches, zero snapshot tables, zero rows written, no foreign-key violations, and `quick_check=ok`. No D1 migration/write or R2 operation.
 - `npm run test:web013:migration-gate`: PASS. `npx wrangler deploy --dry-run`: PASS, no upload. This runtime was deployed and verified below. No new paid service or known new charge.
-- Exact CI for runtime commit `29346da46b068c0f028d1d476c07a54d894432b6`: Canonical Plan, Active Point Audit, F0, Editor Core, and Production Worker source smoke **PASS**; Twitch Integration run `52692130459` remains **IN_PROGRESS**, with no reported failure. Production deployment `70a3bc7d-a2e7-4114-8714-b80078f950e5` serves Worker version `0b7682d8-80bd-4912-9d41-b0a4f12c2d99` at 100%; `/api/health` is HTTP 200. Live Editor entry and app bytes match the exact local SHA-256s: `public/editor-v2/index.html` `5c2ffcd15f316277a5eee58d2fe4d3fecd6892ba70843ac4f7ac008f67e7ae18`; `public/editor-v2/app.js` `102ce4dd84f5e7de8c2e8124547a88dc5c2e36147c2555c1d772fe2034a8dfa3`.
+- Exact CI for runtime commit `29346da46b068c0f028d1d476c07a54d894432b6`: Canonical Plan, Active Point Audit, F0, Editor Core, Production Worker source smoke and Twitch Integration (`52692130459`) all **PASS**. Production deployment `70a3bc7d-a2e7-4114-8714-b80078f950e5` serves Worker version `0b7682d8-80bd-4912-9d41-b0a4f12c2d99` at 100%; `/api/health` is HTTP 200. Live Editor entry and app bytes match the exact local SHA-256s: `public/editor-v2/index.html` `5c2ffcd15f316277a5eee58d2fe4d3fecd6892ba70843ac4f7ac008f67e7ae18`; `public/editor-v2/app.js` `102ce4dd84f5e7de8c2e8124547a88dc5c2e36147c2555c1d772fe2034a8dfa3`.
 
 The owner's full consolidated, live two-Creator and physical-device acceptance remains deferred; no manual result is inferred here.
