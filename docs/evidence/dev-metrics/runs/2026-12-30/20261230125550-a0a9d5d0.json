@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230125550-a0a9d5d0",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-30T12:55:50.529Z",
+  "finished_at": "2026-12-30T12:56:22.612Z",
+  "wall_seconds": 32,
+  "paused_seconds": 0,
+  "measured_seconds": 32,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Recorded exact SHA CI refresh for Inspector/Editor and Twitch managed chatbot; the newest Editor and Twitch runs remain pending.",
+  "evidence": [
+    "docs/evidence/youfreely-inspector-property-shortcuts-2026-12-30.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "066f0697bd261a350cda8932d5a7c6a1f725259c",
+  "finished_revision": "066f0697bd261a350cda8932d5a7c6a1f725259c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

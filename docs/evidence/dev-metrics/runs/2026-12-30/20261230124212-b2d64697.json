@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230124212-b2d64697",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-30T12:42:12.813Z",
+  "finished_at": "2026-12-30T12:52:56.765Z",
+  "wall_seconds": 644,
+  "paused_seconds": 0,
+  "measured_seconds": 644,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Inspector preference integration: focused route/preferences and browser tests pass; full local Creator workspace reached its 300s test timeout; exact current Editor and Twitch CI still in progress.",
+  "evidence": [
+    "docs/evidence/youfreely-inspector-property-shortcuts-2026-12-30.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "a1f885666b030d584b9308e6adc8cb8798409c08",
+  "finished_revision": "a46d4cf4293b758c2b35dc954b72cb5337cf0e6b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
