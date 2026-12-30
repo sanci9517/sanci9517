@@ -4,15 +4,15 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**2026-12-29 D-06:** PRE06/WOFF2, PRE09, W15, A11Y03/04; tenant QA/cleanup OPEN. [PRE06](evidence/editor-d06-woff2-implicit-root-2026-12-29.md); [PRE09](evidence/editor-d06-pre09-initial-document-2026-12-29.md); [QA](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md).
+**D-06 (12/29–30):** PRE06/09, W15, A11Y03/04; Tina konkrét QA-takarítás PASS, eredeti10 változatlan. SANCI és fizikai elfogadás OPEN. [QA](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md).
 
 **2026-12-29 EDT-040:** mozgásminta másolás; unit 40/40, Chromium 1/1, cache 31/31. [Evidence](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
 
 **2026-12-29 EDT-042:** retry; vector budget 4/4 Chromium+Firefox; Worker `0c25f1ed` 100%. Manual acceptance OPEN. [Retry](evidence/editor-d06-vector-renderer-retry-2026-12-29.md); [budget](evidence/editor-d06-vector-renderer-budget-2026-12-29.md).
 
-**2026-12-30 D-06:** EDT-041/breakpoint PASS; EDT-024/025 responsive/reset/focus 6/6. Exact CI 5/6; sticky title selector fixed locally 1/1, test-CI pending. [responsive](evidence/youfreely-editor-layout-preset-responsive-preview-2026-12-30.md); [test](evidence/editor-d06-responsive-reset-test-selector-2026-12-30.md). OPEN.
+**2026-12-30 D-06:** responsive/reset/focus 6/6; legújabb `a3285063` exact CI 6/6 PASS; 112/112 célzott + 59/59 további lifecycle/tenant technikai eset PASS. [133 sor + kézi zárási terv](evidence/youfreely-d06-row-evidence-register-2026-12-30.md). OPEN / NOT CERTIFIED.
 
-**2026-12-30 — 38.3 Canvas kijelöléshez igazítása:** viewport-only zoom, Page Model/Save/Publish változatlan. `57db2f442` narrow-zoom fix: 150px alatti effektív szélességnél a fókusz/zoom a kétoszlopos alsó action sávban marad. Helyi layout 5/5, cache-contract 51/51, tervkontrakt 22/22; exact F0/plan/audit/source-smoke/Editor Core PASS. Az Editor Core egy nem módosított style-copy teszt első próbáján flake-elt, célzott lokális 1/1 és shard retry PASS. Ezt követően `a08577017`, majd az új C1 családi szöveghely-deklaráció `17ac21bc` lett a legfrissebb runtime. `17ac21bc` Worker-verziója `1bb1f9f3` 100%, source-smoke és health/asset-hash visszaolvasás PASS; exact Editor Core PASS, Twitch CI még fut. Kézi D-06 acceptance OPEN / NOT CERTIFIED. [Canvas evidence](evidence/editor-d06-canvas-selection-fit-2026-12-30.md); [C1 evidence](evidence/youfreely-component-family-text-slots-2026-12-30.md).
+**2026-12-30 — 38.3 Canvas/C1:** narrow zoom `57db2f44` lokális5/5, cache51/51; `17ac21bc` Worker100%. [Canvas](evidence/editor-d06-canvas-selection-fit-2026-12-30.md), [C1](evidence/youfreely-component-family-text-slots-2026-12-30.md). D-06 OPEN.
 
 **2026-12-26 — Revisions:** browser 1/1, CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md).
 
@@ -41,9 +41,9 @@
 
 **2026-12-23 — EDT-014 palette-képesség és lock/visibility szelet:** valamennyi látható beszúrható elem státuszcímkéje a capability-mátrixból ellenőrzött; Chromium 12/12, exact-SHA Editor Core #4583 (17/17 job), F0 #2856 és Twitch #3953 PASS. EDT-014 PARTIAL; a teljes Inspector/lock/visibility acceptance OPEN. [Bizonyíték](evidence/editor-edt014-capability-label-2026-12-23.md).
 
-**2026-12-23 — EDT-001–009/011–020/022 Inspector-katalógus keresztmetszeti regresszió:** a teljes helyi Chromium-próba a registry **74 PARTIAL** elemét járta végig; 1/1 PASS, 4 477 s. A teszt az Inspector mezőútvonalakat, responsive szín/tipográfia állapotot, érvénytelen név mentésének tiltását, reloadot, külön Publish-t és publikus fixture paritást ellenőrzi. A 20 érintett EDT státusz PARTIAL marad; ez nem teljes elem-specifikus vagy két-Creator acceptance. [Evidence](evidence/editor-d06-partial-inspector-catalog-2026-12-23.md). A runtime nem változott; a teszt helyi fixture-rel futott, éles adatot nem írt.
+**2026-12-23 — EDT-001–009/011–020/022:** 74 PARTIAL elem, Chromium1/1; 20 EDT továbbra PARTIAL. [Evidence](evidence/editor-d06-partial-inspector-catalog-2026-12-23.md).
 
-**2026-12-23 — RES-013 éles állapot audit:** a WOFF2 Inspector út legutóbbi igazolt éles Worker-verziója 100%-on, production health 200, az élő Editor belépő asset hash-e egyezik. A fontválasztó tesztet tartalmazó Editor Core #4576 mind a 17 jobbal PASS; a további palettateszt exact-SHA #4583 is 17/17 PASS. RES-013 PARTIAL; a két Creator közötti kézi mentés/újratöltés/előnézet/publikálás még nyitott és a tulajdonos kérésére halasztott. [Release-állapot és elfogadási határ](evidence/editor-res013-current-release-2026-12-23.md).
+**2026-12-23 — RES-013:** Worker100%, health200, exact Editor Core #4576/#4583 17/17; két-Creator kézi acceptance OPEN. [Evidence](evidence/editor-res013-current-release-2026-12-23.md).
 
 **2026-12-22 — EDT-018 / EDT-020 / DYN-002 / INT-013:** natív, kapcsolt csatornához kötött YouTube automatikus videótár részforrás; [bizonyíték és korlátok](evidence/editor-youtube-public-feed-2026-12-22.md). Teljes elfogadás OPEN.
 
