@@ -1529,3 +1529,34 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 @media(max-width:240px){
  .canvas-toolbar>.center-tools :is(#focusCanvas,#fitCanvas,#fitSelection){display:none}
 }
+
+/* D-06: short narrow phone/zoom surfaces keep the eight actions in two
+   accessible rows while the canvas tools scroll in one compact strip.
+   Do not interfere with the dedicated visual-viewport keyboard mode. */
+@media (min-width: 240px) and (max-width: 520px) and (max-height: 480px) {
+  .editor-app:not([data-editor-keyboard-open="true"]) .topbar { padding: 4px 8px; gap: 4px; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions {
+    grid-template-columns: minmax(44px,1fr) minmax(74px,1.4fr) 44px 44px;
+    grid-template-rows: 44px;
+    gap: 4px;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions #save { grid-column: 1; grid-row: 1; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions #publish { grid-column: 2; grid-row: 1; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions :is(.more-actions,.more-actions[open]) { grid-column: 3; grid-row: 1; min-width: 44px; width: 44px; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions #openInspector { grid-column: 4; grid-row: 1; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions :is(#save,#publish) { padding-inline: 3px; font-size: 12px; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions:has(.more-actions[open]) .more-actions-menu { inset: 108px 8px calc(116px + env(safe-area-inset-bottom,0px)); width: auto; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas-area { min-height: 0; padding-bottom: calc(116px + env(safe-area-inset-bottom,0px)); }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas-toolbar { display: flex; flex-wrap: nowrap; flex: 0 0 auto; align-items: center; justify-content: flex-start; min-height: 54px; gap: 4px; padding: 4px 8px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas-toolbar > :is(.toolbar-group,details) { flex: 0 0 auto; width: auto; min-width: max-content; max-width: none; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas-toolbar > .structure-mode-tools { display: flex; flex-wrap: nowrap; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas-toolbar > .mobile-action-help { flex: 0 0 auto; width: max-content; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas-toolbar :is(.tool-btn,.canvas-device-btn,details > summary) { min-width: 44px; min-height: 44px; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas { min-height: 0; flex: 1 1 0; padding: 8px 8px 24px; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .workspace :is(.left-dock:not(.closed),.right-dock:not(.closed),.mobile-backdrop) { bottom: calc(116px + env(safe-area-inset-bottom,0px)); }
+  .editor-app:not([data-editor-keyboard-open="true"]) .mobile-multiselect-bar { bottom: calc(124px + env(safe-area-inset-bottom,0px)); }
+}
+@media (min-width: 240px) and (max-width: 520px) and (max-height: 480px) and (pointer: fine) {
+  .editor-app .selection-breadcrumb { min-height: 32px; }
+  .editor-app .selection-breadcrumb :is(.selection-breadcrumb-label,.selection-breadcrumb-status) { min-height: 28px; padding: 6px 8px; }
+}

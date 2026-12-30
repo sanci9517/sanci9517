@@ -153,7 +153,7 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   // Owner-observed native Chrome 150% and 200% CSS viewports: the old
   // multi-row toolbar plus fixed mobile actions could move the entire canvas
   // below the visible window, even in Canvas focus mode.
-  for(const viewport of [{width:1013,height:421},{width:760,height:315},{width:521,height:426},{width:600,height:426},{width:640,height:426},{width:640,height:450},{width:720,height:450}]){
+  for(const viewport of [{width:1013,height:421},{width:760,height:315},{width:521,height:426},{width:600,height:426},{width:640,height:426},{width:640,height:450},{width:720,height:450},{width:320,height:450},{width:280,height:426}]){
     await zoomEquivalent.setViewportSize(viewport);
     if(!await zoomEquivalent.locator('.workspace').evaluate(el=>el.classList.contains('canvas-focus')))await zoomEquivalent.locator('#mobileCanvasFocus').click();
     await zoomEquivalent.waitForFunction(()=>document.querySelector('.workspace').classList.contains('canvas-focus'));
@@ -186,6 +186,17 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
     await canvas.evaluate(el=>el.scrollTop=100);assert.ok(await canvas.evaluate(el=>el.scrollTop>0),'canvas itself remains scrollable');
   }
   await zoomEquivalent.close();
+  for(const viewport of [{width:280,height:426},{width:320,height:450}]){
+    const touchPage=await browser.newPage({viewport,isMobile:true,hasTouch:true});
+    touchPage.on('pageerror',error=>errors.push(error.message));
+    await touchPage.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
+    await touchPage.locator('.page-canvas').waitFor({state:'attached'});
+    if(!await touchPage.locator('.workspace').evaluate(el=>el.classList.contains('canvas-focus')))await touchPage.locator('#mobileCanvasFocus').tap();
+    const geometry=await touchPage.evaluate(()=>{const canvas=document.querySelector('#canvas'),r=canvas.getBoundingClientRect(),bar=document.querySelector('.mobile-bottom-bar').getBoundingClientRect(),h=Math.max(0,Math.min(r.bottom,bar.top,innerHeight)-r.top);const hit=document.elementFromPoint(r.left+24,r.top+Math.min(h/2,24));const ids=['save','publish','editorMenu','openInspector','mobileUndo','mobileRedo','mobileCanvasFocus','mobileFit','mobileZoomOut','mobileZoomIn','mobilePreview'];return {coarse:matchMedia('(pointer:coarse)').matches,visibleHeight:h,canvasHit:!!hit&&canvas.contains(hit),overflow:document.documentElement.scrollWidth>innerWidth,controls:ids.map(id=>{const el=document.getElementById(id),r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {id,width:r.width,height:r.height,reachable:!!hit&&el.contains(hit)}})}});
+    assert.ok(geometry.coarse&&geometry.visibleHeight>=96&&geometry.canvasHit&&!geometry.overflow&&geometry.controls.every(c=>c.width>=44&&c.height>=44&&c.reachable),`touch short viewport retains a real canvas and 44px main controls: ${JSON.stringify(geometry)}`);
+    t.diagnostic(`touch ${viewport.width}×${viewport.height}: ${JSON.stringify(geometry)}`);
+    await touchPage.close();
+  }
   assert.deepEqual(posts,[],'panel/keyboard operations must never save or mutate the model');
   assert.deepEqual(errors,[]);
 });
