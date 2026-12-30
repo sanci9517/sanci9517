@@ -14,6 +14,19 @@ import {
   writeCanvasAlignmentPreferences
 } from '../core/canvas-alignment.js';
 import {canvasResizeAxis,canvasResizeBounds,constrainCanvasResize} from '../core/canvas-resize-geometry.js';
+import {fitSelectionZoom} from '../core/canvas-fit-selection.js';
+
+test('selection fit uses available canvas space and respects editor zoom limits',()=>{
+  assert.equal(fitSelectionZoom({currentZoom:1,selectionWidth:400,selectionHeight:200,viewportWidth:600,viewportHeight:400,padding:40}),1.3);
+  assert.equal(fitSelectionZoom({currentZoom:.5,selectionWidth:100,selectionHeight:100,viewportWidth:900,viewportHeight:700}),1.5,'large available space stops at the editor maximum');
+  assert.equal(fitSelectionZoom({currentZoom:1.4,selectionWidth:5000,selectionHeight:5000,viewportWidth:320,viewportHeight:240}),.35,'large selections remain within the editor minimum');
+});
+
+test('selection fit fails closed for empty, non-finite, or unusable bounds',()=>{
+  assert.equal(fitSelectionZoom({currentZoom:1,selectionWidth:0,selectionHeight:20,viewportWidth:500,viewportHeight:400}),null,'an empty selection cannot request a fit');
+  assert.equal(fitSelectionZoom({currentZoom:1,selectionWidth:20,selectionHeight:20,viewportWidth:80,viewportHeight:80,padding:48}),null,'padding cannot leave a negative viewport');
+  assert.equal(fitSelectionZoom({currentZoom:1,selectionWidth:NaN,selectionHeight:20,viewportWidth:500,viewportHeight:400}),null,'invalid geometry cannot produce a NaN zoom');
+});
 
 test('canvas alignment preferences are safe, owner-scoped, bounded, and resettable',()=>{
   assert.deepEqual(normalizeCanvasAlignmentPreferences(null),CANVAS_ALIGNMENT_DEFAULTS);

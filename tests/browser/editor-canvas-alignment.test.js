@@ -126,6 +126,16 @@ test('EDT-010 grid, smart guides, snapping, resize, preferences, undo/save and v
   assert.equal(await target.evaluate(el=>el.classList.contains('selected')),true,'Fit restores the same Canvas selection');
   assert.equal(await layerRow.getAttribute('aria-selected'),'true','Fit keeps Layers synchronized with Canvas');
   assert.equal(await editor.locator('.inspector-selection > b').textContent(),selectedInspectorName,'Fit keeps Inspector context synchronized');
+  const fitSelection=editor.locator('#fitSelection');assert.equal(await fitSelection.isEnabled(),true,'the selection-fit action is enabled only for a rendered content selection');
+  await editor.locator('#zoomOut').click();const beforeSelectionFit=JSON.stringify(draft);await fitSelection.click();
+  await editor.waitForFunction(()=>Number.parseInt(document.querySelector('#zoom')?.textContent||'0',10)>100);
+  await editor.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(true))));
+  const fitBounds=await editor.evaluate(id=>{const canvas=document.querySelector('#canvas').getBoundingClientRect(),node=document.querySelector(`.page-canvas [data-node-id="${CSS.escape(id)}"]`).getBoundingClientRect();return {nodeLeft:node.left,nodeTop:node.top,nodeRight:node.right,nodeBottom:node.bottom,canvasLeft:canvas.left,canvasTop:canvas.top,canvasRight:canvas.right,canvasBottom:canvas.bottom}},moving.id);
+  assert.ok(fitBounds.nodeLeft>=fitBounds.canvasLeft&&fitBounds.nodeRight<=fitBounds.canvasRight,`selection fit keeps the selected node visible horizontally: ${JSON.stringify(fitBounds)}`);
+  assert.ok(fitBounds.nodeTop>=fitBounds.canvasTop&&fitBounds.nodeBottom<=fitBounds.canvasBottom,`selection fit keeps the selected node visible vertically: ${JSON.stringify(fitBounds)}`);
+  assert.equal(await target.evaluate(el=>el.classList.contains('selected')),true,'selection fit preserves canvas selection');
+  assert.equal(await layerRow.getAttribute('aria-selected'),'true','selection fit preserves layer selection');
+  assert.equal(JSON.stringify(draft),beforeSelectionFit,'selection fit is editor viewport state, not an authored Page Model edit');
   assert.equal(JSON.stringify(draft),pageBeforeViewport,'zoom and Fit never mutate the authored Page Model');
   assert.equal(writes.length,writesBeforeViewport,'viewport-only controls never Save or Publish');
   const lockedBefore=await editor.locator(`.node[data-node-id="${locked.id}"]`).evaluate(el=>({left:el.style.left,top:el.style.top}));

@@ -1,6 +1,6 @@
 import {createEventBus} from './events.js';
 import {panelRegistry,featureRegistry} from './registry.js';
-import {EDITOR_ACTIONS} from './action-catalog.js?v=20261220-edt011-wrapper-v1';
+import {EDITOR_ACTIONS} from './action-catalog.js?v=20261230-fit-selection-v1';
 import {enhanceEditorActionControls} from './action-help.js?v=20261220-edt011-wrapper-v1';
 import {DEFAULT_LEFT_TAB_ORDER,applyWorkspacePreferences,mountWorkspaceAppearance,normalizeLeftTabOrder,readWorkspacePreferences} from './workspace-appearance.js?v=20261129-preserve-post-dialog-focus';
 import {moveWorkspaceDockTreeLeaf,workspaceDockTreeSignature} from './workspace-dock-tree.js';

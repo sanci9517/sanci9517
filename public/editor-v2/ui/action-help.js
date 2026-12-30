@@ -1,5 +1,5 @@
-import {EDITOR_ACTIONS} from './action-catalog.js?v=20261220-edt011-wrapper-v1';
-import {createEditorIcon} from './action-icons.js?v=20261220-edt011-wrapper-v1';
+import {EDITOR_ACTIONS} from './action-catalog.js?v=20261230-fit-selection-v1';
+import {createEditorIcon} from './action-icons.js?v=20261230-fit-selection-v1';
 
 const ACTION_SELECTOR='[data-editor-action]';
 const DESCRIPTION_ROOT_ID='editorActionDescriptions';

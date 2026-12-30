@@ -12,6 +12,8 @@
 
 **2026-12-30 D-06:** EDT-041/breakpoint PASS; EDT-024/025 responsive/reset/focus 6/6. Exact CI 5/6; sticky title selector fixed locally 1/1, test-CI pending. [responsive](evidence/youfreely-editor-layout-preset-responsive-preview-2026-12-30.md); [test](evidence/editor-d06-responsive-reset-test-selector-2026-12-30.md). OPEN.
 
+**2026-12-30 — 38.3 Canvas kijelöléshez igazítása:** zoomot és vászonnavigációt változtat, Page Model/Save/Publish nem változik; unit/cache 68/68, `test:editor` 909/909, Chromium 1/1, typecheck és tervkapuk PASS. SELECT-only D1 preflight (95/681/48, 0 írás) és Wrangler dry-run PASS; a jelölt még nincs kiadva, exact-SHA CI következik. [Evidence](evidence/editor-d06-canvas-selection-fit-2026-12-30.md). D-06 OPEN.
+
 **2026-12-26 — Revisions:** browser 1/1, CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md).
 
 **2026-12-26 — Rive:** exact CI/deploy PASS; kézi próba halasztva. [Evidence](evidence/editor-d06-rive-runtime-2026-12-26.md). D-06 OPEN.
