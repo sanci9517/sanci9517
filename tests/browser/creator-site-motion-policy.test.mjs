@@ -9,7 +9,7 @@ import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {chromium} from 'playwright';
 import worker from '../../src/index.ts';
 
-test('EDT-040 site authored static motion preference is tenant scoped and separately published',{timeout:150000},async t=>{
+test('EDT-040 site authored static motion preference is tenant scoped and separately published',{timeout:210000},async t=>{
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'',r2Buckets:['MEDIA'],d1Databases:{DB:'signup-local'}}));
  let browser;
  t.after(async()=>{if(browser)await browser.close();await mf.dispose();});
@@ -39,6 +39,7 @@ test('EDT-040 site authored static motion preference is tenant scoped and separa
  const origin='https://127.0.0.1:'+server.address().port;
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
+ if(path==='/assets/qa-motion-video.webm')return new Response(readFileSync('tests/fixtures/editor-sample.webm'),{headers:{'Content-Type':'video/webm'}});
  if(/^\/assets\/qa-good-qatest[ab]\.png$/.test(path))return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ1sAAAAASUVORK5CYII=','base64'),{headers:{'Content-Type':'image/png'}});
  if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms|schedule|pages|media|design)\.html$|admin-pages-catalog\.js$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
@@ -68,9 +69,27 @@ test('EDT-040 site authored static motion preference is tenant scoped and separa
   const cssId=await add('heading','heading');await openMotion(cssId);await p.locator('[data-property-id="motion.entry"] select').selectOption('sanci-entry-left');await p.locator('[data-property-id="motion.duration"] select').selectOption('800ms');await p.locator('[data-property-id="motion.delay"] select').selectOption('1000ms');
   const nativeId=await add('heading','heading');await openMotion(nativeId);const panel=p.locator('[data-motion-keyframes-inspector]');await panel.locator('[data-motion-keyframes-action="new"]').click();await panel.locator('[data-motion-keyframe-field="duration"]').fill('2000');await panel.locator('[data-motion-keyframes-action="apply"]').click();
   const modalId=await add('modal','modal');await select(modalId);await p.locator('#inspectorTabContent').click();await p.getByRole('combobox',{name:'Ablak animációja',exact:true}).selectOption('rise');await p.getByRole('textbox',{name:'Ablak címe',exact:true}).fill('Modal '+slug);await p.getByRole('textbox',{name:'Ablak címe',exact:true}).press('Tab');
+  const videoId=await add('video','video');await select(videoId);await p.locator('#inspectorTabContent').click();
+  await p.getByLabel('Külső média címe',{exact:true}).fill('/assets/qa-motion-video.webm');await p.getByLabel('Külső média címe',{exact:true}).press('Tab');
+  await p.getByRole('checkbox',{name:'Némítás',exact:true}).check();
+  await p.getByRole('checkbox',{name:'Automatikus indítás némítva',exact:true}).check();
+  await p.getByRole('checkbox',{name:'Lejátszó vezérlők',exact:true}).uncheck();
+  const carouselId=await add('carousel','carousel');await select(carouselId);await p.locator('#inspectorTabContent').click();
+  const repeater=p.locator('.content-repeater[data-content-key="items"]');
+  for(let i=await repeater.locator(':scope > fieldset').count();i<2;i++)await repeater.getByRole('button',{name:'Lapozható képek hozzáadása',exact:true}).click();
+  for(let i=0;i<2;i++){
+   const row=repeater.locator(':scope > fieldset').nth(i);
+   await row.getByLabel('Külső média címe',{exact:true}).fill('/assets/qa-good-'+slug+'.png');
+   await row.getByLabel('Képleírás',{exact:true}).fill('QA '+slug+' '+i);
+  }
+  await p.getByRole('checkbox',{name:'Automatikus lapozás a nyilvános oldalon',exact:true}).check();
+  const canvasVideo=p.locator('.node[data-node-id="'+videoId+'"] video');
+  assert.equal(await canvasVideo.evaluate(el=>!el.autoplay&&el.controls),true,'Editor preserves controls and never autoplays authored background video');
+  const canvasRotate=p.locator('.node[data-node-id="'+carouselId+'"] [data-carousel-rotation]');
+  await canvasRotate.waitFor();assert.equal(await canvasRotate.isDisabled(),false);assert.match(await canvasRotate.textContent(),/indítása/,'Editor carousel requires explicit preview');
   const [published]=await Promise.all([p.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/'+slug+'/document'),p.locator('#publish').click()]);assert.equal(published.status(),200,await published.text());
   await p.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Publikálva'));
-  accounts.push({slug,ctx,p,cssId,nativeId,modalId});
+  accounts.push({slug,ctx,p,cssId,nativeId,modalId,videoId,carouselId});
  }
  const visitorContext=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1366,height:900},reducedMotion:'no-preference'});
  await visitorContext.addInitScript(ids=>{Object.defineProperty(navigator,'hardwareConcurrency',{value:8,configurable:true});const original=Element.prototype.animate;globalThis.nativeMotionCalls=0;Element.prototype.animate=function(...args){const result=original.apply(this,args);if(ids.includes(this.getAttribute('data-node-id'))){globalThis.nativeMotionCalls++;result.pause()}return result;};},accounts.map(f=>f.nativeId));
@@ -79,6 +98,17 @@ test('EDT-040 site authored static motion preference is tenant scoped and separa
   assert.equal((await page.goto(origin+'/'+f.slug)).status(),200);
   const css=page.locator('.visual-editor-node[data-node-id="'+f.cssId+'"]'),native=page.locator('.visual-editor-node[data-node-id="'+f.nativeId+'"]');await native.waitFor();
   assert.equal(await page.locator('#content-canvas').getAttribute('data-creator-motion-policy'),expected);
+  const video=page.locator('.visual-editor-node[data-node-id="'+f.videoId+'"] video'),carousel=page.locator('.visual-editor-node[data-node-id="'+f.carouselId+'"] [data-carousel-rotate]');
+  const rotate=page.locator('.visual-editor-node[data-node-id="'+f.carouselId+'"] [data-carousel-rotation]');
+  await video.waitFor({state:'attached'});await rotate.waitFor();
+  const reduced=expected==='static'||await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
+  assert.deepEqual(await video.evaluate(el=>({autoplay:el.autoplay,controls:el.controls,muted:el.muted})),{autoplay:!reduced,controls:reduced,muted:true},'authored background video respects effective site and OS policy');
+  assert.equal(await rotate.isDisabled(),reduced,'carousel autoplay is disabled by site static or OS preference');
+  if(reduced){
+   assert.equal(await carousel.getAttribute('data-carousel-rotating'),null);
+   assert.equal(await rotate.textContent(),'Automatikus lapozás kikapcsolva (csökkentett mozgás)');
+  }else assert.match(await rotate.textContent(),/leállítása/,'normal policy allows opt-in carousel rotation');
+
   if(expected==='static'){
    assert.equal(await css.evaluate(el=>getComputedStyle(el).animationName),'none');
    assert.equal(await page.evaluate(()=>globalThis.nativeMotionCalls),0);

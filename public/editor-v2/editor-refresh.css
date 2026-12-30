@@ -1560,3 +1560,11 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
   .editor-app .selection-breadcrumb { min-height: 32px; }
   .editor-app .selection-breadcrumb :is(.selection-breadcrumb-label,.selection-breadcrumb-status) { min-height: 28px; padding: 6px 8px; }
 }
+
+/* Keep the short-viewport tool strip intrinsically sized. The older
+   <=700px stacked toolbar sets the first group to 100% width and its
+   buttons to flex:1, hiding every other tool behind two huge buttons. */
+@media (min-width: 240px) and (max-width: 700px) and (max-height: 480px) {
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas-toolbar > :is(.toolbar-group:first-child,.canvas-devices) { flex: 0 0 auto; width: max-content; min-width: max-content; justify-content: flex-start; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas-toolbar :is(.tool-btn,.canvas-device-btn,#structureModeToggle,#openPublicParity) { flex: 0 0 auto; width: auto; min-width: 44px; min-height: 44px; }
+}

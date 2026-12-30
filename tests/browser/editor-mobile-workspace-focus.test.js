@@ -160,13 +160,21 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
     const geometry=await zoomEquivalent.evaluate(()=>{const canvas=document.querySelector('#canvas'),r=canvas.getBoundingClientRect(),bar=document.querySelector('.mobile-bottom-bar').getBoundingClientRect();const visibleBottom=Math.min(r.bottom,bar.top,innerHeight),visibleHeight=Math.max(0,visibleBottom-Math.max(0,r.top));const hit=document.elementFromPoint(Math.min(innerWidth-1,r.left+24),Math.max(0,r.top)+Math.min(visibleHeight/2,24));return {headerHeight:document.querySelector('.topbar').getBoundingClientRect().height,toolbarHeight:document.querySelector('.canvas-toolbar').getBoundingClientRect().height,breadcrumbHeight:document.querySelector('.selection-breadcrumb').getBoundingClientRect().height,canvasTop:r.top,canvasBottom:r.bottom,barTop:bar.top,visibleHeight,canvasHit:!!hit&&canvas.contains(hit),scrollable:canvas.scrollHeight>canvas.clientHeight,overflow:document.documentElement.scrollWidth>innerWidth}});
     assert.ok(geometry.visibleHeight>=96&&geometry.canvasHit&&geometry.scrollable&&!geometry.overflow,`the actual loaded editing canvas remains usable at ${viewport.width}×${viewport.height}: ${JSON.stringify(geometry)}`);
     t.diagnostic(`${viewport.width}×${viewport.height}: ${JSON.stringify(geometry)}`);
+    if(viewport.width<=700){
+      await zoomEquivalent.waitForFunction(()=>['selectTool','panTool'].every(id=>Number.parseFloat(getComputedStyle(document.getElementById(id)).minWidth)>=44));
+      await zoomEquivalent.locator('.canvas-toolbar').evaluate(el=>el.scrollLeft=0);
+      const toolbar=await zoomEquivalent.evaluate(()=>{const first=document.querySelector('#selectTool').getBoundingClientRect(),pan=document.querySelector('#panTool').getBoundingClientRect(),d=document.querySelector('.canvas-devices').getBoundingClientRect(),strip=document.querySelector('.canvas-toolbar').getBoundingClientRect();return {width:first.width,panWidth:pan.width,devicesStart:d.left,devicesEnd:d.right,stripStart:strip.left,stripEnd:strip.right,rootWidth:document.documentElement.scrollWidth}});
+      assert.ok(toolbar.width>=44&&toolbar.width<=72&&toolbar.panWidth>=44&&toolbar.panWidth<=72,`short controls retain compact 44px targets, not full-width bars: ${JSON.stringify(toolbar)}`);
+      t.diagnostic(`compact toolbar ${viewport.width}px: ${JSON.stringify(toolbar)}`);
+      assert.ok(toolbar.devicesStart>=toolbar.stripStart-1&&toolbar.devicesEnd<=toolbar.stripEnd+1,`device switcher is initially reachable without scrolling: ${JSON.stringify(toolbar)}`);
+    }
     for(const id of ['save','publish','openInspector','editorMenu','pageSelect','mobileUndo','mobileRedo','mobileCanvasFocus','mobileFit','mobileZoomOut','mobileZoomIn','mobilePreview']){
       const target=zoomEquivalent.locator('#'+id);assert.ok(await target.isVisible(),`${id} kept at ${viewport.width}×${viewport.height}`);
       assert.equal(await target.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=innerHeight+1&&el.contains(hit)}),true,`${id} reachable at ${viewport.width}×${viewport.height}`);
     }
     for(const id of ['selectTool','panTool','structureModeToggle','openPublicParity','canvasAlignmentMenu','canvasMode']){
       const target=zoomEquivalent.locator('#'+id);await target.scrollIntoViewIfNeeded();
-      assert.equal(await target.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=innerHeight+1&&el.contains(hit)}),true,`${id} remains reachable in the compact toolbar at ${viewport.width}×${viewport.height}`);
+      const reached=await target.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2),parent=el.closest('.canvas-toolbar');return {ok:r.top>=0&&r.bottom<=innerHeight+1&&el.contains(hit),rect:r.toJSON(),hit:hit?.id||hit?.className,scroll:parent.scrollLeft,scrollWidth:parent.scrollWidth,clientWidth:parent.clientWidth}});assert.ok(reached.ok,`${id} remains reachable in the compact toolbar at ${viewport.width}×${viewport.height}: ${JSON.stringify(reached)}`);
     }
     // Scrollable toolbar popovers and overflow actions must remain usable,
     // not merely visible as inert toolbar labels.
