@@ -155,7 +155,7 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-30 — hosted megjelenésminta többes Inspector readiness javítás ÉLES (38.2/38.7, EDT-021/024/038/044):** native details megnyitása előtti synchron target compatibility, determinisztikus same-task 2/2 receipt, multi Apply/Undo és lock regresszió. [Bizonyíték](../evidence/youfreely-named-style-multi-ready-2026-12-30.md). Cloudflare SUCCESS, 5/5 asset-egyezés; teljes D-06 OPEN.
 
-**2026-12-30 — eltérő törésponti megjelenésminták jelölt (38.2/38.7/38.17, EDT-021/024/038/044):** külön personal CAS könyvtár, resolved typed scope values + közös értékek tömörítése, target width/kind signature (nem source custom ID), kompatibilitási diff, portable export/import, Replace/rename/duplicate/delete, külön confirm és atomic Undo, eltérő scope értékek megtartása a saját célon. [Bizonyíték](../evidence/youfreely-named-responsive-style-presets-2026-12-30.md). A jelölt, site/shared/factory preset és teljes D-06 OPEN.
+**2026-12-30 — eltérő törésponti megjelenésminták ÉLES (38.2/38.7/38.17, EDT-021/024/038/044):** külön personal CAS könyvtár, resolved typed scope values + közös értékek tömörítése, target width/kind signature (nem source custom ID), kompatibilitási diff, portable export/import, Replace/rename/duplicate/delete, külön confirm és atomic Undo, eltérő scope értékek megtartása a saját célon. [Bizonyíték](../evidence/youfreely-named-responsive-style-presets-2026-12-30.md). Cloudflare SUCCESS, 7/7 asset-egyezés; site/shared/factory preset és teljes D-06 OPEN.
 
 ### 38.3 — Canvas és szerkesztési interakciók
 
