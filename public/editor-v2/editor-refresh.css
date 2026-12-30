@@ -1459,3 +1459,6 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
     bottom: calc(128px + env(safe-area-inset-bottom,0px));
   }
 }
+
+/* Authored scope labels may be user-defined; keep compact canvas toolbar bounded. */
+#canvasMode[data-authored-scope]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%;}

@@ -4,13 +4,13 @@ import {hasResponsiveOverride,VIEWPORTS} from '../core/responsive.js?v=20261203-
  * Reset just this Inspector group for the current breakpoint.
  * Returns canonical Editor commands; Undo grouping belongs to executeBatch.
  */
-export function responsiveGroupResetActions(node,properties,device){
-  if(!node?.id||!VIEWPORTS.includes(device))return [];
+export function responsiveGroupResetActions(node,properties,device,{registry}={}){
+  if(!node?.id||!(registry?.ids??VIEWPORTS).includes(device))return [];
   const seen=new Set(),actions=[];
   for(const property of properties||[]){
     if(!property?.responsive)continue;
     const key=property.key||property.id?.split('.')[1];
-    if(!key||seen.has(key)||!hasResponsiveOverride(node.responsive,key,device))continue;
+    if(!key||seen.has(key)||!(registry?Object.hasOwn(node.responsive?.[device]??{},key):hasResponsiveOverride(node.responsive,key,device)))continue;
     seen.add(key);
     actions.push({type:'responsive.set',payload:{nodeId:node.id,device,patch:{[key]:undefined}}});
   }
@@ -18,8 +18,9 @@ export function responsiveGroupResetActions(node,properties,device){
 }
 
 /** Explicit registered scalar breakpoint overrides only; never content, states, assets or inherited values. */
-export function planResponsiveScopeActions(nodes,{source,target,mode='copy',propertiesFor,normalizeValue,isLocked=()=>false}={}){
-  if(!Array.isArray(nodes)||!nodes.length||nodes.length>1000||!['desktop','tablet','mobile'].includes(source)||!['desktop','tablet','mobile'].includes(target)||!['copy','clear'].includes(mode)||(mode==='copy'?source===target:source!==target)||typeof propertiesFor!=='function'||typeof normalizeValue!=='function')throw Error('Érvénytelen nézetművelet.');
+export function planResponsiveScopeActions(nodes,{source,target,mode='copy',propertiesFor,normalizeValue,isLocked=()=>false,registry}={}){
+  const known=registry?.ids??VIEWPORTS;
+  if(!Array.isArray(nodes)||!nodes.length||nodes.length>1000||!known.includes(source)||!known.includes(target)||!['copy','clear'].includes(mode)||(mode==='copy'?source===target:source!==target)||typeof propertiesFor!=='function'||typeof normalizeValue!=='function')throw Error('Érvénytelen nézetművelet.');
   const actions=[],changes=[],skipped=[],seen=new Set();
   for(const node of nodes){
     if(!node?.id||seen.has(node.id))throw Error('Érvénytelen kijelölés.');

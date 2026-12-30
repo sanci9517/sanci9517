@@ -40,7 +40,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1&d06-calendar-color=v1&d06-schedule-font=v1&ui07-short=v1&w15-list=v1&a11y04-compact=v1&layout-preset-preview=v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261223-d06-xray-stacking-v1&historical-static=v2&visitor-compare=v2&d06-manual-repair=v1&d06-calendar-color=v1&d06-schedule-font=v1&ui07-short=v1&w15-list=v1&a11y04-compact=v1&layout-preset-preview=v1&authored-scope-feedback=v1"/,
     'the deployed HTML must request the current X-ray stacking-label and visitor-comparison stylesheet');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -334,7 +334,7 @@ test('Lottie and Rive retry runtimes use fresh shared cache keys and safe Editor
   assert.match(source,/lottie-vector-runtime\.js\?v=20261222-res013-font-registry-v2&yts=L&retry=edt042-v2/);
   assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v2/);
  }
- assert.match(cacheKeyFor(await readFile(resolve(root,'index.html'),'utf8'),'app.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&layout-preset-preview=v1&container-rule-status=v1&base-view-reset-label=v1&box-shortcut-focus=v1$/);
+ assert.match(cacheKeyFor(await readFile(resolve(root,'index.html'),'utf8'),'app.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&layout-preset-preview=v1&container-rule-status=v1&base-view-reset-label=v1&box-shortcut-focus=v1&authored-scope-feedback=v1&authored-bulk-scope=v1$/);
  for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2$/);
  assert.match(await readFile(resolve(root,'app.js'),'utf8'),/ui\/container-responsive\.js\?[^"']+&container-rule-status=v1/);
  for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2$/);
@@ -511,7 +511,7 @@ test('custom disclosure defaults and portable component and motion workflows use
  assert.ok((await readFile(resolve(root,'app.js'),'utf8')).includes('core/structure-diagnostics.js?v=20261227-editor-d06-canvas-boundary-v1'));
 });
 
-test('breakpoint batch preview requests the matching explicit scope helper',async()=>{const app=await readFile(resolve(root,'app.js'),'utf8');assert.ok(app.includes('ui/responsive-group-reset.js?v=20261209-editor-breakpoint-batch-v1'));});
+test('breakpoint batch preview requests the matching explicit scope helper',async()=>{const [app,html,css]=await Promise.all(['app.js','index.html','editor-refresh.css'].map(file=>readFile(resolve(root,file),'utf8')));assert.ok(app.includes('ui/responsive-group-reset.js?v=20261209-editor-breakpoint-batch-v1&authored-scope-feedback=v1&authored-bulk-scope=v1'));assert.ok(app.includes('ui/responsive-origin.js?v=20261203-editor-components-responsive-v2&authored-scope-feedback=v1'));assert.match(html,/app\.js\?[^"']+&authored-scope-feedback=v1/);assert.match(html,/editor-refresh\.css\?[^"']+&authored-scope-feedback=v1/);assert.match(css,/#canvasMode\[data-authored-scope\]/);});
 
 test('the Creator media replacement authenticated HEAD route reaches the deployed entry with a fresh query key', async()=>{
  const [entry,app,replacement]=await Promise.all(['index.html','app.js','ui/media-reference-replacement.js'].map(file=>readFile(resolve(root,file),'utf8')));

@@ -52,6 +52,16 @@ test('breakpoint batch copy and clear are explicit, scoped, atomic and preserve 
  assert.throws(()=>planResponsiveScopeActions([activePage(state).nodes[id]],{...options,isLocked:()=>true}),/zárolt/);
  assert.throws(()=>planResponsiveScopeActions([activePage(state).nodes[id]],{...options,target:'desktop'}));
 });
+import {compileAuthoredBreakpointRegistry,authoredBreakpointId,DEFAULT_AUTHORED_BREAKPOINTS} from '../core/authored-breakpoint-registry.js';
+test('reviewed authored bulk copy/clear only plans exact explicit registry destinations',()=>{
+ const small=authoredBreakpointId('81000000-0000-4000-8000-000000000022');const registry=compileAuthoredBreakpointRegistry({version:1,scopes:[...DEFAULT_AUTHORED_BREAKPOINTS.scopes.map(item=>({...item,...item.id==='tablet'?{maxWidth:880}:{}})),{id:small,label:'Kis nézet',maxWidth:480}]});
+ const node={id:'n',type:'text',responsive:{desktop:{width:'280px'},tablet:{width:'220px'},mobile:{fontSize:'18px'},[small]:{width:'120px'}}};const before=JSON.stringify(node);const options={source:small,target:'tablet',registry,propertiesFor:node=>listProperties({nodeType:node.type}),normalizeValue:normalizeInspectorValue};
+ const copy=planResponsiveScopeActions([node],options);assert.equal(copy.changes.length,1);assert.equal(copy.changes[0].before,'220px');assert.equal(copy.changes[0].after,'120px');assert.deepEqual(copy.actions[0].payload,{nodeId:'n',device:'tablet',patch:{width:'120px'}});
+ const clear=planResponsiveScopeActions([node],{...options,target:small,mode:'clear'});assert.deepEqual(clear.actions[0].payload,{nodeId:'n',device:small,patch:{width:undefined}});assert.equal(clear.changes[0].before,'120px');assert.equal(JSON.stringify(node),before);
+ const customTarget=planResponsiveScopeActions([node],{...options,source:'desktop',target:small});assert.equal(customTarget.actions[0].payload.device,small);assert.deepEqual(customTarget.actions[0].payload.patch,{width:'280px'});
+ assert.throws(()=>planResponsiveScopeActions([node],{...options,target:'unknown'}));assert.throws(()=>planResponsiveScopeActions([node],{...options,registry:undefined}));assert.throws(()=>planResponsiveScopeActions([node],{...options,isLocked:()=>true}),/zárolt/);
+});
+
 test('breakpoint batch excludes unregistered, asset and malformed source values without inventing inherited overrides',()=>{
  const n={id:'n',type:'text',responsive:{desktop:{fontSize:'24px',opacity:'bad',backgroundAssetId:'none',legacy:'x'},tablet:{fontSize:'18px'},mobile:{}}};
  const p=planResponsiveScopeActions([n],{source:'desktop',target:'mobile',propertiesFor:node=>listProperties({nodeType:node.type}),normalizeValue:normalizeInspectorValue});

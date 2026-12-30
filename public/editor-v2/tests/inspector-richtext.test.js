@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createDocument, NODE_TYPES } from '../core/schema.js?v=20261202-editor-advanced-v1';
 import { describeResponsiveOrigin } from '../ui/responsive-origin.js';
 import {responsiveGroupResetActions} from '../ui/responsive-group-reset.js';
+import {compileAuthoredBreakpointRegistry,authoredBreakpointId,DEFAULT_AUTHORED_BREAKPOINTS} from '../core/authored-breakpoint-registry.js';
 import { createEditorState, activePage } from '../core/state.js?v=20261205-studio-tools-v1';
 import { execute, executeCoalesced, executeBatch } from '../core/commands.js?v=20261205-studio-tools-v1';
 import { resolveNodeStyle } from '../core/canvas-engine.js?v=20261205-studio-tools-v1';
@@ -429,6 +430,20 @@ test('responsive property origin is canonical, device-scoped and describes base 
   assert.throws(()=>describeResponsiveOrigin({},'fontSize','unsupported'),/Ismeretlen/);
 });
 
+
+test('authored scope Inspector origins and group reset plans use exact registry identity and label',()=>{
+ const custom=authoredBreakpointId('81000000-0000-4000-8000-000000000022');
+ const registry=compileAuthoredBreakpointRegistry({version:1,scopes:[...DEFAULT_AUTHORED_BREAKPOINTS.scopes.map(item=>({...item,...item.id==='tablet'?{maxWidth:880}:{}})),{id:custom,label:'Kis nézet',maxWidth:480}]});
+ const responsive={desktop:{width:'280px'},tablet:{width:'220px'},mobile:{fontSize:'18px'},[custom]:{width:'120px'}};
+ assert.equal(registry.scopeForWidth(881),'desktop');assert.equal(registry.scopeForWidth(880),'tablet');assert.equal(registry.scopeForWidth(480),custom);
+ assert.deepEqual(describeResponsiveOrigin(responsive,'width',custom,{registry}),{kind:'own',source:custom,label:'Saját érték · Kis nézet'});
+ assert.deepEqual(describeResponsiveOrigin(responsive,'fontSize',custom,{registry}),{kind:'inherited',source:'mobile',label:'Örökölt · Telefon'});
+ assert.deepEqual(describeResponsiveOrigin(responsive,'width','desktop',{registry}),{kind:'own',source:'desktop',label:'Saját érték · Asztali'});
+ const node={id:'sample',responsive},props=[getProperty('size.width'),getProperty('typography.fontSize')];
+ const actions=responsiveGroupResetActions(node,props,custom,{registry});assert.equal(actions.length,1);assert.equal(actions[0].payload.device,custom);assert.deepEqual(actions[0].payload.patch,{width:undefined});
+ assert.deepEqual(responsiveGroupResetActions(node,props,'mobile',{registry})[0].payload.patch,{fontSize:undefined});
+ assert.deepEqual(responsiveGroupResetActions(node,props,'unknown',{registry}),[]);assert.throws(()=>describeResponsiveOrigin(responsive,'width','unknown',{registry}),/Ismeretlen/);
+});
 
 test('geometry breakpoint reset preserves parent view and is one Undo operation',()=>{
   const state=createEditorState(createDocument());
