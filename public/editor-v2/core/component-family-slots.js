@@ -1,0 +1,107 @@
+/** C1 candidate: separate versioned metadata only; no snapshot or Page Model
+ * extension. Explicit text bindings are scoped to a verified family member
+ * and exact master revision; incompatible/missing bindings are inert. */
+import {isValidComponentFamilyRegistry,findComponentFamily} from './component-families.js?v=20261230-component-families-v1';
+import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1';
+export const FAMILY_SLOT_LIMITS=Object.freeze({families:16,slots:8,totalSlots:64,bindings:32,totalBindings:256,bytes:48000,maxRevision:2147483647});
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const nodeId=/^[A-Za-z0-9_-]{1,120}$/u;
+const forbidden=new Set([...Object.getOwnPropertyNames(Object.prototype),'prototype']);
+const allowedTypes=new Set(['heading','text','button','link']);
+const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&(Object.getPrototypeOf(x)===Object.prototype||Object.getPrototypeOf(x)===null);
+const exact=(x,keys)=>record(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+const arr=(x,min,max)=>Array.isArray(x)&&x.length>=min&&x.length<=max&&Object.keys(x).length===x.length;
+const id=x=>typeof x==='string'&&uuid.test(x);
+const validNodeId=x=>typeof x==='string'&&nodeId.test(x)&&!forbidden.has(x);
+const revision=x=>Number.isSafeInteger(x)&&x>0&&x<=FAMILY_SLOT_LIMITS.maxRevision;
+const validName=x=>typeof x==='string'&&x===x.trim()&&x.length>=1&&x.length<=64&&!/[\u0000-\u001f\u007f<>]/u.test(x);
+const fold=x=>x.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('hu-HU');
+export const emptyComponentFamilySlots=()=>({version:1,revision:0,families:[]});
+export function isValidComponentFamilySlots(value){
+ if(!exact(value,['version','revision','families'])||value.version!==1||!Number.isSafeInteger(value.revision)||value.revision<0||value.revision>FAMILY_SLOT_LIMITS.maxRevision||!arr(value.families,0,FAMILY_SLOT_LIMITS.families)||(value.revision===0&&value.families.length))return false;
+ const familyIds=new Set(),slotIds=new Set();let totalSlots=0,totalBindings=0;
+ try{
+  for(const family of value.families){
+   if(!exact(family,['familyId','slots'])||!id(family.familyId)||familyIds.has(family.familyId)||!arr(family.slots,1,FAMILY_SLOT_LIMITS.slots))return false;
+   familyIds.add(family.familyId);const names=new Set(),bindingFields=new Set();
+   for(const slot of family.slots){
+    if(!exact(slot,['id','name','kind','bindings'])||!id(slot.id)||slotIds.has(slot.id)||!validName(slot.name)||names.has(fold(slot.name))||slot.kind!=='plain-text'||!arr(slot.bindings,0,FAMILY_SLOT_LIMITS.bindings))return false;
+    names.add(fold(slot.name));slotIds.add(slot.id);totalSlots++;
+    const boundMembers=new Set();let boundType=null;
+    for(const binding of slot.bindings){
+     if(!exact(binding,['componentId','masterRevision','nodeId','nodeType','field'])||!id(binding.componentId)||!revision(binding.masterRevision)||!validNodeId(binding.nodeId)||!allowedTypes.has(binding.nodeType)||binding.field!=='text'||boundMembers.has(binding.componentId))return false;
+     // This first phase only retains compatible same-type text fields.
+     if(boundType&&boundType!==binding.nodeType)return false;
+     boundType=binding.nodeType;boundMembers.add(binding.componentId);totalBindings++;
+     const key=JSON.stringify([binding.componentId,binding.nodeId,binding.field]);
+     if(bindingFields.has(key))return false;bindingFields.add(key);
+    }
+   }
+  }
+  return totalSlots<=FAMILY_SLOT_LIMITS.totalSlots&&totalBindings<=FAMILY_SLOT_LIMITS.totalBindings&&new TextEncoder().encode(JSON.stringify(value)).byteLength<=FAMILY_SLOT_LIMITS.bytes;
+ }catch{return false;}
+}
+export function normalizeComponentFamilySlots(value){
+ if(!isValidComponentFamilySlots(value))throw Error('Érvénytelen komponenscsalád-szöveghely katalógus.');
+ return structuredClone(value);
+}
+const isOwnActiveEntry=(entry)=>entry&&id(entry.id)&&revision(entry.revision)&&entry.archivedAt===null&&typeof entry.name==='string';
+function activeFamilyMember(catalog,familyId,entry){
+ if(!isValidComponentFamilyRegistry(catalog)||!isOwnActiveEntry(entry))return false;
+ return findComponentFamily(catalog,entry.id)?.id===familyId;
+}
+function supportedNode(node){
+ return node&&allowedTypes.has(node.type)&&node.metadata?.contentVersion===1&&node.locked!==true&&Object.hasOwn(node.props||{},'text')&&typeof node.props.text==='string'&&node.props.text.length<=20000;
+}
+/** Candidate list from a read-authorized exact immutable master. No current
+ * content strings or raw snapshot are returned, only typed node identities. */
+export function componentFamilySlotBindingOptions(catalog,familyId,entry,siteId){
+ if(!activeFamilyMember(catalog,familyId,entry))return [];
+ const snapshot=validateStoredLibrarySnapshot(entry.snapshot,siteId,true);
+ if(snapshot.name!==entry.name)throw Error('A mester neve vagy verziója megváltozott.');
+ return Object.values(snapshot.clipboard.nodes).filter(supportedNode).map(node=>({componentId:entry.id,masterRevision:entry.revision,nodeId:node.id,nodeType:node.type,field:'text',name:String(node.name||node.type)}));
+}
+export function verifiedComponentFamilySlotBinding(catalog,familyId,entry,siteId,requestedNodeId){
+ const choice=componentFamilySlotBindingOptions(catalog,familyId,entry,siteId).find(item=>item.nodeId===requestedNodeId);
+ if(!choice)throw Error('A választott réteg nem kompatibilis aktív szöveghely.');
+ const {name,...binding}=choice;return binding;
+}
+const cleanName=value=>{const name=typeof value==='string'?value.trim():'';if(!validName(name))throw Error('Adj meg érvényes szöveghelynevet.');return name};
+/** Pure edit planner. Server must verify all newly bound IDs, revision and
+ * snapshots in its own tenant fence before persistence. Removal works for
+ * stale/inert declarations so archived content does not trap the user. */
+export function editComponentFamilySlots(current,catalog,action,{makeId=()=>crypto.randomUUID()}={}){
+ const next=normalizeComponentFamilySlots(current);
+ if(!isValidComponentFamilyRegistry(catalog)||next.revision>=FAMILY_SLOT_LIMITS.maxRevision)throw Error('A családkatalógus nem érvényes vagy elérte a verziókorlátot.');
+ let family=next.families.find(f=>f.familyId===action.familyId);const active=catalog.families.find(f=>f.id===action.familyId);
+ if(action.type==='create'){
+  if(!active)throw Error('A variánscsalád nem található.');
+  if(!family){family={familyId:action.familyId,slots:[]};next.families.push(family)}
+  family.slots.push({id:makeId(),name:cleanName(action.name),kind:'plain-text',bindings:[]});
+ }else{
+  const slot=family?.slots.find(s=>s.id===action.slotId);if(!slot)throw Error('A szöveghely nem található.');
+  if(action.type==='delete'){family.slots=family.slots.filter(s=>s!==slot);if(!family.slots.length)next.families=next.families.filter(f=>f!==family);}
+  else if(action.type==='rename')slot.name=cleanName(action.name);
+  else if(action.type==='unbind')slot.bindings=slot.bindings.filter(b=>b.componentId!==action.componentId);
+  else if(action.type==='bind'){
+   const binding=action.binding;
+   if(!active?.members.some(m=>m.componentId===binding?.componentId))throw Error('A mester nem a család aktív tagjelöltje.');
+   slot.bindings=slot.bindings.filter(b=>b.componentId!==binding.componentId);slot.bindings.push(structuredClone(binding));
+  }else throw Error('Ismeretlen szöveghelyművelet.');
+ }
+ next.revision++;
+ return normalizeComponentFamilySlots(next);
+}
+/** Only explicit, exact, same-type source-to-target pairs are transferable.
+ * No guess from layer name, order, similar master, or an out-of-date binding. */
+export function resolveComponentFamilySlotPairs(slots,catalog,familyId,source,target,siteId){
+ if(!isValidComponentFamilySlots(slots)||!activeFamilyMember(catalog,familyId,source)||!activeFamilyMember(catalog,familyId,target)||source.id===target.id)return [];
+ const family=slots.families.find(f=>f.familyId===familyId);if(!family)return [];
+ const sourceOptions=componentFamilySlotBindingOptions(catalog,familyId,source,siteId),targetOptions=componentFamilySlotBindingOptions(catalog,familyId,target,siteId);
+ const sameBinding=(expected,option)=>['componentId','masterRevision','nodeId','nodeType','field'].every(key=>expected[key]===option[key]);
+ return family.slots.flatMap(slot=>{
+  const a=slot.bindings.find(b=>b.componentId===source.id),b=slot.bindings.find(b=>b.componentId===target.id);
+  if(!a||!b||a.nodeType!==b.nodeType||!sourceOptions.some(option=>sameBinding(a,option))||!targetOptions.some(option=>sameBinding(b,option)))return [];
+  return [{slotId:slot.id,name:slot.name,kind:slot.kind,source:structuredClone(a),target:structuredClone(b)}];
+ });
+}

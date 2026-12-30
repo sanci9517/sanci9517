@@ -1,3 +1,4 @@
+import {createComponentFamilySlotLibrary} from './component-family-slot-library.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&family-slots=v1';
 import {createComponentFamilyLibrary} from './component-family-library.js?v=20261230-component-families-v1';
 import {filterComponentFamilyEntries,isValidComponentFamilyRegistry,normalizeComponentFamilyRegistry} from '../core/component-families.js?v=20261230-component-families-v1';
 import {planComponentFamilySelection,componentFamilySelectionExpectation,matchesComponentFamilySelectionExpectation,componentFamilyCheckpointReceipt} from '../core/component-family-selection.js?v=20261230-family-picker-v1';
@@ -187,6 +188,8 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
  let archiveView=false,items=[],detail=null,selectedId=null,contextTarget='',pendingConfirm=null,compared=null,imported=null;
  const familyLibrary=createComponentFamilyLibrary({getContext:()=>({scope,active,archiveView,items,listAvailable,busy:busy||listLoading}),fetcher,onSelectComponent:id=>void selectEntry(id),onFilterChange:()=>renderList(),onAuthError:err=>invalidateScopeOnError(err)});
  element.insertBefore(familyLibrary.element,detailBox);
+ const familySlots=createComponentFamilySlotLibrary({getContext:()=>({scope,active,archiveView,items,listAvailable,busy:busy||listLoading}),fetcher,onAuthError:err=>invalidateScopeOnError(err)});
+ element.insertBefore(familySlots.element,detailBox);
  let familyPicker=null,familyIntent=null,familyPickerMessage='',familyPickerSignature='',familyPickerGeneration=0;
  let checkpointDraft=null,checkpointCompared=null,checkpointSequence=0;
  let historyData=null,historyCompared=null,batchCompared=null;
@@ -230,7 +233,7 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   shortcutStatus.textContent=enabled?(shortcuts.status||'A kedvencek a fiókodhoz tartoznak; a legutóbbiak csak tényleges beszúrás vagy példányváltás/frissítés után jelennek meg.'):'';
   const favorites=enabled?shortcuts.favorites||[]:[],recents=enabled?shortcuts.recents||[]:[];
   list.replaceChildren();
-  familyLibrary.refresh();
+  familyLibrary.refresh();familySlots.refresh();
   const filtered=orderComponentShortcutEntries(filterComponentFamilyEntries(filterComponentLibraryEntries(items,search.value),archiveView?null:familyLibrary.filteredFamily()),enabled?shortcutMode.value:'all',favorites,recents);
   listLabel.textContent=!scope?'Bejelentkezett fiók és webhely szükséges.':listLoading?'Komponensek betöltése…':!loaded?'A lista nincs betöltve.':items.length===0?(archiveView?'Nincs archivált komponens.':'Még nincs mentett komponens.'):filtered.length===0?'Nincs találat.':`${filtered.length} / ${items.length} komponens`;
   for(const item of filtered){
@@ -384,7 +387,7 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   const next=blockedScopeKey&&candidate?.key===blockedScopeKey?null:candidate;
   if(scope?.key!==next?.key){resetScope(next);contextTarget='';}
   if(contextTarget!==target){clearFamilyPicker();contextTarget=target;captureName.value=(context.captureName||context.selection?.name||'').slice(0,160);clearConfirmation();clearComparison();}
-  refreshControls();familyLibrary.refresh();
+  refreshControls();familyLibrary.refresh();familySlots.refresh();
   if(load&&active&&scope&&!loaded&&!listLoading&&!busy)void loadList();
  }
  async function request(scopeAtStart,{detailId,mutation,signal,archived=archiveView,checkpoint=false,history=false,portable=false,sourceRevision=null,expectedRevision=null,families=false,familySelection=null}={}){
@@ -894,5 +897,5 @@ export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({r
   document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);announce('Komponens JSON-export elkészült; kizárólag azonos webhelyen importálható.');
  });
  renderList();refreshContext({load:false});
- return {element,refreshContext,refreshShortcuts(){if(!disposed)renderList()},show(){if(disposed)return;const wasActive=active;active=true;refreshContext({load:false});if(scope&&!busy&&!listLoading&&(!wasActive||!loaded))void loadList();},hide(){active=false;clearFamilyPicker();clearConfirmation();clearComparison();refreshControls();familyLibrary.refresh();},destroy(){disposed=true;active=false;usagePanel.destroy();familyLibrary.destroy();resetScope(null);element.remove();}};
+ return {element,refreshContext,refreshShortcuts(){if(!disposed)renderList()},show(){if(disposed)return;const wasActive=active;active=true;refreshContext({load:false});if(scope&&!busy&&!listLoading&&(!wasActive||!loaded))void loadList();},hide(){active=false;clearFamilyPicker();clearConfirmation();clearComparison();refreshControls();familyLibrary.refresh();familySlots.refresh();},destroy(){disposed=true;active=false;usagePanel.destroy();familyLibrary.destroy();familySlots.destroy();resetScope(null);element.remove();}};
 }

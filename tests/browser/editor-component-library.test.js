@@ -776,3 +776,28 @@ test('instance family picker discards stale scope and A-B-A selection reads, nev
  await choice.waitFor({state:'visible'});assert.deepEqual(await choice.locator('option').evaluateAll(x=>x.map(o=>o.value)),['',uid(4)]);assert.match(await picker.innerText(),/B own family/);assert.ok(!(await picker.innerText()).includes('A secret'));
  assert.equal(await tab.evaluate(()=>switches),0);assert.ok(await tab.evaluate(()=>calls.every(r=>!r.opts.method)));
 });
+
+test('named family text slot panel drops late tenant reads and exposes only explicit active family declarations',async t=>{
+ const fixture=await launch(t,async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');if(url.pathname==='/family-slot-fixture'){
+   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><div id="host"></div><script type="module">
+    import {createComponentFamilySlotLibrary} from '/editor-v2/ui/component-family-slot-library.js';
+    window.ctx={active:true,archiveView:false,scope:{ownerId:'owner-A',siteId:'site-A'},items:[],listAvailable:true};
+    window.calls=[];window.errors=[];
+    window.panel=createComponentFamilySlotLibrary({getContext:()=>ctx,fetcher:(url,opts)=>new Promise(resolve=>calls.push({url,opts,resolve})),onAuthError:e=>{errors.push(e.status);ctx.active=false;panel.refresh()}});
+    document.querySelector('#host').append(panel.element);panel.refresh();
+    window.respond=(index,data,status=200)=>calls[index].resolve(new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}));
+   </script>`);
+  }return staticFile(url.pathname,res);
+ });
+ const tab=await fixture.browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await tab.goto(fixture.base+'/family-slot-fixture');
+ const panel=tab.locator('#componentFamilySlotLibrary'),uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const data=(site,name,id)=>({siteId:site,catalog:{version:1,revision:1,families:[{id:uid(id),name,axes:[{id:uid(id+1),label:'Size',values:[{id:uid(id+2),label:'Small'},{id:uid(id+3),label:'Large'}]}],members:[]}]},registry:{version:1,revision:1,families:[{familyId:uid(id),slots:[{id:uid(id+4),name:name+' text slot',kind:'plain-text',bindings:[]}]}]}});
+ await panel.locator(':scope > summary').click();await tab.waitForFunction(()=>window.calls?.length===1);
+ await tab.evaluate(()=>{ctx.scope={ownerId:'owner-B',siteId:'site-B'};panel.refresh()});await tab.waitForFunction(()=>calls.length===2);
+ await tab.evaluate(value=>respond(1,{ok:true,data:value}),data('site-B','B own',20));await panel.getByRole('heading',{name:'B own text slot'}).waitFor();
+ await tab.evaluate(value=>respond(0,{ok:true,data:value}),data('site-A','A secret',10));assert.ok(!(await panel.innerText()).includes('A secret'));
+ await panel.locator('[data-slot-action="reload"]').click();await tab.waitForFunction(()=>calls.length===3);await tab.evaluate(()=>respond(2,{ok:false,error:{code:'COMPONENT_OWNER_CHANGED'}},409));await tab.waitForFunction(()=>errors.length===1);assert.equal(await panel.isVisible(),false);assert.ok(!(await panel.textContent()).includes('B own text slot'));
+ assert.deepEqual(await tab.evaluate(()=>calls.map(r=>new URL(r.url,location.origin).searchParams.toString())),['expectedOwnerId=owner-A&expectedSiteId=site-A&familySlots=1','expectedOwnerId=owner-B&expectedSiteId=site-B&familySlots=1','expectedOwnerId=owner-B&expectedSiteId=site-B&familySlots=1']);
+ assert.ok(await tab.evaluate(()=>calls.every(r=>!r.opts.method)));
+});

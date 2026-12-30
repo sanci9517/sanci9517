@@ -1165,6 +1165,11 @@ add_editor_scope(['EDT-015','EDT-038','EDT-041'],
     ['public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/ui/component-library.js','public/editor-v2/component-library.css','public/editor-v2/core/component-family-selection.js','public/editor-v2/core/component-family-selection.d.ts','src/core/component-families.ts','src/routes/admin/editor-components.ts'],
     ['public/editor-v2/tests/component-library-ui.test.js','tests/editor-components-routes.test.js','tests/browser/editor-component-library.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
 
+# D-06: C1 named typed text slots, strict per-master revision mapping.
+add_editor_scope(['EDT-015','EDT-038','EDT-041'],
+    ['public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/ui/component-library.js','public/editor-v2/ui/component-family-slot-library.js','public/editor-v2/component-library.css','public/editor-v2/core/component-family-slots.js','public/editor-v2/core/component-family-slots.d.ts','src/core/component-family-slots.ts','src/routes/admin/editor-components.ts'],
+    ['public/editor-v2/tests/component-library-ui.test.js','tests/editor-components-routes.test.js','tests/browser/editor-component-library.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
+
 # D-06: concurrently released viewport-only fit selection, retained on rebase.
 add_editor_scope(['EDT-006','EDT-007'],
     ['public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/core/canvas-fit-selection.js','public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/action-help.js','public/editor-v2/ui/action-icons.js','public/editor-v2/ui/command-palette.js','public/editor-v2/ui/shell.js'],

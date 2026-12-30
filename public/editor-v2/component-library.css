@@ -56,3 +56,7 @@
 .component-family-picker{display:grid;min-width:0;gap:8px;overflow-wrap:anywhere}
 .component-family-picker[hidden],.component-family-picker [hidden]{display:none}
 .component-family-picker select,.component-family-picker button{min-width:0;max-width:100%;min-height:44px;box-sizing:border-box}
+
+.component-family-slot-library{display:grid;min-width:0;gap:8px;overflow-wrap:anywhere}
+.component-family-slot-library[hidden]{display:none}
+.component-family-slot-library select,.component-family-slot-library button{min-width:0;max-width:100%;min-height:44px;box-sizing:border-box}

@@ -1002,3 +1002,40 @@ test('family-specific checkpoint atomically binds exact catalogue, active source
  // Non-family checkpoint retains the ordinary independent alternative route.
  const ordinary=await data(await request({query:{id:second.id,checkpoint:1}}));assert.equal(ordinary.familySelection,undefined);
 });
+
+test('named family text slot registry is separate, shared, revision-fenced and validates actual own master fields',async t=>{
+ const {db,env,binding,request}=await fixture(t,{familyStage:true,historyStage:'marked'});
+ const uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const first=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Small'})}})),second=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Large'})}})),foreign=await data(await request({siteId:'site-b',user:'bob',body:{action:'create',snapshot:snapshot('site-b',{name:'Foreign'})}}));
+ const axis={id:uid(2),label:'Size',values:[{id:uid(3),label:'Small'},{id:uid(4),label:'Large'}]};
+ const family={id:uid(1),name:'CTA',axes:[axis],members:[{componentId:first.id,coordinates:[{axisId:axis.id,valueId:uid(3)}]},{componentId:second.id,coordinates:[{axisId:axis.id,valueId:uid(4)}]}]};
+ assert.equal((await request({body:{action:'family-registry-save',families:[family],expectedRevision:0}})).status,200);
+ const read=async opts=>{const r=await request({...opts,query:{familySlots:1}});assert.equal(r.status,200,await r.clone().text());assert.equal(r.headers.get('Cache-Control'),'private, no-store');return (await r.json()).data;};
+ const save=(families,rev=0,expectedFamilyRevision=1,who='alice')=>request({user:who,body:{action:'family-slots-save',families,expectedRevision:rev,expectedFamilyRevision}});
+ const bind=e=>({componentId:e.id,masterRevision:e.revision,nodeId:e.snapshot.clipboard.rootIds[0],nodeType:'text',field:'text'});
+ const named={familyId:family.id,slots:[{id:uid(5),name:'Fő szöveg',kind:'plain-text',bindings:[bind(first),bind(second)]}]};
+ const before=JSON.stringify(db.prepare('SELECT id,revision,component_json FROM editor_components ORDER BY id').all()),historyBefore=db.prepare('SELECT count(*) n FROM editor_component_revisions').get().n;
+ assert.deepEqual((await read()).registry,{version:1,revision:0,families:[]});
+ assert.deepEqual((await read({siteId:'site-b',user:'bob'})).registry,{version:1,revision:0,families:[]});
+ const wrong={...named,slots:[{...named.slots[0],bindings:[bind(foreign)]}]};
+ await rejects(await save([wrong]),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ await rejects(await save([{...named,slots:[{...named.slots[0],bindings:[{...bind(first),nodeId:'missing'}]}]}]),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');
+ assert.equal((await save([named])).status,200);
+ assert.deepEqual((await read({user:'both'})).registry,{version:1,revision:1,families:[named]});
+ assert.deepEqual((await read({siteId:'site-b',user:'both'})).registry,{version:1,revision:0,families:[]});
+ const site=JSON.parse(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-a'").get().value_json);
+ assert.equal(site.siteName,'A');assert.equal(site.presentation.opaque,'keep');assert.deepEqual(site.editorComponentFamilies,{version:1,revision:1,families:[family]});
+ assert.deepEqual(site.editorComponentFamilySlots,{version:1,revision:1,families:[named]});
+ assert.equal(JSON.stringify(db.prepare('SELECT id,revision,component_json FROM editor_components ORDER BY id').all()),before);assert.equal(db.prepare('SELECT count(*) n FROM editor_component_revisions').get().n,historyBefore);
+ await rejects(await save([],0),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');
+ await rejects(await save([],1,0),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');
+ const renamed={...named,slots:[{...named.slots[0],name:'Másik szöveg'}]};
+ binding.beforeBatch=()=>db.prepare("UPDATE editor_components SET archived_at=CURRENT_TIMESTAMP,revision=revision+1 WHERE id=?").run(second.id);
+ await rejects(await save([renamed],1),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');
+ // Existing stale binding remains inert; remove it without trapping the user.
+ assert.equal((await save([renamed],1)).status,200);
+ const cleaned={...renamed,slots:[{...renamed.slots[0],bindings:[bind(first)]}]};
+ assert.equal((await save([cleaned],2)).status,200);
+ assert.equal(db.prepare("SELECT count(*) n FROM audit_log WHERE action='editor-component.family-slots.save'").get().n,3);
+ const {publicSiteSettingsRoute}=await import('../src/routes/public/site-settings.ts');const pub=await publicSiteSettingsRoute(env,'site-a','A');assert.deepEqual(await pub.json(),{siteName:'A',tagline:'Original'});
+});

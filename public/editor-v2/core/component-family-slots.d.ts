@@ -1,0 +1,13 @@
+import type {ComponentFamilyRegistry} from './component-families.js';
+export type FamilySlotBinding={componentId:string;masterRevision:number;nodeId:string;nodeType:'heading'|'text'|'button'|'link';field:'text'};
+export type FamilySlot={id:string;name:string;kind:'plain-text';bindings:FamilySlotBinding[]};
+export type ComponentFamilySlots={version:1;revision:number;families:{familyId:string;slots:FamilySlot[]}[]};
+export const FAMILY_SLOT_LIMITS:Readonly<{families:number;slots:number;totalSlots:number;bindings:number;totalBindings:number;bytes:number;maxRevision:number}>;
+export function emptyComponentFamilySlots():ComponentFamilySlots;
+export function isValidComponentFamilySlots(value:unknown):value is ComponentFamilySlots;
+export function normalizeComponentFamilySlots(value:unknown):ComponentFamilySlots;
+type Entry={id:string;name:string;revision:number;archivedAt:string|null;snapshot:unknown};
+export function componentFamilySlotBindingOptions(catalog:ComponentFamilyRegistry,familyId:string,entry:Entry,siteId:string):(FamilySlotBinding&{name:string})[];
+export function verifiedComponentFamilySlotBinding(catalog:ComponentFamilyRegistry,familyId:string,entry:Entry,siteId:string,requestedNodeId:string):FamilySlotBinding;
+export function editComponentFamilySlots(current:ComponentFamilySlots,catalog:ComponentFamilyRegistry,action:Record<string,unknown>,options?:{makeId?:()=>string}):ComponentFamilySlots;
+export function resolveComponentFamilySlotPairs(slots:ComponentFamilySlots,catalog:ComponentFamilyRegistry,familyId:string,source:Entry,target:Entry,siteId:string):{slotId:string;name:string;kind:'plain-text';source:FamilySlotBinding;target:FamilySlotBinding}[];

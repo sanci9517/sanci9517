@@ -144,3 +144,20 @@ test('instance family picker plans only real own active combinations and exact c
  assert.equal(planComponentFamilySelection(registry,[...items,items[0]],selection).reason,'source-unavailable');
  assert.equal(JSON.stringify({registry,items,selection}),before);
 });
+
+test('named family text slot declarations bind only actual compatible exact master fields without storing content',async()=>{
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../core/component-families.js');
+ const {emptyComponentFamilySlots,isValidComponentFamilySlots,editComponentFamilySlots,verifiedComponentFamilySlotBinding,componentFamilySlotBindingOptions,resolveComponentFamilySlotPairs}=await import('../core/component-family-slots.js');
+ const uid=n=>'81000000-0000-4000-8000-'+String(n).padStart(12,'0');let seq=40;const opts={makeId:()=>uid(seq++)};
+ let catalog=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy']},opts).registry;const f=catalog.families[0],axis=f.axes[0];
+ for(const [id,i] of [[uid(1),0],[uid(2),1]])catalog=editComponentFamilyRegistry(catalog,{type:'set-member',familyId:f.id,componentId:id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]},opts).registry;
+ const snap=sourceSnapshot(),site=snap.clipboard.siteId;
+ const source={id:uid(1),name:snap.name,revision:1,archivedAt:null,snapshot:snap},target={...source,id:uid(2),snapshot:structuredClone(snap)};
+ const options=componentFamilySlotBindingOptions(catalog,f.id,source,site);assert.ok(options.length>0);assert.ok(!options.some(o=>Object.hasOwn(o,'text')));
+ let slots=editComponentFamilySlots(emptyComponentFamilySlots(),catalog,{type:'create',familyId:f.id,name:'Fő szöveg'},opts);const slotId=slots.families[0].slots[0].id;
+ for(const entry of [source,target])slots=editComponentFamilySlots(slots,catalog,{type:'bind',familyId:f.id,slotId,binding:verifiedComponentFamilySlotBinding(catalog,f.id,entry,site,options[0].nodeId)},opts);
+ assert.equal(isValidComponentFamilySlots(slots),true);assert.equal(resolveComponentFamilySlotPairs(slots,catalog,f.id,source,target,site).length,1);
+ assert.equal(resolveComponentFamilySlotPairs(slots,catalog,f.id,source,{...target,revision:2},site).length,0);
+ const extra=structuredClone(slots);extra.families[0].slots[0].bindings[0].text='content';assert.equal(isValidComponentFamilySlots(extra),false);
+ assert.throws(()=>verifiedComponentFamilySlotBinding(catalog,f.id,source,site,'missing'));
+});

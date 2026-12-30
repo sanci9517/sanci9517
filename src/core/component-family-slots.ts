@@ -1,0 +1,78 @@
+import {error,ok} from './response';
+import type {Env} from '../types/env';
+import type {EditorLibrarySessionFence} from './auth/editor-library-session-fence';
+import {emptyComponentFamilyRegistry,isValidComponentFamilyRegistry,type ComponentFamilyRegistry} from '../../public/editor-v2/core/component-families.js';
+import {emptyComponentFamilySlots,isValidComponentFamilySlots,componentFamilySlotBindingOptions,FAMILY_SLOT_LIMITS,type ComponentFamilySlots,type FamilySlotBinding} from '../../public/editor-v2/core/component-family-slots.js';
+const FAMILY='$.editorComponentFamilies',SLOTS='$.editorComponentFamilySlots';
+const unavailable=()=>error('COMPONENT_FAMILY_SLOTS_UNAVAILABLE',503,'A webhely szöveghely-katalógusa nem érhető el.');
+const conflict=()=>error('COMPONENT_FAMILY_SLOTS_CONFLICT',409,'A család, szöveghely vagy mesterverzió időközben változott. Frissítsd a katalógust.');
+const invalid=()=>error('INVALID_COMPONENT_FAMILY_SLOTS',400,'Érvénytelen vagy túl nagy szöveghely-katalógus.');
+const missing=()=>error('COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE',409,'A megadott mesterverzió vagy szövegmező nem aktív és kompatibilis.');
+const privateOk=(data:unknown)=>{const r=ok(data);r.headers.set('Cache-Control','private, no-store');return r};
+type Loaded={catalog:ComponentFamilyRegistry;registry:ComponentFamilySlots;familyRaw:string|null;slotRaw:string|null};
+async function load(env:Env,siteId:string,fence:EditorLibrarySessionFence):Promise<Loaded|Response>{
+ if(env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
+ const row=await env.DB.prepare(`SELECT json_type(value_json) siteType,json_type(value_json,'${FAMILY}') familyType,json_extract(value_json,'${FAMILY}') familyRaw,
+  json_type(value_json,'${SLOTS}') slotType,json_extract(value_json,'${SLOTS}') slotRaw FROM site_scoped_settings WHERE site_id=? AND key='site' AND ${fence.sql} LIMIT 1`).bind(siteId,...fence.args).first<{siteType:string;familyType:string|null;familyRaw:string|null;slotType:string|null;slotRaw:string|null}>();
+ const denied=await fence.denial();if(denied)return denied;
+ if(!row)return {catalog:emptyComponentFamilyRegistry(),registry:emptyComponentFamilySlots(),familyRaw:null,slotRaw:null};
+ if(row.siteType!=='object')return unavailable();
+ try{
+  if(row.familyType!==null&&row.familyType!=='object'||row.slotType!==null&&row.slotType!=='object')return unavailable();
+  if(row.familyRaw!==null&&new TextEncoder().encode(row.familyRaw).byteLength>48000||row.slotRaw!==null&&new TextEncoder().encode(row.slotRaw).byteLength>FAMILY_SLOT_LIMITS.bytes)return unavailable();
+  const catalog=row.familyType===null?emptyComponentFamilyRegistry():JSON.parse(row.familyRaw!);
+  const registry=row.slotType===null?emptyComponentFamilySlots():JSON.parse(row.slotRaw!);
+  if(!isValidComponentFamilyRegistry(catalog)||!isValidComponentFamilySlots(registry))return unavailable();
+  return {catalog,registry,familyRaw:row.familyRaw,slotRaw:row.slotRaw};
+ }catch{return unavailable()}
+}
+export async function readComponentFamilySlots(env:Env,siteId:string,fence:EditorLibrarySessionFence){
+ const result=await load(env,siteId,fence);if(result instanceof Response)return result;
+ return privateOk({siteId,catalog:result.catalog,registry:result.registry});
+}
+const sameBinding=(a:FamilySlotBinding,b:FamilySlotBinding)=>a.componentId===b.componentId&&a.masterRevision===b.masterRevision&&a.nodeId===b.nodeId&&a.nodeType===b.nodeType&&a.field===b.field;
+type Master={id:string;name:string;revision:number;archivedAt:string|null;componentJson:string};
+export async function saveComponentFamilySlots(env:Env,siteId:string,userId:string,fence:EditorLibrarySessionFence,expected:unknown,expectedFamily:unknown,families:unknown,historyGuard:string){
+ if(!Number.isInteger(expected)||Number(expected)<0||Number(expected)>=FAMILY_SLOT_LIMITS.maxRevision||!Number.isInteger(expectedFamily)||Number(expectedFamily)<0)return invalid();
+ const candidate={version:1,revision:Number(expected)+1,families};if(!isValidComponentFamilySlots(candidate))return invalid();
+ const previous=await load(env,siteId,fence);if(previous instanceof Response)return previous;
+ if(previous.registry.revision!==expected||previous.catalog.revision!==expectedFamily||!previous.familyRaw)return conflict();
+ const wanted=Array.from(new Set(candidate.families.flatMap(f=>f.slots.flatMap(s=>s.bindings.map(b=>b.componentId)))));
+ const rows=await env.DB.prepare(`SELECT c.id,c.name,c.revision,c.archived_at archivedAt,c.component_json componentJson FROM editor_components c JOIN json_each(?) j ON j.value=c.id
+   WHERE c.site_id=? AND c.archived_at IS NULL AND ${fence.sql}`).bind(JSON.stringify(wanted),siteId,...fence.args).all<Master>();
+ const denied=await fence.denial();if(denied)return denied;
+ const byId=new Map(rows.results.map(r=>[r.id,r])),activeChecks:FamilySlotBinding[]=[];
+ const verified=new Map<string,ReturnType<typeof componentFamilySlotBindingOptions>>();
+ for(const family of candidate.families)for(const slot of family.slots){
+   const old=previous.registry.families.find(f=>f.familyId===family.familyId)?.slots.find(s=>s.id===slot.id);
+   const activeFamily=previous.catalog.families.find(f=>f.id===family.familyId);
+   if(!activeFamily&&!old)return missing();
+   for(const binding of slot.bindings){
+    const row=byId.get(binding.componentId),member=activeFamily?.members.some(m=>m.componentId===binding.componentId);
+    let valid=false;
+    if(row&&member&&row.revision===binding.masterRevision){
+      const key=family.familyId+':'+row.id+':'+row.revision;
+      if(!verified.has(key))try{verified.set(key,componentFamilySlotBindingOptions(previous.catalog,family.familyId,{...row,snapshot:JSON.parse(row.componentJson)},siteId));}catch{verified.set(key,[]);}
+      valid=verified.get(key)!.some(option=>sameBinding(option,binding));
+    }
+    if(!valid&&!old?.bindings.some(b=>sameBinding(b,binding)))return missing();
+    if(valid)activeChecks.push(binding);
+   }
+ }
+ // Exact family and slot JSON child CAS, independently of other site fields;
+ // immutable master revision + actual field/type rechecked at the SQL write.
+ const checkSql=`NOT EXISTS(SELECT 1 FROM json_each(?) ref WHERE NOT EXISTS(
+  SELECT 1 FROM editor_components c WHERE c.site_id=? AND c.id=json_extract(ref.value,'$.componentId') AND c.revision=json_extract(ref.value,'$.masterRevision') AND c.archived_at IS NULL
+  AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.type')=json_extract(ref.value,'$.nodeType')
+  AND json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.metadata.contentVersion')=1
+  AND COALESCE(json_extract(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.locked'),0)=0
+  AND json_type(c.component_json,'$.clipboard.nodes.'||json_quote(json_extract(ref.value,'$.nodeId'))||'.props.text')='text'))`;
+ const mutation=env.DB.prepare(`UPDATE site_scoped_settings SET value_json=json_set(value_json,'${SLOTS}',json(?)),updated_at=CURRENT_TIMESTAMP
+  WHERE site_id=? AND key='site' AND json_extract(value_json,'${FAMILY}') IS ? AND json_extract(value_json,'${SLOTS}') IS ?
+  AND (json_type(value_json,'${SLOTS}') IS NULL OR json_type(value_json,'${SLOTS}')='object')
+  AND ${checkSql} AND ${fence.sql}${historyGuard}`).bind(JSON.stringify(candidate),siteId,previous.familyRaw,previous.slotRaw,JSON.stringify(activeChecks),siteId,...fence.args);
+ const audit=env.DB.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1 AND ${fence.sql}`).bind(crypto.randomUUID(),userId,'editor-component.family-slots.save','editor-component-family-slots',siteId,JSON.stringify({siteId,revision:candidate.revision}),...fence.args);
+ const [result]=await env.DB.batch([mutation,audit]);const postDenied=await fence.denial();if(postDenied)return postDenied;
+ if(Number(result?.meta?.changes||0)!==1)return conflict();
+ return privateOk({siteId,catalog:previous.catalog,registry:candidate});
+}
