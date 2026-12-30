@@ -87,3 +87,15 @@ test('immutable history list is scoped, metadata-only, contiguous and bounded; n
  assert.throws(()=>validateComponentHistoryList(history,{...ctx,currentRevision:7}));
  for(const damaged of [{...history,items:[row(6,'change'),row(4,'baseline')]},{...history,items:[row(6,'change'),row(5,'baseline'),row(4,'baseline')]},{...history,items:[row(6,'change'),row(5,'restore'),row(4,'create')]},{...history,items:history.items.toReversed()},{...history,items:[{...row(6,'change'),snapshot:{secret:true}},...history.items.slice(1)]},{...history,historyStart:3},{...history,remainingVersions:100},{...history,actorId:'private'}])assert.throws(()=>validateComponentHistoryList(damaged,ctx));
 });
+
+test('private component shortcuts resolve only the verified current site and preserve typed identity, recency and bounds',async()=>{
+ const {MAX_COMPONENT_FAVORITES,MAX_COMPONENT_RECENTS,isValidComponentShortcutRefs,normalizeComponentShortcutRefs,componentShortcutIds,toggleComponentFavorite,recordComponentRecent,orderComponentShortcutEntries}=await import('../core/component-library-shortcuts.js');
+ const id='81000000-0000-4000-8000-000000000001',id2='81000000-0000-4000-8000-000000000002',a={siteId:'site-default',componentId:id},b={siteId:'peer',componentId:id},c={siteId:'site-default',componentId:id2};
+ assert.deepEqual(normalizeComponentShortcutRefs([a,b],MAX_COMPONENT_FAVORITES),[a,b]);assert.deepEqual(componentShortcutIds([b,c],'site-default'),[id2]);assert.equal(isValidComponentShortcutRefs([a,{...a,componentId:id.toUpperCase()}],MAX_COMPONENT_FAVORITES),false);
+ assert.equal(isValidComponentShortcutRefs([{...a,name:'not an opaque ref'}],MAX_COMPONENT_FAVORITES),false);
+ assert.deepEqual(toggleComponentFavorite([a,b],a),[b]);assert.deepEqual(toggleComponentFavorite([b],c),[b,c]);
+ const recent=recordComponentRecent([b,a],c);assert.deepEqual(recordComponentRecent(recent,a),[a,c,b]);
+ const bounded=Array.from({length:MAX_COMPONENT_FAVORITES},(_,i)=>({siteId:'s'+i,componentId:id}));assert.throws(()=>toggleComponentFavorite(bounded,a));assert.ok(recordComponentRecent(bounded.slice(0,MAX_COMPONENT_RECENTS),a).length===MAX_COMPONENT_RECENTS);
+ const list=[{id,name:'Zéta'},{id:id2,name:'Árnyék'}];assert.deepEqual(orderComponentShortcutEntries(list,'favorites',componentShortcutIds([b,c],'site-default')),[list[1]]);assert.deepEqual(orderComponentShortcutEntries(list,'recent',[],[id2,'81000000-0000-4000-8000-000000000003',id]),[list[1],list[0]]);
+ assert.deepEqual(orderComponentShortcutEntries(list,'name'),[list[1],list[0]]);assert.deepEqual(list.map(i=>i.id),[id,id2]);
+});

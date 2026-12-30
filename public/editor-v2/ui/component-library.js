@@ -1,3 +1,4 @@
+import {orderComponentShortcutEntries} from '../core/component-library-shortcuts.js?v=20261230-component-shortcuts-v1';
 import {compareAuthoredBreakpointRegistries} from '../core/authored-breakpoint-registry.js';
 import {createComponentUsagePanel} from './component-usage.js?v=20261222-res013-font-registry-v2';
 import {validateStoredLibrarySnapshot,createPortableComponentTransfer,validatePortableComponentTransfer,PORTABLE_COMPONENT_TRANSFER_MAX_BYTES,validateComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES,validateComponentHistoryList,COMPONENT_BATCH_REFRESH_LIMIT,COMPONENT_FIELD_CONFLICT_LIMIT} from '../core/component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1';
@@ -85,7 +86,7 @@ export function createComponentAlternativeSnapshot(snapshot,name,siteId){
 
 // Mount exactly once. `getContext` is always read fresh before a command or
 // request. owner/site comparisons also happen server-side for every request.
-export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,onCompare,onUpdate,onCompareAlternative,onSwitch,onDetach,onCompareBatch,onRefreshBatch,onNavigateUsage,fetcher=(...args)=>fetch(...args)}={}){
+export function createComponentLibrary({getContext=()=>null,getShortcuts=()=>({ready:false}),onFavorite,onCapture,onInsert,onCompare,onUpdate,onCompareAlternative,onSwitch,onDetach,onCompareBatch,onRefreshBatch,onNavigateUsage,fetcher=(...args)=>fetch(...args)}={}){
  const element=el('section',undefined,'component-library');element.id='componentLibrary';element.setAttribute('aria-label','Saját komponensek');
  const heading=el('h3','Komponenskönyvtár');
  const description=note('Webhelyhez kötött, tartós könyvtár (100 aktív, 200 összes komponens archiváltakkal együtt). A könyvtári módosítások nem publikálják az oldalt, és nem írják át automatikusan a már beszúrt példányokat. A könyvtár a jelenlegi mestert tárolja. Ha a szerveroldali verzióelőzmény aktív, korábbi rögzített verzió is visszaállítható. Külön JSON-mentési pontot továbbra is készíthetsz.');
@@ -99,9 +100,12 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  const capture=button('Kijelölés mentése komponensként','create');
  const captureHint=note('Válassz egy támogatott réteget a vásznon.');
  const captureBox=el('section',undefined,'component-library-box');captureBox.append(el('h4','Új komponens'),field('Név',captureName),capture,captureHint);
+ const shortcutMode=el('select');shortcutMode.id='componentLibraryShortcutMode';shortcutMode.setAttribute('aria-label','Komponenskönyvtár rendezése és szűrése');
+ for(const [key,label] of [['all','Összes komponens'],['favorites','Saját kedvencek'],['recent','Legutóbb használt'],['name','Név szerint']]){const opt=el('option',label);opt.value=key;shortcutMode.append(opt)}
+ const shortcutField=field('Gyorsnézet',shortcutMode),shortcutStatus=note('');shortcutStatus.id='componentLibraryShortcutStatus';shortcutStatus.setAttribute('role','status');
  const listLabel=el('p','Betöltésre vár…','component-library-note');
  const list=el('ul',undefined,'component-library-list');list.setAttribute('aria-label','Mentett komponensek');
- const listBox=el('section',undefined,'component-library-box');listBox.append(viewButtons,field('Keresés',search),refresh,listLabel,list);
+ const listBox=el('section',undefined,'component-library-box');listBox.append(viewButtons,field('Keresés',search),shortcutField,shortcutStatus,refresh,listLabel,list);
  const detailBox=el('section',undefined,'component-library-box component-library-detail');detailBox.id='componentLibraryDetail';detailBox.hidden=true;
  const detailHeading=el('h4');const detailMeta=note('');const detailHelp=note('A külön példány független; a kapcsolt példány a beszúrt verzióhoz rögzített, és csak kézi frissítéssel változik.');
  const copy=button('Külön példány beszúrása','insert-copy'),linked=button('Verzióhoz kötött példány beszúrása','insert-linked');
@@ -201,16 +205,26 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   return '';
  }
  function renderList(){
-  const focused=document.activeElement?.dataset?.libraryEntryId;
+  const focused=document.activeElement?.dataset?.libraryEntryId,focusedFavorite=document.activeElement?.dataset?.libraryFavoriteId;
+  const shortcuts=scope?(getShortcuts(scope)||{}):{},enabled=Boolean(scope&&shortcuts.ready&&!archiveView);
+  shortcutField.hidden=shortcutStatus.hidden=!enabled;shortcutMode.disabled=!enabled;
+  if(!enabled)shortcutMode.value='all';shortcutMode.querySelector('option[value="favorites"]').disabled=!enabled||shortcuts.favoriteDisabled===true;shortcutMode.querySelector('option[value="recent"]').disabled=!enabled||shortcuts.recentDisabled===true;
+  if(shortcutMode.selectedOptions[0]?.disabled)shortcutMode.value='all';
+  shortcutStatus.textContent=enabled?(shortcuts.status||'A kedvencek a fiókodhoz tartoznak; a legutóbbiak csak tényleges beszúrás vagy példányváltás/frissítés után jelennek meg.'):'';
+  const favorites=enabled?shortcuts.favorites||[]:[],recents=enabled?shortcuts.recents||[]:[];
   list.replaceChildren();
-  const filtered=filterComponentLibraryEntries(items,search.value);
+  const filtered=orderComponentShortcutEntries(filterComponentLibraryEntries(items,search.value),enabled?shortcutMode.value:'all',favorites,recents);
   listLabel.textContent=!scope?'Bejelentkezett fiók és webhely szükséges.':listLoading?'Komponensek betöltése…':!loaded?'A lista nincs betöltve.':items.length===0?(archiveView?'Nincs archivált komponens.':'Még nincs mentett komponens.'):filtered.length===0?'Nincs találat.':`${filtered.length} / ${items.length} komponens`;
   for(const item of filtered){
    const entry=button(item.name);entry.dataset.libraryEntryId=item.id;entry.className='component-library-entry';entry.setAttribute('aria-pressed',String(item.id===selectedId));entry.setAttribute('aria-label',`${item.name}, ${item.revision}. verzió${archiveView?', archivált':''}`);
    entry.append(el('small',`${item.revision}. verzió${archiveView?' · archivált':''}`));entry.disabled=!scope||busy||listLoading;
-   const li=el('li');li.append(entry);list.append(li);entry.addEventListener('click',()=>void selectEntry(item.id));
+   const li=el('li');li.append(entry);if(enabled){
+    const checked=favorites.includes(item.id.toLowerCase()),star=button(checked?'★':'☆');star.className='component-library-favorite';star.dataset.libraryFavoriteId=item.id;star.setAttribute('aria-label',(checked?'Kivétel a kedvencekből: ':'Kedvencekhez: ')+item.name);star.setAttribute('aria-pressed',String(checked));star.disabled=!scope||busy||listLoading||shortcuts.busy||shortcuts.favoriteDisabled||typeof onFavorite!=='function';li.classList.add('component-library-shortcut-row');li.append(star);
+    star.addEventListener('click',()=>{if(star.disabled||!scope||archiveView||!items.some(x=>x.id===item.id))return;const key=scope.key;void Promise.resolve(onFavorite?.({ownerId:scope.ownerId,siteId:scope.siteId},item.id)).then(()=>{if(scope?.key!==key||!active||document.activeElement!==shortcutMode)return;const next=[...list.querySelectorAll('[data-library-favorite-id]')].find(x=>x.dataset.libraryFavoriteId===item.id);if(next&&!next.disabled)next.focus({preventScroll:true})})});
+   }list.append(li);entry.addEventListener('click',()=>void selectEntry(item.id));
   }
   if(focused)Array.from(list.querySelectorAll('button')).find(node=>node.dataset.libraryEntryId===focused)?.focus({preventScroll:true});
+  if(focusedFavorite){const target=Array.from(list.querySelectorAll('button')).find(node=>node.dataset.libraryFavoriteId===focusedFavorite);(target&&!target.disabled?target:shortcutMode)?.focus({preventScroll:true})}
  }
  function renderDetail(){
   const value=currentDetail();detailBox.hidden=!value;
@@ -264,7 +278,8 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   captureBox.hidden=transferBox.hidden=archiveView;
   captureName.disabled=!authorized||busy;capture.disabled=archiveView||!operable||typeof onCapture!=='function'||!context.canCapture||!validName(captureName.value)||items.length>=MAX_ENTRIES;
   captureHint.textContent=context.canCapture?(context.captureNodeIds?.length>1?`${context.captureNodeIds.length} kijelölt elem menthető egy komponensként, új közös tárolóban. Az eredeti oldal változatlan.`:context.selection?.name?`Kijelölve: ${context.selection.name}`:'Kijelölt réteg menthető.'):(context.captureReason||'Válassz egy támogatott, nem zárolt, független réteget a vásznon.');
-  for(const node of list.querySelectorAll('button'))node.disabled=!authorized||busy||listLoading;
+  const shortcutState=scope?(getShortcuts(scope)||{}):{};
+  for(const node of list.querySelectorAll('button'))node.disabled=!authorized||busy||listLoading||(node.dataset.libraryFavoriteId&&(!shortcutState.ready||shortcutState.favoriteDisabled||shortcutState.busy||typeof onFavorite!=='function'));
   const usable=operable&&Boolean(value)&&value.archivedAt===null,archivedUsable=operable&&Boolean(value)&&value.archivedAt!==null;
   const compatible=Boolean(value&&(context.authoredRegistry?value.snapshot.version===2&&compareAuthoredBreakpointRegistries(value.snapshot.clipboard.registry,context.authoredRegistry).compatibleForTransfer:value.snapshot.version===1));
   copy.disabled=linked.disabled=!usable||!compatible||!context.canInsert||typeof onInsert!=='function';
@@ -318,7 +333,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  }
  function resetScope(next){
   scopeGeneration++;listSequence++;detailSequence++;listAbort?.abort();detailAbort?.abort();mutationAbort?.abort();listAbort=detailAbort=mutationAbort=null;
-  scope=next;archiveView=false;items=[];selectedId=null;detail=null;loaded=false;listAvailable=false;listLoading=detailLoading=busy=false;
+  scope=next;archiveView=false;shortcutMode.value='all';items=[];selectedId=null;detail=null;loaded=false;listAvailable=false;listLoading=detailLoading=busy=false;
   search.value='';captureName.value='';renameInput.value='';variantName.value='';clearImport();clearHistory();clearCheckpoint();clearConfirmation();clearComparison();clearError();announce(next?'':'Válassz bejelentkezett fiókot és webhelyet.');
   renderList();renderDetail();
  }
@@ -455,7 +470,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   clearConfirmation();clearComparison();clearError();renderList();renderDetail();refreshControls();void loadList();
  }
  activeViewButton.addEventListener('click',()=>switchView(false));archiveViewButton.addEventListener('click',()=>switchView(true));
- search.addEventListener('input',renderList);refresh.addEventListener('click',()=>void loadList());captureName.addEventListener('input',refreshControls);renameInput.addEventListener('input',refreshControls);variantName.addEventListener('input',refreshControls);
+ search.addEventListener('input',renderList);shortcutMode.addEventListener('change',renderList);refresh.addEventListener('click',()=>void loadList());captureName.addEventListener('input',refreshControls);renameInput.addEventListener('input',refreshControls);variantName.addEventListener('input',refreshControls);
  capture.addEventListener('click',()=>{try{void mutate({action:'create',snapshot:captureSnapshot(captureName.value)},'Komponens mentve a könyvtárba. Az oldal változatlan.')}catch(err){showError(err.message)}});
  variant.addEventListener('click',()=>{
   const value=currentDetail(),context=ctx();
@@ -785,5 +800,5 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);announce('Komponens JSON-export elkészült; kizárólag azonos webhelyen importálható.');
  });
  renderList();refreshContext({load:false});
- return {element,refreshContext,show(){if(disposed)return;const wasActive=active;active=true;refreshContext({load:false});if(scope&&!busy&&!listLoading&&(!wasActive||!loaded))void loadList();},hide(){active=false;clearConfirmation();clearComparison();refreshControls();},destroy(){disposed=true;active=false;usagePanel.destroy();resetScope(null);element.remove();}};
+ return {element,refreshContext,refreshShortcuts(){if(!disposed)renderList()},show(){if(disposed)return;const wasActive=active;active=true;refreshContext({load:false});if(scope&&!busy&&!listLoading&&(!wasActive||!loaded))void loadList();},hide(){active=false;clearConfirmation();clearComparison();refreshControls();},destroy(){disposed=true;active=false;usagePanel.destroy();resetScope(null);element.remove();}};
 }

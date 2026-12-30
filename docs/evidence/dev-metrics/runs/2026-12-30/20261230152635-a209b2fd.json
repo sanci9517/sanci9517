@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230152635-a209b2fd",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T15:26:35.193Z",
+  "finished_at": "2026-12-30T15:36:46.672Z",
+  "wall_seconds": 611,
+  "paused_seconds": 0,
+  "measured_seconds": 611,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Private site-scoped component shortcut refs and favorite/recent views based on real use; owner CAS and native Creator proof.",
+  "evidence": [
+    "docs/evidence/youfreely-component-library-shortcuts-2026-12-30.md"
+  ],
+  "checks": "Editor907/907; route36/36; F0 18/18; plan22/22 trace396; native component5/5; actual 2Creator1/1; dry-run, D1 preflight",
+  "started_revision": "ea6f35aed75e3374a4a1a6b826d292ae0fc4e250",
+  "finished_revision": "ea6f35aed75e3374a4a1a6b826d292ae0fc4e250",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

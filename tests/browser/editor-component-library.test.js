@@ -34,13 +34,17 @@ test('persistent component library multi-entry management, search, import/export
  const first=addSection('Eredeti blokk','Első tartalom'),second=addSection('Második blokk','Frissített tartalom');
  let draft=structuredClone(model.document),published=structuredClone(draft),pageRevision=1;
  const entries=new Map(),apiReads=[],libraryWrites=[],pageWrites=[];
+ let componentFavoriteRefs=[],componentRecentRefs=[],favoriteRevision=0,recentRevision=0;const shortcutWrites=[];
  let revisionConflict=false,restoreConflict=false,historyEnabled=false,batchCheckpointMode=null,usageTarget=null,usageVersionOverride=null;
  const historyRows=new Map();
  const remember=(entry,captureKind)=>{const rows=historyRows.get(entry.id)||[];rows.unshift({...structuredClone(entry),captureKind,recordedAt:entry.updatedAt});historyRows.set(entry.id,rows)};
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');const ok=data=>json(res,{ok:true,data});const fail=(code,status)=>json(res,{ok:false,error:{code}},status);
   if(url.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:ownerId,role:'admin'}});
-  if(url.pathname==='/api/admin/editor/preferences')return ok({paletteFavoriteTypes:[],revisions:{paletteFavoriteTypes:0,workspace:0,layerTreeByPage:0}});
+  if(url.pathname==='/api/admin/editor/preferences'){
+   if(req.method==='PUT'){const body=await readJson(req),field=Object.hasOwn(body,'componentFavoriteRefs')?'componentFavoriteRefs':Object.hasOwn(body,'componentRecentRefs')?'componentRecentRefs':null;if(field){const rev=field==='componentFavoriteRefs'?favoriteRevision:recentRevision;if(body.ownerUserId!==ownerId||body.baseRevisions?.[field]!==rev)return fail('PREFERENCES_CONFLICT',409);if(field==='componentFavoriteRefs'){componentFavoriteRefs=structuredClone(body[field]);favoriteRevision++}else{componentRecentRefs=structuredClone(body[field]);recentRevision++}shortcutWrites.push(body)}}
+   return ok({ownerUserId:ownerId,paletteFavoriteTypes:[],componentFavoriteRefs,componentRecentRefs,revisions:{paletteFavoriteTypes:0,workspace:0,layerTreeByPage:0,componentFavoriteRefs:favoriteRevision,componentRecentRefs:recentRevision}});
+  }
   if(url.pathname==='/api/admin/pages')return ok(url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'components',title:'Komponenskönyvtár',content:draft,revision:pageRevision,isPublished:true,publishedRevisionId:'published'}]);
   if(url.pathname==='/api/admin/editor'){
    if(req.method==='GET')return ok({page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:`rev-${pageRevision}`,version:pageRevision}]});
@@ -129,10 +133,30 @@ test('persistent component library multi-entry management, search, import/export
  await layer(first.id);await palette();assert.equal(await entryList.count(),0);assert.match(await ui.innerText(),/Még nincs mentett komponens/);
  const master=await capture('Közösségi CTA');assert.equal(libraryWrites.length,1);assert.equal(pageWrites.length,0);
  await layer(second.id);await palette();const other=await capture('Támogató blokk');assert.equal(await entryList.count(),2);
+ const shortcutMode=ui.locator('#componentLibraryShortcutMode'),favoriteButton=id=>ui.locator('[data-library-favorite-id="'+id+'"]');
+ assert.equal(await favoriteButton(master).getAttribute('aria-pressed'),'false');await favoriteButton(master).click();
+ await editor.waitForFunction(id=>document.querySelector('[data-library-favorite-id="'+id+'"]')?.getAttribute('aria-pressed')==='true',master);
+ assert.deepEqual(componentFavoriteRefs,[{siteId,componentId:master}]);assert.equal(shortcutWrites.length,1);assert.equal(pageWrites.length,0);assert.equal(libraryWrites.length,2);
+ await shortcutMode.selectOption('favorites');assert.equal(await entryList.count(),1);assert.equal(await entryList.first().getAttribute('data-library-entry-id'),master);
+ await favoriteButton(master).click();await editor.waitForFunction(()=>document.querySelectorAll('#componentLibrary [data-library-entry-id]').length===0);assert.deepEqual(componentFavoriteRefs,[]);assert.equal(await shortcutMode.evaluate(el=>document.activeElement===el),true);
+ await shortcutMode.selectOption('all');await favoriteButton(master).click();await editor.waitForFunction(id=>document.querySelector('[data-library-favorite-id="'+id+'"]')?.getAttribute('aria-pressed')==='true',master);
+ await shortcutMode.selectOption('recent');assert.equal(await entryList.count(),0);assert.deepEqual(componentRecentRefs,[]);await shortcutMode.selectOption('all');
+ await choose(other);assert.deepEqual(componentRecentRefs,[],'opening a component detail is not actual use');
+ await shortcutMode.selectOption('name');assert.equal(await entryList.first().getAttribute('data-library-entry-id'),master);await shortcutMode.selectOption('all');
+ await editor.setViewportSize({width:390,height:844});if(!await ui.isVisible()){await editor.locator('#editorMenu').click();await palette()}
+ for(const control of [shortcutMode,favoriteButton(master)]){await control.waitFor({state:'visible'});const box=await control.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=391,'component shortcut touch control fits mobile')}
+ await editor.setViewportSize({width:1366,height:900});await palette();
+ // An external session increments the field revision. Stale toggle must
+ // not alter the confirmed list or the component/page registry.
+ favoriteRevision++;const oldShortcutWrites=shortcutWrites.length;await favoriteButton(master).click();await ui.locator('#componentLibraryShortcutStatus').filter({hasText:'Másik munkamenet'}).waitFor();
+ assert.deepEqual(componentFavoriteRefs,[{siteId,componentId:master}]);assert.equal(shortcutWrites.length,oldShortcutWrites);assert.equal(await favoriteButton(master).isDisabled(),true);assert.equal(pageWrites.length,0);assert.equal(libraryWrites.length,2);
+
+
  await ui.getByLabel('Komponensek keresése',{exact:true}).fill('kozossegi');assert.equal(await entryList.count(),1);assert.match(await entryList.first().innerText(),/Közösségi CTA/);
  await ui.getByLabel('Komponensek keresése',{exact:true}).fill('nincs ilyen');assert.equal(await entryList.count(),0);assert.match(await ui.innerText(),/Nincs találat/);
  await ui.getByLabel('Komponensek keresése',{exact:true}).fill('');
  await editor.reload();await layer(rootId);await palette();assert.equal(await entryList.count(),2,'persistent entries restore from server after reload');
+ assert.equal(await favoriteButton(master).getAttribute('aria-pressed'),'true');await shortcutMode.selectOption('favorites');assert.equal(await entryList.count(),1);await shortcutMode.selectOption('all');
  await choose(master);
  const originalEntry=structuredClone(entries.get(master)),variantField=ui.getByLabel('Új változat neve',{exact:true});
  const [checkpointDownload]=await Promise.all([editor.waitForEvent('download'),action('checkpoint-export').click()]);
@@ -151,7 +175,9 @@ test('persistent component library multi-entry management, search, import/export
  assert.equal(pageWrites.length,0);
  await action('insert-linked').click();const variantPinnedId=await selectedId();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
  assert.match(await instance.innerText(),/Rögzített 1\. verzió/);
- await layer(rootId);await palette();await choose(master);await action('insert-copy').click();const copyId=await selectedId();assert.equal(await node(copyId).count(),1);assert.match(await node(copyId).innerText(),/Első tartalom/);
+ await layer(rootId);await palette();await choose(master);const recentWrite=editor.waitForResponse(r=>r.request().method()==='PUT'&&r.url().includes('/api/admin/editor/preferences')&&r.request().postDataJSON()?.componentRecentRefs?.[0]?.componentId===master);await action('insert-copy').click();assert.equal((await recentWrite).status(),200);const copyId=await selectedId();assert.equal(await node(copyId).count(),1);assert.match(await node(copyId).innerText(),/Első tartalom/);
+ await editor.waitForFunction(id=>document.querySelector('#componentLibraryShortcutStatus')?.textContent?.includes('Fiókhoz mentve')&&!!document.querySelector('[data-library-entry-id="'+id+'"]'),master);
+ await shortcutMode.selectOption('recent');assert.equal(await entryList.first().getAttribute('data-library-entry-id'),master);assert.equal(componentRecentRefs[0].componentId,master);assert.equal(pageWrites.length,0);await shortcutMode.selectOption('all');
  await layer(rootId);await palette();if(await detail.isHidden())await choose(master);
  await action('insert-linked').click();const pinnedId=await selectedId();assert.notEqual(pinnedId,copyId);assert.match(await node(pinnedId).innerText(),/Első tartalom/);await instance.waitFor();assert.match(await instance.innerText(),/Rögzített 1\. verzió/);
  await editor.locator('#undo').click();assert.equal(await node(pinnedId).count(),0);await editor.locator('#redo').click();assert.equal(await node(pinnedId).count(),1);
