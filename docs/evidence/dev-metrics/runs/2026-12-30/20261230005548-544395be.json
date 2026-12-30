@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261230005548-544395be",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T00:55:48.855Z",
+  "finished_at": "2026-12-30T00:58:42.532Z",
+  "wall_seconds": 174,
+  "paused_seconds": 0,
+  "measured_seconds": 174,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Authored breakpoint dialog explicit-remap browser regression added and wired into Editor Core package gate; local CI-targeted tests and typecheck pass, exact integration CI pending.",
+  "evidence": [
+    "tests/browser/authored-breakpoint-dialog.test.mjs",
+    "docs/evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Chromium 1/1; authored core 36/36; projection/security/token 9 pass + 1 designed skip; renderer/dialog 3/3; tsc; diff-check; parent exact CI 4/4; new exact CI pending",
+  "started_revision": "0a7723dd4f1289ebf919c74ba654a33d4c574019",
+  "finished_revision": "0a7723dd4f1289ebf919c74ba654a33d4c574019",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

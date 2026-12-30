@@ -1,4 +1,4 @@
-## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-29
+## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-30
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
@@ -9,6 +9,8 @@
 **2026-12-29 EDT-040:** saját mozgásminta másolása; unit 40/40 + Chromium 1/1 + cache 31/31. [Bizonyíték](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
 
 **2026-12-29 EDT-042:** `5597846` retry status; Worker `0c25f1ed` 100%, health + 4 hashes, exact CI 6/6 PASS. Focused 34/34, Firefox 2/2, Editor 871/871. Test-only Lottie/Rive budget boundary 4/4 in Chromium and Firefox; no runtime/deploy/manual acceptance. D-06 OPEN. [Retry evidence](evidence/editor-d06-vector-renderer-retry-2026-12-29.md); [budget evidence](evidence/editor-d06-vector-renderer-budget-2026-12-29.md).
+
+**2026-12-30 — authored breakpoint párbeszéd:** a tényleges Editor dialógus böngészős regressziója kötelező explicit scope-átvezetést, review-invalidálást és külön Save/Publish viselkedést igazol izolált piszkozatban. Browser 1/1, authored-breakpoint core 36/36, route/projection/security/token 9 PASS + 1 tervezett freeze-only SKIP, public renderer/dialog 3/3; TypeScript és diff check PASS. A 0a7723dd parent exact CI 4/4 zöld; az új commit exact CI-ja integrálás után ellenőrzendő. Worker `ef582053` 100%, health 200; nincs deploy vagy production adatírás. [Részletek](evidence/youfreely-authored-breakpoint-dialog-2026-12-30.md). A kézi, kétfiókos/éles Editor próba nincs kiváltva; D-06 és Editor OPEN / NOT CERTIFIED.
 
 **2026-12-26 — Revisions:** 1/1 browser; CI/Worker PASS; 38.14 OPEN. [Evidence](evidence/editor-d06-revision-category-classification-2026-12-26.md). D-06 OPEN.
 
