@@ -147,6 +147,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-30 — saját property preset multi-select alkalmazás ÉLES (38.2/38.7, EDT-021/024/038/044):** választott személyes minta, célonkénti kompatibilitási preview, minden kijelölt elemre egyetlen atomi typed responsive patch + Undo; locked/frozen/stale tilt, nincs fiók- vagy oldalmentés. [Bizonyíték](../evidence/youfreely-named-property-preset-multi-2026-12-30.md). Cloudflare SUCCESS, 4/4 asset-egyezés; a teljes D-06 OPEN.
 
+**2026-12-30 — külön személyes megjelenésminta jelölt (38.2/38.7/38.17, EDT-021/024/038/044):** több vizuális property-csoport egy hordozható v1 minta, aktuális author scope, külön fiók-CAS és typed allowlist, méret/pozíció/térköz/layout/tartalom/site-resource megtartása; diff, Apply/Undo, névcsere/duplikálás/Replace/törlés. [Bizonyíték](../evidence/youfreely-named-style-presets-2026-12-30.md). A jelölt, all-scope és teljes D-06 OPEN.
+
 ### 38.3 — Canvas és szerkesztési interakciók
 
 - Canvas automatikus szélesség/magasság, content-aware minimum size, hosszú oldal kezelése, scroll/zoom közbeni stabil geometria.

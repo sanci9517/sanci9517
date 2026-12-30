@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230135143-2c6f010e",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T13:51:43.103Z",
+  "finished_at": "2026-12-30T13:53:44.173Z",
+  "wall_seconds": 121,
+  "paused_seconds": 0,
+  "measured_seconds": 121,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Final validation and release candidate for current-scope named appearance presets; initial implementation time not measured",
+  "evidence": [
+    "docs/evidence/youfreely-named-style-presets-2026-12-30.md"
+  ],
+  "checks": "Editor890/890; routes32/32; native2/2; F018/18; plan22/22; trace396",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

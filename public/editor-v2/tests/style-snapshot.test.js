@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createDocument } from '../core/schema.js?v=20261202-editor-advanced-v1';
 import { activePage, createEditorState } from '../core/state.js?v=20261205-studio-tools-v1';
 import { execute, executeBatch } from '../core/commands.js?v=20261205-studio-tools-v1';
-import { applyStyleSnapshot, captureStyleSnapshot } from '../core/style-snapshot.js?v=20261205-studio-tools-v1';
+import { applyStyleSnapshot, captureStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from '../core/style-snapshot.js?v=20261205-studio-tools-v1';
 import {backgroundImageValue} from '../core/background-asset.js?v=20261205-studio-tools-v1';
 
 test('appearance snapshots copy responsive visual styles without copying content or geometry', () => {
@@ -280,4 +280,30 @@ test('property group diff explains inherited equal values, target overrides and 
  assert.equal(rows.length,3);assert.equal(rows[0].effect,'Azonos megjelenés, új saját érték');
  assert.deepEqual([rows[1].from,rows[1].to,rows[1].origin],['#000000','#123456','Saját érték']);
  assert.equal(rows[2].from,'Alapértelmezett');assert.equal(rows[2].to,'Médiatár-kép');
+});
+
+import {isPortableAppearanceProperty,portableStyleSnapshot,isValidNamedStylePresets,normalizeNamedStylePresets,editNamedStylePresets,planNamedStylePreset,NAMED_STYLE_PRESET_LIMITS} from '../core/named-style-presets.js';
+test('personal named appearance presets are portable across groups, never include model/geometry/resource fields',()=>{
+ const contract={lookup:getProperty,normalize:normalizeInspectorValue};
+ const appearance=[{id:'typography.fontSize',key:'fontSize',value:'22px'},{id:'background.color',key:'backgroundColor',value:'#123456'},{id:'border.width',key:'borderWidth',value:'2px'}];
+ const forbidden=[{id:'size.width',key:'width',value:'400px'},{id:'spacing.padding',key:'padding',value:'4px'},{id:'typography.fontFamily',key:'fontFamily',value:'media:11111111-1111-4111-8111-111111111111'},{id:'background.image',key:'backgroundAssetId',value:'11111111-1111-4111-8111-111111111111'},{id:'typography.color',key:'color',value:'var(--creator-colors-primary, #000000)'}];
+ const portable=portableStyleSnapshot([...appearance,...forbidden],contract);
+ assert.deepEqual(portable.entries,appearance);assert.equal(portable.skipped.length,forbidden.length);
+ assert.ok(listProperties({nodeType:'heading'}).filter(isPortableAppearanceProperty).every(p=>STYLE_SNAPSHOT_PROPERTIES.includes(p.key)));
+ const result=editNamedStylePresets([],{action:'create',entries:appearance,label:'Saját',makeId:()=> 'style-test'},contract);
+ assert.equal(result.selected,'style-test');assert.equal(isValidNamedStylePresets(result.items,contract),true);
+ assert.equal(isValidNamedPropertyGroupPresets(result.items,contract),false);
+ assert.deepEqual(normalizeNamedStylePresets([{...result.items[0],sourceNodeId:'secret'}],contract),[]);
+ assert.throws(()=>editNamedStylePresets(result.items,{action:'create',entries:appearance,label:'SAJÁT',makeId:()=> 'style-duplicate'},contract));
+ assert.equal(isValidNamedStylePresets(Array.from({length:NAMED_STYLE_PRESET_LIMITS.count+1},(_,i)=>({...result.items[0],id:'style-'+i,label:'N'+i})),contract),false);
+ const clone=editNamedStylePresets(result.items,{action:'duplicate',id:'style-test',label:'Másolat',makeId:()=> 'style-copy'},contract);
+ const renamed=editNamedStylePresets(clone.items,{action:'rename',id:'style-copy',label:'Új'},contract);
+ const replaced=editNamedStylePresets(renamed.items,{action:'replace',id:'style-copy',entries:[appearance[1]]},contract);
+ assert.equal(replaced.items[1].label,'Új');assert.equal(replaced.items[1].id,'style-copy');assert.deepEqual(replaced.items[0],result.items[0]);assert.deepEqual(replaced.items[1].entries,[appearance[1]]);
+ assert.deepEqual(editNamedStylePresets(replaced.items,{action:'remove',id:'style-copy'},contract).items,result.items);
+ const plan=planNamedStylePreset(result.items[0],listProperties({nodeType:'heading'}),{normalize:normalizeInspectorValue});
+ assert.deepEqual(plan.patch,{fontSize:'22px',backgroundColor:'#123456',borderWidth:'2px'});
+ const partial=planNamedStylePreset(result.items[0],listProperties({nodeType:'heading'}),{normalize:normalizeInspectorValue,isRelevant:p=>p.key==='fontSize'});
+ assert.deepEqual(partial.patch,{fontSize:'22px'});assert.equal(partial.skipped.length,2);
+ const forged=planNamedStylePreset({...result.items[0],entries:[...appearance,...forbidden]},listProperties({nodeType:'heading'}),{normalize:normalizeInspectorValue});assert.deepEqual(forged.patch,plan.patch);
 });

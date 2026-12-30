@@ -1105,6 +1105,12 @@ add_editor_scope(['EDT-021','EDT-024','EDT-038','EDT-044'],
     ['tests/browser/editor-style-copy.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-multi-validation.test.js','tests/editor-public-asset-cache-bust.test.js'])
 
 
+# D-06: independent per-account current-scope appearance presets.
+add_editor_scope(['EDT-021','EDT-024','EDT-038','EDT-044'],
+    ['public/editor-v2/app.js','public/editor-v2/core/named-style-presets.js','public/editor-v2/core/named-style-presets.d.ts','public/editor-v2/ui/named-style-presets.js','src/routes/admin/editor-preferences.ts'],
+    ['public/editor-v2/tests/style-snapshot.test.js','tests/editor-preferences-route.test.js','tests/browser/editor-style-copy.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
+
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}

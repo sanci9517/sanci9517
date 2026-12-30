@@ -76,7 +76,7 @@ test('editor favorites persist only under the authenticated user account and rou
   assert.equal(first.status, 200);
   assert.match(first.headers.get('Cache-Control'), /no-store/u);
   assert.deepEqual((await first.json()).data.paletteFavoriteTypes, []);
-  assert.deepEqual((await (await f.call('GET')).json()).data.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0, namedPropertyGroupPresets: 0 });
+  assert.deepEqual((await (await f.call('GET')).json()).data.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0, namedPropertyGroupPresets: 0, namedStylePresets: 0 });
 
   const saved = await f.call('PUT', 'user-a', { paletteFavoriteTypes: ['heading', 'text', 'heading'], baseRevisions: { paletteFavoriteTypes: 0 } });
   assert.equal(saved.status, 200);
@@ -266,7 +266,7 @@ test('concurrent account preference writes preserve independent workspace and pa
     panelMode: 'separate', panelSide: 'right', floatingPosition: { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } }
   });
   assert.deepEqual(stored.paletteFavoriteTypes, ['heading', 'text']);
-  assert.deepEqual(stored.revisions, { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 1, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0, namedPropertyGroupPresets: 0 });
+  assert.deepEqual(stored.revisions, { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 1, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0, namedPropertyGroupPresets: 0, namedStylePresets: 0 });
 });
 
 test('template favorites and recents persist per account with bounded, revision-guarded independent lists', async t => {
@@ -278,7 +278,7 @@ test('template favorites and recents persist per account with bounded, revision-
   const body = (await saved.json()).data;
   assert.deepEqual(body.templateFavoriteIds, favorites.slice(0, 2));
   assert.deepEqual(body.recentTemplateIds, recent);
-  assert.deepEqual(body.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 1, recentTemplateIds: 1, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0, namedPropertyGroupPresets: 0 });
+  assert.deepEqual(body.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 1, recentTemplateIds: 1, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0, namedPropertyGroupPresets: 0, namedStylePresets: 0 });
   assert.deepEqual((await (await f.call('GET', 'user-a')).json()).data.templateFavoriteIds, favorites.slice(0, 2));
   assert.deepEqual((await (await f.call('GET', 'user-b')).json()).data.templateFavoriteIds, [], 'template favorites never cross accounts');
   assert.deepEqual((await (await f.call('GET', 'user-b')).json()).data.recentTemplateIds, [], 'template recents never cross accounts');
@@ -392,8 +392,8 @@ test('preference route denies anonymous and viewer access and returns safe defau
     recentTemplateIds: [],
     workspace: null,
     layerTreeByPage: {},
-    canvasAlignment: null, customDevicePresets: [], namedMotionPresets: [], inspectorFavoritePropertyIds: [], inspectorRecentPropertyIds: [], namedPropertyGroupPresets: [], ownerUserId: 'user-a',
-    revisions: { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0, namedPropertyGroupPresets: 0 },
+    canvasAlignment: null, customDevicePresets: [], namedMotionPresets: [], inspectorFavoritePropertyIds: [], inspectorRecentPropertyIds: [], namedPropertyGroupPresets: [], namedStylePresets: [], ownerUserId: 'user-a',
+    revisions: { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0, namedMotionPresets: 0, inspectorFavoritePropertyIds: 0, inspectorRecentPropertyIds: 0, namedPropertyGroupPresets: 0, namedStylePresets: 0 },
     updatedAt: f.db.prepare('SELECT updated_at FROM editor_preferences WHERE user_id = ?').get('user-a').updated_at
   });
   assert.doesNotThrow(() => JSON.parse(f.db.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id = ?').get('user-a').preferences_json));
@@ -514,7 +514,7 @@ test('strict preference SQL fence rejects verification withdrawn from host mid-f
   assert.equal(result.status,403);assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_preferences').get().n,0);
 });
 
-test('all eleven preference fields round-trip together, commute independently, and reject partial stale multi-field writes', async t => {
+test('all twelve preference fields round-trip together, commute independently, and reject partial stale multi-field writes', async t => {
   const f = await fixture(t);
   const oldWorkspace={version:1,appearance:{theme:'ocean'},dock:{},viewport:{device:'tablet',zoom:0.8,widths:{desktop:1440,tablet:900,mobile:390}}};
   const {defaultMotionKeyframes}=await import('../public/editor-v2/core/motion-keyframes.js');
@@ -525,7 +525,8 @@ test('all eleven preference fields round-trip together, commute independently, a
     customDevicePresets:[{id:'custom-user-a-device',label:'Creator A phone',width:393,height:852}],
     namedMotionPresets:[{id:'motion-user-a',label:'Creator A motion',timeline:defaultMotionKeyframes()}],
     inspectorFavoritePropertyIds:['size.width'],inspectorRecentPropertyIds:['typography.fontSize'],
-    namedPropertyGroupPresets:[{id:'property-type',label:'Címsor',group:'typography',entries:[{id:'typography.fontSize',key:'fontSize',value:'32px'}]}]
+    namedPropertyGroupPresets:[{id:'property-type',label:'Címsor',group:'typography',entries:[{id:'typography.fontSize',key:'fontSize',value:'32px'}]}],
+    namedStylePresets:[{id:'style-combined',label:'Megjelenés',version:1,entries:[{id:'typography.fontSize',key:'fontSize',value:'32px'},{id:'background.color',key:'backgroundColor',value:'#123456'}]}]
   };
   // Preserve data from both the original account alignment release and the
   // later independent template favorite release; no field may disappear.
@@ -660,4 +661,23 @@ test('portable named property-group presets use strict typed values and independ
  assert.equal((await put([{...preset,label:'Új név'}],1)).status,200);
  assert.equal((await put([],2)).status,200);assert.deepEqual((await read('user-a'))[field],[]);
  assert.equal(f.db.prepare('SELECT count(*) n FROM editor_revisions').get().n,0);
+});
+
+test('named whole appearance library is typed, independent of property groups and owner-CAS scoped',async t=>{
+ const f=await fixture(t),field='namedStylePresets',preset={id:'style-heading',label:'Saját megjelenés',version:1,entries:[{id:'typography.fontSize',key:'fontSize',value:'32px'},{id:'background.color',key:'backgroundColor',value:'#123456'},{id:'border.width',key:'borderWidth',value:'2px'}]};
+ const put=(items,rev=0,user='user-a')=>f.call('PUT',user,{[field]:items,baseRevisions:{[field]:rev}});
+ const read=async user=>(await (await f.call('GET',user)).json()).data;
+ assert.deepEqual((await read('user-a'))[field],[]);
+ for(const entry of [{id:'size.width',key:'width',value:'400px'},{id:'spacing.padding',key:'padding',value:'20px'},{id:'background.image',key:'backgroundAssetId',value:'11111111-1111-4111-8111-111111111111'},{id:'typography.fontFamily',key:'fontFamily',value:'media:11111111-1111-4111-8111-111111111111'},{id:'typography.color',key:'color',value:'var(--creator-colors-primary, #000000)'},{id:'background.gradient',key:'backgroundImage',value:'url(https://example.com/image.jpg)'}])
+  assert.equal((await put([{...preset,entries:[entry]}])).status,400);
+ for(const invalid of [[{...preset,version:2}],[{...preset,sourcePageId:'private'}],[preset,{...preset,id:'style-second',label:'SAJÁT MEGJELENÉS'}],[{...preset,entries:[...preset.entries,preset.entries[0]]}]])assert.equal((await put(invalid)).status,400);
+ assert.equal((await put([preset])).status,200);
+ assert.equal((await put([],0)).status,409);
+ const group={id:'property-private',label:'Tipó',group:'typography',entries:[preset.entries[0]]};
+ assert.equal((await f.call('PUT','user-a',{namedPropertyGroupPresets:[group],baseRevisions:{namedPropertyGroupPresets:0}})).status,200);
+ const a=await read('user-a');assert.deepEqual(a[field],[preset]);assert.deepEqual(a.namedPropertyGroupPresets,[group]);assert.equal(a.revisions[field],1);assert.equal(a.revisions.namedPropertyGroupPresets,1);
+ assert.deepEqual((await read('user-b'))[field],[]);
+ assert.equal((await f.call('PUT','user-b',{ownerUserId:'user-a',[field]:[],baseRevisions:{[field]:1}})).status,409);
+ assert.equal((await put([{...preset,label:'Új név'}],1)).status,200);
+ assert.equal((await put([],2)).status,200);assert.deepEqual((await read('user-a')).namedPropertyGroupPresets,[group]);assert.equal(f.db.prepare('SELECT count(*) n FROM editor_revisions').get().n,0);
 });
