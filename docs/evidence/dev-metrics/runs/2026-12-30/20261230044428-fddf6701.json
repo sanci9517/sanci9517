@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230044428-fddf6701",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T04:44:28.933Z",
+  "finished_at": "2026-12-30T04:52:05.507Z",
+  "wall_seconds": 457,
+  "paused_seconds": 0,
+  "measured_seconds": 457,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Added stale Apply regressions for page/revision changes; local suite passes and exact Editor Core/Twitch CI remains active.",
+  "evidence": [
+    "tests/browser/authored-breakpoint-dialog.test.mjs:PASS"
+  ],
+  "checks": "authored-breakpoint 36/36 core, 9 PASS + 1 intentional SKIP, 2/2 browser; typecheck/cache/plan PASS; Editor Core/Twitch CI in progress",
+  "started_revision": "9f4dfb569a4344ec65f627cb04e37d82a1d77a03",
+  "finished_revision": "ef5a7e51bf489e901a3284425c561b5bb2a2f55e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
