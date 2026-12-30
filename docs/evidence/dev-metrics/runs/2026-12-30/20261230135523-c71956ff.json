@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230135523-c71956ff",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T13:55:23.993Z",
+  "finished_at": "2026-12-30T14:01:34.422Z",
+  "wall_seconds": 370,
+  "paused_seconds": 0,
+  "measured_seconds": 370,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Personal appearance preset transfer and atomic multi-selection; actual account change and two authenticated creators",
+  "evidence": [
+    "docs/evidence/youfreely-named-style-preset-transfer-multi-2026-12-30.md"
+  ],
+  "checks": "Editor892/892; native17/17; F018/18; plan22/22; trace396",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

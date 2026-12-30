@@ -18,3 +18,6 @@ Open: portable style transfer/backup, named style multi-selection, all-authored-
 
 ## Éles visszaellenőrzés – 14:56 CET
 Runtime `79d4f4a4f1ba8e18bb147bb31cd49100162ca2cf`, exact tree `caba5c40e464dd14741f38caef99e5d7d9a018b5`. Cloudflare build `d0dbecd7-b34a-467d-b21c-ce12e6a05337` SUCCESS; deployment `f61809ac-b452-4c8d-9dc8-3ea905aaac58`; Worker `da84c17a-2fc1-46f1-b2c8-7986248ee794` 100%. 5/5 actual canonical/versioned asset exact SHA256 (app/index/CSS/core/UI); /api/health és / külön HTTP200, anon literal protected backing file 410 az elvárt védelem; kezdeti régi asset/cache átállás után egyeznek. D1 postflight read-only ledger95/schema681/pages48/changes0, előtte ugyanaz. Hosted exact runtime CI pending; full D-06 and owner acceptance OPEN.
+
+## További bounded typography regression
+Az old-source 76 editable PARTIAL full sweep megszakítva, nem PASS. Az exact named-style source-on 6 valódi PARTIAL típus (container, heading, text, richtext, link, button) 14 typed typography mező, három nézet, Canvas, draft Save, reload, explicit Publish, responsive inheritance reset: native 1/1 PASS 148 606 ms. A teljes típusmátrix nincs ebből igazolva.

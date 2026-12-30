@@ -307,3 +307,14 @@ test('personal named appearance presets are portable across groups, never includ
  assert.deepEqual(partial.patch,{fontSize:'22px'});assert.equal(partial.skipped.length,2);
  const forged=planNamedStylePreset({...result.items[0],entries:[...appearance,...forbidden]},listProperties({nodeType:'heading'}),{normalize:normalizeInspectorValue});assert.deepEqual(forged.patch,plan.patch);
 });
+
+import {exportNamedStylePresetLibrary,importNamedStylePresetLibrary,planNamedStylePresetImport,NAMED_STYLE_PRESET_TRANSFER_KIND,NAMED_STYLE_PRESET_TRANSFER_MAX_BYTES} from '../core/named-style-presets.js';
+test('appearance preset transfer is independent, bounded and additive; rejects group files and private references',()=>{
+ const contract={lookup:getProperty,normalize:normalizeInspectorValue},entries=[{id:'typography.fontSize',key:'fontSize',value:'22px'},{id:'background.color',key:'backgroundColor',value:'#123456'}];
+ const original=editNamedStylePresets([],{action:'create',entries,label:'Saját',makeId:()=> 'style-test'},contract).items;
+ const envelope=exportNamedStylePresetLibrary(original,contract);assert.equal(JSON.parse(envelope).kind,NAMED_STYLE_PRESET_TRANSFER_KIND);assert.deepEqual(importNamedStylePresetLibrary(envelope,contract),original);
+ for(const bad of ['{',' '.repeat(NAMED_STYLE_PRESET_TRANSFER_MAX_BYTES+1),JSON.stringify({...JSON.parse(envelope),version:2}),JSON.stringify({...JSON.parse(envelope),owner:'secret'}),JSON.stringify({...JSON.parse(envelope),kind:NAMED_PROPERTY_GROUP_PRESET_TRANSFER_KIND}),JSON.stringify({...JSON.parse(envelope),items:[{...original[0],entries:[{id:'size.width',key:'width',value:'400px'}]}]})])assert.throws(()=>importNamedStylePresetLibrary(bad,contract));
+ assert.throws(()=>planNamedStylePresetImport(original,original,()=> 'style-next',contract),/létezik/);
+ const external=[{...original[0],id:'style-external',label:'Külső'}],next=planNamedStylePresetImport(original,external,()=> 'style-next',contract);
+ assert.equal(next[1].id,'style-next');assert.deepEqual(next[0],original[0]);assert.equal(external[0].id,'style-external');assert.notEqual(next[1].entries,external[0].entries);
+});

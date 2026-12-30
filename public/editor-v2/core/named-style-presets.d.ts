@@ -6,3 +6,8 @@ export function portableStyleSnapshot(entries:unknown,contract:PortablePropertyC
 export function isValidNamedStylePresets(items:unknown,contract:PortablePropertyContract):boolean;
 export function normalizeNamedStylePresets(items:unknown,contract:PortablePropertyContract):NamedStylePreset[];
 export function editNamedStylePresets(existing:NamedStylePreset[],operation:{action:string;id?:string;label?:string;entries?:unknown;makeId?:()=>string},contract:PortablePropertyContract):{items:NamedStylePreset[];selected:string};
+export const NAMED_STYLE_PRESET_TRANSFER_KIND:string;
+export const NAMED_STYLE_PRESET_TRANSFER_MAX_BYTES:number;
+export function exportNamedStylePresetLibrary(items:NamedStylePreset[],contract:PortablePropertyContract):string;
+export function importNamedStylePresetLibrary(text:string,contract:PortablePropertyContract):NamedStylePreset[];
+export function planNamedStylePresetImport(existing:NamedStylePreset[],imported:NamedStylePreset[],makeId:()=>string,contract:PortablePropertyContract):NamedStylePreset[];

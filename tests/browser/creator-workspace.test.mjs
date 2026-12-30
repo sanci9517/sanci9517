@@ -2091,6 +2091,17 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   const personalStyle=JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedStylePresets;
   assert.equal(personalStyle[0].label,ownStyleName);assert.equal(personalStyle[0].version,1);assert.equal(personalStyle[0].entries.find(x=>x.key==='fontSize').value,'14px');assert.equal(personalStyle[0].entries.find(x=>x.key==='color').value,ownStyleColor);
   if(site!=='site-default'){const own=JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind('primary-scope-admin').first()).preferences_json).namedStylePresets;assert.equal(own[0].label,'Primary Small megjelenés');assert.equal(own[0].entries.find(x=>x.key==='color').value,'#112233');}
+  const styleTransfer=styleLibrary.locator('#namedStylePresetTransfer');await styleTransfer.locator(':scope > summary').click();
+  const styleDownload=tab.waitForEvent('download');await styleTransfer.locator('#exportNamedStylePresets').click();const styleFile=await styleDownload;const styleExport=JSON.parse(readFileSync(await styleFile.path(),'utf8'));assert.deepEqual(styleExport.items,personalStyle);assert.equal(styleExport.kind,'youfreely-named-style-presets');
+  const ownStyleImport={...styleExport,items:[{...personalStyle[0],id:'style-incoming-fixture',label:ownStyleName+' import'}]};
+  await styleTransfer.locator('#importNamedStylePresetsFile').setInputFiles({name:'styles.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(ownStyleImport))});
+  await styleTransfer.locator('#namedStylePresetImportPreview').filter({hasText:ownStyleName+' import'}).waitFor();
+  assert.deepEqual(JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedStylePresets,personalStyle);
+  await styleTransfer.locator('#applyNamedStylePresetsImport').click();await styleLibrary.locator('#namedStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  const styleImported=JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedStylePresets;
+  assert.equal(styleImported.length,2);assert.notEqual(styleImported[1].id,'style-incoming-fixture');assert.deepEqual(styleImported[0],personalStyle[0]);
+  await styleLibrary.locator('#deleteNamedStylePreset').click();await styleLibrary.locator('#namedStylePresetStatus').filter({hasText:'Mentve a fiókodhoz'}).waitFor();
+  assert.deepEqual(JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedStylePresets,personalStyle);
   assert.equal(ownNamed.length,1);assert.equal(ownNamed[0].label,presetName);assert.equal(ownNamed[0].entries.find(x=>x.key==='fontSize').value,'14px');
   if(site!=='site-default'){const own=await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind('primary-scope-admin').first();assert.equal(JSON.parse(own.preferences_json).namedPropertyGroupPresets[0].label,'Primary Small saját');}
   const transfer=library.locator('#namedPropertyPresetTransfer');await transfer.locator(':scope > summary').click();
@@ -2140,6 +2151,12 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   await namedMulti.locator('#applyNamedPropertyPresetMultiple').click();
   assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'14px');assert.equal(await newHeading.evaluate(el=>getComputedStyle(el).fontSize),'14px');
   await tab.locator('#undo').click();assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'24px');assert.equal(await newHeading.evaluate(el=>getComputedStyle(el).fontSize),addedBefore);
+  const styleMulti=tab.locator('#inspectorNamedStyleMultiApply');if(!await styleMulti.evaluate(el=>el.open))await styleMulti.locator(':scope > summary').click();
+  await styleMulti.locator('#namedStylePresetMultiStatus').filter({hasText:'2/2 alkalmazható elem'}).waitFor();
+  const srcColor=await head.evaluate(el=>getComputedStyle(el).color),newColor=await newHeading.evaluate(el=>getComputedStyle(el).color),ownRgb=site==='site-default'?'rgb(17, 34, 51)':'rgb(51, 68, 85)';
+  await styleMulti.locator('#applyNamedStylePresetMultiple').click();
+  assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'14px');assert.equal(await newHeading.evaluate(el=>getComputedStyle(el).fontSize),'14px');assert.equal(await head.evaluate(el=>getComputedStyle(el).color),ownRgb);assert.equal(await newHeading.evaluate(el=>getComputedStyle(el).color),ownRgb);
+  await tab.locator('#undo').click();assert.equal(await head.evaluate(el=>getComputedStyle(el).fontSize),'24px');assert.equal(await newHeading.evaluate(el=>getComputedStyle(el).fontSize),addedBefore);assert.equal(await head.evaluate(el=>getComputedStyle(el).color),srcColor);assert.equal(await newHeading.evaluate(el=>getComputedStyle(el).color),newColor);
   await addedLayer.click();
   const addedColor=await newHeading.evaluate(el=>getComputedStyle(el).color),addedWidth=await newHeading.evaluate(el=>getComputedStyle(el).width);
   if(!await styleLibrary.evaluate(el=>el.open))await styleLibrary.locator(':scope > summary').click();

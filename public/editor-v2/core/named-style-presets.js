@@ -88,3 +88,23 @@ export function planNamedStylePreset(preset,properties,{normalize,isRelevant=()=
  }
  return {patch,skipped,valid:Object.keys(patch).length>0};
 }
+
+export const NAMED_STYLE_PRESET_TRANSFER_KIND='youfreely-named-style-presets';
+export const NAMED_STYLE_PRESET_TRANSFER_MAX_BYTES=6500;
+export function exportNamedStylePresetLibrary(items,contract){
+ validate(items,contract);
+ return JSON.stringify({kind:NAMED_STYLE_PRESET_TRANSFER_KIND,version:1,items:normalizeNamedStylePresets(items,contract)});
+}
+export function importNamedStylePresetLibrary(text,contract){
+ if(typeof text!=='string'||new TextEncoder().encode(text).byteLength>NAMED_STYLE_PRESET_TRANSFER_MAX_BYTES)throw Error('A megjelenésmintafájl túl hosszú vagy érvénytelen.');
+ let value;try{value=JSON.parse(text)}catch{throw Error('Érvénytelen JSON megjelenésmintafájl.')}
+ if(!exact(value,['kind','version','items'])||value.kind!==NAMED_STYLE_PRESET_TRANSFER_KIND||value.version!==1||!isValidNamedStylePresets(value.items,contract)||!value.items.length)throw Error('A fájl nem tartalmaz támogatott, hordozható megjelenésmintákat.');
+ return normalizeNamedStylePresets(value.items,contract);
+}
+export function planNamedStylePresetImport(existing,imported,makeId,contract){
+ validate(existing,contract);validate(imported,contract);
+ if(!imported.length||typeof makeId!=='function')throw Error('Nincs érvényes importálható megjelenésminta.');
+ const labels=new Set(existing.map(item=>labelKey(item.label)));
+ if(imported.some(item=>labels.has(labelKey(item.label))))throw Error('Már létezik ilyen nevű megjelenésminta. Nevezd át az ütköző mintát, majd próbáld újra.');
+ return validate([...structuredClone(existing),...imported.map(item=>({...structuredClone(item),id:makeId()}))],contract);
+}

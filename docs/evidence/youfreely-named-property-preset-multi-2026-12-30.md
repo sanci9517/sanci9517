@@ -16,3 +16,6 @@ A stale selection/page/account/viewport és library-version fence az alkalmazás
 ## Éles visszaellenőrzés – 14:42 CET
 - Runtime `1d6c30cc8137cf8eb86dda865d7fbd7382ae6710`; exact tree `f0c2cb5f46b75b6e3220654e361a723477242db2`. Cloudflare build `4cf70760-469b-4d2b-8f76-c3399f58b0e0` SUCCESS; deployment `0d82fe3f-8619-4cb1-b369-566ffd10d617`; Worker version `3d173676-8772-439c-9c4e-bab3487b54d8` 100%.
 - 4/4 versioned Editor asset SHA256 egyezik, /api/health és / HTTP 200; postdeploy read-only D1 ledger95/schema681/pages48/changes0, előtte ugyanaz. Hosted plan, audit, F0 és source smoke PASS; Editor Core és Twitch Integration futnak. A teljes D-06 és tulajdonosi production acceptance OPEN.
+
+## Hosted végállapot – 15:00 CET
+Exact runtime `1d6c30cc8137cf8eb86dda865d7fbd7382ae6710`: all 6 workflows SUCCESS, Editor Core 52761838824 (18/18 jobs), Twitch 52761838924, F0 52761838771, source smoke 52761838808, canonical plan 52761838797, audit 52761838935. Full D-06 remains OPEN.
