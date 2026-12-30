@@ -335,9 +335,9 @@ test('Lottie and Rive retry runtimes use fresh shared cache keys and safe Editor
   assert.match(source,/rive-runtime\.js\?v=20261226-rive-v1&yts=L&retry=edt042-v2/);
  }
  assert.match(cacheKeyFor(await readFile(resolve(root,'index.html'),'utf8'),'app.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&layout-preset-preview=v1&container-rule-status=v1&base-view-reset-label=v1&box-shortcut-focus=v1&authored-scope-feedback=v1&authored-bulk-scope=v1&compare-dimensions=v1$/);
- for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&compare-dimensions=v1$/);
+ for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&authored-breakpoints=v1&vector-retry=edt042-v2&compare-dimensions=v1&compare-session-scope=v1$/);
  assert.match(await readFile(resolve(root,'app.js'),'utf8'),/ui\/container-responsive\.js\?[^"']+&container-rule-status=v1/);
- for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2&compare-dimensions=v1$/);
+ for(const path of ['../visual-page.html','../../src/routes/public/sanci-brand.ts'])assert.match(cacheKeyFor(await readFile(resolve(root,path),'utf8'),'page-renderer.js'),/&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2&compare-dimensions=v1&compare-session-scope=v1$/);
  assert.match(app,/mountLottieVectors\(pc,\{editor:true,onError:rendererError\}\)/);
  assert.match(app,/mountRiveVectors\(pc,\{editor:true,onError:rendererError\}\)/);
  assert.match(app,/code:'SANCI-EDITOR-RENDER-E001',message:'A vektoranimáció betöltése nem sikerült\.'/);

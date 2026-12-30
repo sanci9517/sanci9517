@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230114921-9b93f9d7",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T11:49:21.728Z",
+  "finished_at": "2026-12-30T11:54:01.387Z",
+  "wall_seconds": 280,
+  "paused_seconds": 0,
+  "measured_seconds": 280,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Bound compare reload/session persistence and per-frame authenticated authored scope; two tenants, 13 native browser cases, full Editor/F0/plan passed; rollout pending",
+  "evidence": [
+    "docs/evidence/youfreely-editor-compare-session-scope-2026-12-30.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "finished_revision": "cc3de285df2a171c79da20a13c526bc6db729fb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

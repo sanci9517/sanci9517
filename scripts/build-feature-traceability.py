@@ -1058,6 +1058,11 @@ add_editor_scope(['EDT-025','EDT-032','RES-001'],
     ['public/editor-v2/app.js','public/editor-v2/core/viewport-width.js','public/assets/page-renderer.js','src/routes/auth/creator-editor.ts'],
     ['public/editor-v2/tests/viewport-size.test.js','tests/browser/editor-draft-preview-binding.test.js','tests/browser/editor-responsive-layout.test.js','tests/editor-public-asset-cache-bust.test.js'])
 
+# D-06: authenticated preview session preferences and actual frame-bound author scope.
+add_editor_scope(['EDT-025','EDT-032'],
+    ['public/assets/page-renderer.js','public/visual-page.html','src/routes/public/sanci-brand.ts'],
+    ['tests/browser/editor-draft-preview-binding.test.js','tests/browser/creator-workspace.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
+
 
 def build(root=ROOT):
     rows = catalog(root)

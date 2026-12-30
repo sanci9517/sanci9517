@@ -157,7 +157,7 @@
     "public/assets/community-quiz-public.js": "0893e834ab06bf1dcbe75c3a694c415dcbb894ecd99a3d8e33af3d3a9129519b",
     "public/assets/community-reward-web.js": "edb466f30537733310d83b5978972a0c05815d20e9761529a9ce9e9c38bd39ee",
     "public/assets/page-hydration-watchdog.js": "198c5f1caa2b05078a3b4223ee680e7eefc2ce019dcec28f9ef9076032b37866",
-    "public/assets/page-renderer.js": "6df22e1ecc66023ee8dbb80fb8a4f7f7c407989177731dcd3a4c9d027ad036ae",
+    "public/assets/page-renderer.js": "5a5c46fe7c42a44ac97ead54e9bbc3e3bcff58b3cc4aa05853b286397ca45f83",
     "public/assets/page-view-transition.js": "cf50b78f64e61a193808c7db35e7fca3d11bac9d6566414e93d893067d7cda19",
     "public/assets/sanci-native-route.css": "144193b29980820e6c34925112c55f1be0af0e71c420fcb993bafeacde63fed2",
     "public/assets/sanci-route-arrival.js": "4dc1c8e3c240c81187e0024ac885c60fe746cb71f6292212c3e5f4fb3a7e353b",
@@ -366,7 +366,7 @@
     "public/editor-v2/ui/workspace-preference-storage.js": "ea104ee15909201fb55ffeecc695c75c53126616b4b80a3c6aa86b1be4263825",
     "public/editor-v2/workspace-appearance.css": "179612b4faca385e012290c48f6f9b06121b50e47fb82c7ae02a18cb5e7c6e8f",
     "public/editor-v2/workspace-color-mode.css": "eab2120c21fc7d475f687dcea2fc308d5f2a273d47d667268836bf5870a022f2",
-    "public/visual-page.html": "6e4e07f967a792f5d1ed113d60a845efd66a738339c176b01b65c5d7c263b923",
+    "public/visual-page.html": "c95caf9345fc45eff4e24379d035b3d9a102be71317d68dca08709fdcd8157ac",
     "scripts/d1/ledger-reconciliation.py": "59a80284dce2e759582f157a8b1d2c4ed40724b583acfc2dad27b483bfc40973",
     "scripts/d1/managed-stream-stage-acceptance.json": "3c1744ba9feebbee8b7d332dc4b455db17a11e745621ecf4146872893aa4d3d1",
     "scripts/d1/manual-migrations.json": "bd5c67424f20598bf0ce399c14d79df4557de43d24b65e2c6a59d5fcf395ea88",
@@ -785,7 +785,7 @@
     "src/routes/public/presentation.ts": "4ed07b7d3a29c5d59f00b03d234dfbf96e0facb0344d40a485a29bc69b91a57f",
     "src/routes/public/quiz.ts": "644827f312a5b382c293b40f9a0a1d226bcc6cd75873604f5e6c8d8ad3cc8700",
     "src/routes/public/reward-web.ts": "08c76d07cc7bf82d7799446b9933442d2a2d7af4eab3880a917fd8853feae8ad",
-    "src/routes/public/sanci-brand.ts": "ce4a5c893840103e141dfcafaff90b30ba880c8be311ab870c60330693b15202",
+    "src/routes/public/sanci-brand.ts": "8346eb571e7ec9803ed9a02854b9b5a4c35b2941e47e8eb74bad77b48027f4ce",
     "src/routes/public/sanci-initial-markup.ts": "2c63c9ff1dfd927f4ac829065f568333bc6edcc4bdd43e45a2916262e7f5ce73",
     "src/routes/public/seo.ts": "ec79b4153f00a2e713635e38d58db8d4d59424d61fd27f1f879d8a41671d1dc3",
     "src/routes/public/twitch-videos.ts": "fd6c5385292b5f95d07a851dd42b3401dd33d3166c19c1c046bb65a35c1f38bf",
@@ -846,7 +846,7 @@
     "tests/editor-content-profiles.test.js": "632eddbe8acb71253a763405bb2eed4776d1540f0407f0aafec0f7b73a2f89c9",
     "tests/editor-palette-preferences.test.js": "0cb5936206853a59ebaaebd681dc28d8c959049eadb89d5c15844250aaedbf4e",
     "tests/editor-preferences-route.test.js": "374ccaaa8946264cbb4c93afbfdc366678f80ed38e8df7ae8298d05ca55efad1",
-    "tests/editor-public-asset-cache-bust.test.js": "d5cebc2c260df0cfe035ad544d973b91fb0708d5da77a02444347b555a1a1143",
+    "tests/editor-public-asset-cache-bust.test.js": "6477c5efa39ba2b5fd28e9991b620c6630304cd8bf2b7a865cc4254e83fc9926",
     "tests/editor-workspace-appearance.test.js": "17eb28f4984771d16fd1169c74423b659e1aeca8581196d171ddbb7935b0806f",
     "tests/f0-3-route-integration.test.js": "2804e2caf010b793a1cd58507814135a5ac50374781be442e6f253509e6ce94f",
     "tests/forms-contract.test.js": "4bf6962333bcb61563eaa6798e5e8b37541e69bc8cd3736513f58322caca5053",
@@ -9497,7 +9497,10 @@
         "public/editor-v2/app.js",
         "public/editor-v2/core/viewport-width.js",
         "public/assets/page-renderer.js",
-        "src/routes/auth/creator-editor.ts"
+        "src/routes/auth/creator-editor.ts",
+        "public/assets/page-renderer.js",
+        "public/visual-page.html",
+        "src/routes/public/sanci-brand.ts"
       ],
       "test_candidates": [
         "public/editor-v2/tests/viewport-size.test.js",
@@ -9518,6 +9521,9 @@
         "public/editor-v2/tests/viewport-size.test.js",
         "tests/browser/editor-draft-preview-binding.test.js",
         "tests/browser/editor-responsive-layout.test.js",
+        "tests/editor-public-asset-cache-bust.test.js",
+        "tests/browser/editor-draft-preview-binding.test.js",
+        "tests/browser/creator-workspace.test.mjs",
         "tests/editor-public-asset-cache-bust.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
@@ -10038,7 +10044,10 @@
         "public/editor-v2/app.js",
         "public/editor-v2/core/viewport-width.js",
         "public/assets/page-renderer.js",
-        "src/routes/auth/creator-editor.ts"
+        "src/routes/auth/creator-editor.ts",
+        "public/assets/page-renderer.js",
+        "public/visual-page.html",
+        "src/routes/public/sanci-brand.ts"
       ],
       "test_candidates": [
         "tests/web013-tenant-preview.test.js",
@@ -10060,6 +10069,9 @@
         "public/editor-v2/tests/viewport-size.test.js",
         "tests/browser/editor-draft-preview-binding.test.js",
         "tests/browser/editor-responsive-layout.test.js",
+        "tests/editor-public-asset-cache-bust.test.js",
+        "tests/browser/editor-draft-preview-binding.test.js",
+        "tests/browser/creator-workspace.test.mjs",
         "tests/editor-public-asset-cache-bust.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",

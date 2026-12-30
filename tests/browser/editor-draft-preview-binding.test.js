@@ -175,6 +175,15 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
   const embeddedParams=new URL(await tab.locator(selector).getAttribute('src')).searchParams;assert.equal(embeddedParams.get('binding'),binding);
   for(const key of ['desktopHeight','tabletHeight','mobileHeight'])assert.equal(embeddedParams.has(key),false,'outer preferences do not reach the bound embedded frame');
  }
+ const rememberedSizes=[['desktop',1920,1080],['tablet',834,1194],['mobile',430,932]];
+ const checkRememberedUrl=(expectedCompare)=>{const u=new URL(tab.url());assert.equal(u.searchParams.get('binding'),binding);assert.equal(u.searchParams.get('compare'),expectedCompare?'1':null);for(const [device,w,h] of rememberedSizes){assert.equal(u.searchParams.get(device+'Width'),String(w));assert.equal(u.searchParams.get(device+'Height'),String(h))}};
+ const checkFrames=async()=>{for(const [device,w,h] of rememberedSizes){const selector='iframe[data-preview-viewport="'+device+'"]';await tab.frameLocator(selector).getByText('Draft v3',{exact:true}).waitFor();assert.deepEqual(await tab.locator(selector).evaluate(el=>({width:el.contentWindow.innerWidth,height:el.contentWindow.innerHeight})),{width:w,height:h});const label={desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'}[device];await tab.locator('[data-preview-authored-scope="'+device+'"]').filter({hasText:'Stílus: '+label}).waitFor()}};
+ const beforeReloadWrites=requests.filter(r=>['POST','PUT','PATCH','DELETE'].includes(r.method)).length;
+ checkRememberedUrl(true);await tab.reload();await checkFrames();assert.equal(await tab.locator('#previewCompare').getAttribute('aria-pressed'),'true');checkRememberedUrl(true);
+ await tab.getByRole('button',{name:'Tablet megnyitása teljes méretben'}).click();await iframe.getByText('Draft v3',{exact:true}).waitFor();checkRememberedUrl(false);
+ await tab.reload();await iframe.getByText('Draft v3',{exact:true}).waitFor();assert.deepEqual(await tab.locator('iframe.preview-viewport').evaluate(el=>({width:el.contentWindow.innerWidth,height:el.contentWindow.innerHeight})),{width:834,height:1194});checkRememberedUrl(false);await tab.locator('#previewCompareStatus').filter({hasText:'Stílus: Tablet'}).waitFor();
+ await tab.locator('#previewCompare').click();await checkFrames();checkRememberedUrl(true);
+ assert.equal(requests.filter(r=>['POST','PUT','PATCH','DELETE'].includes(r.method)).length,beforeReloadWrites,'reload and device switching remain read-only');
  await tab.locator('#previewCompare').click();await iframe.getByText('Draft v3',{exact:true}).waitFor();
  // After a saved revision changes, a new comparison cannot load the newer
  // draft under the old toolbar's bound snapshot.
@@ -182,6 +191,7 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  await tab.locator('#previewCompare').click();
  for(const device of ['desktop','tablet','mobile']){
   await tab.frameLocator('iframe[data-preview-viewport="'+device+'"]').getByRole('heading',{name:'Előnézet nem érhető el'}).waitFor();
+  assert.equal(await tab.locator('[data-preview-authored-scope="'+device+'"]').textContent(),'Stílus: —','failed bound frame never reports a stale scope');
  }
  await tab.locator('#previewCompare').click();
  await iframe.getByRole('heading',{name:'Előnézet nem érhető el'}).waitFor();
@@ -193,6 +203,7 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  assert.equal(await iframe.locator('script').count(),0);
  assert.equal(requests.filter(r=>r.url.pathname==='/api/public/pages').length,jsonBefore);
  assert.ok(requests.some(r=>r.url.searchParams.get('embed')==='1'&&r.url.searchParams.get('device')==='mobile'&&r.status===409));
+ const staleReload=await tab.reload();assert.equal(staleReload.status(),409,'refresh must never replace a stale bound draft with the latest document');await tab.getByRole('heading',{name:'Előnézet nem érhető el'}).waitFor();assert.equal(await tab.locator('iframe.preview-viewport').count(),0);
 
  await tab.goto(clean);
  await iframe.getByText('Draft v4',{exact:true}).waitFor();
