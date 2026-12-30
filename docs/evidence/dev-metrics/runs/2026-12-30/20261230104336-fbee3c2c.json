@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230104336-fbee3c2c",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T10:43:36.067Z",
+  "finished_at": "2026-12-30T10:59:10.705Z",
+  "wall_seconds": 935,
+  "paused_seconds": 0,
+  "measured_seconds": 935,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Rive Editor Save/reload/Publish automatizált Chromium regresszió",
+  "evidence": [
+    "tests/browser/editor-content-system.test.js:2/2-PASS"
+  ],
+  "checks": "Rive-browser-3/3;plan-contract-22/22;traceability-396/396",
+  "started_revision": "a4d9dedf91eebc7accfc5079eff58b397a85b154",
+  "finished_revision": "a4d9dedf91eebc7accfc5079eff58b397a85b154",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

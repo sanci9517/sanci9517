@@ -2,6 +2,15 @@
 
 **Automated slice PASS; EDT-040, 77.44.7.D and D-06 remain PARTIAL / OPEN / NOT CERTIFIED.** This is test-only coverage for the existing Rive ratio control. No runtime, Page Model, database, authored page or published content changed.
 
+## Save / reload / Publish lifecycle regression (2026-12-30)
+
+The full Editor browser fixture now includes the existing self-hosted `runtime-nested-inputs.riv` fixture as a Media Library asset and exercises the production Rive Inspector fields. Chromium verifies that an authored portrait ratio and accessible name appear immediately on the Editor Canvas, are included by draft Save, survive Editor reload, and do not alter the previous public square-ratio/accessible-name snapshot until the separate Publish action. After Publish, the public Canvas exposes the saved portrait ratio and name. The negative pre-Publish assertions ensure Save alone does not publish either value. This does not claim successful playback of a real owner-licensed asset or tenant isolation; those remain manual acceptance.
+
+- `node --test --test-concurrency=1 tests/browser/editor-content-system.test.js`: **2/2 PASS** (Chromium; 321.4 s), including the typed authored content Save/reload/separate Publish route and adjacent repeater regressions.
+- `npm run test:editor:rive-browser`: **3/3 PASS** (Chromium), including ratio geometry/invalid ratio fail-closed and runtime interaction/cleanup coverage.
+- `python3 tests/plan-contract.test.py`: **22/22 PASS** after regenerating the source fingerprint; `python3 scripts/build-feature-traceability.py --check`: **396/396 PASS**; `git diff --check`: PASS.
+- Test-only source SHA-256: `3be7d1067d5505bc372425ab3a8606baf873feb5380de22dab69d4f3d1432e56`. No production Worker runtime or public asset changed. At verification the current deployment was `dc53b480-2faf-47f2-914a-c8616606b643`, version `50a4162e-9f7b-475c-8dd6-263163ab4416` at 100%; `/api/health` returned HTTP 200. No deployment, D1/R2 operation, new service, paid plan or known new cost was incurred by this test/evidence work.
+
 ## Contract exercised
 
 The browser mounts the actual `riveHtml` output with the production `element-content.css` and measures rendered canvas geometry at 320px and 280px container widths. The three Inspector values (`square`, `landscape`, `portrait`) resolve to 1:1, 16:9 and 9:16 in the actual DOM. An unsupported `21:1` value renders the visible static unavailable state and has neither an asset mount nor a playback control, so it cannot start Rive or fetch media.

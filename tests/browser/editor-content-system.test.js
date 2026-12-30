@@ -13,7 +13,7 @@ import {serializeTableTsv} from '../../public/editor-v2/core/table-tsv.js';
 
 // editor-sample.webm is a 619-byte, procedurally generated purple VP9 frame (ffmpeg lavfi color).
 test('typed authored elements survive Inspector edits, reload and separate Publish with real accessible content and interactions',async t=>{
-  const state=createEditorState(createDocument()),pageId=state.document.activePageId,rootId=activePage(state).rootId,ids={},assetId='6b1c2e65-e46e-4764-b234-123456789abc';
+  const state=createEditorState(createDocument()),pageId=state.document.activePageId,rootId=activePage(state).rootId,ids={},assetId='6b1c2e65-e46e-4764-b234-123456789abc',riveAssetId='00000000-0000-4000-8000-000000000128';
   execute(state,{type:'root.appearance.enable',payload:{nodeId:rootId}});
   execute(state,{type:'responsive.set',payload:{nodeId:rootId,device:'desktop',patch:{padding:'16px',color:'#182335',backgroundColor:'#ffffff'}}});
   const tableRows=Array.from({length:21},(_,row)=>[
@@ -28,7 +28,8 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     list:{ordered:true,items:[{text:'Első hivatkozás',href:'/p/home'},{text:'Második elem'}]},table:{caption:'Eredmények',header:true,rows:tableRows},
     tabs:{ariaLabel:'Eredeti fülek',items:[{title:'Videók',text:'Videólista'},{title:'Bemutatkozás',text:'Személyes történet'}]},accordion:{items:[{title:'Hogyan készült?',text:'A kulisszák mögött.'},{title:'Hol találom?',text:'A szerkesztőben.'}]},dropdown:{items:[{title:'További részletek',text:'Kiegészítés'},{title:'Másik rész',text:'Új információ'}]},
     gallery:{ariaLabel:'Eredeti képrács',columns:'3',items:[{src:'/fixture.svg',alt:'Első kép'},{src:'/fixture.svg',alt:'  Második kép  ',caption:'  Második képaláírás  '}]},carousel:{ariaLabel:'Alkotói galéria',items:[{src:'/fixture.svg',alt:'Első dia'},{src:'/fixture.svg',alt:'Második dia'}]},
-    code:{code:'<script>alert("Nem futok le")</script>',wrap:true},tooltip:{text:'Mi ez?',description:'Részletes magyarázat'},divider:{},spacer:{}
+    code:{code:'<script>alert("Nem futok le")</script>',wrap:true},tooltip:{text:'Mi ez?',description:'Részletes magyarázat'},divider:{},spacer:{},
+    rive:{assetId:riveAssetId,stateMachine:'NestedInputs',ariaLabel:'Eredeti interaktív animáció',frameRatio:'square'}
   };
   for(const [type,props] of Object.entries(definitions)){
     execute(state,{type:'element.add',payload:{type,parentId:rootId,name:type,style:{width:'320px',margin:'0 0 24px'}}});const id=state.selection.primaryId;ids[type]=id;
@@ -36,12 +37,13 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   }
   let draft=structuredClone(state.document),published=structuredClone(state.document),version=1;const posts=[];
   const root=resolve(import.meta.dirname,'../../public');
-  const video=await readFile(new URL('../fixtures/editor-sample.webm',import.meta.url));
+  const video=await readFile(new URL('../fixtures/editor-sample.webm',import.meta.url)),rive=await readFile(new URL('../fixtures/rive/runtime-nested-inputs.riv',import.meta.url));
   const audio=Buffer.alloc(44+4000);audio.write('RIFF',0);audio.writeUInt32LE(audio.length-8,4);audio.write('WAVEfmt ',8);audio.writeUInt32LE(16,16);audio.writeUInt16LE(1,20);audio.writeUInt16LE(1,22);audio.writeUInt32LE(8000,24);audio.writeUInt32LE(16000,28);audio.writeUInt16LE(2,32);audio.writeUInt16LE(16,34);audio.write('data',36);audio.writeUInt32LE(4000,40);
   const mediaAssets=[
     {id:assetId,name:'brand-mark.png',mimeType:'image/png',sizeBytes:128,altText:'Márkajel',previewUrl:'/api/admin/media?id='+assetId},
     {id:'00000000-0000-4000-8000-000000000126',name:'bed.mp3',mimeType:'audio/mpeg',sizeBytes:42,altText:'',previewUrl:'/media/audio'},
-    {id:'00000000-0000-4000-8000-000000000127',name:'clip.webm',mimeType:'video/webm',sizeBytes:84,altText:'',previewUrl:'/media/video'}
+    {id:'00000000-0000-4000-8000-000000000127',name:'clip.webm',mimeType:'video/webm',sizeBytes:84,altText:'',previewUrl:'/media/video'},
+    {id:riveAssetId,name:'runtime-nested-inputs.riv',mimeType:'application/octet-stream',sizeBytes:rive.length,altText:'',previewUrl:'/media/rive'}
   ];
   const mediaListRequests=[];
 
@@ -53,6 +55,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
       return json({ok:true,data:{assets}});
     }
     if(url.pathname==='/api/admin/media'&&url.searchParams.get('id')===assetId||url.pathname==='/media/'+assetId){res.setHeader('content-type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#7047eb"/></svg>')}
+    if(url.pathname==='/api/admin/media'&&url.searchParams.get('id')===riveAssetId||url.pathname==='/media/'+riveAssetId){res.setHeader('content-type','application/octet-stream');return res.end(rive)}
     if(url.pathname==='/fixture.svg'){res.setHeader('content-type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#7047eb"/></svg>')}
     if(url.pathname==='/fixture.webm'){res.setHeader('content-type','video/webm');return res.end(video)}if(url.pathname==='/fixture.mp3'){res.setHeader('content-type','audio/wav');return res.end(audio)}
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
@@ -78,7 +81,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   // This fixture mounts every authored content type and exercises multiple
   // Inspector/Canvas/save/reload routes; keep the assertion strict while
   // allowing the same interaction budget as the other full Inspector tests.
-  const dContentTypes=new Set(['button','link','icon','image','video','audio','list','table','tabs','accordion','dropdown','gallery','carousel']);
+  const dContentTypes=new Set(['button','link','icon','image','video','audio','list','table','tabs','accordion','dropdown','gallery','carousel','rive']);
   editor.setDefaultTimeout(15000);live.setDefaultTimeout(15000);editor.setDefaultNavigationTimeout(30000);live.setDefaultNavigationTimeout(30000);editor.on('pageerror',e=>errors.push(e.message));live.on('pageerror',e=>errors.push(e.message));
   const node=(tab,type)=>tab.locator(`.creator-node[data-node-id="${ids[type]}"]`);
   const select=async type=>{await node(editor,type).evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('.inspector-tabs button').nth(1).click()};
@@ -242,6 +245,12 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   await editor.waitForFunction(()=>document.querySelector('.editor-publication-warning')?.hidden===true);
   assert.equal(await headingJump.isHidden(),true);
   assert.equal(await editor.locator('.plain-text-content').evaluate(el=>el.classList.contains('editor-publication-required')),false);
+  await select('rive');
+  const riveRatio=editor.getByLabel('Képarány',{exact:true}),riveLabel=editor.getByLabel('Animáció leírása',{exact:true});
+  assert.equal(await editor.getByLabel('Rive-fájl a Médiatárból',{exact:true}).getAttribute('aria-invalid'),null,'a selected Rive asset starts valid in the authored Inspector');
+  await riveRatio.selectOption('portrait');await riveLabel.fill('Interaktív útvonal próba');
+  assert.equal(await node(editor,'rive').locator('.creator-rive').getAttribute('data-rive-ratio'),'portrait','the Inspector applies the authored portrait ratio to the Canvas');
+  assert.equal(await node(editor,'rive').locator('canvas').getAttribute('aria-label'),'Interaktív útvonal próba','the Inspector updates the Canvas accessible name');
   await select('button');await editor.locator('.inspector-tabs button').first().click();
   const openGroup=async name=>{const title=editor.locator('.inspector-group-title').filter({has:editor.getByText(name,{exact:true})});if(await title.getAttribute('aria-expanded')==='false')await title.click()};
   await openGroup('Animáció');const transition=editor.locator('[data-property-id="animation.transition"]');assert.equal(await transition.getAttribute('data-property-command'),'responsive.set');assert.equal(await transition.getAttribute('data-property-key'),'transition');await transition.locator('select').selectOption('all 180ms ease');
@@ -917,7 +926,11 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.carousel].props.items[1].alt,'Márkajel',
     'Save persists the inherited Media Library description on the carousel item');
   assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.button].responsive.desktop.backgroundAssetId,assetId,'Save stores the background asset ID');
+  assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.rive].props.frameRatio,'portrait','Save persists the authored Rive ratio in the draft');
+  assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.rive].props.ariaLabel,'Interaktív útvonal próba','Save persists the Rive accessible name in the draft');
   await live.goto(base+'/p/test');assert.equal(await live.locator('h1[data-node-id]').textContent(),'Alkotói főcím');
+  assert.equal(await node(live,'rive').locator('.creator-rive').getAttribute('data-rive-ratio'),'square','draft Save leaves the previously published Rive ratio unchanged');
+  assert.equal(await node(live,'rive').locator('canvas').getAttribute('aria-label'),'Eredeti interaktív animáció','draft Save leaves the previously published Rive accessible name unchanged');
   assert.equal(await node(live,'tooltip').locator('[role=tooltip]').textContent(),'Részletes magyarázat','draft Save does not publish the new tooltip description');
   assert.equal(await galleryTracks(live),3,'draft Save leaves the original published gallery column count unchanged');
   assert.equal(await node(live,'gallery').locator('img').first().evaluate(el=>getComputedStyle(el).objectFit),'cover',
@@ -987,6 +1000,10 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(await node(live,'image').locator('img').getAttribute('loading'),'lazy','draft Save does not publish the authored image loading strategy');
   await editor.reload();await select('tooltip');
   assert.equal(await tooltipDescription.inputValue(),'Új, billentyűzettel bezárható magyarázat','reload restores the tooltip draft');
+  await select('rive');
+  assert.equal(await editor.getByLabel('Képarány',{exact:true}).inputValue(),'portrait','Editor reload restores the saved Rive frame ratio');
+  assert.equal(await editor.getByLabel('Animáció leírása',{exact:true}).inputValue(),'Interaktív útvonal próba','Editor reload restores the saved Rive accessible name');
+  assert.equal(await node(editor,'rive').locator('.creator-rive').getAttribute('data-rive-ratio'),'portrait','reloaded Rive Canvas reflects the saved ratio');
   await select('table');
   await select('list');
   assert.deepEqual(await node(editor,'list').locator('ol li').evaluateAll(items=>items.map(item=>item.textContent)),
@@ -1077,6 +1094,8 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   await select('heading');assert.equal(await editor.getByLabel('Címsor szemantikai szintje',{exact:true}).inputValue(),'3');
   await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');
   await live.setViewportSize({width:720,height:450});await live.reload();
+  assert.equal(await node(live,'rive').locator('.creator-rive').getAttribute('data-rive-ratio'),'portrait','separate Publish exposes the saved Rive ratio publicly');
+  assert.equal(await node(live,'rive').locator('canvas').getAttribute('aria-label'),'Interaktív útvonal próba','separate Publish exposes the saved Rive accessible name publicly');
   assert.deepEqual(await node(live,'list').locator('ol li').evaluateAll(items=>items.map(item=>item.textContent)),
     ['Második elem','Új listapont'],'separate Publish exposes the saved List order on the public page');
   assert.equal(await node(live,'list').locator('ol li').nth(1).getByRole('link',{name:'Új listapont'}).getAttribute('href'),'/p/home',
