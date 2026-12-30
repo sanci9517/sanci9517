@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261230224808-a2592706",
+  "task": "49.7.A-P2.1-BR-10",
+  "trigger": "scheduled",
+  "started_at": "2026-12-30T22:48:08.438Z",
+  "finished_at": "2026-12-30T23:04:55.990Z",
+  "wall_seconds": 1008,
+  "paused_seconds": 0,
+  "measured_seconds": 1008,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Reconciled local BR-10 length-cap candidate on latest C3J HEAD; full chatbot suite passed, plan contract 22/22; release remains blocked on exact remote Editor/Twitch CI.",
+  "evidence": [
+    "docs/evidence/2026-12-30-twitch-quiz-poll-input-lengths.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "96059ffb9973330a7bc3bde33e9ae35e72f7d9d5",
+  "finished_revision": "907d2fd5170c10f6e48a0c91eaef1c0ee1db09a5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
