@@ -4,8 +4,10 @@
 
 The keyboard focus fix was committed as `1c6bf24a36ef675765af5ba5bcdd063e1707012b`, a normal
 fast-forward from exact parent `e1169d18bb11681978e506daceab7371f368e560` on
-`v2/foundation`. A separate local candidate now covers the next focus-visibility
-and pointer-selection slice; it is not committed or deployed. The canonical
+`v2/foundation`. The follow-up focus-visibility and pointer-selection fix
+was committed as `388e32c8372c783342d98c2669fc00a3d6a6b740`, a normal
+fast-forward from exact parent `c0df66357da6a37685cf7891de7be4a29374bc3c`,
+and deployed at 100%; its physical retest is recorded below. The canonical
 cursor remains `77.44 / WEB-011 → 77.44.7.D`; D-06 and the full Editor remain
 OPEN / NOT CERTIFIED.
 
@@ -84,7 +86,7 @@ not expose a Git SHA; exact source identity is established by the successful
 source-smoke workflow above. The SELECT-only D1 preflight ran before release;
 no production D1 write/migration or R2 deletion occurred.
 
-## Follow-up candidate: focus visibility and pointer selection
+## Follow-up change: focus visibility and pointer selection
 
 Aszi's subsequent physical Windows Chrome report says repeated width-slider
 keys changed `390→400→410→510→410→400→390` without losing focus, and repeated
@@ -120,10 +122,10 @@ Candidate checks run locally:
 - `python3 scripts/build-feature-traceability.py --check` — PASS, 396 mappings.
 - `node --check public/editor-v2/app.js`, `node --check tests/browser/editor-responsive-layout.test.js`, and `git diff --check` — PASS.
 
-This local candidate is not on the branch or in production. It still needs the
-post-deployment exact source-hash readback and a physical pointer/visibility
-retest. No production D1 write/migration or R2 deletion occurred. Neither this
-candidate nor the prior owner-reported keyboard sequence closes D-06.
+The candidate described above was subsequently committed and deployed as
+`388e32c8372c783342d98c2669fc00a3d6a6b740`; the exact source smoke and physical
+retest are recorded below. No production D1 write/migration or R2 deletion
+occurred. This slice does not close D-06.
 
 ## Newest owner report and remote gate snapshot (verified 2026-12-31 12:28 UTC)
 
@@ -154,4 +156,10 @@ The candidate patch applied cleanly to `c0df663` in a detached worktree and
 was rechecked there: responsive-layout Chromium **1/1 PASS** (111.8 seconds),
 viewport-size **7/7 PASS**, asset-cache contract **65/65 PASS**, traceability
 **396 mappings PASS**, plan/cursor scripts PASS, migration safety PASS, and
-Wrangler dry-run PASS after reading 776 assets. A fresh production D1 preflight used one SELECT-only statement: 95 migration-ledger rows, 48 pages, 132 user tables, `rows_written=0`, and `changed_db=false`. `wrangler deploy --dry-run` exited without deployment after reading 776 assets. The candidate itself remains local; no branch update or deployment is claimed.
+Wrangler dry-run PASS after reading 776 assets. A fresh production D1 preflight used one SELECT-only statement: 95 migration-ledger rows, 48 pages, 132 user tables, `rows_written=0`, and `changed_db=false`. `wrangler deploy --dry-run` exited without deployment after reading 776 assets. At this 12:28 UTC snapshot the candidate was still local. Its subsequent exact-source release is recorded below.
+
+## Live physical retest of the viewport visibility/pointer slice (2026-12-31 13:48 CET)
+
+Aszi's fresh Windows Chrome retest used live `388e32c` (`viewport-resize=edt025-v5`), QA revision `r62`, 1270×868 desktop window, and a 390×844 phone viewport. With a Heading selected, physical Tab navigation reached the width control at canvas scroll 1510 and the visible control hitbox was inside the canvas. Repeated width keys `Right, Right, Shift+Right, Shift+Left, Left, Left` changed `390→400→410→510→410→400→390`; focus and the Heading selection stayed intact and the handle remained hittable throughout. Physical keyboard changes to the scroll position kept the handle in the visible canvas; the largest recorded geometry was 0.1875 CSS pixels beyond the canvas edge while the actual pointer hit-test still succeeded. The height sequence `Down, Down, Shift+Down, Shift+Up, Up, Up` changed `844→854→864→964→864→854→844`; its handle likewise stayed visible and hittable without re-focusing. Direct pointer clicks on both width and height handles followed by arrow keys preserved the Heading selection and the resize-control focus. Reload restored `r62`, 38 options, zero diagnostics, 390×844, and no selection. No Save or Publish action occurred. This verifies the targeted viewport focus-visibility and selection-retention behavior on the live commit; it does not close the full D-06 acceptance.
+
+The corresponding live release is commit `388e32c8372c783342d98c2669fc00a3d6a6b740`, Cloudflare build `dff02258-b174-48bb-b9bb-f8c4b13d9fcf`, deployment `f2a0efe9-6df4-4a71-b620-7030b351a727`, Worker version `c970d29e-deb4-44cc-aa6a-fd746724b18b` at 100%. Exact source smoke `52965438504` verified `/api/health` HTTP 200 and these changed asset hashes: app.js `fbdfe2a153c73a6aeba129a4e782f06ba69a5cb512c5dc94ddca848496a61bdf`; index.html `f6d6bb662b922891117a718614e96a7d35018bc788c0b1529a6bd91e3bbd1dc6`. All six exact workflows on `388e32c8372c783342d98c2669fc00a3d6a6b740` are now PASS: Plan `52965438445`, Audit `52965438495`, F0 `52965438496`, source smoke `52965438504`, Editor Core `52965438472`, and Twitch Integration `52965438541`. Twitch stage deployment was skipped by its conditional reviewed-deploy gate; no stage release is claimed.
