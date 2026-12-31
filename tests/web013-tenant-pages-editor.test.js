@@ -76,6 +76,43 @@ test('Pages and Editor enforce tenant membership before reads and writes',async 
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,before);
 });
 
+test('TEN-10 two tenants can save only their own pages when a write forges the other tenant target',async t=>{
+  const f=await fixture(t);
+  const snapshot=()=>({
+    pages:f.db.prepare('SELECT id,site_id,content_json,published_content_json,published_revision_id,is_published FROM pages ORDER BY id').all(),
+    revisions:f.db.prepare('SELECT id,page_id,version,document_json FROM editor_revisions ORDER BY page_id,version').all(),
+    audits:f.db.prepare('SELECT id,user_id,action,entity_type,entity_id,metadata_json FROM audit_log ORDER BY id').all()
+  });
+
+  // Both distinct tenant identities must have a usable own-site Save path.
+  for(const [user,site,pageId,label] of [
+    ['admin','site-default','a','default tenant'],
+    ['editor','other','b','second tenant']
+  ]){
+    const own=await f.editor(user,site,'POST',{
+      pageId,expectedVersion:1,document:f.document(pageId,`${label} own draft`),publish:false
+    });
+    assert.equal(own.status,200,`${label} own-site Save succeeds`);
+    const saved=JSON.parse(f.db.prepare('SELECT content_json FROM pages WHERE id=?').get(pageId).content_json);
+    assert.equal(saved.pages[pageId].nodes.root.props.text,`${label} own draft`);
+  }
+
+  const before=snapshot();
+  for(const [user,site,targetPage,foreignLabel] of [
+    ['admin','site-default','b','second tenant'],
+    ['editor','other','a','default tenant']
+  ]){
+    const denied=await f.editor(user,site,'POST',{
+      pageId:targetPage,
+      expectedVersion:2,
+      document:f.document(targetPage,`forged write into ${foreignLabel}`),
+      publish:false
+    });
+    assert.equal(denied.status,404,`${user} cannot target the other tenant page by ID`);
+    assert.deepEqual(snapshot(),before,'a rejected cross-tenant write leaves both tenants, revisions and audit unchanged');
+  }
+});
+
 test('EDT-011 published route dependency inventory is tenant fenced, bounded and read only',async t=>{
  const f=await fixture(t),published=f.document('b','Published route source');
  published.siteId='other';published.pages.b.slug='b';
