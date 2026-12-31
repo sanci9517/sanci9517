@@ -16,7 +16,7 @@ import {youtubeFeedFields,youtubeFeedDefaults,youtubeFeedIssue,youtubeFeedHtml} 
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
 import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&live-state=v1';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261222-res013-font-registry-v2&checked-choice=v1';
-import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
+import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261231-dropdown-escape-v1';
 import {renderOutlineIcon,OUTLINE_ICON_WEIGHTS} from './outline-icon.js?v=20261222-res013-font-registry-v2&yts=L';
 import {activateDisclosurePanelMotion} from './disclosure-panel-motion.js?v=20261225-native-panel-v1&yts=L';
 import {PANEL_MOTION_LABELS,isPanelMotionName} from './motion-style.js?v=20261225-native-panel-v1&yts=L';
@@ -458,7 +458,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     // details.open state. Canvas redraw uses it to invalidate stale previews.
     const customDefaults=p.initialDisclosureMode==='custom'?` data-disclosure-defaults="${items.map((_,index)=>initiallyOpen.has(index)?'1':'0').join('')}"`:'';
     const panelMotion=isPanelMotionName(p.disclosurePanelMotion)&&p.disclosurePanelMotion!=='none'?` data-creator-disclosure-motion="${p.disclosurePanelMotion}"`:'';
-    return `<div class="creator-accordion"${p.appearance==='sanci'?' data-appearance="sanci"':''}${customDefaults}${panelMotion} role="group" aria-label="${esc(groupName)}">${items.map((item,index)=>{const title=displayText(item?.title)||'Részletek',media=imageSource(item),url=safeHref(item.href),label=displayText(item.ctaLabel);const picture=media?`<figure class="creator-disclosure-media">${image(item)}${imageCaption(item)?`<figcaption>${esc(imageCaption(item))}</figcaption>`:''}</figure>`:'';const action=url&&label?`<div class="creator-disclosure-action"><a href="${esc(url)}" target="${item.target==='_blank'?'_blank':'_self'}"${item.target==='_blank'?' rel="noopener noreferrer"':''}>${esc(label)}</a></div>`:'';return `<details${name}${initiallyOpen.has(index)?' open':''}><summary>${esc(title)}</summary><div>${picture}${esc(item.text)}${action}</div></details>`}).join('')}</div>`;
+    return `<div class="creator-accordion" data-creator-disclosure-type="${node.type}"${p.appearance==='sanci'?' data-appearance="sanci"':''}${customDefaults}${panelMotion} role="group" aria-label="${esc(groupName)}">${items.map((item,index)=>{const title=displayText(item?.title)||'Részletek',media=imageSource(item),url=safeHref(item.href),label=displayText(item.ctaLabel);const picture=media?`<figure class="creator-disclosure-media">${image(item)}${imageCaption(item)?`<figcaption>${esc(imageCaption(item))}</figcaption>`:''}</figure>`:'';const action=url&&label?`<div class="creator-disclosure-action"><a href="${esc(url)}" target="${item.target==='_blank'?'_blank':'_self'}"${item.target==='_blank'?' rel="noopener noreferrer"':''}>${esc(label)}</a></div>`:'';return `<details${name}${initiallyOpen.has(index)?' open':''}><summary>${esc(title)}</summary><div>${picture}${esc(item.text)}${action}</div></details>`}).join('')}</div>`;
   }
   if(['gallery','carousel'].includes(node.type)){
     const rotationSeconds=['string','number'].includes(typeof p.rotationSeconds)?String(p.rotationSeconds):'';
@@ -1061,7 +1061,21 @@ export function initContentInteractions(root,{refresh=false,reconcile=null,priva
   const tooltipEventBoundary=editorCanvas?root:root.ownerDocument;
   tooltipEventBoundary?.addEventListener?.('keydown',event=>{
     if(event.key!=='Escape'||event.defaultPrevented)return;
-    for(const wrapper of root.querySelectorAll('.creator-tooltip'))if(tooltipActive(wrapper))dismissTooltip(wrapper);
+    let dismissed=false;
+    for(const wrapper of root.querySelectorAll('.creator-tooltip'))if(tooltipActive(wrapper)){dismissTooltip(wrapper);dismissed=true;}
+    if(dismissed)event.preventDefault();
+  });
+  // Escape closes the nearest authored Dropdown disclosure and returns focus
+  // to its native summary. A child search gets first use of Escape to clear
+  // its query; active tooltips likewise dismiss before the disclosure. Stop
+  // the event after closing so Editor-level Escape cannot clear layer selection.
+  tooltipEventBoundary?.addEventListener?.('keydown',event=>{
+    if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey)return;
+    const details=event.target?.closest?.('details'),group=details?.closest?.('.creator-accordion[data-creator-disclosure-type="dropdown"]');
+    if(!details?.open||!group||!root.contains(details))return;
+    if([...tooltipEventBoundary.querySelectorAll('.creator-tooltip')].some(tooltipActive))return;
+    const summary=details.querySelector(':scope > summary');if(!summary)return;
+    event.preventDefault();event.stopPropagation();details.open=false;summary.focus({preventScroll:true});
   });
   tooltipEventBoundary?.addEventListener?.('pointerdown',event=>{
     const inside=tooltipWrapper(event.target);

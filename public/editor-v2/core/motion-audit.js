@@ -5,7 +5,7 @@ import {LOTTIE_RENDER_LIMIT} from './lottie-vector-runtime.js?v=20261222-res013-
 import {RIVE_RENDER_LIMIT} from './rive-runtime.js?v=20261226-rive-v1&yts=L&authored-breakpoints=v1';
 import {MOTION_STYLE_OPTIONS} from './motion-style.js?v=20261222-res013-font-registry-v2&yts=L';
 import {isMotionEntryAllowed} from './motion-capabilities.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&yts=L';
-import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
+import {isAuthoredContent,contentProperties} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1&dropdown-escape=v1';
 import {lottieIssue} from './authored-lottie.js?v=20261222-res013-font-registry-v2&yts=L';
 import {riveIssue} from './authored-rive.js?v=20261226-rive-v1&yts=L';
 export const MOTION_AUDIT_BUDGET=Object.freeze({...MOTION_RUNTIME_BUDGET,lottie:LOTTIE_RENDER_LIMIT,rive:RIVE_RENDER_LIMIT,filters:MOTION_PAINT_BUDGET /* shared filter + gradient + color paint eligibility */});

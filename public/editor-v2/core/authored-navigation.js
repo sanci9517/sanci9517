@@ -159,5 +159,10 @@ export function activateNavigationContent(root){
     form.addEventListener('submit',event=>{event.preventDefault();void submit()});
     retry.addEventListener('click',()=>{input.focus({preventScroll:true});void submit()});
     input.addEventListener('input',()=>{revision++;resetResults();setBusy(false);status.textContent='';});
+    input.addEventListener('keydown',event=>{
+      if(event.key!=='Escape'||event.defaultPrevented||event.isComposing||event.keyCode===229||!input.value)return;
+      event.preventDefault();event.stopPropagation();input.value='';
+      input.dispatchEvent(new input.ownerDocument.defaultView.Event('input',{bubbles:true}));
+    });
   }
 }

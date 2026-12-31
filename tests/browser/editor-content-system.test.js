@@ -35,6 +35,9 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     execute(state,{type:'element.add',payload:{type,parentId:rootId,name:type,style:{width:'320px',margin:'0 0 24px'}}});const id=state.selection.primaryId;ids[type]=id;
     execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:props}});
   }
+  execute(state,{type:'element.add',payload:{type:'search',parentId:ids.dropdown,name:'Dropdown kereső',style:{width:'280px',margin:'8px 0'}}});
+  ids.dropdownSearch=state.selection.primaryId;
+  execute(state,{type:'content.properties.set',payload:{nodeId:ids.dropdownSearch,patch:{ariaLabel:'Lenyíló kereső',placeholder:'Ártalmatlan tesztkifejezés',buttonText:'Keresés'}}});
   let draft=structuredClone(state.document),published=structuredClone(state.document),version=1;const posts=[];
   const root=resolve(import.meta.dirname,'../../public');
   const video=await readFile(new URL('../fixtures/editor-sample.webm',import.meta.url)),rive=await readFile(new URL('../fixtures/rive/runtime-nested-inputs.riv',import.meta.url));
@@ -45,7 +48,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     {id:'00000000-0000-4000-8000-000000000127',name:'clip.webm',mimeType:'video/webm',sizeBytes:84,altText:'',previewUrl:'/media/video'},
     {id:riveAssetId,name:'runtime-nested-inputs.riv',mimeType:'application/octet-stream',sizeBytes:rive.length,altText:'',previewUrl:'/media/rive'}
   ];
-  const mediaListRequests=[];
+  const mediaListRequests=[];let publicCatalogRequests=0;
 
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
@@ -64,6 +67,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
       let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;if(request.publish)published=structuredClone(draft);return json({ok:true,data:{pageId,version,revisionId:'revision-'+version}});
     }
     if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:false,user:null}});
+    if(url.pathname==='/api/public/pages'&&url.searchParams.has('catalog')){publicCatalogRequests++;return json({ok:true,data:{pages:[],truncated:false}})}
     if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
     if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
@@ -101,6 +105,38 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   };
   await editor.goto(base+'/editor-v2/index.html');
   await live.goto(base+'/p/test');
+  const editorDropdown=node(editor,'dropdown').locator('.creator-accordion[data-creator-disclosure-type="dropdown"]'),visitorDropdown=node(live,'dropdown').locator('.creator-accordion[data-creator-disclosure-type="dropdown"]');
+  const editorDetails=editorDropdown.locator(':scope > details').first(),visitorDetails=visitorDropdown.locator(':scope > details').first();
+  const editorSummary=editorDetails.locator(':scope > summary'),visitorSummary=visitorDetails.locator(':scope > summary');
+  const editorDropdownSearch=node(editor,'dropdown').locator('.creator-page-search input[type="search"]'),visitorDropdownSearch=node(live,'dropdown').locator('.creator-page-search input[type="search"]');
+  assert.equal(await editorDetails.evaluate(el=>el.open),false,'Canvas Dropdown starts closed when no initial-open option is authored');
+  await editorSummary.press('Enter');
+  assert.equal(await editorDetails.evaluate(el=>el.open),true,'native Enter opens the Canvas Dropdown before Escape checks');
+  await editorDropdownSearch.focus();await editorDropdownSearch.press('Escape');
+  assert.equal(await editorDetails.evaluate(el=>el.open),false,'Escape closes a Dropdown from its nested read-only Canvas search');
+  assert.equal(await editorSummary.evaluate(el=>document.activeElement===el),true,'Canvas Escape restores focus to that Dropdown summary');
+  await editorSummary.press('Escape');
+  assert.equal(await editorDetails.evaluate(el=>el.open),false,'Escape from the focused Canvas summary closes its disclosure');
+  assert.equal(await editorSummary.evaluate(el=>document.activeElement===el),true,'summary-origin Escape keeps focus on its trigger');
+  await editorSummary.press('Enter');
+  assert.equal(await editorDetails.evaluate(el=>el.open),true,'native Enter restores the authored first-open state for the remaining Canvas checks');
+  assert.equal(await visitorDetails.evaluate(el=>el.open),false,'saved visitor preview preserves the authored closed default');
+  await visitorSummary.press('Enter');
+  assert.equal(await visitorDetails.evaluate(el=>el.open),true,'visitor summary opens the authored Dropdown section');
+  const visitorTooltip=node(live,'tooltip').locator('.creator-tooltip > button');
+  await visitorTooltip.focus();await live.keyboard.press('Escape');
+  assert.equal(await node(live,'tooltip').locator('.creator-tooltip').getAttribute('data-tooltip-dismissed'),'','Escape dismisses the active tooltip');
+  assert.equal(await visitorDetails.evaluate(el=>el.open),true,'tooltip Escape does not also close the open Dropdown');
+  await live.evaluate(()=>{document.body.tabIndex=-1;document.body.focus()});await live.keyboard.press('Escape');
+  assert.equal(await visitorDetails.evaluate(el=>el.open),true,'Escape outside the visitor Dropdown does not close it');
+  await visitorDropdownSearch.fill('harmless query');await visitorDropdownSearch.press('Escape');
+  assert.equal(await visitorDropdownSearch.inputValue(),'','the nested visitor search owns Escape first to clear its query');
+  assert.equal(await visitorDetails.evaluate(el=>el.open),true,'clearing search input does not close its containing Dropdown');
+  await visitorDropdownSearch.press('Escape');
+  assert.equal(await visitorDetails.evaluate(el=>el.open),false,'a second Escape closes the visitor Dropdown after the search is clear');
+  assert.equal(await visitorSummary.evaluate(el=>document.activeElement===el),true,'visitor Escape returns focus to the exact Dropdown summary');
+  assert.equal(publicCatalogRequests,0,'Escape never submits the nested page search');
+  assert.equal(posts.length,0,'Dropdown Escape changes no saved draft or published snapshot');
   assert.equal(await node(live,'image').locator('img').evaluate(el=>getComputedStyle(el).objectFit),'contain',
     'the existing published image keeps its original fit before the draft edit');
   assert.equal(await node(live,'image').locator('.creator-image-frame').evaluate(el=>getComputedStyle(el).aspectRatio),'1 / 1',
@@ -1175,8 +1211,8 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.deepEqual(await node(live,'dropdown').locator('summary').allTextContents(),
     ['További részletek','Új rész'],'separate Publish exposes the saved Dropdown row order');
   assert.deepEqual(await node(live,'dropdown').locator('details').evaluateAll(items=>items.map(item=>item.textContent.trim())),
-    ['További részletekKiegészítés','Új részÚj információ'],
-    'separate Publish exposes the saved Dropdown content');
+    ['További részletekKiegészítésLenyíló keresőKeresésÚjrapróbálkozás','Új részÚj információ'],
+    'separate Publish exposes the saved Dropdown content and its nested search');
   assert.equal(await node(live,'gallery').locator('img').count(),2,'separate Publish exposes only the two saved Gallery rows');
   assert.deepEqual(await node(live,'gallery').locator('img').evaluateAll(items=>items.map(item=>item.getAttribute('alt'))),
     ['Márkajel','Frissített képleírás'],'separate Publish exposes the saved Gallery row order and descriptions');
