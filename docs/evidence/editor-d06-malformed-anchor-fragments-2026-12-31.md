@@ -2,7 +2,7 @@
 
 ## Scope and observed gap
 
-Aszi's Windows Chrome reproduction on the then-live Editor used an internal link value containing whitespace (`#rossz horgony`). The Inspector accepted it without `aria-invalid` or linked feedback, and Design Check omitted a diagnostic. A syntactically valid but nonexistent fragment (`#qa-d06-nem-letezo-20261231`) already produced the intended missing-anchor warning. This evidence records the operator's pre-fix reproduction; it does not claim owner acceptance or a post-fix manual retest.
+Aszi's Windows Chrome reproduction on the then-live Editor used an internal link value containing whitespace (`#rossz horgony`). The Inspector accepted it without `aria-invalid` or linked feedback, and Design Check omitted a diagnostic. A syntactically valid but nonexistent fragment (`#qa-d06-nem-letezo-20261231`) already produced the intended missing-anchor warning.
 
 ## Change
 
@@ -37,6 +37,10 @@ The automatic Cloudflare build deployed version `a367562a-f922-4e04-9448-0584abf
 
 Read-only production D1 preflight and postflight both returned 95 migrations, 48 pages, and 812 `editor_revisions`; latest migration remained `0143_editor_component_authored_breakpoint_history.sql`. Reported `rows_written` was zero. No production D1 migration/write or R2 operation occurred.
 
+## Aszi's post-release Windows Chrome check
+
+On the exact live `a367562a-f922-4e04-9448-0584abf6710e` Worker, Aszi reloaded the existing warm tab normally at QA r62. The canonical `#qa-d06-uj-anchor` remained valid. `#rossz horgony`, `#bad%ZZ`, and `#123` each set `aria-invalid=true` and showed linked Hungarian feedback; each left the header `Mentve` and diagnostics at zero. Correcting back to the original anchor cleared the validation feedback. The valid but nonexistent `#qa-d06-nem-letezo-20261231` retained its expected Design Check missing-anchor warning after full load. The percent-encoded existing target `#qa%2Dd06%2Duj%2Danchor` was accepted without a missing-anchor warning, and an external HTTPS URL with a `%20` fragment was accepted without navigation. Four Undo actions restored the original link and `Mentve`; reload restored r62, 38 page options, phone390, no selection and zero errors. No Save, Publish, or page creation occurred. This is Aszi's targeted operator retest, not a declaration that all D-06 acceptance is complete.
+
 ## Acceptance boundary
 
-This is a focused technical slice only. No production page was saved or published during this work. The owner has not yet confirmed the post-fix manual behavior; the malformed-fragment row and the full D-06 / `77.44.7.D` acceptance remain OPEN / NOT CERTIFIED. Next manual step: Aszi retests the malformed internal fragment and valid missing-anchor case on the exact live version, then records the result against the existing acceptance row.
+This is a focused technical slice only. No production page was saved or published during this work. The malformed-fragment behavior received a targeted Aszi live retest, but the broader associated acceptance criteria and the full D-06 / `77.44.7.D` acceptance remain OPEN / NOT CERTIFIED. No additional runtime release is started for this slice.
