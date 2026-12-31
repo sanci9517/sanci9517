@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261231080647-87c05fd5",
+  "task": "49.7.A-P2.1-BR10",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T08:06:47.618Z",
+  "finished_at": "2026-12-31T08:10:05.535Z",
+  "wall_seconds": 198,
+  "paused_seconds": 0,
+  "measured_seconds": 198,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR10 quiz/poll local-draft preservation: browser and bundled Worker regressions pass; canonical source trace rebuilt; runtime release still pending.",
+  "evidence": [
+    "tests/browser/chatbot-quiz-drafts.test.mjs",
+    "tests/twitch-managed-bot-community-worker.test.mjs",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "checks": "browser 2/2 PASS; bundled Worker quiz/poll 2/2 PASS; check-canonical-plan PASS; migration-safety PASS; wrangler dry-run PASS; git diff --check PASS",
+  "started_revision": "89feec8cc5b66639178591e8dc21c56687d0a541",
+  "finished_revision": "89feec8cc5b66639178591e8dc21c56687d0a541",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
