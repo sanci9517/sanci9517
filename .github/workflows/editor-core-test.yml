@@ -170,20 +170,6 @@ jobs:
         timeout-minutes: 18
         run: python3 .github/workflows/scripts/run-editor-layout-shard-part.py --shard ${{ matrix.shard }}
 
-      - name: Install additional motion acceptance browsers
-        if: matrix.shard == 14
-        run: npx playwright install --with-deps firefox webkit
-
-      - name: Run Firefox and WebKit native motion and local vector acceptance
-        if: matrix.shard == 14
-        run: |
-          MOTION_TEST_BROWSER=firefox node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs
-          MOTION_TEST_BROWSER=webkit node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs
-          MOTION_TEST_BROWSER=firefox node --test --test-name-pattern="causal native chain" tests/browser/editor-native-motion-budget.test.js
-          MOTION_TEST_BROWSER=webkit node --test --test-name-pattern="causal native chain" tests/browser/editor-native-motion-budget.test.js
-          MOTION_TEST_BROWSER=firefox node --test --test-name-pattern="native perspective tilt|native hover feedback|native decorative filter|native gradient drift|native color pulse|native animation pivot|native horizontal progress" tests/browser/editor-native-motion-budget.test.js
-          MOTION_TEST_BROWSER=webkit node --test --test-name-pattern="native perspective tilt|native hover feedback|native decorative filter|native gradient drift|native color pulse|native animation pivot|native horizontal progress" tests/browser/editor-native-motion-budget.test.js
-
       - name: Test real Worker media upload with isolated D1 and R2
         if: matrix.shard == 12
         run: npm run test:media:storage
@@ -193,6 +179,60 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: editor-layout-screenshots-shard-${{ matrix.shard }}
+          path: |
+            /tmp/editor-issue42-*.png
+            /tmp/editor-general-fields-ime-*.png
+            /tmp/creator-ux-p0-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  editor-motion-native:
+    name: Native Firefox and WebKit motion acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # The exact lockfile-matched official image contains both browsers and
+    # their system libraries, eliminating the slow runner-wide apt install.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0
+      options: --ipc=host
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify the Workerd Linux package lock integrity
+        run: node tests/workerd-linux-optional-lock.test.js
+
+      - name: Verify lockfile-matched preinstalled Firefox and WebKit
+        run: |
+          node -e "if(require('./package-lock.json').packages['node_modules/playwright'].version!=='1.64.1')throw Error('Update the pinned Playwright motion image to the exact lockfile version');"
+          node --input-type=module -e "import {firefox,webkit} from 'playwright'; for(const engine of [firefox,webkit]){const browser=await engine.launch({headless:true});try{const page=await browser.newPage();await page.goto('data:text/html,<title>ok</title>');if(await page.title()!=='ok')throw Error('Motion browser smoke failed');}finally{await browser.close();}}"
+
+      - name: Run Firefox and WebKit native motion and local vector acceptance
+        run: |
+          MOTION_TEST_BROWSER=firefox node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs
+          MOTION_TEST_BROWSER=webkit node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs
+          MOTION_TEST_BROWSER=firefox node --test --test-name-pattern="causal native chain" tests/browser/editor-native-motion-budget.test.js
+          MOTION_TEST_BROWSER=webkit node --test --test-name-pattern="causal native chain" tests/browser/editor-native-motion-budget.test.js
+          MOTION_TEST_BROWSER=firefox node --test --test-name-pattern="native perspective tilt|native hover feedback|native decorative filter|native gradient drift|native color pulse|native animation pivot|native horizontal progress" tests/browser/editor-native-motion-budget.test.js
+          MOTION_TEST_BROWSER=webkit node --test --test-name-pattern="native perspective tilt|native hover feedback|native decorative filter|native gradient drift|native color pulse|native animation pivot|native horizontal progress" tests/browser/editor-native-motion-budget.test.js
+
+      - name: Upload native motion failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-native-motion-screenshots
           path: |
             /tmp/editor-issue42-*.png
             /tmp/editor-general-fields-ime-*.png

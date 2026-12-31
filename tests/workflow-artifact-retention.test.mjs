@@ -101,3 +101,19 @@ test("active-plan audit retains only its small text artifact for thirty days", (
   assert.match(uploadStep, /retention-days: 30/);
   assert.doesNotMatch(uploadStep, /\.apk|\.aab|\.aar|node_modules|dist\//i, "plan evidence never contains build output");
 });
+
+test("native Firefox/WebKit acceptance is independently bounded and uses the exact official lockfile image", () => {
+  const job = editorWorkflow.match(/  editor-motion-native:\n([\s\S]*?)(?=\n  [a-z0-9_-]+:\n|$)/)?.[1];
+  assert.ok(job, "native acceptance remains an independent required workflow job");
+  const version = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8")).packages["node_modules/playwright"].version;
+  assert.ok(job.includes("mcr.microsoft.com/playwright:v"+version+"-noble@sha256:"));
+  assert.match(job,/timeout-minutes: 20/);
+  assert.match(job,/PLAYWRIGHT_BROWSERS_PATH: \/ms-playwright/);
+  assert.match(job,/Verify lockfile-matched preinstalled Firefox and WebKit/);
+  for(const engine of ["firefox","webkit"]) {
+    assert.ok(job.includes("MOTION_TEST_BROWSER="+engine+" node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs"));
+    assert.ok(job.includes("MOTION_TEST_BROWSER="+engine+' node --test --test-name-pattern="causal native chain" tests/browser/editor-native-motion-budget.test.js'));
+    assert.ok(job.includes("MOTION_TEST_BROWSER="+engine+' node --test --test-name-pattern="native perspective tilt|native hover feedback|native decorative filter|native gradient drift|native color pulse|native animation pivot|native horizontal progress" tests/browser/editor-native-motion-budget.test.js'));
+  }
+  assert.doesNotMatch(job,/continue-on-error|install --with-deps|if: matrix\.shard/);
+});
