@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231164601-0461f629",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T16:46:01.174Z",
+  "finished_at": "2026-12-31T17:16:21.251Z",
+  "wall_seconds": 1820,
+  "paused_seconds": 1268,
+  "measured_seconds": 552,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "e22fe3e exact CI 5/5 PASS; D-06 remains open.",
+  "evidence": [
+    "e22fe3e; CI 53003019994/53003020005/53003020054/53003020077/53003019946; plan/cursor/trace PASS"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "7f538f87c124ab6b7c0ef276912a3debe505fc6d",
+  "finished_revision": "e22fe3e47497b845c3deddc63e2890cb8ec90063",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

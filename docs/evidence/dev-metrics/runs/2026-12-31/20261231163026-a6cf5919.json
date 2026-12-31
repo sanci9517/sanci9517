@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231163026-a6cf5919",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T16:30:26.381Z",
+  "finished_at": "2026-12-31T16:36:44.673Z",
+  "wall_seconds": 378,
+  "paused_seconds": 0,
+  "measured_seconds": 378,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "7f538f8 is live; source smoke passed. Exact CI has stale-crosswalk failures and Editor/Twitch still running; local trace fix passes. No correction pushed while exact CI remains active.",
+  "evidence": [
+    "7f538f87c124ab6b7c0ef276912a3debe505fc6d; CI 52999432658/32647/32639; local plan/audit/trace PASS"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "7f538f87c124ab6b7c0ef276912a3debe505fc6d",
+  "finished_revision": "7f538f87c124ab6b7c0ef276912a3debe505fc6d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
