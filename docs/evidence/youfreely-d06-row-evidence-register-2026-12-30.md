@@ -334,3 +334,9 @@ A C3L portable typed-slot candidate from the exact latest `907d2fd5170c10f6e48a0
 ### 2026-12-31 02:02 CET — C3P/Q/R/T technical rerun (NOT new owner acceptance)
 
 Final frozen branded candidate: 25/25 browser technical regression across seven D06 files (initial TS import configuration error retried with standard TS loader: exact 2/2; other files 23/23), two actual authenticated Creators 16-slot mapping 253.30s, 942 core and component 66+1 explicit skip. Diagnostic redaction 3, media source switch7 and local recovery1 passed with generic Youfreely download names; internal compatibility values unchanged. No production mutation or physical Windows/device/reader evidence. The 133-row classification and manual ownership/device gaps remain unchanged.
+
+### 2026-12-31 02:22 CET — C3U technical only, no owner acceptance
+Frozen local C3U new authored border-color field runtime: browser D06 25/25, correct TS loader, 14 native library tests and both actual two-Creator modes independent site/data/Save-Publish safe. No new physical or owner rows roll up; 133 dispositions unchanged, actual physical follow-up still pending. C3P/Q/R/T previous source now live exact 80de 100% Worker and 15/15 JS readback, not equated with physical acceptance.
+
+### 2026-12-31 02:33 CET — C3U/V final local technical proof, no owner acceptance
+Frozen combined C3U/V: exact D06 technical seven browser files 25/25; native library14/14, exact tenant/auth/session/navigation/page/preview125/125, synthetic accessibility/IME/keyboard/mobile focus/media10/10; real two authenticated Creator scope switch border width240.07s and style222.04s incl 11 exact structural mappings, no original page mutation and separate tenant snapshots. Current 80de live exact runtime and CI6/6; proposed U/V only local at this entry. 133-row classification and physical/manual follow-up unchanged. No production mutation.
