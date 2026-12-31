@@ -885,7 +885,7 @@
     "tests/editor-content-profiles.test.js": "632eddbe8acb71253a763405bb2eed4776d1540f0407f0aafec0f7b73a2f89c9",
     "tests/editor-palette-preferences.test.js": "485de2a37e3ddf40c6660688ce32eeaccdbec4144e9ad584fc009a25450baebc",
     "tests/editor-preferences-route.test.js": "6d6671940b7f350c54e06e39014295565caed8cbbf652c6c0450bad3588372eb",
-    "tests/editor-public-asset-cache-bust.test.js": "a4657237fc211a595a0e5fe560230214a2d99c24be10f251af09279988c32546",
+    "tests/editor-public-asset-cache-bust.test.js": "74240ff591ff74aed4315ad9f030ded182bfe0acdd3a9c2a8000a4faee400b17",
     "tests/editor-workspace-appearance.test.js": "17eb28f4984771d16fd1169c74423b659e1aeca8581196d171ddbb7935b0806f",
     "tests/f0-3-route-integration.test.js": "2804e2caf010b793a1cd58507814135a5ac50374781be442e6f253509e6ce94f",
     "tests/forms-contract.test.js": "4bf6962333bcb61563eaa6798e5e8b37541e69bc8cd3736513f58322caca5053",

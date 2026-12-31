@@ -224,7 +224,8 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
 test('new authored widgets refresh all public and editor renderers with shared cache identities',async()=>{
  const files=await Promise.all([readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'../visual-page.html'),'utf8'),readFile(resolve(root,'core/authored-content.js'),'utf8'),readFile(resolve(root,'core/authored-provider-content.js'),'utf8')]);
  for(const html of files.slice(0,2))for(const css of ['navigation-content','modal-content'])assert.ok(html.includes(css+'.css?v=20261202-editor-widgets-v1'),css);
- for(const mod of ['authored-navigation','authored-modal'])assert.ok(files[2].includes(mod+'.js?v=20261202-editor-widgets-v1'),mod);
+ assert.ok(files[2].includes('authored-navigation.js?v=20261231-dropdown-escape-v1'),'the authored-content runtime must load the keyboard-aware disclosure controller');
+ assert.ok(files[2].includes('authored-modal.js?v=20261202-editor-widgets-v1'),'the authored-content runtime must retain the modal cache identity');
  for(const html of files.slice(0,2)){for(const css of ['creator-widgets','form-appearance'])assert.ok(html.includes(css+'.css?v='+(css==='creator-widgets'?'20261221-handwritten-invitation-v1':'20261202-editor-advanced-v1')),css);assert.ok(html.includes('live-content.css?v=20261202-persistent-components-v1'));}
  for(const mod of ['authored-creator-widgets','form-appearance'])assert.ok(files[2].includes(mod+'.js?v='+(mod==='authored-creator-widgets'?'20261221-handwritten-invitation-v1':'20261222-res013-font-registry-v2')),mod);assert.ok(files[2].includes('authored-live-content.js?v=20261222-res013-font-registry-v2'));
  assert.ok(files[2].includes('authored-provider-content.js?v=20261222-res013-font-registry-v2'));
@@ -391,9 +392,11 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
  const authoredContentVersion='20261224-d06-icon-media-v1';
- assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1');
- for(const source of [templates,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1');
- assert.equal(cacheKeyFor(renderer,'authored-content.js'),authoredContentVersion+'&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&private-lightbox=v1&authored-breakpoints=v1');
+ const editorAuthoredContentCacheKey=authoredContentVersion+'&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1&dropdown-escape=v1';
+ const publicAuthoredContentCacheKey=authoredContentVersion+'&private-draft-media=v2&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&private-lightbox=v1&authored-breakpoints=v1&dropdown-escape=v1';
+ assert.equal(cacheKeyFor(templates,'authored-content.js'),editorAuthoredContentCacheKey);
+ for(const source of [templates,app])assert.equal(cacheKeyFor(source,'authored-content.js'),editorAuthoredContentCacheKey);
+ assert.equal(cacheKeyFor(renderer,'authored-content.js'),publicAuthoredContentCacheKey);
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
  assert.ok(worker.includes('page-renderer.js?v=20261226-rive-v1'));assert.match(worker,/page-renderer\.js\?v=[^"']+&twitch-adaptive=v7/);
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
