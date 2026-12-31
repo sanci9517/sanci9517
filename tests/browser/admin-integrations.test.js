@@ -230,7 +230,7 @@ test("the integrations admin center scopes actions, status and provider errors w
       if (url.pathname === '/api/integrations/twitch/eventsub') {
         if ((init.method || 'GET') !== 'GET') { window.__eventsubWrites.push({ method: init.method, body: init.body ? JSON.parse(init.body) : null }); if(window.__eventsubUncertain)return json({ok:false,error:{code:"TWITCH_EVENTSUB_WRITE_UNCERTAIN"}},502); return json({ ok: true, data: { created: true } }); }
         window.__eventsubCalls++;
-        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 1, totalCost: 1, blockedByOtherCallbackTypes:["stream.offline"], truncated: false, webhookConfigured: true, supportedTypes: ['stream.online','stream.offline','channel.update'], historyCorrelated:false,historyScope:'stored_site_channel_receipts',historyLimit:50,events: [], subscriptions: [
+        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 1, totalCost: 1, blockedByOtherCallbackTypes:["stream.offline"], truncated: false, webhookConfigured: true, supportedTypes: ['stream.online','stream.offline','channel.update'], historyCorrelated:false,historyScope:'stored_site_channel_receipts',historyLimit:50,events: [{id:'private-receipt-id',type:'channel.update',occurredAt:'2026-12-05T18:00:00.000Z',receivedAt:'2026-12-05T18:00:01.000Z',event:{broadcasterId:'12345',title:'Visible channel detail',broadcasterName:'DO_NOT_RENDER_IDENTITY'}}], subscriptions: [
           { id: 'eventsub-browser-id', type: 'stream.online', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: true, createdAt: '2026-12-05T18:00:00.000Z', cost: 1, batchingEnabled: false },
         ] } });
       }
@@ -1048,7 +1048,15 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /A kézi Twitch-műveletek és a külön botfiók automatizációi külön jogosultságokat használnak/u, "unfinished EventSub and bot automation are not presented as implemented");
   await page.locator("#twitch-module-events-tab").click();
   await page.getByText("stream.online", { exact: true }).waitFor();
-  assert.equal(await page.locator(".eventsub-entry").count(), 1, "the Twitch EventSub tab displays only its own subscription status");
+  assert.equal(await page.locator(".native-eventsub-review .native-eventsub-results").first().locator("article").count(), 1, "the Twitch EventSub review inventory displays only its own subscription status");
+  const eventReview=page.locator(".native-eventsub-review"),eventSearch=eventReview.getByRole("searchbox",{name:"Keresés a látható EventSub leltárban és előzményben"}),reviewRows=eventReview.locator(".native-eventsub-results article");
+  assert.equal(await reviewRows.count(),2,"the read-only reviewer shows one own subscription and one stored history receipt");
+  await eventSearch.fill("visible channel detail");assert.equal(await reviewRows.count(),1,"the local search finds a detail already shown in the own history projection");
+  await eventSearch.fill("DO_NOT_RENDER_IDENTITY");assert.equal(await reviewRows.count(),0,"the local search cannot reveal an identity field omitted from the projection");
+  await eventSearch.fill("private-receipt-id");assert.equal(await reviewRows.count(),0,"the local search does not expose the hidden receipt identifier");
+  await eventSearch.fill("stream.online");assert.equal(await reviewRows.count(),1,"the local search composes with the subscription projection");
+  assert.equal(await page.evaluate(()=>window.__eventsubCalls),1,"review search is local and does not refresh or mutate Twitch");
+  await eventSearch.fill("");
   assert.match(await page.locator("#twitch-module-events-panel").innerText(), /stream\.offline másik végponthoz tartozik/u, "subscriptions owned by a different callback are identified");
   const foreignEventSubAction = page.getByRole("button", { name: "stream.offline webhook másik végponthoz tartozik" });
   assert.equal(await foreignEventSubAction.isDisabled(), true, "a webhook pointing elsewhere cannot be stopped or duplicated from this site");

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231015323-bc7fe2e3",
+  "task": "49.7.A-P0.3-C3W",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T01:53:23.136Z",
+  "finished_at": "2026-12-31T02:04:24.753Z",
+  "wall_seconds": 662,
+  "paused_seconds": 0,
+  "measured_seconds": 662,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "P0.3 kereső és generikus chatbot címkék helyi regressziói zöldek; upstream exact CI még fut, nincs push/kiadás.",
+  "evidence": [
+    "docs/evidence/2026-12-31-twitch-native-eventsub-local-search.md"
+  ],
+  "checks": "Native+brand 5/5; browser integrations 3/3; focused EventSub 32 PASS/5 SKIP; worker smoke 10/10; plan/trace checks PASS; upstream 7d1 Editor/Twitch pending",
+  "started_revision": "730cb0ba0a59659ce24d4f14fb993ccfb45be31b",
+  "finished_revision": "730cb0ba0a59659ce24d4f14fb993ccfb45be31b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

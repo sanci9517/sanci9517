@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231020515-b5e4c248",
+  "task": "49.7.A-P0.3-chatbot-brand-workflow",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T02:05:15.088Z",
+  "finished_at": "2026-12-31T02:07:02.854Z",
+  "wall_seconds": 108,
+  "paused_seconds": 0,
+  "measured_seconds": 108,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EventSub kereső és Youfreely chatbot címketeszt helyben zöld; workflow-ba bekötve. Upstream 7d1 exact Editor/Twitch CI továbbra fut, ezért nincs branch push vagy kiadás.",
+  "evidence": [
+    "docs/evidence/2026-12-31-twitch-native-eventsub-local-search.md"
+  ],
+  "checks": "Native+brand 5/5; browser integrations 3/3; focused EventSub 32 PASS/5 SKIP; worker smoke 10/10; YAML and trace/plan checks PASS; upstream exact CI pending",
+  "started_revision": "730cb0ba0a59659ce24d4f14fb993ccfb45be31b",
+  "finished_revision": "730cb0ba0a59659ce24d4f14fb993ccfb45be31b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

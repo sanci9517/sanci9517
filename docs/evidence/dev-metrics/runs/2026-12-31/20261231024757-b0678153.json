@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231024757-b0678153",
+  "task": "49.7.A-P0.3-exact-head-reconcile",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T02:47:57.552Z",
+  "finished_at": "2026-12-31T02:51:04.787Z",
+  "wall_seconds": 187,
+  "paused_seconds": 0,
+  "measured_seconds": 187,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "A 9b7 exact base-re rebase-elt P0.3/chatbot jelölt helyi regressziói, typecheckje, migration gate-je és dry-runja zöldek. A hosted Editor/Twitch CI még fut; nincs push vagy élesítés.",
+  "evidence": [
+    "docs/evidence/2026-12-31-twitch-native-eventsub-local-search.md"
+  ],
+  "checks": "Focused 5/5; browser3/3; EventSub 32 PASS/5 conditional SKIP; source smoke10/10; tsc, migration gate, dry-run, plan/trace PASS; 9b7 Editor/Twitch pending",
+  "started_revision": "8a7e8fe764e846518dda8491b0f8aa21bf352eb9",
+  "finished_revision": "8a7e8fe764e846518dda8491b0f8aa21bf352eb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
