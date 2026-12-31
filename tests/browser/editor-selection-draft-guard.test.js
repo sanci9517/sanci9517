@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import {createDocument,createPage,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
 
@@ -183,4 +183,51 @@ test('selection never abandons an uncommitted Inspector or Canvas draft',async t
     assert.equal(posts.length,postCount);assert.deepEqual(errors,[]);
   });
 
+});
+
+test('Cancel or Escape from New Page invalidates a late page-picker response',async t=>{
+  const first=createPage({id:'page-race-first',name:'Első oldal',slug:'elso'}),second=createPage({id:'page-race-second',name:'Második oldal',slug:'masodik'}),third=createPage({id:'page-race-third',name:'Harmadik oldal',slug:'harmadik'});
+  const document=createDocument(first);document.siteId='site-page-load-race';document.pages[second.id]=second;document.pages[third.id]=third;
+  let releaseSecondLoad,releaseThirdLoad,markSecondLoadStarted,markThirdLoadStarted;
+  const secondLoadStarted=new Promise(resolve=>{markSecondLoadStarted=resolve});
+  const thirdLoadStarted=new Promise(resolve=>{markThirdLoadStarted=resolve});
+  const writes=[];
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify({ok:true,data}))};
+    if(url.pathname==='/api/auth/session')return json({authenticated:true,user:{id:'qa-owner'}});
+    if(url.pathname==='/api/admin/pages')return json(url.searchParams.get('archived')==='1'?[]:[first,second,third].map(page=>({id:page.id,title:page.name,slug:page.slug,content:document,revision:1,isPublished:false})));
+    if(url.pathname==='/api/admin/editor-templates')return json({items:[]});
+    if(url.pathname==='/api/admin/editor'&&req.method==='GET'){
+      const pageId=url.searchParams.get('pageId');
+      if(pageId===second.id){markSecondLoadStarted();await new Promise(resolve=>{releaseSecondLoad=resolve})}
+      if(pageId===third.id){markThirdLoadStarted();await new Promise(resolve=>{releaseThirdLoad=resolve})}
+      return json({page:{id:pageId,document:{...document,activePageId:pageId},publishedRevisionId:null},revisions:[]});
+    }
+    if(url.pathname==='/api/admin/editor'&&req.method==='PUT'){writes.push(req.method);return json({pageId:first.id,version:2,revisionId:'r2'})}
+    if(url.pathname.startsWith('/api/'))return json({});
+    const file=resolve(root,'.'+url.pathname);
+    if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{releaseSecondLoad?.();releaseThirdLoad?.();await browser.close();await new Promise(done=>server.close(done))});
+  const page=await browser.newPage({viewport:{width:1366,height:850}}),errors=[];page.setDefaultTimeout(9000);page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html?pageId='+first.id);
+  await page.locator('#pageSelect').waitFor();await page.locator('.page-canvas').waitFor();
+  await page.locator('#pageSelect').selectOption(second.id);await secondLoadStarted;
+  await page.locator('#newPage').click();await page.locator('#newPageDialog[open]').waitFor();
+  await page.locator('#cancelNewPage').click();assert.equal(await page.locator('#newPageDialog').evaluate(el=>el.open),false);
+  releaseSecondLoad();await page.waitForTimeout(30);
+  assert.equal(await page.locator('#pageSelect').inputValue(),first.id,'Cancel retains the original page selection');
+  assert.equal(await page.locator('#pageSelect').evaluate(el=>el.value),first.id);
+  await page.locator('#pageSelect').selectOption(third.id);await thirdLoadStarted;
+  await page.locator('#newPage').click();await page.locator('#newPageDialog[open]').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#newPageDialog').evaluate(el=>el.open),false);
+  releaseThirdLoad();await page.waitForTimeout(30);
+  assert.equal(await page.locator('#pageSelect').inputValue(),first.id,'Escape also retains the original page after a late response');
+  assert.deepEqual(writes,[],'cancelling New Page never saves or publishes');assert.deepEqual(errors,[]);
 });

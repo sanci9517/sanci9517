@@ -1677,3 +1677,17 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
   .editor-app:not([data-editor-keyboard-open="true"]) .canvas-toolbar > :is(.toolbar-group:first-child,.canvas-devices) { flex: 0 0 auto; width: max-content; min-width: max-content; justify-content: flex-start; }
   .editor-app:not([data-editor-keyboard-open="true"]) .canvas-toolbar :is(.tool-btn,.canvas-device-btn,#structureModeToggle,#openPublicParity) { flex: 0 0 auto; width: auto; min-width: 44px; min-height: 44px; }
 }
+
+/* D-06: give the compact header's Inspector target its full width on the
+   narrowest short screens. Let text actions shrink inside their grid cells;
+   at 250px the decorative Save glyph yields to its visible label. */
+@media (min-width: 240px) and (max-width: 290px) and (max-height: 480px) {
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions :is(#save,#publish) {
+    flex: 1 1 0;
+    min-width: 44px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.05;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions #save::after { content: none; }
+}

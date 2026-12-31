@@ -29,6 +29,8 @@ All four hosted workflows for `b6dbe55c` completed successfully: Canonical Creat
 
 The Worker was not redeployed for the test/evidence commits. A fresh read-only deployment-list check returned deployment `1d93bcd5-e949-452e-a45a-ccdabbbd379a`, version `f303c6b2-98e4-434f-8739-3694d7384551` at 100%; a direct GET to `/api/health` returned HTTP 200. No production D1/R2 changes were made.
 
+The separate working-tree CSS and page-load-race candidates passed their targeted local Chromium tests (viewport 1/1; page-selection guard 10/10). Those candidate bytes are not part of `b6dbe55c` or its hosted runs; exact-SHA CI, deployment, and physical retest remain pending.
+
 The canonical `77.44 / WEB-011 → 77.44.7.D` acceptance remains OPEN / NOT CERTIFIED. This test-harness correction and its green exact-SHA CI do not close D-06 or certify full Visual Editor acceptance.
 
 Production D1/R2 was not changed. No manual result beyond the owner-provided D-06 evidence is claimed here; full D-06 acceptance remains open.

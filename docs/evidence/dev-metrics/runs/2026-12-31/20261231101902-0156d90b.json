@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261231101902-0156d90b",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-31T10:19:02.879Z",
+  "finished_at": "2026-12-31T10:44:55.295Z",
+  "wall_seconds": 1552,
+  "paused_seconds": 0,
+  "measured_seconds": 1552,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 viewport and late page-selector race fixes plus targeted regression coverage validated locally; candidate remains uncommitted because GitHub fetch is blocked by proxy networking.",
+  "evidence": [
+    "tests/browser/editor-mobile-workspace-focus.test.js:1/1",
+    "tests/browser/editor-selection-draft-guard.test.js:10/10"
+  ],
+  "checks": "Plan/traceability/22 plan contracts/diff check PASS; exact candidate SHA CI and release blocked",
+  "started_revision": "53b12dbc4b9cc97c44a3071f1dbc33728f74236f",
+  "finished_revision": "b6dbe55c8737bc39fd53bf947a518b95303cb673",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
