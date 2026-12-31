@@ -64,7 +64,7 @@ test('desktop actions show persistent, dismissible plain-language explanations o
   await tooltip.waitFor({state:'visible'});
   assert.equal((await tooltip.textContent()).trim(),EDITOR_ACTIONS.layers.description);
   assert.equal(await tooltip.evaluate(element=>getComputedStyle(element).pointerEvents),'none','a visible tooltip must not block the Editor controls beneath it');
-  assert.ok((await layers.getAttribute('aria-describedby')).split(/\s+/u).includes('editorActionTooltip'));
+  assert.deepEqual((await layers.getAttribute('aria-describedby')).split(/\s+/u),['editorActionTooltip'],'the visible tooltip replaces the identical persistent description instead of making assistive technology read it twice');
   const tooltipBox=await tooltip.boundingBox();
   await page.mouse.move(tooltipBox.x+tooltipBox.width/2,tooltipBox.y+tooltipBox.height/2);
   await page.waitForTimeout(500);
@@ -91,11 +91,12 @@ test('desktop actions show persistent, dismissible plain-language explanations o
   await page.locator('#save').focus();
   await tooltip.waitFor({state:'visible'});
   assert.equal((await tooltip.textContent()).trim(),EDITOR_ACTIONS.saveDraft.description);
-  assert.ok((await page.locator('#save').getAttribute('aria-describedby')).includes('editor-action-description-saveDraft'));
+  assert.deepEqual((await page.locator('#save').getAttribute('aria-describedby')).split(/\s+/u),['editorActionTooltip'],'focused Save references only the visible copy of its action help');
   assert.equal(await page.locator('#save').getAttribute('aria-label'),null,'a visible safe-action label stays visible');
   assert.equal(await page.locator('#publish').getAttribute('aria-label'),null,'Publish stays visibly distinct from Save');
   await page.keyboard.press('Escape');
   assert.equal(await tooltip.isVisible(),false);
+  assert.deepEqual((await page.locator('#save').getAttribute('aria-describedby')).split(/\s+/u),['editor-action-description-saveDraft'],'after dismissing the tooltip, the persistent description is restored');
   assert.deepEqual(errors,[],'the shell and its icon/help modules produce no browser error');
 });
 

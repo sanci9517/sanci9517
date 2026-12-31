@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231141746-000b294d",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T14:17:46.318Z",
+  "finished_at": "2026-12-31T14:22:46.913Z",
+  "wall_seconds": 301,
+  "paused_seconds": 0,
+  "measured_seconds": 301,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 TEN-08, A11Y-02 and A11Y-06 candidate passes focused tests and local release checks; exact branch push and hosted/runtime gates pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-ten08-a11y02-a11y06-local-candidate-2026-12-31.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "2955198e81449be3a380b66f3c16b2891e486d85",
+  "finished_revision": "2955198e81449be3a380b66f3c16b2891e486d85",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

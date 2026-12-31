@@ -1439,6 +1439,45 @@ test('border-color slots use own explicit canonical HEX values and exact fixed p
  await rejects(await save(slots,1),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');assert.equal(registry(),before);
 });
 
+test('component library uses the same-tenant site role matrix instead of legacy global user roles',async t=>{
+ const {request,db}=await fixture(t);
+ const rows=()=>db.prepare('SELECT * FROM editor_components ORDER BY id').all();
+ const audits=()=>db.prepare('SELECT * FROM audit_log ORDER BY id').all();
+ const beforeRows=rows(),beforeAudits=audits();
+
+ // Alice is a legacy global admin, but a viewer membership on this tenant
+ // cannot read or mutate its component library.
+ db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'").run();
+ await rejects(await request({user:'alice',siteId:'site-a'}),403,'SITE_ACCESS_DENIED');
+ await rejects(await request({user:'alice',siteId:'site-a',body:{action:'create',snapshot:snapshot('site-a',{name:'Viewer must not create'})}}),403,'SITE_ACCESS_DENIED');
+ assert.deepEqual(rows(),beforeRows,'viewer denial must leave both tenants unchanged');
+ assert.deepEqual(audits(),beforeAudits,'viewer denial must not emit an audit record');
+
+ // Bob has a legacy global viewer role but an editor membership on site-b.
+ // The tenant grant permits the write, and the result remains in site-b.
+ const b=await data(await request({user:'bob',siteId:'site-b',body:{action:'create',snapshot:snapshot('site-b',{name:'Site B editor'})}}));
+ assert.equal(b.name,'Site B editor');
+ const bList=await data(await request({user:'bob',siteId:'site-b'}));
+ assert.ok(bList.items.some(item=>item.id===b.id));
+
+ // A site admin is also allowed, even though the same actor's global role is
+ // only editor. Reads and writes for each grant remain tenant-scoped.
+ db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id='site-a' AND user_id='both'").run();
+ const a=await data(await request({user:'both',siteId:'site-a',body:{action:'create',snapshot:snapshot('site-a',{name:'Site A admin'})}}));
+ assert.equal(a.name,'Site A admin');
+ const aList=await data(await request({user:'both',siteId:'site-a'}));
+ assert.ok(aList.items.some(item=>item.id===a.id));
+ assert.ok(!aList.items.some(item=>item.id===b.id),'site-a must not expose site-b library rows');
+ assert.ok(!bList.items.some(item=>item.id===a.id),'site-b must not expose site-a library rows');
+
+ // A global admin with no active membership receives no implicit tenant grant.
+ const isolatedRows=rows(),isolatedAudits=audits();
+ await rejects(await request({user:'no-grant',siteId:'site-a'}),403,'SITE_ACCESS_DENIED');
+ await rejects(await request({user:'no-grant',siteId:'site-a',body:{action:'create',snapshot:snapshot('site-a',{name:'No grant must not create'})}}),403,'SITE_ACCESS_DENIED');
+ assert.deepEqual(rows(),isolatedRows,'missing membership must not mutate either tenant');
+ assert.deepEqual(audits(),isolatedAudits,'missing membership must not emit an audit record');
+});
+
 test('border width and style slots admit only six explicit finite per-scope fields with exact pinned own master receipts',async t=>{
  const {db,request,binding}=await fixture(t,{familyStage:true,historyStage:'marked'});const uid=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
  const surface=(name,values)=>{const s=snapshot('site-a',{name,type:'container',props:{}});for(const [scope,value] of Object.entries(values))rootNode(s).responsive[scope]={...value,borderColor:'#123456'};return s;};

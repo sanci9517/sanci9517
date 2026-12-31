@@ -91,18 +91,34 @@ export function enhanceEditorActionControls(root=document){
   const closeTooltip=()=>{
     clearTimeout(showTimer);clearTimeout(hideTimer);
     tooltip.hidden=true;
-    if(activeButton){const ids=describedByIds(activeButton);ids.delete(TOOLTIP_ID);setDescribedBy(activeButton,ids)}
+    if(activeButton){
+      const ids=describedByIds(activeButton);ids.delete(TOOLTIP_ID);
+      const action=EDITOR_ACTIONS[activeButton.dataset.editorAction];
+      if(action)ids.add(`editor-action-description-${activeButton.dataset.editorAction}`);
+      setDescribedBy(activeButton,ids);
+    }
     activeButton=null;
   };
   const openTooltip=button=>{
     clearTimeout(showTimer);clearTimeout(hideTimer);
     const action=EDITOR_ACTIONS[button.dataset.editorAction];
     if(!action)return;
-    if(activeButton&&activeButton!==button){const ids=describedByIds(activeButton);ids.delete(TOOLTIP_ID);setDescribedBy(activeButton,ids)}
+    if(activeButton&&activeButton!==button){
+      const ids=describedByIds(activeButton);ids.delete(TOOLTIP_ID);
+      const previousAction=EDITOR_ACTIONS[activeButton.dataset.editorAction];
+      if(previousAction)ids.add(`editor-action-description-${activeButton.dataset.editorAction}`);
+      setDescribedBy(activeButton,ids);
+    }
     activeButton=button;
     tooltip.textContent=action.description;
     tooltip.hidden=false;
-    const ids=describedByIds(button);ids.add(TOOLTIP_ID);setDescribedBy(button,ids);
+    // The persistent hidden description and visible tooltip have identical
+    // text. Reference only one at a time so assistive technology announces a
+    // single description while the tooltip is open.
+    const ids=describedByIds(button);
+    ids.delete(`editor-action-description-${button.dataset.editorAction}`);
+    ids.add(TOOLTIP_ID);
+    setDescribedBy(button,ids);
     positionTooltip();
   };
   const queueClose=()=>{

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231135054-d4d78eae",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T13:50:54.047Z",
+  "finished_at": "2026-12-31T13:53:23.072Z",
+  "wall_seconds": 149,
+  "paused_seconds": 0,
+  "measured_seconds": 149,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 TEN-08 and A11Y-06 test candidates plus A11Y-02 duplicate describedby candidate pass local gates; push awaits explicit release lease handoff.",
+  "evidence": [
+    "docs/evidence/editor-d06-ten08-a11y02-a11y06-local-candidate-2026-12-31.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "2955198e81449be3a380b66f3c16b2891e486d85",
+  "finished_revision": "2955198e81449be3a380b66f3c16b2891e486d85",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
