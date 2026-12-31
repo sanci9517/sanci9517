@@ -1860,7 +1860,11 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(posts.at(-1).publish,true,'recovered repeater content reaches the public snapshot only via Publish');
   await live.reload();
   for(const item of emptyRepeaterCases){
-    assert.equal(await node(live,item.type).locator(item.canvas).count(),1,`Publish exposes one recovered ${item.type} row`);
+    const publishedRows=node(live,item.type).locator(item.canvas);
+    // Live rendering asynchronously mounts the actual published node after reload.
+    // Wait for that expected row, then retain the exact one-row and content assertion.
+    await publishedRows.first().waitFor({state:'visible'});
+    assert.equal(await publishedRows.count(),1,`Publish exposes one recovered ${item.type} row`);
     if(item.mediaAlt)assert.equal(await node(live,item.type).locator('img').getAttribute('alt'),item.altValue,
       `Publish retains the recovered ${item.type} media description`);
   }

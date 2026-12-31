@@ -2,7 +2,7 @@
  * extension. Explicit text bindings are scoped to a verified family member
  * and exact master revision; incompatible/missing bindings are inert. */
 import {isValidComponentFamilyRegistry,findComponentFamily} from './component-families.js?v=20261230-component-families-v5';
-import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v15';
+import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v16';
 import {componentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v7';
 import {FAMILY_SLOT_LIMITS,emptyComponentFamilySlots,isValidComponentFamilySlots,normalizeComponentFamilySlots,slotArray as arr,slotId as id,slotRevision as revision,slotName as validName} from './component-family-slot-schema.js?v=20261231-family-slot-schema-v2';
 export {FAMILY_SLOT_LIMITS,emptyComponentFamilySlots,isValidComponentFamilySlots,normalizeComponentFamilySlots};
@@ -25,6 +25,15 @@ export function verifiedComponentFamilySlotBinding(catalog,familyId,entry,siteId
  const {name,...binding}=choice;return binding;
 }
 const cleanName=value=>{const name=typeof value==='string'?value.trim():'';if(!validName(name))throw Error('Adj meg érvényes szöveghelynevet.');return name};
+function applyExplicitBindings(next,active,slot,bindings){
+ if(!arr(bindings,1,FAMILY_SLOT_LIMITS.bindings)||new Set(bindings.map(b=>b?.componentId)).size!==bindings.length)throw Error('Válassz külön, egyedi mesterhozzárendeléseket.');
+ for(const binding of bindings){
+  if(!active?.members.some(m=>m.componentId===binding?.componentId))throw Error('A mester nem a család aktív tagjelöltje.');
+  const replacing=slot.bindings.some(b=>b.componentId===binding.componentId&&b.masterRevision===binding.masterRevision);
+  if(!replacing&&(slot.bindings.length>=FAMILY_SLOT_LIMITS.bindings||next.families.reduce((n,f)=>n+f.slots.reduce((m,s)=>m+s.bindings.length,0),0)>=FAMILY_SLOT_LIMITS.totalBindings))throw Error('Elérted a hozzárendelési kapacitást. Törölj egy már nem használt pontos mesterverzió-kötést; a régi példányokhoz szükséges kötéseket tartsd meg.');
+  slot.bindings=slot.bindings.filter(b=>b.componentId!==binding.componentId||b.masterRevision!==binding.masterRevision);slot.bindings.push(structuredClone(binding));
+ }
+}
 /** Pure edit planner. Server must verify all newly bound IDs, revision and
  * snapshots in its own tenant fence before persistence. Removal works for
  * stale/inert declarations so archived content does not trap the user. */
@@ -37,6 +46,12 @@ export function editComponentFamilySlots(current,catalog,action,{makeId=()=>cryp
   if((family?.slots.length||0)>=FAMILY_SLOT_LIMITS.slots||next.families.reduce((n,f)=>n+f.slots.length,0)>=FAMILY_SLOT_LIMITS.totalSlots||!family&&next.families.length>=FAMILY_SLOT_LIMITS.families)throw Error('A mezőhely-katalógus elérte a kapacitását. Csak a felesleges hozzárendeléseket vagy mezőhelyeket töröld; a mesterek megmaradnak.');
   if(!family){family={familyId:action.familyId,slots:[]};next.families.push(family)}
   family.slots.push({id:makeId(),name:cleanName(action.name),kind:action.kind??'plain-text',bindings:[]});
+ }else if(action.type==='bind-master-map'){
+  const assignments=action.assignments;
+  if(!active||!family||!arr(assignments,1,FAMILY_SLOT_LIMITS.slots)||new Set(assignments.map(x=>x?.slotId)).size!==assignments.length)throw Error('Válassz külön, egyedi mezőhelyeket.');
+  const master=assignments[0]?.binding;
+  if(!master||!id(master.componentId)||!revision(master.masterRevision)||assignments.some(x=>!x?.binding||x.binding.componentId!==master.componentId||x.binding.masterRevision!==master.masterRevision))throw Error('A mezőhelyeknek ugyanahhoz a pontos mesterverzióhoz kell tartozniuk.');
+  for(const entry of assignments){const slot=family.slots.find(s=>s.id===entry.slotId);if(!slot)throw Error('A szöveghely nem található.');applyExplicitBindings(next,active,slot,[entry.binding]);}
  }else{
   const slot=family?.slots.find(s=>s.id===action.slotId);if(!slot)throw Error('A szöveghely nem található.');
   if(action.type==='delete'){family.slots=family.slots.filter(s=>s!==slot);if(!family.slots.length)next.families=next.families.filter(f=>f!==family);}
@@ -50,13 +65,7 @@ export function editComponentFamilySlots(current,catalog,action,{makeId=()=>cryp
    const bindings=action.type==='bind'?[action.binding]:action.bindings;
    // A batch is explicit, only one selected revision per active family member.
    // Apply to a private clone and validate all declarations before one CAS write.
-   if(!arr(bindings,1,FAMILY_SLOT_LIMITS.bindings)||new Set(bindings.map(b=>b?.componentId)).size!==bindings.length)throw Error('Válassz külön, egyedi mesterhozzárendeléseket.');
-   for(const binding of bindings){
-    if(!active?.members.some(m=>m.componentId===binding?.componentId))throw Error('A mester nem a család aktív tagjelöltje.');
-    const replacing=slot.bindings.some(b=>b.componentId===binding.componentId&&b.masterRevision===binding.masterRevision);
-    if(!replacing&&(slot.bindings.length>=FAMILY_SLOT_LIMITS.bindings||next.families.reduce((n,f)=>n+f.slots.reduce((m,s)=>m+s.bindings.length,0),0)>=FAMILY_SLOT_LIMITS.totalBindings))throw Error('Elérted a hozzárendelési kapacitást. Törölj egy már nem használt pontos mesterverzió-kötést; a régi példányokhoz szükséges kötéseket tartsd meg.');
-    slot.bindings=slot.bindings.filter(b=>b.componentId!==binding.componentId||b.masterRevision!==binding.masterRevision);slot.bindings.push(structuredClone(binding));
-   }
+   applyExplicitBindings(next,active,slot,bindings);
   }else throw Error('Ismeretlen szöveghelyművelet.');
  }
  next.revision++;

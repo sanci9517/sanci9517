@@ -1339,6 +1339,23 @@ test('font-weight slots verify explicit finite 300–900 values and fixed scope 
  await rejects(await save(slots,1),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');assert.equal(unchangedSlot(),beforeSlot);
 });
 
+test('one-master multi-slot map persists one exact registry CAS and rejects every invalid partial binding',async t=>{
+ const {db,request}=await fixture(t,{familyStage:true,historyStage:'marked'}),{editComponentFamilySlots}=await import('../public/editor-v2/core/component-family-slots.js');
+ const uid=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0'),ownSnap=name=>{const s=snapshot('site-a',{name,type:'link',props:{text:name,href:'/p/test',target:'_self'}});rootNode(s).responsive.mobile={fontWeight:'700'};return s};
+ const first=await data(await request({body:{action:'create',snapshot:ownSnap('First')}})),second=await data(await request({body:{action:'create',snapshot:ownSnap('Second')}}));
+ const axis={id:uid(2),label:'Size',values:[{id:uid(3),label:'S'},{id:uid(4),label:'L'}]},family={id:uid(1),name:'Map',axes:[axis],members:[first,second].map((e,i)=>({componentId:e.id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]}))};
+ const priv=async r=>{assert.equal(r.status,200,await r.clone().text());assert.equal(r.headers.get('Cache-Control'),'private, no-store');const v=await r.json();assert.equal(v.ok,true);return v.data};
+ const catalog=(await priv(await request({body:{action:'family-registry-save',families:[family],expectedRevision:0}}))).registry;
+ const bind=(e,field)=>({componentId:e.id,masterRevision:e.revision,nodeId:e.snapshot.clipboard.rootIds[0],nodeType:'link',field});
+ const declared=[['plain-text','text'],['link-url','href'],['mobile-font-weight','mobile-font-weight']].map(([kind,field],i)=>({id:uid(10+i),name:'Slot '+i,kind,bindings:[bind(second,field)]}));
+ const post=(families,rev)=>request({body:{action:'family-slots-save',families,expectedRevision:rev,expectedFamilyRevision:catalog.revision}}),initial=(await priv(await post([{familyId:family.id,slots:declared}],0))).registry;
+ const assignments=declared.map((slot,i)=>({slotId:slot.id,binding:bind(first,['text','href','mobile-font-weight'][i])})),candidate=editComponentFamilySlots(initial,catalog,{type:'bind-master-map',familyId:family.id,assignments});assert.equal(candidate.revision,2);
+ const before=db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-a' AND key='site'").get().value_json,beforeAudit=db.prepare("SELECT count(*) n FROM audit_log").get().n;
+ const bad=structuredClone(candidate.families);bad[0].slots[2].bindings[1].nodeId='wrong-node';await rejects(await post(bad,1),409,'COMPONENT_FAMILY_SLOT_BINDING_UNAVAILABLE');assert.equal(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-a' AND key='site'").get().value_json,before);assert.equal(db.prepare("SELECT count(*) n FROM audit_log").get().n,beforeAudit);
+ const result=(await priv(await post(candidate.families,1))).registry;assert.deepEqual(result,candidate);assert.equal(db.prepare("SELECT count(*) n FROM audit_log").get().n,beforeAudit+1);
+ await rejects(await post(candidate.families,1),409,'COMPONENT_FAMILY_SLOTS_CONFLICT');assert.deepEqual((await priv(await request({query:{familySlots:1}}))).registry,candidate);
+});
+
 test('v2 family blueprint imports empty slot declarations and family in one exact own CAS without foreign master or prior mutation',async t=>{
  const {request,db,binding}=await fixture(t,{familyStage:true,historyStage:'marked'});const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../public/editor-v2/core/component-families.js');const {createComponentFamilyBlueprintV2}=await import('../public/editor-v2/core/component-family-blueprint.js');
  const master=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Own A',type:'heading',props:{text:'A title'}})}}));let src=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'create',name:'A family',axisLabel:'Méret',values:['Kicsi','Nagy']}).registry;const f=src.families[0];src=editComponentFamilyRegistry(src,{type:'set-member',familyId:f.id,componentId:master.id,coordinates:[{axisId:f.axes[0].id,valueId:f.axes[0].values[0].id}]}).registry;

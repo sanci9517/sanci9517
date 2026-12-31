@@ -193,7 +193,14 @@ test('copy appearance between text elements preserves content and geometry throu
   await catalog.locator('[data-preset-favorite]').click();assert.equal((await restoreFav).status(),200);await catalog.locator('[data-preset-favorite][aria-pressed="true"]:enabled').waitFor();await catalog.locator('#namedPresetCatalogFavoritesOnly').check();
   await catalog.locator('.named-preset-catalog-jump').click();await responsiveLibrary.locator('#responsiveStylePresetLibrarySelect').waitFor({state:'visible'});
   assert.equal(await responsiveLibrary.locator('#responsiveStylePresetLibrarySelect').inputValue(),responsiveStylePresets[0].id);assert.deepEqual(presetRecents,[],'opening a preview is not an application');
-  await catalog.locator('#namedPresetCatalogFavoritesOnly').uncheck();await catalog.locator('#namedPresetCatalogKind').selectOption('style');await catalog.locator('.named-preset-catalog-row[data-preset-id="'+stylePresets[0].id+'"]').waitFor();assert.equal(await catalog.locator('.named-preset-catalog-row').count(),1);await catalog.locator('#namedPresetCatalogKind').selectOption('all');await catalog.locator(':scope > summary').click();
+  // The jump schedules focus via requestAnimationFrame; finish the real jump
+  // before changing filters in a catalog that remounts on each filter action.
+  await tab.waitForFunction(()=>document.activeElement?.id==='responsiveStylePresetLibrarySelect');
+  await catalog.locator('#namedPresetCatalogFavoritesOnly').uncheck();
+  await tab.waitForFunction(()=>document.querySelector('#namedPresetCatalogFavoritesOnly')?.checked===false);
+  await catalog.locator('#namedPresetCatalogKind').selectOption('style');
+  await tab.waitForFunction(()=>document.querySelector('#namedPresetCatalogKind')?.value==='style');
+  await catalog.locator('.named-preset-catalog-row[data-preset-id="'+stylePresets[0].id+'"]').waitFor();assert.equal(await catalog.locator('.named-preset-catalog-row').count(),1);await catalog.locator('#namedPresetCatalogKind').selectOption('all');await catalog.locator(':scope > summary').click();
   const styleTransfer=styleLibrary.locator('#namedStylePresetTransfer');await styleTransfer.locator(':scope > summary').click();
   const styleDownload=tab.waitForEvent('download');await styleTransfer.locator('#exportNamedStylePresets').click();
   const styleFile=await styleDownload;assert.equal(styleFile.suggestedFilename(),'youfreely-megjelenesmintak.json');const styleExport=JSON.parse(await readFile(await styleFile.path(),'utf8'));assert.equal(styleExport.kind,'youfreely-named-style-presets');assert.deepEqual(styleExport.items,stylePresets);

@@ -250,6 +250,19 @@ test('explicit batch slot bindings use one registry revision, preserve history, 
  assert.throws(()=>apply([]),/egyedi/);assert.deepEqual(registry,original);
 });
 
+test('one-master multi-slot map is atomic and keeps nonselected and pinned bindings',async()=>{
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../core/component-families.js'),{editComponentFamilySlots}=await import('../core/component-family-slots.js');
+ const uid=n=>'85000000-0000-4000-8000-'+String(n).padStart(12,'0');let seq=40;const opts={makeId:()=>uid(seq++)};
+ let catalog=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy']},opts).registry;const f=catalog.families[0],axis=f.axes[0];
+ for(const [id,i] of [[uid(1),0],[uid(2),1]])catalog=editComponentFamilyRegistry(catalog,{type:'set-member',familyId:f.id,componentId:id,coordinates:[{axisId:axis.id,valueId:axis.values[i].id}]},opts).registry;
+ const bind=(id,rev,field,nodeId='link')=>({componentId:id,masterRevision:rev,nodeId,nodeType:'link',field});
+ const registry={version:1,revision:7,families:[{familyId:f.id,slots:[{id:uid(10),name:'Cím',kind:'plain-text',bindings:[bind(uid(1),1,'text'),bind(uid(2),2,'text')]},{id:uid(11),name:'URL',kind:'link-url',bindings:[bind(uid(1),1,'href')]},{id:uid(12),name:'Vastagság',kind:'mobile-font-weight',bindings:[]},{id:uid(13),name:'Másik cím',kind:'plain-text',bindings:[bind(uid(1),2,'text','other-link')]}]}]};
+ const before=structuredClone(registry),assignments=[{slotId:uid(10),binding:bind(uid(1),2,'text')},{slotId:uid(11),binding:bind(uid(1),2,'href')},{slotId:uid(12),binding:bind(uid(1),2,'mobile-font-weight')}],apply=values=>editComponentFamilySlots(registry,catalog,{type:'bind-master-map',familyId:f.id,assignments:values},opts);
+ const next=apply(assignments);assert.equal(next.revision,8);for(let i=0;i<3;i++)assert.deepEqual(next.families[0].slots[i].bindings,[...registry.families[0].slots[i].bindings,assignments[i].binding]);assert.deepEqual(next.families[0].slots[3],registry.families[0].slots[3]);
+ assert.throws(()=>apply([assignments[0],assignments[0]]),/egyedi/);assert.throws(()=>apply([assignments[0],{...assignments[1],binding:bind(uid(2),2,'href')}]),/pontos mesterverzióhoz/);assert.throws(()=>apply([assignments[0],{...assignments[1],binding:bind(uid(1),3,'href')}]),/pontos mesterverzióhoz/);assert.throws(()=>apply([assignments[0],{...assignments[1],slotId:uid(99)}]),/nem található/);
+ assert.throws(()=>apply([assignments[0],{slotId:uid(13),binding:bind(uid(1),2,'text')}]),/Érvénytelen/);assert.throws(()=>apply([{slotId:uid(10),binding:bind(uid(99),2,'text')}]),/aktív tag/);assert.deepEqual(registry,before);
+});
+
 test('family slot coverage reports exact current, historical, missing and unavailable master declarations',async()=>{
  const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../core/component-families.js');
  const {summarizeComponentFamilySlotCoverage}=await import('../core/component-family-slots.js');
