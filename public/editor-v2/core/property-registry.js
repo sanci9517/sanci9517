@@ -1,4 +1,4 @@
-import { NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
+import { NODE_TYPES } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1&accordion-children=v1';
 import {FONT_OPTIONS,isFontFamily} from './font-registry.js?v=20261222-res013-font-registry-v3';
 import { normalizeInspectorValue } from './property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&d06-bounds=v1&authored-breakpoints=v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';

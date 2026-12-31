@@ -81,7 +81,7 @@ const STATIC_SHELL_ASSETS=[
  '<link rel="stylesheet" href="/editor-v2/sanci-site-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/sanci-static-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/schedule-compact.css?v=20261215-mobile-week-v1&creator-layout=v1">',
- '<script type="module" src="/assets/page-renderer.js?v=20261226-rive-v1&private-draft-media=v2&visitor-compare=v1&responsive-assets=v1&media-captions=v2&youtube-feed=v2&visitor-mode=v1&hydration=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&media-error=v1&checked-choice=v1&creator-forms=v1&yts=L&d06-manual-repair=v1&d06-font-settle=v1&d06-calendar-color=v1&w15-list=v1&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2&compare-dimensions=v1&compare-session-scope=v1"></script>'
+ '<script type="module" src="/assets/page-renderer.js?v=20261226-rive-v1&private-draft-media=v2&visitor-compare=v1&responsive-assets=v1&media-captions=v2&youtube-feed=v2&visitor-mode=v1&hydration=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&media-error=v1&checked-choice=v1&creator-forms=v1&yts=L&d06-manual-repair=v1&d06-font-settle=v1&d06-calendar-color=v1&w15-list=v1&site-consent-panel=v1&authored-breakpoints=v1&vector-retry=edt042-v2&compare-dimensions=v1&compare-session-scope=v1&accordion-children=v1"></script>'
 ].join('');
 /** Attach only inert published Page Model data to the repository-owned fixed
  * asset. Original main content, scripts and fallback chrome remain byte-for-

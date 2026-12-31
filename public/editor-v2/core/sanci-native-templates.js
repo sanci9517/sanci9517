@@ -1,6 +1,6 @@
 import {SANCI_BRAND_ROUTES} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
 /* SANCI-owned, declarative template content. No networking or publishing. */
-import {createPage, createDocument, createNode} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
+import {createPage, createDocument, createNode} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1&accordion-children=v1';
 import {normalizeElementContent, CONTENT_FIELDS} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {normalizeScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&rive=v1';
 import {catalogTemplates} from './sanci-native-catalog-templates.js?v=20261205-runtime-parity-v1';

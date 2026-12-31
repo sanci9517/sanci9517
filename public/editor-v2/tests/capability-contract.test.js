@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {NODE_TYPES} from '../core/schema.js?v=20261222-res013-font-registry-v2';
+import {NODE_TYPES} from '../core/schema.js?v=20261222-res013-font-registry-v2&accordion-children=v1';
 import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261222-res013-font-registry-v2';
 import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261222-res013-font-registry-v2';

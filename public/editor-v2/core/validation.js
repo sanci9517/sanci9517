@@ -8,7 +8,7 @@ import {validateAccessibility} from './accessibility.js?v=20261203-editor-functi
  * A document must be structurally valid before it may be saved or published.
  */
 
-import { getNode, validateDocument, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1';
+import { getNode, validateDocument, normalizeRichText } from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&avid-layout=v1&yts=L&rive=v1&accordion-children=v1';
 import { validateElementContent as validateStructuredContent,isStructuredType } from './element-content.js?v=20261222-res013-font-registry-v2';
 import { validateElementContent as validateAuthoredContent } from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {validateStateStyles} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';

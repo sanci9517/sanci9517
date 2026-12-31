@@ -1,4 +1,4 @@
-import {NODE_TYPES} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&yts=L';
+import {NODE_TYPES} from './schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&yts=L&accordion-children=v1';
 import {MOTION_STYLE_OPTIONS,isTextRevealName,isTextRevealNodeType,isSvgVectorName,isSvgVectorNodeType} from './motion-style.js?v=20261205-motion-components-v1&schedule=day-layout-v1&yts=L';
 import {MOTION_KEYFRAME_TRIGGERS,MOTION_KEYFRAME_TRACKS,isClickMotionNode,isHoverMotionNode,isHorizontalMotionNode,isStickyMotionNode,isDepthMotionNode,isOriginMotionNode,isDecorationMotionNode} from './motion-keyframes.js?v=20261222-res013-font-registry-v2&yts=L&authored-breakpoints=v1';
 

@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
-import {normalizeRichText,RICH_TEXT_FONT_FAMILIES} from '../core/schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
+import {normalizeRichText,RICH_TEXT_FONT_FAMILIES} from '../core/schema.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&accordion-children=v1';
 import {INSPECTOR_FONTS,normalizeInspectorValue} from '../core/property-values.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1';
 import {FONT_REGISTRY,FONT_OPTIONS,getFontDefinition,fontFamilyStack,fontAssetId,fontAssetToken,isFontFamily,collectFontAssetIds} from '../core/font-registry.js?v=20261222-res013-font-registry-v3';
 

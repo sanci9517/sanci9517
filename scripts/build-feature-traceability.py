@@ -1180,6 +1180,19 @@ add_editor_scope(['EDT-006','EDT-007'],
     ['public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/core/canvas-fit-selection.js','public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/action-help.js','public/editor-v2/ui/action-icons.js','public/editor-v2/ui/command-palette.js','public/editor-v2/ui/shell.js'],
     ['public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-alignment.test.js','tests/editor-public-asset-cache-bust.test.js'])
 
+# D-06 QA-W2-01: nested authored children in Accordion details, including the
+# native palette and Layers movement routes. These are candidate regressions,
+# not acceptance or release evidence.
+add_editor_scope(['EDT-015'],
+    ['public/editor-v2/core/schema.js','public/editor-v2/core/element-insertion.js','public/editor-v2/core/layer-drop.js','public/editor-v2/app.js'],
+    ['tests/browser/editor-qa-w2-01.test.js','tests/editor-public-asset-cache-bust.test.js'])
+add_editor_scope(['EDT-019'],
+    ['public/editor-v2/core/schema.js','public/editor-v2/app.js','public/assets/page-renderer.js','public/visual-page.html','src/routes/public/sanci-brand.ts'],
+    ['tests/browser/editor-qa-w2-01.test.js','tests/editor-public-asset-cache-bust.test.js'])
+add_editor_scope(['WEB-011'],
+    ['public/editor-v2/app.js','public/assets/page-renderer.js','public/visual-page.html','src/routes/public/sanci-brand.ts'],
+    ['tests/browser/editor-qa-w2-01.test.js','tests/editor-public-asset-cache-bust.test.js'])
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}
