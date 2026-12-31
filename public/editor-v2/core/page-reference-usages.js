@@ -292,3 +292,48 @@ export function collectPageReferenceUsages(page,targetId,pageCatalog=[],origin=n
   references.sort((a,b)=>(a.sourcePageName||pageName(page)).localeCompare(b.sourcePageName||pageName(page),'hu')||a.sourceName.localeCompare(b.sourceName,'hu')||a.sourceId.localeCompare(b.sourceId)||a.kind.localeCompare(b.kind));
   return {complete:true,targetId,targetName:nodeName(page.nodes[targetId]),references};
 }
+
+/** Complete draft route inventory must be based on a single, unchanged own
+ * Editor context and list snapshot. A view switch, local edit, lost scope or
+ * malformed/foreign response aborts rather than approving a partial inventory. */
+export class PageRouteCatalogError extends Error{
+  constructor(code,message){super(message);this.name='PageRouteCatalogError';this.code=code;}
+}
+const routeCatalogError=(code)=>new PageRouteCatalogError(code,({
+  ACTIVE_UNAVAILABLE:'Az aktív oldal nem tölthető be az útvonalvizsgálathoz.',
+  CONTEXT_CHANGED:'A szerkesztett oldal, módosítás vagy fiók közben megváltozott. Ellenőrizd a kiválasztást, és próbáld újra.',
+  LIST_UNAVAILABLE:'A teljes saját oldalkatalógus nem érhető el. Frissítsd az oldalakat és próbáld újra.',
+  PAGE_UNAVAILABLE:'Egy saját oldal dokumentuma nem ellenőrizhető. Frissítsd az oldalakat és próbáld újra.',
+})[code]);
+const routeCatalogCanonical=(doc,id)=>Boolean(doc?.type==='sanci-page-document'&&doc?.schemaVersion===1&&doc?.activePageId===id&&isRecord(doc.pages?.[id]));
+const routeCatalogRows=rows=>{
+  if(!Array.isArray(rows)||!rows.length||rows.length>MAX_CATALOG_PAGES)throw routeCatalogError('LIST_UNAVAILABLE');
+  const ids=new Set();return rows.map(item=>{
+    if(!isRecord(item)||typeof item.id!=='string'||!item.id||ids.has(item.id)||typeof item.slug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.slug))throw routeCatalogError('LIST_UNAVAILABLE');
+    if(item.revision!==undefined&&item.revision!==null&&(!Number.isSafeInteger(item.revision)||item.revision<0))throw routeCatalogError('LIST_UNAVAILABLE');
+    ids.add(item.id);return {id:item.id,slug:item.slug,title:typeof item.title==='string'?item.title:'',revision:item.revision??null,lifecycleToken:item.lifecycleToken??null,listLifecycleToken:item.listLifecycleToken??null};
+  });
+};
+export async function readStablePageRouteCatalog({getContext,refreshCatalog,getCatalog,fetchDocument}){
+  const initial=getContext(),doc=initial?.document,id=initial?.pageId;
+  if(!initial?.editor||!routeCatalogCanonical(doc,id))throw routeCatalogError('ACTIVE_UNAVAILABLE');
+  const scope=initial.scope||null,siteId=scope?.siteId??doc.siteId??null;
+  if(siteId&&doc.siteId!==siteId)throw routeCatalogError('ACTIVE_UNAVAILABLE');
+  const content=JSON.stringify(doc),scopeKey=JSON.stringify(scope),activeSavedRevision=initial.savedRevision??null;
+  const assertStable=()=>{const current=getContext();if(current?.editor!==initial.editor||current.pageId!==id||JSON.stringify(current.scope||null)!==scopeKey||JSON.stringify(current.document)!==content||(current.savedRevision??null)!==activeSavedRevision)throw routeCatalogError('CONTEXT_CHANGED');};
+  try{await refreshCatalog();}catch{throw routeCatalogError('LIST_UNAVAILABLE');}assertStable();
+  const list=routeCatalogRows(getCatalog()),listKey=JSON.stringify(list);
+  if(!list.some(row=>row.id===id))throw routeCatalogError('LIST_UNAVAILABLE');
+  const result=await Promise.all(list.map(async item=>{
+    let document=doc,version=activeSavedRevision;if(item.id!==id){let snapshot;try{snapshot=await fetchDocument(item.id);}catch{throw routeCatalogError('PAGE_UNAVAILABLE');}document=snapshot?.document;version=snapshot?.version;}
+    if(item.revision!==null&&version!==item.revision)throw routeCatalogError('CONTEXT_CHANGED');
+    if(!routeCatalogCanonical(document,item.id)||siteId&&document.siteId!==siteId)throw routeCatalogError('PAGE_UNAVAILABLE');
+    const model=document.pages[item.id];if(model.id!==item.id||model.slug!==item.slug)throw routeCatalogError('PAGE_UNAVAILABLE');
+    return {id:item.id,slug:model.slug,title:model.name??item.title,page:model};
+  }));
+  assertStable();if(JSON.stringify(routeCatalogRows(getCatalog()))!==listKey)throw routeCatalogError('CONTEXT_CHANGED');
+  // Re-read the authoritative list after document reads; a changed revision, lifecycle token or scope aborts, never hides the change.
+  try{await refreshCatalog();}catch{throw routeCatalogError('LIST_UNAVAILABLE');}
+  assertStable();if(JSON.stringify(routeCatalogRows(getCatalog()))!==listKey)throw routeCatalogError('CONTEXT_CHANGED');
+  return result;
+}

@@ -12,7 +12,7 @@ import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-regi
 import {normalizePageInteractions} from './page-interactions.js?v=20261222-res013-font-registry-v2';
 import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v3';
 import {normalizeCardContent} from './card-content.js?v=20261222-res013-font-registry-v2';
-import {collectPageRouteLinks} from './page-reference-usages.js?v=20261222-edt011-creator-public-routes-v1';
+import {collectPageRouteLinks} from './page-reference-usages.js?v=20261231-stable-route-catalog-v3';
 import {MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const DESIGN_AUDIT_LIMITS=Object.freeze({issueRows:200,modelChars:1000000,richTextParts:10000,catalogPages:1000});

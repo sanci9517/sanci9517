@@ -28,7 +28,7 @@ import { validatePublishDocument } from '../../../src/core/editor-validation.ts'
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectPageAnchorReferences} from '../core/page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
-import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages,collectPublishedPageSlugUsages} from '../core/page-reference-usages.js?v=20261222-edt011-creator-public-routes-v1';
+import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages,collectPublishedPageSlugUsages} from '../core/page-reference-usages.js?v=20261231-stable-route-catalog-v3';
 
 test('EDT-011 header and footer route references are bounded, origin-scoped and query-redacted',()=>{
  const tree={schemaVersion:1,items:[
@@ -2463,4 +2463,24 @@ test('Plain paste choice is one-shot, surface-local, keyboard-bounded and never 
  assert.equal(mode.consume(),true,'explicit touch choice survives moving focus to the edit surface');
  assert.equal(mode.consume(),false);
  mode.setNextPlain(true);mode.setNextPlain(false);assert.equal(mode.consume(),false);
+});
+
+test('stable route catalog uses one exact own Editor context and complete list without writes',async()=>{
+ const {readStablePageRouteCatalog,PageRouteCatalogError}=await import('../core/page-reference-usages.js');
+ const make=(id,slug,site='site-a')=>{const doc=createDocument(createPage({id,name:slug,slug}));doc.siteId=site;return doc};
+ const own=make('own-a','one'),other=make('own-b','two'),editor={},scope={ownerUserId:'owner-a',siteId:'site-a',pageId:'own-a'};
+ const rows=[{id:'own-a',slug:'one',title:'One',revision:1,lifecycleToken:'a',listLifecycleToken:'x'},{id:'own-b',slug:'two',title:'Two',revision:2,lifecycleToken:'b',listLifecycleToken:'x'}];let active=own,catalog=rows,contextScope=scope,activeEditor=editor,activeVersion=1,otherVersion=2,refresh=async()=>{},fetchOther=async()=>other,calls=[];
+ const run=()=>readStablePageRouteCatalog({getContext:()=>({editor:activeEditor,pageId:active.activePageId,document:active,scope:contextScope,savedRevision:activeVersion}),refreshCatalog:()=>refresh(),getCatalog:()=>catalog,fetchDocument:async id=>{calls.push(id);return {document:await fetchOther(id),version:otherVersion}}});
+ const expected=JSON.stringify([own,other,rows]);const ok=await run();assert.deepEqual(ok.map(x=>[x.id,x.slug]),[['own-a','one'],['own-b','two']]);assert.deepEqual(calls,['own-b']);assert.equal(JSON.stringify([own,other,rows]),expected);
+ const rejects=async(code)=>assert.rejects(run(),error=>error instanceof PageRouteCatalogError&&error.code===code&&!error.message.includes('own-b'));
+ refresh=async()=>{activeEditor={}};await rejects('CONTEXT_CHANGED');activeEditor=editor;refresh=async()=>{};
+ fetchOther=async()=>{contextScope={...scope,ownerUserId:'owner-b'};return other};await rejects('CONTEXT_CHANGED');contextScope=scope;
+ fetchOther=async()=>{active=structuredClone(own);active.pages['own-a'].name='new local edit';return other};await rejects('CONTEXT_CHANGED');active=own;
+ fetchOther=async()=>{catalog=[...rows,{id:'own-c',slug:'three',title:'Three'}];return other};await rejects('CONTEXT_CHANGED');catalog=rows;
+ fetchOther=async()=>make('own-b','two','site-b');await rejects('PAGE_UNAVAILABLE');fetchOther=async()=>make('own-b','changed');await rejects('PAGE_UNAVAILABLE');fetchOther=async()=>make('wrong','two');await rejects('PAGE_UNAVAILABLE');fetchOther=async()=>{throw Error('private fixture detail')};await rejects('PAGE_UNAVAILABLE');
+ fetchOther=async()=>other;catalog=[...rows,rows[0]];await rejects('LIST_UNAVAILABLE');catalog=[rows[1]];await rejects('LIST_UNAVAILABLE');catalog=rows;
+ refresh=async()=>{throw Error('private fixture detail')};await rejects('LIST_UNAVAILABLE');refresh=async()=>{};
+ otherVersion=3;await rejects('CONTEXT_CHANGED');otherVersion=2;activeVersion=2;await rejects('CONTEXT_CHANGED');activeVersion=1;
+ let refreshes=0;refresh=async()=>{if(++refreshes===2)catalog=rows.map((r,i)=>i===1?{...r,revision:3,lifecycleToken:'new'}:r)};await rejects('CONTEXT_CHANGED');catalog=rows;assert.equal(refreshes,2);refresh=async()=>{};
+ assert.equal((await run()).length,2);
 });
