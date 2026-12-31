@@ -4,12 +4,13 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright';
-import { createDocument } from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import { createDocument, createPage } from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import { createEditorState, activePage } from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import { execute } from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
 
 test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and publish separately', async t => {
-  const state=createEditorState(createDocument()), pageId=state.document.activePageId, rootId=activePage(state).rootId;
+  // The fake list and document must use the same canonical public slug, just as the real Worker does.
+  const state=createEditorState(createDocument(createPage({name:'Page Actions',slug:'page-actions'}))), pageId=state.document.activePageId, rootId=activePage(state).rootId;
   execute(state,{type:'element.add',payload:{type:'button',parentId:rootId,name:'Ugrás',style:{width:'220px',height:'60px'}}});
   const buttonId=state.selection.primaryId;
   execute(state,{type:'content.properties.set',payload:{nodeId:buttonId,patch:{text:'Ugrás',href:'',ariaLabel:'Ugrás a tartalomhoz'}}});

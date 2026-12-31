@@ -13,7 +13,8 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(predicate,message){for(let i=0;i<80;i++){if(await predicate())return;await delay(50)}assert.fail(message)}
 
 function treePage(id,name,{deep=0}={}){
-  const page=createPage({id,name,slug:id});
+  // Page IDs may contain underscores; public route slugs are canonical hyphenated values.
+  const page=createPage({id,name,slug:id.replaceAll('_','-')});
   const root=page.nodes[page.rootId];
   const section=createNode(NODE_TYPES.CONTAINER,{name:`${name} sekció`,parentId:root.id});
   const leaf=createNode(NODE_TYPES.TEXT,{name:`${name} szöveg`,parentId:section.id,props:{text:'Tartalom'}});
