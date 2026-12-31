@@ -265,7 +265,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261226-rive-v1&reference-search=v4&canvas-marquee=edt006-v1'),'Editor entrypoint keeps the existing bundle identity');assert.ok(html.includes('viewport-resize=edt025-v4'),'keyboard resize focus behavior ships under a fresh Editor cache identity');assert.ok(html.includes('create-account-fence=v2'),'owner-bound page creation ships under a fresh Editor cache identity');
+ assert.ok(html.includes('app.js?v=20261226-rive-v1&reference-search=v4&canvas-marquee=edt006-v1'),'Editor entrypoint keeps the existing bundle identity');assert.ok(html.includes('viewport-resize=edt025-v5'),'keyboard resize focus behavior ships under a fresh Editor cache identity');assert.ok(html.includes('create-account-fence=v2'),'owner-bound page creation ships under a fresh Editor cache identity');
  assert.ok(html.includes('ui/inspector-groups.js?v=20261215-editor-page-seo-v1'),'SEO Inspector first-open behavior bypasses the stale cached group module');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  assert.ok(html.includes('element-content.css?v=20261226-rive-v1'));assert.ok(html.includes('component-library.css?v=20261222-res013-font-registry-v2'));

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231122750-19805d25",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T12:27:50.732Z",
+  "finished_at": "2026-12-31T12:31:57.135Z",
+  "wall_seconds": 246,
+  "paused_seconds": 0,
+  "measured_seconds": 246,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-025 focus visibility and pointer-selection regression candidate passed local checks and exact base CI; runtime release gate still pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-viewport-slider-keyboard-focus-2026-12-31.md; tests/browser/editor-responsive-layout.test.js; tests/editor-public-asset-cache-bust.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "edcae5e202c8be974a9bb6f5e56478dfe82aa510",
+  "finished_revision": "edcae5e202c8be974a9bb6f5e56478dfe82aa510",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

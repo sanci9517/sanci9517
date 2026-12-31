@@ -6962,9 +6962,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   const width=rotate?size.height:size.width,height=rotate?size.width:size.height;
   if(!setDevice(deviceForViewportWidth(width),{width,height,fold:foldInput.checked,fit:true})){sizeError.textContent='A nézet nem módosítható. Ellenőrizd a szerkesztett mezőket.';return false;}
   clearSizeError();syncCanvasViewportFields(width,{force:true});sizeMenu.open=false;
-  const focusTarget=focusedResizeAxis?canvasResizeHandle(focusedResizeAxis):sizeMenu.querySelector('summary');focusTarget?.focus({preventScroll:true});return true;
+  const focusTarget=focusedResizeAxis?canvasResizeHandle(focusedResizeAxis):sizeMenu.querySelector('summary');focusCanvasViewportResize(focusTarget);return true;
  };
  const canvasResizeHandle=(axis='width')=>canvas.querySelector(axis==='width'?'.canvas-viewport-resize':'.canvas-viewport-height-resize');
+ const focusCanvasViewportResize=target=>{if(!target)return;target.focus({preventScroll:true});target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})};
  const syncResizePreview=(handle,drag,value)=>{
   handle.setAttribute('aria-valuenow',String(value));handle.setAttribute('aria-valuetext',`${value} képpont`);
   sizePreset.value='';
@@ -6981,7 +6982,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const width=drag.width,height=drag.height,fold=drag.fold;
   if(!setDevice(deviceForViewportWidth(width),{width,height,fold,fit:true})){renderCanvas();sizeError.textContent='A nézet nem módosítható. Ellenőrizd a szerkesztett mezőket.';return}
   clearSizeError();syncCanvasViewportFields(width,{force:true});
-  requestAnimationFrame(()=>canvasResizeHandle(drag.axis)?.focus());
+  requestAnimationFrame(()=>focusCanvasViewportResize(canvasResizeHandle(drag.axis)));
  };
  let canvasResizeDrag=null;
  const moveCanvasResize=event=>{
@@ -7002,7 +7003,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    handle.addEventListener('pointermove',moveCanvasResize);handle.addEventListener('pointerup',endCanvasResize);handle.addEventListener('pointercancel',cancelCanvasResize);handle.addEventListener('lostpointercapture',cancelCanvasResize);
    event.preventDefault();event.stopPropagation();
  });
- canvas.addEventListener('click',event=>{if(event.target.closest?.('.canvas-viewport-resize,.canvas-viewport-height-resize')){event.preventDefault();event.stopPropagation()}});
+ canvas.addEventListener('click',event=>{if(event.target.closest?.('.canvas-viewport-resize,.canvas-viewport-height-resize')){event.preventDefault();event.stopImmediatePropagation()}});
  canvas.addEventListener('keydown',event=>{
    const handle=event.target.closest?.('.canvas-viewport-resize,.canvas-viewport-height-resize');if(!handle)return;
    if(event.key==='Escape'&&canvasResizeDrag?.handle===handle){event.preventDefault();event.stopPropagation();finishCanvasResize(handle,canvasResizeDrag,{cancelled:true});return}
