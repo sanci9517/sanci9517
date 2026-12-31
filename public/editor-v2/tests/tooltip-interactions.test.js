@@ -23,8 +23,9 @@ function fixture({editor=false}={}){
  const outside={closest:()=>null};
  initContentInteractions(root);
  const fire=(type,target,extra={})=>{
-  const event={target,relatedTarget:null,defaultPrevented:false,...extra};
+  const event={target,relatedTarget:null,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;},...extra};
   dispatch(events,type,event);if(!editor)dispatch(docEvents,type,event);
+  return event;
  };
  return {wrappers,outside,fire};
 }
@@ -33,7 +34,8 @@ test('authored tooltip Escape retains focus but closes until genuine new engagem
  const {wrappers:[tip],outside,fire}=fixture();
  tip.focus=true;fire('focusin',tip.button);
  assert.equal(tip.hasAttribute('data-tooltip-dismissed'),false);
- fire('keydown',tip.button,{key:'Escape'});
+ const focusedEscape=fire('keydown',tip.button,{key:'Escape'});
+ assert.equal(focusedEscape.defaultPrevented,true,'a focused tooltip consumes Escape before disclosure dismissal');
  assert.equal(tip.hasAttribute('data-tooltip-dismissed'),true);
  assert.equal(tip.focus,true);
  fire('focusin',tip.button,{relatedTarget:tip.button});
@@ -42,7 +44,8 @@ test('authored tooltip Escape retains focus but closes until genuine new engagem
  assert.equal(tip.hasAttribute('data-tooltip-dismissed'),false,'keyboard activation deliberately reopens it');
  tip.focus=false;fire('focusout',tip.button,{relatedTarget:outside});tip.hover=true;
  fire('pointerover',tip.button,{pointerType:'mouse'});
- fire('keydown',outside,{key:'Escape'});
+ const hoveredEscape=fire('keydown',outside,{key:'Escape'});
+ assert.equal(hoveredEscape.defaultPrevented,true,'a hover-only tooltip consumes Escape before disclosure dismissal');
  assert.equal(tip.hasAttribute('data-tooltip-dismissed'),true,'Escape also closes hover-only tips');
  fire('pointerover',tip.tip,{pointerType:'mouse',relatedTarget:tip.button});
  assert.equal(tip.hasAttribute('data-tooltip-dismissed'),true);
