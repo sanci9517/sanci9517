@@ -6956,11 +6956,13 @@ document.addEventListener('DOMContentLoaded',()=>{
  renderCanvasDevicePresetOptions();
  const clearSizeError=()=>{sizeError.textContent='';sizeInput.removeAttribute('aria-invalid');heightInput.removeAttribute('aria-invalid')};
  const applyCanvasWidth=({rotate=false}={})=>{
+  const focusedResizeAxis=document.activeElement?.matches?.('.canvas-viewport-resize')?'width':document.activeElement?.matches?.('.canvas-viewport-height-resize')?'height':null;
   const size=previewDimensions(sizeInput.value,heightInput.value);
   if(!size){sizeError.textContent='Mindkét méret 240–2560 közötti egész képpont legyen.';for(const field of [sizeInput,heightInput]){if(normalizePreviewWidth(field.value)===null)field.setAttribute('aria-invalid','true');else field.removeAttribute('aria-invalid')}requestAnimationFrame(()=>positionCanvasToolbarPopover(sizeMenu,'.canvas-viewport-controls'));(normalizePreviewWidth(sizeInput.value)===null?sizeInput:heightInput).focus();return false;}
   const width=rotate?size.height:size.width,height=rotate?size.width:size.height;
   if(!setDevice(deviceForViewportWidth(width),{width,height,fold:foldInput.checked,fit:true})){sizeError.textContent='A nézet nem módosítható. Ellenőrizd a szerkesztett mezőket.';return false;}
-  clearSizeError();syncCanvasViewportFields(width,{force:true});sizeMenu.open=false;sizeMenu.querySelector('summary')?.focus();return true;
+  clearSizeError();syncCanvasViewportFields(width,{force:true});sizeMenu.open=false;
+  const focusTarget=focusedResizeAxis?canvasResizeHandle(focusedResizeAxis):sizeMenu.querySelector('summary');focusTarget?.focus({preventScroll:true});return true;
  };
  const canvasResizeHandle=(axis='width')=>canvas.querySelector(axis==='width'?'.canvas-viewport-resize':'.canvas-viewport-height-resize');
  const syncResizePreview=(handle,drag,value)=>{
