@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231101608-e00851f4",
+  "task": "77.44.7.D-A11Y-05",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T10:16:08.678Z",
+  "finished_at": "2026-12-31T10:16:14.137Z",
+  "wall_seconds": 5,
+  "paused_seconds": 0,
+  "measured_seconds": 5,
+  "status": "partial",
+  "kind": "test",
+  "summary": "A11Y-05 exact state rechecked; preference-debounce test stabilized locally (30/30 file and 3/3 isolated). Hosted runtime CI still has Editor Core failure; no new CI on test-only head.",
+  "evidence": [
+    "tests/browser/editor-layer-tree-persistence.test.js:30/30 and filtered target 3/3; bb0d449d Editor Core workflow 52940881852 failure; latest worker unchanged"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "9aca4b6c9fb3719a4ca37c594c875adb08005269",
+  "finished_revision": "9aca4b6c9fb3719a4ca37c594c875adb08005269",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
