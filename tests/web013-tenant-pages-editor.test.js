@@ -148,6 +148,41 @@ test('EDT-001 Page Model save/reload round-trips and malformed stored hierarchie
   }
 });
 
+test('PAGE-11 structurally invalid draft saves fail closed before pages, revisions, audit or public snapshot change',async t=>{
+  const f=await fixture(t),valid=f.document('b','Valid repaired draft');
+  const originalPublished=f.db.prepare("SELECT published_content_json,published_revision_id,is_published FROM pages WHERE id='b'").get();
+  const snapshot=()=>({
+    pages:f.db.prepare('SELECT * FROM pages ORDER BY id').all(),
+    revisions:f.db.prepare('SELECT * FROM editor_revisions ORDER BY id').all(),
+    audits:f.db.prepare('SELECT * FROM audit_log ORDER BY id').all()
+  });
+  const invalidCases=[
+    ['dangling child','INVALID_EDITOR_HIERARCHY',candidate=>{candidate.pages.b.nodes.root.children=['missing']}],
+    ['orphan node','INVALID_EDITOR_HIERARCHY',candidate=>{candidate.pages.b.nodes.detached={id:'detached',type:'text',parentId:'root',children:[],props:{text:'Not linked'}}}],
+    ['duplicate child reference','INVALID_EDITOR_HIERARCHY',candidate=>{candidate.pages.b.nodes.root.children=['leaf','leaf'];candidate.pages.b.nodes.leaf={id:'leaf',type:'text',parentId:'root',children:[],props:{text:'Repeated'}}}],
+    ['hierarchy cycle','INVALID_EDITOR_HIERARCHY',candidate=>{candidate.pages.b.nodes.root.children=['child'];candidate.pages.b.nodes.child={id:'child',type:'container',parentId:'root',children:['root']}}],
+    ['foreign extra page record','INVALID_EDITOR_DOCUMENT',candidate=>{candidate.pages.foreign={id:'foreign',rootId:'root',nodes:{root:{id:'root',type:'root',parentId:null,children:[]}}}}],
+    ['root with a parent','INVALID_EDITOR_HIERARCHY',candidate=>{candidate.pages.b.nodes.root.parentId='detached'}]
+  ];
+  const before=snapshot();
+  for(const [label,errorCode,corrupt] of invalidCases){
+    const candidate=structuredClone(valid);corrupt(candidate);
+    const response=await f.editor('editor','other','POST',{pageId:'b',expectedVersion:1,document:candidate,publish:false});
+    assert.equal(response.status,400,`${label} must be rejected before persistence`);
+    assert.equal((await response.json()).error.code,errorCode,`${label} returns its stable structural draft error`);
+    assert.deepEqual(snapshot(),before,`${label} cannot partially change drafts, revisions, audit or the public snapshot`);
+  }
+
+  const repaired=await f.editor('editor','other','POST',{pageId:'b',expectedVersion:1,document:valid,publish:false});
+  assert.equal(repaired.status,200,'a valid repair can Save after every rejected structural payload');
+  const saved=await repaired.json();assert.equal(saved.data.published,false,'the repair stays draft-only');
+  assert.equal(f.db.prepare("SELECT content_json FROM pages WHERE id='b'").get().content_json.includes('Valid repaired draft'),true);
+  const after=snapshot();assert.equal(after.revisions.length,before.revisions.length+1,'only the valid Save creates a revision');
+  assert.equal(after.audits.length,before.audits.length,'ordinary draft Save does not create an audit event');
+  assert.deepEqual(f.db.prepare("SELECT published_content_json,published_revision_id,is_published FROM pages WHERE id='b'").get(),originalPublished,
+    'neither rejected input nor a valid draft Save mutates the published revision');
+});
+
 test('an already-open tenant Editor cannot Save or Publish after its active role is downgraded',async t=>{
   const f=await fixture(t);
   assert.equal((await f.editor('editor','other')).status,200,'the editor opens while membership grants edit access');

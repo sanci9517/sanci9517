@@ -530,6 +530,37 @@ test("private media HEAD verifies site-scoped R2 metadata without reading asset 
   assert.equal(f.mediaReads.count,before.count,"storage error paths still do not read R2 bodies");
 });
 
+test("MED-08 expired session or revoked membership cannot read private media and denial is no-store",async t=>{
+  const f=await fixture(t);
+  const upload=await f.call("POST","editor",png,{name:"med08-private.png"});
+  assert.equal(upload.status,201);
+  const asset=(await upload.json()).data,row=f.db.prepare("SELECT object_key,site_id,archived_at FROM media WHERE id=?").get(asset.id);
+  const readable=await f.call("GET","editor",null,{id:asset.id});
+  assert.equal(readable.status,200,"the current site editor can read its own active private asset");
+  assert.deepEqual(new Uint8Array(await readable.arrayBuffer()),png);
+  const beforeDeniedReads={...f.mediaReads};
+  const beforeRow={...row};
+
+  f.db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE user_id='editor'").run();
+  const expired=await f.call("GET","editor",null,{id:asset.id});
+  assert.equal(expired.status,401,"an expired session cannot retrieve a private media object");
+  assert.equal(expired.headers.get("Cache-Control"),"no-store","expired-auth responses must not be cached");
+  assert.equal((await expired.json()).data,undefined,"expired auth returns no asset metadata or body");
+  assert.deepEqual(f.mediaReads,beforeDeniedReads,"expired auth is rejected before R2 body access");
+  assert.deepEqual({...f.db.prepare("SELECT object_key,site_id,archived_at FROM media WHERE id=?").get(asset.id)},beforeRow,
+    "an expired read does not mutate the asset registration");
+
+  f.db.prepare("UPDATE sessions SET expires_at='2999-01-01' WHERE user_id='editor'").run();
+  f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='editor'").run();
+  const revoked=await f.call("GET","editor",null,{id:asset.id});
+  assert.equal(revoked.status,403,"a revoked site membership cannot retrieve the private object");
+  assert.equal(revoked.headers.get("Cache-Control"),"no-store","revoked-access responses must not be cached");
+  assert.equal((await revoked.json()).data,undefined,"revoked access returns no asset metadata or body");
+  assert.deepEqual(f.mediaReads,beforeDeniedReads,"revoked membership is rejected before R2 body access");
+  assert.deepEqual({...f.db.prepare("SELECT object_key,site_id,archived_at FROM media WHERE id=?").get(asset.id)},beforeRow,
+    "revoked access does not mutate the asset registration");
+});
+
 test("authenticated playable media remains site-scoped and becomes public only through its matching rendered node",async t=>{
   const f=await fixture(t);
   const pngUpload=await f.call("POST","editor",png,{name:"cover.png"});
@@ -1532,6 +1563,32 @@ test("recovery denies unrelated users, tenant IDs, malformed requests, altered b
   assert.equal((await repairCall(f,foreign.id,png,{actor:"viewer",site:"other"})).status,200,"the other tenant independently recovers its own asset");
   assert.equal(f.files.size,1);
   assert.equal(mediaRow(f,asset.id).object_key,before.object_key);
+});
+
+test("MED-03 exact-original SVG recovery rejects active payloads before storage writes",async t=>{
+  const f=await fixture(t);
+  const originalSvg=new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0L1 1"/></svg>');
+  const uploaded=await f.call("POST","editor",originalSvg,{name:"recoverable.svg",contentType:"image/svg+xml"});
+  assert.equal(uploaded.status,201);
+  const asset=(await uploaded.json()).data,before=mediaRow(f,asset.id);
+  f.files.delete(before.object_key);
+  let puts=0;
+  const put=f.env.MEDIA.put.bind(f.env.MEDIA);
+  f.env.MEDIA.put=async(...args)=>{puts++;return put(...args)};
+
+  const attacks=[
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><script>alert(1)</script></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" onload="alert(1)"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><image href="https://attacker.invalid/pixel"/></svg>'
+  ];
+  for(const payload of attacks){
+    const response=await repairCall(f,asset.id,new TextEncoder().encode(payload),{contentType:"image/svg+xml"});
+    assert.equal(response.status,415,"exact-original recovery runs the same SVG active-content admission gate");
+    assert.equal((await response.json()).error.code,"MEDIA_TYPE_UNSUPPORTED");
+    assert.deepEqual(mediaRow(f,asset.id),before,"rejected recovery cannot change the D1 object pointer or metadata");
+    assert.equal(f.files.size,0,"rejected recovery cannot create an R2 object");
+    assert.equal(puts,0,"sanitization rejects the bytes before R2 put");
+  }
 });
 
 test("a present but inconsistent object is never overwritten by recovery",async t=>{
