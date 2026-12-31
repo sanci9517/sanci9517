@@ -400,3 +400,19 @@ Owner opened actual SANCI `/admin/design` → Arculat és elrendezés → Animá
 - **Cloudflare:** automatic Build `13ab62df-f87d-4e25-b9a0-b83f54d14ac4` completed SUCCESS for the exact source SHA. Deployment `6196fd9e-70ae-4871-8e48-644e49f4d2af` serves Worker version `a447f6c7-cc90-4a09-8507-13e03500d64c` (#5251) at 100%. `/api/health` returned `{"ok":true,"service":"sanci9517-streamer-brand","version":"2.0.0","server":"cloudflare-worker"}`. Live `editor-v2/editor-refresh.css` SHA-256 `35e2b5dc028bd842718c8dc4a0b9a36fa6f13ed92951385825fcaa9410a33bc9` equals the source file hash.
 - **Data safety:** SELECT-only preflight saw migration ledger 95, pages 48, media 55 (52 unarchived), revisions 809; all write counts zero. SELECT-only postflight saw ledger 95, pages 48, media 55 (52 unarchived), revisions 812, with 62 revisions on QA page `page_2bc18208-390d-47d9-a73e-a83048e3047f`, latest r62. Owner's explicitly reported r60–r62 QA-only saves explain the three revision-row increase. No migration or D1/R2 mutation was performed for this release.
 - **Acceptance:** no 396-ID status was upgraded to VERIFIED. A11Y-04 and UI-07 are PARTIAL: owner physically confirmed the 320×329 fix; the later 282×322 Inspector clipping and 250×427 Save text/icon overflow remain tracked. D-06 and full Editor remain OPEN / NOT CERTIFIED. Cost: 0 Ft.
+
+
+## Current targeted row adjudications (2026-12-31)
+
+The “Dec27” column above is historical input and is deliberately unchanged. This table records current row-level dispositions from the complete original expected results plus the linked later evidence. These row dispositions do not update any of the 396 stable-ID acceptance statuses or certify D-06.
+
+| Row | Current disposition | Evidence applied | Scope/remaining limit |
+|---|---|---|---|
+| INS-02 | **PASS** | 14:20 live 388e32c Windows desktop/tablet controls, invalid-empty rejection, exact Undo/reset; phone clamp/source preservation. Targeted local Chromium Save/separate Publish/public parity regression 1/1 PASS (64.589s): desktop clamp, tablet clip, mobile ellipsis, help, complete original text, and editable source all verified. | Targeted original row result only. Browser lifecycle used isolated fixture; no real production content was changed. |
+| INS-16 | **PASS** | Prior owner actual Flex and nested Grid authoring, own-mode values/children, Save/Preview round trip and 22/22 parity. | Row-level targeted result only. |
+| PRE-02 | **PASS** | Prior owner actual responsive comparisons at 1440/768/720/390 widths plus 14:16 r62 desktop/phone comparison; 22/22 at 1px tolerance. | No claim for every type or every possible custom breakpoint. |
+| PRE-06 | **PASS** | Prior four-viewport actual 22/22 geometry and 14:16 r62 desktop/phone clean comparisons; local parity regression 10/10. | No universal parity claim beyond covered fixtures/properties. |
+| PRE-09 | **PASS** | Actual fixed-route first-paint/shared-shell owner retest and exact source release evidence linked in editor-d06-pre09-initial-document-2026-12-29.md; current 388 source smoke passed. | Specific routes and observations only; not all devices/network timings. |
+| QA-W2-03 | **PASS** | 14:16 live clean/dirty/fast viewport close/reopen check plus the deterministic 10/10 stale-response Chromium regression and exact 388 CI 6/6. | Physical run did not force a tablet response to arrive late; that deterministic edge is covered by the browser test. |
+
+All remaining FAIL/BLOCKED rows stay unchanged unless their full original expected result has its own new evidence. feature-acceptance.json is unchanged.

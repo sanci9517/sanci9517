@@ -35,6 +35,16 @@ The owner then rechecked runtime source `25677b7c06c6f59b2c5544513d21a902e15596e
 
 The owner restored the prior desktop, phone, and QA-r62 state after the checks; no save, publish, or new page was made. These two previously observed defects now pass physical recheck on the candidate. This is focused owner evidence, not full row acceptance: D-06 and full Visual Editor acceptance remain OPEN / NOT CERTIFIED.
 
+## INS-02 typography overflow public parity regression (2026-12-31)
+
+The existing browser regression was rerun with the original focused acceptance test:
+
+```text
+CHROMIUM_PATH=/usr/bin/chromium python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 --test-name-pattern='native scroll snap, grid flow, logical spacing and per-side border styles survive Editor Save and separate Publish' tests/browser/editor-responsive-layout.test.js
+```
+
+Result: **1/1 PASS, 0 failed, 0 skipped**, 64.589 seconds. The test verifies Inspector help; normal desktop wrapping, tablet clip and mobile ellipsis; a desktop two-line clamp taking precedence; full source text and editability; draft Save without changing public output; a separate Publish; and computed CSS plus full-text parity at 390px, 768px and 1366px. It ran against local source `c0df66357da6a37685cf7891de7be4a29374bc3c`, the direct parent of runtime `388e32c8372c783342d98c2669fc00a3d6a6b740`. The app used only isolated local fixture data. Together with the 14:20 owner-reported UI probe, this satisfies the targeted INS-02 row; it does not certify D-06 or the complete Editor.
+
 ## Candidate implementation and local regression
 
 The short-viewport compact header now also applies from 240px wide. For 240–279px by up to 360px, the existing page-menu access and dock placement remain, with a shorter Canvas/bottom-action reserve. In the 240–290px short header, Save keeps its visible one-line Hungarian label and accessible name while its decorative icon is removed; Publish retains its accessible name and its compact label fits without horizontal clipping.
@@ -67,3 +77,14 @@ The test also keeps the 285×427 and neighboring short/desktop-width cases as re
 ## Release and remaining gate
 
 The Twitch Integration Check's final result is still pending. Production D1 was queried read-only for migration readiness; there were no production D1 writes or R2 deletions. The 396-ID acceptance register and plan cursor are unchanged. Cost: **0 Ft**.
+
+
+## Owner Windows Chrome follow-up: INS-02 text overflow controls (2026-12-31, 14:20 CET)
+
+Actual live 388e32c on QA r62; the owner reports a 108-character Heading on desktop, tablet and phone. No Save or Publish occurred.
+
+- Desktop: baseline pre-wrap, width 1320px, height 92.375px, line-height 46.2px. clip and ellipsis with no-wrap each measured 46.1875px height, overflow:hidden, and scrollWidth=2081 against 1320px. Two-line clamp computed as -webkit-line-clamp:2, normal wrapping, 92.375px. The Inspector help read: “Az 1 sor egysoros levágást, a 2 vagy több sor normál tördelésű többsoros korlátot jelent; a sorkorlát elsőbbséget élvez.” Six Undo actions restored the saved desktop baseline.
+- Tablet: content width 844px and line-height 36.96px. No-wrap clip and ellipsis each measured 37px with scrollWidth=1665 against 844px; original full text remained 108 characters. Clamp 1/2/3 computed 37/74/111px and corresponding line counts. Explicit normal + ellipsis remained no-wrap, consistent with the displayed priority. Empty placeholder — Válassz — was rejected with the inline message “Az üres érték helyett használd az Öröklés visszaállítása gombot.” and preserved the prior ellipsis state. Reset-to-inheritance restored normal, unclamped 111px and visible overflow, clearing the message. Nine Undo actions restored the exact saved tablet baseline.
+- Phone: 390px viewport, 316px text width, 67px height, 33.6px line-height, clamp 2 and hidden overflow; the exact original Inspector Heading and all 108 characters remained. Reload returned QA r62, saved, at 390×844 with zero errors.
+
+Current row adjudication stays PARTIAL: the physical Inspector variants, invalid input handling and draft preservation are verified, but these exact clip/ellipsis/wrap/clamp values were not saved and compared in the public renderer. No public page or published revision was changed. The historical Dec27 FAIL cell remains unchanged.
