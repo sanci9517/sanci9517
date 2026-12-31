@@ -231,6 +231,14 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
   .rail-btn { width: 58px; }
   .mobile-multiselect-bar { top: auto; bottom: calc(132px + env(safe-area-inset-bottom,0px)); left: 8px; right: 8px; flex-wrap: wrap; }
 }
+@media (max-width: 300px) {
+  /* At 250px CSS width, preserve a first-screen path to all three device
+     presets while keeping each preview target at least 44px wide. */
+  .canvas-toolbar { gap: 2px; padding-inline: 4px; }
+  .canvas-toolbar > .toolbar-group:first-child { gap: 2px; }
+  .canvas-toolbar > .canvas-devices { gap: 0; padding: 0; }
+  .canvas-toolbar > .canvas-devices .canvas-device-btn { padding-inline: 0; }
+}
 @media (max-width: 400px) {
   .top-actions button, .more-actions summary { font-size: 13px; }
   .top-actions .primary-btn, .top-actions .publish-btn { padding-inline: 8px; }
@@ -1489,6 +1497,107 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
   }
   .editor-app:not([data-editor-keyboard-open="true"]) .top-actions:has(.more-actions[open]) .more-actions-menu {
     bottom: var(--compact-canvas-action-reserve);
+  }
+}
+
+/* D-06/A11Y04: at a very short zoomed viewport, the normal two-row phone
+   header, fixed two-row action bar and canvas chrome leave no editing surface.
+   Keep the page menu reachable, put the essential header actions on one row,
+   and temporarily remove the redundant selection path strip. */
+@media (min-width: 280px) and (max-width: 360px) and (max-height: 360px) {
+  .editor-app:not([data-editor-keyboard-open="true"]) .topbar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 52px;
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .topbar .brand {
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .topbar .brand strong,
+  .editor-app:not([data-editor-keyboard-open="true"]) .topbar .brand span,
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-page-control {
+    display: none;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions {
+    display: flex;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 3px;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions .save-state { display: none; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions #save,
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions #publish {
+    width: auto;
+    flex: 1 1 0;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions .more-actions,
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions .more-actions summary,
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions #openInspector {
+    min-width: 44px;
+    width: 44px;
+    min-height: 44px;
+    flex: 0 0 44px;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas-area {
+    box-sizing: border-box;
+    min-height: 0;
+    padding-bottom: calc(124px + env(safe-area-inset-bottom,0px));
+  }
+  .canvas-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    flex: 0 0 auto;
+    min-height: 54px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 4px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .canvas-toolbar > :is(.toolbar-group,details) {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: max-content;
+    max-width: none;
+  }
+  .canvas-toolbar > .structure-mode-tools { display: flex; flex-wrap: nowrap; }
+  .canvas-toolbar > .canvas-devices { gap: 0; padding: 0; }
+  .canvas-toolbar > .canvas-devices .canvas-device-btn { padding-inline: 0; }
+  .canvas-toolbar .canvas-viewport-menu[open] { flex: 0 0 auto; }
+  .canvas-toolbar > .mobile-action-help { flex: 0 0 auto; width: max-content; }
+  .editor-app .selection-breadcrumb { display: none; }
+  .editor-app:not([data-editor-keyboard-open="true"]) .canvas {
+    min-height: 0;
+    flex: 1 1 0;
+    padding: 8px 8px 24px;
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .workspace :is(.left-dock:not(.closed),.right-dock:not(.closed),.mobile-backdrop) {
+    bottom: calc(124px + env(safe-area-inset-bottom,0px));
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .mobile-multiselect-bar {
+    bottom: calc(132px + env(safe-area-inset-bottom,0px));
+  }
+  .editor-app:not([data-editor-keyboard-open="true"]) .top-actions:has(.more-actions[open]) .more-actions-menu {
+    top: 8px;
+    inset-inline: 6px;
+    bottom: calc(124px + env(safe-area-inset-bottom,0px));
+    width: auto;
   }
 }
 

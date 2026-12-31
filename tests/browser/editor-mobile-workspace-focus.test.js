@@ -153,7 +153,7 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   // Owner-observed native Chrome 150% and 200% CSS viewports: the old
   // multi-row toolbar plus fixed mobile actions could move the entire canvas
   // below the visible window, even in Canvas focus mode.
-  for(const viewport of [{width:1013,height:421},{width:760,height:315},{width:521,height:426},{width:600,height:426},{width:640,height:426},{width:640,height:450},{width:720,height:450},{width:320,height:450},{width:280,height:426}]){
+  for(const viewport of [{width:1013,height:421},{width:760,height:315},{width:521,height:426},{width:600,height:426},{width:640,height:426},{width:640,height:450},{width:720,height:450},{width:320,height:450},{width:280,height:426},{width:250,height:427},{width:285,height:427},{width:280,height:329},{width:320,height:329},{width:320,height:427}]){
     await zoomEquivalent.setViewportSize(viewport);
     if(!await zoomEquivalent.locator('.workspace').evaluate(el=>el.classList.contains('canvas-focus')))await zoomEquivalent.locator('#mobileCanvasFocus').click();
     await zoomEquivalent.waitForFunction(()=>document.querySelector('.workspace').classList.contains('canvas-focus'));
@@ -169,8 +169,18 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
       assert.ok(toolbar.devicesStart>=toolbar.stripStart-1&&toolbar.devicesEnd<=toolbar.stripEnd+1,`device switcher is initially reachable without scrolling: ${JSON.stringify(toolbar)}`);
     }
     for(const id of ['save','publish','openInspector','editorMenu','pageSelect','mobileUndo','mobileRedo','mobileCanvasFocus','mobileFit','mobileZoomOut','mobileZoomIn','mobilePreview']){
-      const target=zoomEquivalent.locator('#'+id);assert.ok(await target.isVisible(),`${id} kept at ${viewport.width}×${viewport.height}`);
-      assert.equal(await target.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=0&&r.bottom<=innerHeight+1&&el.contains(hit)}),true,`${id} reachable at ${viewport.width}×${viewport.height}`);
+      const target=zoomEquivalent.locator('#'+id),visible=await target.isVisible(),pagePickerMovesToPanel=id==='pageSelect'&&viewport.width<=360&&viewport.height<=360;
+      assert.equal(visible,!pagePickerMovesToPanel,`${id} has the expected compact-header visibility at ${viewport.width}×${viewport.height}`);
+      if(pagePickerMovesToPanel)continue;
+      const reachable=await target.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {ok:r.top>=0&&r.bottom<=innerHeight+1&&el.contains(hit),rect:r.toJSON(),hit:hit?.id||hit?.className}});
+      assert.equal(reachable.ok,true,`${id} reachable at ${viewport.width}×${viewport.height}: ${JSON.stringify(reachable)}`);
+    }
+    if(viewport.width<=360&&viewport.height<=360){
+      await zoomEquivalent.locator('#editorMenu').click();
+      await zoomEquivalent.waitForFunction(()=>!document.querySelector('#leftDock')?.classList.contains('closed'));
+      assert.equal(await zoomEquivalent.locator('#leftDock [data-content="pages"]').isVisible(),true,'the page picker remains available from the compact header menu');
+      await zoomEquivalent.locator('#editorMenu').click();
+      await zoomEquivalent.waitForFunction(()=>document.querySelector('#leftDock')?.classList.contains('closed'));
     }
     for(const id of ['selectTool','panTool','structureModeToggle','openPublicParity','canvasAlignmentMenu','canvasMode']){
       const target=zoomEquivalent.locator('#'+id);await target.scrollIntoViewIfNeeded();
@@ -194,7 +204,7 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
     await canvas.evaluate(el=>el.scrollTop=100);assert.ok(await canvas.evaluate(el=>el.scrollTop>0),'canvas itself remains scrollable');
   }
   await zoomEquivalent.close();
-  for(const viewport of [{width:280,height:426},{width:320,height:450}]){
+  for(const viewport of [{width:280,height:426},{width:320,height:450},{width:250,height:427},{width:285,height:427},{width:280,height:329},{width:320,height:329},{width:320,height:427}]){
     const touchPage=await browser.newPage({viewport,isMobile:true,hasTouch:true});
     touchPage.on('pageerror',error=>errors.push(error.message));
     await touchPage.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);

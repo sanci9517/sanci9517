@@ -1,5 +1,7 @@
 ## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-30
 
+**2026-12-31 — D-06 rövid viewport folytatás:** owner fizikai 200%-os Chrome QA 320×329 CSS-en 32px Canvas-t és részleges alsó eszköztár-takarást talált; 250×427/285×427 111px Canvas. A helyi rövid-viewport jelölt célzott Chromium-próbája 1/1 PASS (250×427, 285×427, 280×329, 320×329, 320×427; finom/érintős vezérlők és oldallista-útvonal). Nem commitolt, nincs exact-SHA CI/kiadás; owner Windows retest szükséges. A11Y-06 hosszú szöveg/Undo célzottan igazolt, IME nem. A11Y-05 Windows csökkentett mozgással a QA carousel és videó leállását fizikailag igazolta; Editor motion override még nyitott. Külön validációs UX-hibajelöltet a másik Codex szál kezeli. ACC/MED bizonyíték csak részleges. [Részletes owner és helyi evidence](evidence/youfreely-d06-row-evidence-register-2026-12-30.md). D-06 OPEN / NOT CERTIFIED.
+
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
