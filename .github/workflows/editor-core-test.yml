@@ -216,11 +216,17 @@ jobs:
 
       - name: Verify lockfile-matched preinstalled Firefox and WebKit
         run: |
+          # GitHub mounts /github/home owned by pwuser even when this image
+          # runs as root. Firefox requires HOME to belong to the runner user.
+          export HOME=/root
+          test "$(stat -c %u "$HOME")" = "$(id -u)"
           node -e "if(require('./package-lock.json').packages['node_modules/playwright'].version!=='1.64.1')throw Error('Update the pinned Playwright motion image to the exact lockfile version');"
           node --input-type=module -e "import {firefox,webkit} from 'playwright'; for(const engine of [firefox,webkit]){const browser=await engine.launch({headless:true});try{const page=await browser.newPage();await page.goto('data:text/html,<title>ok</title>');if(await page.title()!=='ok')throw Error('Motion browser smoke failed');}finally{await browser.close();}}"
 
       - name: Run Firefox and WebKit native motion and local vector acceptance
         run: |
+          export HOME=/root
+          test "$(stat -c %u "$HOME")" = "$(id -u)"
           MOTION_TEST_BROWSER=firefox node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs
           MOTION_TEST_BROWSER=webkit node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs
           MOTION_TEST_BROWSER=firefox node --test --test-name-pattern="causal native chain" tests/browser/editor-native-motion-budget.test.js

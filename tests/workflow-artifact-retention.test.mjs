@@ -110,6 +110,7 @@ test("native Firefox/WebKit acceptance is independently bounded and uses the exa
   assert.match(job,/timeout-minutes: 20/);
   assert.match(job,/PLAYWRIGHT_BROWSERS_PATH: \/ms-playwright/);
   assert.match(job,/Verify lockfile-matched preinstalled Firefox and WebKit/);
+  assert.equal((job.match(/export HOME=\/root/g)||[]).length,2,"smoke and actual browser tests use the container-owned HOME");
   for(const engine of ["firefox","webkit"]) {
     assert.ok(job.includes("MOTION_TEST_BROWSER="+engine+" node --test --test-concurrency=1 tests/browser/editor-sticky-motion-release.test.js tests/browser/lottie-vector-runtime.test.js tests/browser/rive-vector-runtime.test.mjs"));
     assert.ok(job.includes("MOTION_TEST_BROWSER="+engine+' node --test --test-name-pattern="causal native chain" tests/browser/editor-native-motion-budget.test.js'));

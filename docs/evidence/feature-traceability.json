@@ -1,6 +1,6 @@
 {
   "source_hashes": {
-    ".github/workflows/editor-core-test.yml": "0ba65cfcb4656c214dc18116a6989ef48692e25316feb16aa4186c8215a73e43",
+    ".github/workflows/editor-core-test.yml": "1a5e8897c2dff28a29277634f90a8f694d20f05c861e3cb6c5a2d85c91d3aa74",
     ".github/workflows/f0-baseline.yml": "1187acdad3e199fefd2db1740d75184aec45639bcf4df53014f7464e4e70bfce",
     ".github/workflows/twitch-integration-check.yml": "6cb7a7bc801fc16d0cd4c5dcf4f99340fdf886dd740fd4826ce689d35aaa4581",
     "docs/evidence/2026-12-27-community-media-now-playing-ui.md": "7c646c7737bc5276f1a27c095561f321f86e6be435ab9fdd544394046915d770",
