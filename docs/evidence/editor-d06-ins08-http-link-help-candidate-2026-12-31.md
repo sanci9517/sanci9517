@@ -20,13 +20,24 @@ Aszi's 12/31 live Inspector check showed that `http://` links are accepted by th
 - `python3 scripts/audit-active-plan-point.py` — PASS: `77.44 / WEB-011` → `77.44.7.D`, 396 mappings, functional acceptance remains NOT_CERTIFIED.
 - `python3 scripts/build-feature-traceability.py --check` — PASS after regenerating the changed public source fingerprint.
 - `npm run test:web013:migration-gate` — PASS.
-- `npx wrangler deploy --dry-run` — PASS; 776 public assets read. No deployment or D1 operation was performed.
+- `npx wrangler deploy --dry-run` — PASS; 776 public assets read. The dry-run itself is non-mutating; release and SELECT-only D1 checks are recorded below.
 - `node --test tests/browser/editor-content-system.test.js` — **2/2 PASS** (163.219 s). This is the existing broad Editor browser contract plus the native table-sorting regression above. Positive HTTP and negative `javascript:` assertions are in the focused D content-contract regression.
 
 ## Release and acceptance
 
-The local candidate is on `v2/foundation` at exact parent `1368ad0aaeb6f888cb86471e0043b2a152ae2770`; the prior local changes were preserved while the worktree fast-forwarded one commit, and the worktree is now at the remote tip. This candidate is **NOT COMMITTED, NOT PUSHED, and NOT DEPLOYED**. The current lease is held by the main integrator for this single INS-08/INS-11 evidence batch.
+Commit `8ade068f0695cd683806f5b6acd56a6a30663d66` was pushed to the authorized `v2/foundation` branch as a normal fast-forward from `1368ad0aaeb6f888cb86471e0043b2a152ae2770`. Exact-SHA GitHub workflows all passed: Canonical Plan `53040824513`, active-point audit `53040824489`, F0 `53040824493`, Editor Core `53040824592`, Twitch `53040824556`, and production source smoke `53040824533`.
 
-After the fast-forward, the focused contract/cache tests passed 69/69, the full Editor suite exited successfully (953 tests in the prior exact-candidate run), the Editor browser file passed 2/2, and typecheck, canonical plan, active-point audit, traceability, migration safety gate, and Worker dry-run passed. The exact remote-tip CI is 4/4 PASS: Plan `53033024291`, F0 `53033024211`, Twitch `53033024255`, and Editor Core `53033024280`; all Editor jobs, including the media-storage shard, completed successfully. A production SELECT-only D1 preflight read 95 migration markers, 681 schema objects, 48 pages, 812 editor revisions, and 55 media rows with zero writes. No production D1 or R2 mutation occurred.
+Cloudflare automatically built exact commit `8ade068f` as build `610df210-3043-469e-9f32-b389eb42c476` (`stopped`, outcome `success`) and deployed Worker version `b90c60f4-5c4f-4590-adc6-e4f73d3ed313` on deployment `ec5988af-8e71-4541-882b-bb24e16452b5` at 100%. The exact-source smoke returned `/api/health` HTTP 200 and confirmed all four changed public asset hashes against the source:
 
-The current production Worker remains unchanged at `a367562a-f922-4e04-9448-0584abf6710e`, 100% on deployment `7e07cd71-771d-4e34-92d2-11709ea6e97c`; the candidate is not in production. `/api/health` last returned 200 for this same unchanged version at 20:48 CET. No acceptance status is changed: INS-08's historical targeted PASS and all broader D-06 limitations remain as recorded in the row register.
+| Public asset | SHA-256 |
+| --- | --- |
+| `public/editor-v2/app.js` | `20df54a6b19267c4539fab34995bedbfe5068e4a7db3ccb27b613befe8b0284c` |
+| `public/editor-v2/core/authored-content.js` | `e3e05c9f7b8e61132f16d5ad1189996619dc893b73512c5b4948084d6d845553` |
+| `public/editor-v2/index.html` | `57bfde7588c45075d7580c65032a597eeb304c92972c18e7e3d6d8fc88a969f3` |
+| `public/editor-v2/ui/element-content-controls.js` | `90bdcdb0b3a4432ec66c80a35eaaf560c8946ea6c990ba666b1003d193cf1f0f` |
+
+The read-only D1 preflight and postflight both returned 95 migration markers, 681 schema objects, 48 pages, 812 editor revisions, and 55 media rows, with zero writes. The automatic Worker build used the existing `npm run deploy:safe` configuration. The Cloudflare Build Minutes API reported that the account limit had not been reached. No D1 or R2 production mutation occurred.
+
+After deployment, Aszi's scoped warm-tab r62 check confirmed the Inspector displayed HTTP help, accepted the HTTP URL in the unsaved field, rejected a `javascript:` value with linked feedback, and cleared the feedback after correction. Two Undo operations and reload restored the original anchor and saved state. No navigation, Save, Publish, or create occurred. This owner-reported property/validation observation is not full URL routing or public-navigation acceptance.
+
+No acceptance status is changed: INS-08's historical targeted PASS and the scoped INS-11/INS-14 observations remain as recorded in the row register. Broader D-06 acceptance remains OPEN / NOT_CERTIFIED.

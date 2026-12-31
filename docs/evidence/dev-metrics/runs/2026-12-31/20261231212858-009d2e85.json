@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231212858-009d2e85",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T21:28:58.817Z",
+  "finished_at": "2026-12-31T21:50:17.999Z",
+  "wall_seconds": 1279,
+  "paused_seconds": 1089,
+  "measured_seconds": 190,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INS-08 help and INS-11 sorting regression shipped as 8ade068f; exact-SHA CI 6/6, Cloudflare build and 100% rollout, health/hash smoke, and read-only D1 pre/postflight all passed. Scoped Aszi follow-up and INS-11/INS-14 observations are recorded; overall D-06 remains open.",
+  "evidence": [
+    "docs/evidence/editor-d06-aszi-windows-observations-2026-12-31.md:PASS"
+  ],
+  "checks": "local:69-contract/cache+71-targeted+editor-suite+typecheck+plan+audit+trace+migration+dry-run=PASS;GitHub:Plan53040824513 Audit53040824489 F053040824493 Editor53040824592 Twitch53040824556 source-smoke53040824533=PASS;CF:build610df210 deployec5988af versionb90c60f4 100%;health:200;asset-hashes:4/4;D1-pre/post:95/681/48/812/55 rowsWritten0;overall-D06:OPEN",
+  "started_revision": "8ade068f0695cd683806f5b6acd56a6a30663d66",
+  "finished_revision": "8ade068f0695cd683806f5b6acd56a6a30663d66",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
