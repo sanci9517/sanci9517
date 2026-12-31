@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261231101800-652acc39",
+  "task": "77.44.7.D-A11Y-05",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T10:18:01.000Z",
+  "finished_at": "2026-12-31T10:20:14.990Z",
+  "wall_seconds": 134,
+  "paused_seconds": 0,
+  "measured_seconds": 134,
+  "status": "partial",
+  "kind": "test",
+  "summary": "D06 shard0 failed on delayed preference PUT; harness wait preserves no-write assertion. Style-copy baseline and retry pass.",
+  "evidence": [
+    "docs/evidence/2026-12-31-d06-exact-ci-recovery.md; layer 30/30",
+    "focused 3/3",
+    "style-copy 1/1+1/1; workflow 52940881852 shard0 failed"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "53b12dbc4b9cc97c44a3071f1dbc33728f74236f",
+  "finished_revision": "53b12dbc4b9cc97c44a3071f1dbc33728f74236f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
