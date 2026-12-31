@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231142455-1319a3de",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T14:24:55.704Z",
+  "finished_at": "2026-12-31T14:49:22.364Z",
+  "wall_seconds": 1467,
+  "paused_seconds": 728,
+  "measured_seconds": 739,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "TEN-08 tenant authorization and A11Y tooltip description behavior shipped on 64ab64c; exact CI 6/6 and Worker rollout, health, asset hashes verified. D-06 remains OPEN / NOT_CERTIFIED; Narrator speech and physical Windows IME acceptance remain outstanding.",
+  "evidence": [
+    "docs/evidence/editor-d06-ten08-a11y02-a11y06-release-2026-12-31.md"
+  ],
+  "checks": "exact CI 6/6 PASS after one targeted Editor shard retry; Worker 100%, health 200, three asset hashes exact; SELECT-only D1 postflight zero writes",
+  "started_revision": "64ab64c09148945d19aa5a345557f9d887f8e9e0",
+  "finished_revision": "64ab64c09148945d19aa5a345557f9d887f8e9e0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
