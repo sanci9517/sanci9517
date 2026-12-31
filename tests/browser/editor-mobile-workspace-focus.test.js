@@ -153,7 +153,7 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
   // Owner-observed native Chrome 150% and 200% CSS viewports: the old
   // multi-row toolbar plus fixed mobile actions could move the entire canvas
   // below the visible window, even in Canvas focus mode.
-  for(const viewport of [{width:1013,height:421},{width:760,height:315},{width:521,height:426},{width:600,height:426},{width:640,height:426},{width:640,height:450},{width:720,height:450},{width:320,height:450},{width:280,height:426},{width:250,height:427},{width:285,height:427},{width:280,height:329},{width:282,height:322},{width:320,height:329},{width:320,height:427}]){
+  for(const viewport of [{width:1013,height:421},{width:760,height:315},{width:521,height:426},{width:600,height:426},{width:640,height:426},{width:640,height:450},{width:720,height:450},{width:320,height:450},{width:280,height:426},{width:250,height:427},{width:278,height:336},{width:278,height:322},{width:285,height:322},{width:285,height:427},{width:280,height:329},{width:282,height:322},{width:320,height:329},{width:320,height:336},{width:320,height:427}]){
     await zoomEquivalent.setViewportSize(viewport);
     if(!await zoomEquivalent.locator('.workspace').evaluate(el=>el.classList.contains('canvas-focus')))await zoomEquivalent.locator('#mobileCanvasFocus').click();
     await zoomEquivalent.waitForFunction(()=>document.querySelector('.workspace').classList.contains('canvas-focus'));
@@ -175,18 +175,21 @@ test('mobile workspace preserves drawer focus, selection and keyboard-safe geome
       const reachable=await target.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {ok:r.top>=0&&r.bottom<=innerHeight+1&&el.contains(hit),rect:r.toJSON(),hit:hit?.id||hit?.className}});
       assert.equal(reachable.ok,true,`${id} reachable at ${viewport.width}×${viewport.height}: ${JSON.stringify(reachable)}`);
     }
+    assert.equal(await zoomEquivalent.getByRole('button',{name:'Mentés'}).isVisible(),true,`Save retains its accessible Hungarian name at ${viewport.width}×${viewport.height}`);
+    assert.equal(await zoomEquivalent.getByRole('button',{name:'Publikálás'}).isVisible(),true,`Publish retains its accessible Hungarian name at ${viewport.width}×${viewport.height}`);
     if(viewport.width<=290&&viewport.height<=480){
       const header=await zoomEquivalent.evaluate(()=>{
         const ids=['save','publish','openInspector','editorMenu'];
         const actions=ids.map(id=>{const el=document.getElementById(id),r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {id,rect:r.toJSON(),hit:el.contains(hit),textOverflow:el.scrollWidth>el.clientWidth}});
         const save=document.getElementById('save'),range=document.createRange();range.selectNodeContents(save);
         const text=range.getBoundingClientRect(),button=save.getBoundingClientRect(),after=getComputedStyle(save,'::after');
-        return {actions,saveText:{left:text.left,right:text.right,buttonLeft:button.left,buttonRight:button.right,pseudoContent:after.content,pseudoWidth:after.width,scrollWidth:save.scrollWidth,clientWidth:save.clientWidth}};
+        return {actions,saveText:{left:text.left,right:text.right,lineCount:range.getClientRects().length,buttonLeft:button.left,buttonRight:button.right,pseudoContent:after.content,pseudoWidth:after.width,scrollWidth:save.scrollWidth,clientWidth:save.clientWidth}};
       });
       assert.ok(header.actions.every(item=>item.rect.left>=-1&&item.rect.right<=viewport.width+1&&item.rect.width>=44&&item.rect.height>=44&&item.hit),`narrow short header controls are fully visible, tappable and hit-testable at ${viewport.width}×${viewport.height}: ${JSON.stringify(header)}`);
-      assert.ok(header.actions.every(item=>!item.textOverflow),`narrow short header labels fit their buttons at ${viewport.width}×${viewport.height}: ${JSON.stringify(header)}`);
       assert.ok(header.saveText.left>=header.saveText.buttonLeft-1&&header.saveText.right<=header.saveText.buttonRight+1,`Save label and icon treatment fit within the Save target at ${viewport.width}×${viewport.height}: ${JSON.stringify(header.saveText)}`);
-      if(viewport.width<=260)assert.ok(header.saveText.pseudoContent==='none'||header.saveText.pseudoContent==='normal',`the decorative Save glyph yields to its label at ${viewport.width}×${viewport.height}: ${JSON.stringify(header.saveText)}`);
+      assert.equal(header.saveText.lineCount,1,`Save keeps a readable one-line label at ${viewport.width}×${viewport.height}: ${JSON.stringify(header.saveText)}`);
+      assert.ok(header.actions.every(item=>!item.textOverflow),`narrow short action labels fit at ${viewport.width}×${viewport.height}: ${JSON.stringify(header)}`);
+      assert.ok(header.saveText.pseudoContent==='none'||header.saveText.pseudoContent==='normal',`the decorative Save glyph yields to its visible accessible label at ${viewport.width}×${viewport.height}: ${JSON.stringify(header.saveText)}`);
       t.diagnostic(`narrow header ${viewport.width}×${viewport.height}: ${JSON.stringify(header)}`);
     }
     if(viewport.width<=360&&viewport.height<=360){
