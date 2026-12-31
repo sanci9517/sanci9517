@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231210520-908bb86a",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T21:05:20.471Z",
+  "finished_at": "2026-12-31T21:06:38.516Z",
+  "wall_seconds": 78,
+  "paused_seconds": 0,
+  "measured_seconds": 78,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Exact current remote CI was rechecked and all four push workflows passed; the live Worker remains at 100%. Local candidate tests were already validated, but this worktree is still one remote docs commit behind and the dedicated D-06 release lease has not been explicitly returned, so no integration or deploy occurred.",
+  "evidence": [
+    "docs/evidence/editor-d06-ins08-http-link-help-candidate-2026-12-31.md:PASS"
+  ],
+  "checks": "plan:PASS;active-point:PASS;traceability:PASS;remote-CI:4/4;worker-rollout:100%;release:NOT_DONE",
+  "started_revision": "b5da2b7b697c270386b025ac2b47bc0cfe605351",
+  "finished_revision": "b5da2b7b697c270386b025ac2b47bc0cfe605351",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

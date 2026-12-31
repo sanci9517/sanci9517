@@ -57,7 +57,7 @@ const WEBVTT_LANGUAGE=/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const field=(key,label,type='text',extra={})=>({key,label,type,...extra});
 const authoredIconOptions=Object.freeze(Object.fromEntries(ICON_CHOICES.map(({id,label})=>[id,label])));
 const text=field('text','Szöveg','textarea',{max:20000});
-const href=field('href','Hivatkozás','url',{help:'Belső /p/oldal vagy #azonosító, illetve teljes https:// vagy mailto: cím. Üresen az elem nem navigál.'});
+const href=field('href','Hivatkozás','url',{help:'Belső /p/oldal vagy #azonosító, illetve teljes https://, http:// vagy mailto: cím. Üresen az elem nem navigál.'});
 // The local SANCI glyph library is the sole source for inline decorative
 // icons. A label stays real text; authoring cannot supply arbitrary SVG/URLs.
 const linkGlyphOptions=Object.freeze({

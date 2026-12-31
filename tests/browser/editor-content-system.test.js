@@ -25,7 +25,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     heading:{text:'Alkotói főcím',level:'1'},text:{text:'Egyedi szöveg'},button:{text:'Tovább',href:'/p/home',target:'_blank'},link:{text:'Kapcsolat',href:'mailto:creator@example.com'},
     quote:{text:'A kreativitás tanulható.',citation:'Egy alkotó'},badge:{text:'Új sorozat'},icon:{icon:'star',ariaLabel:'Kedvenc'},
     image:{src:'/fixture.svg',alt:'Tesztillusztráció',caption:'Képaláírás',fit:'contain',ratio:'1 / 1'},video:{src:'/fixture.webm',poster:'/fixture.svg',controls:true,muted:false,autoplay:false,loop:false},audio:{src:'/fixture.mp3',controls:true},
-    list:{ordered:true,items:[{text:'Első hivatkozás',href:'/p/home'},{text:'Második elem'}]},table:{caption:'Eredmények',header:true,rows:tableRows},
+    list:{ordered:true,items:[{text:'Első hivatkozás',href:'/p/home'},{text:'Második elem'}]},table:{caption:'Eredmények',header:true,sortable:true,rows:tableRows},
     tabs:{ariaLabel:'Eredeti fülek',items:[{title:'Videók',text:'Videólista'},{title:'Bemutatkozás',text:'Személyes történet'}]},accordion:{items:[{title:'Hogyan készült?',text:'A kulisszák mögött.'},{title:'Hol találom?',text:'A szerkesztőben.'}]},dropdown:{items:[{title:'További részletek',text:'Kiegészítés'},{title:'Másik rész',text:'Új információ'}]},
     gallery:{ariaLabel:'Eredeti képrács',columns:'3',items:[{src:'/fixture.svg',alt:'Első kép'},{src:'/fixture.svg',alt:'  Második kép  ',caption:'  Második képaláírás  '}]},carousel:{ariaLabel:'Alkotói galéria',items:[{src:'/fixture.svg',alt:'Első dia'},{src:'/fixture.svg',alt:'Második dia'}]},
     code:{code:'<script>alert("Nem futok le")</script>',wrap:true},tooltip:{text:'Mi ez?',description:'Részletes magyarázat'},divider:{},spacer:{},
@@ -105,6 +105,29 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   };
   await editor.goto(base+'/editor-v2/index.html');
   await live.goto(base+'/p/test');
+  const visitorTable=node(live,'table'),visitorSortButtons=visitorTable.locator('button.creator-table-sort');
+  await visitorSortButtons.first().waitFor();
+  const visitorTableRows=()=>visitorTable.locator('tbody > tr').evaluateAll(rows=>rows.map(row=>row.cells[0]?.textContent.match(/^Sor \d+/)?.[0]||''));
+  await visitorSortButtons.nth(0).press('Enter');
+  assert.equal(await visitorSortButtons.nth(0).evaluate(button=>button.closest('th')?.getAttribute('aria-sort')),'ascending',
+    'native Enter sorts the public table and exposes the ascending state on its active header');
+  await visitorSortButtons.nth(0).press('Space');
+  assert.equal(await visitorSortButtons.nth(0).evaluate(button=>button.closest('th')?.getAttribute('aria-sort')),'descending',
+    'native Space reverses the public table sort and its accessible header state');
+  assert.deepEqual((await visitorTableRows()).slice(0,3),['Sor 20','Sor 19','Sor 18'],
+    'descending sort uses numeric-aware order rather than lexicographic order');
+  await visitorSortButtons.nth(0).press('Enter');
+  assert.equal(await visitorSortButtons.nth(0).evaluate(button=>button.closest('th')?.hasAttribute('aria-sort')),false,
+    'the third activation clears aria-sort when restoring author order');
+  assert.deepEqual((await visitorTableRows()).slice(0,3),['Sor 1','Sor 2','Sor 3'],
+    'the third activation restores the authored order');
+  await visitorSortButtons.nth(0).press('Enter');
+  await visitorSortButtons.nth(1).press('Enter');
+  assert.equal(await visitorSortButtons.nth(0).evaluate(button=>button.closest('th')?.hasAttribute('aria-sort')),false,
+    'sorting another column clears the former header state');
+  assert.equal(await visitorSortButtons.nth(1).evaluate(button=>button.closest('th')?.getAttribute('aria-sort')),'ascending',
+    'only the newly active column exposes aria-sort');
+  assert.equal(posts.length,0,'visitor sorting is a local interaction and does not send an Editor Save request');
   const editorDropdown=node(editor,'dropdown').locator('.creator-accordion[data-creator-disclosure-type="dropdown"]'),visitorDropdown=node(live,'dropdown').locator('.creator-accordion[data-creator-disclosure-type="dropdown"]');
   const editorDetails=editorDropdown.locator(':scope > details').first(),visitorDetails=visitorDropdown.locator(':scope > details').first();
   const editorSummary=editorDetails.locator(':scope > summary'),visitorSummary=visitorDetails.locator(':scope > summary');
@@ -219,6 +242,23 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
       assert.equal(await rowsField.getAttribute('aria-invalid'),null,
         'correcting the table clears the invalid state');
       assert.equal(posts.length,0,'correcting the table still does not autosave');
+      const canvasTable=node(editor,'table'),canvasSortButtons=canvasTable.locator('button.creator-table-sort');
+      await canvasSortButtons.first().waitFor();
+      const canvasTableRows=()=>canvasTable.locator('tbody > tr').evaluateAll(rows=>rows.map(row=>row.cells[0]?.textContent.match(/^Sor \d+/)?.[0]||''));
+      await canvasSortButtons.nth(0).press('Enter');
+      assert.equal(await canvasSortButtons.nth(0).evaluate(button=>button.closest('th')?.getAttribute('aria-sort')),'ascending',
+        'native Enter sorts the Editor Canvas table and marks the active column');
+      await canvasSortButtons.nth(0).press('Space');
+      assert.equal(await canvasSortButtons.nth(0).evaluate(button=>button.closest('th')?.getAttribute('aria-sort')),'descending',
+        'native Space reverses the Canvas sort');
+      assert.deepEqual((await canvasTableRows()).slice(0,3),['Sor 20','Sor 19','Sor 18'],
+        'the Canvas descending sort retains numeric-aware ordering');
+      await canvasSortButtons.nth(0).press('Space');
+      assert.equal(await canvasSortButtons.nth(0).evaluate(button=>button.closest('th')?.hasAttribute('aria-sort')),false,
+        'a third Canvas activation removes the active sort state');
+      assert.deepEqual((await canvasTableRows()).slice(0,3),['Sor 1','Sor 2','Sor 3'],
+        'the Canvas sort returns to its authored order');
+      assert.equal(posts.length,0,'Editor table sorting does not change the unsaved Page Model or send a request');
       for(const [device,width] of [['mobile',390],['tablet',768],['desktop',1366]]){
         await editor.setViewportSize({width:1366,height:900});
         await editor.locator(`.canvas-device-btn[data-device="${device}"]`).click();
@@ -1433,7 +1473,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   await tableHeader.check();
   assert.equal(await node(editor,'table').locator('th[scope=col]').count(),2,
     'turning the authored header back on converts both first-row cells to column headings');
-  assert.equal(await node(editor,'table').locator('table tr').first().locator('th[scope=col]').first().textContent(),tableRows[0][0],
+  assert.equal(await node(editor,'table').locator('table tr').first().locator('th[scope=col]').first().locator('button').evaluate(button=>button.firstChild?.textContent?.trim()),tableRows[0][0],
     're-enabling the header preserves the original first cell text and order');
   assert.equal(await node(editor,'table').locator('thead tr').count(),1,'the authored column headings use a native table header group');
   assert.equal(await node(editor,'table').locator('tbody tr').count(),expectedTableRows.length-1,'the header group is distinct from its body rows');
@@ -1479,7 +1519,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     'the first row is no longer duplicated as ordinary public data');
   assert.equal(await node(live,'table').locator('table tr').nth(1).locator('td').count(),2,
     'rows after the heading keep their data-cell semantics');
-  assert.equal(await node(live,'table').locator('table tr').first().locator('th[scope=col]').first().textContent(),tableRows[0][0],
+  assert.equal(await node(live,'table').locator('table tr').first().locator('th[scope=col]').first().locator('button').evaluate(button=>button.firstChild?.textContent?.trim()),tableRows[0][0],
     'published column headings preserve first-row text and order');
   assert.equal(await node(live,'table').locator('table tr').count(),expectedTableRows.length,
     'published header semantics do not duplicate the first row as data');

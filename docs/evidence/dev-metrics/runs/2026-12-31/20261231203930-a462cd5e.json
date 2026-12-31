@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231203930-a462cd5e",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T20:39:30.461Z",
+  "finished_at": "2026-12-31T21:03:06.705Z",
+  "wall_seconds": 1416,
+  "paused_seconds": 0,
+  "measured_seconds": 1416,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INS-08 help-copy and INS-11 table-sort browser regressions pass locally; release deferred because the dedicated D-06 integrator still owns the shared lease. D-06 remains open.",
+  "evidence": [
+    "docs/evidence/editor-d06-ins08-http-link-help-candidate-2026-12-31.md:PASS"
+  ],
+  "checks": "editor-contract:11/11;public-asset-cache:58/58;editor-suite:953/953;content-browser:2/2;typecheck:PASS;canonical-plan:PASS;active-point:PASS;traceability:PASS;migration-gate:PASS;worker-dry-run:PASS;exact-remote-CI:4/4;live-worker:100%",
+  "started_revision": "b5da2b7b697c270386b025ac2b47bc0cfe605351",
+  "finished_revision": "b5da2b7b697c270386b025ac2b47bc0cfe605351",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

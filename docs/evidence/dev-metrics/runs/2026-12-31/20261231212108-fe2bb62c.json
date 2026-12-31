@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231212108-fe2bb62c",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T21:21:08.886Z",
+  "finished_at": "2026-12-31T21:24:50.123Z",
+  "wall_seconds": 221,
+  "paused_seconds": 0,
+  "measured_seconds": 221,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INS-08 link help and INS-11 table-sort regression candidate is fast-forwarded to exact 1368ad0 base, owner-reported INS-11 and INS-14 scoped Windows evidence is recorded, focused/full local checks and SELECT-only D1 preflight pass. Candidate exact-SHA CI/deployment has not run yet.",
+  "evidence": [
+    "docs/evidence/editor-d06-aszi-windows-observations-2026-12-31.md:PASS"
+  ],
+  "checks": "contract+cache:69/69;combined-targeted:71/71;editor-suite:PASS;typecheck:PASS;plan:PASS;active-point:PASS;traceability:PASS;migration-gate:PASS;wrangler-dry-run:PASS;parent-exact-CI:4/4;D1-SELECT-only:95/681/48/812/55,0-writes;candidate-release:NOT_DONE",
+  "started_revision": "1368ad0aaeb6f888cb86471e0043b2a152ae2770",
+  "finished_revision": "1368ad0aaeb6f888cb86471e0043b2a152ae2770",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

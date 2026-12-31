@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "20261231190023-c4a3daec",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T19:00:23.204Z",
+  "finished_at": "2026-12-31T19:01:29.526Z",
+  "wall_seconds": 66,
+  "paused_seconds": 0,
+  "measured_seconds": 66,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "77.44.7.D LINK06 helyi jelölt: malformed azonos oldali horgony tiltása és külön Design Check figyelmeztetés; a meglévő hiányzó cél figyelmeztetés és kódolt érvényes azonosító megmarad.",
+  "evidence": [
+    "Local only at 9f04b1a22c2626c16a69176761f373f79e761a10; inspector-richtext 48/48",
+    "design-audit browser 1/1",
+    "inspector lifecycle browser 1/1",
+    "D-content contract 10/10",
+    "cache-bust 68/68; no push/deploy."
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "9f04b1a22c2626c16a69176761f373f79e761a10",
+  "finished_revision": "9f04b1a22c2626c16a69176761f373f79e761a10",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

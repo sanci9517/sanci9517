@@ -58,6 +58,16 @@ test('D authored CTA links reject private Editor media-preview routes after URL 
   }
 });
 
+test('D link Inspector help matches the accepted URL schemes without allowing executable URLs', () => {
+  const linkHelp = CONTENT_FIELDS.button.find(field => field.key === 'href')?.help ?? '';
+  assert.match(linkHelp, /https:\/\//, 'HTTPS is documented as accepted');
+  assert.match(linkHelp, /http:\/\//, 'HTTP is documented because the validator accepts it');
+  assert.match(linkHelp, /mailto:/, 'mail links are documented as accepted');
+  assert.equal(validatedLinkHref('http://creator.example.test/qa'), 'http://creator.example.test/qa');
+  assert.throws(() => validatedLinkHref('javascript:void(0)'), /Csak biztonságos/);
+  assert.doesNotMatch(linkHelp, /javascript:/i, 'executable schemes are never presented as supported');
+});
+
 test('D published media guard fails closed beyond its encoded-path normalization bound', () => {
   let deeplyEncodedPrivateRoute = '/api/admin/media?id=asset';
   for (let layer = 0; layer < 11; layer += 1) {
