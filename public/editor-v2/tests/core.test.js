@@ -28,7 +28,7 @@ import { validatePublishDocument } from '../../../src/core/editor-validation.ts'
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import {buildHierarchyDeletionPreview,formatHierarchyDeletionPreview} from '../core/hierarchy-deletion-preview.js?v=20261220-edt011-deletion-fail-closed-v1';
 import {collectPageAnchorReferences} from '../core/page-anchor-references.js?v=20261220-edt011-anchor-deletion-v1';
-import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages,collectPublishedPageSlugUsages} from '../core/page-reference-usages.js?v=20261231-stable-route-catalog-v3';
+import {collectNavigationRouteAnchorUsages,collectPageReferenceUsages,collectPageRouteAnchorUsages,collectPageSlugUsages,collectPublishedPageSlugUsages} from '../core/page-reference-usages.js?v=20261231-stable-route-catalog-v4';
 
 test('EDT-011 header and footer route references are bounded, origin-scoped and query-redacted',()=>{
  const tree={schemaVersion:1,items:[
@@ -2483,4 +2483,9 @@ test('stable route catalog uses one exact own Editor context and complete list w
  otherVersion=3;await rejects('CONTEXT_CHANGED');otherVersion=2;activeVersion=2;await rejects('CONTEXT_CHANGED');activeVersion=1;
  let refreshes=0;refresh=async()=>{if(++refreshes===2)catalog=rows.map((r,i)=>i===1?{...r,revision:3,lifecycleToken:'new'}:r)};await rejects('CONTEXT_CHANGED');catalog=rows;assert.equal(refreshes,2);refresh=async()=>{};
  assert.equal((await run()).length,2);
+});
+
+test('route catalog feedback only displays fixed verified categories, never arbitrary error messages',async()=>{
+ const {PageRouteCatalogError,pageRouteCatalogFeedback}=await import('../core/page-reference-usages.js');
+ const value=pageRouteCatalogFeedback(new PageRouteCatalogError('PAGE_UNAVAILABLE','untrusted source page id or token'));assert.match(value,/Egy saját oldal dokumentuma nem ellenőrizhető/);assert.doesNotMatch(value,/untrusted|token/);assert.equal(pageRouteCatalogFeedback(new Error('PAGE_UNAVAILABLE: secret')),'');assert.equal(pageRouteCatalogFeedback(new PageRouteCatalogError('UNKNOWN','secret')),'');assert.match(pageRouteCatalogFeedback(new PageRouteCatalogError('CONTEXT_CHANGED','secret')),/közben megváltozott/);
 });

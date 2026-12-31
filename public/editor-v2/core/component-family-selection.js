@@ -1,5 +1,5 @@
 import {FAMILY_SLOT_LIMITS} from './component-family-slot-schema.js?v=20261231-family-slot-schema-v4';
-import {findComponentFamily,isValidComponentFamilyRegistry,componentFamilyMemberLabel} from './component-families.js?v=20261230-component-families-v5';
+import {findComponentFamily,isValidComponentFamilyRegistry,componentFamilyMemberLabel} from './component-families.js?v=20261231-component-families-v7';
 import {FAMILY_SLOT_KINDS,componentFamilySlotField,isKnownComponentFamilySlotField} from './component-family-slot-fields.js?v=20261230-typed-slots-v10';
 const activeEntry=(items,id)=>{
  const matches=items.filter(item=>item?.id===id);

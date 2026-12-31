@@ -128,7 +128,7 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   await page.waitForFunction(()=>/Részleges vizsgálat/.test(document.querySelector('.design-audit-note')?.textContent||''));
   assert.match(await dialog.locator('#designAuditStatus').textContent(),/tájékoztatás/,await dialog.locator('#designAuditStatus').textContent());
   assert.match(await dialog.locator('#designAuditResults').textContent(),/oldalkatalógus nem teljes/,'unavailable fresh route data produces an explicit incomplete finding instead of a stale or partial route result');
-  assert.match(await dialog.locator('.design-audit-note').textContent(),/Részleges vizsgálat/);
+  assert.match(await dialog.locator('.design-audit-note').textContent(),/Részleges vizsgálat/);assert.match(await dialog.locator('.design-audit-note').textContent(),/Egy saját oldal dokumentuma nem ellenőrizhető/);assert.doesNotMatch(await dialog.locator('.design-audit-note').textContent(),/private=never-display|EDITOR_PAGE_UNAVAILABLE/);
   await dialog.getByRole('button',{name:'Ugrás az elemhez: Broken target'}).click();
   await dialog.waitFor({state:'hidden'});
   await node.waitFor({state:'attached'});

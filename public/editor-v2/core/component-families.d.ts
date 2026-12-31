@@ -18,4 +18,5 @@ export const FAMILY_BLUEPRINT_MAX_BYTES:number;
 export function isValidComponentFamilyBlueprint(raw:unknown):raw is ComponentFamilyBlueprint;
 export function createComponentFamilyBlueprint(registry:ComponentFamilyRegistry,familyId:string):ComponentFamilyBlueprint;
 export function parseComponentFamilyBlueprint(text:string):ComponentFamilyBlueprint;
-export function summarizeComponentFamilyCombinations(registry:ComponentFamilyRegistry,familyId:string,items:unknown[],filters?:Record<string,string>):{total:number;occupied:number;empty:number;unavailable:number;rows:{coordinates:FamilyMember['coordinates'];label:string;state:'empty'|'occupied'|'unavailable';componentId:string|null;componentName:string|null}[]}|null;
+export function summarizeComponentFamilyCombinations(registry:ComponentFamilyRegistry,familyId:string,items:unknown[],filters?:Record<string,string>,stateFilter?:'all'|'occupied'|'empty'|'unavailable'):{total:number;occupied:number;empty:number;unavailable:number;rows:{coordinates:FamilyMember['coordinates'];label:string;state:'empty'|'occupied'|'unavailable';componentId:string|null;componentName:string|null}[]}|null;
+export function createComponentFamilyCombinationCsv(registry:ComponentFamilyRegistry,familyId:string,items:unknown[],filters?:Record<string,string>,stateFilter?:'all'|'occupied'|'empty'|'unavailable'):string;

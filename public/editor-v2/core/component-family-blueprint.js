@@ -1,6 +1,6 @@
 /** Strict portable family metadata v2. No master/slot IDs, bindings, values,
  * snapshots, resource refs or owner/site identifiers cross the file boundary. */
-import {FAMILY_BLUEPRINT_MAX_BYTES,isValidComponentFamilyBlueprint,createComponentFamilyBlueprint,editComponentFamilyRegistry,isValidComponentFamilyRegistry} from './component-families.js?v=20261230-component-families-v5';
+import {FAMILY_BLUEPRINT_MAX_BYTES,isValidComponentFamilyBlueprint,createComponentFamilyBlueprint,editComponentFamilyRegistry,isValidComponentFamilyRegistry} from './component-families.js?v=20261231-component-families-v7';
 import {FAMILY_SLOT_LIMITS,isValidComponentFamilySlots} from './component-family-slot-schema.js?v=20261231-family-slot-schema-v4';
 import {FAMILY_SLOT_KINDS} from './component-family-slot-fields.js?v=20261230-typed-slots-v10';
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&(Object.getPrototypeOf(x)===Object.prototype||Object.getPrototypeOf(x)===null);

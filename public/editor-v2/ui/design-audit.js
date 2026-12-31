@@ -1,4 +1,5 @@
-import {auditPageDesign} from '../core/design-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1&slot-overrides=v22';
+import {pageRouteCatalogFeedback} from '../core/page-reference-usages.js?v=20261231-stable-route-catalog-v4';
+import {auditPageDesign} from '../core/design-audit.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1&slot-overrides=v27';
 
 const LABELS=Object.freeze({error:'Hiba',warning:'Figyelmeztetés',info:'Tájékoztatás'});
 const DEVICES=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'});
@@ -20,7 +21,7 @@ export function createDesignAuditPanel({getPage=()=>null,getPageCatalog=null,get
   const status=el('p','Ellenőrzés még nem futott.','design-audit-status');status.id='designAuditStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');
   const list=el('ul',undefined,'design-audit-list');list.id='designAuditResults';list.setAttribute('aria-label','Oldalellenőrzési találatok');
   const note=el('p','','design-audit-note');
-  let current=null,currentPageId=null,refreshSequence=0;
+  let current=null,currentPageId=null,refreshSequence=0,catalogFeedback='';
   function renderRows(){
     list.replaceChildren();if(!current)return;
     const selected=filter.value;
@@ -50,17 +51,17 @@ export function createDesignAuditPanel({getPage=()=>null,getPageCatalog=null,get
     }
     const count=current.counts;status.textContent=`${current.checkedNodeCount} réteg ellenőrizve. ${count.error} hiba, ${count.warning} figyelmeztetés, ${count.info} tájékoztatás. ${visible.length} találat megjelenítve.`;
     const messages=[];
-    if(!current.complete)messages.push('Részleges vizsgálat.');
+    if(!current.complete){messages.push('Részleges vizsgálat.');if(catalogFeedback)messages.push(catalogFeedback);}
     if(current.truncated)messages.push('A találatlista méretkorlát miatt rövidített.');
     if(!visible.length)messages.push(current.complete&&!current.truncated?'Nincs találat a kiválasztott szűrőben.':'A megjelenített részjelentésben nincs ilyen találat.');
     note.textContent=messages.join(' ');note.hidden=!messages.length;
   }
   async function refresh(){
-    const page=getPage(),pageId=page?.id??null,request=++refreshSequence;current=null;currentPageId=pageId;list.replaceChildren();list.setAttribute('aria-busy','true');note.hidden=true;
+    const page=getPage(),pageId=page?.id??null,request=++refreshSequence;current=null;currentPageId=pageId;catalogFeedback='';list.replaceChildren();list.setAttribute('aria-busy','true');note.hidden=true;
     status.textContent=typeof getPageCatalog==='function'?'A tenant friss oldalmodelljei töltődnek az útvonal-ellenőrzéshez.':'Az oldalmodell ellenőrzése folyamatban.';
-    let pageCatalog=null;
-    if(typeof getPageCatalog==='function')try{pageCatalog=await getPageCatalog()}catch{pageCatalog=[]}
-    if(request!==refreshSequence)return null;
+    let pageCatalog=null,freshFeedback='';
+    if(typeof getPageCatalog==='function')try{pageCatalog=await getPageCatalog()}catch(error){pageCatalog=[];freshFeedback=pageRouteCatalogFeedback(error)}
+    if(request!==refreshSequence)return null;catalogFeedback=freshFeedback;
     if(getPage()?.id!==pageId){list.removeAttribute('aria-busy');status.textContent='Az aktív oldal az ellenőrzés közben megváltozott. Indítsd újra az ellenőrzést.';return null}
     try{current=auditPageDesign(getPage(),{viewportWidths:getViewportWidths(),getFormReadiness,pageCatalog});renderRows();return current}
     catch{current=null;list.replaceChildren();note.hidden=true;status.textContent='Az oldalellenőrzés nem futtatható. A piszkozat változatlan.';return null}

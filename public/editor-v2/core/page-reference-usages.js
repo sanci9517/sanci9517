@@ -299,12 +299,15 @@ export function collectPageReferenceUsages(page,targetId,pageCatalog=[],origin=n
 export class PageRouteCatalogError extends Error{
   constructor(code,message){super(message);this.name='PageRouteCatalogError';this.code=code;}
 }
-const routeCatalogError=(code)=>new PageRouteCatalogError(code,({
+const ROUTE_CATALOG_FEEDBACK=Object.freeze({
   ACTIVE_UNAVAILABLE:'Az aktív oldal nem tölthető be az útvonalvizsgálathoz.',
   CONTEXT_CHANGED:'A szerkesztett oldal, módosítás vagy fiók közben megváltozott. Ellenőrizd a kiválasztást, és próbáld újra.',
   LIST_UNAVAILABLE:'A teljes saját oldalkatalógus nem érhető el. Frissítsd az oldalakat és próbáld újra.',
   PAGE_UNAVAILABLE:'Egy saját oldal dokumentuma nem ellenőrizhető. Frissítsd az oldalakat és próbáld újra.',
-})[code]);
+});
+const routeCatalogError=code=>new PageRouteCatalogError(code,ROUTE_CATALOG_FEEDBACK[code]);
+/** Only server-authored fixed categories are displayed; arbitrary API or Error text is never exposed. */
+export function pageRouteCatalogFeedback(error){return error instanceof PageRouteCatalogError&&Object.hasOwn(ROUTE_CATALOG_FEEDBACK,error.code)?ROUTE_CATALOG_FEEDBACK[error.code]:'';}
 const routeCatalogCanonical=(doc,id)=>Boolean(doc?.type==='sanci-page-document'&&doc?.schemaVersion===1&&doc?.activePageId===id&&isRecord(doc.pages?.[id]));
 const routeCatalogRows=rows=>{
   if(!Array.isArray(rows)||!rows.length||rows.length>MAX_CATALOG_PAGES)throw routeCatalogError('LIST_UNAVAILABLE');
