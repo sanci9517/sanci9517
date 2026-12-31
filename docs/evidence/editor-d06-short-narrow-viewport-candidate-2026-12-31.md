@@ -2,7 +2,18 @@
 
 ## Scope and status
 
-This candidate is based on the current `v2/foundation` parent `edcae5e202c8be974a9bb6f5e56478dfe82aa510`, which includes the already released viewport-slider keyboard-focus fix. It addresses the remaining short, narrow viewport issues only. It does not change the Visual Editor design system, Page Model, API, authorization, migrations, public content, or acceptance classifications. No ID was promoted. `77.44.7.D`, D-06 and full Visual Editor acceptance remain **OPEN / NOT CERTIFIED**.
+This candidate's latest production parent is `388e32c8372c783342d98c2669fc00a3d6a6b740` on the sole `v2/foundation` branch. It records a focused keyboard/pointer focus regression and physical viewport recheck. It does not change the Visual Editor design system, Page Model, API, authorization, migrations, public content, or acceptance classifications. No ID was promoted. `77.44.7.D`, D-06 and full Visual Editor acceptance remain **OPEN / NOT CERTIFIED**.
+
+## Latest owner-reported production recheck (388e32c, 2026-12-31 13:48 CET)
+
+The owner reported a real Windows Chrome check on production after `388e32c` reached 100% Worker traffic, with QA-r62 state restored at the end:
+
+- Desktop 1270×868 CSS px, DPR 1; phone 390×844; a real heading remained selected during interactions.
+- Width slider: Tab focused it; after scrolling to 1510, its rect was y=530.7–578.7 and hit-test succeeded. Right/Right/Shift+Right/Shift+Left/Left/Left changed width 390→400→410→510→410→400→390. Focus and heading selection remained; hit-test succeeded after each operation. Scroll was adjusted to keep the control visible (1264, 1277, 1411, 1277, 1264, 1251); final rect y=790–838.2.
+- Height slider: Tab focused it; after scrolling to 3007, rect y=758–780. Down/Down/Shift+Down/Shift+Up/Up/Up changed height 844→854→864→964→864→854→844. Final scroll was 2949 and rect y=816.19–838.19 (0.1875px subpixel delta); hit-test succeeded.
+- Pointer center-click on both sliders followed by arrow-key cycles retained heading selection and slider focus. Reload ended at QA-r62 Mentve38, 0 errors, 390×844, scroll 0, no selection, and no save/publish action.
+
+This is owner-provided physical evidence; it does not claim independent testing from this workspace or complete manual acceptance. It is not a D-06 or full Editor sign-off.
 
 ## Owner-reported physical Windows Chrome observations
 
@@ -13,7 +24,16 @@ The owner reported real Windows Chrome at 200% zoom / DPR 2:
 - **320×336:** Canvas height 107px; sampled header controls fully visible; Save label was one line.
 - **278×336:** root width 278px, Canvas y=194–226 (32px), Inspector target x=226–270 fully visible; Save stayed within its control but wrapped to two lines.
 
-These are owner-provided physical observations, not a physical retest of this candidate.
+### Candidate physical recheck (owner report)
+
+The owner then rechecked runtime source `25677b7c06c6f59b2c5544513d21a902e15596e8` in Windows Chrome at 200% zoom / DPR 2. This was the runtime commit later deployed as Worker version `4ba65817-f9b3-46f5-9db3-a41b5bcda9c6` at 100%:
+
+- **250×427 CSS px:** root width 250px, Canvas 117px. Save button 54×44px at x=17.8–71.8, y=52–96. “Mentés” is one line inside the button (text bounds x=22.83–66.77, y=66.7–81.2); Publish is also one line. Both retain their full accessible names. Sampled main hitboxes are at least 44px and inside the viewport.
+- **278×336:** Canvas 107px at y=113–220, versus the previous 32px. Sampled header and bottom controls remain in view, and Save is one line.
+- **278×322:** Canvas 93px at y=113–206; sampled header and bottom controls remain in view, and Save is one line.
+- **278×343:** Canvas 114px. On 278×336, actual Heading click selected the element and Inspector opened with the exact existing long text, then closed successfully.
+
+The owner restored the prior desktop, phone, and QA-r62 state after the checks; no save, publish, or new page was made. These two previously observed defects now pass physical recheck on the candidate. This is focused owner evidence, not full row acceptance: D-06 and full Visual Editor acceptance remain OPEN / NOT CERTIFIED.
 
 ## Candidate implementation and local regression
 
@@ -25,7 +45,7 @@ The already-released keyboard viewport slider regression was also rerun against 
 
 Repository gates passed: `python3 scripts/build-feature-traceability.py --check` (396 mappings), `python3 scripts/check-canonical-plan.py`, `python3 scripts/audit-active-plan-point.py` (cursor `77.44 / WEB-011 → 77.44.7.D`; 180 PARTIAL_SOURCE, 216 UNVERIFIED), and `npm run test:web013:migration-gate`. `npx wrangler deploy --dry-run` exited 0 and read 776 public assets (5,173.63 KiB; 1,087.34 KiB gzip). The pre-release Cloudflare build list was empty. Production D1 received SELECT-only preflight queries; all returned `changed_db=false` and `rows_written=0`. There were no D1 writes or R2 deletions.
 
-The runtime commit, exact-SHA hosted CI and candidate Worker release are pending. The prior production Worker #5254 (`024808b1-0464-4a62-b575-ac6a0e697e74`) remains at 100% as the currently deployed version. Production health and post-release public asset hashes are not yet claimed.
+Runtime commit `25677b7c06c6f59b2c5544513d21a902e15596e8` was pushed normally to `v2/foundation`. Its candidate Worker was released as version `4ba65817-f9b3-46f5-9db3-a41b5bcda9c6` (#5255) at 100%; production `/api/health` returned HTTP 200. Exact changed public CSS bytes matched SHA-256 `5dc9dcd16bb747c3e07a137f74d5988a09439219225c0d9335fc53f4fd90c29d` both locally and in production. The source-smoke workflow on the exact runtime SHA passed health and exact public source byte checks. Exact Editor Core on current docs SHA `c0df66357da6a37685cf7891de7be4a29374bc3c` passed 19/19 jobs; F0, active-point audit, and canonical-plan hosted checks also passed. Twitch Integration Check on that SHA is still running its real-community staged Worker/D1 integration and schema verification steps; its final result is pending. The runtime SHA's first canonical-plan workflow failed only because the plan was over the 65,536-byte cap; the compacting docs-only follow-up brought the plan to 60,094 bytes and current canonical-plan workflow passed. No feature-acceptance ID was promoted.
 
 ```text
 python3 scripts/run-with-linux-subreaper.py --test-files node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/editor-mobile-workspace-focus.test.js
@@ -46,4 +66,4 @@ The test also keeps the 285×427 and neighboring short/desktop-width cases as re
 
 ## Release and remaining gate
 
-No commit, exact-SHA GitHub CI, push or candidate Worker deployment is claimed yet. Production D1 was queried read-only for migration readiness. The 396-ID acceptance register and plan cursor are unchanged. Cost: **0 Ft**.
+The Twitch Integration Check's final result is still pending. Production D1 was queried read-only for migration readiness; there were no production D1 writes or R2 deletions. The 396-ID acceptance register and plan cursor are unchanged. Cost: **0 Ft**.
