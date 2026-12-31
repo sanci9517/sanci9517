@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261231105130-e583caff",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-31T10:51:30.383Z",
+  "finished_at": "2026-12-31T11:12:38.171Z",
+  "wall_seconds": 1268,
+  "paused_seconds": 0,
+  "measured_seconds": 1268,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "D-06 narrow viewport and stale page-load race fixes shipped on v2/foundation; six exact-SHA workflows passed, Worker #5253 at 100%, health and public asset hashes verified.",
+  "evidence": [
+    "tests/browser/editor-mobile-workspace-focus.test.js:1/1",
+    "tests/browser/editor-selection-draft-guard.test.js:10/10",
+    "docs/evidence/2026-12-31-d06-exact-ci-recovery.md"
+  ],
+  "checks": "Exact SHA 5e0be707: Plan/F0/Editor Core/Twitch/Worker source smoke/Plan audit PASS; D1 SELECT-only read-only; dry-run PASS; 0 production writes",
+  "started_revision": "5e0be707275741d608452e683246de0afa757f2d",
+  "finished_revision": "5e0be707275741d608452e683246de0afa757f2d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -34,3 +34,12 @@ The separate working-tree CSS and page-load-race candidates passed their targete
 The canonical `77.44 / WEB-011 → 77.44.7.D` acceptance remains OPEN / NOT CERTIFIED. This test-harness correction and its green exact-SHA CI do not close D-06 or certify full Visual Editor acceptance.
 
 Production D1/R2 was not changed. No manual result beyond the owner-provided D-06 evidence is claimed here; full D-06 acceptance remains open.
+
+
+### 2026-12-31 — D-06 narrow viewport and stale page-selector release
+
+Commit `5e0be707275741d608452e683246de0afa757f2d` was pushed as a normal fast-forward onto `v2/foundation` with parent `dd65ba2742f47e75eece3b766fe5c1f50498f212`. Automatic Cloudflare deployment `546257d3-cf85-44d7-97ef-fa1a20dd9764` moved Worker version `8ba5f094-7719-4989-81a8-c4ba90ed67f1` (#5253) to 100% traffic. GitHub Production Worker source smoke `52950890546` completed successfully against exact source SHA `5e0be707275741d608452e683246de0afa757f2d`: live `/api/health` returned HTTP 200 and all exact public source SHA-256 checks matched, including `public/editor-v2/app.js` `b68a9e29c273fdeca19453ec376b0ee2cda6188037c6be74c544417479999704` and `public/editor-v2/editor-refresh.css` `3157eba70f192b451b37704a0fc2301c0832ab8bec335654a057bc54b5b9673d`.
+
+The exact-SHA Canonical Plan run `52950890521`, F0 baseline run `52950890500`, and Canonical Plan Active Point Audit run `52950890589` passed. Editor Core run `52950890517` is **PASS** across its layout shards and required jobs. Twitch Integration run `52950890555` completed successfully, including focused Chromium, isolated Worker/D1 integration, and production-readiness/schema contract steps.
+
+Before release, SELECT-only D1 preflight read migration ledger 95 (latest `0143_editor_component_authored_breakpoint_history.sql`), pages 48, media 55, and editor revisions 812; `rows_written=0`, `changed_db=false`. Repository migration safety gate and `wrangler deploy --dry-run` passed; no production D1/R2 mutation occurred. Cloudflare build-minute limit was not reached. D-06 and full Visual Editor acceptance remain OPEN / NOT CERTIFIED; no acceptance ID was promoted.
