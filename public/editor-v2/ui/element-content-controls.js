@@ -1,4 +1,4 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,normalizeElementContent,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261222-res013-font-registry-v2';
 import {getProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
@@ -408,6 +408,9 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
   root.append(publicationNote,jump);
   let refreshTableTools=null;
   const write=(patch,options={})=>{
+    // Validate the candidate through the same cross-field contract as the
+    // command layer so rejected choices can explain the real prerequisite.
+    normalizeElementContent({...node,props:{...working,...patch}},patch);
     const result=apply(patch,options);
     if(result===false)throw new Error('A módosítás nem alkalmazható.');
     Object.assign(working,structuredClone(patch));refreshPublicationNote();updateJump();
@@ -506,7 +509,22 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
         committed=next;
         if(rangeOutput){rangeOutput.value=String(next);rangeOutput.textContent=`${next}${rangeUnit}`}
         return true;
-      }catch(error){dirty=true;input.setAttribute('aria-invalid','true');fail.textContent=error.message;return false}
+      }catch(error){
+        fail.textContent=error.message;
+        if(['boolean','select','range'].includes(definition.type)){
+          // A rejected discrete choice must not remain displayed as though it
+          // were authored. Restore the last accepted value, but keep the
+          // inline status message so the user knows why the choice was refused.
+          dirty=false;
+          if(definition.type==='boolean')input.checked=committed===true;
+          else input.value=inspectorText(committed);
+          input.removeAttribute('aria-invalid');
+          if(rangeOutput){rangeOutput.value=String(committed);rangeOutput.textContent=`${committed}${rangeUnit}`}
+        }else{
+          dirty=true;input.setAttribute('aria-invalid','true');
+        }
+        return false;
+      }
     };
     const flush=()=>!composing&&(!dirty||update());
     if(canCompose){
