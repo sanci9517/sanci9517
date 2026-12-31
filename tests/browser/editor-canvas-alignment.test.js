@@ -147,11 +147,17 @@ test('EDT-010 grid, smart guides, snapping, resize, preferences, undo/save and v
   await editor.locator('#save').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve — a nyilvános oldal változatlan');
   assert.equal(writes.length,1);assert.equal(writes[0].publish,false,'geometry can only be persisted through explicit Save, never an implicit Publish');
-  assert.equal(draft.pages[pageId].nodes[moving.id].responsive.desktop.x,'220px');
+  const savedGeometry=draft.pages[pageId].nodes[moving.id].responsive.desktop;
+  assert.equal(savedGeometry.x,'220px','the pointer-moved position reaches the saved draft');
+  assert.equal(savedGeometry.width,'104px','the pointer-resized width reaches the same saved draft');
   await editor.reload();await editor.locator(`.node[data-node-id="${moving.id}"]`).waitFor();
-  assert.equal(await editor.locator(`.node[data-node-id="${moving.id}"]`).evaluate(el=>el.style.left),'220px','the saved geometry reloads from the draft');
+  assert.deepEqual(await editor.locator(`.node[data-node-id="${moving.id}"]`).evaluate(el=>({left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height})),
+    {left:savedGeometry.x,top:savedGeometry.y,width:savedGeometry.width,height:savedGeometry.height},
+    'the complete pointer-moved and pointer-resized geometry reloads from the saved draft');
   const publicAfterSave=await editor.evaluate(()=>fetch('/api/public/pages').then(response=>response.json()));
-  assert.equal(publicAfterSave.data.content.nodes[moving.id].responsive.desktop.x,'13px','saving geometry does not mutate the published page');
+  const publicGeometry=publicAfterSave.data.content.nodes[moving.id].responsive.desktop;
+  assert.deepEqual({x:publicGeometry.x,y:publicGeometry.y,width:publicGeometry.width,height:publicGeometry.height},
+    {x:'13px',y:'17px',width:'100px',height:'80px'},'Save/reload preserves the old public geometry until separate Publish');
   assert.equal(writes.length,1,'reload is read-only');
   await editor.setViewportSize({width:390,height:844});
   await editor.locator('#canvasAlignmentMenu').click();

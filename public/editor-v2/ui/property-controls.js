@@ -91,6 +91,11 @@ export function renderPropertyInput(property, label, current, onChange, {
     error.textContent=message;
     for(const control of validationControls)control.setAttribute('aria-invalid','true');
   };
+  const reportBadNumber=control=>{
+    if(!control?.validity?.badInput)return false;
+    reportFailure('Adj meg egy érvényes számot.');
+    return true;
+  };
   if(availableTokens.length){
     const picker=associateValidation(document.createElement('select'));picker.className='property-token-picker';picker.setAttribute('aria-label',label+' közös stílusa');
     for(const [value,text] of [['','Egyedi érték'],...availableTokens.map(id=>[id,TOKEN_SPECS[id].label])]){const option=document.createElement('option');option.value=value;option.textContent=text;picker.append(option)}
@@ -400,6 +405,7 @@ export function renderPropertyInput(property, label, current, onChange, {
       number.disabled=isAuto||unsupported;unit.disabled=unsupported;
       sideControls.push({number,unit});
       const commit=()=>{
+        if(reportBadNumber(number))return;
         if(unit.value==='auto'&&isMargin){values[i]='auto';number.disabled=true;number.value='';}
         else {
           number.disabled=false;
@@ -487,6 +493,7 @@ export function renderPropertyInput(property, label, current, onChange, {
     };
     number.onchange=()=>{
       if(keywords.includes(unit.value))return;
+      if(reportBadNumber(number))return;
       if(!number.value){reportFailure('A méret nem lehet üres; az örökléshez használd a visszaállítást.');return;}
       if(!unit.value){reportFailure('Válassz mértékegységet.');return;}
       save(number.value+unit.value);
@@ -570,7 +577,10 @@ export function renderPropertyInput(property, label, current, onChange, {
         // signed z-index range even though its valid values are whole numbers.
         input.inputMode='decimal';
       }
-      input.onchange = () => save(input.value);
+      input.onchange = () => {
+        if(type==='number'&&reportBadNumber(input))return;
+        save(input.value);
+      };
       input.onkeydown = event => {
         if(event.key === 'Enter') {event.preventDefault();input.blur();return}
         if(type!=='number'||!['ArrowUp','ArrowDown'].includes(event.key))return;

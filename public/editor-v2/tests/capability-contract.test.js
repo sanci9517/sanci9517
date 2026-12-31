@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {NODE_TYPES} from '../core/schema.js?v=20261222-res013-font-registry-v2&accordion-children=v1';
+import {NODE_TYPES,createDocument} from '../core/schema.js?v=20261222-res013-font-registry-v2&accordion-children=v1';
 import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261222-res013-font-registry-v2';
 import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261222-res013-font-registry-v2';
 import {STYLE_MAP} from '../core/canvas-engine.js?v=20261222-res013-font-registry-v2';
 import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261216-safe-svg-v1';
+import {createEditorState,activePage} from '../core/state.js';
+import {execute} from '../core/commands.js';
 
 test('every declared type exposes its actual registry fields without certifying readiness',()=>{
  const covered=new Set();
@@ -90,6 +92,28 @@ test('Inspector value contracts match required, trimming, and literal content-te
  for(const val of ['999999px','513px','33rem','33em','101vw'])assert.throws(()=>normalizeInspectorValue(getProperty('typography.fontSize'),val),/tartományon kívül/);
  for(const val of ['512px','32rem','32em','100vw'])assert.equal(normalizeInspectorValue(getProperty('typography.fontSize'),val),val);
  assert.equal(normalizeInspectorValue(getProperty('advanced.nodeName'),' hello '),'hello');
+});
+test('INS-18 numeric field boundaries and unknown properties reject without changing the last valid document value',()=>{
+ const numeric=listProperties().filter(property=>property.type==='number');
+ assert.ok(numeric.length>0,'the registry has numeric Inspector fields to validate');
+ for(const property of numeric){
+  const {min,max,integer}=getInspectorValueContract(property);
+  assert.ok(Number.isFinite(min)&&Number.isFinite(max)&&min<=max,`${property.id} publishes finite ordered bounds`);
+  for(const boundary of [min,max])assert.equal(normalizeInspectorValue(property,String(boundary)),String(boundary),`${property.id} accepts its ${boundary===min?'minimum':'maximum'}`);
+  const outside=integer?1:0.1;
+  assert.throws(()=>normalizeInspectorValue(property,String(min-outside)),undefined,`${property.id} rejects below minimum`);
+  assert.throws(()=>normalizeInspectorValue(property,String(max+outside)),undefined,`${property.id} rejects above maximum`);
+  assert.throws(()=>normalizeInspectorValue(property,''),/üres/,`${property.id} explains that empty is not a value`);
+ }
+ assert.throws(()=>normalizeInspectorValue(null,'unknown'),/vezérlőt/, 'an unknown property fails closed with a readable message');
+
+ const state=createEditorState(createDocument());
+ execute(state,{type:'element.add',payload:{type:'text'}});
+ const nodeId=state.selection.primaryId;
+ execute(state,{type:'responsive.set',payload:{nodeId,device:'desktop',patch:{opacity:'0.75'}}});
+ const before=structuredClone(activePage(state).nodes[nodeId]);
+ assert.throws(()=>execute(state,{type:'responsive.set',payload:{nodeId,device:'desktop',patch:{opacity:'2'}}}),/tartományon kívül/);
+ assert.deepEqual(activePage(state).nodes[nodeId],before,'a rejected out-of-range edit preserves the last accepted field and document');
 });
 test('unknown types are explicitly unavailable while known incomplete types stay planned',()=>{
  for(const type of [null,undefined,{},'constructor','toString','__proto__','unknown']){

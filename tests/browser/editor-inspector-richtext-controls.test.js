@@ -118,6 +118,9 @@ test('typed Inspector controls and link selection work with real browser DOM at 
       const scaleInvalidState={ariaInvalid:scaleRecoveryInput.getAttribute('aria-invalid'),describedBy:scaleRecoveryInput.getAttribute('aria-describedby'),errorId:scaleRecovery.querySelector('.property-validation').id,nativeValid:scaleRecoveryInput.validity.valid};
       scaleRecoveryInput.value='4';scaleRecoveryInput.dispatchEvent(new Event('change',{bubbles:true}));
       const scaleRecoveryState={ariaInvalid:scaleRecoveryInput.getAttribute('aria-invalid'),error:scaleRecovery.querySelector('.property-validation').textContent,nativeValid:scaleRecoveryInput.validity.valid,edits:scaleRecoveryEdits};
+      window.__ins18BadInputEdits=[];
+      const nativeBadInputControl=renderPropertyInput(getProperty('typography.fontSize'),'Betűméret','32px',value=>{window.__ins18BadInputEdits.push(value);return true;});
+      nativeBadInputControl.dataset.ins18NativeBadInput='true';host.append(nativeBadInputControl);
       const assetControl=renderPropertyInput(getProperty('background.image'),'Háttérkép','',()=>{throw new Error('A parancs elutasítva.');});host.append(assetControl);
       const assetOpen=assetControl.querySelector('.editor-media-picker > button');
       const assetSearch=assetControl.querySelector('input[type="search"]');
@@ -338,6 +341,20 @@ test('typed Inspector controls and link selection work with real browser DOM at 
         hasHorizontalOverflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,inspectorBookmarkKeepsDirection,fieldMatrix,invalidMatrix,numericStep,scaleNumericStep,scaleInvalidState,scaleRecoveryState,
         assetTouchTargets:{openButton:assetOpenButtonHeight,search:assetSearchHeight},responsiveResetHeight};
     });
+    const nativeBadInput=page.locator('[data-ins18-native-bad-input="true"] input[type="number"]');
+    await nativeBadInput.focus();await page.keyboard.press('Control+A');await page.keyboard.press('e');
+    const badInputBeforeCommit=await nativeBadInput.evaluate(input=>({badInput:input.validity.badInput,value:input.value}));
+    await nativeBadInput.press('Tab');
+    const badInputState=await nativeBadInput.evaluate(input=>({badInput:input.validity.badInput,ariaInvalid:input.getAttribute('aria-invalid'),describedBy:input.getAttribute('aria-describedby'),errorId:input.closest('.typed-inspector-field').querySelector('.property-validation').id,error:input.closest('.typed-inspector-field').querySelector('.property-validation').textContent}));
+    const badInputEdits=await page.evaluate(()=>window.__ins18BadInputEdits);
+    assert.equal(badInputBeforeCommit.badInput,true,'native keyboard input can create a badInput state while the numeric value string is empty');
+    assert.equal(badInputState.error,'Adj meg egy érvényes számot.','the Inspector explains malformed numeric input instead of mislabeling it as empty');
+    assert.equal(badInputState.ariaInvalid,'true');assert.ok(badInputState.describedBy?.split(/\s+/).includes(badInputState.errorId));
+    assert.deepEqual(badInputEdits,[],'badInput never reaches the Page Model callback');
+    await nativeBadInput.fill('24');await nativeBadInput.press('Tab');
+    assert.equal(await nativeBadInput.getAttribute('aria-invalid'),'false','a corrected number clears invalid state');
+    assert.equal(await nativeBadInput.evaluate(input=>input.closest('.typed-inspector-field').querySelector('.property-validation').textContent),'');
+    assert.deepEqual(await page.evaluate(()=>window.__ins18BadInputEdits),['24px'],'the correction commits only the valid typed value');
     assert.deepEqual(data.edits,['#abcdef','8px 12px 8px 8px']);
     assert.equal(data.inspectorBookmarkKeepsDirection,true);
     assert.deepEqual(data.boxControls.initialMargin,{numbers:['-4','8','2',''],units:['px','%','rem','auto']});
