@@ -50,8 +50,11 @@ test('D authored CTA links reject private Editor media-preview routes after URL 
     /Privát szerkesztői média-előnézeti URL/,
     href
   );
-  for (const href of ['/p/home', '/portfolio/item?tab=work', '#bemutatkozas', 'https://artist.example.com/story', 'mailto:creator@example.com']) {
+  for (const href of ['/p/home', '/portfolio/item?tab=work', '#bemutatkozas', '#legacy%2Dtarget', '/p/home#part%2Done', 'https://artist.example.com/story#external-fragment', 'mailto:creator@example.com']) {
     assert.equal(validatedLinkHref(href), href, `ordinary authored navigation remains valid: ${href}`);
+  }
+  for (const href of ['#', '#rossz horgony', '#bad%2Fanchor', '#bad%ZZ', '#'+('a'.repeat(81)), '/p/home#rossz horgony']) {
+    assert.throws(() => validatedLinkHref(href), /horgonyazonosító/, `malformed authored fragments are rejected: ${href}`);
   }
 });
 

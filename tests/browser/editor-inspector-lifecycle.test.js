@@ -581,6 +581,11 @@ test('real Inspector layout survives selection, undo, save/reload and separate p
   assert.equal(posts.length,postsBeforeInvalidHref,'Publish is blocked while the content href is invalid');
   assert.equal(published.pages[pageId].nodes[buttonId].props.href,publishedHrefBeforeInvalid,'blocked Publish leaves the public snapshot unchanged');
   assert.equal(await hrefInput.getAttribute('aria-invalid'),'true','the invalid href remains associated with its error after both blocked actions');
+  await hrefInput.fill('#rossz horgony');
+  assert.equal(await hrefInput.getAttribute('aria-invalid'),'true','malformed same-page anchor IDs stay invalid in the Inspector');
+  assert.match(await hrefValidation.textContent(),/horgonyazonosító/,'the Inspector explains the allowed anchor-ID grammar');
+  await hrefInput.fill('#legacy%2Dtarget');
+  assert.equal(await hrefInput.getAttribute('aria-invalid'),null,'a percent-encoded canonical anchor ID remains valid');
   await hrefInput.fill('#default-cta');
   assert.equal(await hrefInput.getAttribute('aria-invalid'),null,'correcting the link clears its invalid state');
   const originalHref=await publicButtonHref();

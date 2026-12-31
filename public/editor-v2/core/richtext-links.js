@@ -36,6 +36,17 @@ function isPrivateEditorMediaRoute(href) {
   }
 }
 
+function validateInternalFragment(href) {
+  const hash=href.indexOf('#');
+  if(hash<0)return;
+  let anchorId;
+  try { anchorId = decodeURIComponent(href.slice(hash + 1)); }
+  catch { throw new Error('Az oldalbeli horgonyazonosító hibás.'); }
+  if (!/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(anchorId)) {
+    throw new Error('Az oldalbeli horgonyazonosító betűvel kezdődjön; betű, szám, - és _ használható.');
+  }
+}
+
 export function validatedLinkHref(value, { allowEditorMediaPreview = false } = {}) {
   const href = String(value ?? '').trim();
   if (!href || href.length > 2048 || /[\u0000-\u001f\u007f\\]/.test(href)) {
@@ -45,9 +56,10 @@ export function validatedLinkHref(value, { allowEditorMediaPreview = false } = {
     if (!allowEditorMediaPreview && isPrivateEditorMediaRoute(href)) {
       throw new Error('Privát szerkesztői média-előnézeti URL nem használható publikálható hivatkozásként.');
     }
+    validateInternalFragment(href);
     return href;
   }
-  if (href.startsWith('#') && href.length > 1) return href;
+  if (href.startsWith('#')) { validateInternalFragment(href); return href; }
   try {
     const url = new URL(href);
     if (url.username || url.password || !['https:', 'http:', 'mailto:'].includes(url.protocol)) {

@@ -362,7 +362,13 @@ test('unsafe schemes and invalid/empty selections are rejected without changing 
   for (const href of ['javascript:alert(1)','data:text/html,foo','//phishing.test','https://u:p@example.org','https://bad\\path','']) {
     assert.throws(()=>validatedLinkHref(href),{name:'Error'});
   }
+  for (const href of ['#','#rossz horgony','#bad%2Fanchor','#bad%ZZ','#'+('a'.repeat(81)),'/p/cel#rossz horgony']) {
+    assert.throws(()=>validatedLinkHref(href),/horgonyazonosító/,`malformed same-page anchor is rejected: ${href}`);
+  }
   assert.equal(validatedLinkHref('/p/about'),'/p/about');
+  assert.equal(validatedLinkHref('#bemutatkozas'),'#bemutatkozas');
+  assert.equal(validatedLinkHref('#legacy%2Dtarget'),'#legacy%2Dtarget','percent-encoded canonical anchor IDs remain supported');
+  assert.equal(validatedLinkHref('/p/cel#legacy%2Dtarget'),'/p/cel#legacy%2Dtarget');
   assert.equal(validatedLinkHref('mailto:hello@example.org'),'mailto:hello@example.org');
   assert.throws(()=>updateRichTextInlineLink(documentModel,{blockIndex:0,from:5,to:5},'/p/home'));
   assert.throws(()=>updateRichTextInlineLink(documentModel,{blockIndex:0,from:0,to:500},'/p/home'));

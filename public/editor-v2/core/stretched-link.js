@@ -4,7 +4,7 @@ import {isCompiledAuthoredBreakpointRegistry} from './authored-breakpoint-regist
  * (sanci-native-polish.css), not delegated clicks or nested anchors. The Page Model verifies the static
  * subtree before attributes are emitted; Canvas never emits these attributes.
  */
-import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
+import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L&anchor-fragment=v1';
 import {resolveNodeStyle,needsRelativeOffsetPosition,safeCssText} from './canvas-engine.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&aggregate-view=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {hasStateStyles} from './state-styles.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&authored-breakpoints=v1';
 import {isVisibleOnDevice,VISIBILITY_DEVICES} from './visibility.js?v=20261205-runtime-parity-v1&authored-breakpoints=v1';

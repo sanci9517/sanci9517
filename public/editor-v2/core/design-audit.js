@@ -8,7 +8,7 @@ import {resolveNodeStyle} from './canvas-engine.js?v=20261222-res013-font-regist
 import {VIEWPORT_WIDTHS,normalizeViewportWidths} from './viewport-width.js?v=20261203-editor-save-workspace-v1';
 import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261224-d06-icon-media-v1&native-states=v1&live-state=v1&checked-choice=v1&yts=L&rive=v1&authored-breakpoints=v1&dropdown-escape=v1';
 import {legacyImageSource,legacyImagePresentation,legacyPlayableSource} from './legacy-media-source.js?v=20261222-res013-font-registry-v2&image-ratio=v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L';
+import {validatedLinkHref} from './richtext-links.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&avid-layout=v1&yts=L&anchor-fragment=v1';
 import {normalizePageInteractions} from './page-interactions.js?v=20261222-res013-font-registry-v2';
 import {hasPublicNodeCapability} from './capability-matrix.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&youtube-feed=v2&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v3';
 import {normalizeCardContent} from './card-content.js?v=20261222-res013-font-registry-v2';
@@ -47,20 +47,27 @@ function validFragment(value){
     return /^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(id)?id:'';
   }catch{return ''}
 }
+function isMalformedSamePageFragment(value){
+  if(typeof value!=='string')return false;
+  const hash=value.indexOf('#'),route=hash<0?'':value.slice(0,hash);
+  if(hash<0||route&&(!route.startsWith('/')||route.startsWith('//')))return false;
+  try{return !/^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(decodeURIComponent(value.slice(hash+1)))}catch{return true}
+}
 function excludedAnchor(id){return SHELL_ANCHORS.has(id)||id.toLowerCase()==='top'||id.startsWith('creator-')||id.startsWith('visual-')}
 function validHref(value){if(typeof value!=='string'||!value.trim())return '';try{return validatedLinkHref(value)}catch{return ''}}
 
 // Read structured inlines without recursive generic property scans; never
 // follow arbitrary URLs, provider metadata, embed data, or model extensions.
 function richParts(source,budget){
-  const headings=[],fragments=[];let emptyHeading=false;
+  const headings=[],fragments=[],invalidFragments=[];let emptyHeading=false;
   const spend=()=>{if(budget.remaining<=0){budget.incomplete=true;return false}budget.remaining--;return true};
   const inlines=children=>{
     if(!Array.isArray(children))return;
     for(const run of children){
       if(!spend())return;
       if(run?.type==='text'&&typeof run.text==='string'){
-        const fragment=validFragment(run.link?.href);if(fragment)fragments.push(fragment);
+        const href=run.link?.href,fragment=validFragment(href);
+        if(fragment)fragments.push(fragment);else if(isMalformedSamePageFragment(href))invalidFragments.push(true);
       }
     }
   };
@@ -83,18 +90,18 @@ function richParts(source,budget){
     }
     if(budget.incomplete)break;
   }
-  return {headings,fragments,emptyHeading};
+  return {headings,fragments,invalidFragments,emptyHeading};
 }
 const WIDGET_HEADING_TYPES=new Set(['support','community','gamecard','gamelist','sponsor','business','about']);
 function inspectContent(node,budget){
-  const authored=isAuthoredContent(node),p=authored?contentProperties(node):node.props??{},headings=[],links=[];let emptyHeading=false;
-  const addLink=value=>{const id=validFragment(value);if(id)links.push(id)};
+  const authored=isAuthoredContent(node),p=authored?contentProperties(node):node.props??{},headings=[],links=[],invalidFragments=[];let emptyHeading=false;
+  const addLink=value=>{const id=validFragment(value);if(id)links.push(id);else if(isMalformedSamePageFragment(value))invalidFragments.push(true)};
   if(node.type==='heading'){
     const numeric=authored?Number(contentTag(node).slice(1)):p.level;
     headings.push(Number.isInteger(numeric)&&numeric>=1&&numeric<=6?numeric:2);
     emptyHeading=!visibleText(authored?p.text??p.content??node.name:p.text??node.name)&&!contentAttributes(node)['aria-label'];
   }else if(node.type==='richtext'){
-    const rich=richParts(p.richText,budget);headings.push(...rich.headings);links.push(...rich.fragments);emptyHeading=rich.emptyHeading;
+    const rich=richParts(p.richText,budget);headings.push(...rich.headings);links.push(...rich.fragments);invalidFragments.push(...rich.invalidFragments);emptyHeading=rich.emptyHeading;
   }else if(node.type==='card'&&!authored&&node.metadata?.cardContentVersion===1){
     try{const card=normalizeCardContent(p.cardContent);headings.push(3);addLink(card.actionHref)}catch{/* Invalid card renders recovery placeholder. */}
   }else if(authored&&WIDGET_HEADING_TYPES.has(node.type)){
@@ -119,7 +126,7 @@ function inspectContent(node,budget){
     }
   }else if(authored&&node.type==='sanci-button'&&visibleText(p.text))addLink(p.href);
   else if(authored&&node.type==='modal'&&visibleText(p.linkText))addLink(p.href);
-  return {headings,fragments:[...new Set(links)],emptyHeading};
+  return {headings,fragments:[...new Set(links)],invalidFragments,emptyHeading};
 }
 
 /**
@@ -244,6 +251,7 @@ export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormRead
       }
       const content=inspectContent(node,budget);let missing=0,invisible=0,missingCount=0;
       if(content.emptyHeading&&guidance?.fieldKey!=='text')add('empty-heading','warning',node,mask,'Egy címsor felirat vagy akadálymentes név nélkül szerepel a követett tartalomban.','text');
+      if(content.invalidFragments.length)add('invalid-anchor-link','warning',node,mask,'A hivatkozásban hibás az oldalbeli horgonyazonosító. Használj betűvel kezdődő azonosítót, amely csak betűt, számot, - vagy _ jelet tartalmaz.','href');
       for(const fragment of content.fragments){
         const targets=anchors.get(fragment);
         if(!targets){if(!excludedAnchor(fragment)){missing|=mask;missingCount++}continue}

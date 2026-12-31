@@ -15,6 +15,7 @@ test('real Chromium design-check panel announces counts, filters, keyboard jumps
   };
   const image=add('image',{src:'https://example.test/a.png'},{metadata:{contentVersion:1},name:'Kép <img src=x onerror=alert(1)>'});
   const link=add('link',{text:'Target',href:'#missing'},{metadata:{contentVersion:1},name:'Hivatkozás'});
+  const malformedLink=add('link',{text:'Hibás cél',href:'#rossz horgony'},{metadata:{contentVersion:1},name:'Hibás horgony'});
   add('heading',{text:'H1',level:'1'},{metadata:{contentVersion:1}});
   add('text',{text:'Hidden'},{visibility:{desktop:true,tablet:true,mobile:false}});
   const unexpectedRequests=[];
@@ -44,21 +45,24 @@ test('real Chromium design-check panel announces counts, filters, keyboard jumps
     document.querySelector('#host').append(window.panel.element);window.panel.refresh();
   },model);
   const status=page.getByRole('status');
-  assert.match(await status.textContent(),/4 réteg ellenőrizve\. 1 hiba, 1 figyelmeztetés, 1 tájékoztatás/);
+  assert.match(await status.textContent(),/5 réteg ellenőrizve\. 2 hiba, 2 figyelmeztetés, 1 tájékoztatás/);
   const list=page.getByRole('list',{name:'Oldalellenőrzési találatok'});
-  assert.equal(await list.getByRole('listitem').count(),3);
+  assert.equal(await list.getByRole('listitem').count(),5);
   assert.equal(await list.locator('img').count(),0,'node names must be inserted as text');
   assert.ok((await list.textContent()).includes('Kép <img src=x onerror=alert(1)>'));
   await page.getByLabel('Súlyosság').selectOption('warning');
-  assert.equal(await list.getByRole('listitem').count(),1);
+  assert.equal(await list.getByRole('listitem').count(),2);
+  const malformedFinding=list.getByRole('listitem').filter({hasText:'Hibás horgony'});
+  assert.match(await malformedFinding.textContent(),/hibás az oldalbeli horgonyazonosító/);
+  assert.doesNotMatch(await malformedFinding.textContent(),/rossz horgony/,'the audit never repeats the malformed raw href');
   const jump=page.getByRole('button',{name:'Ugrás az elemhez: Hivatkozás'});await jump.focus();await page.keyboard.press('Enter');
   assert.deepEqual(await page.evaluate(()=>window.jumps),[[link.id,'missing-anchor']]);
   assert.equal(await page.evaluate(()=>JSON.stringify(window.model)),await page.evaluate(()=>window.modelBefore));
   await page.getByLabel('Súlyosság').selectOption('error');
-  assert.equal(await list.getByRole('listitem').count(),1);
+  assert.equal(await list.getByRole('listitem').count(),2);
   await page.evaluate(id=>{window.model.nodes[id].props.alt='Képleírás'},image.id);
   await page.getByRole('button',{name:'Újraellenőrzés'}).click();
-  assert.match(await status.textContent(),/0 hiba, 1 figyelmeztetés/);assert.equal(await list.getByRole('listitem').count(),0);
+  assert.match(await status.textContent(),/1 hiba, 2 figyelmeztetés/);assert.equal(await list.getByRole('listitem').count(),1);
   await page.getByLabel('Súlyosság').selectOption('warning');
   // Simulate switching pages before the previous result gets clicked. It must
   // not select a reused node ID from another page.

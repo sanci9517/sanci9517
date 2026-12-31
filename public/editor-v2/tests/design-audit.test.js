@@ -37,6 +37,21 @@ test('canonical effective anchor precedence, duplicate IDs and device visibility
   assert.deepEqual(auditPageDesign(page),report);
 });
 
+test('malformed same-page anchor links are reported separately from valid missing targets',()=>{
+  const page=createPage();
+  const malformed=authored(page,'link',{text:'Hibás cél',href:'#rossz horgony'});
+  const malformedRoute=authored(page,'link',{text:'Hibás belső útvonal cél',href:'/p/cel#rossz horgony'});
+  const missing=authored(page,'link',{text:'Még nem létező cél',href:'#kesobbi-fejezet'});
+  const encoded=authored(page,'link',{text:'Kódolt cél',href:'#kesobbi%2Dfejezet'});
+  const report=auditPageDesign(page);
+  assert.equal(find(report,malformed,'invalid-anchor-link').severity,'warning');
+  assert.equal(find(report,malformed,'missing-anchor'),undefined,'malformed identifiers do not masquerade as missing valid targets');
+  assert.equal(find(report,malformedRoute,'invalid-anchor-link').severity,'warning','malformed fragments on internal routes are surfaced too');
+  assert.equal(find(report,missing,'missing-anchor').severity,'warning','a valid but unresolved target remains visible');
+  assert.equal(find(report,encoded,'missing-anchor').severity,'warning','encoded valid IDs use the same unresolved-target check');
+  assert.doesNotMatch(JSON.stringify(report),/rossz horgony/,'raw malformed hrefs are not repeated in diagnostics');
+});
+
 test('cross-page route anchors are checked against a complete tenant draft catalog without exposing URL data',()=>{
   const source=createPage({id:'source-page',name:'Forrás',slug:'forras'}),targetPage=createPage({id:'target-page',name:'Cél',slug:'cel'});
   const target=authored(targetPage,'heading',{text:'Fejezet',level:'2'},{accessibility:{id:'shared-anchor'}});
