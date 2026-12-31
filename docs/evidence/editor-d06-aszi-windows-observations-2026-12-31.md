@@ -1,0 +1,33 @@
+# D-06 Aszi által végzett tényleges Windows böngésző megfigyelései — 2026-12-31
+
+Source: Aszi által végzett tényleges Windows Chrome böngészőpróbák. Codex nem kezelte ezeket a böngészőmunkameneteket. Ezek szűk megfigyelések, nem elfogadások vagy funkciótanúsítások. A QA-próbákban nem történt Save, Publish vagy éles adatmutáció.
+
+## UI-05 — page navigation and unsaved state
+
+- On the private QA r62 editor, switching pages inside the editor and pressing browser Back returned to `about:blank`; Forward returned to r18. A direct deep link followed by Back/Forward did preserve the corresponding page URL, selector, canvas, and revision.
+- With a temporary unsaved node on r62, physical Back and Alt+Left kept r62 and the dirty draft in place. No warning dialog was observed. Undo removed the temporary node; the original tab remained unchanged.
+- No Save, Publish, or page creation occurred. The exact current `app.js` calls `rememberPageId` after a successful page load; `core/page-url.js` updates only the `pageId` query parameter with `history.replaceState`. There is no `popstate` handler. The intended browser-history behavior for an internal page-selector change remains a scoped UI-05 review question, not an accepted defect or pass.
+
+## INS-15 — weekly schedule authoring
+
+- On QA r62, the weekly schedule covered Monday 2026-12-28 through Sunday 2027-01-03, with Europe/Budapest labels and exactly seven dates across the year boundary. A read-only preview reported no scheduled broadcasts on any day.
+- The status filter retained at least one selected state: unchecking “Tervezett” left “Élő”; trying to uncheck the last “Élő” option reverted it to checked.
+- Undo restored the original persisted workspace state. No Save, Publish, create, or schedule mutation occurred.
+
+## UI-05 / INS-17 — two-tab preference conflict
+
+- A prior two-tab preference conflict showed `SANCI-API-E001` for `/api/admin/editor/preferences`: “Ezt a beállítást közben egy másik munkamenet módosította.” The local draft remained available and controls continued to work; reload returned to the persisted state.
+- This is recorded as scoped conflict protection. It was not classified as a network error or feature failure.
+
+## W8-01 / INS-17 — sponsor logotype layout exploration
+
+- On the private QA r62 draft, Aszi explored text-to-logo mode with a synthetic image, alt text, sponsored rel and mandatory disclosure. The no-image fallback card also retained the sponsored link contract. Reordering preserved link references and rel values.
+- At 390 px and 1440 px, the four layout modes were inspected. Eleven Undo operations restored the initial text-only mode and original anchor; reload showed the persisted initial state.
+- The logotype experiment remained unsaved. No Save, Publish, creation, or media upload occurred. This is design exploration evidence only, not logotype feature acceptance.
+
+## A11Y-04 / UI-03 — QA-W12-01 browser viewport and keyboard focus
+
+- Aszi used explicit browser viewport overrides at DPR 1; these were not physical-device or touch tests. At 320×700 and 280×700, the document root scroll width exactly matched the viewport width. Six actual header controls (menu, page picker, Save, Publish, More, Inspector) remained at least 44×44, in bounds, and center-hit-testable.
+- At 320×700, Space opened the More menu; its six actions measured 286×59 and remained in bounds. Escape closed it and returned focus to the exact More summary.
+- At 280×700, Space opened the menu and its six actions measured 246×57 in bounds. Tab reached the nested “Elemek másolása és beillesztése” summary; Shift+Tab returned to the More control; Escape closed the menu and restored focus.
+- Reset and reload restored 1270×868, r62 `Mentve`, 38 page choices, phone390, no selection and zero errors. No Save, Publish, or page creation occurred. This is scoped responsive-browser and keyboard evidence only, not physical touch or whole WCAG acceptance.

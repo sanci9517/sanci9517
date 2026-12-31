@@ -342,6 +342,32 @@ test('real Worker image upload, draft usage navigation, Publish and archive with
    pageBeforeDraftArchive,'preview leaves the draft and the current publication untouched');
  }finally{await preview.close()}
  await save(true);
+ const pageBeforePublishedArchive=await DB.prepare('SELECT content_json,published_content_json,published_revision_id,is_published FROM pages WHERE id=?').bind(pageId).first();
+ const beforePublishedArchive=await snapshot();
+ const publishedBodyBeforeArchive=await context.request.get(base+'/media/'+row.id);
+ assert.equal(publishedBodyBeforeArchive.status(),200,'explicit Publish makes the referenced image available before the archive attempt');
+ const publishedBytesBeforeArchive=digest(await publishedBodyBeforeArchive.body());
+ assert.equal(publishedBytesBeforeArchive,digest(png));
+ const publishedArchiveTile=page.locator('.tile').filter({hasText:'isolated-acceptance.png'});
+ await publishedArchiveTile.waitFor();
+ const publishedArchiveButton=publishedArchiveTile.getByRole('button',{name:'Médiafájl archiválása',exact:true});
+ const publishedArchiveCallIndex=calls.length;
+ await publishedArchiveButton.click();
+ assert.equal(calls.length,publishedArchiveCallIndex,'the first published-asset archive click only arms confirmation');
+ const publishedArchiveResponse=page.waitForResponse(response=>{
+  const url=new URL(response.url());
+  return url.pathname==='/api/admin/media'&&url.searchParams.get('id')===row.id&&response.request().method()==='PATCH';
+ });
+ await publishedArchiveTile.getByRole('button',{name:'Archiválás megerősítése',exact:true}).click();
+ assert.equal((await publishedArchiveResponse).status(),409,'the real Worker refuses to archive an asset referenced by the exact published page');
+ await publishedArchiveTile.getByText(/A médiafájlra oldal vagy korábbi verzió hivatkozik/).waitFor();
+ assert.deepEqual(await snapshot(),beforePublishedArchive,'published-use denial preserves the D1 media row, retention ledger and exact R2 bytes');
+ assert.deepEqual(await DB.prepare('SELECT content_json,published_content_json,published_revision_id,is_published FROM pages WHERE id=?').bind(pageId).first(),
+  pageBeforePublishedArchive,'published-use denial preserves the exact saved and published page bodies and revision pointer');
+ const publishedBodyAfterArchive=await context.request.get(base+'/media/'+row.id);
+ assert.equal(publishedBodyAfterArchive.status(),200,'the already-published media route remains available after archive denial');
+ assert.equal(digest(await publishedBodyAfterArchive.body()),publishedBytesBeforeArchive,'the denied archive preserves the exact published R2 bytes');
+ await page.getByRole('dialog',{name:'Média használati helyei'}).getByRole('button',{name:'Bezárás'}).click();
  const publicResponse=await context.request.get(base+'/media/'+row.id);
  assert.equal(publicResponse.status(),200,'explicit Publish activates the public asset route');
  const publishedBytes=await publicResponse.body();
