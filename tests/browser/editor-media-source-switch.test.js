@@ -355,7 +355,7 @@ test('a revision conflict offers an export before explicitly discarding the dirt
  await f.editor.getByRole('button',{name:'Helyi változat letöltése'}).click();
  await f.editor.waitForFunction(()=>Boolean(window.__editorConflictExport));
  const captured=await f.editor.evaluate(()=>window.__editorConflictExport);
- assert.match(captured.filename,/^sanci9517-[a-z0-9-]+-draft-conflict-.*\.json$/,'conflict export uses a safe, recognizable recovery filename');
+ assert.match(captured.filename,/^youfreely-[a-z0-9-]+-draft-conflict-.*\.json$/,'conflict export uses a safe, recognizable recovery filename');
  const exported=JSON.parse(captured.text);
  assert.equal(exported.format,'sanci9517-editor-conflict-draft');
  assert.equal(exported.pageId,f.pageId);

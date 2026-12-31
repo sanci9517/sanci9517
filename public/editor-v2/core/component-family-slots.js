@@ -2,9 +2,9 @@
  * extension. Explicit text bindings are scoped to a verified family member
  * and exact master revision; incompatible/missing bindings are inert. */
 import {isValidComponentFamilyRegistry,findComponentFamily} from './component-families.js?v=20261230-component-families-v5';
-import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v16';
-import {componentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v7';
-import {FAMILY_SLOT_LIMITS,emptyComponentFamilySlots,isValidComponentFamilySlots,normalizeComponentFamilySlots,slotArray as arr,slotId as id,slotRevision as revision,slotName as validName} from './component-family-slot-schema.js?v=20261231-family-slot-schema-v2';
+import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v19';
+import {componentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v8';
+import {FAMILY_SLOT_LIMITS,emptyComponentFamilySlots,isValidComponentFamilySlots,normalizeComponentFamilySlots,slotArray as arr,slotId as id,slotRevision as revision,slotName as validName} from './component-family-slot-schema.js?v=20261231-family-slot-schema-v4';
 export {FAMILY_SLOT_LIMITS,emptyComponentFamilySlots,isValidComponentFamilySlots,normalizeComponentFamilySlots};
 const isOwnActiveEntry=(entry)=>entry&&id(entry.id)&&revision(entry.revision)&&entry.archivedAt===null&&typeof entry.name==='string';
 function activeFamilyMember(catalog,familyId,entry){
@@ -110,4 +110,16 @@ export function summarizeComponentFamilySlotCoverage(registry,catalog,familyId,i
   return {componentId,name:item?.name||'Nem elérhető tag',revision:item?.revision??null,available:Boolean(item),current:cells.filter(cell=>cell.state==='current').length,total:slots.length,cells};
  });
  return {current,total,unavailable,members};
+}
+
+/** Read-only snapshot check for a single authorized exact active master.
+ * Returns only metadata/counts; independent checkpoint validation is still required. */
+export function verifyComponentFamilySlotCoverage(registry,catalog,familyId,entry,siteId){
+ if(!isValidComponentFamilySlots(registry)||!activeFamilyMember(catalog,familyId,entry))throw Error('A mester vagy a család nem ellenőrizhető.');
+ const slots=registry.families.find(f=>f.familyId===familyId)?.slots||[],byKind=new Map();
+ return {componentId:entry.id,revision:entry.revision,cells:slots.map(slot=>{
+  if(!byKind.has(slot.kind))byKind.set(slot.kind,componentFamilySlotBindingOptions(catalog,familyId,entry,siteId,slot.kind));
+  const options=byKind.get(slot.kind),current=slot.bindings.find(b=>b.componentId===entry.id&&b.masterRevision===entry.revision),compatible=Boolean(current&&options.some(o=>['componentId','masterRevision','nodeId','nodeType','field'].every(k=>o[k]===current[k])));
+  return {slotId:slot.id,state:current?(compatible?'verified':'incompatible'):(options.length?'assignable':'no-layer'),optionCount:options.length};
+ })};
 }

@@ -50,7 +50,7 @@ test('all eight creator widgets are insertable and editable, with media picker, 
   await editor.locator('.rail-btn[data-tab="elements"]').click();
   const canvas=type=>editor.locator(`.node[data-content-type="${type}"]`);
   const controls=editor.locator('.element-content-controls');
-  const names={support:'Támogatás',community:'Közösség',gamecard:'Játékkártya',gamelist:'Játéklista',sponsor:'Sponsor',business:'Business Contact',about:'About Me','sanci-button':'Sanci Button'};
+  const names={support:'Támogatás',community:'Közösség',gamecard:'Játékkártya',gamelist:'Játéklista',sponsor:'Sponsor',business:'Business Contact',about:'About Me','sanci-button':'Youfreely gomb'};
   const ids={};
   const select=async type=>{
     await canvas(type).evaluate(el=>el.click());

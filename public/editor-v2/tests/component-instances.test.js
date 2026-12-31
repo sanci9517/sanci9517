@@ -1034,3 +1034,41 @@ test('font-weight family slots preserve explicit finite 300–900 weights per sc
  command(s,'responsive.set',{nodeId:local,device:'mobile',patch:{fontStyle:'italic'}});command(s,'selection.set',{ids:[own],primaryId:own});unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,own,target,base,pairs),/metaadat|nem kijelölt|szerkezeti/);command(s,'history.undo');
  unchanged(s,()=>command(s,'responsive.set',{nodeId:local,device:'mobile',patch:{fontWeight:'bold'}}),/Érvénytelen választási lehetőség/);assert.equal(isComponentFamilySlotNode('mobile-font-weight',{...a,responsive:{mobile:{fontWeight:'bold'}}}),false);
 });
+
+test('authored structural surface slots preserve explicit backgrounds and radius on a container while target children remain target-authored',async()=>{
+ const {compareLibraryFamilyTextOverrideSwitch}=await import('../core/component-instances.js');
+ const {isComponentFamilySlotNode,componentFamilySlotField}=await import('../core/component-family-slot-fields.js');
+ const make=(label,bg,r)=>{const s=stateAtSite();command(s,'element.add',{type:'container',parentId:activePage(s).rootId,name:label,authored:true});const root=s.selection.primaryId;
+  command(s,'responsive.set',{nodeId:root,device:'desktop',patch:{backgroundColor:bg}});
+  command(s,'responsive.set',{nodeId:root,device:'mobile',patch:{borderRadius:r}});
+  command(s,'element.add',{type:'heading',parentId:root,authored:true,props:{text:label+' child'}});return libraryEntry(captureEditorBlock(s.document,root));};
+ const source=make('Own A','#112233','8px'),target=make('Own B','#445566','16px'),a=source.snapshot.clipboard.nodes[source.snapshot.clipboard.rootIds[0]],b=target.snapshot.clipboard.nodes[target.snapshot.clipboard.rootIds[0]];
+ for(const nodeType of ['section','container','row','columns','flex','grid','stack','group']){assert.equal(componentFamilySlotField('desktop-background-color',nodeType),'desktop-background-color');assert.equal(componentFamilySlotField('mobile-border-radius',nodeType),'mobile-border-radius');for(const denied of ['plain-text','link-url','desktop-font-weight','desktop-text-color','desktop-font-size'])assert.equal(componentFamilySlotField(denied,nodeType),null);}
+ for(const type of ['root','custom','slot','component','image','card'])assert.equal(componentFamilySlotField('desktop-background-color',type),null);
+ assert.equal(isComponentFamilySlotNode('desktop-background-color',a),true);assert.equal(isComponentFamilySlotNode('tablet-background-color',a),false);assert.equal(isComponentFamilySlotNode('desktop-background-color',{...a,metadata:{}}),false);assert.equal(isComponentFamilySlotNode('desktop-background-color',{...a,locked:true}),false);
+ const pair=kind=>({slotId:crypto.randomUUID(),name:kind,kind,source:{componentId:source.id,masterRevision:source.revision,nodeId:a.id,nodeType:'container',field:kind},target:{componentId:target.id,masterRevision:target.revision,nodeId:b.id,nodeType:'container',field:kind}});
+ const pairs=[pair('desktop-background-color'),pair('mobile-border-radius')],s=stateAtSite(),wrapper=linked(s,source),local=activePage(s).nodes[wrapper].component.sourceMap[a.id];
+ command(s,'responsive.set',{nodeId:local,device:'desktop',patch:{backgroundColor:'#abcdef'}});command(s,'responsive.set',{nodeId:local,device:'mobile',patch:{borderRadius:'24px'}});command(s,'selection.set',{ids:[wrapper],primaryId:wrapper});
+ const result=compareLibraryFamilyTextOverrideSwitch(s.document,wrapper,target,source,pairs);assert.equal(result.canSwitch,true);assert.equal(result.preservedTextSlots.length,2);
+ const before=structuredClone(s.document);command(s,'block.switch-library-preserve-text',{nodeId:wrapper,entry:target,baseEntry:source,pairs,expectedSource:result.expectation,confirm:true});const node=activePage(s).nodes[activePage(s).nodes[wrapper].component.sourceMap[b.id]];
+ assert.equal(node.responsive.desktop.backgroundColor,'#abcdef');assert.equal(node.responsive.mobile.borderRadius,'24px');assert.equal(activePage(s).nodes[node.children[0]].props.text,'Own B child');assert.deepEqual(node.metadata.inspectorStyleContract.fields,['desktop:backgroundColor','mobile:borderRadius']);
+ const after=structuredClone(s.document);command(s,'history.undo');assert.deepEqual(s.document,before);command(s,'history.redo');assert.deepEqual(s.document,after);command(s,'history.undo');
+ command(s,'responsive.set',{nodeId:local,device:'desktop',patch:{paddingTop:'12px'}});command(s,'selection.set',{ids:[wrapper],primaryId:wrapper});unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,wrapper,target,source,pairs),/metaadat|nem kijelölt|szerkezeti/);
+});
+
+test('sixteen declared exact family slots switch in one Undo while seventeen remains rejected',async()=>{
+ const {compareLibraryFamilyTextOverrideSwitch}=await import('../core/component-instances.js');
+ const {FAMILY_SLOT_KINDS,componentFamilySlotField}=await import('../core/component-family-slot-fields.js');
+ const {FAMILY_SLOT_LIMITS}=await import('../core/component-family-slot-schema.js');assert.equal(FAMILY_SLOT_LIMITS.slots,16);
+ const scopes=['desktop','tablet','mobile'];const values=(base,i)=>({color:'#'+(base+i).toString(16).padStart(6,'0'),backgroundColor:'#'+(base+i+50).toString(16).padStart(6,'0'),fontSize:(base%30+20+i)+'px',borderRadius:(base%20+2+i)+'px',fontWeight:String(300+((base+i)%7)*100)});
+ const make=(label,base)=>{const s=stateAtSite();command(s,'element.add',{type:'link',parentId:activePage(s).rootId,name:label,authored:true,props:{text:label,href:'/p/test',target:'_self'}});const root=s.selection.primaryId;for(const [i,device] of scopes.entries())command(s,'responsive.set',{nodeId:root,device,patch:values(base,i)});return libraryEntry(captureEditorBlock(s.document,root));};
+ const source=make('Source',31),target=make('Target',45),a=source.snapshot.clipboard.nodes[source.snapshot.clipboard.rootIds[0]],b=target.snapshot.clipboard.nodes[target.snapshot.clipboard.rootIds[0]];
+ const pair=kind=>{const field=componentFamilySlotField(kind,'link');return {slotId:crypto.randomUUID(),name:kind,kind,source:{componentId:source.id,masterRevision:source.revision,nodeId:a.id,nodeType:'link',field},target:{componentId:target.id,masterRevision:target.revision,nodeId:b.id,nodeType:'link',field}}};
+ const pairs=FAMILY_SLOT_KINDS.filter(k=>k!=='link-url').map(pair);assert.equal(pairs.length,16);
+ const s=stateAtSite(),wrapper=linked(s,source),local=activePage(s).nodes[wrapper].component.sourceMap[a.id];command(s,'content.properties.set',{nodeId:local,patch:{text:'16 own slot text'}});for(const [i,device] of scopes.entries())command(s,'responsive.set',{nodeId:local,device,patch:values(60,i)});command(s,'selection.set',{ids:[wrapper],primaryId:wrapper});
+ unchanged(s,()=>compareLibraryFamilyTextOverrideSwitch(s.document,wrapper,target,source,[...pairs,pair('link-url')]),/Nincs kompatibilis/);
+ const result=compareLibraryFamilyTextOverrideSwitch(s.document,wrapper,target,source,pairs);assert.equal(result.canSwitch,true);assert.equal(result.preservedTextSlots.length,16);const before=structuredClone(s.document);
+ command(s,'block.switch-library-preserve-text',{nodeId:wrapper,entry:target,baseEntry:source,pairs,expectedSource:result.expectation,confirm:true});const node=activePage(s).nodes[activePage(s).nodes[wrapper].component.sourceMap[b.id]];
+ assert.equal(node.props.text,'16 own slot text');for(const [i,scope] of scopes.entries())for(const [key,value] of Object.entries(values(60,i)))assert.equal(node.responsive[scope][key],value);
+ assert.equal(node.metadata.inspectorStyleContract.fields.length,15);const after=structuredClone(s.document);command(s,'history.undo');assert.deepEqual(s.document,before);command(s,'history.redo');assert.deepEqual(s.document,after);
+});

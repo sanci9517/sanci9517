@@ -1,5 +1,6 @@
+import {FAMILY_SLOT_LIMITS} from './component-family-slot-schema.js?v=20261231-family-slot-schema-v4';
 import {findComponentFamily,isValidComponentFamilyRegistry,componentFamilyMemberLabel} from './component-families.js?v=20261230-component-families-v5';
-import {FAMILY_SLOT_KINDS,componentFamilySlotField,isKnownComponentFamilySlotField} from './component-family-slot-fields.js?v=20261230-typed-slots-v7';
+import {FAMILY_SLOT_KINDS,componentFamilySlotField,isKnownComponentFamilySlotField} from './component-family-slot-fields.js?v=20261230-typed-slots-v8';
 const activeEntry=(items,id)=>{
  const matches=items.filter(item=>item?.id===id);
  if(matches.length!==1)return null;
@@ -24,14 +25,14 @@ export function planComponentFamilySelection(registry,items,selection,slots=null
  if(!family)return unavailable('family-unavailable');
  const member=family.members.find(m=>m.componentId===source.id);
  const slotFamily=dirty?slots.families.find(f=>f.familyId===family.id):null;
- if(dirty&&(!slotFamily||!Array.isArray(slotFamily.slots)||slotFamily.slots.length>8))return unavailable('slots-unavailable');
+ if(dirty&&(!slotFamily||!Array.isArray(slotFamily.slots)||slotFamily.slots.length>FAMILY_SLOT_LIMITS.slots))return unavailable('slots-unavailable');
  const choices=[];
  for(const targetMember of family.members){
   if(targetMember.componentId===source.id)continue;
   const target=activeEntry(items,targetMember.componentId);
   if(!target)continue;
   if(dirty&&!slotFamily.slots.some(slot=>{
-   if(!FAMILY_SLOT_KINDS.includes(slot?.kind)||!Array.isArray(slot.bindings)||slot.bindings.length>32)return false;
+   if(!FAMILY_SLOT_KINDS.includes(slot?.kind)||!Array.isArray(slot.bindings)||slot.bindings.length>FAMILY_SLOT_LIMITS.bindings)return false;
    const a=slot.bindings.find(b=>b?.componentId===source.id&&b.masterRevision===instance.revision&&isKnownComponentFamilySlotField(b.field)&&componentFamilySlotField(slot.kind,b.nodeType)===b.field),b=slot.bindings.find(b=>b?.componentId===target.id&&b.masterRevision===target.revision&&isKnownComponentFamilySlotField(b.field)&&componentFamilySlotField(slot.kind,b.nodeType)===b.field);
    return Boolean(a&&b&&a.nodeType===b.nodeType);
   }))continue;

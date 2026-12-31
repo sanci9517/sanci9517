@@ -1,6 +1,6 @@
 /** Pure bounded slot registry schema shared by browser and Worker. */
-import {FAMILY_SLOT_KINDS,componentFamilySlotField,isKnownComponentFamilySlotField} from './component-family-slot-fields.js?v=20261230-typed-slots-v7';
-export const FAMILY_SLOT_LIMITS=Object.freeze({families:16,slots:8,totalSlots:64,bindings:32,totalBindings:256,bytes:48000,maxRevision:2147483647});
+import {FAMILY_SLOT_KINDS,componentFamilySlotField,isKnownComponentFamilySlotField} from './component-family-slot-fields.js?v=20261230-typed-slots-v8';
+export const FAMILY_SLOT_LIMITS=Object.freeze({families:16,slots:16,totalSlots:64,bindings:32,totalBindings:256,bytes:48000,maxRevision:2147483647});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const nodeId=/^[A-Za-z0-9_-]{1,120}$/u;
 const forbidden=new Set([...Object.getOwnPropertyNames(Object.prototype),'prototype']);

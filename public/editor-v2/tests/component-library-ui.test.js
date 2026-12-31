@@ -177,6 +177,9 @@ test('dirty variant candidates require explicit slot bindings at pinned and targ
  const expected=componentFamilySelectionExpectation(plan,uid(2));assert.equal(expected.source.masterRevision,2);assert.equal(expected.source.pinnedRevision,1);
  assert.equal(matchesComponentFamilySelectionExpectation(expected,catalog,items,selection,slots),true);
  assert.equal(matchesComponentFamilySelectionExpectation(expected,catalog,items,selection,{...slots,revision:2}),false);
+ const maxSlots={version:1,revision:2,families:[{familyId:f.id,slots:Array.from({length:16},(_,i)=>({id:uid(100+i),name:'S'+i,kind:'plain-text',bindings:[bind(uid(1),'old-'+i),bind(uid(2),'new-'+i)]}))}]};
+ assert.equal(planComponentFamilySelection(catalog,items,selection,maxSlots).available,true);const tooMany=structuredClone(maxSlots);tooMany.families[0].slots.push({id:uid(200),name:'Extra',kind:'plain-text',bindings:[]});assert.equal(planComponentFamilySelection(catalog,items,selection,tooMany).available,false);
+
 });
 
 test('typed link-url declarations expose no values, support same-node dual bindings and require exact safe field types',async()=>{
@@ -263,6 +266,19 @@ test('one-master multi-slot map is atomic and keeps nonselected and pinned bindi
  assert.throws(()=>apply([assignments[0],{slotId:uid(13),binding:bind(uid(1),2,'text')}]),/Érvénytelen/);assert.throws(()=>apply([{slotId:uid(10),binding:bind(uid(99),2,'text')}]),/aktív tag/);assert.deepEqual(registry,before);
 });
 
+test('verified family coverage distinguishes exact valid, incompatible and unbound layers without content or mutations',async()=>{
+ const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../core/component-families.js'),{verifyComponentFamilySlotCoverage,componentFamilySlotBindingOptions}=await import('../core/component-family-slots.js');
+ const uid=n=>'85000000-0000-4000-8000-'+String(n).padStart(12,'0');let seq=40;const opts={makeId:()=>uid(seq++)};
+ let catalog=editComponentFamilyRegistry(emptyComponentFamilyRegistry(),{type:'create',name:'CTA',axisLabel:'Méret',values:['Kicsi','Nagy']},opts).registry;const f=catalog.families[0],axis=f.axes[0];
+ catalog=editComponentFamilyRegistry(catalog,{type:'set-member',familyId:f.id,componentId:uid(1),coordinates:[{axisId:axis.id,valueId:axis.values[0].id}]},opts).registry;
+ const snap=sourceSnapshot(),site=snap.clipboard.siteId,entry={id:uid(1),name:snap.name,revision:2,archivedAt:null,snapshot:snap};
+ const option=componentFamilySlotBindingOptions(catalog,f.id,entry,site)[0],{name,...binding}=option;
+ const registry={version:1,revision:1,families:[{familyId:f.id,slots:[{id:uid(10),name:'Valid',kind:'plain-text',bindings:[binding]},{id:uid(11),name:'Invalid',kind:'plain-text',bindings:[{...binding,nodeId:'missing-node'}]},{id:uid(12),name:'Unbound',kind:'plain-text',bindings:[]},{id:uid(13),name:'Weight',kind:'mobile-font-weight',bindings:[]}]}]};
+ const before=JSON.stringify({registry,catalog,entry}),result=verifyComponentFamilySlotCoverage(registry,catalog,f.id,entry,site);
+ assert.deepEqual(result.cells.map(c=>c.state),['verified','incompatible','assignable','no-layer']);assert.equal(result.cells[0].optionCount,result.cells[2].optionCount);assert.equal(result.cells[3].optionCount,0);assert.deepEqual(Object.keys(result.cells[0]),['slotId','state','optionCount']);assert.equal(JSON.stringify({registry,catalog,entry}),before);
+ assert.throws(()=>verifyComponentFamilySlotCoverage(registry,catalog,f.id,{...entry,id:uid(99)},site));assert.throws(()=>verifyComponentFamilySlotCoverage(registry,catalog,f.id,entry,'foreign-site'));
+});
+
 test('family slot coverage reports exact current, historical, missing and unavailable master declarations',async()=>{
  const {emptyComponentFamilyRegistry,editComponentFamilyRegistry}=await import('../core/component-families.js');
  const {summarizeComponentFamilySlotCoverage}=await import('../core/component-family-slots.js');
@@ -309,7 +325,20 @@ test('v2 portable family blueprint exports empty typed declarations only and pla
  const registry={version:1,revision:1,families:[{familyId:f.id,slots:[{id:uid(200),name:'Felirat',kind:'plain-text',bindings:[{componentId:uid(1),masterRevision:1,nodeId:'node-A',nodeType:'text',field:'text'}]},{id:uid(201),name:'Lekerekítés',kind:'mobile-border-radius',bindings:[]}]}]};
  const bp=createComponentFamilyBlueprintV2(catalog,registry,f.id);assert.deepEqual(bp,{format:'youfreely-component-family-blueprint',version:2,name:'CTA',axes:[{label:'Méret',values:['Kicsi','Nagy']}],slots:[{name:'Felirat',kind:'plain-text'},{name:'Lekerekítés',kind:'mobile-border-radius'}]});assert.ok(!JSON.stringify(bp).includes(uid(1)));assert.ok(!JSON.stringify(bp).includes('node-A'));assert.deepEqual(parsePortableFamilyBlueprint(JSON.stringify(bp)),bp);
  const result=planComponentFamilyBlueprintV2Import(catalog,registry,bp,'Másolat',options);assert.equal(result.catalog.revision,catalog.revision+1);assert.equal(result.registry.revision,registry.revision+1);assert.deepEqual(result.catalog.families[0],catalog.families[0]);assert.deepEqual(result.registry.families[0],registry.families[0]);assert.deepEqual(result.catalog.families[1].members,[]);assert.ok(result.registry.families[1].slots.every(s=>s.bindings.length===0));assert.equal(matchesComponentFamilyBlueprintV2Receipt(catalog,registry,result,bp,'Másolat'),true);
+ assert.equal(isValidComponentFamilyBlueprintV2({...bp,slots:Array.from({length:16},(_,i)=>({name:'S'+i,kind:'plain-text'}))}),true);
  const reordered={slots:bp.slots,name:bp.name,axes:bp.axes,version:2,format:bp.format};assert.equal(matchesComponentFamilyBlueprintV2Receipt(catalog,registry,result,reordered,'Másolat'),true);
- for(const invalid of [{...bp,slots:[]},{...bp,slots:[{name:'X',kind:'text'}]},{...bp,slots:[{name:'X',kind:'plain-text',bindings:[]}]},{...bp,slots:[{name:'X',kind:'plain-text',id:uid(9)}]},{...bp,slots:[{name:'Á',kind:'plain-text'},{name:'a',kind:'link-url'}]},{...bp,slots:Array.from({length:9},(_,i)=>({name:'S'+i,kind:'plain-text'}))},{...bp,siteId:'private'}]){assert.equal(isValidComponentFamilyBlueprintV2(invalid),false);assert.throws(()=>parsePortableFamilyBlueprint(JSON.stringify(invalid)));assert.throws(()=>planComponentFamilyBlueprintV2Import(catalog,registry,invalid,'Más',options));}
+ for(const invalid of [{...bp,slots:[]},{...bp,slots:[{name:'X',kind:'text'}]},{...bp,slots:[{name:'X',kind:'plain-text',bindings:[]}]},{...bp,slots:[{name:'X',kind:'plain-text',id:uid(9)}]},{...bp,slots:[{name:'Á',kind:'plain-text'},{name:'a',kind:'link-url'}]},{...bp,slots:Array.from({length:17},(_,i)=>({name:'S'+i,kind:'plain-text'}))},{...bp,siteId:'private'}]){assert.equal(isValidComponentFamilyBlueprintV2(invalid),false);assert.throws(()=>parsePortableFamilyBlueprint(JSON.stringify(invalid)));assert.throws(()=>planComponentFamilyBlueprintV2Import(catalog,registry,invalid,'Más',options));}
  assert.throws(()=>planComponentFamilyBlueprintV2Import(catalog,registry,bp,'CTA',options));assert.throws(()=>planComponentFamilyBlueprintV2Import(catalog,registry,bp,'Más',{makeId:()=>f.id}));const bad=structuredClone(result);bad.registry.families[1].slots[0].bindings=registry.families[0].slots[0].bindings;assert.equal(matchesComponentFamilyBlueprintV2Receipt(catalog,registry,bad,bp,'Másolat'),false);
+});
+
+test('sixteen slots per family retain 64 site declarations and 256 total bindings bounds',async()=>{
+ const {FAMILY_SLOT_LIMITS,isValidComponentFamilySlots}=await import('../core/component-family-slots.js');
+ const uid=n=>'85000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ assert.deepEqual([FAMILY_SLOT_LIMITS.slots,FAMILY_SLOT_LIMITS.totalSlots,FAMILY_SLOT_LIMITS.totalBindings,FAMILY_SLOT_LIMITS.bytes],[16,64,256,48000]);
+ const family=(n,count)=>({familyId:uid(n+1),slots:Array.from({length:count},(_,i)=>({id:uid(1000+n*16+i),name:'S'+i,kind:'plain-text',bindings:[]}))});
+ const full={version:1,revision:1,families:Array.from({length:4},(_,n)=>family(n,16))};assert.equal(isValidComponentFamilySlots(full),true);
+ assert.equal(isValidComponentFamilySlots({...full,families:[...full.families,family(4,1)]}),false);
+ const tooMany=structuredClone(full);tooMany.families[0].slots.push({id:uid(9999),name:'Extra',kind:'plain-text',bindings:[]});assert.equal(isValidComponentFamilySlots(tooMany),false);
+ const bound=structuredClone(full);for(const [f,family] of bound.families.entries())for(const [i,slot] of family.slots.entries())slot.bindings=Array.from({length:4},(_,n)=>({componentId:uid(5000+f*4+n),masterRevision:1,nodeId:'layer-'+i,nodeType:'heading',field:'text'}));
+ assert.equal(isValidComponentFamilySlots(bound),true);bound.families[0].slots[0].bindings.push({componentId:uid(9998),masterRevision:1,nodeId:'extra',nodeType:'heading',field:'text'});assert.equal(isValidComponentFamilySlots(bound),false);
 });

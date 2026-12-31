@@ -439,7 +439,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const transferWritesBefore=templateWrites.length,transferCreatesBefore=pageCreates.length;
   const downloadPromise=editor.waitForEvent('download');
   await managedTemplate.getByRole('button',{name:'Creator indulósablon webhelyi JSON exportálása'}).click();
-  const download=await downloadPromise,manifest=JSON.parse(await readFile(await download.path(),'utf8'));
+  const download=await downloadPromise,manifest=JSON.parse(await readFile(await download.path(),'utf8'));assert.match(download.suggestedFilename(),/^youfreely-sablon-[a-f0-9]{8}\.json$/);
   assert.equal(manifest.format,'sanci-editor-page-template');assert.equal(manifest.siteId,'site-default');assert.equal(manifest.name,'Creator indulósablon');
   assert.ok(!JSON.stringify(manifest).includes(originalId));assert.ok(!JSON.stringify(manifest).includes('a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3'));
   await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('letöltése elindult'));
@@ -460,7 +460,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.ok(await editor.locator('#newPageTemplates').innerText().then(text=>text.includes('Fájlból importált privát sablon')));
   const portableDownloadPromise=editor.waitForEvent('download');
   await managedTemplate.getByRole('button',{name:'Creator indulósablon másik webhelyen megosztható JSON exportálása'}).click();
-  const portableDownload=await portableDownloadPromise,portableManifest=JSON.parse(await readFile(await portableDownload.path(),'utf8'));
+  const portableDownload=await portableDownloadPromise,portableManifest=JSON.parse(await readFile(await portableDownload.path(),'utf8'));assert.match(portableDownload.suggestedFilename(),/^youfreely-sablon-[a-f0-9]{8}-megoszthato\.json$/);
   assert.equal(portableManifest.transferScope,'portable');assert.equal(portableManifest.siteId,'*');assert.equal(portableManifest.document.siteId,'*');assert.ok(!JSON.stringify(portableManifest).includes('site-default'));
   await file.setInputFiles({name:'shared.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(portableManifest))});
   await editor.waitForFunction(()=>document.querySelector('#savedEditorTemplateTransfer [role="status"]')?.textContent.includes('megosztható, másik webhelyen is használható'));

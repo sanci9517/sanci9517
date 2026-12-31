@@ -71,7 +71,7 @@ function download(){
     objectUrl=URL.createObjectURL(blob);
     const link=document.createElement('a');
     link.href=objectUrl;
-    link.download='sanci9517-editor-diagnostics-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+    link.download='youfreely-editor-diagnostics-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
     link.hidden=true;
     document.body.append(link);
     link.click();

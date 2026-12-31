@@ -18,6 +18,8 @@ export function componentFamilySlotField(kind,nodeType){
  if(kind==='plain-text'&&['heading','text','button','link'].includes(nodeType))return 'text';
  if(kind==='link-url'&&['button','link'].includes(nodeType))return 'href';
  const descriptor=componentFamilyStyleDescriptor(kind);if(descriptor&&['heading','text','button','link'].includes(nodeType))return descriptor.field;
+ // Only explicitly authored structural surfaces, not text/link or arbitrary layout transfer.
+ if(descriptor&&['backgroundColor','borderRadius'].includes(descriptor.key)&&['section','container','row','columns','flex','grid','stack','group'].includes(nodeType))return descriptor.field;
  return null;
 }
 export function isSafeComponentFamilyHref(value){

@@ -86,7 +86,7 @@ test('explicit local crash recovery across reloads, tabs, revisions, users and s
  await a.locator('#save').click();await ready(a);assert.equal(posts.length,2);await waitCount(b,1);
  await reload(b);assert.match(await b.locator('.page-canvas').innerText(),/Tab A draft/);
  await openRecovery(b);assert.equal(await b.locator('[data-local-recovery-action="restore"]').isDisabled(),true,'stale server revision cannot be restored');
- const downloadPromise=b.waitForEvent('download');await b.locator('[data-local-recovery-action="export"]').click();const downloaded=await downloadPromise;
+ const downloadPromise=b.waitForEvent('download');await b.locator('[data-local-recovery-action="export"]').click();const downloaded=await downloadPromise;assert.match(downloaded.suggestedFilename(),/^youfreely-local-draft-[a-z0-9-]+\.json$/);
  const exported=JSON.parse(await readFile(await downloaded.path(),'utf8'));assert.equal(exported.document.pages[pageId].nodes[nodeId].props.text,'Tab B independent draft');
  await b.locator('[data-local-recovery-action="discard"]').click();await waitCount(b,0);assert.equal(posts.length,2);
  await closeRecovery(b);

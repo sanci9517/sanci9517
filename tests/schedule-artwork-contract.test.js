@@ -221,3 +221,8 @@ test('API reads both write and audit result metadata before reporting artwork su
 import './creator-schedule-publication-sql.test.mjs';
 
 import './creator-schedule-lifecycle.test.mjs';
+
+test('shared schedule form offers neutral example URL without binding the owner brand',()=>{
+ assert.ok(management.includes('placeholder="https://www.twitch.tv/sajat-csatorna"'));
+ assert.ok(!management.includes('placeholder="https://www.twitch.tv/sanci9517"'));
+});

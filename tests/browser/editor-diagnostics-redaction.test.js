@@ -147,7 +147,7 @@ test('failed Editor save redacts diagnostics and preserves the local draft for r
     page.waitForEvent('download'),
     page.locator('#diagnosticsExport').click()
   ]);
-  assert.match(diagnosticsDownload.suggestedFilename(), /^sanci9517-editor-diagnostics-.*\.json$/);
+  assert.match(diagnosticsDownload.suggestedFilename(), /^youfreely-editor-diagnostics-.*\.json$/);
   const exportPath = await diagnosticsDownload.path();
   const exportedDiagnostics = JSON.parse(await readFile(exportPath, 'utf8'));
   assert.equal(exportedDiagnostics.format, 'sanci9517-editor-diagnostics');
