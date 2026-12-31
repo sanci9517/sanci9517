@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231111656-c6d6cb33",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T11:16:56.096Z",
+  "finished_at": "2026-12-31T11:45:58.955Z",
+  "wall_seconds": 1743,
+  "paused_seconds": 0,
+  "measured_seconds": 1743,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Shipped the EDT-025 keyboard viewport slider focus-retention slice on v2/foundation. Exact-SHA six-workflow CI passed; Worker health, source hashes, and 100% rollout verified. Full D-06 acceptance remains open.",
+  "evidence": [
+    "docs/evidence/editor-d06-viewport-slider-keyboard-focus-2026-12-31.md"
+  ],
+  "checks": "Focused real Chromium 1/1; cache contract 58/58; Editor unit 950/950; typecheck, migration safety, canonical plan, 396-mapping traceability, syntax, diff check and Wrangler dry-run PASS. Exact commit 1c6bf24a36ef675765af5ba5bcdd063e1707012b: Plan 52955900139, Audit 52955900117, F0 52955900084, source smoke 52955900070, Editor Core 52955900049 (19/19 jobs), Twitch 52955900057 all PASS. Worker version 024808b1-0464-4a62-b575-ac6a0e697e74 at 100%; health HTTP 200 and exact asset hashes verified. Conditional Twitch stage job SKIPPED. No production D1 writes/migrations or R2 deletion; no physical/manual PASS claimed.",
+  "started_revision": "dd65ba2742f47e75eece3b766fe5c1f50498f212",
+  "finished_revision": "1c6bf24a36ef675765af5ba5bcdd063e1707012b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
