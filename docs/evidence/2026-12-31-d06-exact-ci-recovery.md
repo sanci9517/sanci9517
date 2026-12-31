@@ -23,6 +23,12 @@ The shard 1 job in the latest attempt (`163912103400`) completed successfully. I
 
 ## Hosted checks and limits
 
-For `bb0d449d`, Canonical Plan, Plan Active Point Audit, F0, Worker source smoke, and Twitch Integration completed successfully. Editor Core remains **FAILED** because of shard 0. Commit `9aca4b6c` was test-only and used `[skip ci]`; no hosted check was claimed for it. This evidence commit intentionally triggers the standard repository CI so the corrected test tree can be checked on its exact new SHA. A green run is not claimed before it completes.
+For `bb0d449d`, Canonical Plan, Plan Active Point Audit, F0, Worker source smoke, and Twitch Integration completed successfully. Editor Core failed only in shard 0 because the setup-time preference debounce raced the request listener. Commit `9aca4b6c` was test-only and used `[skip ci]`; the corrected test tree was then checked on exact SHA `b6dbe55c8737bc39fd53bf947a518b95303cb673`.
+
+All four hosted workflows for `b6dbe55c` completed successfully: Canonical Creator Platform Plan `52947031162`, F0 baseline checks `52947031167`, Editor Core Test `52947031130`, and Twitch Integration Check `52947031245`. Editor Core passed all 16 layout shards and its native Firefox/WebKit motion job. The corrected layer-reference inventory test passed in shard 0; the style-copy test passed in shard 1. Twitch Integration completed its Worker/D1 integration checks. These are CI results, not an owner manual acceptance.
+
+The Worker was not redeployed for the test/evidence commits. A fresh read-only deployment-list check returned deployment `1d93bcd5-e949-452e-a45a-ccdabbbd379a`, version `f303c6b2-98e4-434f-8739-3694d7384551` at 100%; a direct GET to `/api/health` returned HTTP 200. No production D1/R2 changes were made.
+
+The canonical `77.44 / WEB-011 → 77.44.7.D` acceptance remains OPEN / NOT CERTIFIED. This test-harness correction and its green exact-SHA CI do not close D-06 or certify full Visual Editor acceptance.
 
 Production D1/R2 was not changed. No manual result beyond the owner-provided D-06 evidence is claimed here; full D-06 acceptance remains open.

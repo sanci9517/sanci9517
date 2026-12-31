@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261231104212-ec312c3c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-31T10:42:12.038Z",
+  "finished_at": "2026-12-31T10:42:54.542Z",
+  "wall_seconds": 43,
+  "paused_seconds": 0,
+  "measured_seconds": 43,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Rögzítve a b6dbe55c exact-SHA négy workflow PASS eredménye és friss Worker health/100% állapota; D-06 acceptance továbbra OPEN.",
+  "evidence": [
+    "docs/evidence/2026-12-31-d06-exact-ci-recovery.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b6dbe55c8737bc39fd53bf947a518b95303cb673",
+  "finished_revision": "b6dbe55c8737bc39fd53bf947a518b95303cb673",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
