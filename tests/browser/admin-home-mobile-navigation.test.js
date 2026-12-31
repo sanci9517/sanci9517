@@ -15,6 +15,7 @@ test('mobile Admin home keeps navigation at the top and traps focus in its open 
   const page = await browser.newPage({viewport: {width: 390, height: 844}});
   const errors = [];
   page.on('pageerror', error => errors.push(error.stack || error.message));
+  const personalLogoRequests=[];page.on('request',req=>{if(req.url().includes('sanci-logo.webp'))personalLogoRequests.push(req.url());});
   await page.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -36,6 +37,10 @@ test('mobile Admin home keeps navigation at the top and traps focus in its open 
   });
 
   await page.goto(origin + '/admin');
+  assert.equal(await page.locator('#pageTitle').textContent(),'Youfreely műszerfal');
+  assert.equal(await page.locator('main .v3-hero-mark').textContent(),'Y');
+  assert.equal(await page.locator('img[src*="sanci-logo.webp"]').count(),0);
+  assert.deepEqual(personalLogoRequests,[]);
   const menu = page.getByRole('button', {name: 'Navigáció megnyitása'});
   const search = page.locator('#mobileSearch');
   assert.equal(await menu.isVisible(), true);

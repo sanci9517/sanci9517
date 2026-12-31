@@ -239,7 +239,7 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/pages?workspace=navigation", "/admin/pages?workspace=templates", "/admin/pages?workspace=releases", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/chatbot#bot-overlays", "/admin/chatbot#bot-overview", "/admin/chatbot#bot-timers", "/admin/chatbot#bot-moderation", "/admin/chatbot#cb-flow-faq", "/admin/chatbot#bot-setup-checks", "/admin/chatbot#bot-health", "/admin/chatbot#bot-points", "/admin/twitch#twitch-stream", "/admin/chatbot#bot-commands", "/admin/chatbot#bot-simulator", "/admin/schedule#edit-title", "/admin/integrations?provider=twitch", "/admin/integrations?provider=youtube", "/admin/integrations?provider=tiktok", "/admin-design-system.css?v=20261211-video-v1", "/assets/admin-home-v3.css?v=20261215-mobile-grid-v1", "/", "/schedule/", "#homePreferencePanel", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/pages?workspace=navigation", "/admin/pages?workspace=templates", "/admin/pages?workspace=releases", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/chatbot#bot-overlays", "/admin/chatbot#bot-overview", "/admin/chatbot#bot-timers", "/admin/chatbot#bot-moderation", "/admin/chatbot#cb-flow-faq", "/admin/chatbot#bot-setup-checks", "/admin/chatbot#bot-health", "/admin/chatbot#bot-points", "/admin/twitch#twitch-stream", "/admin/chatbot#bot-commands", "/admin/chatbot#bot-simulator", "/admin/schedule#edit-title", "/admin/integrations?provider=twitch", "/admin/integrations?provider=youtube", "/admin/integrations?provider=tiktok", "/admin-design-system.css?v=20261211-video-v1", "/assets/admin-home-v3.css?v=20261231-platform-brand-v2", "/", "/schedule/", "#homePreferencePanel", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);
@@ -306,10 +306,10 @@ test("mobile dashboard sidebar is inert while closed and traps keyboard focus wh
 });
 
 
-test("Admin home keeps its short dashboard and personal theme while hiding cross-module shortcut sections", () => {
+test("Admin home keeps its short dashboard and platform theme while hiding cross-module shortcut sections", () => {
   for (const fragment of [
     "hero-panel",
-    "SANCI műszerfal",
+    "Youfreely műszerfal",
     "Mai áttekintés",
     "Gyorselérés",
     "KÖVETKEZŐ ADÁS",
@@ -330,7 +330,7 @@ test("Admin home keeps its short dashboard and personal theme while hiding cross
   ]) {
     assert.ok(dashboard.includes(fragment), "missing full Admin redesign feature: " + fragment);
   }
-  assert.match(dashboard, /class="v3-page-heading"[\s\S]*?id="pageTitle">SANCI műszerfal[\s\S]*?class="v3-dashboard"/);
+  assert.match(dashboard, /class="v3-page-heading"[\s\S]*?id="pageTitle">Youfreely műszerfal[\s\S]*?class="v3-dashboard"/);
   assert.match(dashboard, /function loadDashboard\(\)[\s\S]*?Promise\.allSettled/);
   assert.match(dashboard, /if \(\$\("welcomeName"\)\) \$\("welcomeName"\)\.textContent/);
   assert.match(dashboard, /id="heroSystemState"/);

@@ -33,10 +33,6 @@ html.admin-home-ready .hero-panel.v3-schedule {
   background:radial-gradient(ellipse at 91% 13%, rgb(101 42 65 / 90%) 0, transparent 56%),linear-gradient(115deg,#231923,#252434);
   color:#fff; position:relative; isolation:isolate;
 }
-html.admin-home-ready .hero-panel.v3-schedule::after {
-  content:""; display:block; position:absolute; inset:12% 5% 12% auto; width:31%;
-  background:url('/assets/sanci-v3/sanci-logo.webp') center / contain no-repeat; opacity:.2; border:0; pointer-events:none; z-index:-1;
-}
 html.admin-home-ready .v3-schedule .eyebrow { color:#ffb6c4; }
 html.admin-home-ready .v3-schedule :is(.empty-state,.schedule-row) { display:block; padding:0; border:0; background:transparent; box-shadow:none; margin:8px 0 12px; color:#eddee7; }
 html.admin-home-ready .v3-schedule :is(.empty-state,.schedule-copy) strong { display:block; font-size:clamp(1.35rem,3vw,1.8rem); line-height:1.2; color:#fff; margin-bottom:5px; }
@@ -96,7 +92,7 @@ html.admin-home-ready .sidebar .v3-nav-group>div { padding-inline-start:8px; }
 html.admin-home-ready .sidebar [hidden] { display:none !important; }
 html.admin-home-ready[data-theme=light] .topbar .menu-search { background:var(--surface); color:var(--text); border-color:var(--line); }
 html.admin-home-ready .hero-panel.v3-schedule::after { display:none; }
-.v3-hero-mark { position:absolute; width:30%; height:70%; top:13%; right:5%; object-fit:contain; opacity:.2; pointer-events:none; }
+.v3-hero-mark { position:absolute; display:grid; place-items:center; width:30%; height:70%; top:13%; right:5%; font:900 clamp(3rem,12vw,10rem)/1 ui-sans-serif,system-ui,sans-serif; color:currentColor; opacity:.15; pointer-events:none; user-select:none; }
 html.admin-home-ready .hero-panel.v3-schedule .welcome-actions { flex-flow:row wrap; justify-content:flex-start; align-items:center; }
 html.admin-home-ready .hero-panel.v3-schedule .welcome-actions .btn { flex:0 1 auto; min-height:42px; }
 html.admin-home-ready .hero-panel.v3-schedule .hero-copy .eyebrow { color:#ffb6c4; }

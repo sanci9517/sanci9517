@@ -2,7 +2,7 @@
  * extension. Explicit text bindings are scoped to a verified family member
  * and exact master revision; incompatible/missing bindings are inert. */
 import {isValidComponentFamilyRegistry,findComponentFamily} from './component-families.js?v=20261230-component-families-v5';
-import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v21';
+import {validateStoredLibrarySnapshot} from './component-instances.js?v=20261222-res013-font-registry-v2&schedule=day-layout-v1&visitor-mode=v1&creator-layout=v1&avid-layout=v1&av=v1&twitch-adaptive=v7&native-states=v1&live-state=v1&media-error=v1&checked-choice=v1&yts=L&bp=v1&slot-overrides=v22';
 import {componentFamilySlotField,isComponentFamilySlotNode} from './component-family-slot-fields.js?v=20261230-typed-slots-v10';
 import {FAMILY_SLOT_LIMITS,emptyComponentFamilySlots,isValidComponentFamilySlots,normalizeComponentFamilySlots,slotArray as arr,slotId as id,slotRevision as revision,slotName as validName} from './component-family-slot-schema.js?v=20261231-family-slot-schema-v4';
 export {FAMILY_SLOT_LIMITS,emptyComponentFamilySlots,isValidComponentFamilySlots,normalizeComponentFamilySlots};
