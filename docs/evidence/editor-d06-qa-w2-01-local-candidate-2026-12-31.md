@@ -31,7 +31,7 @@ Az első Chromium indítás a sandbox `listen EPERM` hibája miatt fixture szerv
 
 A runtime commit `8ae5b4eb3cd1b2e32932d5aa40cb2e94ce1bb1a5` normál fast-forwarddal került `v2/foundation`-re. A production rollout `eebbbcab-215e-4ea5-836f-bbe4813bcdec`, Worker `223dc479-bf16-440d-93ad-f9a9161083c8` (#5258), 100% forgalom. Exact-SHA source-smoke run `52991091189` PASS: `/api/health` HTTP 200 és mind a 33 megváltozott publikus asset/forrás byte-hash egyezik. A Cloudflare exact-source Build `a58e686a-72ef-43d2-9dff-4098e0ff2eaf` SUCCESS; az automatikus deployment sikeres volt, kézi deploy nem kellett.
 
-A production D1 Cloudflare API-n futó, SELECT-only preflightja 95 migration markert, 48 oldalt, 812 Editor revíziót és 55 médiabejegyzést olvasott; minden lekérdezés `rows_written=0`. Nincs production adatírás.
+A production D1 Cloudflare API-n futó, SELECT-only preflightja és az automatikus rollout utáni postflight ugyanazokat az értékeket olvasta: 95 migration marker, 48 oldal, 812 Editor revízió, 55 médiabejegyzés. Minden egyes lekérdezés `rows_written=0`; production D1 írás/migráció nem történt.
 
 Exact-SHA `8ae5b4eb` GitHub Actions **6/6 SUCCESS**: Canonical Creator Platform Plan `52991087547`, Active Plan Audit `52991087534`, F0 `52991087406`, Production Worker source smoke `52991091189`, Editor Core `52991087306` (19/19 jobs), Twitch Integration `52991087413`. A dry-run Wrangler 4.130.0 alatt 776 assetet olvasott, `--dry-run: exiting now`; a sandbox log path írására figyelmeztetett, de a dry-run sikeresen kilépett.
 
