@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261231132303-faa87c08",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-31T13:23:03.368Z",
+  "finished_at": "2026-12-31T13:38:48.151Z",
+  "wall_seconds": 945,
+  "paused_seconds": 0,
+  "measured_seconds": 945,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INS-02 focused browser parity passed; evidence reconciled and pushed; D-06 remains open.",
+  "evidence": [
+    "a19432b247f002c9746d70d1dee9de3b7facb760; responsive-layout.test.js 1/1; plan contract 22/22; canonical",
+    "cursor",
+    "traceability",
+    "diff checks pass."
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c0df66357da6a37685cf7891de7be4a29374bc3c",
+  "finished_revision": "c0df66357da6a37685cf7891de7be4a29374bc3c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
