@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20270101065720-23400598",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2027-01-01T06:57:20.049Z",
+  "finished_at": "2027-01-01T07:00:41.727Z",
+  "wall_seconds": 202,
+  "paused_seconds": 0,
+  "measured_seconds": 202,
+  "status": "pass",
+  "kind": "test",
+  "summary": "Targeted actual Worker D1/R2 rejection invariant passes locally; D06 acceptance remains open.",
+  "evidence": [
+    "tests/browser/media-worker-storage.test.mjs; MED11 evidence note"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c097a48daaec72ae97e0cc394efa099ec63726dc",
+  "finished_revision": "c097a48daaec72ae97e0cc394efa099ec63726dc",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

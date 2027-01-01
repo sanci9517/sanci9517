@@ -198,6 +198,42 @@ test('real Admin Media dotLottie upload stores canonical JSON, deduplicates and 
  await checkWorkspace(workspace);
 });
 
+test('real Worker rejects invalid upload metadata and size without changing D1 or R2',{timeout:90000},async t=>{
+ const workspace=await mediaWorkspace(t),{DB,MEDIA,context,base}=workspace;
+ const accepted=await context.request.post(base+'/api/admin/media?name=baseline.png',{
+  headers:{Origin:base,'Content-Type':'image/png'},data:png
+ });
+ assert.equal(accepted.status(),201,'a valid PNG establishes the positive stored baseline');
+ const acceptedAsset=(await accepted.json()).data;
+ const acceptedRow=await DB.prepare('SELECT * FROM media WHERE id=?').bind(acceptedAsset.id).first();
+ assert.equal(acceptedRow.mime_type,'image/png');
+ assert.equal(acceptedRow.size_bytes,png.length);
+ const stored=await MEDIA.get(acceptedRow.object_key);
+ assert.ok(stored,'the accepted baseline exists in the isolated R2 bucket');
+ assert.equal(digest(await stored.arrayBuffer()),digest(png),'the accepted baseline retains the uploaded bytes');
+ const snapshot=async()=>({
+  rows:(await DB.prepare('SELECT * FROM media ORDER BY id').all()).results,
+  objects:(await MEDIA.list()).objects.map(({key,size})=>({key,size})).sort((a,b)=>a.key.localeCompare(b.key))
+ });
+ const before=await snapshot();
+ const missingName=await context.request.post(base+'/api/admin/media',{
+  headers:{Origin:base,'Content-Type':'image/png'},data:png
+ });
+ assert.equal(missingName.status(),400,'a missing filename is rejected before storage');
+ assert.deepEqual(await snapshot(),before,'missing-name rejection leaves all D1 media metadata and R2 keys unchanged');
+ const mismatchedMime=await context.request.post(base+'/api/admin/media?name=mismatch.png',{
+  headers:{Origin:base,'Content-Type':'image/jpeg'},data:png
+ });
+ assert.equal(mismatchedMime.status(),415,'a declared MIME that conflicts with the PNG signature is rejected');
+ assert.deepEqual(await snapshot(),before,'MIME mismatch leaves all D1 media metadata and R2 keys unchanged');
+ const oversized=await context.request.post(base+'/api/admin/media?name=oversized.png',{
+  headers:{Origin:base,'Content-Type':'image/png'},data:Buffer.alloc(4*1024*1024+1,0x41)
+ });
+ assert.equal(oversized.status(),413,'an upload over the existing 4 MiB limit is rejected before storage');
+ assert.deepEqual(await snapshot(),before,'oversize rejection leaves all D1 media metadata and R2 keys unchanged');
+ await checkWorkspace(workspace);
+});
+
 test('real Worker image upload, draft usage navigation, Publish and archive with local D1/R2',{timeout:240000},async t=>{
  const workspace=await mediaWorkspace(t);
  const {DB,MEDIA,env,pending,context,page,base,calls,errors,get}=workspace;
