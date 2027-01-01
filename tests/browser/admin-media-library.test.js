@@ -127,6 +127,9 @@ test('Admin media library keeps empty and populated creator states isolated in r
   const servers=[];
   const createTenantServer=({ownerUserId,assets})=>{
     const methods=[],blockedPreferenceWrites=[];
+    let releaseDelayedQuery,signalDelayedQuery;
+    const delayedQueryStarted=new Promise(resolveStarted=>{signalDelayedQuery=resolveStarted;});
+    const delayedQueryGate=new Promise(resolveGate=>{releaseDelayedQuery=resolveGate;});
     const server=createServer(async(req,res)=>{
       const url=new URL(req.url,'http://localhost');
       if(url.pathname.startsWith('/api/'))methods.push({method:req.method,path:url.pathname,query:url.search});
@@ -148,8 +151,14 @@ test('Admin media library keeps empty and populated creator states isolated in r
         return res.end(JSON.stringify({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}}));
       }
       if(url.pathname==='/api/admin/media'&&req.method==='GET'){
+        const query=(url.searchParams.get('q')||'').trim().toLocaleLowerCase('hu');
+        if(query==='d06-late-response'){
+          signalDelayedQuery();
+          await delayedQueryGate;
+        }
         res.writeHead(200,{'content-type':'application/json'});
-        return res.end(JSON.stringify({ok:true,data:{assets,siteQuotaBytes:100_000_000,quota:{usedBytes:assets.reduce((sum,item)=>sum+item.sizeBytes,0),activeBytes:assets.reduce((sum,item)=>sum+item.sizeBytes,0),archivedBytes:0,remainingBytes:100_000_000-assets.reduce((sum,item)=>sum+item.sizeBytes,0)}}}));
+        const filteredAssets=query?assets.filter(item=>item.name.toLocaleLowerCase('hu').includes(query)):assets;
+        return res.end(JSON.stringify({ok:true,data:{assets:filteredAssets,siteQuotaBytes:100_000_000,quota:{usedBytes:assets.reduce((sum,item)=>sum+item.sizeBytes,0),activeBytes:assets.reduce((sum,item)=>sum+item.sizeBytes,0),archivedBytes:0,remainingBytes:100_000_000-assets.reduce((sum,item)=>sum+item.sizeBytes,0)}}}));
       }
       if(url.pathname.startsWith('/api/')){
         res.writeHead(405,{'content-type':'application/json'});
@@ -166,7 +175,7 @@ test('Admin media library keeps empty and populated creator states isolated in r
     });
     return new Promise((resolveServer,reject)=>{
       server.once('error',reject);
-      server.listen(0,'127.0.0.1',()=>resolveServer({server,methods,blockedPreferenceWrites,origin:`http://127.0.0.1:${server.address().port}`}));
+      server.listen(0,'127.0.0.1',()=>resolveServer({server,methods,blockedPreferenceWrites,origin:`http://127.0.0.1:${server.address().port}`,delayedQueryStarted,releaseDelayedQuery}));
     });
   };
   const emptyTenant=await createTenantServer({ownerUserId:'creator-empty-fixture',assets:[]});
@@ -195,6 +204,7 @@ test('Admin media library keeps empty and populated creator states isolated in r
   await populatedPage.locator('#gallery .tile .name').filter({hasText:'creator-b-only.wav'}).waitFor();
   assert.equal(await emptyPage.locator('#gallery .empty').textContent(),explanatory);
   assert.equal(await emptyPage.locator('#gallery .tile').count(),0);
+  assert.match(await emptyPage.locator('#mediaListStatus').textContent(),/^Nincs találat\.$/u);
   assert.equal(await populatedPage.locator('#gallery .tile').count(),1);
   assert.equal(await populatedPage.locator('#gallery .tile .name').textContent(),'creator-b-only.wav');
   assert.doesNotMatch(await emptyPage.locator('#gallery').textContent(),/creator-b-only\.wav/u);
@@ -204,6 +214,31 @@ test('Admin media library keeps empty and populated creator states isolated in r
   await populatedPage.locator('#gallery .tile .name').filter({hasText:'creator-b-only.wav'}).waitFor();
   assert.equal(await emptyPage.locator('#gallery .tile').count(),0,'the empty creator stays empty after reload');
   assert.equal(await populatedPage.locator('#gallery .tile').count(),1,'the populated creator keeps its own media after reload');
+  await populatedPage.getByRole('searchbox',{name:'Keresés a médiafájlok között'}).fill('D06-20261214-A.png');
+  const filteredEmptyMessage='Nincs találat a megadott keresésre vagy szűrőkkel.';
+  await populatedPage.locator('#gallery .empty').filter({hasText:filteredEmptyMessage}).waitFor();
+  assert.equal(await populatedPage.locator('#gallery .empty').textContent(),'Nincs találat a megadott keresésre vagy szűrőkkel. Töröld a keresést, vagy használd a “Szűrők alaphelyzetbe” műveletet.');
+  assert.match(await populatedPage.locator('#mediaListStatus').textContent(),/^Nincs találat a megadott keresésre vagy szűrőkkel\.$/u);
+  assert.doesNotMatch(await populatedPage.locator('#gallery').textContent(),/Még nincs feltöltött médiafájl\./u,
+    'a populated library with a zero-match search must not claim that no media was uploaded');
+  await populatedPage.getByRole('button',{name:'Keresés törlése'}).click();
+  await populatedPage.locator('#gallery .tile .name').filter({hasText:'creator-b-only.wav'}).waitFor();
+  assert.equal(await populatedPage.locator('#gallery .tile').count(),1,'clearing search restores the populated library');
+  await populatedPage.getByRole('searchbox',{name:'Keresés a médiafájlok között'}).fill('D06-late-response');
+  await populatedTenant.delayedQueryStarted;
+  const clearedResponse=populatedPage.waitForResponse(response=>{
+    const url=new URL(response.url());
+    return response.request().method()==='GET'&&url.pathname==='/api/admin/media'&&!url.searchParams.has('q');
+  });
+  await populatedPage.getByRole('button',{name:'Keresés törlése'}).click();
+  assert.equal((await clearedResponse).status(),200,'query-only clear completes before the deliberately delayed zero-match response');
+  await populatedPage.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.startsWith('1 médiafájl betöltve'));
+  const lateResponse=populatedPage.waitForResponse(response=>new URL(response.url()).searchParams.get('q')==='D06-late-response');
+  populatedTenant.releaseDelayedQuery();
+  assert.equal((await lateResponse).status(),200);
+  await populatedPage.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.startsWith('1 médiafájl betöltve'));
+  assert.equal(await populatedPage.locator('#gallery .tile .name').textContent(),'creator-b-only.wav',
+    'a delayed obsolete zero-match response cannot replace the newer cleared-search result');
   assert.ok(emptyTenant.methods.filter(item=>item.path==='/api/admin/media').length>=2,
     'the empty tenant receives an initial and reload list/status read');
   assert.ok(populatedTenant.methods.filter(item=>item.path==='/api/admin/media').length>=2,
@@ -365,6 +400,8 @@ test('Media library archives only after confirmation and restores in mobile and 
  assert.match(await page.locator('.tile').textContent(),/portrait.png/);
  await page.getByRole('button',{name:'Médiafájl visszaállítása'}).click();
  await page.getByText('Nincs archivált médiafájl.').waitFor();
+  assert.equal(await page.locator('#gallery .empty').textContent(),'Nincs archivált médiafájl.');
+  assert.equal(await page.locator('#mediaListStatus').textContent(),'Nincs találat.','an unfiltered archived view keeps its own empty-state announcement');
  assert.equal(archived,false);
  await page.getByLabel('Médiatár nézet').selectOption('active');
  await page.locator('.tile').waitFor();

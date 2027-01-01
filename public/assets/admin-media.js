@@ -166,8 +166,12 @@ async function refresh(query = "", append = false) {
     if (request !== currentListRequest) return;
     renderQuota(data);
     const assets = Array.isArray(data.assets) ? data.assets : [];
+    const filters = mediaOrganization?.filters() || {};
+    const filtered = Boolean(query || Object.values(filters).some(Boolean));
     if (!assets.length && !append) {
-      empty(mediaState.value === "archived" ? "Nincs archivált médiafájl." : "Még nincs feltöltött médiafájl.");
+      empty(filtered
+        ? "Nincs találat a megadott keresésre vagy szűrőkkel. Töröld a keresést, vagy használd a “Szűrők alaphelyzetbe” műveletet."
+        : mediaState.value === "archived" ? "Nincs archivált médiafájl." : "Még nincs feltöltött médiafájl.");
     }
     const tiles = assets.map(asset => {
       const card = document.createElement("article"); card.className = "tile";
@@ -353,7 +357,7 @@ async function refresh(query = "", append = false) {
     mediaLoadMore.disabled = false;
     mediaListStatus.textContent = shownMediaCount
       ? shownMediaCount + " médiafájl betöltve" + (nextMediaCursor ? " · további médiafájlok elérhetők." : " · az összes találat betöltve.")
-      : "Nincs találat.";
+      : filtered ? "Nincs találat a megadott keresésre vagy szűrőkkel." : "Nincs találat.";
     // Appended cards precede the load-more button in the DOM. Restore
     // keyboard focus to the first new image link, including the last page.
     if (append) (tiles[0]?.querySelector("a") || mediaLoadMore).focus({preventScroll:false});

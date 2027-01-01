@@ -56,7 +56,8 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
   }
   if(url.pathname==='/api/admin/media'&&req.method==='GET'){
    queries.push(Object.fromEntries(url.searchParams));
-   const included=(!url.searchParams.get('folderId')||url.searchParams.get('folderId')===asset.folderId||url.searchParams.get('folderId')==='root'&&!asset.folderId)&&(!url.searchParams.get('tagId')||asset.tagIds.includes(url.searchParams.get('tagId')))&&(!url.searchParams.get('collectionId')||asset.collectionIds.includes(url.searchParams.get('collectionId')));
+   const query=(url.searchParams.get('q')||'').trim().toLocaleLowerCase('hu');
+   const included=(!query||asset.name.toLocaleLowerCase('hu').includes(query))&&(!url.searchParams.get('folderId')||url.searchParams.get('folderId')===asset.folderId||url.searchParams.get('folderId')==='root'&&!asset.folderId)&&(!url.searchParams.get('tagId')||asset.tagIds.includes(url.searchParams.get('tagId')))&&(!url.searchParams.get('collectionId')||asset.collectionIds.includes(url.searchParams.get('collectionId')));
    return res.end(JSON.stringify({ok:true,data:{assets:included?[asset]:[],nextCursor:null,quota:{usedBytes:asset.sizeBytes,activeBytes:asset.sizeBytes,archivedBytes:0,remainingBytes:5*1024**3-asset.sizeBytes},siteQuotaBytes:5*1024**3}}));
   }
   if(url.pathname==='/api/admin/media'&&req.method==='PATCH'){
@@ -127,7 +128,8 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  await page.getByRole('button',{name:'Szűrők alaphelyzetbe'}).click();
 
  await page.getByLabel('Mappa szűrő').selectOption(folder.id);
- await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent==='Nincs találat.');
+ await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.startsWith('Nincs találat a megadott keresésre vagy szűrőkkel.'));
+ assert.equal(await page.locator('#gallery .empty').textContent(),'Nincs találat a megadott keresésre vagy szűrőkkel. Töröld a keresést, vagy használd a “Szűrők alaphelyzetbe” műveletet.','a filtered empty gallery must not claim that no media was uploaded');
  await page.getByLabel('Mappa szűrő').selectOption({label:'Minden mappa'});
  assert.equal(await page.getByLabel('Mappa szűrő').inputValue(),'');
  await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.includes('1 médiafájl'));
@@ -135,9 +137,33 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  await page.locator('.tile').waitFor();
  await page.getByLabel('cover.png mappája').selectOption(folder.id);
  await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.includes('1 médiafájl'));
+ await page.getByLabel('Mappa szűrő').selectOption(folder.id);
+ await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.includes('1 médiafájl'));
+ await page.getByLabel('Keresés a médiafájlok között').fill('D06 nincs ilyen keresési kifejezés');
+ await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.startsWith('Nincs találat a megadott keresésre vagy szűrőkkel.'));
+ assert.equal(await page.locator('#gallery .empty').textContent(),'Nincs találat a megadott keresésre vagy szűrőkkel. Töröld a keresést, vagy használd a “Szűrők alaphelyzetbe” műveletet.');
+ const clearResponse=page.waitForResponse(response=>{
+  const url=new URL(response.url());
+  return response.request().method()==='GET'&&url.pathname==='/api/admin/media'&&url.searchParams.get('folderId')===folder.id&&!url.searchParams.has('q');
+ });
+ await page.getByRole('button',{name:'Keresés törlése'}).click();
+ const clearResult=await clearResponse;
+ assert.equal(clearResult.status(),200,'query-only clear receives the retained folder result');
+ await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.startsWith('1 médiafájl betöltve'));
+ assert.equal(await page.locator('#gallery .tile').count(),1,'settled q-only clear renders only the selected folder asset');
+ assert.equal(await page.getByLabel('Keresés a médiafájlok között').inputValue(),'');
+ assert.equal(await page.getByLabel('Mappa szűrő').inputValue(),folder.id,'search clear preserves the selected organization filter');
+ assert.ok(queries.some(query=>query.folderId===folder.id&&!query.q),'search clear sends only the retained organization filter');
+ await page.getByRole('button',{name:'Szűrők alaphelyzetbe'}).click();
+ assert.equal(await page.getByLabel('Mappa szűrő').inputValue(),'','full reset separately clears the retained organization filter');
+ await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.includes('1 médiafájl'));
+ assert.equal(queries.at(-1)?.folderId,undefined,'full reset requests the unfiltered library');
+ const tagResponse=page.waitForResponse(response=>response.request().method()==='PATCH'&&new URL(response.url()).searchParams.get('id')==='asset-0001');
  await page.getByLabel('cover.png címkéi').selectOption('tag-0001');
  await page.getByRole('button',{name:'Címkék mentése'}).click();
- await page.locator('.media-organization-controls [role=status]').getByText('Mentve.',{exact:true}).waitFor();
+ assert.equal((await tagResponse).status(),200);
+ await page.waitForFunction(()=>document.querySelector('.media-organization-controls [role=status]')?.textContent==='Mentve.');
+ assert.equal(await page.locator('.media-organization-controls [role=status]').textContent(),'Mentve.');
  await page.getByLabel('cover.png gyűjteményei').selectOption('collection-1');
  await page.getByRole('button',{name:'Gyűjtemények mentése'}).click();
  await page.getByText('Mentve.',{exact:true}).waitFor();

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20270101200759-4da69f64",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2027-01-01T20:07:59.474Z",
+  "abandoned_at": "2027-01-01T20:24:58.755Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session completion was already archived at 209 seconds in its committed JSON; close the surviving pending marker without adding elapsed time.",
+  "started_revision": "53c925a4a110e8268292cf59e5edd7cc2cd96edd",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}
