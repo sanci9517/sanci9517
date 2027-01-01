@@ -24,7 +24,7 @@ A11Y-04: evidence register, 152. sor.
 
 **2027-01-01 — PRE-06 carousel ratio:** `c5147b5` javította az r68 direct-preview arányt; Aszi natív 1440→880→390→880→1440 és friss-load összevetése mind a 22 elemnél nulla eltérést adott, a 2. dia megmaradt. Carousel-szelet OWNER-PASS; széles PRE-06 PARTIAL, D-06 OPEN. Worker/Chromium4/4, exact runtime CI/éles forrás és D1 nulla írás: [Evidence](evidence/editor-d06-preview-carousel-responsive-ratio-2027-01-01.md).
 
-**2027-01-01 — Dual-Creator:** Aszi párhuzamos SANCI r68/Tina r28 profilban saját média/katalógust, reciprok média-tiltást, külön clipboardot és Tina saját-site exportot igazolt. A két UI-hiba célzott helyi javítása 7/7 és 1/1; éles/owner retest vár. Csak D1 SELECT; TEN/ACC státusz változatlan. [Evidence](evidence/editor-d06-dual-creator-session-media-export-2027-01-01.md). D-06 OPEN.
+**2027-01-01 — Dual-Creator:** Aszi SANCI r68/Tina r28 scoped media/catalog/export/clipboard and palette/link checks are in [evidence](evidence/editor-d06-dual-creator-session-media-export-2027-01-01.md); shared-shell references matched D1. Rows remain PARTIAL/BLOCKED. `e9f8d91` More/title owner retest passed; exact Core `53155925624` found delayed More-close focus regression. Focus repair and exact local affected shard 28/28 PASS. D-06 OPEN.
 
 **2026-12-31 — UI-07 / A11Y-04:** a natív zoom/viewport-részpróba és pontos scope a [soronkénti registerben](evidence/youfreely-d06-row-evidence-register-2026-12-30.md) marad. A11Y-04 és UI-07 PARTIAL; teljes WCAG-elfogadás nincs.
 

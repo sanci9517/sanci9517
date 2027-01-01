@@ -257,7 +257,7 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 }
 @media (max-width: 700px) {
   .top-actions:has(.more-actions[open]) .more-actions-menu {
-    inset: 156px 8px calc(132px + env(safe-area-inset-bottom,0px));
+    inset: 168px 8px calc(132px + env(safe-area-inset-bottom,0px));
   }
 }
 @media (max-width: 360px) {

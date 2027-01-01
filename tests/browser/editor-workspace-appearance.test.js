@@ -337,8 +337,9 @@ test('personal workspace theme, density and panel layout persist locally without
   assert.deepEqual(saved,{version:2,layout:'inspector',theme:'aurora',colorMode:'dark',density:'compact',accent:'#00a7c8',dockOrder:'left-canvas-right',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}},profiles:[]});
   await page.locator('#closeWorkspaceAppearance').click();
   assert.equal(await dialog.isVisible(),false);
-  await page.waitForFunction(()=>document.activeElement?.id==='openWorkspaceAppearance');
-  assert.equal(await page.locator('#openWorkspaceAppearance').evaluate(element=>document.activeElement===element),true,'closing settings restores focus to its opener');
+  await page.waitForFunction(()=>document.activeElement?.matches('.more-actions > summary'));
+  assert.equal(await page.locator('.more-actions').evaluate(element=>element.open),false,'closing settings also closes its containing More menu');
+  assert.equal(await page.locator('.more-actions > summary').evaluate(element=>document.activeElement===element),true,'closing settings restores focus to the visible More menu trigger');
   await page.reload({waitUntil:'load'});
   assert.equal(await page.locator('.editor-app').getAttribute('data-workspace-theme'),'aurora');
   assert.equal(await page.locator('.workspace').evaluate(element=>element.classList.contains('right-open')),true);
@@ -654,7 +655,7 @@ test('tabbing from the right dock tab enters its active panel before the canvas'
   await page.locator('#workspaceLayout').selectOption('balanced');
   await page.locator('#workspacePanelMode').selectOption('tabbed');
   await page.locator('#closeWorkspaceAppearance').click();
-  await page.waitForFunction(()=>document.activeElement?.id==='openWorkspaceAppearance');
+  await page.waitForFunction(()=>document.activeElement?.matches('.more-actions > summary'));
 
   const rightTab=page.locator('#workspacePanelTabRight');
   await rightTab.click();
@@ -819,21 +820,24 @@ test('manual panel and dock changes become a persistent custom layout without to
   assert.deepEqual(errors,[]);
 });
 
-test('the overflow menu stays in the responsive shell flow instead of covering Inspector tabs or mobile actions',async t=>{
+test('the overflow menu overlays without resizing the shell, stays viewport-bounded and closes cleanly',async t=>{
   const desktop=await openEditor(t,{width:1920,height:1000});
   await desktop.page.locator('#openInspector').click();
+  const closedHeaderHeight=await desktop.page.locator('.topbar').evaluate(element=>element.getBoundingClientRect().height);
   await desktop.page.locator('.more-actions > summary').click();
   const desktopGeometry=await desktop.page.evaluate(()=>{
     const top=document.querySelector('.topbar').getBoundingClientRect();
     const menu=document.querySelector('.more-actions-menu').getBoundingClientRect();
-    const dock=document.querySelector('#rightDock').getBoundingClientRect();
-    const tab=document.querySelector('#inspectorTabContent').getBoundingClientRect();
-    const hit=document.elementFromPoint(tab.left+tab.width/2,tab.top+tab.height/2);
-    return {top:top.toJSON(),menu:menu.toJSON(),dock:dock.toJSON(),tab:tab.toJSON(),hitId:hit?.id,scrollWidth:document.documentElement.scrollWidth};
+    const hit=document.elementFromPoint(menu.left+menu.width/2,menu.top+menu.height/2);
+    return {top:top.toJSON(),menu:menu.toJSON(),hitInsideMenu:Boolean(hit&&document.querySelector('.more-actions-menu').contains(hit)),scrollWidth:document.documentElement.scrollWidth};
   });
-  assert.ok(desktopGeometry.menu.bottom<=desktopGeometry.dock.top+1,`the expanded header reserves space before the Inspector: ${JSON.stringify(desktopGeometry)}`);
-  assert.equal(desktopGeometry.hitId,'inspectorTabContent','the menu cannot intercept an Inspector tab');
+  assert.equal(desktopGeometry.top.height,closedHeaderHeight,'opening More does not resize or reflow the header');
+  assert.ok(desktopGeometry.menu.top>=desktopGeometry.top.top&&desktopGeometry.menu.bottom<=1000,`the overlay stays within the desktop viewport: ${JSON.stringify(desktopGeometry)}`);
+  assert.equal(desktopGeometry.hitInsideMenu,true,'the overlay receives pointer events for its own actions');
   assert.ok(desktopGeometry.scrollWidth<=1920,'desktop menu stays inside the viewport');
+  await desktop.page.locator('.more-actions > summary').click();
+  const tab=desktop.page.locator('#inspectorTabContent');
+  assert.equal(await tab.evaluate(element=>element.contains(document.elementFromPoint(element.getBoundingClientRect().left+element.getBoundingClientRect().width/2,element.getBoundingClientRect().top+element.getBoundingClientRect().height/2))),true,'closing More restores pointer access to the Inspector');
   await desktop.page.locator('#inspectorTabContent').click();
   assert.equal(await desktop.page.locator('#inspectorTabContent').getAttribute('aria-selected'),'true');
 
@@ -844,9 +848,10 @@ test('the overflow menu stays in the responsive shell flow instead of covering I
   assert.equal(await mobile.page.locator('#rightDock').isVisible(),false,'opening utility actions closes the mobile sheet first');
   assert.equal(await mobile.page.locator('#save').isVisible(),true);
   assert.equal(await mobile.page.locator('#publish').isVisible(),true);
-  assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'the in-flow touch menu does not create horizontal scrolling');
+  assert.ok(await mobile.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'the touch overlay does not create horizontal scrolling');
   await mobile.page.locator('#openWorkspaceAppearance').tap();
   assert.equal(await mobile.page.locator('#workspaceAppearanceDialog').isVisible(),true);
+  assert.equal(await mobile.page.locator('.more-actions').evaluate(element=>element.open),false,'opening a dialog closes its parent overlay menu');
   assert.deepEqual(mobile.writes,[]);
   assert.deepEqual([...desktop.errors,...mobile.errors],[]);
 });
@@ -2406,6 +2411,7 @@ test('keyboard dock resizing follows the active panel group track instead of the
   await page.locator('#workspacePanelMode').selectOption('tabbed');
   await page.locator('#workspacePanelSide').selectOption('right');
   await page.locator('#closeWorkspaceAppearance').click();
+  assert.equal(await page.locator('.more-actions').evaluate(element=>element.open),false,'closing settings leaves the overlay menu closed so the panel tabs stay clickable');
   await page.locator('#workspacePanelTabLeft').click();
 
   const left=page.locator('#leftDock .left-resizer');
@@ -4032,7 +4038,7 @@ test('floating dock windows move inside a reserved lane with pointer, keyboard, 
     const dialog=document.querySelector('#workspaceAppearanceDialog');
     return !dialog?.open&&[...(dialog?.getAnimations()||[])].every(animation=>animation.playState==='finished');
   });
-  await page.waitForFunction(()=>document.activeElement?.id==='openWorkspaceAppearance','wait for the closed dialog to finish restoring focus before moving keyboard focus to the dock');
+  await page.waitForFunction(()=>document.activeElement?.matches('.more-actions > summary'),'wait for the closed dialog to restore focus to the visible More menu trigger before moving keyboard focus to the dock');
 
   const beforeKeyboard=await page.evaluate(()=>JSON.parse(localStorage.getItem('sanci-editor-workspace-preferences-v2')).floatingPosition.left);
   await handle.focus();
@@ -4449,7 +4455,7 @@ test('a signed-in account does not adopt or sync unowned workspace data and isol
     unownedTheme:JSON.parse(localStorage.getItem('sanci-editor-workspace-preferences-v2'))?.theme,
   }));
   assert.deepEqual(switched,{theme:'graphite',density:'comfortable',inspector:'true',profileCount:1,accountATheme:'aurora',accountADock:'advanced',accountBTheme:null,unownedTheme:'aurora'});
-  assert.equal(fixture.accountPreferences.workspace,null,'account B does not inherit or persist account A’s device cache on initial load');
+  assert.equal(fixture.accountPreferencesByUser.get('account-b')?.workspace??null,null,'account B does not inherit or persist account A’s device cache on initial load');
   assert.deepEqual(fixture.writes,[],'account preference isolation never saves or publishes Page Model content');
   assert.deepEqual(fixture.errors,[]);
 });

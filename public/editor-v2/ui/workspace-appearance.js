@@ -467,14 +467,29 @@ export function mountWorkspaceAppearance({documentRef=globalThis.document,root=d
   openButton?.addEventListener('click',()=>{documentRef.querySelector('.more-actions')?.removeAttribute('open');open()});
   closeButton?.addEventListener('click',close);
   dialog?.addEventListener('close',()=>{
-    openButton?.setAttribute('aria-expanded','false');
+    // Native `close` fires in a later task. Do not finish restoring focus
+    // from an older close after the dialog has already been opened again.
+    const moreActions=openButton?.closest('.more-actions');
     const active=documentRef.activeElement;
+    if(dialog.open||moreActions?.open)return;
+    openButton?.setAttribute('aria-expanded','false');
     // The native `close` event is queued. If the user has already moved to a
     // different Editor control while it was pending, keep that newer focus
     // target instead of restoring the stale opener and stealing the action.
     const shouldRestoreFocus=!active||active===documentRef.body||active===documentRef.documentElement||active===openButton||dialog.contains(active);
     if(!shouldRestoreFocus)return;
-    documentRef.querySelector('.more-actions')?.setAttribute('open','');openButton?.focus({preventScroll:true});
+    const moreActionsSummary=moreActions?.querySelector(':scope > summary');
+    moreActions?.removeAttribute('open');
+    const restoreFocus=()=>{
+      if(dialog.open||moreActions?.open)return;
+      const current=documentRef.activeElement;
+      const stillAtDialogOrigin=!current||current===documentRef.body||current===documentRef.documentElement||current===openButton||dialog.contains(current);
+      if(stillAtDialogOrigin)(moreActionsSummary||openButton)?.focus({preventScroll:true});
+    };
+    // Let the browser finish the native dialog focus restoration first. A
+    // queued frame also avoids racing a fast account switch or a new dialog.
+    if(documentRef.defaultView?.requestAnimationFrame)documentRef.defaultView.requestAnimationFrame(restoreFocus);
+    else documentRef.defaultView?.setTimeout(restoreFocus,0);
   });
   fields.layout?.addEventListener('change',()=>setLayout(fields.layout.value));
   fields.dockOrder?.addEventListener('change',()=>setDockOrder(fields.dockOrder.value));
