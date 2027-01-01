@@ -1246,6 +1246,102 @@ test('D-06 bulk replacement and revision restore keep public assets bound to exp
  await checkWorkspace(workspace);
 });
 
+test('PUB-09/PUB-06 same-slug site snapshots stay isolated across Save, Publish and private restore',{timeout:120000},async t=>{
+ const {DB,env,pending,context,base}=await mediaWorkspace(t);
+ const slug='shared-pub09-cache',siteBHost='secondary.fixture';
+ const a={site:'site-default',id:crypto.randomUUID(),textId:crypto.randomUUID(),name:'Site A'};
+ const b={site:'site-secondary',id:crypto.randomUUID(),textId:crypto.randomUUID(),name:'Site B'};
+ const modelA=createPage({id:a.id,name:a.name,slug});
+ const markerA=createNode(NODE_TYPES.TEXT,{id:a.textId,name:'Site A public marker',parentId:modelA.rootId,props:{text:'Site A published v1'}});
+ modelA.nodes[markerA.id]=markerA;modelA.nodes[modelA.rootId].children.push(markerA.id);
+ const createA=await context.request.post(base+'/api/admin/pages',{data:{id:a.id,title:a.name,slug,description:'',document:createDocument(modelA,{modern:true})}});
+ assert.equal(createA.status(),200,'the authenticated default-site API creates Site A');
+ // Seed only the other site's synthetic published snapshot. Its public reads
+ // still traverse the real Worker host resolver and public Pages route.
+ const modelB=createPage({id:b.id,name:b.name,slug});
+ const markerB=createNode(NODE_TYPES.TEXT,{id:b.textId,name:'Site B public marker',parentId:modelB.rootId,props:{text:'Site B published v1'}});
+ modelB.nodes[markerB.id]=markerB;modelB.nodes[modelB.rootId].children.push(markerB.id);
+ const rawB=createDocument(modelB,{modern:true});rawB.revision=1;rawB.pages[b.id].revision=1;
+ const jsonB=JSON.stringify(rawB),revisionBId=crypto.randomUUID();
+ await DB.prepare("INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,0)").bind(b.id,b.site,slug,b.name,'',jsonB).run();
+ await DB.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json,created_by,note) VALUES(?,?,?,?,?,?)').bind(revisionBId,b.id,1,jsonB,'fixture-user','PUB-09 isolated secondary public baseline').run();
+ await DB.prepare("UPDATE pages SET published_content_json=?,published_revision_id=?,is_published=1,published_slug=?,published_title=?,published_description='',published_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=?").bind(jsonB,revisionBId,slug,b.name,b.id,b.site).run();
+ const editorRead=async()=>{
+  const response=await context.request.get(base+'/api/admin/editor?pageId='+encodeURIComponent(a.id));
+  assert.equal(response.status(),200,'Site A Editor fixture is readable through its own verified host');
+  return (await response.json()).data.page;
+ };
+ const write=async({text,publish=false,restoreVersion}={})=>{
+  const page=await editorRead(),url=base+'/api/admin/editor?pageId='+encodeURIComponent(a.id);
+  const response=restoreVersion!==undefined
+   ?await context.request.put(url,{data:{pageId:a.id,version:restoreVersion,expectedVersion:page.version,expectedLifecycleToken:page.lifecycleToken}})
+   :await context.request.post(url,{data:{pageId:a.id,document:(()=>{const document=structuredClone(page.document);if(text!==undefined)document.pages[a.id].nodes[a.textId].props.text=text;return document})(),publish,expectedVersion:page.version,expectedLifecycleToken:page.lifecycleToken,expectedParentPageId:null,note:publish?'PUB-09 synthetic explicit publish':'PUB-09 synthetic draft save'}});
+  assert.equal(response.status(),200,`${publish?'Publish':restoreVersion!==undefined?'restore':'Save'} succeeds only for Site A`);
+  return (await response.json()).data;
+ };
+ const publicPage=async key=>{
+  const f=key==='a'?a:b,response=key==='a'
+   ?await context.request.get(base+'/api/public/pages?slug='+encodeURIComponent(slug))
+   :await worker.fetch(new Request('http://'+siteBHost+'/api/public/pages?slug='+encodeURIComponent(slug)),env,{waitUntil(p){pending.push(p)}});
+  assert.equal(typeof response.status==='function'?response.status():response.status,200,`${f.site} resolves its own published page for the shared slug`);
+  const headers=typeof response.headers==='function'?response.headers():response.headers;
+  const header=name=>typeof headers.get==='function'?headers.get(name):headers[name.toLowerCase()];
+  assert.match(header('Cache-Control')||'',/private, no-store, max-age=0/);
+  assert.equal(header('Vary'),'Cookie');
+  const body=(await response.json()).data;
+  assert.equal(body.id,f.id,`${f.site} never receives the other site's same-slug page`);
+  assert.ok(body.content.nodes[f.textId],`${f.site} response contains only its own marker node`);
+  return body;
+ };
+ const pageSnapshot=id=>DB.prepare('SELECT site_id,slug,content_json,published_content_json,published_revision_id,is_published FROM pages WHERE id=?').bind(id).first();
+ const revisions=id=>DB.prepare('SELECT id,version,note FROM editor_revisions WHERE page_id=? ORDER BY version').bind(id).all();
+ const audit=id=>DB.prepare("SELECT action,metadata_json FROM audit_log WHERE entity_type='page' AND entity_id=? ORDER BY id").bind(id).all();
+ const firstPublished=await write({publish:true});
+ assert.equal((await publicPage('a')).content.nodes[a.textId].props.text,'Site A published v1');
+ assert.equal((await publicPage('b')).content.nodes[b.textId].props.text,'Site B published v1');
+ const secondaryBaseline={page:await pageSnapshot(b.id),revisions:(await revisions(b.id)).results,audit:(await audit(b.id)).results};
+ const save=await write({text:'Site A private draft v2'});
+ const savedA=await pageSnapshot(a.id);
+ assert.equal(savedA.published_revision_id,firstPublished.revisionId,'Save keeps the prior published revision pointer');
+ assert.equal(save.version,firstPublished.version+1,'Save appends one draft revision after the initial Publish');
+ assert.equal(JSON.parse(savedA.published_content_json).pages[a.id].nodes[a.textId].props.text,'Site A published v1');
+ const afterSave=await publicPage('a');
+ assert.equal(afterSave.content.nodes[a.textId].props.text,'Site A published v1','public GET never serves the saved private draft');
+ assert.doesNotMatch(JSON.stringify(afterSave),/Site A private draft v2/);
+ assert.deepEqual(await pageSnapshot(b.id),secondaryBaseline.page,'saving Site A does not mutate Site B with the colliding slug');
+ const publish=await write({text:'Site A published v2',publish:true});
+ assert.equal(publish.version,save.version+1,'the next explicit Publish appends one further revision');
+ const afterPublish=await publicPage('a'),siteBAfterPublish=await publicPage('b');
+ assert.equal(afterPublish.content.nodes[a.textId].props.text,'Site A published v2','explicit Publish makes the new same-site revision visible');
+ assert.equal(siteBAfterPublish.content.nodes[b.textId].props.text,'Site B published v1','publishing Site A never changes Site B output');
+ assert.deepEqual(await pageSnapshot(b.id),secondaryBaseline.page);
+ const beforeRestore=await pageSnapshot(a.id),versionBeforeRestore=Number((await revisions(a.id)).results.at(-1).version);
+ const restored=await write({restoreVersion:firstPublished.version});
+ const afterRestore=await pageSnapshot(a.id);
+ assert.equal(afterRestore.published_revision_id,publish.revisionId,'historical restore changes only Site A draft, not its active public pointer');
+ assert.equal(afterRestore.published_content_json,beforeRestore.published_content_json,'restore does not silently roll back the public snapshot');
+ assert.equal(restored.version,versionBeforeRestore+1,'restore creates the next revision instead of rewriting history');
+ assert.equal((await publicPage('a')).content.nodes[a.textId].props.text,'Site A published v2');
+ assert.equal((await publicPage('b')).content.nodes[b.textId].props.text,'Site B published v1');
+ const finalPublish=await write({publish:true});
+ assert.equal(finalPublish.version,restored.version+1,'republishing the restored draft appends another revision');
+ assert.equal((await publicPage('a')).content.nodes[a.textId].props.text,'Site A published v1','only a separate Publish exposes the restored revision');
+ assert.equal((await publicPage('b')).content.nodes[b.textId].props.text,'Site B published v1');
+ assert.deepEqual(await pageSnapshot(b.id),secondaryBaseline.page,'all Site B draft/public state is unchanged after Site A restore and republish');
+ const aRevisions=(await revisions(a.id)).results,auditEvents=(await audit(a.id)).results;
+ assert.equal(aRevisions.at(-1).id,finalPublish.revisionId);
+ assert.equal(aRevisions.at(-1).version,restored.version+1);
+ const publications=auditEvents.filter(row=>row.action==='page.publish').map(row=>JSON.parse(row.metadata_json));
+ assert.deepEqual(publications.map(row=>row.revisionId).sort(),[firstPublished.revisionId,publish.revisionId,finalPublish.revisionId].sort(),
+  'each explicit Publish has an audit event bound to the exact immutable revision');
+ const rollback=auditEvents.filter(row=>row.action==='page.rollback').map(row=>JSON.parse(row.metadata_json));
+ assert.deepEqual(rollback,[{version:restored.version,revisionId:restored.revisionId,restoredFrom:firstPublished.version}],
+  'revision restore remains an auditable new private revision');
+ assert.deepEqual((await revisions(b.id)).results,secondaryBaseline.revisions,'Site B revision history remains byte-for-byte stable');
+ assert.deepEqual((await audit(b.id)).results,secondaryBaseline.audit,'Site A operations emit no Site B audit events');
+ assert.equal(save.published,false);assert.equal(publish.published,true);assert.equal(finalPublish.published,true);
+});
+
 test('bound draft authored media resolves only through authenticated storage and settles before read-only geometry comparison',{timeout:150000},async t=>{
  const {DB,MEDIA,env,pending,context,base,calls,errors}=await mediaWorkspace(t);
  // The entire fixture is synthetic. Seed distinct published, draft-only and

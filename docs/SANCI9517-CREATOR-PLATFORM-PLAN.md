@@ -2,6 +2,8 @@
 
 A11Y-04: evidence register, 152. sor.
 
+**2027-01-01 — PUB-09/PUB-06:** same-slug two-site Save/Publish/private-restore actual-Worker local regression 1/1 PASS; no CDN/live or owner acceptance. Rows remain BLOCKED; [evidence](evidence/editor-d06-pub09-pub06-cache-restore-local-2027-01-01.md). D-06 OPEN.
+
 **2026-12-31 — Anchor-validáció:** a célzott kódjavítást és Windows-újratesztet, CI-t, rolloutot és korlátokat a [részletes evidence](evidence/editor-d06-malformed-anchor-fragments-2026-12-31.md) rögzíti; D-06 nyitott.
 
 **2026-12-31 — EDT-025:** a resize-fókusz célzott helyi, kiadási és natív bizonyítéka a [teljes evidence](evidence/editor-d06-viewport-slider-keyboard-focus-2026-12-31.md); D-06 és a teljes Editor nyitott.
