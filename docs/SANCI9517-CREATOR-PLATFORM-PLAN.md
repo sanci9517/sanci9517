@@ -24,7 +24,7 @@ A11Y-04: evidence register, 152. sor.
 
 **2027-01-01 — PRE-06 carousel ratio:** `c5147b5` javította az r68 direct-preview arányt; Aszi natív 1440→880→390→880→1440 és friss-load összevetése mind a 22 elemnél nulla eltérést adott, a 2. dia megmaradt. Carousel-szelet OWNER-PASS; széles PRE-06 PARTIAL, D-06 OPEN. Worker/Chromium4/4, exact runtime CI/éles forrás és D1 nulla írás: [Evidence](evidence/editor-d06-preview-carousel-responsive-ratio-2027-01-01.md).
 
-**2027-01-01 — More-dialog repair:** `0b375f60` normal FF; exact push CI 6/6 PASS (Core `53167920372` 19/19, Twitch, F0, plan, audit, source smoke). Worker `2c09b3c7` at 100%, health/source hashes PASS. Aszi’s native desktop and 320×500 focus/44px retest PASS; D-06 remains OPEN. [Evidence](evidence/editor-d06-dual-creator-session-media-export-2027-01-01.md).
+**2027-01-01 — WOFF2/A11Y evidence:** owner WOFF2 load plus reciprocal/public `MEDIA_NOT_FOUND` completes INS-04 only; native 18:15 exact280×434 More/keyboard check completes the A11Y-04 row only. [Evidence](evidence/editor-d06-owner-evidence-reconciliation-2027-01-01.md). D-06 OPEN.
 
 **2026-12-31 — UI-07 / A11Y-04:** a natív zoom/viewport-részpróba és pontos scope a [soronkénti registerben](evidence/youfreely-d06-row-evidence-register-2026-12-30.md) marad. A11Y-04 és UI-07 PARTIAL; teljes WCAG-elfogadás nincs.
 
