@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20270101034631-aa260a1f",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2027-01-01T03:46:31.919Z",
+  "finished_at": "2027-01-01T03:53:49.478Z",
+  "wall_seconds": 438,
+  "paused_seconds": 0,
+  "measured_seconds": 438,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "D-06 evidence consolidated: PRE-08, TEN-05/TEN-09 technical pointers and remaining owner/device gates; no acceptance status promoted.",
+  "evidence": [
+    "docs/evidence/youfreely-d06-row-evidence-register-2026-12-30.md",
+    "02ff81244c88c937e11dfe35a35fda2d5d604297"
+  ],
+  "checks": "canonical-plan PASS; feature-traceability PASS; diff-check PASS; base exact-SHA CI 4/4 PASS; new commit CI pending",
+  "started_revision": "02ff81244c88c937e11dfe35a35fda2d5d604297",
+  "finished_revision": "02ff81244c88c937e11dfe35a35fda2d5d604297",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
