@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20270101014521-348cc257",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2027-01-01T01:45:21.997Z",
+  "finished_at": "2027-01-01T01:56:13.006Z",
+  "wall_seconds": 651,
+  "paused_seconds": 0,
+  "measured_seconds": 651,
+  "status": "pass",
+  "kind": "test",
+  "summary": "INS-10 Carousel mobile ratio validation, Save-reload-Publish checks pass locally",
+  "evidence": [
+    "tests/browser/editor-content-system.test.js",
+    "docs/evidence/editor-ins10-carousel-ratio-2027-01-01.md",
+    "base 75bbe7dc5316203b3941d19a40c28f2b9a36e20a"
+  ],
+  "checks": "focused Playwright regression 1/1; node --check; canonical plan; trace 396; active-point audit; git diff --check",
+  "started_revision": "75bbe7dc5316203b3941d19a40c28f2b9a36e20a",
+  "finished_revision": "75bbe7dc5316203b3941d19a40c28f2b9a36e20a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

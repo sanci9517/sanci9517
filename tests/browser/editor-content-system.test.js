@@ -691,9 +691,29 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   await select('carousel');
   const authoredRatio=editor.getByRole('textbox',{name:'Egyedi diaképarány',exact:true});
   await authoredRatio.fill('720:580');
-  await editor.getByRole('textbox',{name:'Egyedi diaképarány mobilon',exact:true}).fill('3:4');
+  const mobileCarouselRatio=editor.getByRole('textbox',{name:'Egyedi diaképarány mobilon',exact:true});
+  await mobileCarouselRatio.fill('3:4');
   const ratioValue=(surface)=>node(surface,'carousel').locator('.creator-carousel').evaluate(el=>el.style.getPropertyValue('--creator-carousel-ratio'));
   assert.equal(await ratioValue(editor),'720 / 580','the native Inspector ratio updates the Canvas immediately');
+  await editor.locator('.canvas-device-btn[data-device="mobile"]').click();
+  await editor.setViewportSize({width:390,height:900});
+  assert.equal(await ratioValue(editor),'3 / 4','the accepted mobile-specific ratio reaches the narrow Canvas');
+  const postsBeforeInvalidCarouselRatio=posts.length;
+  await mobileCarouselRatio.fill('21:1');
+  assert.equal(await mobileCarouselRatio.getAttribute('aria-invalid'),'true','an out-of-range mobile Carousel ratio is marked invalid');
+  assert.equal(await mobileCarouselRatio.evaluate(el=>document.getElementById(el.getAttribute('aria-describedby'))?.textContent),
+    'Adj meg 1–9999 közötti szélességet és magasságot, például 720:580. Az arány 1:20 és 20:1 közé essen.',
+    'the invalid mobile ratio has accessible, linked range guidance');
+  assert.equal(await ratioValue(editor),'3 / 4','invalid ratio input keeps the last accepted mobile Canvas ratio');
+  assert.equal(posts.length,postsBeforeInvalidCarouselRatio,'invalid ratio input does not Save or Publish');
+  await mobileCarouselRatio.fill('3:4');
+  assert.equal(await mobileCarouselRatio.getAttribute('aria-invalid'),null,'a valid correction clears aria-invalid');
+  assert.equal(await mobileCarouselRatio.evaluate(el=>document.getElementById(el.getAttribute('aria-describedby'))?.textContent),'',
+    'a valid correction clears the linked ratio warning');
+  assert.equal(await ratioValue(editor),'3 / 4','correction preserves the accepted mobile Canvas ratio');
+  await editor.setViewportSize({width:1366,height:900});
+  await editor.locator('.canvas-device-btn[data-device="desktop"]').click();
+  assert.equal(await ratioValue(editor),'720 / 580','returning to desktop keeps its independent base ratio');
   const carouselRepeater=editor.locator('.content-repeater[data-content-key="items"]');
   await carouselRepeater.getByRole('button',{name:'Lapozható képek hozzáadása',exact:true}).press('Enter');
   await editor.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Külső média címe'&&
@@ -1157,6 +1177,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     '  Frissített képaláírás  ','Editor reload restores the exact authored gallery caption');
   await select('carousel');
   assert.equal(await authoredRatio.inputValue(),'720 / 580','reload restores the exact authored ratio');
+  assert.equal(await mobileCarouselRatio.inputValue(),'3 / 4','Editor reload restores the authored mobile Carousel ratio');
   assert.equal(await carouselRepeater.locator(':scope > fieldset').count(),2,'Editor reload restores the exact saved Carousel row count');
   assert.deepEqual(await node(editor,'carousel').locator('img').evaluateAll(items=>items.map(item=>item.getAttribute('alt'))),
     ['Első dia','Márkajel'],'Editor reload restores the saved Carousel slide order and inherited media metadata');
@@ -1257,6 +1278,12 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.deepEqual(await node(live,'gallery').locator('img').evaluateAll(items=>items.map(item=>item.getAttribute('alt'))),
     ['Márkajel','Frissített képleírás'],'separate Publish exposes the saved Gallery row order and descriptions');
   assert.equal(await ratioValue(live),'720 / 580','separate Publish applies the exact carousel ratio');
+  await live.setViewportSize({width:390,height:844});
+  await live.reload();await node(live,'carousel').waitFor();
+  assert.equal(await ratioValue(live),'3 / 4','separate Publish applies the saved mobile-specific Carousel ratio');
+  await live.setViewportSize({width:1366,height:900});
+  await live.reload();await node(live,'carousel').waitFor();
+  assert.equal(await ratioValue(live),'720 / 580','reopening the published page at desktop restores its independent base ratio');
   assert.equal(await node(live,'carousel').locator('img').count(),2,'separate Publish exposes only the two saved Carousel slides');
   assert.deepEqual(await node(live,'carousel').locator('img').evaluateAll(items=>items.map(item=>item.getAttribute('alt'))),
     ['Első dia','Márkajel'],'separate Publish exposes the saved Carousel row order and media metadata');

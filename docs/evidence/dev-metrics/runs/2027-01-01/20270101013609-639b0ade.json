@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20270101013609-639b0ade",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2027-01-01T01:36:09.707Z",
+  "finished_at": "2027-01-01T01:43:45.994Z",
+  "wall_seconds": 456,
+  "paused_seconds": 0,
+  "measured_seconds": 456,
+  "status": "pass",
+  "kind": "test",
+  "summary": "INS-10 Carousel ratio positive/negative and Save-reload-Publish regression",
+  "evidence": [
+    "tests/browser/editor-content-system.test.js; docs/evidence/editor-ins10-carousel-ratio-2027-01-01.md; base 75bbe7dc5316203b3941d19a40c28f2b9a36e20a"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "75bbe7dc5316203b3941d19a40c28f2b9a36e20a",
+  "finished_revision": "75bbe7dc5316203b3941d19a40c28f2b9a36e20a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
