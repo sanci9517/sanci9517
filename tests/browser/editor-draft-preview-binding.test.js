@@ -244,10 +244,11 @@ test('real Worker signed embedded preview follows direct viewport resize without
  const {base,requests,db}=await fixture(t);
  const snapshot=JSON.parse(doc('Draft v3',3));
  snapshot.pages[pageId].nodes.text.responsive={desktop:{fontSize:'44px'},tablet:{fontSize:'36px'},mobile:{fontSize:'32px'}};
+ Object.assign(snapshot.pages[pageId].nodes.carousel.props,{ratioCustom:'720:580',ratioTabletCustom:'4:3',ratioMobileCustom:'3:4'});
  db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(JSON.stringify(snapshot),pageId);
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  t.after(()=>browser.close());
- const context=await browser.newContext({viewport:{width:1280,height:900}});
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
  await context.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
  await context.addCookies([{name:'sanci9517_session',value:'test-editor',url:base}]);
 
@@ -265,21 +266,41 @@ test('real Worker signed embedded preview follows direct viewport resize without
  const direct=await context.newPage();
  const directResponse=await direct.goto(directUrl.href);
  assert.equal(directResponse.status(),200);
- const ready=async(scope,font)=>direct.waitForFunction(({scope,font})=>document.body.dataset.pageHydration==='ready'&&document.querySelector('#content-canvas')?.dataset.previewAuthorScope===scope&&getComputedStyle(document.querySelector('[data-node-id="text"]')).fontSize===font,{scope,font});
+ const expectedRatios={Asztali:'720 / 580',Tablet:'4 / 3',Telefon:'3 / 4'};
+ const ready=async(scope,font)=>direct.waitForFunction(({scope,font,ratio})=>document.body.dataset.pageHydration==='ready'&&document.querySelector('#content-canvas')?.dataset.previewAuthorScope===scope&&getComputedStyle(document.querySelector('[data-node-id="text"]')).fontSize===font&&getComputedStyle(document.querySelector('[data-node-id="carousel"] .creator-carousel')).getPropertyValue('--creator-carousel-ratio').trim()===ratio,{scope,font,ratio:expectedRatios[scope]});
  await ready('Asztali','44px');
  assert.equal(new URL(direct.url()).searchParams.get('binding'),binding);
  assert.equal(await direct.locator('.preview-toolbar').count(),0,'embedded route stays the child renderer, not the authenticated wrapper');
 
  const carousel=direct.locator('[data-node-id="carousel"]');
+ const carouselGeometry=async page=>page.locator('[data-node-id="carousel"]').evaluate(node=>{
+  const track=node.querySelector('.creator-carousel'),image=track.querySelector('img'),rect=el=>{const box=el.getBoundingClientRect();return {width:box.width,height:box.height}};
+  return {ratio:getComputedStyle(track).getPropertyValue('--creator-carousel-ratio').trim(),imageRatio:getComputedStyle(image).aspectRatio,track:rect(track),image:rect(image),status:node.querySelector('[data-carousel-status]')?.textContent.trim()};
+ });
+ const assertMatchesFresh=async(width,height,scope,font)=>{
+  const fresh=await context.newPage();await fresh.setViewportSize({width,height});
+  try{
+   const response=await fresh.goto(directUrl.href);assert.equal(response.status(),200);
+   await fresh.waitForFunction(({scope,font,ratio})=>document.body.dataset.pageHydration==='ready'&&document.querySelector('#content-canvas')?.dataset.previewAuthorScope===scope&&getComputedStyle(document.querySelector('[data-node-id="text"]')).fontSize===font&&getComputedStyle(document.querySelector('[data-node-id="carousel"] .creator-carousel')).getPropertyValue('--creator-carousel-ratio').trim()===ratio,{scope,font,ratio:expectedRatios[scope]});
+   const resized=await carouselGeometry(direct),loaded=await carouselGeometry(fresh);
+   assert.equal(resized.ratio,expectedRatios[scope]);assert.equal(resized.imageRatio,loaded.imageRatio);
+   for(const key of ['width','height'])for(const box of ['track','image'])assert.ok(Math.abs(resized[box][key]-loaded[box][key])<=1,`${scope} dynamic ${box} ${key} matches fresh render within 1px`);
+   assert.equal(resized.status,'2 / 2');assert.equal(loaded.status,'1 / 2');
+  }finally{await fresh.close()}
+ };
  await carousel.getByRole('button',{name:'Következő kép',exact:true}).click();
  await direct.waitForFunction(()=>document.querySelector('[data-node-id="carousel"] [data-carousel-status]')?.textContent==='2 / 2');
  const writesBefore=requests.filter(r=>!['GET','HEAD'].includes(r.method)).length;
+ assert.equal((await carouselGeometry(direct)).ratio,expectedRatios.Asztali);
+ await direct.setViewportSize({width:880,height:900});
+ await ready('Tablet','36px');await assertMatchesFresh(880,900,'Tablet','36px');
  await direct.setViewportSize({width:390,height:844});
- await ready('Telefon','32px');
+ await ready('Telefon','32px');await assertMatchesFresh(390,844,'Telefon','32px');
  await direct.waitForFunction(()=>document.querySelector('[data-node-id="carousel"] [data-carousel-status]')?.textContent==='2 / 2');
  assert.equal(new URL(direct.url()).searchParams.get('binding'),binding,'resize keeps the exact authenticated draft binding');
- await direct.setViewportSize({width:1280,height:900});
- await ready('Asztali','44px');
+ await direct.setViewportSize({width:880,height:900});await ready('Tablet','36px');await assertMatchesFresh(880,900,'Tablet','36px');
+ await direct.setViewportSize({width:1440,height:900});
+ await ready('Asztali','44px');await assertMatchesFresh(1440,900,'Asztali','44px');
  await direct.waitForFunction(()=>document.querySelector('[data-node-id="carousel"] [data-carousel-status]')?.textContent==='2 / 2');
 
  // A fresh mobile load must resolve the same saved responsive branch without
@@ -307,7 +328,7 @@ test('real Worker signed embedded preview follows direct viewport resize without
  assert.equal(await publicText.evaluate(el=>getComputedStyle(el).marginTop),'2px');
  await guestPage.setViewportSize({width:390,height:844});
  await guestPage.waitForFunction(()=>getComputedStyle(document.querySelector('[data-node-id="text"]')).marginTop==='16px');
- await guestPage.setViewportSize({width:1280,height:900});
+ await guestPage.setViewportSize({width:1440,height:900});
  await guestPage.waitForFunction(()=>getComputedStyle(document.querySelector('[data-node-id="text"]')).marginTop==='2px');
  assert.equal(await guestPage.locator('meta[name="sanci-draft-binding"]').count(),0);
  assert.equal(requests.filter(r=>!['GET','HEAD'].includes(r.method)).length,writesBefore,'preview resizing, fresh reload, denied access, and public resizing perform no writes');

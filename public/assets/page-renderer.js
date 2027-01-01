@@ -838,6 +838,14 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    // A direct embedded draft preview re-renders on viewport resize. Preserve
    // only carousel position there; other preview state still starts fresh.
    if(!samePage&&(!track||!Number.isInteger(rememberedSlide)))continue;
+   if(preview){
+    // Keep the freshly rendered slide markup and responsive styles. Reusing
+    // the previous carousel children here would retain the prior breakpoint's
+    // authored image ratio even though the Page Model was rendered for the new
+    // device scope.
+    saved.set(node.dataset.nodeId,{preserveCarouselPositionOnly:true,slide:rememberedSlide});
+    continue;
+   }
    let slide=null;
    if(track){
     const controls=track.nextElementSibling;
@@ -855,6 +863,25 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  function restorePublicComponents(host,saved){
   for(const node of host.querySelectorAll('[data-node-id]')){
    const entry=saved.get(node.dataset.nodeId);if(!entry)continue;
+   if(entry.preserveCarouselPositionOnly){
+    const track=node.querySelector('.creator-carousel[role="region"]'),figure=track?.querySelectorAll(':scope > figure')[entry.slide];
+    if(track&&figure&&track.offsetWidth>0){
+     const controls=track.nextElementSibling,trackRect=track.getBoundingClientRect(),slideRect=figure.getBoundingClientRect(),rtl=getComputedStyle(track).direction==='rtl';
+     const scale=trackRect.width>0?trackRect.width/track.offsetWidth:1;
+     const delta=(rtl?slideRect.right-trackRect.right:slideRect.left-trackRect.left)/scale;
+     track.scrollTo({left:track.scrollLeft+delta,behavior:'instant'});
+     const status=controls?.querySelector('[data-carousel-status]'),picker=controls?.querySelector('[data-carousel-index]'),count=track.children.length;
+     if(status)status.textContent=`${entry.slide+1} / ${count}`;
+     if(picker)picker.value=String(entry.slide);
+     const pills=track.previousElementSibling;
+     if(pills?.matches('[data-carousel-pills]'))for(const button of pills.querySelectorAll(':scope > button[data-carousel-pill-index]'))if(button.getAttribute('aria-controls')===track.id)button.setAttribute('aria-current',String(Number(button.dataset.carouselPillIndex)===entry.slide));
+     if(count>1&&track.dataset.carouselWrap!=='1'){
+      controls?.querySelector('[data-carousel-step="-1"]')?.setAttribute('aria-disabled',String(entry.slide===0));
+      controls?.querySelector('[data-carousel-step="1"]')?.setAttribute('aria-disabled',String(entry.slide===count-1));
+     }
+    }
+    continue;
+   }
    node.replaceChildren(...entry.children);
    for(const [tab,tabIndex] of entry.tabs)tab.tabIndex=tabIndex;
    if(entry.track&&entry.slide!==null){
