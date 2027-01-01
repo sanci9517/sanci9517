@@ -24,7 +24,7 @@ A11Y-04: evidence register, 152. sor.
 
 **2027-01-01 — PRE-06 carousel ratio:** `c5147b5` javította az r68 direct-preview arányt; Aszi natív 1440→880→390→880→1440 és friss-load összevetése mind a 22 elemnél nulla eltérést adott, a 2. dia megmaradt. Carousel-szelet OWNER-PASS; széles PRE-06 PARTIAL, D-06 OPEN. Worker/Chromium4/4, exact runtime CI/éles forrás és D1 nulla írás: [Evidence](evidence/editor-d06-preview-carousel-responsive-ratio-2027-01-01.md).
 
-**2027-01-01 — Dual-Creator:** Aszi párhuzamos SANCI r68/Tina r28 profilban saját média/katalógust, reciprok média-tiltást, külön clipboardot és Tina saját-site exportot igazolt. Csak D1 SELECT; TEN/ACC státusz változatlan. [Evidence](evidence/editor-d06-dual-creator-session-media-export-2027-01-01.md). D-06 OPEN.
+**2027-01-01 — Dual-Creator:** Aszi párhuzamos SANCI r68/Tina r28 profilban saját média/katalógust, reciprok média-tiltást, külön clipboardot és Tina saját-site exportot igazolt. A két UI-hiba célzott helyi javítása 7/7 és 1/1; éles/owner retest vár. Csak D1 SELECT; TEN/ACC státusz változatlan. [Evidence](evidence/editor-d06-dual-creator-session-media-export-2027-01-01.md). D-06 OPEN.
 
 **2026-12-31 — UI-07 / A11Y-04:** a natív zoom/viewport-részpróba és pontos scope a [soronkénti registerben](evidence/youfreely-d06-row-evidence-register-2026-12-30.md) marad. A11Y-04 és UI-07 PARTIAL; teljes WCAG-elfogadás nincs.
 
@@ -34,7 +34,7 @@ A11Y-04: evidence register, 152. sor.
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
-**2027-01-01 — Component Library access-revocation regression:** local main-library `403` while an older detail response is pending: focused Chromium 1/1 and full file 15/15 PASS. Parent `1254f0dde868dac743a3803459c703b12726c7ea` Editor Core run `53124350881` passed 19/19 jobs before this test change, including shard 12; it is baseline, not hosted validation of the new test. Aszi's 11:15 r62 Carousel/private visitor A/B keyboard observation restored opener focus on Escape; no physical touch proof. No runtime or acceptance status change. [Evidence](evidence/editor-d06-component-library-auth-revocation-local-2027-01-01.md). D-06 remains OPEN / NOT CERTIFIED.
+**2027-01-01 — Component Library 403 race:** focused Chromium 1/1 and full file 15/15 PASS; the exact parent Editor Core 19/19 predates this local test. Carousel keyboard restored opener focus; physical touch remains unproved. No runtime or acceptance status change. [Evidence](evidence/editor-d06-component-library-auth-revocation-local-2027-01-01.md). D-06 OPEN / NOT CERTIFIED.
 
 **D-06 (12/29–30):** PRE06/09, W15, A11Y03/04; Tina konkrét QA-takarítás PASS, eredeti10 változatlan. SANCI és fizikai elfogadás OPEN. [QA](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md).
 

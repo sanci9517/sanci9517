@@ -16,6 +16,7 @@ test('plain text mobile IME final input is the only committed value in Inspector
   execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:state.document.pages[pageId].rootId}});
   const nodeId=state.selection.primaryId;
   execute(state,{type:'element.content.set',payload:{nodeId,content:'Base'}});
+  state.document.pages[pageId].nodes[nodeId].style={width:'832px',height:'254px',fontSize:'32px'};
   const fixture=structuredClone(state.document);
   let draft=structuredClone(fixture),published=null,version=1;
   const posts=[];
@@ -52,11 +53,19 @@ test('plain text mobile IME final input is the only committed value in Inspector
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto(base+'/editor-v2/index.html');
     const node=page.locator(`.node[data-node-id="${nodeId}"]`);await node.waitFor();
+    if(mode==='canvas')await page.addStyleTag({content:`.page-canvas .node[data-node-id="${nodeId}"] > button { font-size:120px; line-height:2; width:832px; height:254px; min-height:254px; padding:80px; box-sizing:content-box; }`});
     await node.evaluate(el=>el.click());
     if(mode==='inspector'){
       await page.evaluate(()=>window.sanciEditor?.openPanel?.('right'));
       await page.locator('.inspector-tabs button').nth(1).evaluate(el=>el.click());
-    }else await node.locator('.canvas-edit-text').click();
+    }else {
+      const affordance=node.locator('.canvas-edit-text');
+      const appearance=await affordance.evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return {fontSize:s.fontSize,lineHeight:s.lineHeight,width:r.width,height:r.height}});
+      assert.equal(appearance.fontSize,'11px','authored heading typography cannot enlarge the Editor affordance');
+      assert.equal(appearance.lineHeight,'14.85px','authored line-height cannot enlarge the Editor affordance');
+      assert.ok(appearance.width<200&&appearance.height<50,'the Editor affordance stays compact on an 832×254 authored heading: '+JSON.stringify(appearance));
+      await affordance.click();
+    }
     const source=mode==='inspector'?page.locator('.plain-text-editor'):node.locator('.plain-text-inline-surface');
     await source.waitFor();
     const before=await source.evaluate((el,{nodeId,mode})=>{

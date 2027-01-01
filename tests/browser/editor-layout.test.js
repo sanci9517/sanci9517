@@ -34,9 +34,14 @@ async function audit(page,label){
     const visible=el=>{if(el.matches('.dock-resizer'))return false;/* Resize handles intentionally overlay dock edges. */const s=getComputedStyle(el);const r=el.getBoundingClientRect();if(s.visibility==='hidden'||s.display==='none'||r.width<=0||r.height<=0||!el.getClientRects().length)return false;const menu=el.closest('.more-actions-menu,.canvas-alignment-popover');const scroller=el.closest('.dock-content,.tool-rail,.more-actions-menu,.canvas-alignment-popover');if(scroller){const c=scroller.getBoundingClientRect();if(r.bottom<=c.top||r.top>=c.bottom||r.right<=c.left||r.left>=c.right)return false;if(menu&&(r.top<c.top||r.bottom>c.bottom||r.left<c.left||r.right>c.right))return false}return true};
     const sheetOpen=innerWidth<=1024 && document.querySelector('.workspace')?.matches('.left-open,.right-open');
     const menuOpen=innerWidth<=1024 && document.querySelector('.more-actions')?.open;
+    const moreMenu=document.querySelector('.more-actions[open] .more-actions-menu');
+    const coveredByMoreMenu=el=>{if(!moreMenu||el.closest('.more-actions-menu'))return false;const r=el.getBoundingClientRect(),c=moreMenu.getBoundingClientRect();return Math.min(r.right,c.right)-Math.max(r.left,c.left)>2&&Math.min(r.bottom,c.bottom)-Math.max(r.top,c.top)>2};
     const alignmentOpen=document.querySelector('.canvas-alignment-menu')?.open;
     // An open mobile drawer intentionally covers the canvas and its toolbar.
-    const nodes=[...document.querySelectorAll(selector)].filter(el=>visible(el)&&!((sheetOpen||menuOpen||alignmentOpen)&&el.closest('.canvas-toolbar')));
+    // An open More popup also takes pointer priority over controls under its
+    // painted bounds. Keep auditing its own actions, and skip only covered
+    // background controls until the popup closes.
+    const nodes=[...document.querySelectorAll(selector)].filter(el=>visible(el)&&!((sheetOpen||menuOpen||alignmentOpen)&&el.closest('.canvas-toolbar'))&&!coveredByMoreMenu(el));
     for(const id of ['save','publish'])if(!visible(document.getElementById(id)))errors.push(`${id} not visible`);
     const boxes=nodes.map(el=>{const box=el.getBoundingClientRect(),clip=el.closest('.dock-content,.tool-rail,.more-actions-menu,.canvas-alignment-popover')?.getBoundingClientRect();const r=clip?{left:Math.max(box.left,clip.left),right:Math.min(box.right,clip.right),top:Math.max(box.top,clip.top),bottom:Math.min(box.bottom,clip.bottom),width:Math.max(0,Math.min(box.right,clip.right)-Math.max(box.left,clip.left)),height:Math.max(0,Math.min(box.bottom,clip.bottom)-Math.max(box.top,clip.top))}:box;if(clip){r.x=r.left;r.y=r.top}return {id:el.id||el.textContent.trim().slice(0,25),el,r}});
     const width=document.documentElement.clientWidth;
@@ -369,6 +374,37 @@ test('mobile inspector is a bottom sheet with focus restoration and single publi
     return count;
   });
   assert.equal(forwarded,0,'one mobile click must never also dispatch desktop publish');
+});
+
+test('More menu stays out of the header flow on desktop and remains bounded on narrow screens',async t=>{
+  const http=server();await new Promise(r=>http.listen(0,'127.0.0.1',r));
+  let browser;
+  t.after(async()=>{try{await browser?.close()}finally{http.closeAllConnections();await new Promise(r=>http.close(r))}});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  const page=await browser.newPage({viewport:{width:2560,height:855}});
+  await page.goto(`http://127.0.0.1:${http.address().port}/editor-v2/index.html`,{waitUntil:'domcontentloaded'});
+  await page.waitForSelector('#editorMenu');await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
+  const before=await page.evaluate(()=>({header:document.querySelector('.topbar').getBoundingClientRect().height,canvas:document.querySelector('.canvas-area').getBoundingClientRect().height}));
+  await page.locator('.more-actions > summary').click();
+  await page.locator('#nodeClipboardMenu > summary').click();
+  const expanded=await page.evaluate(()=>({header:document.querySelector('.topbar').getBoundingClientRect().height,canvas:document.querySelector('.canvas-area').getBoundingClientRect().height,menu:(()=>{const r=document.querySelector('.more-actions-menu').getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height}})()}));
+  assert.ok(Math.abs(expanded.header-before.header)<=1,`opening More and its clipboard group must not expand the desktop header: ${JSON.stringify({before,expanded})}`);
+  assert.ok(Math.abs(expanded.canvas-before.canvas)<=1,`opening More must not shrink or move the desktop canvas: ${JSON.stringify({before,expanded})}`);
+
+  await page.locator('.more-actions > summary').click();
+  await page.setViewportSize({width:280,height:640});
+  await page.locator('.more-actions > summary').focus();
+  await page.keyboard.press('Space');
+  await page.locator('.more-actions[open]').waitFor({state:'attached'});
+  const narrow=await page.evaluate(()=>{const menu=document.querySelector('.more-actions-menu'),r=menu.getBoundingClientRect();return {width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth,menu:{left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:r.height,clientHeight:menu.clientHeight,scrollHeight:menu.scrollHeight},focused:document.activeElement?.matches('.more-actions > summary')}});
+  assert.ok(narrow.menu.left>=-1&&narrow.menu.right<=narrow.width+1,`narrow More menu stays within the viewport: ${JSON.stringify(narrow)}`);
+  assert.ok(narrow.menu.top>=-1&&narrow.menu.bottom<=narrow.height+1,`narrow More menu stays within the viewport height: ${JSON.stringify(narrow)}`);
+  assert.ok(narrow.scrollWidth<=narrow.width+1,`narrow More menu adds no horizontal overflow: ${JSON.stringify(narrow)}`);
+  assert.ok(narrow.menu.scrollHeight>narrow.menu.clientHeight,`narrow More menu scrolls instead of growing the header: ${JSON.stringify(narrow)}`);
+  assert.equal(narrow.focused,true,'Space keeps focus on the More trigger');
+  await page.keyboard.press('Escape');
+  await page.locator('.more-actions[open]').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>document.activeElement?.matches('.more-actions > summary')),true,'Escape closes More and restores trigger focus');
 });
 
 test('Editor shell remains usable at an effective 200% zoom and short viewport',async t=>{
