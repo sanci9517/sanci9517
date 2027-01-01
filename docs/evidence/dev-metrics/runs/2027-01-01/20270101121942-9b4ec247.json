@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20270101121942-9b4ec247",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2027-01-01T12:19:42.404Z",
+  "finished_at": "2027-01-01T12:28:51.896Z",
+  "wall_seconds": 549,
+  "paused_seconds": 0,
+  "measured_seconds": 549,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Implemented isolated local runtime fix for direct preview=1&embed=1 resize; exact Worker signed-preview regression, public-route resize negative/positive coverage, carousel state preservation, node typecheck and fixed-shell browser check passed. Awaiting Dedicated exact patch for review/integration; no commit/push/CI/deploy.",
+  "evidence": [
+    "tests/browser/editor-draft-preview-binding.test.js",
+    "public/assets/page-renderer.js",
+    "AGENTS.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "146cd725c2f57f445558df294864030abe1e32e7",
+  "finished_revision": "146cd725c2f57f445558df294864030abe1e32e7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

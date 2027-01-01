@@ -830,17 +830,21 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   // Retain hidden-breakpoint components, but never restore stale hidden focus.
   for(const entry of saved.values())entry.focused=null;
   if(samePage)for(const source of host.querySelectorAll('[data-page-action-event="timer"][data-page-node-id]'))timerSourceIds.add(source.dataset.pageNodeId);
-  if(samePage)for(const node of host.querySelectorAll('[data-node-id]')){
+  for(const node of host.querySelectorAll('[data-node-id]')){
    const component=node.querySelector(preservedComponentSelector);
    if(!component)continue;
    const track=component.matches('.creator-carousel')?component:null;
+   const rememberedSlide=track&&carouselPositions?.get(node.dataset.nodeId);
+   // A direct embedded draft preview re-renders on viewport resize. Preserve
+   // only carousel position there; other preview state still starts fresh.
+   if(!samePage&&(!track||!Number.isInteger(rememberedSlide)))continue;
    let slide=null;
    if(track){
     const controls=track.nextElementSibling;
     const position=controls?.querySelector('[data-carousel-status]')?.textContent?.split('/')[0]?.trim();
     const selected=Number(position)-1;
     if(Number.isInteger(selected)&&selected>=0&&selected<track.children.length)slide=selected;
-    if(carouselPositions?.has(node.dataset.nodeId))slide=carouselPositions.get(node.dataset.nodeId);
+    if(Number.isInteger(rememberedSlide)&&rememberedSlide>=0&&rememberedSlide<track.children.length)slide=rememberedSlide;
    }
    const tabs=[...component.querySelectorAll('[role="tab"]')].map(tab=>[tab,tab.tabIndex]);
    saved.set(node.dataset.nodeId,{children:[...node.childNodes],track,slide,tabs,focused:node.contains(document.activeElement)?document.activeElement:null});
@@ -1376,7 +1380,11 @@ if(draftShell&&!appliedShell){previewStatus=409;throw new Error('invalid-shell-p
   window.addEventListener('resize',()=>{const next=deviceForViewportWidth(window.innerWidth),before=authorScope(snapshot).device,after=authorScope(snapshot,window.innerWidth).device;currentAuthorViewportWidth=window.innerWidth;if(next!==currentDevice||before!==after){currentDevice=next;render()}});
   return;
  }
- if(new URL(location.href).searchParams.get('preview')!=='1')window.addEventListener('resize',()=>{const next=deviceForViewportWidth(window.innerWidth),before=authorScope(activeAuthorPage).device,after=authorScope(activeAuthorPage,window.innerWidth).device;currentAuthorViewportWidth=window.innerWidth;if(next!==currentDevice||before!==after){const carouselPositions=captureCarouselPositions(document.getElementById('content-canvas'));currentDevice=next;loadPage(carouselPositions)}});
+ const rendererParams=new URL(location.href).searchParams;
+ // The authenticated outer preview owns its fixed-size iframe and reloads the
+ // iframe when a device preset changes. A direct embedded draft preview has no
+ // toolbar, so it must follow real browser resizes like the public renderer.
+ if(rendererParams.get('preview')!=='1'||rendererParams.get('embed')==='1')window.addEventListener('resize',()=>{if(!activeAuthorPage)return;const next=deviceForViewportWidth(window.innerWidth),before=authorScope(activeAuthorPage).device,after=authorScope(activeAuthorPage,window.innerWidth).device;currentAuthorViewportWidth=window.innerWidth;if(next!==currentDevice||before!==after){const carouselPositions=captureCarouselPositions(document.getElementById('content-canvas'));currentDevice=next;loadPage(carouselPositions)}});
 if(reducedMotionQuery){const updateVideoPlayback=()=>applyReducedMotionVideoPlayback(document.getElementById('content-canvas'),{reducedMotion:prefersReducedMotion()});if(typeof reducedMotionQuery.addEventListener==='function')reducedMotionQuery.addEventListener('change',updateVideoPlayback);else reducedMotionQuery.addListener?.(updateVideoPlayback)}
  ensureStyle();if(!setupPreview())loadPage();document.documentElement.dataset.pageRendererStarted='1';
 })();

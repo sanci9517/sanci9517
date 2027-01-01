@@ -9,6 +9,7 @@ import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {chromium} from 'playwright';
 import worker from '../../src/index.ts';
 import {generateTenantSessionToken,hashTenantSessionToken} from '../../src/core/auth/session.ts';
+import {savedDraftBinding} from '../../src/core/draft-preview.ts';
 import {createDocument,createPage} from '../../public/editor-v2/core/schema.js';
 import {defaultTokens} from '../../public/editor-v2/core/design-tokens.js';
 
@@ -91,7 +92,21 @@ test('EDT-040 canonical SANCI authored header arrival runs only after successful
  const about=await create('sanci-native-about','sanci-route-about');await selectEffect('nav-fade');await save();await save(true);
  await create('sanci-native-schedule','sanci-route-schedule');await save();await save(true);
  await create('sanci-native-site-shell','sanci-site-shell');await save();await save(true);
+ // Give the published about page exact authored desktop/mobile heading
+ // geometry through the real Worker Save and Publish routes, in this isolated
+ // D1 fixture. The visitor test exercises the canonical SSR snapshot and the
+ // subsequent public Page Model fetch.
+ const aboutRow=await DB.prepare('SELECT content_json FROM pages WHERE id=?').bind(about).first();
+ const aboutDocument=JSON.parse(aboutRow.content_json),aboutPage=aboutDocument.pages[about];
+ const aboutHeading=Object.values(aboutPage.nodes).find(node=>node.type==='heading'&&Number(node.props?.level)===1);
+ assert.ok(aboutHeading,'the native About template contains its route heading');
+ aboutHeading.responsive={...(aboutHeading.responsive??{}),desktop:{...(aboutHeading.responsive?.desktop??{}),x:'0px',y:'0px',width:'351px',height:'92.375px',fontSize:'44px'},mobile:{...(aboutHeading.responsive?.mobile??{}),x:'16px',y:'24px',width:'320px',height:'104px',fontSize:'32px'}};
+ const aboutStateResponse=await ctx.request.get(origin+'/api/admin/editor?pageId='+encodeURIComponent(about),{headers}),aboutState=await aboutStateResponse.json();assert.equal(aboutStateResponse.status(),200,JSON.stringify(aboutState));
+ let aboutLifecycleToken=aboutState.data.page.lifecycleToken;
+ const saveAbout=async(publish,expectedVersion)=>{const response=await ctx.request.post(origin+'/api/admin/editor',{headers,data:{pageId:about,expectedVersion,expectedLifecycleToken:aboutLifecycleToken,document:aboutDocument,publish}}),body=await response.json();assert.equal(response.status(),200,JSON.stringify(body));aboutLifecycleToken=body.data.lifecycleToken;return body.data.version};
+ const savedAboutVersion=await saveAbout(false,aboutState.data.page.version),publishedAboutVersion=await saveAbout(true,savedAboutVersion);
  const visitorContext=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1366,height:900}});
+ await visitorContext.addCookies([{name:'sanci9517_session',value:session,url:origin,httpOnly:true,secure:true,sameSite:'Lax'}]);
  await visitorContext.addInitScript(()=>{
   globalThis.arrivalEvidence=[];
   const native=Element.prototype.animate;
@@ -103,6 +118,26 @@ test('EDT-040 canonical SANCI authored header arrival runs only after successful
   };
  });
  const visitor=await visitorContext.newPage();visitor.setDefaultTimeout(15000);
+ // Open the exact authenticated, saved-draft binding as a direct embedded
+ // preview page. Native viewport resizing keeps this iframe alive, unlike the
+ // outer toolbar's device buttons which deliberately create a new frame.
+ const privateRow=await DB.prepare('SELECT id,slug,title,description,content_json FROM pages WHERE id=?').bind(about).first();
+ const localBinding=await savedDraftBinding('site-default',privateRow);
+ const privateUrl=new URL(origin+'/p/sanci-route-about');
+ for(const [key,value] of Object.entries({preview:'1',slug:'sanci-route-about',pageId:about,binding:localBinding,revision:String(publishedAboutVersion),embed:'1',width:'1366',height:'900'}))privateUrl.searchParams.set(key,value);
+ const privatePreview=await visitorContext.newPage();privatePreview.setDefaultTimeout(15000);const privateWrites=[];
+ privatePreview.on('request',request=>{if(!['GET','HEAD'].includes(request.method())&&new URL(request.url()).pathname.startsWith('/api/'))privateWrites.push([request.method(),new URL(request.url()).pathname])});
+ const privateResponse=await privatePreview.goto(privateUrl.toString(),{waitUntil:'domcontentloaded'});assert.equal(privateResponse?.status(),200,privateResponse?await privateResponse.text():'private preview returned no response');
+ await privatePreview.waitForFunction(()=>document.body.dataset.pageHydration==='ready');const privateHeading=privatePreview.locator('.visual-editor-node[data-node-id="'+aboutHeading.id+'"]');await privateHeading.waitFor();
+ const expectedDesktop={left:'0px',top:'0px',width:351,height:92,font:'44px'},expectedMobile={left:'16px',top:'24px',width:320,height:104,font:'32px'};
+ const privateGeometry=()=>privateHeading.evaluate(el=>{const box=el.getBoundingClientRect(),style=getComputedStyle(el);return{left:style.left,top:style.top,width:Math.round(box.width),height:Math.round(box.height),font:style.fontSize,scope:document.querySelector('#content-canvas')?.dataset.previewAuthorScope}});
+ assert.deepEqual(await privateGeometry(),{...expectedDesktop,scope:'Asztali'});
+ await privatePreview.setViewportSize({width:500,height:854});
+ await privatePreview.waitForFunction(({id,expected})=>{const el=document.querySelector('.visual-editor-node[data-node-id="'+CSS.escape(id)+'"]'),canvas=document.querySelector('#content-canvas');if(!el?.isConnected)return false;const box=el.getBoundingClientRect(),style=getComputedStyle(el);return canvas?.dataset.previewAuthorScope==='Telefon'&&style.left===expected.left&&style.top===expected.top&&Math.round(box.width)===expected.width&&Math.round(box.height)===expected.height&&style.fontSize===expected.font},{id:aboutHeading.id,expected:expectedMobile});
+ assert.deepEqual(await privateGeometry(),{...expectedMobile,scope:'Telefon'},'direct saved private preview changes authored scope and geometry after resize without reload');
+ await privatePreview.setViewportSize({width:1508,height:854});
+ await privatePreview.waitForFunction(({id,expected})=>{const el=document.querySelector('.visual-editor-node[data-node-id="'+CSS.escape(id)+'"]'),canvas=document.querySelector('#content-canvas');if(!el?.isConnected)return false;const box=el.getBoundingClientRect(),style=getComputedStyle(el);return canvas?.dataset.previewAuthorScope==='Asztali'&&style.left===expected.left&&style.top===expected.top&&Math.round(box.width)===expected.width&&Math.round(box.height)===expected.height&&style.fontSize===expected.font},{id:aboutHeading.id,expected:expectedDesktop});
+ assert.deepEqual(await privateGeometry(),{...expectedDesktop,scope:'Asztali'},'direct private preview returns to desktop authored scope without reload');assert.deepEqual(privateWrites,[],'private preview viewport changes never write');await privatePreview.close();
  const header=visitor.locator('body > header[data-native-sanci-shell-region=header]');
  const ready=async()=>{await visitor.waitForFunction(()=>document.body.dataset.pageHydration==='ready');await header.waitFor();};
  const go=async path=>{const link=header.locator('a[href="'+path+'"]').first();if(!await link.isVisible())await header.locator('details.sanci-shell-directory > summary').click();await Promise.all([visitor.waitForURL(origin+path),link.click()]);await ready()};
