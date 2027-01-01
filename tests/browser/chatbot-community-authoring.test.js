@@ -3,7 +3,7 @@ import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {register} from 'node:module';
 import {chromium} from 'playwright';
-import {mountCommunityQueueAuthoring,mountCommunityQueueLifecycle} from '../../public/admin-chatbot-community.js';
+import {mountCommunityQueueAuthoring,mountCommunityQueueLifecycle,previewCommunityQueue} from '../../public/admin-chatbot-community.js';
 register(new URL('../ts-extension-loader.mjs',import.meta.url));
 const {compileDraft,syntheticIdentity,emptyDraft}=await import('../../src/core/chatbot-workspace.ts');
 const target=(suffix,version=suffix)=>({source:'stored_community_target',providerVerified:false,code:'target_found',runtimeFlags:{position:false,join:false,leave:false},target:{channelId:'100',roundId:'round-'+suffix,title:'Own '+suffix+' <img src=bad>',openedAtMs:10,deadlineAtMs:20,capacity:10,requiredRole:'subscriber',bindingVersion:version.repeat(64)}});
@@ -33,6 +33,12 @@ test('community authoring DOM contract: explicit same-target read, stale apply, 
 });
 const maintenanceTarget=(suffix,version=suffix,waiting=2)=>({source:'stored_queue_maintenance',providerVerified:false,code:'queue_found',target:{channelId:'100',roundId:'round-'+suffix,title:'Maintenance '+suffix,bindingVersion:version.repeat(64),waiting:Array.from({length:waiting},(_,i)=>({key:(i?'d':'e').repeat(63)+suffix,login:'viewer_'+suffix+'_'+i,position:i+1})),calledCount:1,leftCount:2-waiting,history:waiting===2?[]:[{action:"clear",count:2-waiting,appliedAt:Date.now()}]}});
 const lifeTarget=(suffix,state='open',version=suffix)=>({source:'stored_community_lifecycle',providerVerified:false,code:'round_found',target:{...target(suffix,version).target,state,waitingCount:2,calledCount:0,totalCount:3,nextLogin:'head_'+suffix,actions:{next:state==='open',pause:state!=='closed',resume:state==='closed'}}});
+test('community draft validation preserves nested exact routes and rejects over-depth or root collisions',()=>{
+ const base={prefix:'!',commands:[{id:'parent',trigger:'info set',aliases:[],template:'Parent'},{id:'nested',trigger:'info set rules',aliases:[],template:'Nested'}],timers:[],flows:[]};
+ assert.equal(previewCommunityQueue(base,null,'quiz').ready,2);
+ for(const commands of [[...base.commands,{id:'root',trigger:'info',aliases:[],template:'Root'}],[{id:'root',trigger:'info',aliases:[],template:'Root'},...base.commands]])assert.equal(previewCommunityQueue({...base,commands},null,'quiz').ok,false);
+ assert.equal(previewCommunityQueue({...base,commands:[{...base.commands[1],trigger:'info set rules too deep'}]},null,'quiz').ok,false);
+});
 function fakeLifecycle(suffix){
  const root=new Node('main'),anchor=new Node('details');root.append(anchor);const walk=n=>[n,...n.children.flatMap(walk)],getId=id=>walk(root).find(n=>n.id===id),button=txt=>walk(root).find(n=>n.tag==='button'&&n.textContent===txt);
  let projection=lifeTarget(suffix),snapshot='draft',auth=true,reads=0,posts=[],changed=0,hold=null,deny=false;

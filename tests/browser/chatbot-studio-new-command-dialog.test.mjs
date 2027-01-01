@@ -46,7 +46,7 @@ test('Új parancs: ellipszis nélkül, mobilon is, ütközés ellenőrzése és 
  const reply=modal.getByRole('textbox',{name:'Bot válasza',exact:true});
  await modal.getByText('További műveletek',{exact:true}).click();
  await modal.getByRole('button',{name:'Hozzáadás a piszkozathoz'}).click();
- await modal.getByText('Adj meg egy vagy két ékezet nélküli szót.',{exact:false}).waitFor();
+ await modal.getByText('Adj meg egy vagy legfeljebb három ékezet nélküli szót.',{exact:false}).waitFor();
  await name.fill('!regi');await reply.fill('Új válasz');
  await modal.getByRole('button',{name:'Hozzáadás a piszkozathoz'}).click();
  await modal.getByText('Ez a parancsnév vagy alias már szerepel a listában.',{exact:true}).waitFor();
@@ -76,6 +76,9 @@ test('Új parancs: ellipszis nélkül, mobilon is, ütközés ellenőrzése és 
  assert.equal(saved.aliases[0],'szia');
  assert.equal(saved.enabled,false);
  assert.deepEqual(saved.roles.anyOf,['moderator']);
+ await add.click();await name.fill('!info set rules');await reply.fill('Helyi szabályok');await saveButton.click();
+ await page.getByText('Piszkozat mentve: 5',{exact:true}).waitFor();
+ const nested=draft.commands.find(c=>c.trigger==='info set rules');assert.ok(nested);assert.deepEqual(nested.aliases,[]);assert.equal(nested.template,'Helyi szabályok');
  await page.reload();
  await page.waitForFunction(()=>!document.getElementById('add').disabled);
  const card=page.locator('#commands [data-trigger=koszonto]');await card.waitFor();

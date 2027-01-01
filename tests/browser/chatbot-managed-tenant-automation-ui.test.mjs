@@ -468,16 +468,17 @@ test('tenant portable v3 DOM contract: exact graph closure, disabled append with
  await b.$('tenant-portable-export').fire('click');b.s.denied=true;await b.$('reload').fire('click');assert.equal(b.$('tenant-import-results').textContent,'');assert.equal(b.$('tenant-portable-download').disabled,true);
 });
 
-test('tenant subcommand DOM authoring: exact two-token route, sibling, family collision, save and independent peer',async()=>{
+test('tenant subcommand DOM authoring: exact two/three-token routes, sibling, family collision, save and independent peer',async()=>{
  const a=fixture(stateFor('sub-a')),b=fixture(stateFor('sub-b'));await new Promise(setImmediate);const before=b.read();
  const enter=async(trigger,text,aliases='')=>{await a.set('tenant-command-trigger',trigger);await a.set('tenant-command-template',text);await a.set('tenant-command-aliases',aliases);await a.$('tenant-command-form').fire('submit');};
  await enter('info rules','Rules');assert.equal(a.read().commands.length,1);assert.equal(a.read().commands[0].trigger,'info rules');assert.equal(a.read().commands[0].enabled,true);assert.equal(a.read().commands[0].pointsCost,0);assert.match(a.$('tenant-command-list').textContent,/!info rules/);
- await enter('info faq','FAQ');assert.equal(a.read().commands.length,2);const local=a.$('draft').value;
+ await enter('info faq','FAQ');await enter('info rules advanced','Advanced');assert.equal(a.read().commands.length,3);assert.ok(a.read().commands.some(c=>c.trigger==='info rules advanced'));const local=a.$('draft').value;
  await enter('info','Root');assert.equal(a.$('draft').value,local);assert.match(a.$('status').textContent,/foglalt/);
  await enter('other','Alias parent','info');assert.equal(a.$('draft').value,local);
+ await enter('info rules advanced extra','Too deep');assert.equal(a.$('draft').value,local);
  await enter('info helper','{{args.text}}');assert.equal(a.$('draft').value,local);assert.match(a.$('status').textContent,/alparancs/);
  await enter('info helper','Other','alias');assert.equal(a.$('draft').value,local);
- await a.$('save').fire('click');assert.equal(a.s.revision,2);assert.equal(a.s.draft.commands.length,2);assert.deepEqual(a.s.requests,['status','save']);assert.deepEqual(b.read(),before);assert.deepEqual(b.s.requests,['status']);
+ await a.$('save').fire('click');assert.equal(a.s.revision,2);assert.equal(a.s.draft.commands.length,3);assert.deepEqual(a.s.requests,['status','save']);assert.deepEqual(b.read(),before);assert.deepEqual(b.s.requests,['status']);
 });
 
 test('real mobile Chromium fixed creator reply pool in both shells: literal preview, explicit local disabled edit, no remote activation',async t=>{

@@ -71,7 +71,7 @@ function token(value, prefix = "!", requirePrefix = false) {
   return TOKEN.test(bare) ? bare.toLowerCase() : null;
 }
 
-// New exact two-token routes are deliberately not portable in V1–V3.
+// New compound routes are deliberately not portable in V1–V3.
 // Occupied family roots still block importing a legacy parent/alias, while
 // unrelated rows remain importable; no projected command loses its selector.
 function compoundToken(value,prefix){

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20270101202458-2bbf07cb",
+  "task": "49.7.A",
+  "trigger": "manual",
+  "started_at": "2027-01-01T20:24:58.829Z",
+  "finished_at": "2027-01-01T21:03:57.787Z",
+  "wall_seconds": 2339,
+  "paused_seconds": 0,
+  "measured_seconds": 2339,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "BR-02 exact three-token route candidate; full chatbot suite, focused route UI, typecheck and diff checks pass; local only.",
+  "evidence": [
+    "docs/evidence/chatbot-three-token-exact-subcommands-local-2027-01-01.md"
+  ],
+  "checks": "npm run test:chatbot 558/558 source + 157/157 Chromium; typecheck; focused 65/65; diff-check; root 63924 bytes",
+  "started_revision": "0bc0d3fd999e33b0179c4e859f540402b45f8ed0",
+  "finished_revision": "0bc0d3fd999e33b0179c4e859f540402b45f8ed0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

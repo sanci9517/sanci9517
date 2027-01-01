@@ -50,8 +50,8 @@ export function previewTwitchStarter(draft,options={}){
     const aliases=c?.aliases===undefined?[]:c.aliases;
     if(!c||typeof c.id!=='string'||!ID.test(c.id)||ids.has(c.id)||!Array.isArray(aliases)||aliases.length>10)return {ok:false,message:'A parancslista nem ellenőrizhető.'};
     ids.add(c.id);
-    const clean=typeof c.trigger==='string'&&c.trigger.length<=66&&!/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(c.trigger)?c.trigger.trim():'';const compound=(clean.startsWith(draft.prefix)?clean.slice(1):clean).split(/ +/u);
-    if(compound.length===2&&compound.every(v=>TOKEN.test(v))){const name=compound.join(' ').toLowerCase(),root=compound[0].toLowerCase();if(aliases.length||seen.has(root)||compoundNames.has(name))return {ok:false,message:'A parancslista vagy az aliasok ütköznek.'};compoundNames.add(name);families.add(root);occupied.add(root);continue;}
+    const clean=typeof c.trigger==='string'&&c.trigger.length<=100&&!/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(c.trigger)?c.trigger.trim():'';const compound=(clean.startsWith(draft.prefix)?clean.slice(1):clean).split(/ +/u);
+    if(compound.length>=2&&compound.length<=3&&compound.every(v=>TOKEN.test(v))){const name=compound.join(' ').toLowerCase(),root=compound[0].toLowerCase();if(aliases.length||seen.has(root)||compoundNames.has(name))return {ok:false,message:'A parancslista vagy az aliasok ütköznek.'};compoundNames.add(name);families.add(root);occupied.add(root);continue;}
     for(const raw of [c.trigger,...aliases]){const n=token(raw,draft.prefix);if(!n||seen.has(n)||families.has(n))return {ok:false,message:'A parancslista vagy az aliasok ütköznek.'};seen.add(n);occupied.add(n);}
   }
   // Reserve dangling references too: adding a factory preset must not

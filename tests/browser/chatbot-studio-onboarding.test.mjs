@@ -2,11 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import { previewTwitchStarter } from "../../public/admin-chatbot-presets.js";
 const base=new URL("../../public/",import.meta.url);
 const fixture=()=>({
  draftRevision:1,draft:{prefix:"?",commands:[{id:"existing",trigger:"myhello",aliases:["?SZIA"],template:"Original",enabled:true}],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},
  activeRevision:null,paused:true,broadcaster:{id:"100",login:"creator",status:"connected"},bot:null,subscription:null,connectionAvailable:true,inboxConfigured:true,activationAvailable:false,overlay:null,metrics:[],timerStates:[],
  managedBot:{mode:"managed",code:"verification_required",active:false,verification:"not_checked"}
+});
+test("starter catalog preserves exact nested command routes and fails closed on a root collision",()=>{
+ const draft={prefix:"!",commands:[{id:"parent",trigger:"info set",aliases:[],template:"Parent",enabled:false},{id:"nested",trigger:"info set rules",aliases:[],template:"Nested",enabled:false}],timers:[],flows:[]};
+ const preview=previewTwitchStarter(draft,{pack:"basic"});assert.equal(preview.ok,true);assert.equal(preview.ready,5);
+ for(const commands of [[...draft.commands,{id:"root",trigger:"info",aliases:[],template:"Root"}],[{id:"root",trigger:"info",aliases:[],template:"Root"},...draft.commands]])assert.equal(previewTwitchStarter({...draft,commands},{pack:"basic"}).ok,false);
+ assert.equal(previewTwitchStarter({...draft,commands:[{...draft.commands[1],trigger:"info set rules too deep"}]},{pack:"basic"}).ok,false);
 });
 async function launch(t,initial=fixture()){
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());

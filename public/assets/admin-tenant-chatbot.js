@@ -265,9 +265,9 @@
   }
   function commandName(raw,prefix){
     const single=commandToken(raw,prefix);if(single)return single;
-    if(typeof raw!=='string'||raw.length>66||templateControl.test(raw))return null;
+    if(typeof raw!=='string'||raw.length>100||templateControl.test(raw))return null;
     const clean=raw.trim(),bare=clean.startsWith(prefix)?clean.slice(1):clean,parts=bare.split(/ +/u);
-    return parts.length===2&&parts.every(p=>/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/u.test(p))?parts.join(' ').toLowerCase():null;
+    return parts.length>=2&&parts.length<=3&&parts.every(p=>/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/u.test(p))?parts.join(' ').toLowerCase():null;
   }
   const commandRoot=name=>name.split(' ',1)[0],isSubcommand=name=>name.includes(' ');
   const commandConflict=(a,b)=>a===b||isSubcommand(a)&&commandRoot(a)===b||isSubcommand(b)&&commandRoot(b)===a;
@@ -356,7 +356,7 @@
     const {d,c,projection}=commandCurrent(id);if(c.followAgeDisclosure||(c.pointDropStatusDisclosure||c.rewardStatusDisclosure))throw Error('A külön adatközlési engedély nem másolható. Hozz létre új parancsot.');if(d.commands.length>=200)throw Error('A parancsok száma elérte a megengedett korlátot.');
     const occupied=new Set(d.commands.flatMap(item=>commandTokens(item,d.prefix)));
     let trigger=null;
-    for(let i=1;i<=200;i++){const suffix=i===1?'-masolat':'-masolat-'+i,parts=projection.trigger.split(' '),candidate=(parts.length===2?parts[0]+' ':'')+parts.at(-1).slice(0,32-suffix.length)+suffix;if(![...occupied].some(n=>commandConflict(n,candidate))){trigger=candidate;break;}}
+    for(let i=1;i<=200;i++){const suffix=i===1?'-masolat':'-masolat-'+i,parts=projection.trigger.split(' '),candidate=(parts.length>1?parts.slice(0,-1).join(' ')+' ':'')+parts.at(-1).slice(0,32-suffix.length)+suffix;if(![...occupied].some(n=>commandConflict(n,candidate))){trigger=candidate;break;}}
     if(!trigger)throw Error('Nem található szabad másolatnév.');
     const newId=crypto.randomUUID();if(d.commands.some(item=>item.id===newId)||d.flows?.some(f=>'flow:'+f?.id===newId))throw Error('Az új azonosító ütközik. Próbáld újra.');
     const copied={...c,id:newId,trigger,aliases:[],enabled:false};delete copied.publicListed;d.commands.push(copied);updateDraft(d);notice('Letiltott parancsmásolat a helyi piszkozatban, új névvel és aliasok nélkül. Az éles kiadás változatlan.');
@@ -933,7 +933,7 @@
       const temporal=names.some(n=>n==='time.until'||n==='time.since');
       if(temporal&&(names.some(n=>n!=='time.until'&&n!=='time.since')||availability!=='always'||pointsCost!==0||isSubcommand(trigger)||existing?.argumentPolicy)||existing?.timeTarget&&!temporal)throw Error('Önálló, ingyenes időszámítási parancs szükséges; a rögzített célidőt külön távolítsd el.');
       if(pointsCost!==0&&names.some(n=>n==='channel.followers'||n==='channel.subscribers'))throw Error('Nyilvános követő- és feliratkozószám csak ingyenes szöveges válaszban használható.');
-      if(isSubcommand(trigger)&&(pointsCost!==0||existing?.argumentPolicy!==undefined||names.some(n=>n.startsWith('args.')||n.startsWith('args[')||['random.choice','random.number','math.add','math.sub','math.mul','math.div','text.repeat','math.round','text.url_encode','text.url_decode'].includes(n))||existing&&(d.timers.some(t=>t.rotation?.items?.some(i=>i.kind==='command'&&i.value===existing.id))||d.flows?.some(f=>f.trigger?.kind==='chat.command'&&f.trigger.reference===existing.id))))throw Error('Az alparancs pontos, két szavas, ingyenes szöveges válasz lehet, paraméter, időzítő vagy folyamat nélkül.');
+      if(isSubcommand(trigger)&&(pointsCost!==0||existing?.argumentPolicy!==undefined||names.some(n=>n.startsWith('args.')||n.startsWith('args[')||['random.choice','random.number','math.add','math.sub','math.mul','math.div','text.repeat','math.round','text.url_encode','text.url_decode'].includes(n))||existing&&(d.timers.some(t=>t.rotation?.items?.some(i=>i.kind==='command'&&i.value===existing.id))||d.flows?.some(f=>f.trigger?.kind==='chat.command'&&f.trigger.reference===existing.id))))throw Error('Az alparancs pontos, legfeljebb három szavas, ingyenes szöveges válasz lehet, paraméter, időzítő vagy folyamat nélkül.');
       const meta=commandMetadata({category:$('tenant-command-category').value,tags:$('tenant-command-tags').value.split(/\r?\n/u).map(x=>x.trim()).filter(Boolean)});if(!meta)throw Error('Érvényes legfeljebb 64 karakteres csoport és legfeljebb 8 különböző, 1–32 karakteres címke szükséges.');
       const fields={trigger,aliases,template,availability,replyMode,globalCooldownSeconds,userCooldownSeconds,roles,pointsCost,...meta};
       if(pointsCost>0&&(!existing||existing.enabled||pointsCost!==existing.pointsCost)){const reason=costCommandBlock(d,fields);if(reason)throw Error(reason);}

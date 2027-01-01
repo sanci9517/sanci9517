@@ -32,7 +32,7 @@ A11Y-04: evidence register, 152. sor.
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
-**Állapot:** OPEN / NOT CERTIFIED.
+**Állapot:** OPEN / NOT CERTIFIED. [BR-02 local route evidence](evidence/chatbot-three-token-exact-subcommands-local-2027-01-01.md).
 
 **2027-01-01 — Component Library 403 race:** focused Chromium 1/1 and full file 15/15 PASS; the exact parent Editor Core 19/19 predates this local test. Carousel keyboard restored opener focus; physical touch remains unproved. No runtime or acceptance status change. [Evidence](evidence/editor-d06-component-library-auth-revocation-local-2027-01-01.md). D-06 OPEN / NOT CERTIFIED.
 

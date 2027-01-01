@@ -229,13 +229,14 @@ export function normalizeChatbotTrigger(value: unknown, prefix = "!"): string | 
   return TOKEN.test(bare) ? bare.toLowerCase() : null;
 }
 
-/** A command name can be a single legacy token or an exact two-token route.
- * Only ASCII spaces separate the tokens; no Unicode confusables are folded. */
+/** A command name can be a single legacy token or an exact route of at most
+ * three tokens. Only ASCII spaces separate the tokens; no Unicode
+ * confusables are folded. */
 export function normalizeChatbotCommandName(value:unknown,prefix="!"):string|null {
   const simple=normalizeChatbotTrigger(value,prefix);if(simple!==null)return simple;
-  if(typeof value!=="string"||!normalizeChatbotPrefix(prefix)||value.length>66||CONTROL.test(value))return null;
+  if(typeof value!=="string"||!normalizeChatbotPrefix(prefix)||value.length>100||CONTROL.test(value))return null;
   const clean=value.trim(),bare=clean.startsWith(prefix)?clean.slice(prefix.length):clean;
-  const parts=bare.split(/ +/u);return parts.length===2&&parts.every(p=>TOKEN.test(p))?parts.join(" ").toLowerCase():null;
+  const parts=bare.split(/ +/u);return parts.length>=2&&parts.length<=3&&parts.every(p=>TOKEN.test(p))?parts.join(" ").toLowerCase():null;
 }
 export function chatbotCommandRoot(trigger:string):string{return trigger.split(" ",1)[0]!;}
 export function chatbotSubcommand(trigger:string):boolean{return trigger.includes(" ");}
@@ -256,15 +257,16 @@ export function parseChatbotCommand(value: unknown, prefix = "!"): ChatbotParsed
 }
 
 /** One exact resolver for private/managed execution and synthetic preview.
- * Keep the legacy first-token parser contract. A compound route consumes both
- * tokens, and never accepts a third token, alias or a fallback parent. */
+ * Keep the legacy first-token parser contract. A compound route consumes its
+ * exact two- or three-token path, and never accepts an extra token, alias or
+ * a fallback parent. */
 export function resolveChatbotCommand(config:ChatbotConfig,text:unknown):{parsed:ChatbotParsedCommand;command:ChatbotCommand|undefined}|null {
   const parsed=parseChatbotCommand(text,config.prefix);if(!parsed)return null;
   const legacy=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
   if(legacy)return {parsed,command:legacy};
   const parts=(text as string).trim().split(/ +/u);
-  if(parts.length!==2||parts[0].toLowerCase()!==config.prefix+parsed.trigger||!TOKEN.test(parts[1]))return {parsed,command:undefined};
-  const trigger=parsed.trigger+" "+parts[1].toLowerCase();
+  if(parts.length<2||parts.length>3||parts[0].toLowerCase()!==config.prefix+parsed.trigger||parts.slice(1).some(part=>!TOKEN.test(part)))return {parsed,command:undefined};
+  const trigger=parsed.trigger+" "+parts.slice(1).map(part=>part.toLowerCase()).join(" ");
   const command=config.commands.find(c=>c.trigger===trigger);
   return command?{parsed:{trigger,args:[],argsText:""},command}:{parsed,command:undefined};
 }

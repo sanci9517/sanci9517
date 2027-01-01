@@ -46,6 +46,15 @@ test("presentation sort leaves the serialized draft unchanged and duplicate uses
  await page.locator('[data-command-id="two"] .v3-command-open').click();await page.locator('[data-command-id="two"]').getByLabel("Válasz",{exact:true}).fill("Rendezett lista módosítása");await page.locator('[data-command-id="two"]').getByLabel("Válasz",{exact:true}).blur();const after=await parse();assert.equal(after.commands[1].template,"Rendezett lista módosítása");assert.deepEqual(after.commands.filter(c=>c.id!=="two"),before.commands.filter(c=>c.id!=="two"));
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
+
+test("duplicating a three-token route keeps its exact parent path",async t=>{
+ const nested={id:"nested",trigger:"manual one two",template:"Nested reply",enabled:false};
+ const {page,calls,errors}=await launch(t,{commands:[...initial,nested]}),parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const source=page.locator('[data-command-id="nested"]');await source.locator(".v3-command-open").click();
+ await source.getByRole("button",{name:"Duplikálás piszkozatba"}).click();
+ const copy=(await parse()).commands.at(-1);assert.equal(copy.trigger,"manual one two_copy");assert.equal(copy.enabled,false);assert.deepEqual(copy.aliases,[]);
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
 test("bulk metadata is filtered, cancellable, atomic at the tag limit, and rejects stale cards",async t=>{
  const {page,calls,errors,confirm,dismiss,dialogs}=await launch(t),draft=page.locator("#draft"),parse=async()=>JSON.parse(await draft.inputValue());
  const mode=page.locator("#command-bulk-metadata-mode"),value=page.locator("#command-bulk-metadata-value"),apply=page.locator("#command-bulk-metadata-apply"),status=page.locator("#command-bulk-status"),all=page.locator("#command-select-visible");
