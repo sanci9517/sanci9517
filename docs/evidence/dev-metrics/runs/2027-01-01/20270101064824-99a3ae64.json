@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20270101064824-99a3ae64",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2027-01-01T06:48:24.176Z",
+  "finished_at": "2027-01-01T06:51:01.050Z",
+  "wall_seconds": 157,
+  "paused_seconds": 0,
+  "measured_seconds": 157,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "c587 CI documented; MED-11 and scoped Design Check evidence updated; D-06 remains open.",
+  "evidence": [
+    "MED11 note; Design Check note; canonical plan"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c5879da926761ffaccbbefa2492cd8632d82ee45",
+  "finished_revision": "c5879da926761ffaccbbefa2492cd8632d82ee45",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
