@@ -896,7 +896,7 @@
     "tests/forms-upload-migration-candidate.test.js": "1aef4d48b381a11bdbd965e57592f38ffbb0cffab66554c2ed2a8a6aa3af7388",
     "tests/forms-upload-migration-release.test.js": "b74161b695e380a350b5a09513dffa0795c53715e6ff8de912a3acd854911175",
     "tests/forms-upload-policy.test.js": "ad9605948b4f8b185b660fb549e9bada25bd18cadec427d5033d0aa5222283c7",
-    "tests/media-api.test.js": "44604bf5ff4ecdad599ce730d3fde7ff57c19b05dc9cb9fd9e093115e80fdd17",
+    "tests/media-api.test.js": "2c14b8c5c33a459907278d4d9def5334ca1563a2b7261f672fff9a7ea60eff3f",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
     "tests/svg-sanitizer.test.js": "fb926268a504dd3af9d6b5f2c5a108a60059bada15593e47540466a84204b48e",
     "tests/twitch-managed-bot-community-worker.test.mjs": "924cb127be3d61fcc900051e0c93113dcdc38115bbd2cb2d3b26e81e5bce9665",

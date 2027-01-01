@@ -2333,7 +2333,7 @@ test("anonymous, viewer and cross-origin writers cannot read or create media",as
 test("rejects invalid media names, script payloads, wrong declared types and excessive data",async t=>{
   const f=await fixture(t);
   const snapshot=()=>({
-    media:f.db.prepare("SELECT id,site_id,object_key,original_name,mime_type,size_bytes FROM media ORDER BY id").all(),
+    media:f.db.prepare("SELECT * FROM media ORDER BY id").all(),
     r2Keys:[...f.files.keys()].sort()
   });
   const before=snapshot();
