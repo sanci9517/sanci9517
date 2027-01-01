@@ -730,6 +730,36 @@ test('portable component downloads and independent import use the real editor, e
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');await viewer.reload();await viewer.locator(`.visual-editor-node[data-node-id="${instanceId}"]`).waitFor();assert.deepEqual(errors,[]);
 });
 
+test('component library revocation clears a pending detail response after a direct access denial',async t=>{
+ const fixture=await launch(t,async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');if(url.pathname==='/revoked-library-fixture'){
+   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><div id="host"></div><script type="module">
+    import {createComponentLibrary} from '/editor-v2/ui/component-library.js';
+    window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:null,canCapture:false,canInsert:false};window.requests=[];
+    window.controller=createComponentLibrary({getContext:()=>window.ctx,fetcher:(url,opts)=>new Promise(resolve=>window.requests.push({url,opts,resolve}))});
+    document.querySelector('#host').append(window.controller.element);window.controller.show();
+    window.respond=(index,data,status=200)=>window.requests[index].resolve(new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}));
+   </script>`);
+  }return staticFile(url.pathname,res);
+ });
+ const page=await fixture.browser.newPage({viewport:{width:420,height:900}});await page.goto(`${fixture.base}/revoked-library-fixture`);
+ const id='11111111-1111-4111-8111-111111111111',item={id,name:'Tulajdonosi komponens',revision:1,updatedAt:'2026-12-30',archivedAt:null};
+ await page.waitForFunction(()=>window.requests.length===1);await page.evaluate(row=>window.respond(0,{ok:true,data:{items:[row]}}),item);
+ await page.locator(`[data-library-entry-id="${id}"]`).click();await page.waitForFunction(()=>window.requests.length===2);
+ await page.locator('[data-library-action="refresh"]').click();await page.waitForFunction(()=>window.requests.length===3);
+ await page.evaluate(()=>window.respond(2,{ok:false,error:{code:'SITE_ACCESS_DENIED'}},403));
+ await page.getByRole('alert').filter({hasText:/Nincs jogosultságod/}).waitFor();
+ assert.equal(await page.locator(`[data-library-entry-id="${id}"]`).count(),0,'revoked scope removes the previously loaded private list');
+ assert.equal(await page.locator('[data-library-action="create"]').isDisabled(),true);
+ const snapshot=(()=>{const document=createDocument(createPage(),{modern:true});document.siteId='site-A';const model=createEditorState(document);execute(model,{type:'block.insert',payload:{templateId:'creator-hero',parentId:activePage(model).rootId}});return validateLibrarySnapshot({...captureEditorBlock(model.document,model.selection.primaryId),name:item.name},'site-A')})();
+ await page.evaluate(({row,data})=>window.respond(1,{ok:true,data:{...row,snapshot:data}}),{row:item,data:snapshot});
+ await page.waitForTimeout(30);
+ assert.equal(await page.locator(`[data-library-entry-id="${id}"]`).count(),0,'late detail response cannot restore data after access denial');
+ assert.doesNotMatch(await page.locator('#componentLibraryDetail').innerText(),/Tulajdonosi komponens/,'late detail response cannot repopulate the private detail panel');
+ await page.evaluate(()=>window.controller.refreshContext());
+ assert.equal(await page.evaluate(()=>window.requests.length),3,'blocked scope does not silently retry after a context refresh');
+});
+
 test('site family catalogue drops late owner/site responses, filters only confirmed current scope and clears revoked data',async t=>{
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');if(url.pathname==='/family-fixture'){

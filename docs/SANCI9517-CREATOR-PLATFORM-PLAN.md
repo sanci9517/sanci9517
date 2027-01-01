@@ -26,6 +26,8 @@ A11Y-04: evidence register, 152. sor.
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED.
 
+**2027-01-01 — Component Library access-revocation regression:** local main-library `403` while an older detail response is pending: focused Chromium 1/1 and full file 15/15 PASS. Parent `1254f0dde868dac743a3803459c703b12726c7ea` Editor Core run `53124350881` passed 19/19 jobs before this test change, including shard 12; it is baseline, not hosted validation of the new test. Aszi's 11:15 r62 Carousel/private visitor A/B keyboard observation restored opener focus on Escape; no physical touch proof. No runtime or acceptance status change. [Evidence](evidence/editor-d06-component-library-auth-revocation-local-2027-01-01.md). D-06 remains OPEN / NOT CERTIFIED.
+
 **D-06 (12/29–30):** PRE06/09, W15, A11Y03/04; Tina konkrét QA-takarítás PASS, eredeti10 változatlan. SANCI és fizikai elfogadás OPEN. [QA](evidence/editor-d06-tenant-qa-capacity-2026-12-29.md).
 
 **2026-12-29 EDT-040:** mozgásminta másolás; unit 40/40, Chromium 1/1, cache 31/31. [Evidence](evidence/editor-d06-motion-preset-duplicate-2026-12-29.md). D-06 OPEN.
