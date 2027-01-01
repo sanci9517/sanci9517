@@ -234,6 +234,35 @@ test('real Worker rejects invalid upload metadata and size without changing D1 o
  await checkWorkspace(workspace);
 });
 
+test('real Worker rejects malformed media metadata without changing D1 or R2',{timeout:90000},async t=>{
+ const workspace=await mediaWorkspace(t),{DB,MEDIA,context,base}=workspace;
+ const accepted=await context.request.post(base+'/api/admin/media?name=metadata-baseline.png',{
+  headers:{Origin:base,'Content-Type':'image/png'},data:png
+ });
+ assert.equal(accepted.status(),201,'a valid PNG establishes the positive stored baseline');
+ const asset=(await accepted.json()).data;
+ const snapshot=async()=>({
+  rows:(await DB.prepare('SELECT * FROM media ORDER BY id').all()).results,
+  objects:(await MEDIA.list()).objects.map(({key,size})=>({key,size})).sort((a,b)=>a.key.localeCompare(b.key))
+ });
+ const before=await snapshot();
+ const invalidPatches=[
+  [{rightsExpiresOn:'2027-02-29'},'INVALID_MEDIA_RIGHTS_EXPIRES_ON'],
+  [{rightsConsentStatus:'unverified'},'INVALID_MEDIA_RIGHTS_CONSENT_STATUS'],
+  [{sourceUrl:'javascript:alert(1)'},'INVALID_MEDIA_SOURCE_URL'],
+  [{caption:'x'.repeat(501)},'INVALID_MEDIA_CAPTION']
+ ];
+ for(const [body,code] of invalidPatches){
+  const response=await context.request.patch(base+'/api/admin/media?id='+encodeURIComponent(asset.id),{
+   headers:{Origin:base,'Content-Type':'application/json'},data:JSON.stringify(body)
+  });
+  assert.equal(response.status(),400,code+' is rejected by the real Worker');
+  assert.equal((await response.json()).error.code,code,'the error identifies the invalid metadata field');
+  assert.deepEqual(await snapshot(),before,code+' rejection leaves all D1 metadata and R2 objects unchanged');
+ }
+ await checkWorkspace(workspace);
+});
+
 test('real Worker image upload, draft usage navigation, Publish and archive with local D1/R2',{timeout:240000},async t=>{
  const workspace=await mediaWorkspace(t);
  const {DB,MEDIA,env,pending,context,page,base,calls,errors,get}=workspace;
