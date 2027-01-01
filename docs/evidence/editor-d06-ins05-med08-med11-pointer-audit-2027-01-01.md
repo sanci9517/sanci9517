@@ -2,7 +2,7 @@
 
 ## Scope and boundary
 
-This is a read-only audit of existing source, test files, and hosted run logs. It adds no runtime behavior, sends no request to a live Creator account, and does not change D1 or R2. The exact hosted snapshot is commit `0b375f60d2d3ccd6f212ba57ec92fca0a25966c8`, Editor Core workflow run `53167920372`. The run and the named jobs below completed successfully. These fixture and code-contract results are not owner acceptance; D-06 remains **OPEN / NOT CERTIFIED**.
+This evidence began as a read-only audit and was extended by a focused local route regression on 2027-01-02. It adds no runtime behavior, sends no request to a live Creator account, and does not change production D1 or R2. The exact hosted snapshot is commit `0b375f60d2d3ccd6f212ba57ec92fca0a25966c8`, Editor Core workflow run `53167920372`. The run and the named jobs below completed successfully. These fixture and code-contract results are not owner acceptance; D-06 remains **OPEN / NOT CERTIFIED**.
 
 ## INS-05 — invalid font, icon, and property identifiers
 
@@ -21,6 +21,8 @@ Exact hosted evidence in run `53167920372`, `editor-core` job `164643108956`:
 - `INS-18 numeric field boundaries and unknown properties reject without changing the last valid document value` — PASS. This is the neighboring Inspector contract test, not a separately named malformed server HTTP request.
 
 Limit: the current proof covers local/shared validation and safe rendering. It does not show a dedicated malformed-font/property HTTP request through the deployed server route. No such request was sent to production. Keep INS-05 **BLOCKED / TECH**.
+
+Focused isolated route follow-up (2027-01-02): `tests/f0-3-route-integration.test.js:657-681`, test `Editor route rejects invalid font, property, and icon identifiers before draft or publication writes`. The production `adminEditorRoute` is exercised against an in-memory SQLite fixture. Three publish requests carrying an unregistered font, unknown Inspector property, and unknown icon each returned HTTP 409 with `INVALID_INSPECTOR_STYLE` / `INVALID_ICON_TYPE`; after each rejection the full page, published snapshot, revision ledger, and audit snapshot were deep-equal to their pre-request state, and the previous public document remained intact. Command: `node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-name-pattern="Editor route rejects invalid font, property, and icon identifiers" tests/f0-3-route-integration.test.js` — **1 PASS, 0 FAIL, 0 SKIP**. This closes the isolated server-route fixture gap for these three IDs only. No malformed request was sent to production and no owner acceptance was performed; INS-05 stays **BLOCKED / TECH**.
 
 ## MED-08 — expired session and revoked membership
 
@@ -45,3 +47,7 @@ These are isolated Worker/D1/R2 fixture checks. They do not prove the full nativ
 ## Reuse decision
 
 These exact hosted logs were inspected instead of dispatching a duplicate workflow or rerunning the named suites. No new test, production write, deployment, or owner-acceptance claim was made in this audit.
+
+## SAVE-04 — exact existing evidence pointer
+
+No additional SAVE-04 test was run. On commit `0b375f60d2d3ccd6f212ba57ec92fca0a25966c8`, Editor Core run `53167920372`, shard 11 job `164643109052`, the raw log at `2027-01-01T16:45:04.179Z` records `real save race, offline and ambiguous writes preserve latest local draft and require explicit recovery` — PASS. At `16:45:05.671Z`, `two browser tabs retain the winning server draft and the conflicting local draft as an independent page` — PASS. Source pointers: `tests/browser/editor-save-recovery.test.js:60-99` (offline/5xx, ambiguous commit, no duplicate retry, local recovery/export) and `:143-163` (concurrent tab conflict and independent local fork). This is existing hosted technical evidence only; SAVE-04 remains **BLOCKED / TECH**, with no owner network manipulation or owner acceptance.

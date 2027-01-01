@@ -11,6 +11,7 @@ import { hashSessionToken } from '../src/core/auth/session.ts';
 import { defaultCardContent } from '../public/editor-v2/core/card-content.js';
 import { instantiateEditorTemplate,listEditorTemplates } from '../public/editor-v2/core/editor-templates.js';
 import { createEditorState,activePage } from '../public/editor-v2/core/state.js';
+import { createNode } from '../public/editor-v2/core/schema.js';
 import { execute } from '../public/editor-v2/core/commands.js';
 
 // Executes production route SQL against SQLite. The adapter models D1's atomic
@@ -651,6 +652,35 @@ test('missing/stale revision and invalid publish hierarchy leave all persisted s
   invalid.document.pages.p.nodes.root.children = ['missing'];
   assert.equal((await f.edit(invalid)).status, 409);
   assert.deepEqual(f.state(), before);
+});
+
+test('Editor route rejects invalid font, property, and icon identifiers before draft or publication writes',async t=>{
+ const f=await fixture(t);
+ const invalidFont=f.document('font candidate');
+ invalidFont.pages.p.nodes.root.style={fontFamily:'Unregistered Font'};
+ invalidFont.pages.p.nodes.root.metadata={inspectorStyleContract:{version:1,fields:['style:fontFamily']}};
+ const invalidProperty=f.document('property candidate');
+ invalidProperty.pages.p.nodes.root.metadata={inspectorStyleContract:{version:1,fields:['style:notARegisteredProperty']}};
+ const invalidIcon=f.document('icon candidate'),icon=createNode('icon',{
+  id:'invalid-icon',parentId:'root',metadata:{basicContentVersion:1},props:{icon:'not-registered',ariaLabel:'Rejected test icon'}
+ });
+ invalidIcon.pages.p.nodes.root.children=['invalid-icon'];
+ invalidIcon.pages.p.nodes['invalid-icon']=icon;
+ const cases=[
+  ['font family',invalidFont,'INVALID_INSPECTOR_STYLE'],
+  ['Inspector property ID',invalidProperty,'INVALID_INSPECTOR_STYLE'],
+  ['icon ID',invalidIcon,'INVALID_ICON_TYPE']
+ ];
+ for(const [label,document,code] of cases){
+  const before=f.state();
+  const response=await f.edit({pageId:'p',expectedVersion:1,document,publish:true});
+  assert.equal(response.status,409,`${label} must be rejected at the real Editor route`);
+  assert.equal((await response.json()).error.code,code,`${label} has its typed rejection code`);
+  assert.deepEqual(f.state(),before,`${label} rejection leaves draft, published snapshot, revision ledger and audit log unchanged`);
+  const publicPage=await f.read();
+  assert.equal(publicPage.status,200);
+  assert.equal((await publicPage.json()).data.content.nodes.root.props.text,'original',`${label} rejection leaves the prior public document intact`);
+ }
 });
 
 test('page metadata PATCH requires expectedVersion and atomically rejects a concurrent stale writer',async t=>{
