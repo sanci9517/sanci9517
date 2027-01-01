@@ -57,7 +57,7 @@ test("managed timer references never bypass native command permissions, cooldown
  for(const changes of [
   {enabled:false},{roles:{anyOf:["moderator"]}},{roles:{allOf:["subscriber"]}},{roles:{noneOf:["vip"]}},{roles:{ownerBypass:true}},
   {argumentPolicy:{fields:[{kind:"word",required:false,maxLength:8}]}},{pointsCost:1},{globalCooldownSeconds:1},{userCooldownSeconds:1},{actionRef:"special"},{replyMode:"reply"},{replyMode:"none",template:null,actionRef:"special"},
-  ...["{{user.display_name}}","{{user.roles}}","{{user.login}}","{{user.id}}","{{channel.id}}","{{command.invoked}}","{{stream.title}}","{{stream.category_id}}","{{args.text}}","{{args.count}}","{{args.mention}}","{{command.count}}","{{random.dice}}","{{random.number}}","{{math.add}}","{{math.div}}","{{text.repeat}}","{{math.round}}","{{text.url_encode}}","{{text.url_decode}}","{{channel.followers}}","{{channel.subscribers}}","/moderation"].map(template=>({template})),
+ ...["{{user.display_name}}","{{user.roles}}","{{user.login}}","{{user.id}}","{{channel.id}}","{{command.invoked}}","{{stream.title}}","{{stream.category_id}}","{{args.text}}","{{args.count}}","{{args.mention}}","{{command.count}}","{{random.dice}}","{{random.number}}","{{math.add}}","{{math.div}}","{{text.repeat}}","{{math.round}}","{{text.url_encode}}","{{text.url_decode}}","{{channel.followers}}","{{channel.subscribers}}","{{clock.utc_date_hu}}","{{clock.utc_time_hu}}","{{clock.utc_date_en}}","{{clock.utc_time_en}}","{{clock.budapest_date_hu}}","{{clock.budapest_time_hu}}","{{clock.budapest_date_en}}","{{clock.budapest_time_en}}","/moderation"].map(template=>({template})),
  ])assert.equal(managedTimerSupported(t,config(changes)),false,JSON.stringify(changes));
 });
 

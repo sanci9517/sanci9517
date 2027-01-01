@@ -483,6 +483,16 @@ test('event-local command variables survive disabled-only portable import and do
  const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.deepEqual(appended.commands[0],before.commands[0]);
 });
 
+test('BR-03 localized clock variables round trip through disabled portable import without runtime state',async()=>{
+ const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const names=['clock.utc_date_hu','clock.utc_time_hu','clock.utc_date_en','clock.utc_time_en','clock.budapest_date_hu','clock.budapest_time_hu','clock.budapest_date_en','clock.budapest_time_en'];
+ const template=names.map(name=>'{{'+name+'}}').join(' | '),source={...structuredClone(emptyDraft),commands:[{id:'source',trigger:'time',template,enabled:true} ]};
+ const exported=createChatbotPortableBundle(source);assert.ok(exported.ok,JSON.stringify(exported));
+ const target={...structuredClone(emptyDraft),commands:[{id:'private',trigger:'private',template:'Private response',enabled:true}]},before=structuredClone(target);
+ const preview=previewChatbotPortableImport(exported.text,target,Date.UTC(2030,0,1));assert.ok(preview.ok);assert.equal(preview.additions.commands[0].template,template);assert.equal(preview.additions.commands[0].enabled,false);
+ const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(target,before);assert.equal(appended.commands.at(-1).template,template);assert.equal(appended.commands.at(-1).enabled,false);
+});
+
 
 test('new fresh live-context variables round trip through portable disabled draft, no invented live value',async()=>{
  const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');

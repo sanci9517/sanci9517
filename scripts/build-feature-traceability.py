@@ -465,9 +465,10 @@ EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-community-lifecycle.test.mj
 
 # BR-02/BR-16 opt-in command catalogue: narrow public versioned read.
 EXACT_SOURCES['INT-011'] += ['src/routes/public/chatbot-commands.ts','src/routes/auth/creator-workspace.ts','public/assets/admin-tenant-chatbot.js','public/admin-tenant-chatbot.html','public/admin-chatbot-import.js']
+EXACT_SOURCES['INT-011'] += ['src/core/chatbot-command-clock.ts','public/admin-chatbot.js']
 EXACT_SOURCES['INT-011'] += ['public/assets/admin-chatbot-public-catalogue.js']
 EXACT_SOURCES['INT-011'] += ['public/assets/twitch-account-block-management.js','public/assets/twitch-account-block-management.css','public/assets/twitch-vod-delete-management.js','public/assets/twitch-vod-delete-management.css','public/assets/twitch-authorization-diagnostic.js','public/assets/twitch-authorization-diagnostic.css','public/assets/twitch-whisper-management.js','public/assets/twitch-whisper-management.css']
-EXACT_TESTS['INT-011'] += ['tests/chatbot-commands.test.js','tests/chatbot-command-import.test.js','tests/browser/chatbot-studio-command-library.test.mjs','tests/browser/chatbot-managed-tenant-workspace.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs']
+EXACT_TESTS['INT-011'] += ['tests/chatbot-commands.test.js','tests/chatbot-command-import.test.js','tests/browser/chatbot-studio-command-library.test.mjs','tests/browser/chatbot-studio-command-builder.test.mjs','tests/browser/chatbot-managed-tenant-workspace.test.mjs','tests/twitch-managed-bot-timer-capability.test.mjs','tests/twitch-managed-bot-cost-worker.test.mjs']
 EXACT_SOURCES.setdefault('DEV-001',[]).extend(['src/routes/public/chatbot-commands.ts','src/routes/auth/creator-workspace.ts'])
 EXACT_TESTS.setdefault('DEV-001',[]).append('tests/twitch-managed-bot-cost-worker.test.mjs')
 

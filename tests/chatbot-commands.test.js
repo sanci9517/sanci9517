@@ -159,6 +159,8 @@ test('CB-02 finite budget, cooldown and points state produce explicit decisions,
   assert.equal(decide(cooldown, {}, { globalLastRunAtMs: now - 10000, userLastRunAtMs: now - 20000 }).status, 'ready');
   isReason(decide({ pointsCost: 10 }), 'blocked', 'POINTS_UNAVAILABLE');
   isReason(decide({ pointsCost: 10 }, {}, { pointsBalance: 9 }), 'blocked', 'POINTS_INSUFFICIENT');
+  isReason(decide({ pointsCost: 10, template: '{{clock.utc_date_hu}}' }, {}, { pointsBalance: 9 }), 'blocked', 'POINTS_INSUFFICIENT');
+  assert.equal(decide({ pointsCost: 10, template: '{{clock.utc_date_en}}' }, {}, { pointsBalance: 10 }).intent.message, 'January 15, 2027');
   const c = { pointsCost: 10, globalCooldownSeconds: 10, userCooldownSeconds: 20, replyMode: 'reply', actionRef: 'action:welcome' };
   const source = state({ pointsBalance: 10 });
   const sourceCopy = structuredClone(source);
@@ -292,6 +294,21 @@ test('signed command clock uses exact occurrence timestamp, UTC and Budapest DST
  assert.equal(decide({template},{occurredAtMs:at-600001},{nowMs:at}).reason,'EVENT_STALE');
  assert.notEqual(decide({template},{occurredAtMs:at,sourceChannelId:'999'},{nowMs:at}).status,'ready');
  invalid(config({template:'{{clock.time[arbitrary]}}'}),'INVALID_TEMPLATE');
+});
+
+test('BR-03 fixed Hungarian and English clock formats keep the signed UTC and Budapest event time',()=>{
+ const at=Date.parse('2026-03-29T01:30:00.123Z');
+ const names=['clock.utc_date_hu','clock.utc_time_hu','clock.utc_date_en','clock.utc_time_en','clock.budapest_date_hu','clock.budapest_time_hu','clock.budapest_date_en','clock.budapest_time_en'];
+ const template=names.map(name=>'{{'+name+'}}').join(' | ');
+ const result=decide({template},{occurredAtMs:at},{nowMs:at+9000,variables:Object.fromEntries(names.map(name=>[name,'forged']))});
+ assert.equal(result.status,'ready');
+ assert.equal(result.intent.message,'2026. március 29. | 01:30:00 | March 29, 2026 | 01:30:00 AM | 2026. március 29. | 03:30:00 | March 29, 2026 | 03:30:00 AM');
+ const before=Date.parse('2026-03-29T00:59:59Z'),after=Date.parse('2026-03-29T01:00:00Z');
+ assert.equal(decide({template:'{{clock.budapest_time_hu}} / {{clock.budapest_time_en}}'},{occurredAtMs:before},{nowMs:before}).intent.message,'01:59:59 / 01:59:59 AM');
+ assert.equal(decide({template:'{{clock.budapest_time_hu}} / {{clock.budapest_time_en}}'},{occurredAtMs:after},{nowMs:after}).intent.message,'03:00:00 / 03:00:00 AM');
+ assert.equal(decide({template},{occurredAtMs:undefined},{nowMs:at}).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
+ assert.equal(decide({template},{occurredAtMs:at-600001},{nowMs:at}).reason,'EVENT_STALE');
+ invalid(config({template:'{{clock.utc_date_fr}}'}),'INVALID_TEMPLATE');
 });
 
 test('BR-02 public command visibility is explicit, strict, and private by default',()=>{
