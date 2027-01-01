@@ -150,6 +150,118 @@ async function checkWorkspace({DB,errors,page}){
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'390px layout must not overflow');
 }
 
+test('real Worker TEN-10: self-service signup, two signed tenant sessions and reciprocal forged writes stay isolated',{timeout:180000},async t=>{
+ const workspace=await mediaWorkspace(t),{DB,MEDIA,env,pending}=workspace;
+ const origin='https://127.0.0.1';
+ env.CREATOR_SIGNUP_ORIGIN=origin;env.CREATOR_TURNSTILE_KEY='ten10-local-fixture';
+ env.CREATOR_TURNSTILE_SECRET=crypto.randomUUID();env.CREATOR_SIGNUP_LIMIT='2';
+ const turnstile=t.mock.method(globalThis,'fetch',async(input,init)=>{
+  assert.equal(String(input),'https://challenges.cloudflare.com/turnstile/v0/siteverify','only the isolated signup Turnstile request is mocked');
+  assert.equal(init.body.get('secret'),env.CREATOR_TURNSTILE_SECRET);
+  assert.equal(init.body.get('response'),'ten10-local-challenge');
+  return Response.json({success:true,hostname:'127.0.0.1',action:'creator'});
+ });
+ const call=(path,{method='GET',cookie,body}={})=>worker.fetch(new Request(origin+path,{
+  method,
+  headers:{Origin:origin,...(body===undefined?{}:{'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{})},
+  ...(body===undefined?{}:{body:JSON.stringify(body)})
+ }),env,{waitUntil(promise){pending.push(promise)}});
+ const register=async(slug,name)=>{
+  const response=await call('/creator/register',{method:'POST',body:{slug,name,email:`${slug}@example.test`,password:crypto.randomUUID(),challenge:'ten10-local-challenge'}});
+  const responseBody=await response.text();
+  assert.equal(response.status,200,`${slug} is provisioned through the real HTTPS Creator registration route: ${responseBody}`);
+  assert.deepEqual(JSON.parse(responseBody),{ok:true,data:{slug}});
+  const setCookie=response.headers.get('set-cookie')||'';
+  const cookie=setCookie.split(';',1)[0];
+  assert.match(cookie,new RegExp(`^__Host-creator=${slug}:[^;]+$`),`${slug} receives its real signed tenant session`);
+  return {slug,name,cookie};
+ };
+ const tenants=[await register('ten10-alpha','TEN-10 Alpha'),await register('ten10-bravo','TEN-10 Bravo')];
+ assert.equal(turnstile.mock.callCount(),2,'both independent registrations pass the isolated Turnstile verification');
+ for(const tenant of tenants){
+  const owner=await DB.prepare(`SELECT s.id AS siteId,u.id AS userId,m.role,m.status,u.is_active
+   FROM sites s JOIN site_memberships m ON m.site_id=s.id JOIN users u ON u.id=m.user_id
+   JOIN audit_log a ON a.entity_id=s.id AND a.user_id=u.id AND a.action='creator.register'
+   WHERE s.slug=? AND s.id GLOB 'creator_*' AND s.status='active' LIMIT 1`).bind(tenant.slug).first();
+  assert.ok(owner,`${tenant.slug} has the exact site/user/registration ownership chain created by signup`);
+  assert.equal(owner.role,'admin');assert.equal(owner.status,'active');assert.equal(owner.is_active,1);
+  const page=await DB.prepare('SELECT id FROM pages WHERE site_id=? AND slug=\'kezdolap\' AND archived_at IS NULL').bind(owner.siteId).first();
+  assert.ok(page,`${tenant.slug} receives its own starter page from signup`);
+  Object.assign(tenant,owner,{pageId:page.id});
+  const read=await call(`/creator/${tenant.slug}/document?pageId=${tenant.pageId}`,{cookie:tenant.cookie});
+  assert.equal(read.status,200,`${tenant.slug} reads its starter page through its issued session`);
+  tenant.loaded=(await read.json()).data;
+  assert.equal(tenant.loaded.ownerUserId,tenant.userId);
+  assert.equal(tenant.loaded.page.id,tenant.pageId);
+  assert.equal(tenant.loaded.page.version,1);
+  assert.equal(tenant.loaded.page.isPublished,false);
+ }
+ const snapshot=async()=>({
+  sites:(await DB.prepare("SELECT id,slug,name,status FROM sites WHERE id GLOB 'creator_*' ORDER BY id").all()).results,
+  members:(await DB.prepare("SELECT site_id,user_id,role,status FROM site_memberships WHERE site_id IN (SELECT id FROM sites WHERE id GLOB 'creator_*') ORDER BY site_id,user_id").all()).results,
+  users:(await DB.prepare("SELECT id,email,display_name,role,is_active FROM users WHERE id IN (SELECT user_id FROM site_memberships WHERE site_id IN (SELECT id FROM sites WHERE id GLOB 'creator_*')) ORDER BY id").all()).results,
+  sessions:(await DB.prepare("SELECT id,user_id,expires_at FROM sessions WHERE user_id IN (SELECT user_id FROM site_memberships WHERE site_id IN (SELECT id FROM sites WHERE id GLOB 'creator_*')) ORDER BY user_id,id").all()).results,
+  pages:(await DB.prepare('SELECT id,site_id,slug,title,content_json,published_content_json,published_revision_id,is_published,archived_at FROM pages ORDER BY id').all()).results,
+  revisions:(await DB.prepare('SELECT id,page_id,version,document_json,created_by,note FROM editor_revisions ORDER BY page_id,version,id').all()).results,
+  audits:(await DB.prepare('SELECT id,user_id,action,entity_type,entity_id,metadata_json FROM audit_log ORDER BY id').all()).results,
+  objects:(await MEDIA.list()).objects.map(({key,size,etag})=>({key,size,etag})).sort((a,b)=>a.key.localeCompare(b.key))
+ });
+ for(const tenant of tenants){
+  const document=structuredClone(tenant.loaded.page.document);
+  const heading=Object.values(document.pages[tenant.pageId].nodes).find(node=>node.type==='heading');
+  assert.ok(heading,`${tenant.slug} starter page has its authored heading`);
+  heading.props.text=`${tenant.slug} private saved marker`;
+  document.revision=tenant.loaded.page.version+1;
+  document.pages[tenant.pageId].revision=tenant.loaded.page.version+1;
+  tenant.savedDocument=document;
+  tenant.marker=heading.props.text;
+  const saved=await call(`/creator/${tenant.slug}/document?pageId=${tenant.pageId}`,{method:'POST',cookie:tenant.cookie,body:{
+   pageId:tenant.pageId,expectedOwnerUserId:tenant.userId,expectedVersion:tenant.loaded.page.version,
+   expectedLifecycleToken:tenant.loaded.page.lifecycleToken,document,publish:false
+  }});
+  assert.equal(saved.status,200,`${tenant.slug} saves its own page through the real scoped Worker route`);
+  const result=(await saved.json()).data;assert.equal(result.published,false);assert.equal(result.version,2);
+ }
+ await Promise.all(pending);
+ const afterOwnSaves=await snapshot();
+ assert.equal(afterOwnSaves.sites.length,2);assert.equal(afterOwnSaves.members.length,2);assert.equal(afterOwnSaves.sessions.length,2);
+ for(const tenant of tenants){
+  const row=afterOwnSaves.pages.find(item=>item.id===tenant.pageId);
+  assert.equal(row.site_id,tenant.siteId);
+  assert.equal(row.is_published,0);assert.equal(row.published_content_json,null);assert.equal(row.published_revision_id,null,'Save never publishes either Creator page');
+  assert.equal(JSON.parse(row.content_json).pages[tenant.pageId].nodes[Object.keys(JSON.parse(row.content_json).pages[tenant.pageId].nodes).find(id=>JSON.parse(row.content_json).pages[tenant.pageId].nodes[id].type==='heading')].props.text,tenant.marker);
+  assert.equal(afterOwnSaves.revisions.filter(revision=>revision.page_id===tenant.pageId).length,2,'each own Save adds exactly one revision');
+ }
+ for(const [actor,target] of [[tenants[0],tenants[1]],[tenants[1],tenants[0]]]){
+  const foreign=await call(`/creator/${actor.slug}/document?pageId=${target.pageId}`,{cookie:actor.cookie});
+  assert.equal(foreign.status,404,`${actor.slug} cannot read ${target.slug} page through its own Creator route`);
+  const foreignText=await foreign.text();assert.doesNotMatch(foreignText,new RegExp(target.marker));
+  assert.deepEqual(await snapshot(),afterOwnSaves,'foreign GET preserves both tenants, sessions, drafts, publication state, revisions, audit rows and R2 inventory');
+  const forged=await call(`/creator/${actor.slug}/document?pageId=${target.pageId}`,{method:'POST',cookie:actor.cookie,body:{
+   pageId:target.pageId,expectedOwnerUserId:actor.userId,expectedVersion:2,
+   expectedLifecycleToken:target.loaded.page.lifecycleToken,document:target.savedDocument,publish:false
+  }});
+  assert.equal(forged.status,404,`${actor.slug} cannot forge-save ${target.slug} page by supplying its page ID and document`);
+  const forgedText=await forged.text();assert.doesNotMatch(forgedText,new RegExp(target.marker));
+  assert.deepEqual(await snapshot(),afterOwnSaves,'reciprocal forged write preserves every D1 and R2 snapshot');
+  const unknown=await call(`/creator/${actor.slug}/document?pageId=00000000-0000-4000-8000-000000000000`,{cookie:actor.cookie});
+  assert.equal(unknown.status,404,`${actor.slug} cannot read an unknown page ID`);
+  assert.doesNotMatch(await unknown.text(),/private saved marker/u);
+  assert.deepEqual(await snapshot(),afterOwnSaves,'unknown page read leaves the full tenant snapshot unchanged');
+  const unknownWrite=await call(`/creator/${actor.slug}/document?pageId=00000000-0000-4000-8000-000000000000`,{method:'POST',cookie:actor.cookie,body:{
+   pageId:'00000000-0000-4000-8000-000000000000',expectedOwnerUserId:actor.userId,expectedVersion:2,
+   expectedLifecycleToken:actor.loaded.page.lifecycleToken,document:actor.savedDocument,publish:false
+  }});
+  assert.equal(unknownWrite.status,404,`${actor.slug} cannot forge-save an unknown page ID`);
+  assert.doesNotMatch(await unknownWrite.text(),/private saved marker/u);
+  assert.deepEqual(await snapshot(),afterOwnSaves,'unknown page write leaves the full tenant snapshot unchanged');
+ }
+ assert.equal(turnstile.mock.callCount(),2,'Editor calls do not repeat or bypass registration verification');
+ assert.deepEqual((await DB.prepare('PRAGMA foreign_key_check').all()).results,[]);
+ assert.equal(await DB.prepare('PRAGMA quick_check').first('quick_check'),'ok');
+ assert.deepEqual(workspace.errors,[]);
+});
+
 test('real Worker sanitizes uploaded SVG before storing or serving it',{timeout:90000},async t=>{
  const workspace=await mediaWorkspace(t);
  const {DB,MEDIA,context,page,base}=workspace;
