@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20270101115056-28c425f9",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2027-01-01T11:50:56.152Z",
+  "finished_at": "2027-01-01T11:54:32.961Z",
+  "wall_seconds": 217,
+  "paused_seconds": 0,
+  "measured_seconds": 217,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Recorded native PAGE-05 save/restore, PRE-08 3G limits, and confirmed private preview embedded-resize source path; D-06 remains open.",
+  "evidence": [
+    "docs/evidence/editor-d06-preview-resize-page05-pre08-2027-01-01.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b9f37533b6a4d3a6f818a14aeba67f14215740f1",
+  "finished_revision": "b9f37533b6a4d3a6f818a14aeba67f14215740f1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
