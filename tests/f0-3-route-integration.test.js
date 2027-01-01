@@ -931,6 +931,35 @@ test('draft Save and Create reject structurally invalid hierarchy and additional
  assert.deepEqual(f.state(),beforeRollback);
 });
 
+test('draft Save and Create enforce the Page Model depth boundary without partial writes',async t=>{
+ const f=await fixture(t),publicBefore=await (await f.read()).json();
+ const makeDepth=document=>{
+  const page=document.pages[document.activePageId];let parent=page.nodes[page.rootId];
+  for(let depth=1;depth<=128;depth++){
+   const id=`depth-${depth}`;parent.children=[id];
+   page.nodes[id]={id,type:'section',parentId:parent.id,children:[],props:{}};parent=page.nodes[id];
+  }
+  return document;
+ };
+ const atLimit=makeDepth(f.document('maximum supported hierarchy'));
+ const accepted=await f.edit({pageId:'p',document:structuredClone(atLimit),expectedVersion:1,publish:false});
+ assert.equal(accepted.status,200,'depth 128 is a valid draft');
+ const savedState=f.state(),savedPublic=await (await f.read()).json();
+ assert.deepEqual(savedPublic,publicBefore,'a depth-boundary draft Save does not alter public content');
+
+ const tooDeep=structuredClone(atLimit); // the 129th nested node is beyond the shared contract.
+ const leaf=tooDeep.pages.p.nodes['depth-128'];leaf.children=['depth-129'];
+ tooDeep.pages.p.nodes['depth-129']={id:'depth-129',type:'section',parentId:leaf.id,children:[],props:{}};
+ const rejectedSave=await f.edit({pageId:'p',document:tooDeep,expectedVersion:2,publish:false});
+ assert.equal(rejectedSave.status,400);assert.equal((await rejectedSave.json()).error.code,'INVALID_EDITOR_HIERARCHY');
+ const rejectedPublish=await f.edit({pageId:'p',document:tooDeep,expectedVersion:2,publish:true});
+ assert.equal(rejectedPublish.status,409);assert.equal((await rejectedPublish.json()).error.code,'INVALID_EDITOR_HIERARCHY');
+ const rejectedCreate=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'too-deep',slug:'too-deep',title:'Too deep',document:{...tooDeep,activePageId:'too-deep',pages:{'too-deep':{...tooDeep.pages.p,id:'too-deep',slug:'too-deep'}}}})}),f.env);
+ assert.equal(rejectedCreate.status,400);assert.equal((await rejectedCreate.json()).error.code,'INVALID_EDITOR_HIERARCHY');
+ assert.deepEqual(f.state(),savedState,'over-depth Save, Publish and Create write no draft, revision, audit, or publication row');
+ assert.deepEqual(await (await f.read()).json(),savedPublic,'failed over-depth requests leave the public rendering unchanged');
+});
+
 test('Save, Create and Rollback enforce the actual UTF-8 byte limit while preserving public data',async t=>{
  const f=await fixture(t),before=f.state();
  const large='é'.repeat(91000),document=f.document(large);
