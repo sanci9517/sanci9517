@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20270101215203-de73e024",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2027-01-01T21:52:03.393Z",
+  "finished_at": "2027-01-01T22:58:40.284Z",
+  "wall_seconds": 3997,
+  "paused_seconds": 171,
+  "measured_seconds": 3826,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "ACC-03 media filter fix released; 65/65 focused local, exact CI 6/6 incl Editor 19/19, Worker 100%, health 200; full ACC-03 remains blocked without true-empty owner tenant",
+  "evidence": [
+    "docs/evidence/editor-d06-acc03-media-filter-release-2027-01-01.md",
+    "docs/evidence/editor-d06-owner-evidence-reconciliation-2027-01-01.md"
+  ],
+  "checks": "65/65 local; CI 6/6; Core 19/19; plan/trace/typecheck/migration/source-smoke/dry-run PASS; D1 SELECT rows_written=0",
+  "started_revision": "f2b69d7fbba1c5c98f463ed3d4910400be8236b0",
+  "finished_revision": "edeff3681f0bac7a5668ba1fc0335b16cd02e117",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
