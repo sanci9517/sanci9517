@@ -583,6 +583,33 @@ test('rapid collapse changes queued behind a slow preference PUT use the latest 
   assert.deepEqual(fixture.saveWrites,[]);assert.deepEqual(errors,[]);
 });
 
+test('a queued old-account layer preference write is discarded after an account switch',async t=>{
+  const fixture=startServer({deep:2,holdFirstLayerWrite:true});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));
+  t.after(()=>{fixture.releaseFirstLayerWrite();return new Promise(done=>fixture.server.close(done))});
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id,'user-a');
+  const section=fixture.first.section,inner=section.children.map(id=>fixture.first.page.nodes[id]).find(node=>node.type===NODE_TYPES.CONTAINER);
+  const caret=id=>page.locator(`.layer-row[data-node-id="${id}"] .layer-caret`);
+
+  await caret(inner.id).click();
+  await until(()=>fixture.layerWrites.length===1,'the first account preference PUT did not start');
+  await caret(section.id).click();
+  await delay(350);
+  assert.equal(fixture.layerWrites.length,1,'the second old-account preference write is queued behind the pending request');
+
+  await page.context().addCookies([{name:'test_user',value:'user-b',url:`http://127.0.0.1:${fixture.server.address().port}`}]);
+  fixture.releaseFirstLayerWrite();
+  await page.waitForFunction(()=>document.querySelector('#revisionConflictTitle')?.textContent?.includes('Fiók megváltozott'));
+  await delay(350);
+
+  assert.equal(fixture.layerWrites.length,1,'account change discards the queued old-account write');
+  assert.deepEqual(fixture.getPreferences('user-a').layerTreeByPage.page_first,[inner.id],'only the already-started write remains in its original account');
+  assert.deepEqual(fixture.getPreferences('user-b').layerTreeByPage,{},'no queued old-account preference reaches the new account');
+  assert.equal(await page.locator('#save').isDisabled(),true,'Save stays fenced after the account change');
+  assert.deepEqual(fixture.saveWrites,[],'preference sync never saves or publishes the page');
+  assert.deepEqual(errors,[]);
+});
+
 test('bulk layer selection, per-device visibility, locking and undo use atomic page commands',async t=>{
   const fixture=startServer({deep:2});
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
