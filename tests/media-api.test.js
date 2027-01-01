@@ -3249,3 +3249,47 @@ test('local explicitly enabled authored scope public media requires effective vi
  const delivery=(asset,site='site-default',suffix='')=>publishedMediaRoute(new Request(`https://example.test/media/${asset.id}${suffix}`),f.env,site,asset.id);assert.equal((await delivery(image)).status,200);assert.equal((await delivery(font)).status,200);assert.equal((await delivery(font,'site-default','?fontDescriptor=1')).status,200);assert.equal((await delivery(image,'other')).status,404);
  const persist=()=>{f.db.prepare('UPDATE pages SET published_content_json=?,content_json=? WHERE id=?').run(raw(),raw(),page.id);f.db.prepare('UPDATE editor_revisions SET document_json=? WHERE id=?').run(raw(),'scope-media-r7');};document.pages[page.id].nodes.parent.visibility[custom]=false;persist();assert.equal((await delivery(image)).status,404);assert.equal((await delivery(font)).status,404);document.pages[page.id].nodes.parent.visibility[custom]=true;document.pages[page.id].nodes.parent.responsive[custom]={display:'none'};persist();assert.equal((await delivery(image)).status,404);delete document.pages[page.id].nodes.parent.responsive[custom];persist();f.db.prepare('UPDATE editor_revisions SET version=8 WHERE id=?').run('scope-media-r7');assert.equal((await delivery(image)).status,404);assert.equal((await delivery(font)).status,404);
 });
+
+test('irrelevant media URL queries keep header, footer, draft, published and revision references in usage scans',async t=>{
+  const f=await fixture(t);
+  const upload=await f.call('POST','editor',png,{name:'query-bearing-shell-media.png'});
+  assert.equal(upload.status,201);
+  const asset=(await upload.json()).data;
+  const queryDoc=(version)=>{
+    const suffix=version==='draft'?'utm_source=header-draft&width=320':version==='published'?'cacheBust=published-7&campaign=summer':'preview=history-3&v=history';
+    const url=`/media/${asset.id}?${suffix}`;
+    const nodes={
+      root:{id:'root',type:'root',children:['header-image','content-image','footer-image']},
+      'header-image':{id:'header-image',name:'Globális fejléc képe',type:'image',metadata:{contentVersion:1,sanciShellRegion:'header'},props:{src:url,alt:'Fejléc'}},
+      'content-image':{id:'content-image',name:'Oldalkép',type:'image',metadata:{contentVersion:1},props:{src:url,alt:'Tartalom'}},
+      'footer-image':{id:'footer-image',name:'Globális lábléc képe',type:'image',metadata:{contentVersion:1,sanciShellRegion:'footer'},props:{src:url,alt:'Lábléc'}}
+    };
+    return JSON.stringify({type:'sanci-page-document',schemaVersion:1,siteId:'site-default',activePageId:'query-shell-page',pages:{'query-shell-page':{id:'query-shell-page',rootId:'root',nodes}}});
+  };
+  const draft=queryDoc('draft'),published=queryDoc('published'),history=queryDoc('history');
+  f.db.prepare('INSERT INTO pages(id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,NULL,1,?,?,?,?)')
+    .run('query-shell-page','site-default',published,draft,'Query shell','query-shell');
+  f.db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,?,?)')
+    .run('query-shell-r3','query-shell-page',3,history);
+
+  const response=await f.call('GET','editor',null,{usage:asset.id});
+  assert.equal(response.status,200);
+  const usage=(await response.json()).data;
+  assert.equal(usage.complete,true);
+  assert.deepEqual(usage.references.map(({source,nodeName,path,version})=>[source,nodeName,path,version]),[
+    ['draft','Globális fejléc képe','props.src',undefined],
+    ['draft','Oldalkép','props.src',undefined],
+    ['draft','Globális lábléc képe','props.src',undefined],
+    ['published','Globális fejléc képe','props.src',undefined],
+    ['published','Oldalkép','props.src',undefined],
+    ['published','Globális lábléc képe','props.src',undefined],
+    ['revision','Globális fejléc képe','props.src',3],
+    ['revision','Oldalkép','props.src',3],
+    ['revision','Globális lábléc képe','props.src',3]
+  ],'the asset path, rather than irrelevant URL query values, identifies every rendered reference');
+  assert.equal((await f.call('PATCH','editor',{archived:true},{id:asset.id})).status,409,
+    'query-bearing draft, published and historical header/footer references still block archival');
+  const delivery=await publishedMediaRoute(new Request(`https://example.test/media/${asset.id}?cdnHint=ignored`),f.env,'site-default',asset.id);
+  assert.equal(delivery.status,200,'a query on the delivery URL cannot break a published same-site reference');
+  assert.deepEqual(new Uint8Array(await delivery.arrayBuffer()),png);
+});

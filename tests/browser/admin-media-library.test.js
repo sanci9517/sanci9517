@@ -122,6 +122,100 @@ test('Admin media search, accessibility and rights metadata editing work on desk
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop library must not create horizontal scrolling');
 });
 
+test('Admin media library keeps empty and populated creator states isolated in read-only sessions',async t=>{
+  const root=resolve(import.meta.dirname,'../../public');
+  const servers=[];
+  const createTenantServer=({ownerUserId,assets})=>{
+    const methods=[],blockedPreferenceWrites=[];
+    const server=createServer(async(req,res)=>{
+      const url=new URL(req.url,'http://localhost');
+      if(url.pathname.startsWith('/api/'))methods.push({method:req.method,path:url.pathname,query:url.search});
+      if(url.pathname==='/api/auth/session'&&req.method==='GET'){
+        res.writeHead(200,{'content-type':'application/json'});
+        return res.end(JSON.stringify({ok:true,data:{authenticated:true,user:{id:ownerUserId,role:'admin'}}}));
+      }
+      if(url.pathname==='/api/admin/ui-preferences'&&req.method==='GET'){
+        res.writeHead(200,{'content-type':'application/json'});
+        return res.end(JSON.stringify({ok:true,data:{ownerUserId,theme:'light',experience:'advanced',focusModules:['media'],recentRoutes:[],revision:1}}));
+      }
+      if(url.pathname==='/api/admin/ui-preferences'&&req.method==='POST'){
+        blockedPreferenceWrites.push({method:req.method,path:url.pathname});
+        res.writeHead(403,{'content-type':'application/json'});
+        return res.end(JSON.stringify({ok:false,error:{code:'READ_ONLY_FIXTURE'}}));
+      }
+      if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.get('retentionStatus')==='1'){
+        res.writeHead(200,{'content-type':'application/json'});
+        return res.end(JSON.stringify({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}}));
+      }
+      if(url.pathname==='/api/admin/media'&&req.method==='GET'){
+        res.writeHead(200,{'content-type':'application/json'});
+        return res.end(JSON.stringify({ok:true,data:{assets,siteQuotaBytes:100_000_000,quota:{usedBytes:assets.reduce((sum,item)=>sum+item.sizeBytes,0),activeBytes:assets.reduce((sum,item)=>sum+item.sizeBytes,0),archivedBytes:0,remainingBytes:100_000_000-assets.reduce((sum,item)=>sum+item.sizeBytes,0)}}}));
+      }
+      if(url.pathname.startsWith('/api/')){
+        res.writeHead(405,{'content-type':'application/json'});
+        return res.end(JSON.stringify({ok:false,error:{code:'READ_ONLY_FIXTURE'}}));
+      }
+      let pathname=url.pathname;
+      if(pathname==='/admin/media')pathname='/admin-media.html';
+      const file=resolve(root,'.'+pathname);
+      if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+      try{
+        res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');
+        res.end(await readFile(file));
+      }catch{return res.writeHead(404).end();}
+    });
+    return new Promise((resolveServer,reject)=>{
+      server.once('error',reject);
+      server.listen(0,'127.0.0.1',()=>resolveServer({server,methods,blockedPreferenceWrites,origin:`http://127.0.0.1:${server.address().port}`}));
+    });
+  };
+  const emptyTenant=await createTenantServer({ownerUserId:'creator-empty-fixture',assets:[]});
+  const populatedTenant=await createTenantServer({ownerUserId:'creator-populated-fixture',assets:[{
+    id:'2f5ef72e-d75e-48f4-9cc5-cdc5d64ec4ae',name:'creator-b-only.wav',mimeType:'audio/wav',sizeBytes:12,
+    altText:'',caption:'',sourceUrl:'',license:'',rightsHolder:'',rightsExpiresOn:'',rightsConsentStatus:'unknown'
+  }]});
+  servers.push(emptyTenant,populatedTenant);
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  const emptyContext=await browser.newContext({viewport:{width:390,height:844}});
+  const populatedContext=await browser.newContext({viewport:{width:390,height:844}});
+  t.after(async()=>{
+    await emptyContext.close();
+    await populatedContext.close();
+    await browser.close();
+    await Promise.all(servers.map(({server})=>new Promise(done=>server.close(done))));
+  });
+  const emptyPage=await emptyContext.newPage(),populatedPage=await populatedContext.newPage();
+  emptyPage.setDefaultTimeout(5000);populatedPage.setDefaultTimeout(5000);
+  await Promise.all([
+    emptyPage.goto(`${emptyTenant.origin}/admin/media`),
+    populatedPage.goto(`${populatedTenant.origin}/admin/media`)
+  ]);
+  const explanatory='Még nincs feltöltött médiafájl.';
+  await emptyPage.locator('#gallery .empty').filter({hasText:explanatory}).waitFor();
+  await populatedPage.locator('#gallery .tile .name').filter({hasText:'creator-b-only.wav'}).waitFor();
+  assert.equal(await emptyPage.locator('#gallery .empty').textContent(),explanatory);
+  assert.equal(await emptyPage.locator('#gallery .tile').count(),0);
+  assert.equal(await populatedPage.locator('#gallery .tile').count(),1);
+  assert.equal(await populatedPage.locator('#gallery .tile .name').textContent(),'creator-b-only.wav');
+  assert.doesNotMatch(await emptyPage.locator('#gallery').textContent(),/creator-b-only\.wav/u);
+  assert.doesNotMatch(await populatedPage.locator('#gallery').textContent(),/Még nincs feltöltött médiafájl\./u);
+  await Promise.all([emptyPage.reload(),populatedPage.reload()]);
+  await emptyPage.locator('#gallery .empty').filter({hasText:explanatory}).waitFor();
+  await populatedPage.locator('#gallery .tile .name').filter({hasText:'creator-b-only.wav'}).waitFor();
+  assert.equal(await emptyPage.locator('#gallery .tile').count(),0,'the empty creator stays empty after reload');
+  assert.equal(await populatedPage.locator('#gallery .tile').count(),1,'the populated creator keeps its own media after reload');
+  assert.ok(emptyTenant.methods.filter(item=>item.path==='/api/admin/media').length>=2,
+    'the empty tenant receives an initial and reload list/status read');
+  assert.ok(populatedTenant.methods.filter(item=>item.path==='/api/admin/media').length>=2,
+    'the populated tenant receives an initial and reload list/status read');
+  assert.equal(emptyTenant.methods.some(item=>item.path==='/api/admin/media'&&item.method!=='GET'),false,
+    'the empty tenant media API is read-only throughout the visit and reload');
+  assert.equal(populatedTenant.methods.some(item=>item.path==='/api/admin/media'&&item.method!=='GET'),false,
+    'the populated tenant media API is read-only throughout the visit and reload');
+  assert.ok(emptyTenant.blockedPreferenceWrites.length>=1,'the empty fixture rejects automatic recent-route preference writes');
+  assert.ok(populatedTenant.blockedPreferenceWrites.length>=1,'the populated fixture rejects automatic recent-route preference writes');
+});
+
 
 test('Admin image upload supports real progress, explicit retry and cancellation without automatic duplicates',async t=>{
  const root=resolve(import.meta.dirname,'../../public');let uploads=0,saved=false;
