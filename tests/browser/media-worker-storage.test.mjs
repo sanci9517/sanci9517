@@ -956,10 +956,13 @@ test('real Worker audio and video upload, Save-reload-Publish and playback with 
    if(element.readyState<1)await new Promise((resolve,reject)=>{element.addEventListener('loadedmetadata',resolve,{once:true});element.addEventListener('error',reject,{once:true})});
    element.muted=true;await element.play();
    if(element instanceof HTMLAudioElement&&element.loop)await new Promise(resolve=>setTimeout(resolve,Math.min(600,Math.max(300,element.duration*2500))));
-   const result={playing:!element.paused,duration:element.duration,readyState:element.readyState,loop:element.loop,ended:element.ended};element.pause();return result;
+   const result={playing:!element.paused,duration:element.duration,readyState:element.readyState,loop:element.loop,ended:element.ended};
+   element.pause();
+   return {...result,pausedAfterManualStop:element.paused};
   });
   assert.equal(playback.playing,true,`${fixture.mimeType} remains playable after publication`);
   assert.ok(playback.duration>0);assert.ok(playback.readyState>=2);
+  assert.equal(playback.pausedAfterManualStop,true,`${fixture.mimeType} can be manually stopped after publication`);
   if(fixture.type===NODE_TYPES.AUDIO){
    assert.equal(playback.loop,true,'public audio retains the authored loop property');
    assert.equal(playback.ended,false,'the published audio continues playing after more than one track duration');
