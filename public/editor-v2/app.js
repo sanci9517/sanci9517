@@ -799,9 +799,10 @@ function paletteSearchMatchesAliases(query,aliases){
  const haystack=normalizePaletteSearch(aliases.join(' '));
  return !terms.length||terms.every(term=>haystack.includes(term));
 }
+const ELEMENT_PALETTE_SEARCH_ALIASES=Object.freeze({[NODE_TYPES.CAROUSEL]:Object.freeze(['képlapozó'])});
 // Search the existing catalogue labels, canonical type keys and help text. No second catalogue.
 function matchesPaletteSearch(name,type,query){
- const haystack=normalizePaletteSearch([name,type,ELEMENT_DESCRIPTIONS[name]||''].join(' '));
+ const haystack=normalizePaletteSearch([name,type,ELEMENT_DESCRIPTIONS[name]||'',...(ELEMENT_PALETTE_SEARCH_ALIASES[type]||[])].join(' '));
  return query.split(/\s+/u).every(term=>haystack.includes(term));
 }
 function paletteEntries(){return groups.flatMap(([group,items])=>items.map(([name,type])=>({group,name,type:type||typeForElement(name)})).filter(entry=>entry.type))}

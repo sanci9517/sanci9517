@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261231235757-0e75b731",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-31T23:57:57.362Z",
+  "finished_at": "2027-01-01T00:08:44.517Z",
+  "wall_seconds": 647,
+  "paused_seconds": 0,
+  "measured_seconds": 647,
+  "status": "partial",
+  "kind": "code",
+  "summary": "UI-08 Hungarian Carousel alias candidate verified locally; unreleased",
+  "evidence": [
+    "tests/browser/editor-layout.test.js:PASS",
+    "docs/evidence/editor-ui08-palette-alias-2026-12-31.md"
+  ],
+  "checks": "Editor 953/953; layout 6/6; cache 58/58; typecheck; migration gate; canonical plan; 396-row trace; Wrangler dry-run",
+  "started_revision": "7a8c7fc73282ed2526c376010e29f7435c2d6268",
+  "finished_revision": "7a8c7fc73282ed2526c376010e29f7435c2d6268",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

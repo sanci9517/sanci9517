@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve, extname} from 'node:path';
 import {chromium} from 'playwright';
+import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 
 const root=resolve(import.meta.dirname,'../..','public');
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
@@ -152,6 +153,54 @@ test('D-035 mobile touch viewports keep toolbar, Inspector, and scrim controls r
       await audit(page,`${viewport.width}×${viewport.height} touch / overflow menu`);
     }finally{await context.close()}
   }
+});
+
+test('UI-08 Hungarian palette aliases and multi-word search keep Carousel keyboard selectable',async t=>{
+  const document=createDocument(createPage({name:'Palette search',slug:'palette-search'})),pageId=document.activePageId;
+  const http=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:false,user:null}});
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'palette-search',title:'Palette search',revision:1,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor')return json({ok:true,data:{page:{id:pageId,document,publishedRevisionId:'published'},revisions:[{id:'revision-1',version:1}]}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{}});
+    const file=resolve(root,'.'+url.pathname);
+    if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+    try{const body=await readFile(file);res.setHeader('content-type',mime[extname(file)]||'application/octet-stream');res.end(body)}catch{return res.writeHead(404).end()}
+  });
+  await new Promise(r=>http.listen(0,'127.0.0.1',r));
+  let browser;const writes=[];
+  t.after(async()=>{try{await browser?.close()}finally{http.closeAllConnections();await new Promise(r=>http.close(r))}});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  const page=await browser.newPage({viewport:{width:1366,height:900}});page.setDefaultTimeout(10000);
+  page.on('request',request=>{if(request.method()!=='GET')writes.push(`${request.method()} ${request.url()}`)});
+  await page.goto(`http://127.0.0.1:${http.address().port}/editor-v2/index.html`,{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
+  await page.locator('#leftTabElements').click();
+  const search=page.locator('#elementSearch'),carousel=page.locator('#elementList [data-palette-add-type="carousel"]');
+  await search.fill('képlapozó');
+  await carousel.waitFor({state:'visible'});
+  assert.equal(await carousel.isEnabled(),true,`the Hungarian alias resolves to the supported Carousel insert action: ${await carousel.evaluate(el=>el.outerHTML)}`);
+  assert.match(await carousel.locator('.element-capability').textContent(),/Részleges/,'the alias result retains its exact capability badge');
+
+  await search.fill('carousel lapozható');
+  assert.equal(await carousel.count(),1,'multi-word search still requires every term to match the catalogue entry');
+  await search.fill('qa-08-nincs-talalat-20261231');
+  await page.locator('#elementList .element-search-empty').waitFor({state:'visible'});
+  assert.match(await page.locator('#elementList .element-search-empty').textContent(),/Nincs találat/,'unknown aliases keep the localized empty state');
+
+  await search.fill('képlapozó');
+  await carousel.waitFor({state:'visible'});
+  await search.focus();
+  let reached=false;
+  for(let i=0;i<24;i++){
+    await page.keyboard.press('Tab');
+    reached=await page.evaluate(()=>document.activeElement?.dataset?.paletteAddType==='carousel');
+    if(reached)break;
+  }
+  assert.equal(reached,true,'keyboard Tab can reach the filtered Carousel result');
+  await page.keyboard.press('Enter');
+  await page.locator('.node[data-content-type="carousel"]').waitFor({state:'attached'});
+  assert.deepEqual(writes,[],'palette insertion remains local; the regression does not Save or Publish');
 });
 
 test('Editor shell has no inaccessible or overlapping controls across widths and effective zoom',async t=>{
