@@ -6,6 +6,8 @@ A11Y-04: evidence register, 152. sor.
 
 **2027-01-01 — PAGE-11:** isolated route regression accepts depth 128 and rejects depth 129 on Save/Publish/Create without fixture-state or public-render changes, targeted 1/1 PASS. Local SQLite route only; PAGE-11 BLOCKED, no live Worker or production write. [Evidence](evidence/editor-d06-page11-depth-save-route-local-2027-01-01.md).
 
+**2027-01-01 — owner QA lifecycle:** explicitly authorized synthetic page r62→r66 Save/reload, blocked draft Publish, separate Publish, restore and Unpublish observations are recorded with row scope and the open mobile geometry discrepancy. No acceptance status promotion; [evidence](evidence/editor-d06-owner-qa-lifecycle-r62-r66-2027-01-01.md). D-06 remains OPEN.
+
 **2027-01-01 — parancspaletta:** Aszi r62 billentyűzetes Layers-útja és korlátai [scoped evidence](evidence/editor-d06-command-palette-layers-navigation-2027-01-01.md); teljes accessibility acceptance nincs.
 
 **2026-12-31 — Anchor-validáció:** a célzott kódjavítást és Windows-újratesztet, CI-t, rolloutot és korlátokat a [részletes evidence](evidence/editor-d06-malformed-anchor-fragments-2026-12-31.md) rögzíti; D-06 nyitott.
