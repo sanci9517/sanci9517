@@ -2332,10 +2332,20 @@ test("anonymous, viewer and cross-origin writers cannot read or create media",as
 
 test("rejects invalid media names, script payloads, wrong declared types and excessive data",async t=>{
   const f=await fixture(t);
-  assert.equal((await f.call("POST","editor",png)).status,400);
-  assert.equal((await f.call("POST","editor",new TextEncoder().encode("<svg onload=alert(1)>"),{name:"evil.svg",contentType:"image/svg+xml"})).status,415);
-  assert.equal((await f.call("POST","editor",gif,{name:"not-png.png"})).status,415);
-  assert.equal((await f.call("POST","editor",new Uint8Array(4*1024*1024+1),{name:"big.png"})).status,413);
+  const snapshot=()=>({
+    media:f.db.prepare("SELECT id,site_id,object_key,original_name,mime_type,size_bytes FROM media ORDER BY id").all(),
+    r2Keys:[...f.files.keys()].sort()
+  });
+  const before=snapshot();
+  const rejectWithoutOrphans=async(label,promise,status)=>{
+    const response=await promise;
+    assert.equal(response.status,status,`${label} returns its semantic rejection`);
+    assert.deepEqual(snapshot(),before,`${label} creates neither a D1 media row nor an R2 object`);
+  };
+  await rejectWithoutOrphans("missing upload name",f.call("POST","editor",png),400);
+  await rejectWithoutOrphans("active SVG payload",f.call("POST","editor",new TextEncoder().encode("<svg onload=alert(1)>"),{name:"evil.svg",contentType:"image/svg+xml"}),415);
+  await rejectWithoutOrphans("declared MIME does not match the binary",f.call("POST","editor",gif,{name:"not-png.png"}),415);
+  await rejectWithoutOrphans("upload exceeds the 4 MiB limit",f.call("POST","editor",new Uint8Array(4*1024*1024+1),{name:"big.png"}),413);
   assert.equal(f.files.size,0);
 });
 
