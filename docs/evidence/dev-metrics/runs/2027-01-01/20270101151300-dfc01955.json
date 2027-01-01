@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20270101151300-dfc01955",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2027-01-01T15:13:00.229Z",
+  "finished_at": "2027-01-01T17:08:31.993Z",
+  "wall_seconds": 6932,
+  "paused_seconds": 0,
+  "measured_seconds": 6932,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "More/dialog focus repair released; exact six CI and 100% Worker verified; scoped native retest passed. D-06 remains open for owner and physical-device gates.",
+  "evidence": [
+    "docs/evidence/editor-d06-dual-creator-session-media-export-2027-01-01.md",
+    "public/editor-v2/ui/workspace-appearance.js",
+    "tests/browser/editor-workspace-appearance.test.js"
+  ],
+  "checks": "shard 29/29; typecheck; plan/trace/audit/dry-run PASS; exact CI 6/6; Worker 100%; health 200; D1 writes 0; native scoped PASS",
+  "started_revision": "e9f8d91322256bfbd6e1fbb8b6af2cecf23355ad",
+  "finished_revision": "0b375f60d2d3ccd6f212ba57ec92fca0a25966c8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
