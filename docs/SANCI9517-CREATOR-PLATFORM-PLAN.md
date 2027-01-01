@@ -2,6 +2,8 @@
 
 A11Y-04: evidence register, 152. sor.
 
+**2027-01-01 — UI-05/A11Y-04:** Aszi native Windows r66 page navigation and 200%/280px viewport results are scoped only; both rows remain PARTIAL. [Evidence](evidence/editor-d06-native-ui05-a11y04-2027-01-01.md). D-06 OPEN.
+
 **2027-01-01 — PUB-09/PUB-06:** same-slug two-site Save/Publish/private-restore actual-Worker local regression 1/1 PASS; no CDN/live or owner acceptance. Rows remain BLOCKED; [evidence](evidence/editor-d06-pub09-pub06-cache-restore-local-2027-01-01.md). D-06 OPEN.
 
 **2027-01-01 — PAGE-11:** isolated route regression accepts depth 128 and rejects depth 129 on Save/Publish/Create without fixture-state or public-render changes, targeted 1/1 PASS. Local SQLite route only; PAGE-11 BLOCKED, no live Worker or production write. [Evidence](evidence/editor-d06-page11-depth-save-route-local-2027-01-01.md).
