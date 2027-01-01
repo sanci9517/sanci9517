@@ -21,4 +21,14 @@ The local candidate adds only the verified `képlapozó` alias to Carousel palet
 - `npm run test:editor` — 953/953 PASS.
 - `npm run typecheck`, `npm run test:web013:migration-gate`, canonical plan check, 396-row feature trace check, Wrangler deploy dry-run, and `git diff --check` — PASS.
 
-The candidate is local and unreleased. The owner has not manually tested the candidate runtime; no UI-08 full acceptance is claimed. Save and Publish were not exercised by this candidate test.
+At the time of this candidate note, the change was local and unreleased. The following release and owner retest supersede that state.
+
+## Release and scoped owner retest
+
+- Runtime commit: `41be543a6d38d10499b71c0baaa7c6d6ec0d8810`, normal fast-forward on `v2/foundation`.
+- Exact-SHA CI: Canonical Plan `53061035383`, Active Point Audit `53061035211`, F0 `53061035333`, Worker source smoke `53061035309`, Editor Core `53061035226`, and Twitch `53061035223` — all SUCCESS.
+- Cloudflare build `498b0046-4632-4517-a864-32de6387263e` succeeded; deployment `e159a582-ed47-4d12-b0ce-4997524c3510` serves Worker version `be6910ca-8ef8-4c23-a5e5-8a4f3c03d943` at 100%. `/api/health` returned HTTP 200.
+- On 2027-01-01 at 01:46 CET, Aszi retested the live `41be543a` runtime in a normal warm-tab reload at r62. Searching `képlapozó` returned exactly one enabled `Carousel · Részleges` result with `tabindex=0`. Keyboard navigation reached the result; Enter inserted one Carousel layer. One Undo restored the original layer set and `Mentve`. `rich text` still returned Rich Text, and an unrelated query showed the Hungarian no-results state. Reload restored r62, 38 page options, phone390, no selection and zero diagnostics.
+- This owner check inserted then undid a component; it did not create a page, Save, or Publish. It verifies the alias-search and insertion slice only.
+
+The alias-search defect is fixed and the focused owner retest passed. UI-08 remains **PARTIAL** because its full keyboard, empty-state, capability-label and acceptance criteria are not all certified. No broader Editor/A11Y status is promoted.

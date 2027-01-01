@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20270101023903-3c32685e",
+  "task": "77.44",
+  "trigger": "scheduled",
+  "started_at": "2027-01-01T02:39:03.304Z",
+  "finished_at": "2027-01-01T02:39:21.736Z",
+  "wall_seconds": 18,
+  "paused_seconds": 0,
+  "measured_seconds": 18,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Reconciled UI08 alias release and owner retest; full UI08 remains PARTIAL.",
+  "evidence": [
+    "41be543a six CI green; live retest 01:46; diff-check PASS; no push (TEN05 lease)."
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "bd3d8b10d261aa215dac2fc94dd5fdc2e4d5d672",
+  "finished_revision": "bd3d8b10d261aa215dac2fc94dd5fdc2e4d5d672",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
