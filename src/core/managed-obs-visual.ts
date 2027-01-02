@@ -20,7 +20,10 @@ const VISUAL_SCHEMA=`CREATE TABLE managed_obs_visual_presets (
  PRIMARY KEY(site_id,overlay_id),
  FOREIGN KEY(site_id,overlay_id) REFERENCES chatbot_overlay_tokens(site_id,overlay_id) ON DELETE CASCADE
 )`;
-const SCHEMA="(SELECT count(*) FROM sqlite_master WHERE type='table' AND ((name='chatbot_overlay_tokens' AND sql=?) OR (name='managed_obs_visual_presets' AND sql=?)))=2 AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('chatbot_overlay_tokens','managed_obs_visual_presets'))";
+// Validate exact table DDL and reject any unexpected trigger in one catalog
+// pass. Splitting these checks into COUNT + NOT EXISTS scans sqlite_master
+// twice on every sampled public overlay read.
+const SCHEMA="(SELECT CASE WHEN count(CASE WHEN type='table' AND ((name='chatbot_overlay_tokens' AND sql=?) OR (name='managed_obs_visual_presets' AND sql=?)) THEN 1 END)=2 AND count(CASE WHEN type='trigger' AND tbl_name IN ('chatbot_overlay_tokens','managed_obs_visual_presets') THEN 1 END)=0 THEN 1 ELSE 0 END FROM sqlite_master)=1";
 const SCHEMA_ARGS=[MANAGED_OBS_TOKEN_TABLE_SCHEMA,VISUAL_SCHEMA];
 export const managedOBSVisualReady=(env:Env,site:string)=>env.TWITCH_MANAGED_BOT_OVERLAY_VISUAL_READY==="enabled"&&env.TWITCH_MANAGED_BOT_OVERLAY_SETTINGS_READY==="enabled"&&managedTenantRuntimeAllowed(env,site);
 type Row={authorized:number;schema:number;hash:string|null;tokenEnabled:number|null;tokenExpires:number|null;tokenRevoked:number|null;exists:number;storedHash:string|null;actorId:string|null;actorCurrent:number;preset:string|null;version:number|null;updatedAt:number|null};
