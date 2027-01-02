@@ -762,7 +762,7 @@
   }
   function argumentContext(id){
     if(!loaded||busy||workspaceSuspended||!commandEditable)return null;
-    try{const d=readDraft(),found=d.commands.filter(c=>c?.id===id);return found.length===1&&(!isSubcommand(found[0].trigger)||found[0].trigger.split(' ').length===2)&&simpleCommand(found[0],d.prefix)?{snapshot:revision+'\n'+editor.value,command:found[0],prefix:d.prefix}:null;}catch{return null;}
+    try{const d=readDraft(),found=d.commands.filter(c=>c?.id===id);return found.length===1&&(!isSubcommand(found[0].trigger)||found[0].trigger.split(' ').length===2)&&simpleCommand(found[0],d.prefix)?{snapshot:revision+'\n'+editor.value,command:found[0],prefix:d.prefix,commands:d.commands}:null;}catch{return null;}
   }
   function applyArgumentPolicy(id,initial,policy){
     if(argumentContext(id)?.snapshot!==initial.snapshot)return false;
@@ -770,6 +770,7 @@
       const d=readDraft(),c=d.commands.find(c=>c.id===id);
       if(policy!==undefined&&d.timers.some(t=>t.enabled&&t.rotation?.items?.some(item=>item.kind==='command'&&item.value===id))){notice('Ez a parancs egy engedélyezett időzítő hivatkozása. Előbb szüntesd meg a hivatkozást vagy tiltsd le az időzítőt; annak nincs nézői paramétere.',true);return false;}
       if(policy!==undefined&&isSubcommand(c.trigger)&&!commandArgumentUi?.isChatbotSubcommandArgumentPolicy(c.trigger,c.template,policy))return false;
+      if(policy!==undefined&&commandArgumentUi?.subcommandArgumentRouteConflict(c.trigger,policy,d.commands,c.id)){notice('A paraméter első értéke ütközne egy létező pontos alparanccsal. Módosítsd a választási tartományt vagy az alparancs útvonalát.',true);return false;}
       if(policy===undefined)delete c.argumentPolicy;else c.argumentPolicy=policy;
       updateDraft(d);return true;
     }catch{return false;}

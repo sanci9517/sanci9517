@@ -26,3 +26,9 @@ Kiemelt regressziók: hibás, hiányzó vagy többlet argumentum; pontos nested 
 - Éles D1 preflight és postflight kizárólag SELECT volt; mindkét oldalon azonos számlálók: `d1_migrations=95`, `pages=48`, `editor_revisions=822`, `media=55`, `audit_log=1580`. A postflight olvasás minden lekérdezésénél `rows_written=0`; a release nem hajtott végre D1 írást vagy migrációt.
 
 Az új képesség a fenti source/CI/release kapukat teljesítette. Tulajdonosi kézi aktív-csatornás parancspróba, tényleges szolgáltatói megjelenés és a Visual Editor D-06 acceptance nincs állítva; a D-06 továbbra OPEN / NOT CERTIFIED. R2-műveletet vagy valós chat-akciót nem hajtottam végre.
+
+## 2027-01-02 follow-up: overlapping child route domains
+
+A további forrásaudit megmutatta, hogy a típusos kéttokenes parent első mezője egy sibling háromtokenes exact child útvonalra is illeszkedhetett. A fordító most mindkét regisztrációs sorrendben visszautasítja az átfedést, akkor is, ha a child letiltott vagy role-korlátozott. Mindkét admin szerkesztője még a piszkozat módosítása előtt jelzi ezt. Az exact child precedence és a fallback hiánya külön tesztelt; a korábban érvényes, argumentum nélküli public-listed compound megmaradt, a típusos compound továbbra sem listázható nyilvánosan.
+
+Utókövető helyi ellenőrzés: célzott compiler 26/26; mindkét adminhéj szerkesztője 4/4; teljes chatbot teszt 563 Node + 159 Chromium; portable import kapu 35/35; timer capability kapu 8/8; TypeScript, migration safety, 396 source trace, canonical plan, active-point audit és helyi Wrangler dry-run PASS. Az exact hosted CI és az automatikus kiadás eredményét a külön ellenőrzés után kell ide rögzíteni.

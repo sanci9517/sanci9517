@@ -60,6 +60,26 @@ export function isChatbotSubcommandArgumentPolicy(trigger,template,raw){
  if(names.some(name=>{const m=/^args\[([0-2])\]$/u.exec(name);return !m||Number(m[1])>=policy.fields.length;}))return false;
  return argumentPolicyTemplateCompatible(policy,names);
 }
+/** True when a route token would also be a valid first positional value.
+ * Command routing is case-insensitive, so choice values are compared the same
+ * way when reserving an exact child route. */
+export function subcommandArgumentAcceptsRouteToken(raw,routeToken){
+ const policy=normalizeCommandArgumentPolicy(raw),field=policy?.fields[0];
+ if(!field||typeof routeToken!=='string'||!routeToken)return false;
+ if(field.kind==='choice')return field.values.some(value=>value.toLowerCase()===routeToken.toLowerCase());
+ return checkCommandArgumentPolicy({fields:[field]},routeToken).ok;
+}
+/** Detect an exact three-token child that overlaps a typed two-token parent. */
+export function subcommandArgumentRouteConflict(trigger,policy,commands,commandId){
+ if(typeof trigger!=='string'||!Array.isArray(commands))return false;
+ const route=trigger.trim().toLowerCase().split(/\s+/u);
+ if(route.length!==2)return false;
+ return commands.some(command=>{
+  if(!command||command.id===commandId||typeof command.trigger!=='string')return false;
+  const child=command.trigger.trim().toLowerCase().split(/\s+/u);
+  return child.length===3&&child[0]===route[0]&&child[1]===route[1]&&subcommandArgumentAcceptsRouteToken(policy,child[2]);
+ });
+}
 export function commandPositionalDefault(policy,index){
  if(!Number.isInteger(index)||index<0||index>=10)return null;
  const p=normalizeCommandArgumentPolicy(policy),f=p?.fields[index];
@@ -149,6 +169,9 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
  });
  const commit=button('Alkalmazás a piszkozatban',()=>{
   if(!pending||signature()!==pending.signature||!initial||context()?.snapshot!==initial.snapshot){invalidate();status.textContent='A piszkozat vagy az előnézet változott. Nyisd meg újra a szerkesztőt.';return;}
+  if(pending.policy!==undefined&&subcommandArgumentRouteConflict(initial.command.trigger,pending.policy,initial.commands,initial.command.id)){
+   status.dataset.error='true';status.textContent='A paraméter első értéke ütközne egy létező pontos alparanccsal. Módosítsd a választási tartományt vagy az alparancs útvonalát.';return;
+  }
   if(apply(initial,pending.policy)!==true){invalidate();status.textContent='A művelet nem igazolható. Nyisd meg újra a szerkesztőt.';return;}
   notify('A paraméterfeltétel bekerült a helyi piszkozatba. Mentés és aktiválás külön szükséges.');pending=null;commit.disabled=true;
  });

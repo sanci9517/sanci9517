@@ -8,7 +8,7 @@ let commandArgumentUi=null,commandArgumentAuthorized=false,commandArgumentSuspen
 function argumentContext(id){
  if(!loaded||!commandArgumentAuthorized||commandArgumentSuspended||saving||loading)return null;
  try{const d=getDraft(),selected=d.commands.filter(c=>c?.id===id);if(selected.length!==1||typeof d.prefix!=="string")return null;
-  return {snapshot:revision+"\n"+$("draft").value,command:selected[0],prefix:d.prefix};
+  return {snapshot:revision+"\n"+$("draft").value,command:selected[0],prefix:d.prefix,commands:d.commands};
  }catch{return null;}
 }
 function applyArgumentPolicy(id,initial,policy){
@@ -16,6 +16,7 @@ function applyArgumentPolicy(id,initial,policy){
  try{const d=getDraft(),c=d.commands.find(c=>c.id===id);
   if(policy!==undefined&&d.timers?.some(t=>t.enabled&&t.rotation?.items?.some(item=>item.kind==="command"&&item.value===id))){notice("Ez a parancs egy engedélyezett időzítő hivatkozása. Előbb szüntesd meg a hivatkozást vagy tiltsd le az időzítőt; annak nincs nézői paramétere.");return false;}
   if(policy!==undefined&&c.trigger.includes(" ")&&!commandArgumentUi?.isChatbotSubcommandArgumentPolicy(c.trigger,c.template,policy))return false;
+  if(policy!==undefined&&commandArgumentUi?.subcommandArgumentRouteConflict(c.trigger,policy,d.commands,c.id)){notice("A paraméter első értéke ütközne egy létező pontos alparanccsal. Módosítsd a választási tartományt vagy az alparancs útvonalát.");return false;}
   if(policy===undefined)delete c.argumentPolicy;else c.argumentPolicy=policy;setDraft(d);return true;
  }catch{return false;}
 }

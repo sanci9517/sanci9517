@@ -7,10 +7,11 @@ register(new URL('../ts-extension-loader.mjs',import.meta.url));
 const {compileDraft,syntheticIdentity,emptyDraft}=await import('../../src/core/chatbot-workspace.ts');
 const base=new URL('../../public/',import.meta.url);
 const previewText='Paraméterfeltétel előnézete',applyText='Alkalmazás a piszkozatban';
-async function mount(browser,siteId,tenant,limit,trigger='same'){
+async function mount(browser,siteId,tenant,limit,trigger='same',childCommand=null,childFirst=false){
  const page=await browser.newPage({viewport:{width:375,height:900}}),origin='https://'+siteId+'.test',errors=[],requests=[];
  const compile=(draft,rev)=>{const c=compileDraft(draft,syntheticIdentity(siteId),rev);assert.ok(c.ok,JSON.stringify(c));return c.draft;};
- let draft=compile({...structuredClone(emptyDraft),commands:[{id:'same-command',trigger,category:siteId,template:trigger.includes(' ')?'Vote':'Value {{args[0]}}'}]},1),revision=1;
+ const authored={id:'same-command',trigger,category:siteId,template:trigger.includes(' ')?'Vote':'Value {{args[0]}}'},commands=childCommand?(childFirst?[childCommand,authored]:[authored,childCommand]):[authored];
+ let draft=compile({...structuredClone(emptyDraft),commands},1),revision=1;
  page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>d.accept());
  await page.route('**/*',async route=>{
@@ -28,8 +29,9 @@ async function mount(browser,siteId,tenant,limit,trigger='same'){
   try{return route.fulfill({status:200,body:await readFile(new URL(name,base),'utf8'),contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});}catch{return route.fulfill({status:404});}
  });
  await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);await page.locator('#bot-commands-tab').click();
- if(!tenant)await page.locator("#commands .v3-command-open").first().click();
- const editor=page.locator('.command-argument-editor');const open=async()=>{await editor.waitFor({state:'visible'});if(!await editor.evaluate(n=>n.open))await editor.locator('summary').click();await editor.getByLabel('Paraméterek módja').waitFor({state:'visible'});};
+ const commandCard=tenant?page.locator('#tenant-command-list .bot-card').filter({has:page.getByText('!'+trigger,{exact:true})}):page.locator('#commands .command-card[data-command-id="same-command"]');
+ if(!tenant)await commandCard.locator('.v3-command-open').click();
+ const editor=commandCard.locator('.command-argument-editor');const open=async()=>{await editor.waitFor({state:'visible'});if(!await editor.evaluate(n=>n.open))await editor.locator('summary').click();await editor.getByLabel('Paraméterek módja').waitFor({state:'visible'});};
  const configure=async()=>{await editor.getByLabel('Paraméterek módja').selectOption('typed');await editor.getByRole('button',{name:'Paraméter hozzáadása'}).click();const typedField=editor.locator('.command-argument-fields fieldset');await typedField.waitFor({state:'visible'});assert.equal(await typedField.count(),1);await typedField.locator('label').filter({hasText:/^Típus/}).locator('select').selectOption('integer');await editor.getByLabel('Minimum (−1 000 000)').fill('0');await editor.getByLabel('Maximum (1 000 000)').fill(String(limit));await editor.getByLabel('Minta paraméterek').fill('11');};
  const preview=()=>editor.getByRole('button',{name:previewText}).click(),apply=()=>editor.getByRole('button',{name:applyText}).click(),local=async()=>JSON.parse(await page.locator('#draft').inputValue()),status=()=>editor.locator('[role=status]').textContent();
  await open();await configure();return {page,editor,open,configure,preview,apply,local,status,requests,errors,saved:()=>draft};
@@ -66,6 +68,17 @@ test('real mobile typed two-token subcommand authoring in both shells: bounded r
   assert.deepEqual(x.requests,['status']);
  }
  for(const x of [a,b]){await x.page.locator('#save').click();await x.page.waitForFunction(()=>!document.getElementById('save').disabled);assert.deepEqual(x.requests,['status','save']);assert.deepEqual(x.errors,[]);assert.equal(x.saved().commands[0].trigger,'info vote');assert.equal(x.saved().commands[0].argumentPolicy.fields[0].required,true);}
+});
+test('both command authoring shells reject an overlapping exact child in either draft order',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ for(const [tenant,childFirst] of [[false,false],[false,true],[true,false],[true,true]]){
+  const siteId=`collision-${tenant}-${childFirst}`,child={id:'exact-child',trigger:'info vote 3',template:'Exact child',enabled:false,roles:{anyOf:['moderator']}};
+  const x=await mount(browser,siteId,tenant,20,'info vote',child,childFirst);
+  await x.preview();assert.match(await x.status(),/megfelel/);
+  await x.apply();assert.equal((await x.local()).commands.find(command=>command.id==='same-command').argumentPolicy,undefined);
+  assert.match(await x.status(),/ütközne/);assert.deepEqual(x.requests,['status']);assert.equal(x.saved().commands.find(command=>command.id==='same-command').argumentPolicy,undefined);assert.deepEqual(x.errors,[]);
+  await x.page.close();
+ }
 });
 test('real mobile optional default authoring both shells: exact omission preview, local draft only, no peer change',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());

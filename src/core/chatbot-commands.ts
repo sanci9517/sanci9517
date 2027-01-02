@@ -12,7 +12,7 @@ import {CHATBOT_COMMAND_CLOCK_VARIABLES,chatbotCommandClockVariable,resolveChatb
 import {CHATBOT_CALCULATION_VARIABLES,isChatbotCalculationVariable,chatbotRandomRange,renderChatbotCalculation} from "./chatbot-calculations";
 import {exactChatbotStreamTitle} from "./chatbot-stream-title";
 import {SELF_FOLLOW_AGE_VARIABLE,formatSelfFollowAge} from "./chatbot-followage";
-import {CHATBOT_TEMPORAL_VARIABLES,normalizeChatbotTimeTarget,renderChatbotTemporal,commandPositionalDefault,normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,isChatbotSubcommandArgumentPolicy,checkCommandArgumentPolicy,normalizeChatbotReplyPool,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
+import {CHATBOT_TEMPORAL_VARIABLES,normalizeChatbotTimeTarget,renderChatbotTemporal,commandPositionalDefault,normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,isChatbotSubcommandArgumentPolicy,checkCommandArgumentPolicy,subcommandArgumentAcceptsRouteToken,normalizeChatbotReplyPool,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
 const MAX_COMMANDS = 200;
 const MAX_ALIASES = 10;
 const MAX_ARGUMENTS = 10;
@@ -470,7 +470,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
       const names=[...chatbotTemplateVariableNames(template)];
       const typed= item.argumentPolicy!==undefined&&isChatbotSubcommandArgumentPolicy(trigger,template,argumentPolicy);
       const legacyUnsafe= item.argumentPolicy===undefined&&names.some(n=>n.startsWith("args.")||n.startsWith("args[")||n==="random.choice"||isChatbotCalculationVariable(n));
-      if(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.publicListed===true||item.argumentPolicy!==undefined&&!typed||legacyUnsafe)fail("INVALID_SUBCOMMAND",path+".trigger");
+      if(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.publicListed===true&&typed||item.argumentPolicy!==undefined&&!typed||legacyUnsafe)fail("INVALID_SUBCOMMAND",path+".trigger");
     }
     const counterNames=chatbotTemplateVariableNames(template);
     let counterBinding:ChatbotCommand["counterBinding"];
@@ -524,6 +524,16 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{}), ...(item.publicListed===true?{publicListed:true as const}:{}), ...(counterBinding?{counterBinding}:{}), ...(counterMutation?{counterMutation}:{}), ...(timeTarget?{timeTarget}:{}), ...(followAge?{followAgeDisclosure:true as const}:{}), ...(replyPool?{replyPool}:{}), ...(quoteBinding?{quoteBinding}:{}), ...(pointDropStatus?{pointDropStatusDisclosure:true as const}:{}), ...(rewardStatus?{rewardStatusDisclosure:true as const}:{})
       });
     }
+  }
+  for(const parent of commands){
+    if(!parent.argumentPolicy)continue;
+    const route=parent.trigger.split(" ");
+    if(route.length!==2)continue;
+    const child=commands.find(command=>{
+      const childRoute=command.trigger.split(" ");
+      return childRoute.length===3&&childRoute[0]===route[0]&&childRoute[1]===route[1]&&subcommandArgumentAcceptsRouteToken(parent.argumentPolicy,childRoute[2]);
+    });
+    if(child){const index=commands.indexOf(parent);fail("TRIGGER_CONFLICT",`commands[${index}].trigger`);}
   }
   if (errors.length) return { ok: false, errors };
   return {

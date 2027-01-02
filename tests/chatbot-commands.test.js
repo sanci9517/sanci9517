@@ -280,6 +280,31 @@ test('subcommand family collisions and unsafe capability shapes fail closed rega
  for(const change of [{aliases:['other']},{argumentPolicy:{fields:[]}},{pointsCost:1},{actionRef:'do-something'},{template:'{{args.text}}'}])invalid(config({}, {commands:[{...nested,...change}]}),'INVALID_SUBCOMMAND');
 });
 
+test('typed parent rejects exact child tokens in every registration order while legacy public compounds stay compatible',()=>{
+ const overlaps=[
+  {field:{kind:'word',required:true,maxLength:20},child:'status'},
+  {field:{kind:'choice',required:true,values:['status','open']},child:'status'},
+  {field:{kind:'integer',required:true,min:1,max:9},child:'3'}
+ ];
+ for(const {field,child} of overlaps){
+  const parent={id:'typed-parent',trigger:'info vote',template:'Vote {{args[0]}}',argumentPolicy:{fields:[field]}};
+  const exactChild={id:'exact-child',trigger:'info vote '+child,template:'Status',enabled:false,roles:{anyOf:['moderator']}};
+  for(const commands of [[parent,exactChild],[exactChild,parent]]){
+   const raw=config({}, {commands});invalid(raw,'TRIGGER_CONFLICT');
+   isReason(evaluateChatbotCommand(raw,event({text:'!info vote '+child,badges:['moderator']}),state()),'blocked','CONFIG_INVALID');
+  }
+ }
+ const listedLegacy=compileChatbotConfig(config({}, {commands:[
+  {id:'listed-parent',trigger:'info set',template:'Parent',publicListed:true},
+  {id:'listed-child',trigger:'info set rules',template:'Child',publicListed:true}
+ ]}));
+ assert.equal(listedLegacy.ok,true,JSON.stringify(listedLegacy));
+ const listedTyped=compileChatbotConfig(config({}, {commands:[
+  {id:'listed-typed',trigger:'info vote',template:'Vote {{args[0]}}',publicListed:true,argumentPolicy:{fields:[{kind:'choice',required:true,values:['blue','red']}]}}
+ ]}));
+ assert.equal(listedTyped.ok,false,'typed compound replies remain nonpublic');
+});
+
 
 test('INT-011 BR-03 safe sender roles, full argument count and ASCII mention are event-local',()=>{
  const t={template:'{{user.roles}} | {{args.count}} | {{args.mention}}'};
