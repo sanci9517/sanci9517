@@ -61,3 +61,19 @@ Ez a follow-up a szűk typed-subcommand route- és szerzői UI-regressziót a te
 - Production D1 SELECT előtte és utána azonos: `d1_migrations=95`, `pages=48`, `editor_revisions=822`, `media=55`, `audit_log=1580`; `rows_written=0`, `changes=0`, `changed_db=false`.
 
 Az exact source/CI/release ellenőrzések ezt a szűk BR-02 szeletet igazolják. Tulajdonosi aktív chat-szimuláció és a teljes BR-02 elfogadása nincs állítva; a Visual Editor D-06 továbbra OPEN / NOT CERTIFIED.
+
+## Admin edit regression follow-up — local verification from `81da9db`
+
+Az admin szerkesztő teljesítette az alparancs-ütközés-kapukat, de a pozitív szerkesztési útban két lokális regresszió maradt. A private shell az üres hivatkozáslistát truthy tömbként kezelte, ezért minden compound átnevezést letiltott; most csak a tényleges hivatkozások száma tilt. Mindkét shell a compound route validációját egyszavas, általános típusos parancsokra is alkalmazta; most csak compound útvonalra fut. A típusos alparancs nyilvános listára váltása továbbra is blokkolt, amíg a tulajdonos a public-list opt-in mezőt külön ki nem kapcsolja; legacy public-listed compound viselkedése változatlan.
+
+Valós Chromium adminfelületen, mindkét adminhéjban ellenőrizve:
+
+- meglévő unrestricted, argumentum nélküli compound átnevezése és metaadat-módosítása, explicit draft save;
+- egyszavas, típusos parancs átnevezése és metaadat-módosítása, explicit draft save;
+- üres compound-hivatkozáslista mellett a rename engedélyezett; disabled timer valódi referenciájánál a rename elutasított és mentés nem indul;
+- public-listed egyszavas typed command compound typed route-ra váltása explicit unlisting nélkül elutasított, a korábbi local draft változatlan;
+- meglévő diszjunkt typed-parent és exact-child create/rename, overlap/legacy-public regressziók továbbra is a korábbi browser tesztekben fedettek.
+
+Friss, lokális ellenőrzés: az érintett browser fájl `10/10`, a teljes chatbot csomag `565/565` Node és `165/165` Chromium PASS; `npm run typecheck`, migration safety, `22/22` plan contract, `396/396` source trace, canonical plan, active-point audit, módosított JS syntax és `git diff --check` PASS. A Wrangler deploy dry-run csomagolása PASS. Az exact release előtt, 2027-01-02 `07:37 UTC`-kor a hivatalos Twitch GraphQL nyilvános lekérése `user.stream: null` állapotot adott; ez nem autentikált Helix-olvasás. Az éles D1 preflight kizárólag öt külön SELECT volt, számlálói változatlanok: migrations `95`, pages `48`, editor revisions `822`, media `55`, audit log `1580`; minden lekérdezés `rows_written=0`, `changes=0`, `changed_db=false`.
+
+Ez a follow-up itt még csak helyi ellenőrzés: az `81da9db` utáni admin regressziójavítás release-a és production smoke-ja ebben a szakaszban nincs állítva. A chatbot tulajdonosi/élő parancspróbája, a teljes BR-02, valamint a Visual Editor D-06 acceptance továbbra is OPEN / NOT CERTIFIED.

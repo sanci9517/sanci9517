@@ -7,11 +7,11 @@ register(new URL('../ts-extension-loader.mjs',import.meta.url));
 const {compileDraft,syntheticIdentity,emptyDraft}=await import('../../src/core/chatbot-workspace.ts');
 const base=new URL('../../public/',import.meta.url);
 const previewText='Paraméterfeltétel előnézete',applyText='Alkalmazás a piszkozatban';
-async function mount(browser,siteId,tenant,limit,trigger='same',childCommand=null,childFirst=false,initialCommands=null,configurePolicy=true){
+async function mount(browser,siteId,tenant,limit,trigger='same',childCommand=null,childFirst=false,initialCommands=null,configurePolicy=true,initialTimers=[],genericSave=false){
  const page=await browser.newPage({viewport:{width:375,height:900}}),origin='https://'+siteId+'.test',errors=[],requests=[];page.setDefaultTimeout(6000);
  const compile=(draft,rev)=>{const c=compileDraft(draft,syntheticIdentity(siteId),rev);assert.ok(c.ok,JSON.stringify(c));return c.draft;};
  const authored={id:'same-command',trigger,category:siteId,template:trigger.includes(' ')?'Vote':'Value {{args[0]}}'},commands=initialCommands??(childCommand?(childFirst?[childCommand,authored]:[authored,childCommand]):[authored]);
- let draft=compile({...structuredClone(emptyDraft),commands},1),revision=1;
+ let draft=compile({...structuredClone(emptyDraft),commands,timers:initialTimers},1),revision=1;
  page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>d.accept());
  await page.route('**/*',async route=>{
@@ -20,7 +20,7 @@ async function mount(browser,siteId,tenant,limit,trigger='same',childCommand=nul
    requests.push(action);
    if(action==='status')return route.fulfill({status:200,json:{ok:true,data:{draftRevision:revision,draft,activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[],tenantOAuthRedirectConfigured:false,managedPointsReadAvailable:false}}});
    assert.equal(action,'save');assert.equal(route.request().method(),'POST');const body=route.request().postDataJSON();assert.equal(body.revision,revision);
-   assert.equal(body.draft.commands[0].category,siteId);assert.deepEqual(body.draft.commands[0].argumentPolicy,{fields:[{kind:'integer',required:true,min:0,max:limit}]});draft=compile(body.draft,++revision);
+   if(!genericSave){assert.equal(body.draft.commands[0].category,siteId);assert.deepEqual(body.draft.commands[0].argumentPolicy,{fields:[{kind:'integer',required:true,min:0,max:limit}]});}draft=compile(body.draft,++revision);
    return route.fulfill({status:200,json:{ok:true,data:{draft,revision}}});
   }
   const name=u.pathname==='/admin/chatbot'?(tenant?'admin-tenant-chatbot.html':'admin-chatbot.html'):u.pathname.slice(1);
@@ -105,6 +105,48 @@ test('both normal command forms retain disjoint exact children beside typed pare
   if(tenant){await x.page.locator('#tenant-command-open').click();await x.page.locator('#tenant-command-trigger').fill('info vote green');await x.page.locator('#tenant-command-template').fill('Green child');await x.page.locator('#tenant-add-command').click();}
   else{await x.page.locator('#add').click();await x.page.locator('#new-command-trigger').fill('!info vote green');await x.page.locator('#new-command-template').fill('Green child');await x.page.locator('.v3-command-extra-actions summary').click();await x.page.locator('#new-command-stage').click();}
   const saved=await x.local();assert.equal(saved.commands.length,2);assert.equal(saved.commands[1].trigger,'info vote green');assert.deepEqual(x.requests,['status']);assert.deepEqual(x.errors,[]);await x.page.close();
+ }
+});
+test('both admin shells save unrestricted compound renames and one-token typed edits without reference false positives',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ for(const tenant of [false,true]){
+  const siteId=`positive-edit-${tenant}`,typed={id:'same-command',trigger:'hello',template:'Value {{args[0]}}',argumentPolicy:{fields:[{kind:'integer',required:true,min:0,max:20}]},enabled:false,category:siteId,availability:'always',replyMode:'chat',pointsCost:0};
+  const one=await mount(browser,siteId,tenant,20,'hello',null,false,[typed],false,[],true);
+  if(tenant){await one.page.locator('#tenant-command-list .bot-card').filter({hasText:'!hello'}).getByRole('button',{name:'Szerkesztés'}).click();await one.page.locator('#tenant-command-trigger').fill('welcome');await one.page.locator('#tenant-command-category').fill('Általános');await one.page.locator('#tenant-add-command').click();}
+  else{const card=one.page.locator('#commands .command-card[data-command-id="same-command"]');await card.locator('input[data-command-field="trigger"]').fill('welcome');await card.locator('input[data-command-field="trigger"]').dispatchEvent('change');await one.page.locator('#commands .command-card[data-command-id="same-command"] input.command-select-item').check();await one.page.locator('#command-selection-tools').evaluate(node=>node.open=true);await one.page.locator('.command-bulk-metadata').evaluate(node=>node.open=true);await one.page.locator('#command-bulk-metadata-mode').selectOption('category');await one.page.locator('#command-bulk-metadata-value').fill('Általános');await one.page.locator('#command-bulk-metadata-apply').click();}
+  assert.equal((await one.local()).commands[0].trigger,'welcome');assert.equal((await one.local()).commands[0].category,'Általános');assert.deepEqual((await one.local()).commands[0].argumentPolicy,typed.argumentPolicy);
+  await one.page.locator('#save').click();await one.page.waitForFunction(()=>!document.getElementById('save').disabled);assert.deepEqual(one.requests,['status','save']);assert.equal(one.saved().commands[0].trigger,'welcome');assert.deepEqual(one.errors,[]);await one.page.close();
+
+  const compound={id:'same-command',trigger:'info rules',template:'A súgó',enabled:false,category:siteId,availability:'always',replyMode:'chat',pointsCost:0},two=await mount(browser,siteId+'-compound',tenant,20,'info rules',null,false,[compound],false,[],true);
+  if(tenant){await two.page.locator('#tenant-command-list .bot-card').filter({hasText:'!info rules'}).getByRole('button',{name:'Szerkesztés'}).click();await two.page.locator('#tenant-command-trigger').fill('info help');await two.page.locator('#tenant-command-category').fill('Súgó');await two.page.locator('#tenant-add-command').click();}
+  else{const card=two.page.locator('#commands .command-card[data-command-id="same-command"]'),triggerField=card.locator('input[data-command-field="trigger"]');await triggerField.fill('info help');await triggerField.dispatchEvent('change');await two.page.locator('#commands .command-card[data-command-id="same-command"] input.command-select-item').check();await two.page.locator('#command-selection-tools').evaluate(node=>node.open=true);await two.page.locator('.command-bulk-metadata').evaluate(node=>node.open=true);await two.page.locator('#command-bulk-metadata-mode').selectOption('category');await two.page.locator('#command-bulk-metadata-value').fill('Súgó');await two.page.locator('#command-bulk-metadata-apply').click();}
+  assert.equal((await two.local()).commands[0].trigger,'info help');assert.equal((await two.local()).commands[0].category,'Súgó');
+  await two.page.locator('#save').click();await two.page.waitForFunction(()=>!document.getElementById('save').disabled);assert.deepEqual(two.requests,['status','save']);assert.equal(two.saved().commands[0].trigger,'info help');assert.deepEqual(two.errors,[]);await two.page.close();
+ }
+});
+test('both admin shells require explicit unlisting before converting a public typed command to a typed subcommand',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ for(const tenant of [false,true]){
+  const command={id:'same-command',trigger:'hello',template:'Value {{args[0]}}',argumentPolicy:{fields:[{kind:'integer',required:true,min:0,max:20}]},publicListed:true,enabled:false,category:'site',availability:'always',replyMode:'chat',pointsCost:0};
+  const x=await mount(browser,`public-convert-${tenant}`,tenant,20,'hello',null,false,[command],false,[],true),before=await x.local();
+  if(tenant){await x.page.locator('#tenant-command-list .bot-card').filter({hasText:'!hello'}).getByRole('button',{name:'Szerkesztés'}).click();await x.page.locator('#tenant-command-trigger').fill('info vote');await x.page.locator('#tenant-add-command').click();assert.match(await x.page.locator('#tenant-command-dialog-feedback').textContent(),/nyilvánosnak/);}
+  else{const card=x.page.locator('#commands .command-card[data-command-id="same-command"]'),field=card.locator('input[data-command-field="trigger"]');await field.fill('info vote');await field.dispatchEvent('change');assert.equal(await field.inputValue(),'hello');assert.match(await x.page.locator('#status').textContent(),/nem nyilvános/);}
+  assert.deepEqual(await x.local(),before);assert.deepEqual(x.requests,['status']);assert.deepEqual(x.errors,[]);await x.page.close();
+ }
+});
+test('compound reference guard allows an empty list and blocks a real disabled timer reference',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ for(const tenant of [false,true]){
+  const command={id:'same-command',trigger:'info rules',template:'A súgó',enabled:false,category:'site',availability:'always',replyMode:'chat',pointsCost:0},x=await mount(browser,`compound-ref-${tenant}`,tenant,20,'info rules',null,false,[command],false,[],true);
+  if(tenant){await x.page.locator('#tenant-command-list .bot-card').filter({hasText:'!info rules'}).getByRole('button',{name:'Szerkesztés'}).click();await x.page.locator('#tenant-command-trigger').fill('info help');await x.page.locator('#tenant-add-command').click();assert.equal((await x.local()).commands[0].trigger,'info help');await x.page.locator('#save').click();await x.page.waitForFunction(()=>!document.getElementById('save').disabled);assert.deepEqual(x.requests,['status','save']);}
+  else{const card=x.page.locator('#commands .command-card[data-command-id="same-command"]'),field=card.locator('input[data-command-field="trigger"]');await field.fill('info help');await field.dispatchEvent('change');assert.equal((await x.local()).commands[0].trigger,'info help');await x.page.locator('#save').click();await x.page.waitForFunction(()=>!document.getElementById('save').disabled);assert.deepEqual(x.requests,['status','save']);}
+  await x.page.close();
+
+  const y=await mount(browser,`compound-ref-block-${tenant}`,tenant,20,'info rules',null,false,[command],false,[],true);
+  await y.page.evaluate(()=>{const draft=document.getElementById('draft'),value=JSON.parse(draft.value);value.timers=[{id:'disabled-reference',enabled:false,rotation:{items:[{kind:'command',value:'same-command'}]}}];draft.value=JSON.stringify(value,null,2);draft.dispatchEvent(new Event('input',{bubbles:true}));});
+  if(tenant){await y.page.locator('#tenant-command-list .bot-card').filter({hasText:'!info rules'}).getByRole('button',{name:'Szerkesztés'}).click();await y.page.locator('#tenant-command-trigger').fill('info help');await y.page.locator('#tenant-add-command').click();assert.match(await y.page.locator('#tenant-command-dialog-feedback').textContent(),/időzítőből vagy folyamatból/);}
+  else{const card=y.page.locator('#commands .command-card[data-command-id="same-command"]'),field=card.locator('input[data-command-field="trigger"]');await field.fill('info help');await field.dispatchEvent('change');assert.equal(await field.inputValue(),'info rules');assert.equal((await y.local()).commands[0].trigger,'info rules');}
+  assert.deepEqual(y.requests,['status']);assert.deepEqual(y.errors,[]);await y.page.close();
  }
 });
 test('public legacy compound opt-in stays intact and typed policy requires unlisting first in both shells',async t=>{
