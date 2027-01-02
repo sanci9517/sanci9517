@@ -20,10 +20,11 @@ const VISUAL_SCHEMA=`CREATE TABLE managed_obs_visual_presets (
  PRIMARY KEY(site_id,overlay_id),
  FOREIGN KEY(site_id,overlay_id) REFERENCES chatbot_overlay_tokens(site_id,overlay_id) ON DELETE CASCADE
 )`;
-// Validate exact table DDL and reject any unexpected trigger in one catalog
-// pass. Splitting these checks into COUNT + NOT EXISTS scans sqlite_master
-// twice on every sampled public overlay read.
-const SCHEMA="(SELECT CASE WHEN count(CASE WHEN type='table' AND ((name='chatbot_overlay_tokens' AND sql=?) OR (name='managed_obs_visual_presets' AND sql=?)) THEN 1 END)=2 AND count(CASE WHEN type='trigger' AND tbl_name IN ('chatbot_overlay_tokens','managed_obs_visual_presets') THEN 1 END)=0 THEN 1 ELSE 0 END FROM sqlite_master)=1";
+const SCHEMA="(SELECT count(*) FROM sqlite_master WHERE type='table' AND ((name='chatbot_overlay_tokens' AND sql=?) OR (name='managed_obs_visual_presets' AND sql=?)))=2 AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('chatbot_overlay_tokens','managed_obs_visual_presets'))";
+// The public projection has an even narrower gate: inspect schema only when
+// an authenticated, current, non-default preset could actually be returned.
+// One filtered catalog pass checks both exact DDLs and rejects target triggers.
+const PROJECTION_SCHEMA="(SELECT count(*)=2 AND sum(CASE WHEN type='trigger' THEN 1 ELSE 0 END)=0 FROM sqlite_master WHERE (type='table' AND ((name='chatbot_overlay_tokens' AND sql=?) OR (name='managed_obs_visual_presets' AND sql=?))) OR (type='trigger' AND tbl_name IN ('chatbot_overlay_tokens','managed_obs_visual_presets')))";
 const SCHEMA_ARGS=[MANAGED_OBS_TOKEN_TABLE_SCHEMA,VISUAL_SCHEMA];
 export const managedOBSVisualReady=(env:Env,site:string)=>env.TWITCH_MANAGED_BOT_OVERLAY_VISUAL_READY==="enabled"&&env.TWITCH_MANAGED_BOT_OVERLAY_SETTINGS_READY==="enabled"&&managedTenantRuntimeAllowed(env,site);
 type Row={authorized:number;schema:number;hash:string|null;tokenEnabled:number|null;tokenExpires:number|null;tokenRevoked:number|null;exists:number;storedHash:string|null;actorId:string|null;actorCurrent:number;preset:string|null;version:number|null;updatedAt:number|null};
@@ -84,10 +85,12 @@ export async function saveManagedOBSVisual(env:Env,site:string,actor:ManagedLife
 export async function readManagedOBSVisualProjection(env:Env,site:string,hash:string,now:number):Promise<{preset:Exclude<OBSVisualPreset,"original">;validForMs:number}|null>{
  if(!managedOBSVisualReady(env,site)||!hex.test(hash)||!integer(now))return null;
  try{
-  const r=await env.DB.prepare(`SELECT v.preset,t.expires_at_ms expires FROM managed_obs_visual_presets v JOIN chatbot_overlay_tokens t ON t.site_id=v.site_id AND t.overlay_id=v.overlay_id AND t.token_hash=v.token_hash
+  const r=await env.DB.prepare(`SELECT v.preset,t.expires_at_ms expires,
+   CASE WHEN v.preset IN ('compact-contrast','large-contrast') THEN (${PROJECTION_SCHEMA}) ELSE 1 END schema
+   FROM managed_obs_visual_presets v JOIN chatbot_overlay_tokens t ON t.site_id=v.site_id AND t.overlay_id=v.overlay_id AND t.token_hash=v.token_hash
    JOIN site_memberships m ON m.site_id=v.site_id AND m.user_id=v.actor_id AND m.role='admin' AND m.status='active' JOIN users u ON u.id=m.user_id AND u.is_active=1
-   WHERE v.site_id=? AND v.overlay_id='main' AND v.token_hash=? AND t.enabled=1 AND t.revoked_at_ms IS NULL AND t.expires_at_ms>? AND (${SCHEMA})`).bind(site,hash,now,...SCHEMA_ARGS).first<{preset:string;expires:number}>();
-  if(!r||!preset(r.preset)||r.preset===DEFAULT||!integer(r.expires)||r.expires<=now||!managedOBSVisualReady(env,site))return null;
+   WHERE v.site_id=? AND v.overlay_id='main' AND v.token_hash=? AND t.enabled=1 AND t.revoked_at_ms IS NULL AND t.expires_at_ms>?`).bind(...SCHEMA_ARGS,site,hash,now).first<{preset:string;expires:number;schema:number}>();
+  if(!r||r.schema!==1||!preset(r.preset)||r.preset===DEFAULT||!integer(r.expires)||r.expires<=now||!managedOBSVisualReady(env,site))return null;
   return {preset:r.preset as Exclude<OBSVisualPreset,"original">,validForMs:Math.min(20000,r.expires-now)};
  }catch{return null;}
 }

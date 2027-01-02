@@ -614,7 +614,7 @@
     "src/core/integration-crypto.ts": "cbd6fd2d3cd953c8750c40d652602c925eee6400200afb7f529f012a3d14de57",
     "src/core/managed-obs-settings.ts": "d0e19793bb1216cff265e50a4a89b21011b6deacefea38d6d7fe4be6686d310a",
     "src/core/managed-obs-token.ts": "68d088f0dbab9e21290990a7016dc299cefcf31a757aee6196abbe2688bba0a3",
-    "src/core/managed-obs-visual.ts": "30849084f273bb9869923cd2c5e7a078e421d7f4b90ab26f7bbe34ac951ec706",
+    "src/core/managed-obs-visual.ts": "7c318002a6adb9f886dc9bcfe7789bea08d8d89741535251c34c67602cde2107",
     "src/core/managed-provider-overlay-alerts.ts": "a81b539e308a73ee3f31f3cf329bccb36b0e76e3c7e6ca85df6ad1553f18cae4",
     "src/core/managed-provider-source-policy.ts": "42680a999153dea4fd498d366bf11e1b020aa27fba857b3ed7552139896cb64a",
     "src/core/media-reference-sql.js": "a8d8c9eee8f635c803c4fe37b500572b66b53cd9f97492c69708d9dc27c05339",

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20270102110543-2890d908",
+  "task": "48.A",
+  "trigger": "scheduled",
+  "started_at": "2027-01-02T11:05:43.122Z",
+  "finished_at": "2027-01-02T11:11:31.144Z",
+  "wall_seconds": 348,
+  "paused_seconds": 0,
+  "measured_seconds": 348,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D1 OBS projekció: érvényes nem-default presetnél szűrt egykatalógus-scan; default/missing ágban schema SQL nem fut; worker/UI célteszt és plan checks PASS; nincs prod művelet",
+  "evidence": [
+    "docs/evidence/2027-01-02-d1-cost-review.md",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "checks": "local SQLite 3.53.1 VM steps default 7005->97, active 6984->6301; targeted Worker 1/1; overlay browser 28/28; typecheck PASS; Wrangler dry-run PASS; canonical/trace/plan-contract PASS; production D1/provider/push/deploy NOT DONE",
+  "started_revision": "662afa0a908cff34d490cafbfbbf70765c6a1b36",
+  "finished_revision": "662afa0a908cff34d490cafbfbbf70765c6a1b36",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
