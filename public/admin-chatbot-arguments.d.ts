@@ -2,6 +2,7 @@ export type CommandArgumentField = ({kind:"word";required:boolean;maxLength:numb
 export type CommandArgumentPolicy = {fields:CommandArgumentField[]};
 export function normalizeCommandArgumentPolicy(raw:unknown):CommandArgumentPolicy|null;
 export function argumentPolicyTemplateCompatible(policy:CommandArgumentPolicy,names:Iterable<string>):boolean;
+export function isChatbotSubcommandArgumentPolicy(trigger:string,template:unknown,raw:unknown):boolean;
 export function commandPositionalDefault(policy:unknown,index:number):string|null;
 export function checkCommandArgumentPolicy(raw:unknown,argsText:unknown):{ok:true}|{ok:false;reason:"invalid-policy"|"missing"|"extra"|"type";index?:number};
 export function commandArgumentSample(raw:unknown):string|null;

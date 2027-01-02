@@ -249,6 +249,26 @@ test('exact two- and three-token subcommands preserve parser behavior and never 
  isReason(run('!info rules',{badges:[]}),'blocked','ROLE_DENIED');isReason(run('!info rules',{}, {globalLastRunAtMs:now-100}),'blocked','GLOBAL_COOLDOWN');isReason(run('!info faq'),'blocked','COMMAND_DISABLED');isReason(run('!info rules',{siteId:'separate'}),'ignored','SCOPE_MISMATCH');
  const custom=config({}, {prefix:'#',commands:[{id:'a',trigger:'#manual view',template:'Custom'}]});assert.equal(evaluateChatbotCommand(custom,event({text:'#MANUAL VIEW'}),state()).intent.message,'Custom');
 });
+test('two-token typed subcommand validates only its own positional tail and a longer exact child wins first',()=>{
+ const policy={fields:[{kind:'choice',required:true,values:['blue','red']},{kind:'integer',required:true,min:1,max:5}]};
+ const raw=config({}, {commands:[{id:'vote',trigger:'info vote',template:'Vote {{args[0]}} · {{args[1]}}',argumentPolicy:policy,roles:{anyOf:['moderator']},globalCooldownSeconds:15},{id:'status',trigger:'info vote status',template:'Status'}]});
+ assert.ok(compileChatbotConfig(raw).ok);
+ const run=(text,badges=['moderator'])=>evaluateChatbotCommand(raw,event({text,badges}),state());
+ assert.equal(run('!INFO VOTE blue 3').intent.message,'Vote blue · 3');
+ isReason(run('!info vote'),'blocked','ARGUMENT_POLICY_DENIED');
+ isReason(run('!info vote red 6'),'blocked','ARGUMENT_POLICY_DENIED');
+ isReason(run('!info vote red 2 extra'),'blocked','ARGUMENT_POLICY_DENIED');
+ isReason(run('!info vote purple 2'),'blocked','ARGUMENT_POLICY_DENIED');
+ isReason(run('!info vote blue 3',[]),'blocked','ROLE_DENIED');
+ assert.equal(run('!info vote status').intent.message,'Status');
+ isReason(run('!info vote status extra'),'ignored','COMMAND_UNKNOWN');
+ for(const command of [
+  {trigger:'info vote',template:'{{args.text}}',argumentPolicy:policy},
+  {trigger:'info vote',template:'{{args[0]}}',argumentPolicy:{fields:[{kind:'word',required:false,maxLength:8}]}},
+  {trigger:'info vote',template:'{{args[0]}} {{args[1]}} {{args[2]}} {{args[3]}}',argumentPolicy:{fields:[{kind:'word',required:true,maxLength:8},{kind:'word',required:true,maxLength:8},{kind:'word',required:true,maxLength:8},{kind:'word',required:true,maxLength:8}]}},
+  {trigger:'info vote advanced',template:'{{args[0]}}',argumentPolicy:{fields:[{kind:'word',required:true,maxLength:8}]}}
+ ])assert.equal(compileChatbotConfig(config({}, {commands:[{id:'bad',...command}]})).ok,false);
+});
 test('subcommand family collisions and unsafe capability shapes fail closed regardless of order or enabled flag',()=>{
  const sub={id:'a',trigger:'info rules',template:'Rules',enabled:false};
  for(const other of [{id:'b',trigger:'INFO',template:'Root'},{id:'b',trigger:'unrelated',aliases:['info'],template:'Alias'},{id:'b',trigger:'INFO RULES',template:'Duplicate'}])for(const commands of [[sub,other],[other,sub]])invalid(config({}, {commands}),'TRIGGER_CONFLICT');

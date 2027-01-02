@@ -762,13 +762,14 @@
   }
   function argumentContext(id){
     if(!loaded||busy||workspaceSuspended||!commandEditable)return null;
-    try{const d=readDraft(),found=d.commands.filter(c=>c?.id===id);return found.length===1&&!isSubcommand(found[0].trigger)&&simpleCommand(found[0],d.prefix)?{snapshot:revision+'\n'+editor.value,command:found[0],prefix:d.prefix}:null;}catch{return null;}
+    try{const d=readDraft(),found=d.commands.filter(c=>c?.id===id);return found.length===1&&(!isSubcommand(found[0].trigger)||found[0].trigger.split(' ').length===2)&&simpleCommand(found[0],d.prefix)?{snapshot:revision+'\n'+editor.value,command:found[0],prefix:d.prefix}:null;}catch{return null;}
   }
   function applyArgumentPolicy(id,initial,policy){
     if(argumentContext(id)?.snapshot!==initial.snapshot)return false;
     try{
       const d=readDraft(),c=d.commands.find(c=>c.id===id);
       if(policy!==undefined&&d.timers.some(t=>t.enabled&&t.rotation?.items?.some(item=>item.kind==='command'&&item.value===id))){notice('Ez a parancs egy engedélyezett időzítő hivatkozása. Előbb szüntesd meg a hivatkozást vagy tiltsd le az időzítőt; annak nincs nézői paramétere.',true);return false;}
+      if(policy!==undefined&&isSubcommand(c.trigger)&&!commandArgumentUi?.isChatbotSubcommandArgumentPolicy(c.trigger,c.template,policy))return false;
       if(policy===undefined)delete c.argumentPolicy;else c.argumentPolicy=policy;
       updateDraft(d);return true;
     }catch{return false;}
@@ -799,7 +800,7 @@
       if(commandArgumentUi?.mountCommandTimeTargetEditor&&!c.replyPool&&!c.quoteBinding&&!c.pointDropStatusDisclosure&&!c.rewardStatusDisclosure&&!c.followAgeDisclosure&&(c.timeTarget||/\{\{\s*time\.(?:until|since)\s*\}\}/u.test(c.template??""))){
         card.append(commandArgumentUi.mountCommandTimeTargetEditor(document,{context:()=>{try{if(!loaded||busy||workspaceSuspended||!commandEditable)return null;const cmd=readDraft().commands.find(x=>x.id===c.id);return cmd?{target:cmd.timeTarget??null,snapshot:JSON.stringify(cmd)}:null;}catch{return null;}},apply:(initial,target)=>{if(!loaded||busy||workspaceSuspended||!commandEditable)throw Error('A piszkozat nem szerkeszthető.');const current=readDraft(),cmd=current.commands.find(x=>x.id===c.id);if(!cmd||JSON.stringify(cmd)!==initial.snapshot)throw Error('A parancs megváltozott.');if(target&&(!/\{\{\s*time\.(?:until|since)\s*\}\}/u.test(cmd.template??"")||[...String(cmd.template).matchAll(/\{\{\s*([^{}]+?)\s*\}\}/gu)].some(m=>!["time.until","time.since"].includes(m[1]))||isSubcommand(cmd.trigger)||(cmd.pointsCost??0)!==0||cmd.actionRef!=null||cmd.argumentPolicy||(cmd.availability??'always')!=='always'||current.timers.some(t=>t.rotation?.items?.some(i=>i.kind==='command'&&i.value===c.id))||current.flows?.some(f=>f.trigger?.kind==='chat.command'&&f.trigger.reference===c.id)))throw Error('Csak önálló, ingyenes időszámítási válaszhoz adható rögzített cél.');if(target)cmd.timeTarget=target;else delete cmd.timeTarget;cmd.enabled=false;updateDraft(current);},notify:notice}));
       }
-      if(p&&commandArgumentUi&&!c.replyPool&&!c.quoteBinding&&!c.pointDropStatusDisclosure&&!c.rewardStatusDisclosure&&!c.followAgeDisclosure&&!isSubcommand(p.trigger)){
+      if(p&&commandArgumentUi&&!c.replyPool&&!c.quoteBinding&&!c.pointDropStatusDisclosure&&!c.rewardStatusDisclosure&&!c.followAgeDisclosure&&(!isSubcommand(p.trigger)||p.trigger.split(' ').length===2)){
         if(c.argumentPolicy!==undefined)card.append(element('p',commandArgumentUi.commandArgumentSummary(c.argumentPolicy)));
         card.append(commandArgumentUi.mountCommandArgumentEditor(document,{context:()=>argumentContext(c.id),apply:(initial,policy)=>applyArgumentPolicy(c.id,initial,policy),notify:notice}));
       }
@@ -933,7 +934,7 @@
       const temporal=names.some(n=>n==='time.until'||n==='time.since');
       if(temporal&&(names.some(n=>n!=='time.until'&&n!=='time.since')||availability!=='always'||pointsCost!==0||isSubcommand(trigger)||existing?.argumentPolicy)||existing?.timeTarget&&!temporal)throw Error('Önálló, ingyenes időszámítási parancs szükséges; a rögzített célidőt külön távolítsd el.');
       if(pointsCost!==0&&names.some(n=>n==='channel.followers'||n==='channel.subscribers'))throw Error('Nyilvános követő- és feliratkozószám csak ingyenes szöveges válaszban használható.');
-      if(isSubcommand(trigger)&&(pointsCost!==0||existing?.argumentPolicy!==undefined||names.some(n=>n.startsWith('args.')||n.startsWith('args[')||['random.choice','random.number','math.add','math.sub','math.mul','math.div','text.repeat','math.round','text.url_encode','text.url_decode'].includes(n))||existing&&(d.timers.some(t=>t.rotation?.items?.some(i=>i.kind==='command'&&i.value===existing.id))||d.flows?.some(f=>f.trigger?.kind==='chat.command'&&f.trigger.reference===existing.id))))throw Error('Az alparancs pontos, legfeljebb három szavas, ingyenes szöveges válasz lehet, paraméter, időzítő vagy folyamat nélkül.');
+      if(isSubcommand(trigger)){const typed=existing?.argumentPolicy!==undefined&&commandArgumentUi?.isChatbotSubcommandArgumentPolicy(trigger,template,existing.argumentPolicy);const legacyUnsafe=existing?.argumentPolicy===undefined&&names.some(n=>n.startsWith('args.')||n.startsWith('args[')||['random.choice','random.number','math.add','math.sub','math.mul','math.div','text.repeat','math.round','text.url_encode','text.url_decode'].includes(n));if(pointsCost!==0||existing?.argumentPolicy!==undefined&&!typed||legacyUnsafe||existing&&(d.timers.some(t=>t.rotation?.items?.some(i=>i.kind==='command'&&i.value===existing.id))||d.flows?.some(f=>f.trigger?.kind==='chat.command'&&f.trigger.reference===existing.id)))throw Error('Az alparancs csak ingyenes, alias nélküli válasz lehet; a típusos változathoz pontosan két útvonalszó és 1–3 kötelező paraméter kell. Időzítőből és folyamatból nem hivatkozható.');}
       const meta=commandMetadata({category:$('tenant-command-category').value,tags:$('tenant-command-tags').value.split(/\r?\n/u).map(x=>x.trim()).filter(Boolean)});if(!meta)throw Error('Érvényes legfeljebb 64 karakteres csoport és legfeljebb 8 különböző, 1–32 karakteres címke szükséges.');
       const fields={trigger,aliases,template,availability,replyMode,globalCooldownSeconds,userCooldownSeconds,roles,pointsCost,...meta};
       if(pointsCost>0&&(!existing||existing.enabled||pointsCost!==existing.pointsCost)){const reason=costCommandBlock(d,fields);if(reason)throw Error(reason);}

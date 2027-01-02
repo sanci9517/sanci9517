@@ -50,6 +50,16 @@ export function argumentPolicyTemplateCompatible(policy,names){
   const f=policy.fields[Number(i[1])];return !!f&&(f.required===true||typeof f.defaultValue==='string');
  });
 }
+/** The bounded first subcommand argument slice is deliberately smaller than
+ * ordinary command policies: exactly two route tokens, one to three required
+ * typed positional values, and no other dynamic template variables. */
+export function isChatbotSubcommandArgumentPolicy(trigger,template,raw){
+ if(typeof trigger!=="string"||trigger.split(" ").length!==2)return false;
+ const policy=normalizeCommandArgumentPolicy(raw),names=namesForTemplate(template);
+ if(!policy||policy.fields.length<1||policy.fields.length>3||policy.fields.some(f=>!f.required||Object.hasOwn(f,"defaultValue"))||!names)return false;
+ if(names.some(name=>{const m=/^args\[([0-2])\]$/u.exec(name);return !m||Number(m[1])>=policy.fields.length;}))return false;
+ return argumentPolicyTemplateCompatible(policy,names);
+}
 export function commandPositionalDefault(policy,index){
  if(!Number.isInteger(index)||index<0||index>=10)return null;
  const p=normalizeCommandArgumentPolicy(policy),f=p?.fields[index];
@@ -103,7 +113,9 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
  const input=(value,type='text')=>{const n=el('input');n.type=type;n.value=String(value);if(type==='number')n.step='1';return n;};
  const list=el('div');list.className='command-argument-fields';const enabled=select([['legacy','Régi: szabad paraméterek'],['typed','Típusos: csak a megadott paraméterek']],'legacy');
  const example=input('');example.maxLength=500;example.setAttribute('aria-label','Minta paraméterek');
- const add=button('Paraméter hozzáadása',()=>{if(fields.length>=10)return;fields.push({kind:'word',required:!fields.some(f=>!f.required),maxLength:'40'});draw();});
+ const subcommand=()=>typeof initial?.command?.trigger==='string'&&initial.command.trigger.split(' ').length===2;
+ const maxFields=()=>subcommand()?3:10;
+ const add=button('Paraméter hozzáadása',()=>{if(fields.length>=maxFields())return;fields.push({kind:'word',required:subcommand()||!fields.some(f=>!f.required),maxLength:'40'});draw();});
  const use=button('Minta kitöltése',()=>{try{const p=read();if(!p)throw Error('Szabad paraméterekhez adj saját mintát.');const sample=commandArgumentSample(p);if(sample===null)throw Error('A minta túl hosszú.');example.value=sample;invalidate();}catch(e){status.textContent=e.message;}});
  let initial=null,fields=[],pending=null;
  const signature=()=>JSON.stringify([enabled.value,fields,example.value]);
@@ -115,6 +127,7 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
   fieldsRaw.forEach((f,i)=>{if(f&&!f.required&&fields[i].defaultValue!==undefined&&fields[i].defaultValue!=='')f.defaultValue=fields[i].defaultValue;});
   const p=normalizeCommandArgumentPolicy({fields:fieldsRaw});
   if(!p)throw Error('Érvénytelen paraméterfeltétel. A kötelező mezők legyenek elöl; a számok és egyedi, szóköz nélküli választások a megadott korlátok közé essenek.');
+  if(subcommand()&&!isChatbotSubcommandArgumentPolicy(initial.command.trigger,initial.command.template,p))throw Error('Az alparancs csak két útvonalszavas, 1–3 kötelező típusos paramétert és kizárólag a {{args[0]}}–{{args[2]}} mezőket használhatja.');
   if((initial?.command?.pointsCost??0)!==0&&p.fields.some(f=>Object.hasOwn(f,'defaultValue')))throw Error('Pontba kerülő parancsban nem használható elhagyható paraméter alapértékkel.');
   const names=namesForTemplate(initial?.command?.template);if(!names)throw Error('A meglévő válaszsablon nem ellenőrizhető. Előbb javítsd a válaszszöveget.');
   if(!argumentPolicyTemplateCompatible(p,names))throw Error('A válasz csak létező kötelező vagy érvényes alapértékkel rendelkező {{args[n]}} mezőre hivatkozhat; a véletlen választás külön parancstípus.');
@@ -142,12 +155,12 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
  commit.disabled=true;
  function fromPolicy(p){return p.fields.map(f=>f.kind==='word'?{...f,maxLength:String(f.maxLength)}:f.kind==='integer'?{...f,min:String(f.min),max:String(f.max)}:{...f,values:f.values.join(', ')});}
  function draw(){
-  list.replaceChildren();const active=enabled.value==='typed';add.disabled=!active||fields.length>=10;use.disabled=!active;example.disabled=!active;
+  list.replaceChildren();const active=enabled.value==='typed';add.disabled=!active||fields.length>=maxFields();use.disabled=!active;example.disabled=!active;
   if(active)fields.forEach((f,i)=>{
    const item=el('fieldset');item.append(el('legend',(i+1)+'. paraméter · {{args['+i+']}}'));
    const k=select([['word','Szó (szóköz nélkül)'],['integer','Egész szám'],['choice','Választás (pontos egyezés)']],f.kind);
    k.addEventListener('change',()=>{fields[i]=k.value==='integer'?{kind:'integer',required:f.required,min:'0',max:'100'}:k.value==='choice'?{kind:'choice',required:f.required,values:'piros, kék'}:{kind:'word',required:f.required,maxLength:'40'};draw();});
-   const req=select([['true','Kötelező'],['false','Opcionális']],String(f.required));req.addEventListener('change',()=>{f.required=req.value==='true';if(f.required)delete f.defaultValue;draw();});
+   const req=subcommand()?select([['true','Kötelező']],'true'):select([['true','Kötelező'],['false','Opcionális']],String(f.required));req.addEventListener('change',()=>{f.required=req.value==='true';if(f.required)delete f.defaultValue;draw();});
    item.append(label('Típus',k),label('Megadás',req));
    function numberField(title,key){const n=input(f[key],'number');n.addEventListener('input',()=>{f[key]=n.value;invalidate();});item.append(label(title,n));}
    if(f.kind==='word')numberField('Maximális hossz (1–80)', 'maxLength');
@@ -163,9 +176,10 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
   if(!root.open){box.replaceChildren();pending=null;initial=null;return;}
   initial=context();
   const c=initial?.command;if(!c||c.actionRef!=null||!['chat','reply'].includes(c.replyMode??'chat')||typeof c.template!=='string'){box.textContent='Ez a parancs nem szerkeszthető itt.';return;}
-  if(c.argumentPolicy!==undefined){const p=normalizeCommandArgumentPolicy(c.argumentPolicy);if(!p){box.textContent='Ismeretlen paraméterfeltétel; nem írható felül egyszerűsített szerkesztővel.';return;}enabled.value='typed';fields=fromPolicy(p);example.value=commandArgumentSample(p)??'';}
+  if(c.argumentPolicy!==undefined){const p=normalizeCommandArgumentPolicy(c.argumentPolicy);if(!p||subcommand()&&!isChatbotSubcommandArgumentPolicy(c.trigger,c.template,p)){box.textContent='Ismeretlen vagy nem támogatott paraméterfeltétel; nem írható felül egyszerűsített szerkesztővel.';return;}enabled.value='typed';fields=fromPolicy(p);example.value=commandArgumentSample(p)??'';}
   else{enabled.value='legacy';fields=[];example.value='';}
-  box.replaceChildren(el('p','Legfeljebb 10 különálló szó. A kötelező mezők elöl állnak; az opcionális mezők kihagyhatók. A válasz csak érvényes, rögzített alapérték esetén hivatkozhat kihagyott mezőre; a néző valódi adatait nem helyettesíti. A többlet paramétereket a bot elutasítja.'),label('Paraméterek módja',enabled),list,add,label('Mesterséges minta (kezdőparancs nélkül)',example),use,preview,commit,status);
+  if(subcommand()&&c.trigger.split(' ').length!==2){box.textContent='A típusos alparancs legfeljebb két útvonalszavas lehet.';return;}
+  box.replaceChildren(el('p',subcommand()?'A két útvonalszavas alparancshoz 1–3 kötelező, típusos paraméter adható meg. Csak a megfelelő {{args[0]}}–{{args[2]}} mezők használhatók; az extra vagy hibás paramétert a bot elutasítja. Az alparancs időzítőből és folyamatból nem hivatkozható.':'Legfeljebb 10 különálló szó. A kötelező mezők elöl állnak; az opcionális mezők kihagyhatók. A válasz csak érvényes, rögzített alapérték esetén hivatkozhat kihagyott mezőre; a néző valódi adatait nem helyettesíti. A többlet paramétereket a bot elutasítja.'),label('Paraméterek módja',enabled),list,add,label('Mesterséges minta (kezdőparancs nélkül)',example),use,preview,commit,status);
   draw();
  });
  root.append(box);return root;

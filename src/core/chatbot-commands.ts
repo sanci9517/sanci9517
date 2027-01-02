@@ -12,7 +12,7 @@ import {CHATBOT_COMMAND_CLOCK_VARIABLES,chatbotCommandClockVariable,resolveChatb
 import {CHATBOT_CALCULATION_VARIABLES,isChatbotCalculationVariable,chatbotRandomRange,renderChatbotCalculation} from "./chatbot-calculations";
 import {exactChatbotStreamTitle} from "./chatbot-stream-title";
 import {SELF_FOLLOW_AGE_VARIABLE,formatSelfFollowAge} from "./chatbot-followage";
-import {CHATBOT_TEMPORAL_VARIABLES,normalizeChatbotTimeTarget,renderChatbotTemporal,commandPositionalDefault,normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,checkCommandArgumentPolicy,normalizeChatbotReplyPool,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
+import {CHATBOT_TEMPORAL_VARIABLES,normalizeChatbotTimeTarget,renderChatbotTemporal,commandPositionalDefault,normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,isChatbotSubcommandArgumentPolicy,checkCommandArgumentPolicy,normalizeChatbotReplyPool,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
 const MAX_COMMANDS = 200;
 const MAX_ALIASES = 10;
 const MAX_ARGUMENTS = 10;
@@ -134,6 +134,10 @@ export type ChatbotParsedCommand = { trigger: string; args: string[]; argsText: 
 /** The policy is rechecked in canonical evaluation; callers can reject an
  * invalid input earlier without resolving any provider-dependent variables. */
 export function checkChatbotCommandArgumentPolicy(command:ChatbotCommand,parsed:ChatbotParsedCommand):boolean{
+ if(chatbotSubcommand(command.trigger)){
+  if(command.argumentPolicy===undefined)return parsed.argsText==="";
+  if(!isChatbotSubcommandArgumentPolicy(command.trigger,command.template,command.argumentPolicy))return false;
+ }
  return (!(command.followAgeDisclosure||command.replyPool||command.quoteBinding||command.pointDropStatusDisclosure||command.rewardStatusDisclosure)||parsed.argsText==="")&&(command.argumentPolicy===undefined||checkCommandArgumentPolicy(command.argumentPolicy,parsed.argsText).ok);
 }
 
@@ -265,10 +269,14 @@ export function resolveChatbotCommand(config:ChatbotConfig,text:unknown):{parsed
   const legacy=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
   if(legacy)return {parsed,command:legacy};
   const parts=(text as string).trim().split(/ +/u);
-  if(parts.length<2||parts.length>3||parts[0].toLowerCase()!==config.prefix+parsed.trigger||parts.slice(1).some(part=>!TOKEN.test(part)))return {parsed,command:undefined};
-  const trigger=parsed.trigger+" "+parts.slice(1).map(part=>part.toLowerCase()).join(" ");
-  const command=config.commands.find(c=>c.trigger===trigger);
-  return command?{parsed:{trigger,args:[],argsText:""},command}:{parsed,command:undefined};
+  if(parts.length<2||parts[0].toLowerCase()!==config.prefix+parsed.trigger)return {parsed,command:undefined};
+  const routes=config.commands.filter(c=>chatbotSubcommand(c.trigger)).map(command=>({command,route:command.trigger.split(" ")}))
+    .filter(({route})=>route.length<=parts.length&&route.length<=3&&parts.slice(0,route.length).every((part,index)=>part.toLowerCase()===(index===0?config.prefix:"")+route[index]))
+    .sort((a,b)=>b.route.length-a.route.length);
+  const selected=routes[0];if(!selected||parts.slice(0,selected.route.length).some((part,index)=>!TOKEN.test(index===0?part.slice(config.prefix.length):part)))return {parsed,command:undefined};
+  const tail=parts.slice(selected.route.length),argsText=tail.join(" ").normalize("NFC");
+  if(tail.length&&!selected.command.argumentPolicy)return {parsed,command:undefined};
+  return {parsed:{trigger:selected.command.trigger,args:argsText?argsText.split(/\s+/u).slice(0,MAX_ARGUMENTS):[],argsText},command:selected.command};
 }
 
 type TemplatePart = { literal: string } | { variable: string };
@@ -456,9 +464,14 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
     const argumentPolicy=item.argumentPolicy===undefined?undefined:normalizeCommandArgumentPolicy(item.argumentPolicy);
     if(item.argumentPolicy!==undefined&&(!argumentPolicy||actionRef!==null||replyMode==="none"||template===null||
         (!argumentPolicyTemplateCompatible(argumentPolicy,chatbotTemplateVariableNames(template))||pointsCost!==0&&argumentPolicy.fields.some(f=>f.defaultValue!==undefined))))fail("INVALID_ARGUMENT_POLICY",path+".argumentPolicy");
-    // A subcommand is an exact free reply. The selector token is never
-    // interpreted as an argument, points action or executable dependency.
-    if(trigger&&chatbotSubcommand(trigger)&&(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.argumentPolicy!==undefined||[...chatbotTemplateVariableNames(template)].some(n=>n.startsWith("args.")||n.startsWith("args[")||n==="random.choice"||isChatbotCalculationVariable(n))))fail("INVALID_SUBCOMMAND",path+".trigger");
+    // Compound commands remain exact, free, aliasless replies. The only new
+    // form is a two-token route with a bounded typed positional policy.
+    if(trigger&&chatbotSubcommand(trigger)){
+      const names=[...chatbotTemplateVariableNames(template)];
+      const typed= item.argumentPolicy!==undefined&&isChatbotSubcommandArgumentPolicy(trigger,template,argumentPolicy);
+      const legacyUnsafe= item.argumentPolicy===undefined&&names.some(n=>n.startsWith("args.")||n.startsWith("args[")||n==="random.choice"||isChatbotCalculationVariable(n));
+      if(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.publicListed===true||item.argumentPolicy!==undefined&&!typed||legacyUnsafe)fail("INVALID_SUBCOMMAND",path+".trigger");
+    }
     const counterNames=chatbotTemplateVariableNames(template);
     let counterBinding:ChatbotCommand["counterBinding"];
     if(counterNames.has("counter.value")||item.counterBinding!==undefined){

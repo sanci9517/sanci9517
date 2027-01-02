@@ -581,6 +581,14 @@ test('signed managed exact subcommand uses same resolver: unknown or trailing in
  const exact=await prepareManagedBotCommandNotification(env,'site-default',await request(registration,{text:'!INFO RULES',messageId:'exact',deliveryId:'exact-delivery'}),now);assert.equal(exact.code,'reserved');assert.deepEqual(calls,[]);await exact.dispatch();await exact.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite)[0].state,'sent');
 });
 
+test('managed typed two-token subcommand uses the bounded shared resolver and rejects bad tails before receipt',async t=>{
+ const f=await setup({command:{trigger:'info vote',aliases:[],template:'Vote {{args[0]}} · {{args[1]}}',argumentPolicy:{fields:[{kind:'choice',required:true,values:['blue','red']},{kind:'integer',required:true,min:1,max:5}]}}});t.after(()=>f.sqlite.close());
+ const calls=stub(t,{onSend:body=>{assert.equal(body.message,'Vote red · 3');return Response.json({data:[{is_sent:true,message_id:'typed-sent',drop_reason:null}]});}});
+ for(const [i,text] of ['!info vote','!info vote red 0','!info vote red 3 extra','!info vote purple 3'].entries())assert.equal((await prepareManagedBotCommandNotification(f.env,'site-default',await request(f.registration,{text,messageId:'typed-bad-'+i,deliveryId:'typed-bad-delivery-'+i}),now)).code,'ignored');
+ assert.equal(receipts(f.sqlite).length,0);assert.deepEqual(calls,[]);
+ const exact=await prepareManagedBotCommandNotification(f.env,'site-default',await request(f.registration,{text:'!INFO VOTE red 3',messageId:'typed-exact',deliveryId:'typed-exact-delivery'}),now);assert.equal(exact.code,'reserved');assert.deepEqual(calls,[]);await exact.dispatch();await exact.dispatch();assert.equal(sendCount(calls),1);assert.equal(calls.find(x=>x.kind==='send').body.message,'Vote red · 3');assert.equal(receipts(f.sqlite)[0].state,'sent');
+});
+
 
 test("managed signed command sends a literal ASCII mention and fails closed for invalid mentions",async t=>{
  const f=await setup({command:{template:"Target {{args.mention}} / {{args.count}}",globalCooldownSeconds:0,userCooldownSeconds:0}});t.after(()=>f.sqlite.close());
