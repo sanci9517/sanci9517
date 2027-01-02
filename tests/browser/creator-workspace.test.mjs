@@ -2224,7 +2224,8 @@ test('local explicitly enabled authored scope actual two authenticated Editor sh
   if(!await responsiveLibrary.evaluate(el=>el.open))await responsiveLibrary.locator(':scope > summary').click();
   await responsiveLibrary.locator('#responsiveStyleTargetStatus').filter({hasText:'4 cél töréspont'}).waitFor();
   const responsivePreview=responsiveLibrary.locator('#responsiveStyleTargetPreview');await responsivePreview.locator(':scope > summary').click();assert.equal(await responsivePreview.locator(':scope > section').count(),4);assert.match(await responsivePreview.innerText(),/Small/);
-  const presetRecentWrite=tab.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname===preferencePath&&Object.hasOwn(r.request().postDataJSON(),'namedPresetRecentIds'));
+  const expectedResponsiveRecentId=personalResponsive[0].id;
+  const presetRecentWrite=tab.waitForResponse(r=>{if(r.request().method()!=='PUT'||new URL(r.url()).pathname!==preferencePath)return false;try{return r.request().postDataJSON().namedPresetRecentIds?.[0]===expectedResponsiveRecentId}catch{return false}});
   await responsiveLibrary.locator('#applyNamedResponsiveStylePreset').click();assert.equal((await presetRecentWrite).status(),200);
   const ownRecent=JSON.parse((await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(ownerId).first()).preferences_json).namedPresetRecentIds;assert.equal(ownRecent[0],personalResponsive[0].id);
   for(const [width,label,font] of [[1440,'desktop','24px'],[481,'mobile','18px'],[480,'custom','14px']]){
