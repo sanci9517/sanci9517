@@ -1,4 +1,4 @@
-# Típusos compound subcommand — helyi ellenőrzés (2027-01-02)
+# Típusos compound subcommand — release evidence (2027-01-02)
 
 ## Eredmény és határ
 
@@ -18,6 +18,11 @@ A régi két- és három-tokenes, argumentum nélküli parancsok megmaradnak. M�
 
 Kiemelt regressziók: hibás, hiányzó vagy többlet argumentum; pontos nested route precedence; szerepkör- és cooldown-kapu; private runtime és managed bot közös resolver; szintetikus előnézet; két admin szerkesztője; timer/flow és portable kizárás. A teljes Chromium suite mindkét adminhéjban explicit draft mentést ellenőriz.
 
-## Ki nem adott állapot
+## Release evidence
 
-Ez helyi forrás- és teszteredmény. A Wrangler dry-run, az aktuális hivatalos nyilvános Twitch OFFLINE ellenőrzés, a kiadás előtti D1 SELECT, a push, hosted CI, automatikus deploy és éles forrás-visszaellenőrzés még nincs igazolva ebben a receiptben. A kiadás előtti production D1 ellenőrzés kizárólag SELECT volt: migrations 95, pages 48, revisions 822, media 55, audit 1580; `rows_written=0`, `changed_db=false`. Tulajdonosi kézi aktív-csatornás parancspróba és D-06 acceptance nincs állítva. Éles D1 írás, migráció, R2-művelet vagy Twitch/provider-hívás nem történt.
+- A friss hivatalos nyilvános Twitch csatornaoldal közvetlen, nem autentikált lekérése 2027-01-02 02:45:17 UTC-kor `stream: null` állapotot adott; kiadás előtt a csatorna offline volt. Nincs állítva hitelesített Helix-megfigyelés vagy tulajdonosi aktív-csatornás próba.
+- A runtime `1cf0e33b84d3bbe810df23433ad1d130a59a7a42` normál fast-forward commitként került fel. GitHub exact-push workflow-k: F0 `53237668441`, canonical plan `53237668299`, active-point audit `53237668340`, source smoke `53237668264`, Twitch integration `53237668289`, Editor Core `53237668275`; mind a hat végül SUCCESS. Az Editor Core shard 0 első futása egy, a chatbot-változástól független local-filter `PUT` assertionön bukott; ugyanennek a jobnak az egyetlen célzott retry-ja sikeres lett. A teljes Editor Core így PASS.
+- Az automatikus Cloudflare release 2027-01-02 02:46:25.227 UTC-kor létrehozott `43206051-1331-4d17-a111-b2490f0390e0` versiont szolgálta ki 100%-os forgalommal; kézi deploy nem futott. A Production Worker source-smoke `164865370725` 02:46:55.123 UTC-kor HTTP 200 health és minden ellenőrzött publikus asset exact SHA-256 egyezés mellett PASS lett.
+- Éles D1 preflight és postflight kizárólag SELECT volt; mindkét oldalon azonos számlálók: `d1_migrations=95`, `pages=48`, `editor_revisions=822`, `media=55`, `audit_log=1580`. A postflight olvasás minden lekérdezésénél `rows_written=0`; a release nem hajtott végre D1 írást vagy migrációt.
+
+Az új képesség a fenti source/CI/release kapukat teljesítette. Tulajdonosi kézi aktív-csatornás parancspróba, tényleges szolgáltatói megjelenés és a Visual Editor D-06 acceptance nincs állítva; a D-06 továbbra OPEN / NOT CERTIFIED. R2-műveletet vagy valós chat-akciót nem hajtottam végre.
