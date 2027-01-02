@@ -9,16 +9,16 @@ const timer=(overrides={})=>{const t=normalizeChatbotTimer({...base,...overrides
 const text=value=>({rotation:{mode:"sequential",items:[{id:"one",kind:"text",value}]}});
 const stream={liveState:"live",observedAt:now,gameId:"123",gameName:"Fortnite",startedAt:new Date(now-5401000).toISOString()};
 test("managed timer admission permits only normalized stream policies and fixed supported text variables",()=>{
- for(const t of [timer(),timer(text("{{site.url}} {{channel.name}} {{schedule.next}}")),timer({...text("{{site.url}} {{channel.name}} {{schedule.next}}"),livePolicy:"offline-only"}),timer({livePolicy:"live-only"}),timer({livePolicy:"offline-only"}),timer({gameIds:["123"]}),timer({...text("{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}}"),livePolicy:"live-only"})])assert.equal(managedTimerSupported(t),true);
+ for(const t of [timer(),timer(text("{{site.url}} {{channel.name}} {{schedule.next}}")),timer({...text("{{site.url}} {{channel.name}} {{schedule.next}}"),livePolicy:"offline-only"}),timer({livePolicy:"live-only"}),timer({livePolicy:"offline-only"}),timer({gameIds:["123"]}),timer({...text("{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}} · {{stream.uptime_human_en}}"),livePolicy:"live-only"})])assert.equal(managedTimerSupported(t),true);
  for(const t of [timer({gameIds:["123"],livePolicy:"offline-only"}),timer({activity:{windowSeconds:60,minMessages:1,minContributors:0}}),timer({...text("{{stream.game}}"),livePolicy:"offline-only"}),timer({rotation:{mode:"sequential",items:[{id:"one",kind:"command",value:"hello"}]}}),...["{{user.display_name}}","{{command.count}}","{{stream.game}} {{broken}}","{{stream.game","}}","/moderation"].map(v=>timer(text(v)))])assert.equal(managedTimerSupported(t),false);
  assert.equal(managedTimerSupported(timer(text("{{clock.utc_time}}"))),false);
  assert.equal(normalizeChatbotTimer({...base,gameIds:["0"]}),null);
  assert.equal(managedTimerNeedsStream(timer(),"Hello!"),false);assert.equal(managedTimerNeedsStream(timer(),"{{stream.game}}"),true);
 });
 test("managed fixed stream substitutions fail closed and use a single sample without reinterpretation",()=>{
- const tpl="{{stream.game}} · {{stream.uptime}} · {{ stream.uptime_human }}";
- assert.equal(renderManagedTimerText(tpl,stream,now+1),"Fortnite · 5401 · 1 óra 30 perc 1 mp");
- assert.equal(renderManagedTimerText(tpl,stream,now+20000),"Fortnite · 5401 · 1 óra 30 perc 1 mp");
+ const tpl="{{stream.game}} · {{stream.uptime}} · {{ stream.uptime_human }} · {{stream.uptime_human_en}}";
+ assert.equal(renderManagedTimerText(tpl,stream,now+1),"Fortnite · 5401 · 1 óra 30 perc 1 mp · 1 hour 30 minutes 1 second");
+ assert.equal(renderManagedTimerText(tpl,stream,now+20000),"Fortnite · 5401 · 1 óra 30 perc 1 mp · 1 hour 30 minutes 1 second");
  for(const bad of [undefined,{...stream,liveState:"unknown"},{...stream,liveState:"offline"},{...stream,gameName:null},{...stream,startedAt:"yesterday"},{...stream,startedAt:new Date(now+1000).toISOString()},{...stream,gameName:"a".repeat(500)}])assert.equal(renderManagedTimerText(tpl,bad,now+1),null);
  assert.equal(renderManagedTimerText(tpl,stream,now+30000),null);
  assert.equal(renderManagedTimerText("{{stream.game}}",{...stream,gameName:"/mod test"},now+1),null);

@@ -5,7 +5,7 @@ const RESERVED=new Set(['kor','kilep','sor','nyeremeny','visszavon','pont','pont
 // Each row is a fixed, reviewed literal command, never an arbitrary imported
 // expression. Both translations use the same canonical invocation and aliases.
 const factory=Object.freeze([
-  ['basic','uptime',[],'Adás hossza','Élő adás ideje: {{stream.uptime_human}}.','Adás','Stream uptime','We have been live for {{stream.uptime_human}}.','Stream','live',''],
+  ['basic','uptime',[],'Adás hossza','Élő adás ideje: {{stream.uptime_human}}.','Adás','Stream uptime','We have been live for {{stream.uptime_human_en}}.','Stream','live',''],
   ['basic','schedule',['menetrend'],'Következő adás','Következő tervezett adás: {{schedule.next}}','Adás','Next scheduled stream','Next scheduled stream: {{schedule.next}}','Stream','always',''],
   ['basic','social',['kozosseg'],'Csatorna weboldala','A csatorna weboldala: {{site.url}}.','Csatorna','Channel website','Channel website: {{site.url}}.','Channel','always',''],
   ['basic','lurk',['lurkol'],'Csendes néző','Jó pihenést, {{user.display_name}}! Köszönöm, hogy itt vagy.','Közösség','Quiet viewer','Enjoy your break, {{user.display_name}}! Thanks for being here.','Community','always',''],

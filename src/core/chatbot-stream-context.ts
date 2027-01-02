@@ -69,7 +69,7 @@ export function chatbotCommandStreamFinalFence(context: ChatbotStreamContext|und
   const deny={sql:"0",args:[]};
   if(!context||context.observedAt===null||!isFreshChatbotStreamContext(context,now))return deny;
   const names=chatbotTemplateVariableNames(command.template);
-  const requiresUptime=names.has("stream.uptime")||names.has("stream.uptime_human");
+  const requiresUptime=names.has("stream.uptime")||names.has("stream.uptime_human")||names.has("stream.uptime_human_en");
   if(command.availability!=="always"&&context.liveState!==command.availability)return deny;
   if(requiresUptime&&(context.liveState!=="live"||!context.startedAt||!safeLiveStartedAt(context.startedAt,context.observedAt)))return deny;
   const requireCategory=names.has("stream.game")||names.has("stream.category_id");

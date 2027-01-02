@@ -273,10 +273,10 @@ function timerStreamReader(t,db,{sample=()=>({live:true,gameId:"123"}),clock=()=
 const ev=(db,type,{site=SITE,broadcaster="100",when=now,event={}}={})=>db.prepare("INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)").run(site,broadcaster,type,JSON.stringify(event),new Date(when).toISOString(),new Date(when).toISOString());
 
 test("managed live category timer reserves before stream reads and sends one exact contextual message",async t=>{
- const timer=mkTimer({livePolicy:"live-only",gameIds:["123"],rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}}"}]}});
+ const timer=mkTimer({livePolicy:"live-only",gameIds:["123"],rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}} · {{stream.uptime_human_en}}"}]}});
  const {env,sqlite}=await setup(t,{timers:[timer]}),live=timerStreamReader(t,sqlite),calls=stub(t);
  ev(sqlite,"stream.offline",{site:"site-other"});ev(sqlite,"channel.update",{broadcaster:"999",event:{category_id:"456"}});
- assert.equal((await run(env)).sent,1);assert.deepEqual(messages(calls),["Fortnite · 5400 · 1 óra 30 perc"]);assert.deepEqual(live,["/oauth2/token","/helix/streams"]);
+ assert.equal((await run(env)).sent,1);assert.deepEqual(messages(calls),["Fortnite · 5400 · 1 óra 30 perc · 1 hour 30 minutes"]);assert.deepEqual(live,["/oauth2/token","/helix/streams"]);
  assert.equal(receipts(sqlite)[0].state,"sent");assert.doesNotMatch(JSON.stringify(receipts(sqlite)),/Fortnite|stream-app-token|5400/);
  assert.equal((await run(env)).sent,0);assert.equal(sendCount(calls),1);assert.equal(live.length,2);
 });

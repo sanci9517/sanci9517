@@ -290,12 +290,12 @@ function streamReader(t,{live=true,wrongBroadcaster=false,unavailable=false,titl
  creatorLiveReader.read=reader.read;t.after(()=>{creatorLiveReader.read=original;});return calls;
 }
 const addStreamEvent=(db,type,site="site-default",broadcaster="100",when=now,event={})=>db.prepare("INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)").run(site,broadcaster,type,JSON.stringify(event),new Date(when).toISOString(),new Date(when).toISOString());
-test("managed live command reads bounded stream proof only after durable reservation and renders category + uptime",async t=>{
- const {env,registration,sqlite}=await setup({command:{availability:"live",template:"{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}}",globalCooldownSeconds:0,userCooldownSeconds:0}});
+test("managed live command reads bounded stream proof only after durable reservation and renders category + localized uptime",async t=>{
+ const {env,registration,sqlite}=await setup({command:{availability:"live",template:"{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}} · {{stream.uptime_human_en}}",globalCooldownSeconds:0,userCooldownSeconds:0}});
  const liveCalls=streamReader(t),calls=stub(t);
  addStreamEvent(sqlite,"stream.offline","site-other");addStreamEvent(sqlite,"channel.update","site-default","999",now,{category_id:"456"});
  const result=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);assert.equal(result.code,"reserved");assert.deepEqual(liveCalls,[]);assert.deepEqual(calls,[]);
- await result.dispatch();assert.deepEqual(liveCalls,["/oauth2/token","/helix/streams"]);assert.equal(receipts(sqlite)[0].state,"sent");assert.equal(calls.find(c=>c.kind==="send").body.message,"Fortnite · 5400 · 1 óra 30 perc");
+ await result.dispatch();assert.deepEqual(liveCalls,["/oauth2/token","/helix/streams"]);assert.equal(receipts(sqlite)[0].state,"sent");assert.equal(calls.find(c=>c.kind==="send").body.message,"Fortnite · 5400 · 1 óra 30 perc · 1 hour 30 minutes");
 });
 test("stream-dependent pre-admission rejects unauthorized roles and missing args before budget or any provider lookup",async t=>{
  const calls=streamReader(t),provider=stub(t);
@@ -312,8 +312,8 @@ for(const [label,options,offlineProof,expected] of [["not listed without signed 
   const r=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration),now);assert.equal(r.code,"reserved");assert.deepEqual(liveCalls,[]);await r.dispatch();assert.equal(receipts(f.sqlite)[0].state,expected);assert.equal(sendCount(calls),expected==="sent"?1:0);
  });
 }
-test("stream change during exact final managed send claim cancels before Twitch chat POST",async t=>{
- const f=await setup({command:{availability:"live",template:"{{stream.game}}"}}),live=streamReader(t),calls=stub(t);
+test("stream change during exact final managed send claim cancels before Twitch chat POST for English uptime",async t=>{
+ const f=await setup({command:{availability:"live",template:"{{stream.game}} · {{stream.uptime_human_en}}"}}),live=streamReader(t),calls=stub(t);
  const db=f.env.DB;
  f.env.DB={prepare(sql){if(sql.startsWith("UPDATE twitch_managed_chatbot_command_receipts SET state='sending'")&&sql.includes("twitch_eventsub_events"))addStreamEvent(f.sqlite,"channel.update","site-default","100",now+1,{category_id:"456"});return db.prepare(sql);}};
  const r=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration),now);assert.equal(r.code,"reserved");await r.dispatch();assert.equal(live.length,2);assert.equal(receipts(f.sqlite)[0].state,"cancelled");assert.equal(sendCount(calls),0);

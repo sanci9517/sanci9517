@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   compileChatbotConfig, evaluateChatbotCommand, normalizeChatbotPrefix,
-  normalizeChatbotTrigger, normalizeChatbotCommandName, parseChatbotCommand, renderChatbotTemplate, sampleChatbotEntertainmentVariables
+  normalizeChatbotTrigger, normalizeChatbotCommandName, parseChatbotCommand, renderChatbotTemplate, sampleChatbotEntertainmentVariables, formatChatbotHumanUptime
 } from '../src/core/chatbot-commands.ts';
 
 const now = 1_800_000_000_000;
@@ -187,6 +187,15 @@ test('CB-02 allowlisted, typed template variables and nonrecursive plain text su
   ]) isReason(decide({ template: `{{${name}}}` }, {}, { variables: vars }), 'blocked', 'TEMPLATE_VARIABLE_UNAVAILABLE');
   isReason(decide({ template: '{{args[1]}}' }, { text: '!help onlyone' }), 'blocked', 'TEMPLATE_VARIABLE_UNAVAILABLE');
   isReason(decide({ template: '{{user.display_name}}' }, { displayName: undefined }), 'blocked', 'TEMPLATE_VARIABLE_UNAVAILABLE');
+});
+
+test('English human uptime uses only the trusted numeric stream duration with correct units',()=>{
+ assert.equal(formatChatbotHumanUptime(0,'en'),'0 seconds');assert.equal(formatChatbotHumanUptime(1,'en'),'1 second');
+ assert.equal(formatChatbotHumanUptime(3661,'en'),'1 hour 1 minute 1 second');assert.equal(formatChatbotHumanUptime(7200,'en'),'2 hours');
+ assert.equal(formatChatbotHumanUptime('3600','en'),null);assert.equal(formatChatbotHumanUptime(-1,'en'),null);
+ const message='{{stream.uptime_human_en}}',vars={'stream.uptime':3661};
+ assert.equal(decide({template:message},{},{variables:vars,liveStatus:'live'}).intent.message,'1 hour 1 minute 1 second');
+ assert.equal(decide({template:message},{},{variables:{'stream.uptime_human_en':'forged'},liveStatus:'live'}).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
 });
 
 test('CB-02 output is bounded and slash commands are not synthesized; explicit action only', () => {

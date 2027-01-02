@@ -3,7 +3,7 @@
  * Both explicit gates are required, plus the parent command runtime gate. */
 import type {ChatbotTimer,ChatbotTimerMessage} from "./chatbot-timers";
 import type {ChatbotConfig,ChatbotTemplateVariables} from "./chatbot-commands";
-import {chatbotTemplateVariableNames} from "./chatbot-commands";
+import {chatbotTemplateVariableNames,formatChatbotHumanUptime} from "./chatbot-commands";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
 import {chatbotCategoryFinalFence,chatbotTitleFinalFence,chatbotCommandStreamFinalFence,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
 import {safeLiveStartedAt} from "../../public/editor-v2/core/authored-live-content.js";
@@ -24,7 +24,7 @@ export const MANAGED_TIMER_ACTIVITY_DAILY_CAP=2000;
 export function managedTimerActivityReady(env:ManagedTimerFlags):boolean{
  return managedTimerFeatureReady(env)&&env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled";
 }
-const STREAM_VARIABLES=new Set(["stream.game","stream.uptime","stream.uptime_human"]);
+const STREAM_VARIABLES=new Set(["stream.game","stream.uptime","stream.uptime_human","stream.uptime_human_en"]);
 const TENANT_VARIABLES=new Set(["site.url","channel.name","schedule.next"]);
 const DELIMITERS=/\{\{|\}\}/u;
 function safeMessage(value:unknown):string|null{
@@ -96,10 +96,11 @@ export function renderManagedTimerText(template:string,stream:ChatbotStreamConte
  if([...names].some(name=>STREAM_VARIABLES.has(name))&&(!stream||stream.liveState!=="live"||stream.observedAt===null||!isFreshChatbotStreamContext(stream,now)))return null;
  const startedAt=stream?.observedAt!=null?safeLiveStartedAt(stream.startedAt,stream.observedAt):null;
  const n=startedAt&&stream?.observedAt!=null?Math.floor((stream.observedAt-Date.parse(startedAt))/1000):NaN;
- const human=Number.isSafeInteger(n)&&n>=0?[Math.floor(n/3600)?Math.floor(n/3600)+" óra":"",Math.floor((n%3600)/60)?Math.floor((n%3600)/60)+" perc":"",n%60||n<60?n%60+" mp":""].filter(Boolean).join(" "):null;
+ const human=Number.isSafeInteger(n)&&n>=0?formatChatbotHumanUptime(n,"hu"):null;
+ const humanEn=Number.isSafeInteger(n)&&n>=0?formatChatbotHumanUptime(n,"en"):null;
  let valid=true;
  const text=template.replace(/\{\{([^{}]*)\}\}/gu,(_match,variable:string)=>{
-  const name=variable.trim(),value=name==="stream.game"?stream?.gameName:name==="stream.uptime"?(Number.isSafeInteger(n)&&n>=0?String(n):null):name==="stream.uptime_human"?human:TENANT_VARIABLES.has(name)&&variables&&Object.hasOwn(variables,name)?variables[name as keyof ChatbotTemplateVariables]:null;
+  const name=variable.trim(),value=name==="stream.game"?stream?.gameName:name==="stream.uptime"?(Number.isSafeInteger(n)&&n>=0?String(n):null):name==="stream.uptime_human"?human:name==="stream.uptime_human_en"?humanEn:TENANT_VARIABLES.has(name)&&variables&&Object.hasOwn(variables,name)?variables[name as keyof ChatbotTemplateVariables]:null;
   if(typeof value!=="string"||!value){valid=false;return "";}return value;
  });
  return valid?safeMessage(text):null;

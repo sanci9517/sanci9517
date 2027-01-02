@@ -162,7 +162,7 @@ const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber"
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
   ...CHATBOT_COMMAND_CLOCK_VARIABLES, ...CHATBOT_CALCULATION_VARIABLES, ...CHATBOT_TEMPORAL_VARIABLES, ...CHATBOT_PUBLIC_AGGREGATE_VARIABLES, "counter.value","pointdrop.status","reward.status",SELF_FOLLOW_AGE_VARIABLE,
-  "user.display_name", "user.roles", "user.login", "user.id", "channel.id", "command.invoked", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human",
+  "user.display_name", "user.roles", "user.login", "user.id", "channel.id", "command.invoked", "channel.name", "args.text", "args.count", "args.mention", "stream.game", "stream.title", "stream.category_id", "stream.uptime", "stream.uptime_human", "stream.uptime_human_en",
   "site.url", "points.balance", "command.count", "commands.public", "schedule.next", "random.choice", "random.dice"
 ]);
 
@@ -535,6 +535,16 @@ function rolesMatch(predicate: ChatbotRolePredicate, roles: Set<ChatbotRole>): b
     predicate.noneOf.every(role => !roles.has(role));
 }
 
+export function formatChatbotHumanUptime(value:unknown,language:"hu"|"en"="hu"):string|null {
+  if(!intInRange(value,0,Number.MAX_SAFE_INTEGER))return null;
+  const hours=Math.floor(value/3600),minutes=Math.floor((value%3600)/60),seconds=value%60;
+  if(language==="en"){
+    const unit=(n:number,singular:string)=>n===1?`1 ${singular}`:`${n} ${singular}s`;
+    return [hours?unit(hours,"hour"):"",minutes?unit(minutes,"minute"):"",seconds?unit(seconds,"second"):""].filter(Boolean).join(" ")||"0 seconds";
+  }
+  return [hours?hours+" óra":"",minutes?minutes+" perc":"",seconds||!hours&&!minutes?seconds+" mp":""].filter(Boolean).join(" ");
+}
+
 function templateValue(name: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext, config?:ChatbotConfig,timeTarget?:string,argumentPolicy?:CommandArgumentPolicy): string | null {
   if((CHATBOT_TEMPORAL_VARIABLES as readonly string[]).includes(name))return timeTarget&&parsed.argsText!==""?null:renderChatbotTemporal(name,event.occurredAtMs,timeTarget??parsed.argsText);
   if(name==="commands.public")return config&&config.siteId===event.siteId&&config.channelId===event.channelId&&config.platform===event.platform?renderPublicChatbotCommandNames(config):null;
@@ -562,11 +572,9 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
   // Only own properties of the trusted context variable dictionary can be
   // substituted. The template is never an object-path expression evaluator.
   const variables = ctx.variables;
-  if (name === "stream.uptime_human") {
+  if (name === "stream.uptime_human" || name === "stream.uptime_human_en") {
     const n = variables && Object.hasOwn(variables,"stream.uptime") ? variables["stream.uptime"] : undefined;
-    if (!intInRange(n,0,Number.MAX_SAFE_INTEGER)) return null;
-    const hours=Math.floor(n/3600), minutes=Math.floor((n%3600)/60), seconds=n%60;
-    return [hours?hours+" óra":"",minutes?minutes+" perc":"",seconds||!hours&&!minutes?seconds+" mp":""].filter(Boolean).join(" ");
+    return formatChatbotHumanUptime(n,name==="stream.uptime_human_en"?"en":"hu");
   }
   const value = variables && Object.hasOwn(variables, name) ? variables[name as ProvidedVariableName] : undefined;
   if (name === "stream.title") return ctx.liveStatus === "live" ? exactChatbotStreamTitle(value) : null;

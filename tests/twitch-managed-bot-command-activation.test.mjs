@@ -312,7 +312,7 @@ test("managed draft readiness identifies every enabled blocker without disclosin
 
 test("managed activation accepts explicit live/offline conditions and stream variables without runtime provider reads",async t=>{
  const f=await ready(t);
- draft(f.sqlite,{...emptyDraft,commands:[command({availability:"live",template:"{{stream.game}} · {{stream.uptime_human}}"}),command({id:"offline",trigger:"offline",availability:"offline",template:"Offline"})]});
+ draft(f.sqlite,{...emptyDraft,commands:[command({availability:"live",template:"{{stream.game}} · {{stream.uptime_human}} · {{stream.uptime_human_en}}"}),command({id:"offline",trigger:"offline",availability:"offline",template:"Offline"})]});
  const countBefore=f.calls.length,read=await readManagedCommandActivationStatus(f.env,SITE,now+3000);
  assert.equal(read.canActivate,true);assert.deepEqual(read.issues,[]);assert.equal(f.calls.length,countBefore);
  const a=await activate(f);assert.deepEqual(a.config.commands.map(x=>x.availability),["live","offline"]);

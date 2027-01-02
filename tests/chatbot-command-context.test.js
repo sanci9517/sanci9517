@@ -49,7 +49,7 @@ test('reads only requested runtime dependencies and reuses a single scoped strea
  const count=f.statements();const staticCommand=config('Szia');const plain=await read(f,staticCommand,{read:()=>assert.fail('static template must not read Twitch')});assert.equal(evaluate(staticCommand,plain).intent.message,'Szia');assert.equal(f.statements(),count);
 });
 test('offline, stale, future, missing and contradictory stream context never fabricates variables',async t=>{
- const f=fixture(t),c=config('{{stream.game}} {{stream.uptime}}');
+ const f=fixture(t),c=config('{{stream.game}} {{stream.uptime}} {{stream.uptime_human_en}}');
  for(const r of [sample({state:'stale'}),sample({observedAt:iso(fixed+1000)}),sample({observedAt:iso(fixed-30000)}),sample({streamStatus:'not_listed'}),sample({streamGameId:undefined}),sample({streamStartedAt:iso(fixed+5000)})]){
   const context=await read(f,c,{read:async()=>r});assert.equal(evaluate(c,context).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
  }
@@ -88,9 +88,10 @@ test('actual reservation uses variable context, and explicit free points balance
 });
 
 test('live human uptime uses same verified stream and invalidation fence',async t=>{
- const f=fixture(t),c=config('{{stream.uptime_human}}');const ctx=await read(f,c);
- assert.equal(evaluate(c,ctx).intent.message,'1 óra 30 perc');assert.equal(await ctx.stillValid(),true);
+ const f=fixture(t),c=config('{{stream.uptime_human}} | {{stream.uptime_human_en}}');const ctx=await read(f,c);
+ assert.equal(evaluate(c,ctx).intent.message,'1 óra 30 perc | 1 hour 30 minutes');assert.equal(await ctx.stillValid(),true);
  f.evidence('offline','stream.offline',-1000);assert.equal(await ctx.stillValid(),false);
+ assert.equal(evaluate(c,await read(f,c,{read:async()=>sample({state:'stale'})})).reason,'TEMPLATE_VARIABLE_UNAVAILABLE');
 });
 test('next scheduled Twitch stream is site-scoped, time-zone aware and rechecked',async t=>{
  const f=fixture(t),c=config('Következő: {{schedule.next}}');

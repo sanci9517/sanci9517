@@ -68,7 +68,7 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
  let liveStatus:ChatbotDecisionContext["liveStatus"]="unknown",liveEvidence:ChatbotStreamContext|undefined,sample:LiveReading|undefined;
  if(!subscriptionMatchesChatEvent(evt,sub)||!command.enabled)return {variables,liveStatus,names};
  if(!command.quoteBinding&&options.parsed&&(options.parsed.trigger===command.trigger||command.aliases.includes(options.parsed.trigger)))Object.assign(variables,sampleChatbotEntertainmentVariables(options.parsed,names,undefined,command.replyPool));
- const requiresUptime=names.has("stream.uptime")||names.has("stream.uptime_human");
+ const requiresUptime=names.has("stream.uptime")||names.has("stream.uptime_human")||names.has("stream.uptime_human_en");
  const requiresTitle=names.has("stream.title"),requiresCategoryId=names.has("stream.category_id");
  const requiresStream=command.availability!=="always"||names.has("stream.game")||requiresUptime||requiresTitle||requiresCategoryId;
  if(requiresStream&&!options.deferStream){
