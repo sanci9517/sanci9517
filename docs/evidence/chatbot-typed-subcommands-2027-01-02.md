@@ -31,4 +31,14 @@ Az új képesség a fenti source/CI/release kapukat teljesítette. Tulajdonosi k
 
 A további forrásaudit megmutatta, hogy a típusos kéttokenes parent első mezője egy sibling háromtokenes exact child útvonalra is illeszkedhetett. A fordító most mindkét regisztrációs sorrendben visszautasítja az átfedést, akkor is, ha a child letiltott vagy role-korlátozott. Mindkét admin szerkesztője még a piszkozat módosítása előtt jelzi ezt. Az exact child precedence és a fallback hiánya külön tesztelt; a korábban érvényes, argumentum nélküli public-listed compound megmaradt, a típusos compound továbbra sem listázható nyilvánosan.
 
-Utókövető helyi ellenőrzés: célzott compiler 26/26; mindkét adminhéj szerkesztője 4/4; teljes chatbot teszt 563 Node + 159 Chromium; portable import kapu 35/35; timer capability kapu 8/8; TypeScript, migration safety, 396 source trace, canonical plan, active-point audit és helyi Wrangler dry-run PASS. Az exact hosted CI és az automatikus kiadás eredményét a külön ellenőrzés után kell ide rögzíteni.
+Utókövető helyi ellenőrzés: célzott compiler 26/26; mindkét adminhéj szerkesztője 4/4; teljes chatbot teszt 563 Node + 159 Chromium; portable import kapu 35/35; timer capability kapu 8/8; TypeScript, migration safety, 396 source trace, canonical plan, active-point audit és helyi Wrangler dry-run PASS.
+
+## Follow-up release verification
+
+- Friss, hivatalos Twitch GraphQL nyilvános lekérés `2027-01-02 05:21 UTC`-kor `user.stream: null` értéket adott. Ez nem autentikált Helix-próba, és nem történt provider-írás.
+- A `50b3786c3b53455ea1e260d82d350879e82b17f2` normál fast-forward pushhoz tartozó hat pontos workflow mind SUCCESS: Editor Core `53253834520` (19/19 job, beleértve a `shard0` filter regression PASS-t), Canonical Plan `53253834443`, Active Point `53253834461`, F0 `53253834531`, Worker source smoke `53253834428`, Twitch Integration `53253834467`. A Twitch teszt job `164917008891` SUCCESS; az explicit Twitch deploy job `164923572997` SKIPPED.
+- A Worker automatikusan élesedett: deployment `07b98487-49b6-4404-b16a-a5c702d7d6bf`, version `4c8e708b-5530-4897-9729-05becf9ef6ab`, 100% forgalom, `2027-01-02 05:24:49 UTC`. Kézi deploy nem történt.
+- A production source-smoke job `164917008879` PASS: `/api/health` HTTP 200, az összes ellenőrzött public asset SHA-256 pontosan egyezett. Az első mintában a négy módosított asset még a korábbi bytes-t adta; a smoke újraellenőrizte a terjedés után, majd exact egyezést igazolt.
+- Production D1 SELECT előtte és utána azonos: `d1_migrations=95`, `pages=48`, `editor_revisions=822`, `media=55`, `audit_log=1580`; `rows_written=0`, `changes=0`, `changed_db=false`.
+
+Az exact source/CI/release ellenőrzések ezt a szűk BR-02 szeletet igazolják. Tulajdonosi aktív chat-szimuláció és a teljes BR-02 elfogadása nincs állítva; a Visual Editor D-06 továbbra OPEN / NOT CERTIFIED.
