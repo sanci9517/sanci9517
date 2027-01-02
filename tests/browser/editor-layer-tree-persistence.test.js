@@ -28,7 +28,7 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,manyCrossPageReferences=0,crossPageSocialReference=false,omitFirstAnchor=false,stalePageCatalog=false,pageInventoryFailurePageId=null,verifiedRouteOrigins=[],siteNavigationReferences=false,creatorWorkspace=false,navigationFailurePlacement=null,navigationMissingPublishedPlacement=null,firstGroupStyle=null,namedPropertyGroupPresetsFixture=false}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,firstSiblings=0,holdFirstLayerWrite=false,structured=false,firstLeafId=null,firstLeafText='Tartalom',crossPageReference=false,manyCrossPageReferences=0,crossPageSocialReference=false,omitFirstAnchor=false,stalePageCatalog=false,pageInventoryFailurePageId=null,verifiedRouteOrigins=[],siteNavigationReferences=false,creatorWorkspace=false,navigationFailurePlacement=null,navigationMissingPublishedPlacement=null,firstGroupStyle=null,namedPropertyGroupPresetsFixture=false,workspacePreferenceDelayMs=0}={}){
   const first=treePage('page_first','Első oldal',{deep});
   if(firstGroupStyle)first.section.style={...first.section.style,...firstGroupStyle};
   const second=treePage('page_second','Második oldal',{deep:secondDeep});
@@ -78,6 +78,7 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
       if(req.method==='GET')return json({ok:true,data:{...structuredClone(current),...(namedPropertyGroupPresetsFixture?{ownerUserId:user}:{})}});
       if(req.method==='PUT'){
         let body='';for await(const chunk of req)body+=chunk;const patch=JSON.parse(body);
+        if(Object.hasOwn(patch,'workspace')&&workspacePreferenceDelayMs>0)await delay(workspacePreferenceDelayMs);
         if(patch.ownerUserId!==user)return json({ok:false,error:{code:'PREFERENCES_OWNER_CHANGED'}},409);
         if(namedPropertyGroupPresetsFixture&&Object.hasOwn(patch,'namedPropertyGroupPresets')){
           if(patch.baseRevisions?.namedPropertyGroupPresets!==current.revisions.namedPropertyGroupPresets)return json({ok:false,error:{code:'PREFERENCES_CONFLICT'},data:structuredClone(current)},409);
@@ -134,14 +135,22 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
   return {server,first,second,crossPageLink,crossPageSocial,draft,pageCatalogSnapshot,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
 }
 
-async function openPage(t,fixture,pageId,userId='user-a',pathname=null){
+async function openPage(t,fixture,pageId,userId='user-a',pathname=null,{waitForWorkspacePreferenceWrite=false}={}){
   const context=await (await getBrowser()).newContext({viewport:{width:1366,height:900}});t.after(()=>context.close());
   const address=`http://127.0.0.1:${fixture.server.address().port}`;
   await context.addCookies([{name:'test_user',value:userId,url:address}]);
   const page=await context.newPage();page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  const isPreferencesRoute=pathname=>pathname==='/api/admin/editor/preferences'||pathname==='/creator/tina/editor-preferences';
+  const preferencesRead=page.waitForResponse(response=>isPreferencesRoute(new URL(response.url()).pathname)&&response.request().method()==='GET');
   await page.goto(`${address}${pathname||'/editor-v2/index.html'}?pageId=${encodeURIComponent(pageId)}`,{waitUntil:'load'});
   await page.locator('.page-canvas .node').first().waitFor();
+  await preferencesRead;
+  const workspaceWrite=waitForWorkspacePreferenceWrite?page.waitForResponse(response=>{
+    if(!isPreferencesRoute(new URL(response.url()).pathname)||response.request().method()!=='PUT')return false;
+    try{return Object.hasOwn(JSON.parse(response.request().postData()||'{}'),'workspace')}catch{return false}
+  }):null;
   await page.locator('.rail-btn[data-tab="layers"]').click();
+  if(workspaceWrite)await workspaceWrite;
   return {page,errors};
 }
 
@@ -269,9 +278,9 @@ test('layer reference inventory opens a social website route anchor without savi
 });
 
 test('layer reference inventory includes draft and published header/footer links without exposing route queries',async t=>{
-  const fixture=startServer({crossPageReference:true,siteNavigationReferences:true,verifiedRouteOrigins:['https://creator.example.test']});
+  const fixture=startServer({crossPageReference:true,siteNavigationReferences:true,verifiedRouteOrigins:['https://creator.example.test'],workspacePreferenceDelayMs:350});
   await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
-  const editor=await openPage(t,fixture,fixture.first.page.id);
+  const editor=await openPage(t,fixture,fixture.first.page.id,'user-a',null,{waitForWorkspacePreferenceWrite:true});
   await editor.page.locator(`#layersTree .layer-row[data-node-id="${fixture.first.section.id}"]`).click();
   await editor.page.getByRole('button',{name:'Hivatkozások megtekintése'}).click();
   await editor.page.locator('#layerReferenceDialog').waitFor({state:'visible'});
@@ -283,7 +292,7 @@ test('layer reference inventory includes draft and published header/footer links
   assert.doesNotMatch(inventory,/from=(global|published)-nav/,'navigation query values are redacted');
   assert.equal(await editor.page.locator('#layerReferenceList [data-reference-source-id^="navigation:"]').count(),0,'site navigation references do not pretend to have an Editor layer');
   const tab=editor.page,filters=tab.locator('#layerReferenceFilters'),search=tab.locator('#layerReferenceSearch'),kind=tab.locator('#layerReferenceKind'),count=tab.locator('#layerReferenceFilterCount'),rows=tab.locator('#layerReferenceList li[data-reference-kind]');await filters.waitFor({state:'visible'});const full=await rows.count();assert.ok(full>=5);assert.equal(await count.textContent(),full+' / '+full+' hivatkozás');
-  const requests=[];const track=req=>{if(new URL(req.url()).pathname.startsWith('/api/admin/'))requests.push(req.method())};tab.on('request',track);await kind.selectOption('site-navigation');assert.equal(await rows.filter({visible:true}).count(),4);await search.fill('kozzetett fejlec');assert.equal(await rows.filter({visible:true}).count(),1);assert.match(await rows.filter({visible:true}).textContent(),/Közzétett fejléc célhivatkozása/);assert.match(await count.textContent(),/^1 \/ /);await search.fill('from=global-nav');assert.equal(await rows.filter({visible:true}).count(),0);assert.match(await count.textContent(),/Nincs találat/);assert.equal(await rows.count(),0);assert.match(await count.textContent(),new RegExp('^0 / '+full));await tab.locator('#clearLayerReferenceFilters').click();assert.equal(await tab.evaluate(()=>document.activeElement?.id),'layerReferenceSearch');assert.equal(await rows.filter({visible:true}).count(),full);assert.deepEqual(requests,[],'local filtering cannot perform network requests');tab.off('request',track);
+  const requests=[];const track=req=>{if(new URL(req.url()).pathname.startsWith('/api/admin/'))requests.push({method:req.method(),path:new URL(req.url()).pathname,body:req.postData()})};tab.on('request',track);await kind.selectOption('site-navigation');assert.equal(await rows.filter({visible:true}).count(),4);await search.fill('kozzetett fejlec');assert.equal(await rows.filter({visible:true}).count(),1);assert.match(await rows.filter({visible:true}).textContent(),/Közzétett fejléc célhivatkozása/);assert.match(await count.textContent(),/^1 \/ /);await search.fill('from=global-nav');assert.equal(await rows.filter({visible:true}).count(),0);assert.match(await count.textContent(),/Nincs találat/);assert.equal(await rows.count(),0);assert.match(await count.textContent(),new RegExp('^0 / '+full));await tab.locator('#clearLayerReferenceFilters').click();assert.equal(await tab.evaluate(()=>document.activeElement?.id),'layerReferenceSearch');assert.equal(await rows.filter({visible:true}).count(),full);assert.deepEqual(requests,[],'local filtering cannot perform network requests after the setup workspace preference response settles');tab.off('request',track);
   await tab.setViewportSize({width:320,height:680});const geometry=await filters.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,heights:[...el.querySelectorAll('input,select,button')].map(e=>e.getBoundingClientRect().height)}));assert.ok(geometry.scroll<=geometry.width+2,JSON.stringify(geometry));assert.ok(geometry.heights.every(h=>h>=43.5),JSON.stringify(geometry));await tab.locator('#closeLayerReferenceDialog').click();await tab.waitForFunction(()=>document.querySelector('#layerReferenceList').children.length===0);assert.equal(await filters.isHidden(),true);assert.equal(await search.inputValue(),'');assert.equal(await kind.inputValue(),'all');
   assert.deepEqual(fixture.saveWrites,[],'fresh menu reads never save or publish a page');assert.deepEqual(editor.errors,[]);
 });
