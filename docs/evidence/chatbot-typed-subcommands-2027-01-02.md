@@ -33,6 +33,16 @@ A további forrásaudit megmutatta, hogy a típusos kéttokenes parent első mez
 
 Utókövető helyi ellenőrzés: célzott compiler 26/26; mindkét adminhéj szerkesztője 4/4; teljes chatbot teszt 563 Node + 159 Chromium; portable import kapu 35/35; timer capability kapu 8/8; TypeScript, migration safety, 396 source trace, canonical plan, active-point audit és helyi Wrangler dry-run PASS.
 
+## 2027-01-02 follow-up: reverse route authoring and public-list guard
+
+A route-conflict ellenőrzés most a két admin normál parancsűrlapján is kétirányú. Új exact child létrehozása és meglévő parancs átnevezése blokkolódik, ha az útvonal tokenje a meglévő typed parent mezőjébe esik; typed parent átnevezése is blokkolódik, ha már van vele átfedő exact child. A vizsgálat a resolver kisbetűs útvonal-egyezését követi. Az elutasított műveletek nem változtatják a helyi draftot és nem küldenek mentési kérést. A nem átfedő child továbbra is létrehozható.
+
+A korábban érvényes `publicListed` legacy compound parancs mindkét adminban megmarad listázhatónak. Típusos compound parancs nem kapcsolható nyilvános listára; egy már listázott legacy command typed policy-ra váltása előbb explicit unlistinget igényel. A gate nem törli csendben a beállítást.
+
+Friss ellenőrzés: `npm run test:chatbot` **565/565 Node és 162/162 Chromium** PASS, benne a két shellben a létrehozás/átnevezés mindkét iránya, case-insensitive `STATUS`/`status`, diszjunkt child, legacy public opt-in és typed public checkbox regressziók. `npm run typecheck`, migration safety, 22/22 plan contract, 396 source trace, canonical plan, active-point audit, érintett JS syntax és `git diff --check` PASS. A futtatáshoz használt átmeneti `node_modules` symlinket a teljes csomag befejezése után eltávolítottam. Ez a kiegészítés még nincs kiadva; D-06 és a tulajdonosi elfogadás nyitva marad.
+
+Kiadás előtti ellenőrzés: a hivatalos Twitch GraphQL nyilvános státusz `2027-01-02 06:40:28 UTC`-kor `stream: null` (offline) volt; nincs aktív streamre vagy hitelesített Helix-olvasásra vonatkozó állítás. A Wrangler `deploy --dry-run` csomagolása PASS. Az éles D1 preflight öt külön SELECT volt: `d1_migrations=95`, `pages=48`, `editor_revisions=822`, `media=55`, `audit_log=1580`; minden lekérdezés `rows_written=0`, `changes=0`, `changed_db=false` eredménnyel tért vissza. Ez a követés rögzítésekor még nincs automatikus release-bizonyítéka.
+
 ## Follow-up release verification
 
 - Friss, hivatalos Twitch GraphQL nyilvános lekérés `2027-01-02 05:21 UTC`-kor `user.stream: null` értéket adott. Ez nem autentikált Helix-próba, és nem történt provider-írás.

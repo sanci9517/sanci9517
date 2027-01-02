@@ -7,10 +7,10 @@ register(new URL('../ts-extension-loader.mjs',import.meta.url));
 const {compileDraft,syntheticIdentity,emptyDraft}=await import('../../src/core/chatbot-workspace.ts');
 const base=new URL('../../public/',import.meta.url);
 const previewText='Paraméterfeltétel előnézete',applyText='Alkalmazás a piszkozatban';
-async function mount(browser,siteId,tenant,limit,trigger='same',childCommand=null,childFirst=false){
- const page=await browser.newPage({viewport:{width:375,height:900}}),origin='https://'+siteId+'.test',errors=[],requests=[];
+async function mount(browser,siteId,tenant,limit,trigger='same',childCommand=null,childFirst=false,initialCommands=null,configurePolicy=true){
+ const page=await browser.newPage({viewport:{width:375,height:900}}),origin='https://'+siteId+'.test',errors=[],requests=[];page.setDefaultTimeout(6000);
  const compile=(draft,rev)=>{const c=compileDraft(draft,syntheticIdentity(siteId),rev);assert.ok(c.ok,JSON.stringify(c));return c.draft;};
- const authored={id:'same-command',trigger,category:siteId,template:trigger.includes(' ')?'Vote':'Value {{args[0]}}'},commands=childCommand?(childFirst?[childCommand,authored]:[authored,childCommand]):[authored];
+ const authored={id:'same-command',trigger,category:siteId,template:trigger.includes(' ')?'Vote':'Value {{args[0]}}'},commands=initialCommands??(childCommand?(childFirst?[childCommand,authored]:[authored,childCommand]):[authored]);
  let draft=compile({...structuredClone(emptyDraft),commands},1),revision=1;
  page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>d.accept());
@@ -29,12 +29,13 @@ async function mount(browser,siteId,tenant,limit,trigger='same',childCommand=nul
   try{return route.fulfill({status:200,body:await readFile(new URL(name,base),'utf8'),contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});}catch{return route.fulfill({status:404});}
  });
  await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);await page.locator('#bot-commands-tab').click();
- const commandCard=tenant?page.locator('#tenant-command-list .bot-card').filter({has:page.getByText('!'+trigger,{exact:true})}):page.locator('#commands .command-card[data-command-id="same-command"]');
+ const selectedTrigger=commands.find(command=>command.id==='same-command')?.trigger??trigger;
+ const commandCard=tenant?page.locator('#tenant-command-list .bot-card').filter({has:page.getByText('!'+selectedTrigger,{exact:true})}):page.locator('#commands .command-card[data-command-id="same-command"]');
  if(!tenant)await commandCard.locator('.v3-command-open').click();
  const editor=commandCard.locator('.command-argument-editor');const open=async()=>{await editor.waitFor({state:'visible'});if(!await editor.evaluate(n=>n.open))await editor.locator('summary').click();await editor.getByLabel('Paraméterek módja').waitFor({state:'visible'});};
  const configure=async()=>{await editor.getByLabel('Paraméterek módja').selectOption('typed');await editor.getByRole('button',{name:'Paraméter hozzáadása'}).click();const typedField=editor.locator('.command-argument-fields fieldset');await typedField.waitFor({state:'visible'});assert.equal(await typedField.count(),1);await typedField.locator('label').filter({hasText:/^Típus/}).locator('select').selectOption('integer');await editor.getByLabel('Minimum (−1 000 000)').fill('0');await editor.getByLabel('Maximum (1 000 000)').fill(String(limit));await editor.getByLabel('Minta paraméterek').fill('11');};
  const preview=()=>editor.getByRole('button',{name:previewText}).click(),apply=()=>editor.getByRole('button',{name:applyText}).click(),local=async()=>JSON.parse(await page.locator('#draft').inputValue()),status=()=>editor.locator('[role=status]').textContent();
- await open();await configure();return {page,editor,open,configure,preview,apply,local,status,requests,errors,saved:()=>draft};
+ if(configurePolicy){await open();await configure();}return {page,editor,open,configure,preview,apply,local,status,requests,errors,saved:()=>draft};
 }
 test('real mobile typed command authoring both tenants: local preview, exact snapshot, explicit save, no external effects',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
@@ -78,6 +79,43 @@ test('both command authoring shells reject an overlapping exact child in either 
   await x.apply();assert.equal((await x.local()).commands.find(command=>command.id==='same-command').argumentPolicy,undefined);
   assert.match(await x.status(),/ütközne/);assert.deepEqual(x.requests,['status']);assert.equal(x.saved().commands.find(command=>command.id==='same-command').argumentPolicy,undefined);assert.deepEqual(x.errors,[]);
   await x.page.close();
+ }
+});
+test('both normal command forms reject exact child creation and rename against an existing typed parent',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const makeCommands=()=>[{id:'same-command',trigger:'info vote',template:'Vote {{args[0]}}',argumentPolicy:{fields:[{kind:'choice',required:true,values:['STATUS','blue']}]},enabled:false,category:'site',availability:'always',replyMode:'chat',pointsCost:0},{id:'rename-me',trigger:'hello',template:'Hello',enabled:false,category:'site',availability:'always',replyMode:'chat',pointsCost:0}];
+ for(const tenant of [false,true]){
+  const siteId='reverse-create-'+tenant,x=await mount(browser,siteId,tenant,20,'info vote',null,false,makeCommands(),false),before=await x.local();
+  if(tenant){await x.page.locator('#tenant-command-open').click();await x.page.locator('#tenant-command-trigger').fill('info vote STATUS');await x.page.locator('#tenant-command-template').fill('Child');await x.page.locator('#tenant-add-command').click();assert.match(await x.page.locator('#tenant-command-dialog-feedback').textContent(),/ütközik/);await x.page.locator('#tenant-cancel-command').click();}
+  else{await x.page.locator('#add').click();await x.page.locator('#new-command-trigger').fill('!info vote STATUS');await x.page.locator('#new-command-template').fill('Child');await x.page.locator('.v3-command-extra-actions summary').click();await x.page.locator('#new-command-stage').click();assert.match(await x.page.locator('#new-command-feedback').textContent(),/ütközik/);await x.page.locator('#new-command-close').click();}
+  assert.deepEqual(await x.local(),before);assert.deepEqual(x.requests,['status']);
+  if(tenant){await x.page.locator('#tenant-command-list .bot-card').filter({hasText:'!hello'}).getByRole('button',{name:'Szerkesztés'}).click();await x.page.locator('#tenant-command-trigger').fill('info vote STATUS');await x.page.locator('#tenant-add-command').click();assert.match(await x.page.locator('#tenant-command-dialog-feedback').textContent(),/ütközik/);}
+  else{const card=x.page.locator('#commands .command-card[data-command-id="rename-me"]');await card.locator('.v3-command-open').click();const trigger=card.locator('input[data-command-field="trigger"]');await trigger.fill('info vote STATUS');await trigger.dispatchEvent('change');assert.equal(await trigger.inputValue(),'hello');}
+  assert.deepEqual(await x.local(),before);assert.deepEqual(x.requests,['status']);assert.deepEqual(x.errors,[]);await x.page.close();
+  const parentCommands=[{id:'same-command',trigger:'info poll',template:'Poll {{args[0]}}',argumentPolicy:{fields:[{kind:'choice',required:true,values:['blue','red']}]},enabled:false,category:'site',availability:'always',replyMode:'chat',pointsCost:0},{id:'exact-child',trigger:'info vote blue',template:'Exact',enabled:false,category:'site',availability:'always',replyMode:'chat',pointsCost:0}],y=await mount(browser,'reverse-parent-rename-'+tenant,tenant,20,'info poll',null,false,parentCommands,false),parentBefore=await y.local();
+  if(tenant){await y.page.locator('#tenant-command-list .bot-card').filter({hasText:'!info poll'}).getByRole('button',{name:'Szerkesztés'}).click();await y.page.locator('#tenant-command-trigger').fill('info vote');await y.page.locator('#tenant-add-command').click();assert.match(await y.page.locator('#tenant-command-dialog-feedback').textContent(),/ütközik/);}
+  else{const card=y.page.locator('#commands .command-card[data-command-id="same-command"]'),toggle=card.locator('.v3-command-open');if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();const trigger=card.locator('input[data-command-field="trigger"]');await trigger.fill('info vote');await trigger.dispatchEvent('change');assert.equal(await trigger.inputValue(),'info poll');}
+  assert.deepEqual(await y.local(),parentBefore);assert.deepEqual(y.requests,['status']);assert.deepEqual(y.errors,[]);await y.page.close();
+ }
+});
+test('both normal command forms retain disjoint exact children beside typed parents',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ for(const tenant of [false,true]){
+  const siteId='reverse-disjoint-'+tenant,commands=[{id:'same-command',trigger:'info vote',template:'Vote {{args[0]}}',argumentPolicy:{fields:[{kind:'choice',required:true,values:['STATUS','blue']}]},enabled:false,category:siteId,availability:'always',replyMode:'chat',pointsCost:0}],x=await mount(browser,siteId,tenant,20,'info vote',null,false,commands,false);
+  if(tenant){await x.page.locator('#tenant-command-open').click();await x.page.locator('#tenant-command-trigger').fill('info vote green');await x.page.locator('#tenant-command-template').fill('Green child');await x.page.locator('#tenant-add-command').click();}
+  else{await x.page.locator('#add').click();await x.page.locator('#new-command-trigger').fill('!info vote green');await x.page.locator('#new-command-template').fill('Green child');await x.page.locator('.v3-command-extra-actions summary').click();await x.page.locator('#new-command-stage').click();}
+  const saved=await x.local();assert.equal(saved.commands.length,2);assert.equal(saved.commands[1].trigger,'info vote green');assert.deepEqual(x.requests,['status']);assert.deepEqual(x.errors,[]);await x.page.close();
+ }
+});
+test('public legacy compound opt-in stays intact and typed policy requires unlisting first in both shells',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ for(const tenant of [false,true]){
+  const siteId='public-legacy-'+tenant,legacy={id:'same-command',trigger:'info vote',template:'Vote',publicListed:true,enabled:false,category:siteId,availability:'always',replyMode:'chat',pointsCost:0};
+  const x=await mount(browser,siteId,tenant,20,'info vote',null,false,[legacy],false),publicCheck=x.page.locator(tenant?'.tenant-public-command-opt-in':'input[data-command-field="publicListed"]');
+  assert.equal(await publicCheck.isChecked(),true);await x.page.evaluate(()=>document.dispatchEvent(new CustomEvent('chatbot-status',{detail:{providerEventsAvailable:false,overlay:null,activationAvailable:false,broadcaster:null,bot:null,subscription:null}})));await assert.doesNotReject(()=>publicCheck.waitFor({state:'visible'}));assert.equal(await publicCheck.isDisabled(),false);
+  await x.page.close();
+  const typed={...legacy,publicListed:undefined,template:'Vote {{args[0]}}',argumentPolicy:{fields:[{kind:'integer',required:true,min:0,max:20}]}},y=await mount(browser,siteId+'-typed',tenant,20,'info vote',null,false,[typed],false),typedCheck=y.page.locator(tenant?'.tenant-public-command-opt-in':'input[data-command-field="publicListed"]');
+  await y.page.evaluate(()=>document.dispatchEvent(new CustomEvent('chatbot-status',{detail:{providerEventsAvailable:false,overlay:null,activationAvailable:false,broadcaster:null,bot:null,subscription:null}})));const checkboxState=await typedCheck.evaluate(node=>({checked:node.checked,disabled:node.disabled,policy:node.dataset.argumentPolicy}));assert.equal(checkboxState.checked,false,`unexpected public opt-in state tenant=${tenant} ${JSON.stringify(checkboxState)}`);assert.equal(checkboxState.disabled,true,`typed public checkbox not disabled tenant=${tenant} ${JSON.stringify(checkboxState)}`);assert.ok((await y.local()).commands[0].argumentPolicy);assert.deepEqual(y.requests,['status']);assert.deepEqual(y.errors,[]);await y.page.close();
  }
 });
 test('real mobile optional default authoring both shells: exact omission preview, local draft only, no peer change',async t=>{

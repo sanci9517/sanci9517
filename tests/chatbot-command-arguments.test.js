@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountCommandArgumentEditor,checkCommandArgumentPolicy,normalizeCommandArgumentPolicy,commandArgumentSample} from '../public/admin-chatbot-arguments.js';
+import {mountCommandArgumentEditor,checkCommandArgumentPolicy,normalizeCommandArgumentPolicy,commandArgumentSample,subcommandArgumentRouteConflict} from '../public/admin-chatbot-arguments.js';
 import {compileDraft,syntheticIdentity,emptyDraft} from '../src/core/chatbot-workspace.ts';
 
 class Node{
- constructor(tag){this.tagName=tag;this.children=[];this.handlers=new Map();this.value='';this.textContent='';this.disabled=false;this.open=false;}
+ constructor(tag){this.tagName=tag;this.children=[];this.handlers=new Map();this.dataset={};this.value='';this.textContent='';this.disabled=false;this.open=false;}
  append(...nodes){this.children.push(...nodes);}
  replaceChildren(...nodes){this.textContent='';this.children=nodes;}
  setAttribute(key,v){this[key]=v;}
@@ -12,14 +12,14 @@ class Node{
  fire(type){for(const fn of this.handlers.get(type)??[])fn({target:this});}
 }
 const walk=n=>[n,...n.children.flatMap(walk)],byButton=(root,name)=>{const b=walk(root).find(n=>n.tagName==='button'&&n.textContent===name);assert.ok(b,name);return b;},labelField=(root,title)=>{const l=walk(root).find(n=>n.tagName==='label'&&n.textContent===title);assert.ok(l,title);return l.children[0];};
-function fixture(site,limit){
- const state={authorized:true,snapshot:'1',draft:{...structuredClone(emptyDraft),commands:[{id:'same-command',trigger:'same',template:'Value {{args[0]}}',category:site}]}};
- const context=()=>state.authorized?{snapshot:state.snapshot,command:state.draft.commands[0],prefix:'!'}:null;
+function fixture(site,limit,initialCommand={},configure=true){
+ const state={authorized:true,snapshot:'1',draft:{...structuredClone(emptyDraft),commands:[{id:'same-command',trigger:'same',template:'Value {{args[0]}}',category:site,...initialCommand}]}};
+ const context=()=>state.authorized?{snapshot:state.snapshot,command:state.draft.commands[0],commands:state.draft.commands,prefix:'!'}:null;
  const root=mountCommandArgumentEditor({createElement:tag=>new Node(tag)},{context,apply:(initial,policy)=>{if(initial.snapshot!==state.snapshot||!state.authorized)return false;if(policy===undefined)delete state.draft.commands[0].argumentPolicy;else state.draft.commands[0].argumentPolicy=policy;state.snapshot+='x';return true;},notify:()=>{}});
  const set=(title,v,event='change')=>{const n=labelField(root,title);n.value=v;n.fire(event);};
  const click=name=>byButton(root,name).fire('click');
  function open(){root.open=true;root.fire('toggle');}
- open();set('Paraméterek módja','typed');click('Paraméter hozzáadása');set('Típus','integer');set('Minimum (−1 000 000)','0','input');set('Maximum (1 000 000)',String(limit),'input');click('Minta kitöltése');
+ open();if(configure){set('Paraméterek módja','typed');click('Paraméter hozzáadása');set('Típus','integer');set('Minimum (−1 000 000)','0','input');set('Maximum (1 000 000)',String(limit),'input');click('Minta kitöltése');}
  return {state,root,set,click,open,button:name=>byButton(root,name)};
 }
 test('typed argument editor local two tenants: exact preview, scope/draft fence, lossless field update',()=>{
@@ -43,6 +43,26 @@ test('typed helper bounds and NFC exact choices match compiler',()=>{
  assert.ok(normalizeCommandArgumentPolicy(p));assert.equal(commandArgumentSample(p),'é');assert.ok(checkCommandArgumentPolicy(p,'e\u0301').ok);
  assert.ok(checkCommandArgumentPolicy(p,'é 😻😻').ok); assert.equal(checkCommandArgumentPolicy(p,'é 😻😻😻').reason,'type');
  assert.equal(checkCommandArgumentPolicy(p,'é \u202e').reason,'invalid-policy');
+});
+
+test('typed parent and exact child route conflicts are symmetric and follow case-insensitive dispatch',()=>{
+ const typed={fields:[{kind:'choice',required:true,values:['STATUS','blue']}]};
+ const parent={id:'parent',trigger:'info vote',argumentPolicy:typed};
+ const child={id:'child',trigger:'INFO VOTE STATUS',template:'Exact'};
+ assert.equal(subcommandArgumentRouteConflict('info vote',typed,[child]),true);
+ assert.equal(subcommandArgumentRouteConflict('info vote status',undefined,[parent]),true);
+ assert.equal(subcommandArgumentRouteConflict('info vote blue',undefined,[parent]),true);
+ assert.equal(subcommandArgumentRouteConflict('info vote green',undefined,[parent]),false);
+ assert.equal(subcommandArgumentRouteConflict('info vote 3',undefined,[{...parent,argumentPolicy:{fields:[{kind:'integer',required:true,min:0,max:10}]}}]),true);
+ assert.equal(subcommandArgumentRouteConflict('info vote 03',undefined,[{...parent,argumentPolicy:{fields:[{kind:'integer',required:true,min:0,max:10}]}}]),false);
+ assert.equal(subcommandArgumentRouteConflict('info vote',typed,[{id:'parent',trigger:'info vote status',argumentPolicy:undefined}], 'parent'),false);
+});
+test('public listed legacy command requires explicit unlisting before a typed subcommand policy',()=>{
+ const x=fixture('public-legacy',20,{trigger:'info vote',template:'Vote {{args[0]}}',publicListed:true},false);
+ x.set('Paraméterek módja','typed');x.click('Paraméter hozzáadása');x.set('Típus','integer');x.set('Minimum (−1 000 000)','0','input');x.set('Maximum (1 000 000)','20','input');x.set('Mesterséges minta (kezdőparancs nélkül)','11','input');x.click('Paraméterfeltétel előnézete');x.click('Alkalmazás a piszkozatban');
+ assert.equal(x.state.draft.commands[0].argumentPolicy,undefined);assert.equal(x.state.draft.commands[0].publicListed,true);
+ const status=walk(x.root).find(n=>n.role==='status');assert.match(status.textContent,/Előbb vedd ki a nyilvános parancslistából/);
+ const y=fixture('public-legacy-unlisted',20,{trigger:'info vote',template:'Vote {{args[0]}}'},false);y.set('Paraméterek módja','typed');y.click('Paraméter hozzáadása');y.set('Típus','integer');y.set('Minimum (−1 000 000)','0','input');y.set('Maximum (1 000 000)','20','input');y.set('Mesterséges minta (kezdőparancs nélkül)','11','input');y.click('Paraméterfeltétel előnézete');y.click('Alkalmazás a piszkozatban');assert.ok(y.state.draft.commands[0].argumentPolicy);assert.equal(y.state.draft.commands[0].publicListed,undefined);
 });
 
 test('optional typed positional default: no-code local preview, bounds, stale apply and exact persisted draft',()=>{

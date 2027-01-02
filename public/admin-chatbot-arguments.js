@@ -69,16 +69,22 @@ export function subcommandArgumentAcceptsRouteToken(raw,routeToken){
  if(field.kind==='choice')return field.values.some(value=>value.toLowerCase()===routeToken.toLowerCase());
  return checkCommandArgumentPolicy({fields:[field]},routeToken).ok;
 }
-/** Detect an exact three-token child that overlaps a typed two-token parent. */
+/** Detect overlapping typed parents and exact three-token child routes in either
+ * authoring direction. Route matching is case-insensitive, like command dispatch. */
 export function subcommandArgumentRouteConflict(trigger,policy,commands,commandId){
  if(typeof trigger!=='string'||!Array.isArray(commands))return false;
  const route=trigger.trim().toLowerCase().split(/\s+/u);
- if(route.length!==2)return false;
- return commands.some(command=>{
+ if(route.length===2&&policy!==undefined&&commands.some(command=>{
   if(!command||command.id===commandId||typeof command.trigger!=='string')return false;
   const child=command.trigger.trim().toLowerCase().split(/\s+/u);
   return child.length===3&&child[0]===route[0]&&child[1]===route[1]&&subcommandArgumentAcceptsRouteToken(policy,child[2]);
+ }))return true;
+ if(route.length===3)return commands.some(command=>{
+  if(!command||command.id===commandId||typeof command.trigger!=='string'||command.argumentPolicy===undefined)return false;
+  const parent=command.trigger.trim().toLowerCase().split(/\s+/u);
+  return parent.length===2&&parent[0]===route[0]&&parent[1]===route[1]&&subcommandArgumentAcceptsRouteToken(command.argumentPolicy,route[2]);
  });
+ return false;
 }
 export function commandPositionalDefault(policy,index){
  if(!Number.isInteger(index)||index<0||index>=10)return null;
@@ -171,6 +177,9 @@ export function mountCommandArgumentEditor(doc,{context,apply,notify}){
   if(!pending||signature()!==pending.signature||!initial||context()?.snapshot!==initial.snapshot){invalidate();status.textContent='A piszkozat vagy az előnézet változott. Nyisd meg újra a szerkesztőt.';return;}
   if(pending.policy!==undefined&&subcommandArgumentRouteConflict(initial.command.trigger,pending.policy,initial.commands,initial.command.id)){
    status.dataset.error='true';status.textContent='A paraméter első értéke ütközne egy létező pontos alparanccsal. Módosítsd a választási tartományt vagy az alparancs útvonalát.';return;
+  }
+  if(pending.policy!==undefined&&initial.command.publicListed===true&&isChatbotSubcommandArgumentPolicy(initial.command.trigger,initial.command.template,pending.policy)){
+   status.dataset.error='true';status.textContent='A típusos alparancs nem jelölhető nyilvánosnak. Előbb vedd ki a nyilvános parancslistából, majd nyisd meg újra a paraméterszerkesztőt.';return;
   }
   if(apply(initial,pending.policy)!==true){invalidate();status.textContent='A művelet nem igazolható. Nyisd meg újra a szerkesztőt.';return;}
   notify('A paraméterfeltétel bekerült a helyi piszkozatba. Mentés és aktiválás külön szükséges.');pending=null;commit.disabled=true;
